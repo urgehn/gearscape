@@ -147,14 +147,61 @@ function unknownMethod(ref) {
 }
 const isUnknown = (method) => method.id.startsWith(UNKNOWN_PREFIX);
 
+// Where each ref of a list ends in the words of its part, found in order; null for one whose
+// words are not found.
+function endsOf(refs, words) {
+  const text = wordsOf(words);
+  let cursor = 0;
+  return refs.map((ref) => {
+    const shown = wordsOf(ref.kind === 'code' ? ref.code : ref.label || ref.target).replace(/\s+/g, ' ').trim();
+    const at = shown === '' ? -1 : text.indexOf(shown, cursor);
+    if (at < 0) return null;
+    cursor = at + shown.length;
+    return cursor;
+  });
+}
+
+// The place a part names right after a method ("Minigame Teleport to Soul Wars", "Spirit tree
+// teleport to Feldip Hills and run east"), as the wiki writes it: after "to" (and an article),
+// the name of a place, its words in capitals but for "of", "the", "de" and the like between
+// them ("Graveyard of Heroes", "Burgh de Rott"), at most six words. null where no "to" follows
+// the method, or no such name ("north of the Digsite", "the city's upper tier"): the words then
+// say no place GearScape can name (review of 2026-10-15 after Q1, finding 4).
+const TO_PLACE = /^\s*(?:(?:can\s+|will\s+)?(?:also\s+)?teleports?\s+(?:you\s+|players\s+)?|to\s+(?:teleport|travel|go|get)\s+)?to\s+(?:the\s+)?/i;
+const NAME_WORD = /^[A-Z0-9][\p{L}\p{N}'’-]*$/u;
+const NAME_LINK = /^(?:of|the|de|du|la|le|en|on|upon|in)$/;
+const PLACE_WORDS = 6;
+function placeAfter(text, end) {
+  if (typeof text !== 'string' || !Number.isInteger(end)) return null;
+  const rest = text.slice(end);
+  const to = TO_PLACE.exec(rest);
+  if (!to) return null;
+  // A mark ends the name: "Soul Wars. A dose of …" names Soul Wars.
+  const words = rest.slice(to[0].length).split(/[,.;:!?()]/u)[0].trim().split(/\s+/u);
+  const name = [];
+  for (const word of words) {
+    if (NAME_WORD.test(word)) name.push(word);
+    else if (name.length > 0 && NAME_LINK.test(word)) name.push(word);
+    else break;
+  }
+  while (name.length > 0 && NAME_LINK.test(name.at(-1))) name.pop();
+  return name.length === 0 || name.length > PLACE_WORDS ? null : name.join(' ');
+}
+
 // part: a Part of a parsed way. → { steps: [[MethodRef]], links: [{ phrase, target }] }: the
 // steps of D3 that the part's methods make, and the link targets in it that named a method. A
-// part the wiki says makes the way more effective (`optional`, sections.js) adds no step.
+// part the wiki says makes the way more effective (`optional`, sections.js) adds no step. A
+// method that names none of its row's destinations carries `named`, the place the part names
+// after it, or null.
 function partSteps(part, tindex, known) {
   const { refs, joins } = withNamedAgain(part, known);
   const links = refs.filter((ref) => ref.kind === 'link').map((ref) => ref.target);
-  const items = refs.map((ref) => {
-    const method = resolveRef(tindex, ref, { words: part.words, links });
+  // The part's words as the wiki writes them, where they line up with its lower-case words.
+  const shown = typeof part.text === 'string' && part.text.length === String(part.words ?? '').length ? part.text : part.words;
+  const ends = endsOf(refs, part.words);
+  const items = refs.map((ref, i) => {
+    const found = resolveRef(tindex, ref, { words: part.words, links });
+    const method = found?.check === 'noDestination' ? { ...found, named: placeAfter(shown, ends[i]) } : found;
     const unknown = method === null && ref.kind === 'link' && ref.again !== true && TRANSPORT_LIKE.test(titleOf(ref.target).toLowerCase()) ? unknownMethod(ref) : null;
     return { ref, method, unknown };
   });
@@ -326,7 +373,9 @@ function openLines(req, method, ctx) {
 // unlocks }, with `check` kept for the way's reasons.
 function methodView(method, ctx, key) {
   const shown = { id: method.id, name: method.name, kind: method.kind, code: method.code ?? null, connector: method.connector === true };
-  if (method.check !== 'ok') return { ...shown, status: 'notChecked', lines: [], missing: [], unlocks: [], check: method.check };
+  if (method.check !== 'ok') {
+    return { ...shown, status: 'notChecked', lines: [], missing: [], unlocks: [], check: method.check, named: method.named ?? null, link: method.link ?? null };
+  }
 
   const req = placed(method.req, method, key);
   const { status, missing } = evaluateReq(req, ctx);
@@ -364,7 +413,12 @@ function notCheckedReason({ unread, steps, statuses, onlyConnectors, hasConditio
   const open = steps.filter((_step, i) => statuses[i] === 'notChecked').flatMap((step) => step.methods);
   const notValidated = open.find((method) => method.check === 'notValidated');
   if (notValidated) return reason('ROUTE_NOT_VALIDATED', { method: notValidated.name });
+  // Review of 2026-10-15 after Q1, finding 4: a link in another spelling, a place the table does
+  // not know as a destination, and a way that names no place are three causes.
+  const otherSpelling = open.find((method) => method.check === 'otherSpelling');
+  if (otherSpelling) return reason('ROUTE_OTHER_SPELLING', { method: otherSpelling.name, link: otherSpelling.link });
   const noDestination = open.find((method) => method.check === 'noDestination');
+  if (noDestination && isText(noDestination.named)) return reason('ROUTE_UNKNOWN_DESTINATION', { method: noDestination.name, place: noDestination.named });
   if (noDestination) return reason('ROUTE_NO_DESTINATION', { method: noDestination.name });
   if (onlyConnectors && !hasCondition) {
     const names = [...new Set(steps.flatMap((step) => step.methods).map((method) => method.name))];
@@ -373,7 +427,7 @@ function notCheckedReason({ unread, steps, statuses, onlyConnectors, hasConditio
   return reason('ROUTE_NOT_CHECKED');
 }
 
-const withoutCheck = ({ check: _check, ...method }) => method;
+const withoutCheck = ({ check: _check, named: _named, link: _link, ...method }) => method;
 
 // way: a way of a Route. → WayView { index, heading, status, text, condition, reasons, steps }.
 function wayView(way, ctx, key) {

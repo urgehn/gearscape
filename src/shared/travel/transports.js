@@ -237,7 +237,10 @@ function methodRef(method, { req, code = null, dest = null, check }) {
 // or a fairy ring code. words, links: the plain text (lower case) and the link targets of the
 // part the ref stands in.
 // → MethodRef { id, name, kind, req, code, dest, runes, uncharged: [itemId], connector, perPlace,
-//               check: 'ok'|'notValidated'|'noDestination' } | null for a ref that names no method.
+//               check: 'ok'|'notValidated'|'noDestination'|'otherSpelling', link? } | null for a
+//               ref that names no method. otherSpelling (review of 2026-10-15 after Q1, finding
+//               4): a validated row that the link names only in another case of a later letter,
+//               with `link` the link's title as the wiki writes it.
 //   A code → the fairy ring row with that code's own requirement; not validated while the page
 //   "Fairy rings" is not read, or when the code or the row is not. A link → its row by linkKey,
 //   else the item method of a tablet (D7). A row with destinations: the destination the part
@@ -264,8 +267,13 @@ export function resolveRef(tindex, ref, { words = '', links = [] } = {}) {
   if (!method) {
     // A link that names one row only in another case of a later letter: the row is meant, very
     // likely through a redirect of the wiki, but that is not checked, so neither is the method.
+    // Its check says so, with the link as the wiki writes it (review of 2026-10-15 after Q1,
+    // finding 4); a row that is not validated is said as not validated.
     const near = tindex.caseOf?.(ref.target) ?? null;
-    return near === null ? null : methodRef(near, { req: near.req, check: 'notValidated' });
+    if (near === null) return null;
+    return near.validated
+      ? { ...methodRef(near, { req: near.req, check: 'otherSpelling' }), link: titleOf(ref.target) }
+      : methodRef(near, { req: near.req, check: 'notValidated' });
   }
   if (!Array.isArray(method.destinations) || method.destinations.length === 0) {
     return methodRef(method, { req: method.req, check: method.validated ? 'ok' : 'notValidated' });

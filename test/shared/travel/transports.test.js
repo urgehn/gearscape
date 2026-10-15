@@ -152,8 +152,12 @@ describe('resolveRef', () => {
     // redirect one to the other, or not: the method is named, and never checked on the spelling.
     const games = { ...transports, methods: transports.methods.map((method) => (method.id === 'item:games necklace' ? { ...method, validated: true } : method)) };
     const tindex = buildTransportIndex(games, { index: smallIndex() });
-    expect(resolve(tindex, link('Games Necklace'))).toMatchObject({ id: 'item:games necklace', check: 'notValidated' });
-    expect(resolve(tindex, link('Kharyrll teleport'))).toMatchObject({ id: 'spell:kharyrll teleport', check: 'notValidated' });
+    // The check says why (review of 2026-10-15 after Q1, finding 4): the spelling, with the link as
+    // the wiki writes it; a row that is not validated is said as that.
+    expect(resolve(tindex, link('Games Necklace'))).toMatchObject({ id: 'item:games necklace', check: 'otherSpelling', link: 'Games Necklace' });
+    expect(resolve(tindex, link('Kharyrll teleport'))).toMatchObject({ id: 'spell:kharyrll teleport', check: 'otherSpelling', link: 'Kharyrll teleport' });
+    const unchecked = buildTransportIndex({ ...games, methods: games.methods.map((method) => (method.id === 'spell:kharyrll teleport' ? { ...method, validated: false } : method)) }, { index: smallIndex() });
+    expect(resolve(unchecked, link('Kharyrll teleport'))).toMatchObject({ id: 'spell:kharyrll teleport', check: 'notValidated' });
     // A spelling the table lists itself is checked as the row says.
     expect(resolve(tindex, link('games necklace'))).toMatchObject({ id: 'item:games necklace', check: 'ok' });
     // Where two rows differ only in case (the spell and its tablet), the spelling decides, and only it.

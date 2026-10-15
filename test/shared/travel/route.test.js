@@ -553,6 +553,51 @@ describe('evaluateRoute', () => {
     expect(wayAt(view, 2).steps[0].methods[0]).toMatchObject({ status: 'notChecked', lines: [], unlocks: [] });
   });
 
+  it('route: a way not checked says which cause holds: a destination the table lacks, or a spelling of a link (review finding 4)', () => {
+    // A destination the words name that no destination of the row is: the place is named, and the
+    // wiki is not said to name none.
+    const assault = wayAt(viewOf(routeOfText('* Use the [[Minigame Teleport]] to [[Barbarian Assault]] and run west.'), account()), 0);
+    expect(assault.status).toBe('notChecked');
+    expect(assault.reasons).toEqual([reason('ROUTE_UNKNOWN_DESTINATION', { method: 'Minigame Teleport', place: 'Barbarian Assault' })]);
+    expect(sentence(assault.reasons[0])).toBe('GearScape does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.');
+    // The words after a method, linked or not, up to a mark or a joining word.
+    const crash = wayAt(viewOf(routeOfText('* A [[Gnome glider]] teleport to Lemanto Andra, then run east.'), account()), 0);
+    expect(crash.reasons).toEqual([reason('ROUTE_UNKNOWN_DESTINATION', { method: 'Gnome glider', place: 'Lemanto Andra' })]);
+    // Words that say no place after the method: GearScape cannot tell which destination is meant.
+    const none = wayAt(viewOf(routeOfText('* Use a [[Gnome glider]] and run north.'), account()), 0);
+    expect(none.reasons).toEqual([reason('ROUTE_NO_DESTINATION', { method: 'Gnome glider' })]);
+    expect(sentence(none.reasons[0])).toBe('GearScape cannot tell which destination of Gnome glider this way uses, so it is not checked.');
+    // Slayer Tower's "[[Kharyrll teleport]]": the row is validated, only the link's spelling is not checked.
+    const spelling = wayAt(viewOf(routeOfText('* Cast [[Kharyrll teleport]] to Canifis and run west.'), account()), 0);
+    expect(spelling.status).toBe('notChecked');
+    expect(spelling.reasons).toEqual([reason('ROUTE_OTHER_SPELLING', { method: 'Kharyrll Teleport', link: 'Kharyrll teleport' })]);
+    expect(sentence(spelling.reasons[0])).toBe('The wiki links Kharyrll teleport here; GearScape has not checked that it is the page of Kharyrll Teleport, so this way is not checked.');
+    // A row that is not validated, linked in another spelling, is said as not validated.
+    const both = wayAt(viewOf(routeOfText('* Cast [[Kharyrll teleport]] to Canifis.', unvalidated(['spell:kharyrll teleport'])), account()), 0);
+    expect(both.reasons).toEqual([reason('ROUTE_NOT_VALIDATED', { method: 'Kharyrll Teleport' })]);
+  });
+
+  it('route: the destinations the place pages name, Soul Wars and the Feldip Hills of the glider and the spirit tree (review finding 4)', () => {
+    // Isle of Souls Dungeon: "players can use a Minigame Teleport to Soul Wars": a free teleport.
+    const souls = routeOf('Isle of Souls Dungeon');
+    const soulWars = souls.ways.find((way) => /Minigame Teleport to Soul Wars/.test(way.text));
+    expect(stepsOf(soulWars)).toEqual([['minigame:minigame teleport → Soul Wars']]);
+    expect(statusOf(viewOf(souls, account()), soulWars.index)).toBe('met');
+    // Corsair Cove Dungeon: "Spirit tree teleport to Feldip Hills": the tree of Tree Gnome Village.
+    const corsair = routeOf('Corsair Cove Dungeon');
+    const tree = corsair.ways.find((way) => /^Spirit tree teleport to Feldip Hills/.test(way.text));
+    expect(stepsOf(tree)).toEqual([['system:spirit tree → Feldip Hills']]);
+    expect(statusOf(viewOf(corsair, account({ quests: { 'Tree Gnome Village': 'FINISHED' } })), tree.index)).toBe('met');
+    expect(statusOf(viewOf(corsair, account({ quests: { 'Tree Gnome Village': 'NOT_STARTED' } })), tree.index)).toBe('unmet');
+    // Ogre Enclave: "a gnome glider in the Feldip Hills": Lemantolly Undri, of One Small Favour.
+    const ogres = routeOf('Ogre Enclave');
+    const glider = ogres.ways.find((way) => /gnome glider in the Feldip Hills/.test(way.text));
+    expect(stepsOf(glider)).toEqual([['system:gnome glider → Lemantolly Undri']]);
+    const quests = { 'The Grand Tree': 'FINISHED', 'One Small Favour': 'FINISHED' };
+    expect(statusOf(viewOf(ogres, account({ quests })), glider.index)).toBe('met');
+    expect(statusOf(viewOf(ogres, account({ quests: { ...quests, 'One Small Favour': 'NOT_STARTED' } })), glider.index)).toBe('unmet');
+  });
+
   it('route: a row not validated keeps its step not checked with ROUTE_NOT_VALIDATED', () => {
     // Kharyrll Teleport not validated: its way is not checked for an account without Desert
     // Treasure I as for one with it; the swamp boaty decides nothing.

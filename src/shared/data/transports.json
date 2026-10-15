@@ -4460,6 +4460,21 @@
             }
           ],
           "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
+        },
+        {
+          "name": "Feldip Hills",
+          "words": [
+            "feldip hills"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Spirit tree",
+              "quote": "South-west corner of Feldip Hills, next to the Myths' Guild."
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Spirit_tree"
         }
       ],
       "sharedBase": false,
@@ -4527,6 +4542,26 @@
             }
           ],
           "source": "https://oldschool.runescape.wiki/w/Maniacal_monkey/Strategies"
+        },
+        {
+          "name": "Lemantolly Undri",
+          "words": [
+            "lemantolly undri",
+            "feldip hills"
+          ],
+          "req": {
+            "t": "quest",
+            "quest": "One Small Favour",
+            "state": "partial"
+          },
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Gnome glider",
+              "quote": "Lemantolly Undri – Western Feldip Hills, piloted by Gnormadium Avlafrim ** Close to Fairy Ring ** One Small Favour must be partially completed to access this glider."
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Gnome_glider"
         }
       ],
       "sharedBase": false,
@@ -5209,6 +5244,21 @@
             {
               "page": "Minigame Teleport",
               "quote": "Guardians of the Rift||||Temple of the Eye completion"
+            }
+          ],
+          "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"
+        },
+        {
+          "name": "Soul Wars",
+          "words": [
+            "soul wars"
+          ],
+          "req": null,
+          "validated": true,
+          "evidence": [
+            {
+              "page": "Minigame Teleport",
+              "quote": "|Soul Wars|||| | |"
             }
           ],
           "source": "https://oldschool.runescape.wiki/w/Minigame_Teleport"

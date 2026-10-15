@@ -384,7 +384,14 @@ const CATALOGUE = {
   ROUTE_LOCKED: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1 ? '1 more way needs an unlock.' : '{n} more ways need unlocks.')],
   ROUTE_NOT_CHECKED: ['RULE', 'info', '', '', 'GearScape does not know what this way uses, so it is not checked.'],
   ROUTE_NOT_VALIDATED: ['RULE', 'info', 'method', '', 'GearScape has not checked what {method} needs against the wiki.'],
-  ROUTE_NO_DESTINATION: ['RULE', 'info', 'method', '', 'The wiki does not say which destination of {method} this way uses, so it is not checked.'],
+  // A row with destinations whose way names none of them, and no place after the method either
+  // (review of 2026-10-15 after Q1, finding 4: the wiki may name one in words GearScape does not
+  // read, so the sentence says what GearScape cannot tell, not what the wiki does not say).
+  ROUTE_NO_DESTINATION: ['RULE', 'info', 'method', '', 'GearScape cannot tell which destination of {method} this way uses, so it is not checked.'],
+  // place: the words a way names right after the method ("to Soul Wars"), no destination of its row.
+  ROUTE_UNKNOWN_DESTINATION: ['RULE', 'info', 'method place', '', 'GearScape does not know {place} as a destination of {method}, so this way is not checked.'],
+  // link: the link as the wiki writes it, which names the row only in another case of a later letter.
+  ROUTE_OTHER_SPELLING: ['RULE', 'info', 'method link', '', 'The wiki links {link} here; GearScape has not checked that it is the page of {method}, so this way is not checked.'],
   ROUTE_ONLY_CONNECTORS: ['RULE', 'info', 'methods', '',
     'This way names only {methods}, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked.'],
   ROUTE_CONDITION_NOT_READ: ['RULE', 'info', '', '', 'GearScape cannot read the condition this way begins with, so it is not checked.'],

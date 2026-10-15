@@ -224,8 +224,10 @@ function refOf(piece) {
 const OPTIONAL = /\bmore effective\b|\boptional(?:ly)?\b|\bnot (?:required|necessary|needed)\b/;
 
 // A part of a way: its links and codes in order, the plain words between each two (lower case),
-// its own plain words (lower case), and (as built) whether it is a sub-bullet that only makes the
-// way better (`optional`), whose methods are no steps of the way.
+// its own plain words (lower case), the same words as the wiki writes them (`text`, for the place
+// a way names that no destination of its method is; review of 2026-10-15 after Q1, finding 4),
+// and (as built) whether it is a sub-bullet that only makes the way better (`optional`), whose
+// methods are no steps of the way.
 function partOf(kind, source) {
   const refs = [];
   const joins = [];
@@ -240,8 +242,9 @@ function partOf(kind, source) {
     refs.push(ref);
     between = [];
   }
-  const words = lower(wayText(source, Infinity));
-  return { kind, refs, joins, words, ...(kind === 'alt' && OPTIONAL.test(words) ? { optional: true } : {}) };
+  const text = wayText(source, Infinity);
+  const words = lower(text);
+  return { kind, refs, joins, words, text, ...(kind === 'alt' && OPTIONAL.test(words) ? { optional: true } : {}) };
 }
 
 // --- The opening condition (D4) --------------------------------------------------------------

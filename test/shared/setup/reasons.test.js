@@ -126,6 +126,8 @@ const CATALOGUE = [
   'ROUTE_NOT_CHECKED RULE info',
   'ROUTE_NOT_VALIDATED RULE info',
   'ROUTE_NO_DESTINATION RULE info',
+  'ROUTE_UNKNOWN_DESTINATION RULE info',
+  'ROUTE_OTHER_SPELLING RULE info',
   'ROUTE_ONLY_CONNECTORS RULE info',
   'ROUTE_CONDITION_NOT_READ RULE info',
   'ROUTE_RUNES RULE info',
@@ -746,7 +748,17 @@ const SENTENCES = [
   [
     'ROUTE_NO_DESTINATION',
     { method: 'Spirit tree' },
-    'The wiki does not say which destination of Spirit tree this way uses, so it is not checked.',
+    'GearScape cannot tell which destination of Spirit tree this way uses, so it is not checked.',
+  ],
+  [
+    'ROUTE_UNKNOWN_DESTINATION',
+    { method: 'Minigame Teleport', place: 'Barbarian Assault' },
+    'GearScape does not know Barbarian Assault as a destination of Minigame Teleport, so this way is not checked.',
+  ],
+  [
+    'ROUTE_OTHER_SPELLING',
+    { method: 'Kharyrll Teleport', link: 'Kharyrll teleport' },
+    'The wiki links Kharyrll teleport here; GearScape has not checked that it is the page of Kharyrll Teleport, so this way is not checked.',
   ],
   [
     'ROUTE_ONLY_CONNECTORS',
@@ -797,8 +809,8 @@ describe('reasons: the catalogue', () => {
   it('the catalogue has exactly the codes of §9', () => {
     const codes = CATALOGUE.map(([code]) => code);
 
-    expect(codes).toHaveLength(121);
-    expect(new Set(codes).size).toBe(121);
+    expect(codes).toHaveLength(123);
+    expect(new Set(codes).size).toBe(123);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -1352,7 +1364,7 @@ describe('reasons: Getting there', () => {
     expect(sentenceOf('ROUTE_WIKI', { text: HOSTILE })).toBe(HOSTILE);
     expect(sentenceOf('PLACE_NOTE', { text: '{{Fairycode|BKR}} <b>' })).toBe('{{Fairycode|BKR}} <b>');
     // Each refuses a missing required parameter, and a master is the one optional one.
-    for (const code of ['ROUTE_NOT_VALIDATED', 'ROUTE_NO_DESTINATION', 'ROUTE_MARKED', 'ROUTE_WIKI', 'ROUTE_NO_SECTION', 'ROUTE_PAGE_NOT_HELD', 'ROUTE_NO_PAGE', 'ROUTE_NOT_READ', 'PLACE_NOTE', 'PLACE_TASK_WIDE', 'PLACE_FROM_OTHER_MONSTERS', 'PLACE_OUTSIDE_WILDERNESS', 'PLACE_NONE']) {
+    for (const code of ['ROUTE_NOT_VALIDATED', 'ROUTE_NO_DESTINATION', 'ROUTE_UNKNOWN_DESTINATION', 'ROUTE_OTHER_SPELLING', 'ROUTE_MARKED', 'ROUTE_WIKI', 'ROUTE_NO_SECTION', 'ROUTE_PAGE_NOT_HELD', 'ROUTE_NO_PAGE', 'ROUTE_NOT_READ', 'PLACE_NOTE', 'PLACE_TASK_WIDE', 'PLACE_FROM_OTHER_MONSTERS', 'PLACE_OUTSIDE_WILDERNESS', 'PLACE_NONE']) {
       expect(() => reason(code, {}), code).toThrow(TypeError);
     }
     expect(() => reason('ROUTE_HINT', { place: 'Callisto' })).toThrow(TypeError);

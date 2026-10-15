@@ -380,7 +380,9 @@ New codes of `CATALOGUE` (amendment new §9.9 "Getting there"). Parameters in `{
 | `ROUTE_LOCKED` | n | ACCOUNT | info | 1: "1 more way needs an unlock." 2 or more: "{n} more ways need unlocks." The label of the fold `routeLocked`. |
 | `ROUTE_NOT_CHECKED` | — | RULE | info | "GearScape does not know what this way uses, so it is not checked." |
 | `ROUTE_NOT_VALIDATED` | method | RULE | info | "GearScape has not checked what {method} needs against the wiki." |
-| `ROUTE_NO_DESTINATION` | method | RULE | info | "The wiki does not say which destination of {method} this way uses, so it is not checked." |
+| `ROUTE_OTHER_SPELLING` | method, link | RULE | info | "The wiki links {link} here; GearScape has not checked that it is the page of {method}, so this way is not checked." A link that names a validated row only in another case of a later letter (section 13, finding 4). |
+| `ROUTE_UNKNOWN_DESTINATION` | method, place | RULE | info | "GearScape does not know {place} as a destination of {method}, so this way is not checked." The place a way names right after a method with destinations, none of them (section 13, finding 4). |
+| `ROUTE_NO_DESTINATION` | method | RULE | info | "GearScape cannot tell which destination of {method} this way uses, so it is not checked." (Section 13, finding 4: it read "The wiki does not say which destination of {method} this way uses, so it is not checked.", false where the wiki names one the table lacks.) |
 | `ROUTE_ONLY_CONNECTORS` | methods (list) | RULE | info | "This way names only {methods}, which need nothing; GearScape cannot tell what the rest of the way needs, so it is not checked." |
 | `ROUTE_CONDITION_NOT_READ` | — | RULE | info | "GearScape cannot read the condition this way begins with, so it is not checked." |
 | `ROUTE_RUNES` | — | RULE | info | "Runes are not checked." |
@@ -427,7 +429,9 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //                                       as built also ":#", which Aviansie writes)
 //        refs: [Ref],                   every link and fairy ring code of the part, in order
 //        joins: [string],               joins[i]: the plain text between refs[i] and refs[i + 1], lower case (D3)
-//        words: string }                the part's plain text, lower case, for destinations (D11)
+//        words: string,                 the part's plain text, lower case, for destinations (D11)
+//        text: string }                 (section 13, finding 4) the same plain text as the wiki writes it, for the place a
+//                                       way names after a method that names none of its destinations
 // Ref { kind: 'link', target, label } | { kind: 'code', code }   code: the fairy ring code in capitals
 //   Links to File:, Image:, Category: and other namespaces are not refs.
 // wayText(wikitext, max = 800) → string   (as built: notes and labels take a smaller max)
@@ -479,7 +483,10 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 //   read as an item that was not found.
 // resolveRef(tindex, ref, { words, links }) → MethodRef | null       words, links: of the part the ref stands in
 //   MethodRef { id, name, kind, req: Req, code: string|null, dest: string|null, runes: boolean, uncharged: [itemId],
-//               connector: boolean, perPlace: boolean, check: 'ok'|'notValidated'|'noDestination' }
+//               connector: boolean, perPlace: boolean, check: 'ok'|'notValidated'|'noDestination'|'otherSpelling', link? }
+//   (section 13, finding 4) otherSpelling: a validated row a link names only in another case of a later letter (caseOf),
+//   with link, the link's title as the wiki writes it; a row caseOf finds that is not validated stays notValidated.
+//   route.js gives a noDestination method the place its part names after it (ROUTE_UNKNOWN_DESTINATION), or none.
 //   perPlace (as built): the row's unlocks are kept per place, for unlockId. name: the row's, with " to " and the
 //   destination's name where one is named ("Ring of shadows to the Stranglewood"); a code keeps the row's name and
 //   carries the code in `code`. A destination is named by one of its `words` as a whole word of the part ("scar" is no
@@ -591,7 +598,8 @@ Reused as they stand: `REQ_MISSING`, `REQ_NOT_FOUND`, `REQ_UNKNOWN` (through `re
 // WayView { index, heading: string|null, status: 'met'|'unmet'|'unknown'|'notChecked', text: Reason (ROUTE_WIKI),
 //           condition: Reason|null,          reqReason of a read condition (D4) that is not met; null otherwise
 //           reasons: [Reason],               for notChecked one of ROUTE_CONDITION_NOT_READ, ROUTE_NOT_VALIDATED,
-//                                            ROUTE_NO_DESTINATION, ROUTE_ONLY_CONNECTORS, ROUTE_NOT_CHECKED (D6)
+//                                            ROUTE_OTHER_SPELLING, ROUTE_UNKNOWN_DESTINATION, ROUTE_NO_DESTINATION,
+//                                            ROUTE_ONLY_CONNECTORS, ROUTE_NOT_CHECKED (D6; the second and third since section 13)
 //           steps: [{ methods: [MethodView] }] }
 // MethodView { id, name, kind, code: string|null, status: 'met'|'unmet'|'unknown'|'notChecked', connector: boolean,
 //              lines: [Reason], missing: [Req], unlocks: [{ id, text, have: true|null }] }   the unlock leaves an "I have

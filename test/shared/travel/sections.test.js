@@ -183,7 +183,7 @@ describe('parseWays', () => {
     expect(sarachnis.joins[0]).toBe('/');
     expect(waysOf('Royal Titans/Strategies').ways[2].parts[0].joins).toEqual([', port sarim', ', and']);
     // A part without a ref has no joins.
-    expect(read(['* Run east from the bank.']).ways[0].parts[0]).toEqual({ kind: 'way', refs: [], joins: [], words: 'run east from the bank.' });
+    expect(read(['* Run east from the bank.']).ways[0].parts[0]).toEqual({ kind: 'way', refs: [], joins: [], words: 'run east from the bank.', text: 'Run east from the bank.' });
   });
 
   it('cuts nothing at "then"', () => {
