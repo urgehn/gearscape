@@ -1216,6 +1216,17 @@ const SENTENCES = [
     "The wiki says the revenant ether in Viggora's chainmace is always lost when you die in the Wilderness, also when the weapon is kept.",
   ],
   ['RISK_AMMO', { item: 'Adamant bolts', gp: 120 }, 'Not in the figure: Adamant bolts costs about 120 gp each, and what you carry of it is at risk.'],
+  // (review of the built work, finding 6) A stack's price, and the cheaper ammunition of the list.
+  [
+    'RISK_AMMO',
+    { item: 'Adamant bolts', gp: 120, stack: 100, stackGp: 12000 },
+    'Not in the figure: Adamant bolts costs about 120 gp each, and what you carry of it is at risk: 100 of them cost about 12K gp.',
+  ],
+  [
+    'RISK_AMMO',
+    { item: 'Diamond dragon bolts (e)', gp: 2730, stack: 100, stackGp: 273000, cheaper: ['Diamond bolts (e)', 'Runite bolts'], prices: [127, 85], limit: 25000 },
+    "Not in the figure: Diamond dragon bolts (e) costs about 2.73K gp each, and what you carry of it is at risk: 100 of them cost about 273K gp. The wiki's choices for this slot of which 100 cost 25,000 gp or less: Diamond bolts (e) (about 127 gp), Runite bolts (about 85 gp).",
+  ],
   // (review of the built work, finding 7)
   [
     'RISK_ALWAYS_LOST',
@@ -1339,6 +1350,7 @@ describe('reasons: the catalogue', () => {
       RISK_INV_ITEM: ['gp', 'value', 'gone', 'traded'],
       // The review of the Wilderness work: findings 10 and 13, and the open wording of task 4.
       RISK_GONE_WORN: ['figure'],
+      RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit'],
       RISK_KEPT_FREE: ['also'],
     };
 

@@ -533,6 +533,22 @@ describe('wilderness: a slot a row of required items locks (D26)', () => {
     expect(detail(krystilia('Dust Devils', ofBank('mid')).slots.head, 'RISK_REQUIRED_BUY')).toBeUndefined();
   });
 
+  it('wilderness: RISK_AMMO prices a stack of 100 and names the listed ammunition of which 100 cost the limit or less (review of the built work, finding 6)', () => {
+    const { ammo } = wild(KING_BLACK_DRAGON, 'Crossbow & shield', ofBank('late')).slots;
+    const warning = ammo.warnings.find((entry) => entry.code === 'RISK_AMMO');
+
+    // The Diamond dragon bolts (e) the crossbow fires are the wiki's first choice and stay worn; 100
+    // of them cost a hundred times one, more than the limit; three bolts of the list cost less.
+    expect(ammo.pick.name).toBe('Diamond dragon bolts (e)');
+    const each = price(ammo.pick.ownedId);
+    expect(warning.params).toMatchObject({ item: 'Diamond dragon bolts (e)', gp: each, stack: 100, stackGp: each * 100, limit: LIMIT });
+    expect(warning.params.cheaper).toEqual(['Diamond bolts (e)', 'Sunlight antler bolts', 'Runite bolts']);
+    expect(warning.params.prices.every((one) => one * 100 <= LIMIT)).toBe(true);
+    // Where 100 cost the limit or less, no other ammunition is named.
+    const cheapAmmo = wild(KING_BLACK_DRAGON, 'Crossbow & shield', ofBank('mid')).slots.ammo.warnings.find((entry) => entry.code === 'RISK_AMMO');
+    if (cheapAmmo !== undefined && cheapAmmo.params.stackGp <= LIMIT) expect(cheapAmmo.params.cheaper).toBeUndefined();
+  });
+
   it('wilderness: an empty slot names the cheap groups of its list, and what cannot be traded and the death table prices under the limit (review of the built work, finding 3)', () => {
     const { slots } = wild(KING_BLACK_DRAGON, 'Crossbow & shield', ofBank('late'));
 

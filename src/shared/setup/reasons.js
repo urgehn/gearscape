@@ -678,7 +678,20 @@ const CATALOGUE = {
   // 6.5 Warnings on a picked item
   RISK_ETHER: ['WIKI', 'warn', 'weapon', '',
     'The wiki says the revenant ether in {weapon} is always lost when you die in the Wilderness, also when the weapon is kept.'],
-  RISK_AMMO: ['RULE', 'info', 'item gp', '', 'Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk.'],
+  // stack, stackGp: the price of a stack; cheaper (with prices and limit): the listed ammunition of
+  // the kind the weapon fires of which such a stack costs the limit or less (review of the built
+  // work, finding 6).
+  RISK_AMMO: ['RULE', 'info', 'item gp', 'stack stackGp cheaper prices limit', refusing(
+    (params) => {
+      if (has(params.stack) !== has(params.stackGp)) return has(params.stack) ? 'stack' : 'stackGp';
+      return has(params.cheaper) && !(has(params.stack) && has(params.limit)) ? 'cheaper' : null;
+    },
+    (params) => {
+      const stack = has(params.stack) ? ': {stack} of them cost about {stackGp} gp' : '';
+      const base = `Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk${stack}.`;
+      return has(params.cheaper) ? `${base} The wiki's choices for this slot of which {stack} cost {limit} gp or less: {cheaper}.` : base;
+    },
+  )],
   // Review of the built work, finding 7: an item of the death table's alwaysLost that is no weapon
   // (the Bracelet of ethereum, its page's line 41, the spec's evidence I22).
   RISK_ALWAYS_LOST: ['WIKI', 'warn', 'item', '',
@@ -744,14 +757,14 @@ const NUMBER_FORMATS = {
   RISK_REQUIRED_BUY: { limit: formatNumber },
   SKIP_RISK_LIMIT: { gp: formatGp, limit: formatNumber },
   SKIP_RISK_UNKNOWN: { value: formatNumber },
-  RISK_AMMO: { gp: formatGp },
+  RISK_AMMO: { gp: formatGp, stack: formatNumber, stackGp: formatGp, limit: formatNumber },
   RISK_INV_ITEM: { gp: formatGp, value: formatNumber, limit: formatNumber },
   RISK_INV_TOTAL: { gp: formatGp },
 };
 
 // Two list parameters of one length, the second the prices of the items of the first: the
 // sentence writes each item with its price, "Black d'hide body (about 7.4K gp)".
-const PRICED_LISTS = { RISK_BUY: { items: 'prices' }, RISK_BUY_UNLOCKED: { items: 'prices' }, RISK_REQUIRED_BUY: { items: 'prices' } };
+const PRICED_LISTS = { RISK_BUY: { items: 'prices' }, RISK_BUY_UNLOCKED: { items: 'prices' }, RISK_REQUIRED_BUY: { items: 'prices' }, RISK_AMMO: { cheaper: 'prices' } };
 // Priced lists whose prices are the wiki's own figures, written without "about".
 const EXACT_PRICES = ['RISK_BUY_UNLOCKED'];
 const PRICED_FAULT = (code, list, prices) => `${code}: ${list} and ${prices} must be lists of one length, each price a number`;

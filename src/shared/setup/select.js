@@ -36,6 +36,8 @@ const SKIPPED_SHOWN = 3;
 const BETTER_NAMED = 2;
 // Fewer pieces of ammunition than this is worth a warning.
 const LOW_QTY = 100;
+// The stack of ammunition RISK_AMMO prices beside one piece: the least that is no low quantity.
+const AMMO_STACK = LOW_QTY;
 // The two lists the weapon is picked from; at an equal row and tier `weapon` comes first.
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
@@ -766,14 +768,17 @@ function createWalk(ctx, call, required, rule = null) {
     return weapon.switched === true ? inHand : cls ?? namedClass ?? inHand;
   };
 
+  // The kind of ammunition an alternative of the ammunition list names ('other' for none).
+  const ammoKindOfRef = (ref) => {
+    const row = [ref.displayId, ...ref.itemIds].map((id) => (id === null ? null : index.equipmentFor(id))).find((each) => each?.slot === 'ammo');
+    return row ? ammoKindOf(row) : 'other';
+  };
+
   // Step 7. weapon: what pickWeapon() answered.
   function pickAmmo(state, weapon, explain) {
     const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
     const weaponName = weapon.found ? index.nameOf(weapon.found.ownedId) : null;
-    const kindOf = (ref) => {
-      const row = [ref.displayId, ...ref.itemIds].map((id) => (id === null ? null : index.equipmentFor(id))).find((each) => each?.slot === 'ammo');
-      return row ? ammoKindOf(row) : 'other';
-    };
+    const kindOf = ammoKindOfRef;
     // What a weapon fires is a fact of the item, so it is said whether the item is found or not.
     // A weapon that fires nothing leaves the slot to a blessing.
     const veto = (alt) => {
@@ -1373,11 +1378,35 @@ function createWalk(ctx, call, required, rule = null) {
         if (weapon.pick !== null && ctx.deathIndex.alwaysLostOf(weapon.pick.ownedId) === 'ether') weapon.warnings.push(reason('RISK_ETHER', { weapon: weapon.pick.name }));
         const ammo = selection.slots.ammo;
         const each = ammo.pick !== null && fired ? tradeOfId(ctx, ammo.pick.ownedId).price : null;
-        if (Number.isFinite(each)) ammo.warnings.push(reason('RISK_AMMO', { item: ammo.pick.name, gp: each }));
+        if (Number.isFinite(each)) ammo.warnings.push(ammoRisk(ammo.pick, each, weapon.pick));
       }
     }
     selection.risk = summary;
     return selection;
+  }
+
+  // RISK_AMMO of what the weapon fires (D20; review of the built work, finding 6): the price of one
+  // piece, and of a stack of AMMO_STACK; where that stack costs more than the limit, the listed
+  // ammunition of the kind the weapon fires, found or not, of which a stack costs the limit or less
+  // (the first BUY_NAMED in the list's order, before a "None" row, each priced as tradeOf() prices
+  // it). The pick itself stays what it is: ammunition is no item of the figure or of the kept ones.
+  function ammoRisk(pick, each, weaponPick) {
+    const stackGp = each * AMMO_STACK;
+    const params = { item: pick.name, gp: each, stack: AMMO_STACK, stackGp };
+    const takes = weaponPick === null ? null : weaponFacts(index.equipmentFor(weaponPick.ownedId)).takes;
+    if (stackGp <= limit || takes === null) return reason('RISK_AMMO', params);
+    const cheaper = [];
+    const prices = [];
+    for (const entry of entriesOf('ammo', 'all')) {
+      if (entry.none) break;
+      const { ref } = entry.alt;
+      if (cheaper.length >= BUY_NAMED || !['item', 'group'].includes(ref.kind) || ref.slotOk !== true || cheaper.includes(ref.wikiName) || ammoKindOfRef(ref) !== takes) continue;
+      const { price, tradeable } = tradeOfId(ctx, namedId(ref));
+      if (tradeable !== true || !Number.isFinite(price) || price * AMMO_STACK > limit) continue;
+      cheaper.push(ref.wikiName);
+      prices.push(price);
+    }
+    return reason('RISK_AMMO', cheaper.length === 0 ? params : { ...params, cheaper, prices, limit });
   }
 
   // Today's selection of a call with a profile whose rule does not run: the switch off (W§5.6
