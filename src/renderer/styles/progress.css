@@ -1,0 +1,230 @@
+/* Progress: the rows of Next steps (components/goalRow.js), the requirement lines of a step
+   (components/reqLines.js) and the page of a step with "What do I need" (components/goalPanel.js,
+   views/next.js). Built from what is there: cards, reason lines, buttons, the folds and the setup and
+   Getting there of the Bosses view. A row is a raised surface (theme.css, "RAISED SURFACES") that
+   does not answer the pointer; its title is the one control that opens it. The label of a step's
+   kind and the headings inside a card are section labels (theme.css, "SECTION LABELS"). */
+
+/* === THE ROWS === */
+.goal-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* The title, which opens the step, and the quiet label of its kind beside it. */
+.goal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.goal-name {
+  min-width: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.goal-name:hover { color: var(--accent-bright); }
+
+.goal-lines,
+.goal-why {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Why a step stands where it does, what it leads to and gives: a size smaller than what it says of
+   itself. */
+.goal-why .reason { font-size: 12px; }
+
+/* What only the user can answer: a quest's state, or "I have this". */
+.goal-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.goal-control > .goal-state { flex: 0 1 200px; }
+
+/* "Show more" of a group, under its rows. */
+.next-more {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
+/* How many steps a group holds, quietly after its title. */
+.card-count {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.next-notes .reason-list,
+.next-order .reason { max-width: 100%; }
+
+/* === THE REQUIREMENT LINES === */
+.goal-reqs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.goal-req {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.goal-req-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.goal-req-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+}
+
+/* === THE PAGE OF A STEP === */
+.goal-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+
+.goal-title {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.goal-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.goal-summary .goal-control { margin-top: 10px; }
+
+.goal-need-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.goal-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* An item, a reward: indented by its place in the wiki's list. */
+.goal-items,
+.goal-rewards,
+.goal-enemies,
+.goal-bosses,
+.goal-completes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.goal-depth-2 { padding-left: 16px; }
+.goal-depth-3 { padding-left: 32px; }
+
+.goal-item-marks {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 14px;
+}
+
+.goal-enemy,
+.goal-boss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.goal-boss-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.goal-prices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.goal-price-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+/* A step a skill level completes: its title and what it needs besides the level. */
+.goal-complete {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+}
+
+/* The steps of the Dashboard stand in their card as the rows of Next steps. */
+.dash-next .reason-list { max-width: 100%; }

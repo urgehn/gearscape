@@ -350,6 +350,20 @@ describe('the rail of a narrow window', () => {
   });
 });
 
+describe('the navigation', () => {
+  // Ten items today, twelve with Skilling and Upgrades, and four more as headroom (the stage 3b
+  // part 1 plan, D22): the bar of the active entry stands so many items down the list.
+  it("theme: the bar's slide is written up to the sixteenth item", () => {
+    expect(styleOf('.nav-links:has(> li:nth-child(2) > .active)::before', 'transform')).toBe('translateY(var(--nav-item-h))');
+    for (let item = 3; item <= 16; item += 1) {
+      expect(styleOf(`.nav-links:has(> li:nth-child(${item}) > .active)::before`, 'transform'), `item ${item}`).toBe(`translateY(calc(var(--nav-item-h) * ${item - 1}))`);
+    }
+    // Past the sixteenth an entry is marked by its wash alone.
+    expect(styleOf('.nav-links:has(> li:nth-child(n + 17) > .active)::before', 'opacity')).toBe('0');
+    expect(() => styleOf('.nav-links:has(> li:nth-child(17) > .active)::before', 'transform')).toThrow();
+  });
+});
+
 describe('the boss list', () => {
   it('gives a collapsed row the head of a row in full: same inset, the name in the same letters', () => {
     const inset = styleOf('.boss-row-full', 'padding').split(' ').at(-1);

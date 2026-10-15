@@ -7,6 +7,8 @@
 import { canBeTask } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
+import { goalPanel } from '../../../src/shared/progress/panels.js';
+import { GROUPS, rankGoals } from '../../../src/shared/progress/rank.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
@@ -16,6 +18,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { SKILLS } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
+import { goalAccount, goalsFor, panelCtx, progressCatalogue } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
 
 export const NOW = Date.UTC(2026, 9, 12, 18, 0, 0);
@@ -310,11 +313,12 @@ const nothingFound = () =>
 // What each view loads on a first start without RuneLite and without a
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
-  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, sync: nothingFound(), datasets: offlineDatasets(), settings: appSettings({ lastActiveAccountId: null }) },
+  dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, next: null, nextFailed: false, sync: nothingFound(), datasets: offlineDatasets(), settings: appSettings({ lastActiveAccountId: null }) },
   account: { active: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
   bank: null,
   bosses: { list: null, setup: null },
   slayer: { slayer: null, setup: null, setupFailed: false },
+  next: { next: null, account: null, detail: null, detailFailed: false },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -991,11 +995,172 @@ export function travelSample(kind, { id = 'boss:vorkath', name = null, accountId
   };
 }
 
+// === Next steps ===
+// The NextStepsViews and GoalDetails (plan 5.7, 5.9) are built from the progress fixtures with the
+// same shared modules the main process uses (test/shared/progress/goalData.js): the goals of "Test
+// Main" with the bank `mid`, ranked, each page made by goalPanel(), and the view put together as
+// nextStepsView() of engines.js does. They carry the id of the other samples' account, so a page's
+// setup and Getting there (the samples above) are drawn for it; a boss's row says whether it has a
+// setup as the boss list's samples do.
+
+// The SlayerView the steps are ranked with, whose task is pinned: the Blue dragons task of the
+// Dashboard's sample.
+const nextTask = () => slayerViewFor('Blue Dragons', { name: 'Blue dragons' });
+
+// The forms of an account the samples are built for: the exporter's sections (full), the hiscores
+// and Quest Helper alone (noExporter: no quests, diaries or Combat Achievements), and full with the
+// chompy line of the Western Provinces marked by hand ("Undo").
+const CHOMPY_MARK = 'progress:manual:reach-30-chompy-or-jubbly-bird-kills';
+function progressAccount(form) {
+  if (form === 'marked') return goalAccount('mid', 'full', { manual: { unlocks: { [CHOMPY_MARK]: true } } });
+  return goalAccount('mid', form);
+}
+
+// → { account, goals, ranked, task } of a form, with the pinned task or without (task false); built
+// once and never handed out as it is (the views and pages made of it are copies).
+const progressBuilt = new Map();
+function progressOf(form, task = true) {
+  const key = JSON.stringify([form, task]);
+  if (!progressBuilt.has(key)) {
+    const account = progressAccount(form);
+    const slayerTask = task ? nextTask() : null;
+    const goals = goalsFor(account, { task: slayerTask });
+    progressBuilt.set(key, { account, goals, ranked: rankGoals(goals), task: slayerTask });
+  }
+  return progressBuilt.get(key);
+}
+
+const TRIMMED = 12;
+
+// → NextStepsView: what progress.next() answers for the sample account in a form.
+//   task     false: no Slayer task is pinned
+//   missing  the datasets the view names as not downloaded
+//   empty    no step stands in any group (GOAL_NONE)
+//   trim     true: each group holds its first twelve steps only (those of the first ten among them),
+//            or a number: that many; a view as small as a test of it needs, which renders faster
+export function nextStepsView({ form = 'full', task = true, missing = [], empty = false, trim = false } = {}) {
+  const { account, ranked } = progressOf(form, task);
+  const kept = trim === true ? TRIMMED : Number.isInteger(trim) ? trim : Infinity;
+  const groups = GROUPS.map((id) => ({ id, goals: empty ? [] : ranked.groups[id].slice(0, kept) }));
+  const has = (name) => account.sections[name]?.value !== undefined && account.sections[name]?.value !== null;
+  const nothing = empty && !task;
+  return structuredClone({
+    accountId: ACCOUNT_ID,
+    pinned: task ? ranked.pinned : null,
+    groups,
+    top: empty ? [] : ranked.top,
+    order: reason('GOAL_ORDER'),
+    notes: [
+      ...(has('quests') ? [] : [reason('QUEST_STATES_UNKNOWN')]),
+      ...(has('diaries') ? [] : [reason('DIARY_UNKNOWN')]),
+      ...(has('ca') ? [] : [reason('CA_UNKNOWN')]),
+      ...(nothing ? [reason('GOAL_NONE')] : []),
+    ],
+    sources: Object.fromEntries(['quests', 'diaries', 'ca'].map((name) => [name, has(name) ? { source: account.sections[name].source, at: SYNCED } : null])),
+    counts: Object.fromEntries(groups.map(({ id, goals }) => [id, goals.length])),
+    missing,
+  });
+}
+
+// Whether the boss list's samples have a setup for a boss, which the rows of the progress fixtures
+// do not say (the engines' rows do).
+const hasSetupOf = (key) => [...bossList().rows, ...wildernessBossList().rows].some((row) => row.key === key && row.hasSetup === true);
+
+// → GoalDetail: what progress.goal(goalId) answers for the sample account in a form.
+export function goalDetail(goalId, { form = 'full' } = {}) {
+  return once(JSON.stringify(['goal', goalId, form]), () => {
+    const { account, goals, ranked, task } = progressOf(form);
+    const listed = [ranked.pinned, ...GROUPS.flatMap((id) => ranked.groups[id])].filter(Boolean);
+    const goal = listed.find((row) => row.id === goalId) ?? goals.find((row) => row.id === goalId);
+    if (!goal) throw new Error(`the sample account has no step "${goalId}"`);
+    const panel = goalPanel(goal, progressCatalogue(), panelCtx(account, { goals, task }));
+    const boss = panel.kind === 'bossLearn' || panel.kind === 'bossFarm';
+    return { accountId: ACCOUNT_ID, goal, panel: boss ? { ...panel, row: { ...panel.row, hasSetup: hasSetupOf(panel.row?.key) } } : panel };
+  });
+}
+
+// The steps of the samples' pages, by the kind of their panel.
+export const NEXT_GOALS = Object.freeze({
+  quest: 'quest:desert-treasure-ii-the-fallen-empire',
+  diary: 'diary:kourend-and-kebos:easy',
+  marked: 'diary:western-provinces:easy',
+  ca: 'ca:hard',
+  unlock: 'unlock:infernal-cape',
+  priced: 'unlock:black-mask',
+  skill: 'skill:agility',
+  boss: 'learn:vorkath',
+  zulrah: 'learn:zulrah',
+  vetion: 'learn:vetion',
+  slayer: 'slayer:current',
+});
+
+// What the Next steps view's load() resolves to.
+// The list keeps 25 steps of each group (Show more of every group is on screen), the list without the
+// exporter 50 (its first marks stand past its first forty quests).
+const nextData = (fields = {}) => ({ next: nextStepsView({ trim: 25 }), account: accountAnswer(), detail: null, detailFailed: false, ...fields });
+const pageData = (goalId, fields = {}, form = 'full') => nextData({ next: nextStepsView({ form, trim: true }), detail: goalDetail(goalId, { form }), ...fields });
+
+// The Bosses view's sample of Vorkath with a second inventory, so the tabs of the panel are on screen.
+function vorkathWithTwoInventories() {
+  const setup = setupView('bank');
+  const second = structuredClone(setup.result.inventories[0]);
+  second.label = 'With a cannon';
+  setup.result.inventories.push(second);
+  return setup;
+}
+
+// What the Next steps view loads, by name.
+const NEXT_SAMPLES = {
+  // The list: the exporter's account on a Blue dragons task; without the exporter (every quest under
+  // "State not known", with its select, and the marks of the diary tiers and milestones); wiki data
+  // missing, and sections older than a day; nothing to suggest; a page that could not be loaded.
+  list: () => nextData(),
+  noExporter: () => nextData({ next: nextStepsView({ form: 'noExporter', task: false, trim: 50 }) }),
+  missing: () => nextData({
+    next: nextStepsView({ missing: ['progress-pages', 'quest-list'], trim: true }),
+    account: accountAnswer(fullAccount({ sections: { ...fullAccount().sections, quests: section({}, 'exporter', 2 * DAY), skills: section(skills(), 'exporter', 3 * DAY) } })),
+  }),
+  empty: () => nextData({ next: nextStepsView({ task: false, empty: true }) }),
+  detailFailed: () => nextData({ next: nextStepsView({ trim: true }), detailFailed: true }),
+  // A page of each kind.
+  quest: () => pageData(NEXT_GOALS.quest),
+  diary: () => pageData(NEXT_GOALS.diary),
+  marked: () => pageData(NEXT_GOALS.marked, {}, 'marked'),
+  ca: () => pageData(NEXT_GOALS.ca),
+  unlock: () => pageData(NEXT_GOALS.unlock),
+  priced: () => pageData(NEXT_GOALS.priced),
+  skill: () => pageData(NEXT_GOALS.skill),
+  // A boss to learn: Vorkath with its setup and Getting there, with two inventories, and with both
+  // calls failed; Zulrah, whose tables list a task-only item (the on-task switch); Vet'ion, a boss of
+  // the Wilderness, picked for risk.
+  boss: () => pageData(NEXT_GOALS.boss, { setup: setupView('bank'), setupFailed: false, travel: travelSample('boss'), travelFailed: false }),
+  bossTabs: () => pageData(NEXT_GOALS.boss, { setup: vorkathWithTwoInventories(), setupFailed: false, travel: travelSample('boss'), travelFailed: false }),
+  bossFailed: () => pageData(NEXT_GOALS.boss, { setup: null, setupFailed: true, travel: null, travelFailed: true }),
+  zulrah: () => pageData(NEXT_GOALS.zulrah, { setup: setupViewFor('zulrah'), setupFailed: false }),
+  vetion: () => pageData(NEXT_GOALS.vetion, { setup: wildernessSetupViewFor('vetion'), setupFailed: false }),
+  // The Slayer task: the setup the Slayer view shows and its Getting there.
+  slayer: () => pageData(NEXT_GOALS.slayer, {
+    setup: slayerSetupViewFor('Blue Dragons'),
+    setupFailed: false,
+    travel: travelSample('grouped', { id: 'slayer:blue dragons' }),
+    travelFailed: false,
+  }),
+};
+
+export const NEXT_KINDS = Object.freeze(Object.keys(NEXT_SAMPLES));
+
+// → what the Next steps view's load() resolves to, for one of NEXT_KINDS. A new object on every call.
+export function nextSample(kind) {
+  if (!Object.hasOwn(NEXT_SAMPLES, kind)) throw new Error(`no Next steps sample "${kind}"; the samples are ${NEXT_KINDS.join(', ')}`);
+  return structuredClone(NEXT_SAMPLES[kind]());
+}
+
 // === The Dashboard ===
 
-// → what the Dashboard's load() resolves to, { account, slayer, list, slayerFailed, listFailed }:
-// the sample account (combat 103, total 1,591) on a Blue dragons task, with the boss list of
-// bossList(), whose 16 ready bosses are all without a setup. All three are of one account.
+// → what the Dashboard's load() resolves to, { account, slayer, list, slayerFailed, listFailed,
+// next, nextFailed }: the sample account (combat 103, total 1,591) on a Blue dragons task, with the
+// boss list of bossList(), whose 16 ready bosses are all without a setup, and its next steps. All
+// four are of one account.
 export function dashboardData(overrides = {}) {
   return {
     account: accountAnswer(),
@@ -1003,6 +1168,8 @@ export function dashboardData(overrides = {}) {
     list: bossList(),
     slayerFailed: false,
     listFailed: false,
+    next: nextStepsView({ trim: true }),
+    nextFailed: false,
     sync: syncState(),
     datasets: datasets(),
     settings: appSettings(),

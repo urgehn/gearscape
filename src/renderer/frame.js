@@ -114,14 +114,16 @@ export function pageTitle(view, crumb = null) {
 
 // The groups of the navigation, by the ids of their views, in the order they stand in: the
 // Dashboard on top without a label, then what the player has, what the player fights, and how
-// the account progresses. A view the app does not have (yet) is left out, and so is a group that
-// is left without a view: the room is kept for Upgrades, Quests & Diaries and Skilling, and no
-// entry leads to nothing. A view that no group names stands at the end of the list.
+// the account progresses (Next steps, then Quests & Diaries, the one view of the quests, the
+// Achievement Diaries and the Combat Achievements; the stage 3b part 1 plan, D22). A view the app
+// does not have (yet) is left out, and so is a group that is left without a view: the room is kept
+// for Upgrades and Skilling, and no entry leads to nothing. A view that no group names stands at
+// the end of the list. Ten items today, labels counted; twelve with the two that are kept room for.
 export const NAV_GROUPS = Object.freeze([
   Object.freeze({ label: null, views: Object.freeze(['dashboard']) }),
   Object.freeze({ label: 'You', views: Object.freeze(['account', 'bank']) }),
   Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades']) }),
-  Object.freeze({ label: 'Progress', views: Object.freeze(['quests', 'skilling']) }),
+  Object.freeze({ label: 'Progress', views: Object.freeze(['next', 'quests', 'skilling']) }),
 ]);
 // The views pinned at the foot of the sidebar, next to the account chip.
 export const FOOT_VIEWS = Object.freeze(['settings']);
@@ -129,8 +131,9 @@ export const FOOT_VIEWS = Object.freeze(['settings']);
 // A small line icon of each view, drawn in the colour of its entry (steel, and the accent where
 // it is the view on screen): a house, the bars of the game's Stats tab, a bank chest, a horned
 // skull, a closed helm with the T of its visor and a crest (the Slayer helmet; a plain dome read
-// as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a quest scroll, a
-// pickaxe and the game's wrench. Written in the source, never data; decoration, as the title
+// as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a signpost with a
+// board to each side (Next steps: which way to go now), a quest scroll, a pickaxe and the game's
+// wrench. Written in the source, never data; decoration, as the title
 // stands beside it.
 const ICON_PATHS = {
   dashboard: '<path d="M2.75 8.25 9 3l6.25 5.25"/><path d="M4.5 7v8h9V7"/><path d="M7.5 15v-4.25h3V15"/>',
@@ -139,6 +142,7 @@ const ICON_PATHS = {
   bosses: '<path d="M9 4c-3.1 0-5.25 2.2-5.25 5.1 0 1.8.85 3.05 1.9 3.75v2.65h6.7v-2.65c1.05-.7 1.9-1.95 1.9-3.75C14.25 6.2 12.1 4 9 4z"/><path d="M4.6 6 2.75 2.75l3.1 1.4M13.4 6l1.85-3.25-3.1 1.4"/><circle cx="7" cy="9.5" r="1.1"/><circle cx="11" cy="9.5" r="1.1"/><path d="M8 15.5v-1.75M10 15.5v-1.75"/>',
   slayer: '<path d="M4 15.5V9a5 5 0 0 1 10 0v6.5h-3.25l-.5-2.25h-2.5l-.5 2.25z"/><path d="M6.25 9.5h5.5M9 9.5v3.75"/><path d="M9 4V1.75"/>',
   upgrades: '<path d="M9 15.25V3.5"/><path d="M4.75 7.75 9 3.5l4.25 4.25"/><path d="M3 15.25h12"/>',
+  next: '<path d="M9 2.25v13.5"/><path d="M6.5 15.75h5"/><path d="M9 3.75h4.75l1.75 1.75-1.75 1.75H9"/><path d="M9 8.75H4.25L2.5 10.5l1.75 1.75H9"/>',
   quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
   skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
   settings: '<path d="M11.9 2.85a3.55 3.55 0 0 0-3.85 4.7L2.9 12.7a1.6 1.6 0 0 0 2.27 2.27l5.15-5.15a3.55 3.55 0 0 0 4.7-3.85l-2.15 2.15-1.95-.4-.4-1.95z"/>',

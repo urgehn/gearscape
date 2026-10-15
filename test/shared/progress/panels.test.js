@@ -234,10 +234,15 @@ describe('panels', () => {
     const panel = goalPanel(learn, progressCatalogue(), ctx);
     expect(panel).toEqual({ kind: 'bossLearn', row: ctx.rows.find((row) => row.key === key), activityId: `boss:${key}` });
 
-    // A SlayerView of the test: the task shows the activity of the choice stored for it.
+    // A SlayerView of the test: the task shows the activity of the choice stored for it, and
+    // Getting there is the task's own, as the Slayer view asks it (travelId).
     const task = { state: 'task', task: { name: 'Test Wyrms', amount: 5, activityId: 'slayer:Test Wyrms', shown: 'monster:test-wyrm' } };
     const slayerCtx = panelCtx(account, { goals: goalsFor(account, { task }), task });
-    expect(goalPanel(byId(slayerCtx.goals, 'slayer:current'), progressCatalogue(), slayerCtx)).toEqual({ kind: 'slayer', activityId: 'monster:test-wyrm', monster: null });
+    expect(goalPanel(byId(slayerCtx.goals, 'slayer:current'), progressCatalogue(), slayerCtx)).toEqual({ kind: 'slayer', activityId: 'monster:test-wyrm', travelId: 'slayer:Test Wyrms', monster: null });
+    // A task without an activity (a boss task whose boss is not named yet) has neither.
+    const unnamed = { state: 'bossUnnamed', task: { name: 'Boss', amount: 5, activityId: null } };
+    const unnamedCtx = panelCtx(account, { goals: goalsFor(account, { task: unnamed }), task: unnamed });
+    expect(goalPanel(byId(unnamedCtx.goals, 'slayer:current'), progressCatalogue(), unnamedCtx)).toEqual({ kind: 'slayer', activityId: null, travelId: null, monster: null });
 
     // Agility 71 completes Hard Morytania; the bank has Agility 70 at its level's own xp.
     const skill = goalPanel(byId(ctx.goals, 'skill:agility'), progressCatalogue(), ctx);

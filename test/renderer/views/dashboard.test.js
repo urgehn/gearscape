@@ -1,15 +1,18 @@
 // The Dashboard: the first view, which answers "what now". The current Slayer task in one line
-// with the way to its setup, and the first bosses the account is ready for with the way to all of
-// them (amendment 11.8; plan task 14 rules 2 and 3, D23; plan item 8 of the simplification). While
-// no account is shown it is the first start (plan item 9).
+// with the way to its setup, the first five next steps with the way to all of them (the stage 3b part
+// 1 plan, D23), and the first bosses the account is ready for with the way to all of them (amendment
+// 11.8; plan task 14 rules 2 and 3, D23; plan item 8 of the simplification). While no account is shown
+// it is the first start (plan item 9).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { bossPortrait } from '../../../src/renderer/components/bossPortrait.js';
 import { getConnected } from '../../../src/renderer/components/getConnected.js';
+import { goalRow } from '../../../src/renderer/components/goalRow.js';
 import { taskCard, taskStrip } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { listNotices, openBossPatch, readyListPatch } from '../../../src/renderer/views/bosses.js';
-import dashboard, { READY_SHOWN, readyOrder } from '../../../src/renderer/views/dashboard.js';
+import dashboard, { READY_SHOWN, firstSteps, readyOrder } from '../../../src/renderer/views/dashboard.js';
+import { nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
 import slayer, { slayerNotice } from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -25,6 +28,7 @@ import {
   dashboardData,
   datasets,
   fakeContext,
+  nextStepsView,
   setupView,
   slayerSample,
   syncState,
@@ -36,6 +40,7 @@ const ACCOUNT = '-1234567890123456789';
 const OPEN_SETUP = '<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">Open setup</button>';
 const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
 const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const NEXT_FAILED = 'The next steps could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
 const render = (data, state = {}) => toString(dashboard.render(data, { now: NOW, ...state }));
 const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
@@ -105,9 +110,10 @@ const mixedRows = () => [
   bossRow('bryophyta', 'ready', { name: 'Bryophyta', tier: null }),
 ];
 
-// window.gearscape as far as the Dashboard uses it: the three calls of D23, and the sync state,
-// the state of the wiki data and the settings, which the card of a first start follows.
-function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), sync = syncState(), status = datasets(), settings = appSettings() } = {}) {
+// window.gearscape as far as the Dashboard uses it: the calls of D23 (the account, the task, the
+// boss list and the next steps), and the sync state, the state of the wiki data and the settings,
+// which the card of a first start follows.
+function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), steps = dashboardData().next, sync = syncState(), status = datasets(), settings = appSettings() } = {}) {
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
@@ -116,6 +122,7 @@ function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slaye
     account: { get: answer(account) },
     slayer: { get: answer(slayerView) },
     bosses: { list: answer(list) },
+    progress: { next: answer(steps) },
     accounts: { state: answer(sync) },
     data: { status: answer(status) },
     settings: { get: answer(settings) },
@@ -133,7 +140,7 @@ describe('dashboard view', () => {
     // The boss list hangs on the wiki data, the freshness of the task and the steps of a first
     // start on the sync.
     expect(dashboard.reloadOn).toEqual(['data-status', 'sync-status']);
-    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'add-account']);
+    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'open-goal', 'show-next', 'add-account']);
     expect(Object.keys(dashboard.inputs)).toEqual(['rsn']);
   });
 
@@ -143,12 +150,12 @@ describe('dashboard view', () => {
       const api = fakeApi({ account: data.account, slayerView: data.slayer, list: data.list });
 
       expect(await dashboard.load(api, {})).toEqual(data);
-      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.accounts.state, api.data.status, api.settings.get]) expect(call).toHaveBeenCalledExactlyOnceWith();
+      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.progress.next, api.accounts.state, api.data.status, api.settings.get]) expect(call).toHaveBeenCalledExactlyOnceWith();
     });
 
     it('without an account answers null for the task and the list, and what a first start needs', async () => {
       const fresh = FRESH_INSTALL().dashboard;
-      const api = fakeApi({ account: null, slayerView: null, list: null, sync: fresh.sync, status: fresh.datasets, settings: fresh.settings });
+      const api = fakeApi({ account: null, slayerView: null, list: null, steps: null, sync: fresh.sync, status: fresh.datasets, settings: fresh.settings });
 
       expect(await dashboard.load(api, {})).toEqual(fresh);
     });
@@ -163,11 +170,14 @@ describe('dashboard view', () => {
       const noList = await dashboard.load(fakeApi({ list: new Error('the rows could not be built') }), {});
       expect(noList).toEqual({ ...data, list: null, listFailed: true });
 
+      const noSteps = await dashboard.load(fakeApi({ steps: new Error('the goals could not be built') }), {});
+      expect(noSteps).toEqual({ ...data, next: null, nextFailed: true });
+
       const noSync = await dashboard.load(fakeApi({ sync: new Error('no state'), status: new Error('no status'), settings: new Error('no settings') }), {});
       expect(noSync).toEqual({ ...data, sync: null, datasets: null, settings: null });
 
       // Each failure is in the log.
-      expect(error).toHaveBeenCalledTimes(5);
+      expect(error).toHaveBeenCalledTimes(6);
       expect(String(error.mock.calls[0][0])).toContain('Slayer task');
       expect(String(error.mock.calls[1][0])).toContain('boss list');
     });
@@ -221,10 +231,11 @@ describe('dashboard view', () => {
       '<div class="card-header"><div><div class="card-title">Ready bosses</div><div class="card-sub">Hardest you are ready for first</div></div><button type="button" class="btn btn-sm" data-action="show-ready">All 16 ready</button></div>',
     );
 
-    // From top to bottom, and nothing else: the task and the card of bosses.
-    expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
+    // From top to bottom, and nothing else: the task, the next steps and the card of bosses.
+    expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Next steps</div>'));
+    expect(markup.indexOf('<div class="card-title">Next steps</div>')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
     expect(markup).toMatch(/^<div class="stack">\s*<section class="card task-strip"/);
-    expect(count(markup, '<section class="card')).toBe(2);
+    expect(count(markup, '<section class="card')).toBe(3);
     // The Dashboard asks for no setup: no slot, no panel.
     expect(markup).not.toContain('setup-');
     // Nor for Getting there: its hint comes with the task (SlayerView.travelHint), quietly in the line.
@@ -232,7 +243,7 @@ describe('dashboard view', () => {
     expect(markup).not.toContain('travel-');
     const hinted = render({ ...data, slayer: { ...data.slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } });
     expect(hinted).toContain('<div class="task-strip-hint"><div class="reason reason-quiet reason-info"><span class="reason-text">Suggested way to Taverley Dungeon: Fairy ring AKQ.</span>');
-    expect(count(hinted, '<section class="card')).toBe(2);
+    expect(count(hinted, '<section class="card')).toBe(3);
   });
 
   it('dashboard: "All N ready" opens the Bosses view on the bosses that are ready', async () => {
@@ -483,6 +494,54 @@ describe('dashboard view', () => {
     expect(count(markup, HOSTILE_ESCAPED)).toBeGreaterThanOrEqual(3);
     expect(markup).toContain(`<span class="boss-name">${HOSTILE_ESCAPED}</span>`);
     expect(markup).toContain(`<span class="task-name">${HOSTILE_ESCAPED}</span>`);
+  });
+
+  it('dashboard: the card holds the first five of top and All next steps; a failed progress part says so and leaves the rest', () => {
+    const data = dashboardData();
+    const card = cardOf(render(data), 'Next steps');
+    const view = data.next;
+    const shown = firstSteps(view);
+
+    // The first five of the first ten, in their order, each the row of Next steps.
+    expect(shown.map((goal) => goal.id)).toEqual(view.top.slice(0, 5));
+    expect(card).toContain('<div class="card-header"><div class="card-title">Next steps</div><button type="button" class="btn btn-sm" data-action="show-next">All next steps</button></div>');
+    expect(card).toContain(`<div class="goal-rows">${shown.map((goal) => toString(goalRow(goal, NOW))).join('')}</div>`);
+    expect(count(card, 'data-action="open-goal"')).toBe(5);
+    // The Slayer task is the strip's, not a row of the card.
+    expect(card).not.toContain('data-goal="slayer:current"');
+    // Where no step stands to do, what Next steps says instead, quietly.
+    const empty = cardOf(render(dashboardData({ next: nextStepsView({ task: false, empty: true }) })), 'Next steps');
+    expect(empty).not.toContain('goal-row');
+    expect(empty).toContain(sentence(reason('GOAL_NONE')));
+    expect(empty).toContain('reason-quiet');
+
+    // A part that could not be loaded says so, without the way to all; the rest stands.
+    const failed = render(dashboardData({ next: null, nextFailed: true }));
+    expect(cardOf(failed, 'Next steps')).toBe(`<section class="card dash-next"><div class="card-header"><div class="card-title">Next steps</div></div><div class="note-box">${NEXT_FAILED}</div></section>`);
+    expect(failed).toContain('class="card task-strip"');
+    expect(readyRows(failed)).toHaveLength(6);
+    // An answer for another account is not shown, nor one while no account is.
+    expect(render(dashboardData({ next: { ...view, accountId: 'rsn:iron tester' } }))).not.toContain('Next steps');
+    expect(render(dashboardData({ next: null }))).not.toContain('Next steps');
+  });
+
+  it('dashboard: a step opens its page in Next steps, and All next steps the list, for the account of the steps', async () => {
+    const data = dashboardData();
+    const ctx = fakeContext(vi, { data });
+    const [first] = firstSteps(data.next);
+
+    await dashboard.actions['open-goal'](ctx, { goal: first.id });
+    await dashboard.actions['show-next'](ctx, {});
+    expect(ctx.navigate.mock.calls).toEqual([['next', nextGoalPatch(ACCOUNT, first.id)], ['next', nextListPatch(ACCOUNT)]]);
+    // Only a step the card shows.
+    const sixth = data.next.top[5];
+    for (const goal of [sixth, 'quest:no-such-quest', 'slayer:current', '', undefined]) await dashboard.actions['open-goal'](ctx, { goal });
+    expect(ctx.navigate).toHaveBeenCalledTimes(2);
+    // Nothing without the steps.
+    const without = fakeContext(vi, { data: dashboardData({ next: null, nextFailed: true }) });
+    await dashboard.actions['open-goal'](without, { goal: first.id });
+    await dashboard.actions['show-next'](without, {});
+    expect(without.navigate).not.toHaveBeenCalled();
   });
 
   it('a part that could not be loaded says so, and the others stay on screen', () => {

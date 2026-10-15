@@ -13,6 +13,8 @@ import {
   DAY,
   FRESH_INSTALL,
   HOUR,
+  NEXT_GOALS,
+  NEXT_KINDS,
   KNOWN_ACCOUNTS,
   NOW,
   SETUP_KINDS,
@@ -24,6 +26,8 @@ import {
   bossList,
   dashboardData,
   datasets,
+  nextSample,
+  nextStepsView,
   SLAYER_KINDS,
   settingsData,
   setupView,
@@ -91,6 +95,10 @@ const SAMPLES = {
     dashboardData({ slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } }),
     // The suggested way to the task's first place (Getting there).
     dashboardData({ slayer: { ...slayerSample('blueDragons').slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } }),
+    // Next steps without the exporter, with nothing to suggest, and a part that could not be loaded.
+    dashboardData({ next: nextStepsView({ form: 'noExporter', task: false, trim: true }) }),
+    dashboardData({ next: nextStepsView({ task: false, empty: true }) }),
+    dashboardData({ next: null, nextFailed: true }),
   ],
   account: [
     FRESH_INSTALL().account,
@@ -145,6 +153,8 @@ const SAMPLES = {
     ...SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
     { ...slayerSample('blueDragons'), slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } },
   ],
+  // The list in each of its states, and a page of each kind (the states below open them).
+  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample)],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -173,10 +183,13 @@ const STATES = [
   // the three filters of the list; and a search that finds bosses, one that finds none and one
   // that the filters leave nothing of. render() takes these as they are.
   { open: 'vorkath' },
-  { open: 'vorkath', expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
-  { open: 'zulrah', onTask: { vorkath: true } },
+  { open: 'vorkath', goal: NEXT_GOALS.boss, expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
+  { open: 'zulrah', goal: NEXT_GOALS.zulrah, onTask: { vorkath: true } },
   // A boss of the Wilderness.
-  { open: 'vetion' },
+  { open: 'vetion', goal: NEXT_GOALS.vetion },
+  // Next steps: the page of a step of each kind, and the groups shown further.
+  ...['quest', 'diary', 'marked', 'ca', 'unlock', 'priced', 'skill', 'boss', 'slayer'].map((kind) => ({ goal: NEXT_GOALS[kind] })),
+  { shown: { now: 20, almost: 20, later: 20, unknown: 50 }, shared: { folds: { goalGroup: true } } },
   { filter: { state: 'locked', tier: 'Elite', noKills: true } },
   { query: 'gwd' },
   { query: 'no such boss' },
@@ -186,9 +199,10 @@ const STATES = [
   { monster: 'Desert Lizard', expanded: { weapon: true }, inventoryTab: 1 },
   { monster: 'Blue dragon' },
   // Getting there: the other ways of the places of the samples open, on the page of Vorkath too.
-  { open: 'vorkath', travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
+  { open: 'vorkath', goal: NEXT_GOALS.boss, travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
+  { goal: NEXT_GOALS.slayer, travelOpen: { 'test-dungeon': true, 'taverley-dungeon': true, 'test-cave': true } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true } } },
+  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
 ];
 
 function deepFreeze(value) {
@@ -211,7 +225,7 @@ const markupOf = (view) =>
 const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((match) => match[1]);
 
 describe('view registry', () => {
-  it('view registry: lists Dashboard, Account, Bank, Bosses, Slayer and Settings, the Dashboard first', () => {
+  it('view registry: lists Dashboard, Account, Bank, Bosses, Slayer, Next steps and Settings, the Dashboard first', () => {
     // The order of the sidebar. The first is the view the app opens with.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
       ['dashboard', 'Dashboard'],
@@ -219,6 +233,7 @@ describe('view registry', () => {
       ['bank', 'Bank'],
       ['bosses', 'Bosses'],
       ['slayer', 'Slayer'],
+      ['next', 'Next steps'],
       ['settings', 'Settings'],
     ]);
   });
@@ -385,28 +400,32 @@ describe('the keyboard focus after a fold', () => {
   it('stays on the control of the fold', () => {
     // The list, and the page of a boss with a setup and of one that is ready (its "In your favour").
     const ready = bossList().rows.find((row) => row.state === 'ready' && row.positives.length > 0);
-    const BASES = [{}, { open: 'vorkath' }, { open: 'zulrah' }, { open: ready.key }];
+    // And the page of a diary tier of Next steps, whose rewards that do not matter fold.
+    const BASES = [{}, { open: 'vorkath' }, { open: 'zulrah' }, { open: ready.key }, { goal: NEXT_GOALS.diary }];
     const seen = new Set();
     for (const view of VIEWS) {
       for (const data of SAMPLES[view.id]) {
-        for (const [base, name] of BASES.flatMap((given) => FOLDS.map((fold) => [given, fold]))) {
+        for (const base of BASES) {
+          // Drawn once with every fold closed; each fold it holds is then opened in turn.
           const closed = toString(view.render(data, { now: NOW, ...base, shared: { folds: {} } }));
-          const toggle = closed.match(new RegExp(`<button [^>]*data-action="fold" data-fold="${name}"[^>]*>`))?.[0];
-          if (toggle === undefined) continue;
-          seen.add(name);
-          const id = toggle.match(/ id="([^"]*)"/)?.[1];
-          // A fold a view draws more than once (what was not found, under each inventory of a
-          // setup) tells its controls apart by a key, which their ids carry.
-          const key = toggle.match(/ data-key="([^"]*)"/)?.[1] ?? null;
-          const own = key === null ? `fold-${name}` : `fold-${name}-${key}`;
-          const selector = focusSelector({ id, dataset: { action: 'fold', fold: name } });
-          expect(selector, `${view.id} ${name}`).toBe(`[id="${own}"]`);
-          const state = { now: NOW, ...base, shared: { folds: {} } };
-          setFold(state, name);
-          const open = toString(view.render(data, state));
-          const again = open.match(new RegExp(`<button [^>]*id="${own}"[^>]*>`, 'g')) ?? [];
-          expect(again, `${view.id} ${name}`).toHaveLength(1);
-          expect(again[0]).toContain(`data-fold="${name}"${key === null ? '' : ` data-key="${key}"`} aria-expanded="true"`);
+          for (const name of FOLDS) {
+            const toggle = closed.match(new RegExp(`<button [^>]*data-action="fold" data-fold="${name}"[^>]*>`))?.[0];
+            if (toggle === undefined) continue;
+            seen.add(name);
+            const id = toggle.match(/ id="([^"]*)"/)?.[1];
+            // A fold a view draws more than once (what was not found, under each inventory of a
+            // setup) tells its controls apart by a key, which their ids carry.
+            const key = toggle.match(/ data-key="([^"]*)"/)?.[1] ?? null;
+            const own = key === null ? `fold-${name}` : `fold-${name}-${key}`;
+            const selector = focusSelector({ id, dataset: { action: 'fold', fold: name } });
+            expect(selector, `${view.id} ${name}`).toBe(`[id="${own}"]`);
+            const state = { now: NOW, ...base, shared: { folds: {} } };
+            setFold(state, name);
+            const open = toString(view.render(data, state));
+            const again = open.match(new RegExp(`<button [^>]*id="${own}"[^>]*>`, 'g')) ?? [];
+            expect(again, `${view.id} ${name}`).toHaveLength(1);
+            expect(again[0]).toContain(`data-fold="${name}"${key === null ? '' : ` data-key="${key}"`} aria-expanded="true"`);
+          }
         }
       }
     }

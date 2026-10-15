@@ -294,11 +294,14 @@ function bossPanel(goal, ctx) {
   return { kind: goal.type, row, activityId: row?.activityId ?? `boss:${key}` };
 }
 
-// The activity the Slayer view shows for the task (task.shown), else its own; the monster picked
-// there is the Slayer view's choice, not the account's, and is not known here.
+// The activity the Slayer view shows for the task (task.shown), else its own, whose setup the page
+// draws; the task's own activity (travelId), whose Getting there the Slayer view draws (a boss task's
+// is its boss). The monster picked there is the Slayer view's choice, not the account's, and is not
+// known here.
 function slayerPanel(ctx) {
   const task = ctx.task?.task;
-  return { kind: 'slayer', activityId: task?.shown ?? task?.activityId ?? null, monster: null };
+  const own = isText(task?.activityId) ? task.activityId : null;
+  return { kind: 'slayer', activityId: isText(task?.shown) ? task.shown : own, travelId: own, monster: null };
 }
 
 function skillPanel(goal, ctx) {

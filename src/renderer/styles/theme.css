@@ -253,8 +253,13 @@ body {
 .nav-links:has(> li:nth-child(10) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 9)); }
 .nav-links:has(> li:nth-child(11) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 10)); }
 .nav-links:has(> li:nth-child(12) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 11)); }
+/* Ten items today and twelve once Skilling and Upgrades are there; four more as headroom. */
+.nav-links:has(> li:nth-child(13) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 12)); }
+.nav-links:has(> li:nth-child(14) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 13)); }
+.nav-links:has(> li:nth-child(15) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 14)); }
+.nav-links:has(> li:nth-child(16) > .active)::before { transform: translateY(calc(var(--nav-item-h) * 15)); }
 /* A longer navigation than that marks its entry by the wash alone. */
-.nav-links:has(> li:nth-child(n + 13) > .active)::before { opacity: 0; }
+.nav-links:has(> li:nth-child(n + 17) > .active)::before { opacity: 0; }
 
 .sidebar-profile {
   position: relative;
@@ -414,6 +419,8 @@ body {
 .nav-group-label,
 .task-strip-label,
 .settings-sub,
+.goal-type,
+.goal-sub,
 .data-table th {
   font-size: var(--text-min);
   font-weight: 600;
@@ -501,7 +508,8 @@ body {
 .rec-list,
 .req-line,
 .checklist-line,
-.travel-place {
+.travel-place,
+.goal-row {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);

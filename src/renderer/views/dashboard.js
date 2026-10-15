@@ -1,9 +1,10 @@
 // Dashboard: the view the app opens with, which answers "what now". The current Slayer task in
-// one line with the way to its setup, and the six most useful bosses the account is ready for
-// with the way to all of them (amendment 11.8). Who the account is stands in the chip of the sidebar. It has no
-// call of its own (plan D23): it asks the calls the Account, Slayer and Bosses views ask, and shows
-// a part of each, drawn as those views draw it: the task of the task card, the rows and the notice
-// of the Bosses view. Every sentence about the account is a reason of the catalogue. While no
+// one line with the way to its setup, the first five of the next steps with the way to all of them
+// (the stage 3b part 1 plan, D23), and the six most useful bosses the account is ready for with the
+// way to all of them (amendment 11.8). Who the account is stands in the chip of the sidebar. It has
+// no call of its own (plan D23): it asks the calls the Account, Slayer, Next steps and Bosses views
+// ask, and shows a part of each, drawn as those views draw it: the task of the task card, the rows of
+// Next steps, the rows and the notice of the Bosses view. Every sentence about the account is a reason of the catalogue. While no
 // account is shown it is the first start: how to get connected.
 import '../styles/blocks.css';
 import '../styles/account.css';
@@ -11,14 +12,17 @@ import '../styles/bosses.css';
 import '../styles/dashboard.css';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
+import { DASHBOARD_SHOWN } from '../../shared/progress/rank.js';
 import { bossFacts, openButton } from '../components/bossRow.js';
 import { getConnected } from '../components/getConnected.js';
-import { quietReasonLine } from '../components/reasonLine.js';
+import { goalRow } from '../components/goalRow.js';
+import { quietReasonLine, quietReasonList } from '../components/reasonLine.js';
 import { taskStrip } from '../components/taskCard.js';
 import { html } from '../html.js';
 import { addAccount, rsnInput } from './addAccount.js';
 import { sortName } from './bossSearch.js';
 import { listNotices, openBossPatch, readyListPatch } from './bosses.js';
+import { nextGoalPatch, nextListPatch } from './next.js';
 import { slayerNotice } from './slayer.js';
 
 const READY_TITLE = 'Ready bosses';
@@ -32,6 +36,9 @@ const READY_WAITS_FOR_DATA = 'Which bosses are ready is not known yet: the wiki 
 const someNotKnown = (count) => `No boss is known to be ready yet. For ${count === 1 ? '1 boss' : `${formatNumber(count)} bosses`} it is not known.`;
 const SLAYER_FAILED = 'The Slayer task could not be shown because of an error in GearScape. The rest of the page is not affected.';
 const LIST_FAILED = 'The ready bosses could not be shown because of an error in GearScape. The rest of the page is not affected.';
+const NEXT_TITLE = 'Next steps';
+const ALL_NEXT = 'All next steps';
+const NEXT_FAILED = 'The next steps could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -87,6 +94,31 @@ function taskPart(data, accountId, now) {
   const view = ofAccount(data.slayer, accountId);
   if (view === null) return '';
   return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskStrip(view, now)}`;
+}
+
+// The steps of a NextStepsView the Dashboard shows: the first five of its first ten (top), in that
+// order, each the row of its group. The Slayer task is the strip's, and no step of "State not known"
+// is among the ten.
+export function firstSteps(next) {
+  const byId = new Map(listOf(next?.groups).flatMap((group) => listOf(group?.goals)).filter(isRecord).map((goal) => [goal.id, goal]));
+  return listOf(next?.top).map((id) => byId.get(id)).filter((goal) => goal !== undefined).slice(0, DASHBOARD_SHOWN);
+}
+
+// The first steps as rows of Next steps, each of which opens its page there, and the way to all of
+// them; where none stands to do, what that view says instead (the sync gives no quest states,
+// nothing to suggest), quietly.
+function nextPart(data, accountId, now) {
+  const failed = data.nextFailed === true;
+  const head = html`<div class="card-header"><div class="card-title">${NEXT_TITLE}</div>${
+    failed ? '' : html`<button type="button" class="btn btn-sm" data-action="show-next">${ALL_NEXT}</button>`
+  }</div>`;
+  if (failed) return html`<section class="card dash-next">${head}<div class="note-box">${NEXT_FAILED}</div></section>`;
+  const next = ofAccount(data.next, accountId);
+  if (next === null) return '';
+  const steps = firstSteps(next);
+  return html`<section class="card dash-next">${head}${
+    steps.length > 0 ? html`<div class="goal-rows">${steps.map((goal) => goalRow(goal, now))}</div>` : quietReasonList(next.notes, now)
+  }</section>`;
 }
 
 // One ready boss: RuneLite's icon of it on the small tile of the boss list (the wiki's picture
@@ -152,17 +184,19 @@ export default {
   reloadOn: ['data-status', 'sync-status'],
 
   // Resolves to { account: { account, derived } | null, slayer: SlayerView|null,
-  // list: BossListView|null, slayerFailed: boolean, listFailed: boolean, sync: SyncState|null,
-  // datasets: DatasetStatus[]|null, settings: Settings|null }. slayer and list are null while no
-  // account is active, and where asking for them threw (the flag then says so). sync, the datasets
+  // list: BossListView|null, slayerFailed: boolean, listFailed: boolean, next: NextStepsView|null,
+  // nextFailed: boolean, sync: SyncState|null, datasets: DatasetStatus[]|null,
+  // settings: Settings|null }. slayer, list and next are null while no account is active, and
+  // where asking for them threw (the flag then says so). sync, the datasets
   // and the settings (how many accounts are hidden) are for the card of a first start, null where
   // they could not be asked for. The account is the root of the page: without it the load fails
   // as a whole.
   async load(api) {
-    const [account, slayer, list, sync, datasets, settings] = await Promise.all([
+    const [account, slayer, list, next, sync, datasets, settings] = await Promise.all([
       api.account.get(),
       part(() => api.slayer.get(), 'Slayer task'),
       part(() => api.bosses.list(), 'boss list'),
+      part(() => api.progress.next(), 'next steps'),
       part(() => api.accounts.state(), 'sync state'),
       part(() => api.data.status(), 'state of the wiki data'),
       part(() => api.settings.get(), 'settings'),
@@ -173,6 +207,8 @@ export default {
       list: list.value,
       slayerFailed: slayer.failed,
       listFailed: list.failed,
+      next: next.value,
+      nextFailed: next.failed,
       sync: sync.value,
       datasets: datasets.value,
       settings: settings.value,
@@ -190,6 +226,7 @@ export default {
     const accountId = active.account.id;
     return html`<div class="stack">
       ${taskPart(data, accountId, state.now)}
+      ${nextPart(data, accountId, state.now)}
       ${readyPart(data, accountId, state.now)}
     </div>`;
   },
@@ -209,6 +246,21 @@ export default {
       const { list } = ctx.data ?? {};
       if (!isRecord(list)) return undefined;
       return ctx.navigate('bosses', readyListPatch(list.accountId));
+    },
+
+    // The title of one of the first steps: its page in Next steps, for the account the steps are of.
+    // Only a step the card shows is opened.
+    'open-goal'(ctx, dataset) {
+      const next = ctx.data?.next;
+      if (!isRecord(next) || !isText(dataset.goal) || !firstSteps(next).some((goal) => goal.id === dataset.goal)) return undefined;
+      return ctx.navigate('next', nextGoalPatch(next.accountId, dataset.goal));
+    },
+
+    // "All next steps": the list of Next steps, with no step open.
+    'show-next'(ctx) {
+      const next = ctx.data?.next;
+      if (!isRecord(next)) return undefined;
+      return ctx.navigate('next', nextListPatch(next.accountId));
     },
 
     // The form of a first start: adds an account by its name (addAccount.js).

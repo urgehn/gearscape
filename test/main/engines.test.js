@@ -3817,12 +3817,12 @@ describe('engines: progress', () => {
       expect(await engines.goal(id, goal.id), goal.id).toBe(detail);
     }
     // A boss's page carries its row of the boss list and its activity, the Slayer task's the activity
-    // the Slayer view shows: the view asks setup.get and travel.get for them.
+    // the Slayer view shows and the task's own: the view asks setup.get and travel.get for them.
     const boss = firsts.find((goal) => goal.type === 'bossLearn');
     const bossPanel = (await engines.goal(id, boss.id)).panel;
     expect(bossPanel.row).toEqual(rows.find((row) => row.key === boss.id.slice('learn:'.length)));
     expect(bossPanel.activityId).toBe(`boss:${boss.id.slice('learn:'.length)}`);
-    expect((await engines.goal(id, 'slayer:current')).panel).toEqual({ kind: 'slayer', activityId: slayerView.task.shown, monster: null });
+    expect((await engines.goal(id, 'slayer:current')).panel).toEqual({ kind: 'slayer', activityId: slayerView.task.shown, travelId: slayerView.task.activityId, monster: null });
 
     // A goal the account has done is no step, and its page still opens.
     const cook = await engines.goal(id, 'quest:cook-s-assistant');

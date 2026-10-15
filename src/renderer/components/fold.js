@@ -29,6 +29,8 @@ export const FOLDS = Object.freeze([
   'placesLocked', // the places of Getting there the account cannot enter yet (gettingThere.js)
   'placesElsewhere', // a Konar task's other places, where kills do not count (gettingThere.js)
   'risk', // the wiki's rules of a death in the Wilderness, under a Wilderness setup (setupPanel.js)
+  'goalGroup', // the steps whose state the sync cannot give, "State not known" (views/next.js)
+  'diaryRewards', // the rewards of a diary tier that matter to none of what GearScape follows (goalPanel.js)
 ]);
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
