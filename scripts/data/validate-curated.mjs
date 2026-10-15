@@ -1,5 +1,6 @@
-// Checks the eight curated item tables of src/shared/data against the whole saved wiki data
-// (plan section 2), with the validators the tests run against the fixture slices:
+// Checks the eight curated item tables of src/shared/data and the table of the game's quest names
+// against the whole saved wiki data (plan section 2), with the validators the tests run against
+// the fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
 //
@@ -15,6 +16,11 @@
 // The death table (death-items.json, Wilderness plan 5.3) is held to the pages "(broken)", "(l)"
 // and "Perdu" of the Wilderness design's saved folder. Without that folder the script says so in
 // a line of its own, "death items: the pages are not saved", which is no problem either.
+//
+// The game's quest names (quest-names.json, stage 3b part 1 plan D28) are held to RuneLite's Quest
+// enum, the quest bucket and the quest list saved under stage-3b: every name of the enum must be
+// met by a page or a row. Without those files a line says so, "quest names: the enum, the quest
+// bucket or the quest list is not saved", and only the table's shape is held.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -28,11 +34,13 @@ import {
   validateItemEquivalents,
   validateItemSets,
   validatePoweredStaffOrder,
+  validateQuestNames,
   validateVariantRules,
   validateWikiGroups,
 } from '../../src/shared/data/validate.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
-import { loadSaved, savedRoot } from './saved.mjs';
+import { readQuestList } from '../../src/shared/progress/quests.js';
+import { enumNames, loadSaved, savedRoot } from './saved.mjs';
 
 const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
 
@@ -46,12 +54,13 @@ const FILES = {
   consumableClasses: 'consumable-classes.json',
   itemSets: 'item-sets.json',
   deathItems: 'death-items.json',
+  questNames: 'quest-names.json',
 };
 
 // The pages the death table is held to, by their titles on the wiki.
 const DEATH_PAGE_TITLES = ['(broken)', '(l)', 'Perdu'];
 
-// → { wikiGroups, itemConditions, … }: the eight tables as a script gets them, read from their files.
+// → { wikiGroups, itemConditions, … }: the nine tables as a script gets them, read from their files.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -73,10 +82,17 @@ export function deathPageTexts(wildernessPages) {
   return new Map(DEATH_PAGE_TITLES.filter((title) => wildernessPages.has(title)).map((title) => [title, wildernessPages.get(title).content]));
 }
 
-// → { equipment, aliases, questNames, index, itemPages, deathPages }: what the tables are checked
-// against, taken from the saved data through the parsers of the app, so the wiki item index is
-// the one the app builds. itemPages is null until the item pages are saved, deathPages until the
-// Wilderness design's pages are.
+// The pages of the quest bucket, in its order, each once, and those of the quest list's rows: what
+// quest-names.json is held to. null for what is not saved.
+export const questPagesOf = (rows) => (Array.isArray(rows) ? [...new Set(rows.map((row) => row?.page_name).filter((page) => typeof page === 'string'))] : null);
+export const questListPagesOf = (html) => (typeof html === 'string' ? [...readQuestList(html).rows.values()].map((row) => row.page) : null);
+
+// → { equipment, aliases, questNames, index, itemPages, deathPages, questEnum, questPages,
+// questListPages }: what the tables are checked against, taken from the saved data through the
+// parsers of the app, so the wiki item index is the one the app builds. itemPages is null until
+// the item pages are saved, deathPages until the Wilderness design's pages are; questEnum
+// ({ commit, names }), questPages and questListPages until stage-3b is. questNames is the list of
+// quest pages variant-rules.json is held to, not the table quest-names.json.
 export function savedData(saved) {
   const equipment = validateEquipment(saved.equipment);
   const aliases = validateAliases(saved.aliases);
@@ -93,16 +109,23 @@ export function savedData(saved) {
     index,
     itemPages: pageTexts(saved.itemPages),
     deathPages: deathPageTexts(saved.wildernessPages ?? null),
+    questEnum: saved.questEnum ? { commit: saved.questEnum.commit, names: enumNames(saved.questEnum.source) } : null,
+    questPages: questPagesOf(saved.questRowsFull ?? null),
+    questListPages: questListPagesOf(saved.questListHtml ?? null),
   };
 }
 
-// → every problem of the eight tables, each with the file it is in.
+// → every problem of the nine tables, each with the file it is in.
 // complete says whether `index` holds every item, so that every Grand Exchange set and every name
-// of the death table must resolve; the fixture slices of the tests hold only a few sets.
+// of the death table must resolve; the fixture slices of the tests hold only a few sets. For
+// quest-names.json it says that questPages and questListPages hold every quest, so that every name
+// of the enum must be met.
 // itemPages: the text of the saved item pages, against which the evidence of the condition rows
 // is held; null checks none of it. deathPages: the three pages the death table is held to
-// (deathPageTexts), or null.
-export function curatedProblems(tables, { equipment, aliases, questNames, index, itemPages = null, deathPages = null }, { complete = true } = {}) {
+// (deathPageTexts), or null. questEnum: { commit, names } of RuneLite's Quest enum, or null.
+export function curatedProblems(tables, {
+  equipment, aliases, questNames, index, itemPages = null, deathPages = null, questEnum = null, questPages = null, questListPages = null,
+}, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
     itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, pages: itemPages }),
@@ -112,6 +135,13 @@ export function curatedProblems(tables, { equipment, aliases, questNames, index,
     consumableClasses: validateConsumableClasses(tables.consumableClasses, { index }),
     itemSets: validateItemSets(tables.itemSets, { index, complete }),
     deathItems: validateDeathItems(tables.deathItems, { index, pages: deathPages, complete }),
+    questNames: validateQuestNames(tables.questNames, {
+      enumNames: questEnum?.names ?? null,
+      commit: questEnum?.commit ?? null,
+      pages: questPages,
+      listNames: questListPages,
+      complete: complete && questPages !== null && questListPages !== null,
+    }),
   };
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
@@ -119,6 +149,12 @@ export function curatedProblems(tables, { equipment, aliases, questNames, index,
 // → the line that says the death table was not held to its pages, or null when it was.
 export function deathPagesLine(deathPages) {
   return deathPages instanceof Map ? null : 'death items: the pages are not saved';
+}
+
+// → the line that says quest-names.json was not held to the saved enum, the bucket and the list,
+// or null when it was.
+export function questNamesLine({ questEnum = null, questPages = null, questListPages = null } = {}) {
+  return questEnum !== null && questPages !== null && questListPages !== null ? null : 'quest names: the enum, the quest bucket or the quest list is not saved';
 }
 
 // → the line that names the condition rows that are not validated, or null when every row is.
@@ -141,6 +177,8 @@ function main(argv) {
   if (notValidated !== null) console.log(notValidated);
   const noDeathPages = deathPagesLine(data.deathPages);
   if (noDeathPages !== null) console.log(noDeathPages);
+  const noQuestNames = questNamesLine(data);
+  if (noQuestNames !== null) console.log(noQuestNames);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

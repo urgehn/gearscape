@@ -1,0 +1,17 @@
+{
+  "generatedAt": "2026-10-15",
+  "source": { "file": "rl_Quest.java", "commit": "e98399f931c60bfa8e42f924da850f508ec8e00d" },
+  "rows": [
+    { "page": "Recipe for Disaster/Another Cook's Quest", "game": "Recipe for Disaster - Another Cook's Quest", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing the Mountain Dwarf", "game": "Recipe for Disaster - Mountain Dwarf", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing the Goblin generals", "game": "Recipe for Disaster - Wartface & Bentnoze", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing Pirate Pete", "game": "Recipe for Disaster - Pirate Pete", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing the Lumbridge Guide", "game": "Recipe for Disaster - Lumbridge Guide", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing Evil Dave", "game": "Recipe for Disaster - Evil Dave", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing Skrach Uglogwee", "game": "Recipe for Disaster - Skrach Uglogwee", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing Sir Amik Varze", "game": "Recipe for Disaster - Sir Amik Varze", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Freeing King Awowogei", "game": "Recipe for Disaster - King Awowogei", "parent": "Recipe for Disaster" },
+    { "page": "Recipe for Disaster/Defeating the Culinaromancer", "game": "Recipe for Disaster - Culinaromancer", "parent": "Recipe for Disaster" },
+    { "page": "Vale Totems (miniquest)", "game": "Vale Totems", "parent": null }
+  ]
+}

@@ -85,6 +85,15 @@ export function readGlobals(wikitext) {
   return values;
 }
 
+// source: RuneLite's Quest.java (R8). → the display names of the enum's entries, in its order,
+// read by the pattern CONSTANT(id, "Name", …). The cutter of the progress fixtures writes them
+// into quest-enum.json, and validate-curated.mjs holds quest-names.json to them.
+export function enumNames(source) {
+  const at = source.search(/\benum\s+Quest\b/);
+  if (at === -1) throw new Error('the saved Quest.java holds no enum Quest');
+  return [...source.slice(at).matchAll(/^\s*[A-Z][A-Z0-9_]*\(\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"/gm)].map((match) => match[1].replace(/\\(.)/g, '$1'));
+}
+
 export function loadSaved(root) {
   const text = (file) => {
     const full = path.join(root, file);

@@ -234,7 +234,7 @@ Each has a default that is safe without an answer; the task named builds the def
 | C | `src/shared/data/milestones.json` | The table (5.5). | 6 |
 | M | `src/shared/data/validate.js` | `validateQuestNames` (3, D28); `validateMilestones` (6, 5.5). | 3, 6 |
 | M | `src/shared/data/index.js` | `tables.questNames` (3); `tables.milestones` (6). | 3, 6 |
-| M | `src/shared/requirements/evaluate.js` | `qp`, `ca`, `slayerUnlock`; `manual` by its `progress:` id; the diary and Combat Achievement tier marks; a quest's state from its parts (D28); `describeReq` of `slayerUnlock` (D8). | 7 |
+| M | `src/shared/requirements/evaluate.js` | `questKey` exported (3); `qp`, `ca`, `slayerUnlock`; `manual` by its `progress:` id; the diary and Combat Achievement tier marks; a quest's state from its parts (D28); `describeReq` of `slayerUnlock` (D8). | 3, 7 |
 | M | `src/shared/requirements/reqReason.js` | `REQ_MARKED` for a marked leaf; `REQ_BOOSTABLE`, `REQ_TO_START` as details (D24). | 7 |
 | M | `src/shared/account.js` | `isUnlockId` takes `progress:` ids (D10); `manualMarkId(text)` (7); `SECTION_SOURCES.questPoints` (9). | 7, 9 |
 | M | `src/shared/setup/context.js` | `reqContext()` passes `questPoints`, `caTiers` and `questParts` from the call's context (D8). | 7 |
@@ -442,6 +442,8 @@ isSoftLine(text) → boolean        a line that speaks of the "ability to …" (
 
 Each form is pinned by a test of `wikiReq.test.js` with a line quoted from the fixtures; `bossPage.js` passes no `bossKeys` and reads every row as before.
 
+As built (task 3): the options are `{ bossKeys, questName }`. `questName(page) → string|null` gives the game's name of a page that is a quest and null for one that is not (`quests.js` builds it from the rows and `quest-names.json`; task 4 builds the diaries' from the same). Without it (the Boss page) a quest is read only with its words in front ("Completion of", "Completed", "Finished", "Must have completed", "Partial completion of", "Starting", "Progressing", "Started", each with an optional "the") or in the icon form of today, so a bare link is no quest and `{{SCP|Quest}} [[Desert Treasure II]] (demonic)` stays manual; with it every quest link must name a quest page, so "Completion of the [[Gnome Restaurant tutorial]]" stays manual. Behind the last quest of a line may stand "subquest", "miniquest", "quest", "(partially)" (started, as today), "started" or "(started, …)" (started), "partial…" (partial), "up until …" (partial: "Started [[Legends' Quest]] up until gaining access to the [[Kharazi Jungle]]"), ", for …", "of …", or a bracket that is no "(or …)"; anything else makes the line manual. Quests joined by "and", a comma or ", and" each take the words in front of them or those of the quest before ("Started [[A]] and [[B]]": both started). "Defeat [the] [[Boss]]" finds the boss by `wikiPage`, `name` or `bossPageNames` of `boss-keys.json`. `isSoftLine` also takes "able to …" ("Must be able to defeat"), "capable of killing …" and the wiki's advice ("It is beneficial to have", "is recommended"). The module also exports what `bossPage.js` reads a cell with: `scpOf` (re-exported by `bossPage.js`), `withNotes`, `isNote`, `noteOf`, `cellLines(cell)` (cut at `<br>` and at bulleted lines, the bullet marks dropped), `readLines(cell, { waivers, …options })` and `combineLines(lines)`; `linesReq(text, options)` is `combineLines(readLines(text, options))`. The Boss page's rows before the move are kept as `test/fixtures/requirements/boss-rows.json`, and `wikiReq.test.js` holds the page to them.
+
 **`src/shared/progress/quests.js`**
 
 ```
@@ -472,12 +474,21 @@ readQuestList(html, { names }) → { rows: Map<questKey of the game's name, { qp
 questPointsOf(list, quests) → Map<questKey, number>   D9: every row's points, a quest with parts left out
 ```
 
+As built (task 3):
+- `readQuestRows(rows, { names, bossKeys, list })`: `list`, `readQuestList()`'s answer (or its Map), gives `members` and `qp`; without it both are null. `questKey` is exported by `evaluate.js`.
+- A skill leaf is `{ t: 'skill', skill, level, boostable }`, `boostable` there only where the wiki's note says "boostable" or "not boostable". `toStart` holds places in `requires.of`, in line order; a list of quests marked "required to start" marks each of its quests.
+- The lines are read where they stand. A line of quests below "… following quests:" (any line ending so, "Must have completed the following quests:" and "Completion (or partial completion where stated) of …" among them) is a prerequisite; a list within such a list ("The above quests all require the following quests to be completed:") and every line below a quest, a level or a soft line is not read. The lines below a line read as manual say how it is met: `{ t: 'any', of: [that manual leaf, what the lines below ask] }` ("Access to [[Keldagrim]]" over "[[The Giant Dwarf]] started"). A level with "or", "unless" or "bypass…" behind it is `{ t: 'any', of: [the level, the line as manual] }` ("Slayer 10 '''or''' the gas mask from Plague City"). A note ("Note: …", "You do not need …"), a heading in bold ending in a colon and "None" ask nothing; the lines below them are read as at the top. A level-less quest-point icon in a line is no word of it. Footnote markers (`'"`UNIQ--ref-…-QINU`"'`) and the American count of a floor are dropped.
+- `items` entries are `{ text, links: [{ title, need }], depth }`: `depth` the bullet level (0 for a line without), `need` the whole number right in front of the link ("At least 12 [[nail]]s" is 12; "3 [[Fire Wave]] spells '''or''' 3 [[Fire Surge]] spells" 3 and 3), titles with a capital first letter. `enemies` and `items` leave out "None". `ironman` is the lines' words one after the other.
+- `readQuestList` rows are `{ page, qp, members, number, mini }`: `page` the row's page, `number` the "#" cell as written (a string: "100.10" for the Culinaromancer, which a number would read as 100.1, Another Cook's Quest's), `members` null for a miniquest (its table does not say). A section's table is the first one with a column "Name" (and one of quest points): the saved page sets a small table of counts before each.
+
 **`src/shared/data/quest-names.json`** (D28)
 
 ```
 { source: { file: 'rl_Quest.java', commit }, rows: [{ page, game, parent: string|null }] }
 validateQuestNames(table, { enumNames, pages, listNames, complete }) → [problem]
 ```
+
+As built (task 3): the table is `{ generatedAt, source: { file: 'rl_Quest.java', commit }, rows }`, as every curated table carries `generatedAt`; 11 rows, the ten parts of Recipe for Disaster with their parent ("Recipe for Disaster/Freeing the Goblin generals" is "Recipe for Disaster - Wartface & Bentnoze") and "Vale Totems (miniquest)" → "Vale Totems". `validateQuestNames(table, { enumNames, commit, pages, listNames, complete })`: `commit`, where given, must be the table's; a row whose page `sameQuest` already finds (and no parent) is a problem; with `complete` every row's page must be a page of the bucket or the list, and every name of the enum be met by a game name equal to it, or by a page that is the short form of it and of no other name (the page "Recipe for Disaster" is the short form of eleven). `validate-curated.mjs` holds the table as its ninth (`savedData` gains `questEnum: { commit, names }`, `questPages`, `questListPages`; it exports `questPagesOf`, `questListPagesOf` and `questNamesLine`, the line printed where stage-3b is not saved). `enumNames(source)` moved to `saved.mjs`; the cutter re-exports it.
 
 **`src/shared/progress/questGuide.js`**
 
@@ -486,6 +497,8 @@ readGuide(wikitext) → { rows: [{ at, kind: 'quest'|'unlock', name, xp: { [skil
                       at: the place from 1; train: the markers that stand before the row
 readUnlocks(wikitext) → { byQuest: Map<questKey, [{ group, partial: boolean, text, links: [title] }]>, problems }
 ```
+
+As built (task 3): both take `{ names }` (quest-names.json). A guide row is `{ at, kind: 'quest'|'unlock'|'diary', name, page, xp, train, tier? }`: the guide also lists 24 diary tiers ("Easy [[Ardougne Diary]]", `tier` 'easy', `name` and `page` the diary's page); `name` of a quest is the game's, of an unlock its words ("Balloon transport system to Varrock"), `page` the first page the row links. Experience written as a product ("(7500*10)") is its value; another value that is no number is a problem and left out. `byQuest` is keyed by `questKey` of the game's name; a quest named in several groups has an entry in each.
 
 **`src/shared/progress/diaries.js`**
 
@@ -1040,6 +1053,8 @@ The report lists every request with its bytes (from the log), the count against 
 node scripts/data/validate-curated.mjs --saved E:\Koding\gearscape-saved-2a   → 0 problems, quest-names among the tables
 ```
 A throwaway count over `SAVED` in the session scratch folder, reported: quests read, problems, prerequisite names that match no entry, quest lines by form (each form of D7) and the lines left manual, the names of the saved enum that match no entry or no row of the list (each of them leaves the `qp` upper bound open, D9), and the sum of `questPointsOf`.
+
+**As built** (2026-10-15). `validate-curated.mjs` on `SAVED`: 0 problems, the quest names held to the enum's 213 names, the bucket's 222 pages and the list's 213 rows. The count over `SAVED` (throwaway scripts in the session scratch folder, not kept): 232 rows, 221 quests (the full guide's 11 rows are none), 0 problems; the list 213 rows, 0 problems. Leaves of `requires`: 396 skill, 14 quest points, 1 combat level, 287 quests completed, 6 started, 3 partial, 0 kills (the bucket writes no "Defeat" line), 24 manual; 75 soft lines; 6 lines are `any` (a level with another way, or a manual line with the lines that explain it). Prerequisite names that match no entry: none. Names of the enum without an entry or without a row of the list: none. `questPointsOf`: 212 quests, 343 points. The 24 manual lines are what only the user can answer ("A partner", "Access to Mort'ton", "Must be on the standard spellbook", "100 Kudos", "Access to the Kharazi Jungle", "All prerequisite quest requirements" of Recipe for Disaster, …) and three forms read as manual on purpose: "The [[Haunted Mine]] quest is required to access [[Tarn's Lair]]." (Lair of Tarn Razorlor), "Started the [[…|pyre ship]] portion of the [[Barbarian Training]] [[miniquest]] …" (Dragon Slayer II) and "Ability to enter the [[Warriors' Guild]] (… OR Attack 99, OR Strength 99)" (While Guthix Sleeps). Against 2.4: the "ability to" lines are 75 with "able to", "capable of" and the wiki's advice ("It is beneficial to have a high Combat and Agility level"), and the guide holds 206 quests, 8 unlocks and 24 diary tiers (238 rows; two of its quest rows, Natural history quiz and Knight Waves Training Grounds, are no page of the bucket). Eight pages of the bucket are no quest of the game: neither the enum nor the list names them (Rogue Trader, Architectural Alliance, The Chosen Commander, Spirit of Adventure, Lost Lover, The Graveyard, Fairytale III - Nexus of Power, Fool's Gold); they are entries with `qp` and `members` null, and the catalogue (task 5) or the goals (task 7) must leave them out, since no sync ever names them (a goal whose state is never known, and an open `qp` bound where the bound runs over the entries rather than over `questPoints`).
 
 **Commit.** `feat: read the quests, the quest list and the Optimal quest guide by the game's quest names, with one grammar for requirement lines`
 

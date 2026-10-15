@@ -5,7 +5,9 @@
 // scripts/data/validate-curated.mjs runs the same ones against the whole saved wiki data.
 import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
-import { curatedProblems, deathPageTexts, deathPagesLine, notValidatedLine, pageTexts, readTables } from '../../../scripts/data/validate-curated.mjs';
+import {
+  curatedProblems, deathPageTexts, deathPagesLine, notValidatedLine, pageTexts, questListPagesOf, questNamesLine, questPagesOf, readTables,
+} from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
   validateConsumableClasses,
@@ -19,6 +21,7 @@ import {
 } from '../../../src/shared/data/validate.js';
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
+import { questEnum, questListHtml, questRows } from '../progress/data.js';
 import { activityEnv, aliases, deathPages, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -698,7 +701,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table and the eight item tables, the ones the files hold', () => {
+  it('has the boss table, the eight item tables and the quest names, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -710,10 +713,12 @@ describe('tables', () => {
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
+    // The table of the game's quest names (questNames.test.js) is checked by validate-curated.mjs
+    // beside the item tables.
     expect(Object.keys(itemTables)).toEqual([
-      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems',
+      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
     ]);
-    // readTables is how a script gets them: with readFileSync, from the same eight files.
+    // readTables is how a script gets them: with readFileSync, from the same nine files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1264,7 +1269,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the eight validators and says which file a problem is in', () => {
+  it('runs the nine validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
@@ -1330,6 +1335,29 @@ describe('validate-curated', () => {
     // A page the folder lacks is left out, and the validator names it.
     expect(deathPageTexts(new Map([page('Perdu')]))).toEqual(new Map([['Perdu', 'Text of Perdu.']]));
     expect(deathPageTexts(null)).toBeNull();
+  });
+
+  it('holds the quest names to the enum, the bucket and the list, and says when they are not saved', () => {
+    // The fixtures: the enum whole, a slice of the bucket and of the list, so not complete.
+    const quests = {
+      questEnum: { commit: questEnum().commit, names: questEnum().names },
+      questPages: questPagesOf(questRows()),
+      questListPages: questListPagesOf(questListHtml()),
+    };
+    expect(quests.questPages).toHaveLength(135);
+    expect(quests.questListPages).toHaveLength(146);
+    expect(curatedProblems(tables, { ...data(), ...quests }, { complete: false })).toEqual([]);
+    const renamed = { ...tables, questNames: { ...tables.questNames, rows: tables.questNames.rows.map((row) => (row.page === 'Vale Totems (miniquest)' ? { ...row, game: 'Vale Totem' } : row)) } };
+    expect(curatedProblems(renamed, { ...data(), ...quests }, { complete: false })).toEqual([
+      'quest-names.json: row "Vale Totems (miniquest)": the game name "Vale Totem" is no name of RuneLite\'s Quest enum',
+    ]);
+    // complete holds every name of the enum to a page: the slices lack most of the quests.
+    expect(curatedProblems(tables, { ...data(), ...quests }).filter((problem) => problem.startsWith('quest-names.json')).length).toBeGreaterThan(0);
+    // Without the saved files only the table's shape is held, and a line says so.
+    expect(curatedProblems(renamed, data(), { complete: false })).toEqual([]);
+    expect(questNamesLine(data())).toBe('quest names: the enum, the quest bucket or the quest list is not saved');
+    expect(questNamesLine(quests)).toBeNull();
+    expect([questPagesOf(null), questListPagesOf(null)]).toEqual([null, null]);
   });
 
   it('names the condition rows that are not validated, and says when their pages are not saved', () => {

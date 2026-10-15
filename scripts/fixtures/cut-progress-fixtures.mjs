@@ -23,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadSaved, savedRoot } from '../data/saved.mjs';
+import { enumNames, loadSaved, savedRoot } from '../data/saved.mjs';
 import { megabytes, pageSlug, rowsPerLine, withReadme, writeFiles } from './cut-setup-fixtures.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -158,13 +158,9 @@ export function questListSlice(html, keep) {
   return `${parts.join('\n')}\n`;
 }
 
-// source: RuneLite's Quest.java. → the display names of the enum's entries, in its order, read by
-// a pattern of this cutter: CONSTANT(id, "Name", …).
-export function enumNames(source) {
-  const at = source.search(/\benum\s+Quest\b/);
-  if (at === -1) throw new Error('the saved Quest.java holds no enum Quest');
-  return [...source.slice(at).matchAll(/^\s*[A-Z][A-Z0-9_]*\(\s*\d+\s*,\s*"((?:[^"\\]|\\.)*)"/gm)].map((match) => match[1].replace(/\\(.)/g, '$1'));
-}
+// The display names of RuneLite's Quest enum (saved.mjs reads them for the cutter and for
+// validate-curated.mjs alike).
+export { enumNames };
 
 // caRows: the combat_achievement bucket. → sections.json: per bank the twelve areas with their
 // tiers done, the ids of the tasks done per tier (the lowest of each), and the open quests.

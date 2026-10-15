@@ -36,7 +36,9 @@ const leaf = (req, status, have = null, xpGap = null) => ({
 
 // Lower case with single spaces: the form in which names from the wiki and from the game are compared.
 const tidy = (text) => text.toLowerCase().replace(/\s+/g, ' ').trim();
-const questKey = (name) => (typeof name === 'string' ? tidy(name).replace(/^the /, '') : '');
+// The one identity of a quest by its name (progress catalogue, QuestEntry.key): lower case, single
+// spaces, without a leading "The". '' for what is no text.
+export const questKey = (name) => (typeof name === 'string' ? tidy(name).replace(/^the /, '') : '');
 const diaryKey = (area) => (typeof area === 'string' ? tidy(area.replace(/&/g, ' and ')).replace(/ diary$/, '') : '');
 
 // Whether two names are one quest, as two wiki pages may write it: equal without regard to

@@ -11,9 +11,11 @@
 // the boss table points at wiki pages, monster rows and rows of other wiki tables, the alias
 // table of Slayer tasks at Slayer categories of the monster data and at task pages, and the
 // table of required Slayer items at those categories, at monster pages and, for what is
-// carried, at item names and item pages.
+// carried, at item names and item pages. The table of the game's quest names points at quest
+// pages of the wiki and at the names of RuneLite's Quest enum.
 
 import { resolveItemSets } from '../items/ownership.js';
+import { questKey, sameQuest } from '../requirements/evaluate.js';
 import { directIdsOfName, familyIdsOfName, familyOwners, resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
 import { entryIds } from '../setup/required.js';
@@ -432,6 +434,70 @@ export function validateVariantRules(table, { questNames }) {
     }
   });
 
+  return problems;
+}
+
+// --- quest-names.json -------------------------------------------------------------------------
+
+const ENUM_FILE = 'rl_Quest.java';
+const COMMIT = /^[0-9a-f]{40}$/;
+// A wiki page as a key: no fragment, '_' a space, single spaces, case not counted.
+const questPageKey = (page) => page.split('#')[0].replace(/[_\s]+/g, ' ').trim().toLowerCase();
+
+// The game's names of the wiki's quest pages (stage 3b part 1 plan D28): every page whose game
+// name sameQuest() does not find, with the quest it is a part of. enumNames: the display names of
+// RuneLite's Quest enum, commit: the commit they were read at, pages: the pages of the quest
+// bucket, listNames: the pages of the quest list's rows; what is not given is held to nothing.
+// complete says whether pages and listNames hold every quest: then every row's page must be one
+// of them, and every name of the enum must be met, by a page or a row whose game name it is, or
+// by a page that is the short form of it and of no other name of the enum.
+export function validateQuestNames(table, { enumNames = null, commit = null, pages = null, listNames = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  const source = isObject(table.source) ? table.source : {};
+  if (source.file !== ENUM_FILE || typeof source.commit !== 'string' || !COMMIT.test(source.commit)) {
+    problems.push('the source must name rl_Quest.java and the commit it was read at');
+  } else if (isText(commit) && source.commit !== commit) {
+    problems.push(`the source's commit ${source.commit} is not the saved enum's ${commit}`);
+  }
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const names = Array.isArray(enumNames) ? enumNames.filter(isText) : null;
+  const inEnum = new Set(names ?? []);
+  const wikiPages = Array.isArray(pages) || Array.isArray(listNames) ? [...(pages ?? []), ...(listNames ?? [])].filter(isText) : null;
+  const known = wikiPages === null ? null : new Set(wikiPages.map(questPageKey));
+  const games = new Map();
+  table.rows.forEach((row, at) => {
+    if (!isObject(row)) {
+      problems.push(`row ${at + 1}: is not an object`);
+      return;
+    }
+    const say = (problem) => problems.push(`${isText(row.page) ? `row "${row.page}"` : `row ${at + 1}`}: ${problem}`);
+    if (!isText(row.page) || !isText(row.game) || !(row.parent === null || isText(row.parent))) {
+      say('needs a page, a game name and a parent that is a name or null');
+      return;
+    }
+    const key = questPageKey(row.page);
+    if (games.has(key)) {
+      say('the page stands in the table twice');
+      return;
+    }
+    games.set(key, row.game);
+    if (names !== null && !inEnum.has(row.game)) say(`the game name "${row.game}" is no name of RuneLite's Quest enum`);
+    if (names !== null && row.parent !== null && !inEnum.has(row.parent)) say(`the parent "${row.parent}" is no name of RuneLite's Quest enum`);
+    if (row.parent === null && sameQuest(row.page, row.game)) say("the page names the game's quest already, so the row is not needed");
+    if (complete && known !== null && !known.has(key)) say('the page is no page of the quest bucket and no row of the quest list');
+  });
+
+  if (complete && names !== null && wikiPages !== null) {
+    const gameNames = [...new Set([...wikiPages.map((page) => games.get(questPageKey(page)) ?? page), ...games.values()])];
+    const exact = new Set(gameNames.map(questKey));
+    const shortFor = (game) => names.filter((name) => sameQuest(game, name)).length === 1;
+    for (const name of names) {
+      if (exact.has(questKey(name)) || gameNames.some((game) => sameQuest(game, name) && shortFor(game))) continue;
+      problems.push(`the enum's "${name}" is met by no page and no row of the table`);
+    }
+  }
   return problems;
 }
 
