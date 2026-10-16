@@ -27,13 +27,17 @@ import { datasetValues, readQuestNames, writeDatasetCache } from './data/seed-ca
 
 // The levels each bank was put together for, as its description in banks.json states them.
 // `base` is every skill the description does not name. The bank `edge` is a set of edge cases
-// and no account; it gets the levels of the mid bank.
+// and no account; it gets the levels of the mid bank. The banks `void` and `sets` of the set
+// alternative plan (5.2) stand at the levels of the late and the mid bank.
 const MID_LEVELS = { base: 70, attack: 80, strength: 80, defence: 80, hitpoints: 80, ranged: 85, magic: 80, prayer: 70, slayer: 80 };
+const LATE_LEVELS = { base: 99 };
 const LEVELS = {
   early: { base: 50, attack: 60, strength: 60, defence: 60, hitpoints: 60, ranged: 60, magic: 55, prayer: 43, slayer: 30 },
   mid: MID_LEVELS,
-  late: { base: 99 },
+  late: LATE_LEVELS,
   edge: MID_LEVELS,
+  void: LATE_LEVELS,
+  sets: MID_LEVELS,
 };
 
 // One quest is left open, so that the boss list has rows a requirement locks.
@@ -121,7 +125,7 @@ export function fixtureRaw() {
 }
 
 // → what one sync of the Account Data Exporter would hand the account store for the account
-// "Test Main": the bank 'early', 'mid', 'late' or 'edge', the levels that bank stands for,
+// "Test Main": the bank 'early', 'mid', 'late', 'edge', 'void' or 'sets', the levels that bank stands for,
 // every quest of the fixtures finished but one, and a Slayer section without a task. Every
 // section is dated `at`.
 // The third argument is what a run of the dry run varies (scripts/dry-run.mjs); without it the

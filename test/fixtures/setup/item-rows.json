@@ -581,6 +581,7 @@
   {"page_name":"Obsidian cape","default_version":true,"item_name":"Obsidian cape","tradeable":true,"page_name_sub":"Obsidian cape","item_id":["6568"],"value":60000},
   {"page_name":"Fishing rod","default_version":true,"item_name":"Fishing rod","tradeable":true,"page_name_sub":"Fishing rod","item_id":["307"],"value":5},
   {"page_name":"Spade","default_version":true,"item_name":"Spade","tradeable":true,"page_name_sub":"Spade","item_id":["952"],"value":3},
+  {"page_name":"Tzhaar-ket-em","default_version":true,"item_name":"Tzhaar-ket-em","tradeable":true,"page_name_sub":"Tzhaar-ket-em","item_id":["6527"],"value":30000},
   {"page_name":"Tzhaar-ket-om","default_version":true,"item_name":"Tzhaar-ket-om","tradeable":true,"page_name_sub":"Tzhaar-ket-om","item_id":["6528"],"value":50001},
   {"page_name":"Monkfish","default_version":true,"item_name":"Monkfish","tradeable":true,"page_name_sub":"Monkfish","item_id":["7946"],"value":230},
   {"page_name":"Steel cannonball","default_version":true,"item_name":"Steel cannonball","tradeable":true,"page_name_sub":"Steel cannonball","item_id":["2"],"value":5},

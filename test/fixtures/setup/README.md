@@ -16,12 +16,15 @@ spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): 
 tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
 Its map `bankItems` holds items the cutter appends to a bank of `banks.json`, each an id with
 the name an item row gives it. The list `names` holds every name of the death table
-(`src/shared/data/death-items.json`), so that the table resolves in the slices. Its list
-`questItems` holds the items the quests of `test/fixtures/progress` need (the item links of their
+(`src/shared/data/death-items.json`), so that the table resolves in the slices, and the list
+`equipment` every name of a piece, a companion and an enhancer of the sets table
+(`src/shared/data/equipment-sets.json`): the cutter refuses to cut while one is missing. Its map
+`extraBanks` holds the banks `void` and `sets`, which the cutter writes behind the four of before.
+Its list `questItems` holds the items the quests of `test/fixtures/progress` need (the item links of their
 `items_required` that the saved item rows carry): `scripts/fixtures/cut-progress-fixtures.mjs`
 cuts those quests and refuses to cut while the list differs from them.
 
-As cut, with LF line ends, the folder holds 3.07 MB. `test/shared/setup/fixtures.test.js` keeps
+As cut, with LF line ends, the folder holds 3.20 MB. `test/shared/setup/fixtures.test.js` keeps
 it under 3.5 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
@@ -57,15 +60,16 @@ the revision that was fetched.
 | --- | --- |
 | `bucket-rows.json` | The 61 raw `recommended_equipment` bucket rows of the thirteen pages, in the order of the bucket (fetched 2026-10-12). The k-th row of a page is its k-th gear table. |
 | `weapon-lists.json` | The `weapon` and `2h` cells of all 435 gear tables of the wiki that have one, in the order of the bucket, with the table's page, its `style` (`null` when the row has none or an empty one) and its `tabLabel`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (`null` outside a tab). The cells are reduced; see below. |
-| `item-rows.json` | 2929 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. 2865 of the rows carry the field `value`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched 2026-10-13); a row without such an id has no field, as the bucket leaves it out. |
-| `equipment.json`, `aliases.json` | 1724 rows of the DPS calculator's `equipment.json` and 749 entries of `equipment_aliases.json` (fetched 2026-10-12): the rows of the ids in `item-rows.json`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
-| `mapping.json`, `latest.json` | The real-time prices API's `mapping` (1286 rows) and `latest` (1286 prices) for the ids in `item-rows.json` and `equipment.json`, in the API's shapes (fetched 2026-10-12). |
+| `item-rows.json` | 2930 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. 2866 of the rows carry the field `value`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched 2026-10-13); a row without such an id has no field, as the bucket leaves it out. |
+| `equipment.json`, `aliases.json` | 1725 rows of the DPS calculator's `equipment.json` and 749 entries of `equipment_aliases.json` (fetched 2026-10-12): the rows of the ids in `item-rows.json`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
+| `mapping.json`, `latest.json` | The real-time prices API's `mapping` (1287 rows) and `latest` (1287 prices) for the ids in `item-rows.json` and `equipment.json`, in the API's shapes (fetched 2026-10-12). |
 | `monster-rows.json` | 289 raw `infobox_monster` bucket rows (fetched 2026-10-13), in the order of the bucket: the rows of 28 monster pages, and every row of the bucket that carries one of 21 Slayer categories (Trolls, Kurask, Turoth, Banshees, Lizards, Cave Horrors, Basilisks, Hydras, Gargoyles, Blue Dragons, Rockslugs, Kalphite, Greater Demons, Lizardmen, Gryphons, Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants). See the note below. |
 | `boss.wiki.txt`, `ladder.wiki.txt` | The wikitext of the pages `Boss` and `Guide:Bossing Ladder`, whole (fetched 2026-10-12). |
 | `money-making.json` | All 642 rows of the `money_making_guide` bucket, reduced to `{ page_name, value }` (fetched 2026-10-12). |
 | `combat-achievements.json` | All 655 rows of the `combat_achievement` bucket, reduced to `{ name, tier, monster, id }` (fetched 2026-10-12). |
 | `quests.json` | The 232 quest names of the wiki's quest bucket (fetched 2026-10-12). |
-| `banks.json` | Four invented banks, no real account: `early`, `mid` and `late` (amendment section 18.2) and `edge`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's `bankItems`). Each is `{ describe, items: [{ id, qty, name }] }`. |
+| `banks.json` | Six invented banks, no real account: `early`, `mid` and `late` (amendment section 18.2), `edge`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's `bankItems`), and `void` and `sets` of the set alternative plan (5.2), banks of sets at the levels of `late` and `mid` (the extra list's `extraBanks`). Each is `{ describe, items: [{ id, qty, name }] }`. |
+| `set-pages.json` | The 12 pages the sets table `src/shared/data/equipment-sets.json` quotes, whole, as `[{ title, revid, timestamp, content }]` in the order of their first quote (the set alternative plan, 5.2): Void Knight equipment, Elite Void Knight equipment, Crystal equipment, Barrows equipment, Amulet of the Damned, Lizardman shaman/Strategies, Slayer equipment, Justiciar armour, Obsidian armour, Blood Moon armour, Blue Moon armour, Eclipse Moon armour. The pages of its R1 were fetched by its scout on 2026-10-15, the three set pages of the Wilderness design's folder before, all with their revision ids; Slayer equipment and Lizardman shaman/Strategies are a docs page of stage 3a and a gear page, fetched without them (`revid` is `null`). |
 
 ## Reduced weapon cells
 

@@ -94,10 +94,10 @@ These bind every task. A task that cannot keep one of them stops and reports; it
    - **At most 2 requests to the wiki for this whole plan**, over every run.
    - The scout's request of 2026-10-15 is imported, not sent again (2.3). It counts against the budget as the first.
    - Requests are single and serial, with User-Agent `GearScape/2.0 (OSRS account helper; dev)` and at most 50 titles a request.
-   - Each is logged with the bytes of its answer in `SAVED\sets\data\requests.json` (the brief of 2026-10-16 names `SAVED\set-alternative\` for the log: section 12, problem P2). The script reads its count from that log and refuses to send once the log holds 2 wiki requests.
+   - Each is logged with the bytes of its answer in `SAVED\set-alternative\data\requests.json`, the folder the brief of 2026-10-16 names (section 12, problem P2, settled in task 4). The script reads its count from that log and refuses to send, or to import, once the log holds 2 wiki requests.
    - Without `--yes` the script prints what it would send and sends nothing.
    - No other task sends a request. A task that believes it needs another stops and reports.
-4. The saved data comes first. `SAVED` is `E:\Koding\gearscape-saved-2a`. `scripts/data/saved.mjs` stays the one module that knows its layout, the new folder `sets` included (task 4).
+4. The saved data comes first. `SAVED` is `E:\Koding\gearscape-saved-2a`. `scripts/data/saved.mjs` stays the one module that knows its layout, the new folder `set-alternative` included (task 4).
 5. Tests run under plain Node with no network, no Electron and no real files outside temp directories. Fixtures live in `test/fixtures`. No test reads the saved-data folder.
 
 ### 1.2 Code base rules (enforced by `test/shell.test.js`, `test/renderer/page.test.js`, `test/renderer/views/index.test.js`, `test/renderer/motion.test.js`, `test/renderer/theme.test.js`, `test/preload.test.js`, `test/main/ipc.test.js`)
@@ -202,7 +202,8 @@ Measured for this plan and by the scout on `SAVED` with throwaway scripts in the
   - Titles: Inquisitor's armour, Justiciar armour, Blood moon armour, Blue moon armour, Eclipse moon armour, Berserker necklace, Amulet of the damned, Obsidian armour, Elite Void Knight equipment, Oathplate armour, Torva armour, Virtus robes, Sunfire fanatic armour, Bloodbark armour, Inquisitor's mace.
   - Answer: 85,582 bytes, HTTP 200, saved as `scratchpad/set-alternative/data/setpages_0.json`, with its log line in `scratchpad/set-alternative/requests.log`.
   - Revisions: Berserker necklace 15182894, Amulet of the Damned 15322522, Elite Void Knight equipment 15364065, Obsidian armour 15161777, Justiciar armour 15317857, Bloodbark armour 15340143, Inquisitor's armour 15272741, Inquisitor's mace 15317314, Virtus robes 15315044, Torva armour 15208294, Sunfire fanatic armour 14911113, Blood Moon armour 15353080, Blue Moon armour 15347382, Eclipse Moon armour 15347390, Oathplate armour 15363591.
-  - `fetch-sets.mjs --import <that file> --log <that log>` writes the answer to `SAVED\sets\data\pages_0.json` and the log line to `SAVED\sets\data\requests.json` with `"by": "scout"`.
+  - `fetch-sets.mjs --import <that file> --log <that log>` writes the answer to `SAVED\set-alternative\data\pages_0.json` and the log line to `SAVED\set-alternative\data\requests.json` with `"by": "scout"` (P2, settled in task 4).
+  - As built (task 4): imported on 2026-10-16, byte for byte (85,582 bytes, the fifteen titles at the revisions above). The log holds 1 wiki request; R2 was not sent.
 - **R2 (only where R1 cannot be imported).** The scratch folder may be gone when this plan is built. Then the same request is sent once with `--yes`, logged with `"by": "fetch-sets"`. On 2026-10-16 it is there: `setpages_0.json` (85,582 bytes) and `requests.log` with its one line, as R1 says.
 
 ### 2.4 Shapes and counts the decisions rest on
@@ -380,10 +381,10 @@ Reviewers: these are deliberate. Each says why. Section 11 says which of them a 
 | M | `scripts/fixtures/cut-setup-fixtures.mjs`, `scripts/fixtures/setup-extra-names.json` | `Abyssal Sire/Strategies` among `GOLDEN`, and "thirteen" in the README the cutter writes (`readme()`, line 483); the items of the regression banks and of the synthetic pages of task 1 (1). The set pages and the items of every set piece, companion and enhancer; the new banks from the extra file (`extraBanks`) (4). | 1, 4 |
 | C | `scripts/dry-run-sets.mjs` | The switch check and its faults (3); the set pass, its faults and the golden table of 5.8 (11). | 3, 11 |
 | M | `scripts/dry-run.mjs` | Runs the switch check, report lines, verdict (3). `BANKS` gains `void` and `sets` (4). The sets table to `buildConditionIndex` (5). Runs the set pass (11). | 3, 4, 5, 11 |
-| M | `scripts/dry-run-wilderness.mjs` | The fault `standInOverLimit` (3). It counts a stand-in by its `chosen` already: its check reads `chosen` for every `substitute` (line 631). | 3 |
+| M | `scripts/dry-run-wilderness.mjs` | The fault `standInOverLimit` (3). It counts a stand-in by its `chosen` already: its check reads `chosen` for every `substitute` (line 631). Two misreadings of `weaponOverLimit` that the bank `void` brought out (4). | 3, 4 |
 | M | `scripts/dry-run-required.mjs` | Reads the Shayzien (5) set from `equipmentSets` (lines 73 and 204 today) (5). | 5 |
 | C | `scripts/data/fetch-sets.mjs` | R1 imported or R2 sent; the budget; the log (2.3). | 4 |
-| M | `scripts/data/saved.mjs` | The folder `sets`; `loadSaved().setPages`: Map of title → wikitext, of the new pages and the three saved in `wilderness/wiki`. | 4 |
+| M | `scripts/data/saved.mjs` | The folder `set-alternative`; `loadSaved().setPages`: Map of title → `{ title, revid, timestamp, content }`, of the new pages and the three saved in `wilderness/wiki`; `setRequests`, the log. | 4 |
 | M | `scripts/data/validate-curated.mjs` | `equipment-sets` held to the saved pages (4); `item-conditions` validated with the sets table (5). | 4, 5 |
 | M | `scripts/data/validate-slayer.mjs` | The set ids and slots of the Slayer required items from `equipmentSets` (lines 384, 436 and 444 today); the sets table to its `buildConditionIndex` (line 216) (5). | 5 |
 | M | `scripts/smoke-profile.mjs` | `LEVELS` of the banks `void` and `sets` (4); the seeded account gets an Elite void set with three helms (`sets: true`) (11). | 4, 11 |
@@ -637,26 +638,40 @@ With `itemConditions`, it checks:
 
 These checks are the ones of `validateItemConditions` lines 301–342 today, moved here; `validateItemConditions` then checks its rows alone (task 5).
 
-**The banks** (`test/fixtures/setup/banks.json`, cut from `scripts/fixtures/setup-extra-names.json` → `extraBanks`, each `{ describe, items: [{ id, name, qty }] }`). Task 4 picks the ids from the fixture slices, at the levels of `LEVELS` of `smoke-profile.mjs`: `void` as the late bank, `sets` as the mid bank, all 85.
+As built (task 4), the validator also holds:
+- a gate set's `withAliases` to the one of its condition row ("as the condition rows say");
+- one piece per slot;
+- every page a quote names among the set's `source` (the URL of its title), so `sourceUrl`, the first source, is the page of the set's first quote;
+- every effect line, and `enhancedEffect`, to one sentence that ends with a full stop (`SET_EFFECT` ends with the line);
+- `enhancedEffect` both ways: only with an enhancer, and given wherever there is one;
+- the figures of `enhancedEffect` as those of an effect line. A figure is a number with or without "%" (`+7` is the figure 7), held to the figures of the quotes; a figure in no quote is a problem with or without `pages`.
+
+`validated` false where every quote holds and every figure is in one is a problem only where `pages` is given. With `pages`, a quote's page must be saved under the title the quote names. `validate-curated.mjs` hands the validator `setQuotePages(saved)`: the gear pages, the docs pages of 3a (Slayer equipment), then `setPages`, which win a title two of them hold; the Shayzien quotes stand on "Lizardman shaman/Strategies" (a gear page) and "Slayer equipment".
+
+The effect lines (as built): the base helm rows of Void, each joined with the Elite page's words for its class ("elite void provides an additional damage boost of 2.5% to the Ranged set"); the crystal line 95; the six Barrows lines of "Barrows equipment" with the six of "Amulet of the Damned" as `enhancedEffect`; Justiciar's, obsidian's and the three Moons' set effect; Shayzien's "Acid spit" and "Wearing the full tier 5 Shayzien set negates all damage done by this attack, though you can still be poisoned." The Void pieces stand Elite first (5.2), where `item-conditions.json` → `sets` writes the plain ones first: task 5 holds the picks of today to that order.
+
+**The banks** (`test/fixtures/setup/banks.json`, cut from `scripts/fixtures/setup-extra-names.json` → `extraBanks`, each `{ describe, items: [{ id, qty, name }] }`, the name as an item row names the id). Task 4 picks the ids from the fixture slices, at the levels of `LEVELS` of `smoke-profile.mjs`: `void` as the late bank (99 in every skill), `sets` as the mid bank. The cutter writes them behind the four of before and refuses a bank item whose id the slices lack.
 
 - **`void`**: invented, Void-centred.
   - Void knight top, robe and gloves (plain); Void melee helm, Void ranger helm (no mage helm).
   - Inquisitor's great helm, hauberk and plateskirt with Inquisitor's mace (no tab: D12).
   - Obsidian helmet, platebody and platelegs with Tzhaar-ket-om and Berserker necklace.
   - Justiciar faceguard, chestguard and legguards.
-  - Toxic blowpipe with Dragon darts, Trident of the seas, Abyssal whip, Dragon defender, Dragon claws, Slayer helmet (i), Salve amulet(ei), Fire cape, Barrows gloves.
-  - Food and prayer potions.
+  - Full Ahrim's with Ahrim's staff and the Amulet of the Damned (full).
+  - Toxic blowpipe with Dragon darts (2,000), Trident of the Seas (full), Abyssal whip, Dragon defender, Dragon claws, Ava's accumulator, Dramen staff, Slayer helmet (i), Salve amulet(ei), Fire cape, Barrows gloves.
+  - Food and prayer potions (100 Sharks, 20 Prayer potion(4)).
 - **`sets`**: invented, many kinds.
-  - Elite void top and Void knight robe (mixed), Void knight gloves, the three helms, one of them as its "(or)" version.
+  - Elite void top and Void knight robe (mixed), Void knight gloves, the three helms, the ranger helm as its "(or)" version.
   - Crystal helm, body and legs (inactive) with Bow of Faerdhinen (inactive).
-  - Full Karil's with Karil's crossbow and Bolt racks, without the Amulet of the Damned.
-  - Full Ahrim's with Ahrim's staff and the Amulet of the Damned.
+  - Full Karil's with Karil's crossbow and Bolt racks (500), without the Amulet of the Damned.
   - Blood moon helm and tassets, Blood moon chestplate (broken), Dual macuahuitl.
   - Eclipse moon helm, chestplate and tassets with Eclipse atlatl and no atlatl darts.
   - Dharok's helm 100.
   - Torva full helm, platebody and platelegs.
   - Twisted bow, Sanguinesti staff, Scythe of Vitur, Dragon claws, Ava's accumulator.
-  - Food and prayer potions.
+  - Food and prayer potions (100 Sharks, 20 Prayer potion(4)).
+
+  As built (task 4), two fixes against the golden table of 5.8. Full Ahrim's with the Amulet of the Damned moved from `sets` to `void`: with the amulet in `sets`, the line "Zulrah | `sets` | No 'Ranged · Karil's': the note on Karil's crossbow asks for the Amulet of the Damned, which the bank lacks" could not hold. D29's "full Barrows sets with and without the Amulet of the Damned" still holds across the two banks. And `void` gained Ava's accumulator and a Dramen staff, which the line "Abyssal Sire | `void`" needs ("Ava's assembler takes Ava's accumulator", "the Dramen staff is found as itself").
 
 ### 5.3 One source for sets (task 5)
 
@@ -1191,7 +1206,7 @@ Seen to fail once, then put back: with rule 3 of `annotateInventory` taken out, 
 1. **`fetch-sets.mjs`** (2.3, rule 3).
    - `--import <answer> --log <log line file>` writes R1 into `SAVED\sets\data\pages_0.json` and its line into `requests.json`, checking that the answer holds the fifteen titles with the revisions of 2.3.
    - Without `--import`, it prints R2 and, with `--yes`, sends it, unless the log holds 2 wiki requests.
-2. **`saved.mjs`**: the folder `sets` and `loadSaved().setPages`, a Map of title → wikitext of the fifteen pages and the three of `wilderness/wiki` (header line stripped).
+2. **`saved.mjs`**: the folder `set-alternative` and `loadSaved().setPages`, a Map of title → `{ title, revid, timestamp, content }` of the fifteen pages and the three of `wilderness/wiki` (header line stripped).
 3. **The table** (5.2), written from the pages: every name checked against the saved `equipment.json`, every quote copied from a page, every figure of an effect line in a quote. The Amulet of the Damned page gives the six `enhancedEffect` lines.
 4. **`validateEquipmentSets`** (5.2). `validate-curated.mjs` holds the table to `setPages` and to `item-conditions.json` (0 problems).
 5. **The fixtures.**
@@ -1220,6 +1235,27 @@ node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank void|sets  
 The report gives the number of wiki requests in the log (1 or 2) and the folder size.
 
 **Commit.** `data: add equipment-sets.json, the sets with their pieces, companions, enhancers and wiki effects held to saved pages, and two synthetic banks with sets`
+
+**As built.** P1 and P2 settled as section 12.3 records. R1 was imported, not sent: the log `SAVED\set-alternative\data\requests.json` holds 1 wiki request (`by: scout`). `validate-curated.mjs` finds 0 problems, every set `validated`, and every quote stands on its saved page. The validator's checks beyond 5.2 and the two fixes of the banks are in 5.2 ("As built (task 4)").
+
+The fixtures:
+- `set-pages.json`: the 12 pages the table quotes, 0.13 MB.
+- Of the 65 names of the table (pieces, companions, enhancers), only Tzhaar-ket-em was new to the slices. It adds one item row, one equipment row, one mapping row and one price: 2,930 item rows, 2,866 with an id and a value; 1,725 equipment rows; 1,287 prices. `fixtures.test.js`, `itemIndex.test.js` and `test/main/wiki/index.test.js` re-pinned their counts.
+- `banks.json`: 36 items in `void`, 34 in `sets`.
+- The folder `test/fixtures/setup` holds 3.20 MB (3.07 MB before).
+
+The cutter imports `setQuotePages` of `validate-curated.mjs`, the one reading of where a quoted page lies. Beyond the list of the task:
+- `scripts/fixtures/cut-progress-fixtures.mjs` and `test/fixtures/progress/sections.json`, `README.md` (P1);
+- `test/shared/progress/data.js`, `fixtures.test.js`;
+- `curated.test.js` (the table among `tables` and `readTables()`, and the line "equipment sets: the pages are not saved");
+- `dryRunReport.test.js` (`--bank void|sets`);
+- `test/shared/setup/data.js` (`rawSetPages()`, `setPages()`, `equipmentSets` among `tables()`).
+
+The dry run with `void` first failed the Wilderness pass with 8 faults `weaponOverLimit`. Both were misreadings of the check, not of the app, and are fixed in `scripts/dry-run-wilderness.mjs`, each with a test that fails on the check of before:
+- Kree'arra on an Aviansie task, at 0 kept and every limit: the app wears the Trident of the Seas (full) as the fill of least loss, and the check named Ahrim's staff as cheaper "for the same fighting". The check's `fightOf()` read every staff with a magic attack as magic. §8.5 makes a staff magic only where its magic attack is at least a quarter of its best melee bonus, so Ahrim's staff (15 against crush 65) is melee, as are the Staff of the Dead and the flails. `fightOf()` now reads §8.5 and is exported.
+- Vorkath on a Zombies task: "Ranged (crossbow)" asks for a crossbow and the bank holds none, so the app walks the lists without the label and wears the listed Toxic blowpipe (role `cheapest`). The branch "no weapon of the lists found" filtered the listed weapons by the label even where no weapon the label asks for is found, which its first branch does not. It now counts every listed weapon found there.
+
+Every dry run (early, mid, late, edge, void, sets) prints OK. The slowest Slayer view is 44.2 to 45.5 ms, with each run alone; run two at a time it exceeded the budget of 50.
 
 ---
 
@@ -1716,5 +1752,7 @@ The plan was written while stage 3b part 1 was still being built: its scout read
 ### 12.3 Problems for the project lead
 
 - **P1. The progress pass with the banks `void` and `sets`** (task 4, behaviour 6). Stage 3b part 1 added a progress pass to every run of the dry run. Its forms `full` and `tiersOnly` build the account with `testAccount(bank, at, { progress })`, which reads the bank's diaries and Combat Achievements from `test/fixtures/progress/sections.json`; that file holds early, mid, late and edge alone and throws for another bank (`progressSections`). So "the dry run takes `--bank void|sets` and runs every pass with them" fails as written. Either the two banks get sections in that fixture, or the progress pass runs for the four banks alone; the lead rules before task 4.
+  - **Settled in task 4** (no ruling had been recorded; the task brief asked for P1 and P2 to be settled before it, so the implementer settled them by the plan's own words and reports it for the lead to confirm): the two banks get sections. `void` takes the invented progress of `late` and `sets` that of `mid`, the banks at whose levels they stand (`LEVELS`). `BANK_PROGRESS` of `cut-progress-fixtures.mjs` gains the two, `sections.json` is cut again, `PROGRESS_BANKS` of `test/shared/progress/data.js` gains them, and the dry run runs every pass with `--bank void|sets`, as behaviour 6 says.
 - **P2. The folder of the request log** (rule 3, 2.3, task 4). The plan logs into `SAVED\sets\data\requests.json` (`saved.mjs` learns the folder `sets`); the brief of 2026-10-16 says requests are logged "into `E:\Koding\gearscape-saved-2a\set-alternative\`". Neither folder exists yet. The plan is left as written; the lead names the folder before task 4.
+  - **Settled in task 4**: the folder of the brief, `SAVED\set-alternative\` (its README by hand, the answers and the log in `data\`, as `stage-3b` holds them). Rule 3, 2.3, 4.4 and task 4 now say so.
 - **P3. The profile of the screenshots** (tasks 10 and 11). `scripts/dev-profile.mjs` builds its profile from `test/fixtures/exporter-logged-in.json` and takes no bank; `scripts/smoke-profile.mjs <dir>` seeds the mid bank. Both carry the gear pages of the fixtures alone, so Theatre of Blood (task 11) is on neither, and no task lists a script that builds a profile with the `sets` bank or over the saved data. The stage 3b part 1 plan took screenshots of static renders instead. The lead says how the screenshots are made before task 10.

@@ -14,6 +14,11 @@
 // cut-slayer-fixtures.mjs) and the six of the Wilderness fixtures (test/fixtures/wilderness, cut by
 // cut-wilderness-fixtures.mjs) are named here too: the slices are the one item, equipment, price
 // and monster data of all three folders, so they hold what those pages name as well.
+//
+// The set alternative plan (task 4) adds the pages the sets table (src/shared/data/equipment-sets.json)
+// quotes, whole, as set-pages.json; the items of every piece, companion and enhancer of that table,
+// whose names the list `equipment` of setup-extra-names.json must hold; and the two banks of its
+// map `extraBanks`, behind the four of before. It refuses a bank item whose id the slices lack.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,10 +27,13 @@ import { normaliseMonsterRows } from '../../src/shared/bosses/monsters.js';
 import { parsePage } from '../../src/shared/setup/page.js';
 import { pageEntries } from '../data/check-parsers.mjs';
 import { loadSaved, savedRoot } from '../data/saved.mjs';
+import { setQuotePages } from '../data/validate-curated.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_OUT = path.resolve(HERE, '../../test/fixtures/setup');
 const EXTRA_NAMES_FILE = path.join(HERE, 'setup-extra-names.json');
+// The sets table, whose quoted pages and whose items the fixtures hold (set alternative plan, task 4).
+const EQUIPMENT_SETS_FILE = path.resolve(HERE, '../../src/shared/data/equipment-sets.json');
 
 // The golden pages of amendment section 18.1, in its order.
 const GOLDEN = [
@@ -120,6 +128,8 @@ const FETCHED = {
   itemAndMonsterBuckets: '2026-10-13',
   itemValues: '2026-10-13',
   rest: '2026-10-12',
+  // R1 of the set alternative plan, by its scout (2.3).
+  setPages: '2026-10-15',
 };
 
 // The file name of a golden page: its title in lower case, every run of other characters a dash.
@@ -244,7 +254,8 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 // → [string]: what is wrong with the list of extra names, read against the saved data (or, in
 // a test, against the slices cut from it). A name or id the data does not know is a typing
 // mistake: it would add nothing, and the test that asked for it would fail far from here.
-// extra: { equipment?: [string], names: [string], questItems?: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] } }
+// extra: { equipment?: [string], names: [string], questItems?: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] },
+//         extraBanks?: { [bank]: { describe, items: [{ id, qty, name }] } } }
 //   equipment: names of equipment.json rows, compared exactly. The curated tables resolve worn
 //     items and weapons by that name, and the file spells some names unlike the wiki ("Boots of
 //     Brimstone", "Staff of the Dead"), which a comparison in lower case would not notice.
@@ -253,6 +264,8 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 //     items_required); cut-progress-fixtures.mjs holds the list to those quests.
 //   bankItems: items the cutter appends to a bank of banks.json, each an id with the name an
 //     item row gives it, and a whole positive quantity.
+//   extraBanks: banks the cutter writes behind the four of before (the set alternative plan, task
+//     4), each with a sentence that describes it and items as those of bankItems, no id twice.
 export function extraProblems(extra, { itemRows, equipment }) {
   const equipmentNames = new Set(equipment.map((row) => row.name));
   const knownNames = new Set(itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
@@ -264,12 +277,48 @@ export function extraProblems(extra, { itemRows, equipment }) {
     const named = itemRows.some((row) => row.item_name === item.name && numericIds(row).includes(item.id));
     return named ? null : `bankItems.${bank}: no item row gives the id ${item.id} the name "${item.name}"`;
   };
+  const extraBankProblems = Object.entries(extra.extraBanks ?? {}).flatMap(([bank, value]) => {
+    if (!value || typeof value.describe !== 'string' || value.describe.trim() === '' || !Array.isArray(value.items) || value.items.length === 0) {
+      return [`extraBanks.${bank}: a bank is { describe, items: [{ id, qty, name }] }`];
+    }
+    const ids = value.items.map((item) => item?.id);
+    return [
+      ...value.items.map((item) => bankItemProblem([bank, item])).filter((problem) => problem !== null).map((problem) => problem.replace(/^bankItems\./, 'extraBanks.')),
+      ...(new Set(ids).size === ids.length ? [] : [`extraBanks.${bank}: an id stands twice`]),
+    ];
+  });
   return [
     ...(extra.equipment ?? []).filter((name) => !equipmentNames.has(name)).map((name) => `no equipment row is named "${name}"`),
     ...[...extra.names, ...(extra.questItems ?? [])].filter((name) => !knownNames.has(nameKey(name))).map((name) => `no item row carries "${name}"`),
     ...extra.ids.filter((id) => !knownIds.has(id)).map((id) => `no item row carries the id ${id}`),
     ...bankItems.map(bankItemProblem).filter((problem) => problem !== null),
+    ...extraBankProblems,
   ];
+}
+
+// sets: the sets table. → every name of its pieces, companions and enhancers, each once, in the
+// order of the table.
+export function setNames(sets) {
+  const names = Object.values(sets?.sets ?? {}).flatMap((set) => [
+    ...(set.pieces ?? []).flatMap((piece) => piece.anyOf ?? Object.values(piece.byClass ?? {}).flat()),
+    ...(set.companion?.anyOf ?? []),
+    ...(set.enhancer?.anyOf ?? []),
+  ]);
+  return [...new Set(names)];
+}
+
+// saved: the saved data; sets: the sets table. → [{ title, revid, timestamp, content }] of every page
+// a quote of the table names, whole, in the order of their first quote; revid and timestamp are
+// null where the page was fetched without them. Throws for a page the saved data lacks.
+export function setPagesOf(saved, sets) {
+  const pages = setQuotePages(saved);
+  if (pages === null) throw new Error('the saved data has no set pages (set-alternative/data/pages_0.json): run scripts/data/fetch-sets.mjs --import first');
+  const titles = [...new Set(Object.values(sets?.sets ?? {}).flatMap((set) => (set.evidence ?? []).map((entry) => entry.page)))];
+  return titles.map((title) => {
+    const page = pages.get(title);
+    if (!page || typeof page.content !== 'string') throw new Error(`the sets table quotes the page "${title}", which the saved data does not hold`);
+    return { title, revid: page.revid ?? null, timestamp: page.timestamp ?? null, content: page.content };
+  });
 }
 
 // The gear pages `titles` as a fixture folder holds them, and their bucket rows in bucket order.
@@ -353,7 +402,7 @@ function tabLabels(saved) {
   }));
 }
 
-function cut(saved, extra) {
+function cut(saved, extra, sets) {
   // The item rows carry the wiki's value of each item (Wilderness plan, task 2), which the saved
   // rows of stage 2a lack: the saved data gives them from the Wilderness design's map.
   if (!(saved.itemValues instanceof Map)) {
@@ -387,10 +436,18 @@ function cut(saved, extra) {
 
   const problems = extraProblems(extra, saved);
   if (problems.length > 0) throw new Error(`setup-extra-names.json: ${problems.join('; ')}`);
+  // The items of the sets table are kept by their equipment names, which the extra list holds.
+  const unlisted = setNames(sets).filter((name) => !(extra.equipment ?? []).includes(name));
+  if (unlisted.length > 0) throw new Error(`setup-extra-names.json: its list equipment lacks the names of the sets table ${JSON.stringify(unlisted)}`);
+  const setPages = setPagesOf(saved, sets);
 
-  // Banks, each with the bankItems of the extra list behind its own items.
+  // Banks, each with the bankItems of the extra list behind its own items: the three of the saved
+  // file, the cutter's own edge bank, then the extraBanks of the extra list.
   const edge = EDGE_BANK.lines.map((line) => edgeItem(line, saved));
-  const banks = Object.fromEntries(Object.entries({ ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } }).map(([name, bank]) => [
+  const clash = Object.keys(extra.extraBanks ?? {}).filter((name) => Object.hasOwn(saved.banks, name) || name === 'edge');
+  if (clash.length > 0) throw new Error(`setup-extra-names.json: extraBanks names a bank that exists already: "${clash.join('", "')}"`);
+  const extraBanks = Object.fromEntries(Object.entries(extra.extraBanks ?? {}).map(([name, { describe, items }]) => [name, { describe, items: items.map(({ id, qty, name: itemName }) => ({ id, qty, name: itemName })) }]));
+  const banks = Object.fromEntries(Object.entries({ ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge }, ...extraBanks }).map(([name, bank]) => [
     name,
     { ...bank, items: [...bank.items, ...(extra.bankItems?.[name] ?? []).map(({ id, qty, name: itemName }) => ({ id, qty, name: itemName }))] },
   ]));
@@ -451,6 +508,11 @@ function cut(saved, extra) {
 
   const monsterRows = fixtureMonsterRows(saved.monsterRows).map((row) => withAttribute(row, saved.dpsMonsters));
 
+  // Every bank item has a row in the slices.
+  const sliceIds = new Set([...itemRows.flatMap(numericIds), ...equipment.map((row) => row.id)]);
+  const lacking = Object.entries(banks).flatMap(([name, bank]) => bank.items.filter((item) => !sliceIds.has(item.id)).map((item) => `${name} ${item.id}`));
+  if (lacking.length > 0) throw new Error(`the slices hold no row of the bank items ${lacking.join(', ')}`);
+
   return {
     pages,
     bucketRows,
@@ -467,6 +529,7 @@ function cut(saved, extra) {
     combatAchievements: saved.combatAchievements.map(({ name, tier, monster, id }) => ({ name, tier, monster, id })),
     quests: saved.quests,
     banks,
+    setPages,
   };
 }
 
@@ -503,8 +566,11 @@ spells them ("Boots of Brimstone", where the wiki writes "Boots of brimstone"): 
 tables resolve worn items and weapons by that name, and the cutter stops on one no row carries.
 Its map \`bankItems\` holds items the cutter appends to a bank of \`banks.json\`, each an id with
 the name an item row gives it. The list \`names\` holds every name of the death table
-(\`src/shared/data/death-items.json\`), so that the table resolves in the slices. Its list
-\`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
+(\`src/shared/data/death-items.json\`), so that the table resolves in the slices, and the list
+\`equipment\` every name of a piece, a companion and an enhancer of the sets table
+(\`src/shared/data/equipment-sets.json\`): the cutter refuses to cut while one is missing. Its map
+\`extraBanks\` holds the banks \`void\` and \`sets\`, which the cutter writes behind the four of before.
+Its list \`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
 \`items_required\` that the saved item rows carry): \`scripts/fixtures/cut-progress-fixtures.mjs\`
 cuts those quests and refuses to cut while the list differs from them.
 
@@ -540,7 +606,8 @@ ${pageLines.join('\n')}
 | \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
 | \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
 | \`quests.json\` | The ${data.quests.length} quest names of the wiki's quest bucket (fetched ${FETCHED.rest}). |
-| \`banks.json\` | Four invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2) and \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's \`bankItems\`). Each is \`{ describe, items: [{ id, qty, name }] }\`. |
+| \`banks.json\` | Six invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2), \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's \`bankItems\`), and \`void\` and \`sets\` of the set alternative plan (5.2), banks of sets at the levels of \`late\` and \`mid\` (the extra list's \`extraBanks\`). Each is \`{ describe, items: [{ id, qty, name }] }\`. |
+| \`set-pages.json\` | The ${data.setPages.length} pages the sets table \`src/shared/data/equipment-sets.json\` quotes, whole, as \`[{ title, revid, timestamp, content }]\` in the order of their first quote (the set alternative plan, 5.2): ${data.setPages.map((page) => page.title).join(', ')}. The pages of its R1 were fetched by its scout on ${FETCHED.setPages}, the three set pages of the Wilderness design's folder before, all with their revision ids; Slayer equipment and Lizardman shaman/Strategies are a docs page of stage 3a and a gear page, fetched without them (\`revid\` is \`null\`). |
 
 ## Reduced weapon cells
 
@@ -610,6 +677,7 @@ function write(outDir, data) {
     ['combat-achievements.json', rowsPerLine(data.combatAchievements)],
     ['quests.json', rowsPerLine(data.quests)],
     ['banks.json', banksFile(data.banks)],
+    ['set-pages.json', `${JSON.stringify(data.setPages, null, 2)}\n`],
   ], (size) => readme(data, size));
   return writeFiles(outDir, files);
 }
@@ -619,8 +687,9 @@ function main(argv) {
   const outAt = argv.indexOf('--out');
   const outDir = outAt === -1 ? DEFAULT_OUT : path.resolve(argv[outAt + 1] ?? '');
   const extra = JSON.parse(readFileSync(EXTRA_NAMES_FILE, 'utf8'));
+  const sets = JSON.parse(readFileSync(EQUIPMENT_SETS_FILE, 'utf8'));
 
-  const data = cut(loadSaved(root), extra);
+  const data = cut(loadSaved(root), extra, sets);
   const written = write(outDir, data);
 
   // Sizes in units of 1000, as the size limit of test/shared/setup/fixtures.test.js counts.
@@ -642,6 +711,7 @@ function main(argv) {
     ['combat-achievements.json', `${data.combatAchievements.length} rows`],
     ['quests.json', `${data.quests.length} names`],
     ['banks.json', Object.entries(data.banks).map(([bank, { items }]) => `${bank} ${items.length}`).join(', ')],
+    ['set-pages.json', `${data.setPages.length} pages`],
     ['README.md', 'written'],
   ]) {
     console.log(`${name.padEnd(25)} ${count}, ${kb(written.sizeOf(name))}`);

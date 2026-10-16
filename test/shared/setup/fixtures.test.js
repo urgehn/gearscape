@@ -48,7 +48,7 @@ const FIXTURE_DIR = path.resolve(HERE, '../../fixtures/setup');
 // The names the slices must hold besides those the pages name, as the cutter reads them.
 const EXTRA = JSON.parse(readFileSync(path.resolve(HERE, '../../../scripts/fixtures/setup-extra-names.json'), 'utf8'));
 const HOUR = 60 * 60 * 1000;
-const BANKS = ['early', 'mid', 'late', 'edge'];
+const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets'];
 
 // The link targets of a bucket cell's item tokens, in the order they stand in the cell.
 const linkTargets = (cell) => [...cell.matchAll(/\|link=([^\]|]*)/g)].map((match) => match[1]);
@@ -247,14 +247,15 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2865 of the 2929; the 64 without an id have
+    // Every row with a numeric id carries one (README): 2866 of the 2930; the 64 without an id have
     // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
     // 2894 before the quests of the milestones joined them, task 6; 2861 of 2925 before the Abyssal
     // Sire, whose page adds four rows with an id: Bloodbark gauntlets, Ash sanctifier and the two of
-    // Sailors' amulet, charged and inert.)
+    // Sailors' amulet, charged and inert; 2865 of 2929 before the sets table, whose names add one row
+    // with an id, Tzhaar-ket-em, the one companion of obsidian armour the slices lacked.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(2929);
-    expect(withId).toHaveLength(2865);
+    expect(rawItemRows()).toHaveLength(2930);
+    expect(withId).toHaveLength(2866);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -264,7 +265,7 @@ describe('fixtures', () => {
     const equipmentNames = new Set(equipment().map((row) => row.name));
     const itemNames = new Set(rawItemRows().flatMap((row) => [row.item_name ?? '', row.page_name]).map((name) => name.toLowerCase()));
 
-    expect(Object.keys(EXTRA).sort()).toEqual(['bankItems', 'equipment', 'ids', 'names', 'questItems']);
+    expect(Object.keys(EXTRA).sort()).toEqual(['bankItems', 'equipment', 'extraBanks', 'ids', 'names', 'questItems']);
     // By the cutter's own rule, over the slices it cut; the quest items among them.
     expect(extraProblems(EXTRA, slices)).toEqual([]);
     for (const name of EXTRA.equipment) expect(equipmentNames.has(name), name).toBe(true);
@@ -375,6 +376,76 @@ describe('fixtures', () => {
     const banks = JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'banks.json'), 'utf8'));
     expect(banks.edge.describe).toMatch(/an ornamented copy on a page of its own\.$/);
     expect(banks.edge.items.at(-1)).toEqual({ id: 28067, qty: 1, name: 'Fighter torso (or)' });
+  });
+
+  it('fixtures: banks.json holds early, mid, late, edge, void and sets, and every item of a bank has a row', () => {
+    const banks = JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'banks.json'), 'utf8'));
+    // The three of the saved file, the cutter's own edge bank, then the two of the extra file
+    // (set alternative plan, task 4), in that order.
+    expect(Object.keys(banks)).toEqual(BANKS);
+    expect(Object.keys(EXTRA.extraBanks)).toEqual(['void', 'sets']);
+    for (const name of ['void', 'sets']) {
+      expect(banks[name], name).toEqual(EXTRA.extraBanks[name]);
+      expect(bank(name), name).toEqual(EXTRA.extraBanks[name].items.map(({ id, qty }) => ({ id, qty })));
+      // Each id is named as an item row of the slices names it.
+      for (const { id, name: itemName } of banks[name].items) expect(itemRowsOf(id).map((row) => row.item_name), `${name} ${id}`).toContain(itemName);
+    }
+    const namesOf = (name) => banks[name].items.map((item) => item.name);
+
+    // void: plain Void with the melee and ranger helms and no mage helm; Inquisitor's with its mace;
+    // obsidian with its maul and the Berserker necklace; Justiciar; full Ahrim's with the Amulet of
+    // the Damned; the switches of the Abyssal Sire (blowpipe, trident, claws, accumulator, Dramen
+    // staff); food and prayer potions.
+    expect(namesOf('void')).toEqual([
+      'Void knight top', 'Void knight robe', 'Void knight gloves', 'Void melee helm', 'Void ranger helm',
+      "Inquisitor's great helm", "Inquisitor's hauberk", "Inquisitor's plateskirt", "Inquisitor's mace",
+      'Obsidian helmet', 'Obsidian platebody', 'Obsidian platelegs', 'Tzhaar-ket-om', 'Berserker necklace',
+      'Justiciar faceguard', 'Justiciar chestguard', 'Justiciar legguards',
+      "Ahrim's hood", "Ahrim's robetop", "Ahrim's robeskirt", "Ahrim's staff", 'Amulet of the Damned (full)',
+      'Toxic blowpipe', 'Dragon dart', 'Trident of the Seas (full)', 'Abyssal whip', 'Dragon defender', 'Dragon claws', "Ava's accumulator", 'Dramen staff',
+      'Slayer helmet (i)', 'Salve amulet(ei)', 'Fire cape', 'Barrows gloves', 'Shark', 'Prayer potion(4)',
+    ]);
+    expect(namesOf('void').filter((name) => name.startsWith('Void mage'))).toEqual([]);
+    // sets: a mixed set of the Elite top and the plain robe with the three helms, the ranger helm as
+    // its (or) version; inactive crystal armour and Bow of Faerdhinen; full Karil's with bolt racks
+    // and no Amulet of the Damned; Blood Moon with its chestplate broken; Eclipse Moon without atlatl
+    // darts; Dharok's helm alone, at 100; Torva; raid weapons; food and prayer potions.
+    expect(namesOf('sets')).toEqual([
+      'Elite void top', 'Void knight robe', 'Void knight gloves', 'Void melee helm', 'Void ranger helm (or)', 'Void mage helm',
+      'Crystal helm (inactive)', 'Crystal body (inactive)', 'Crystal legs (inactive)', 'Bow of Faerdhinen (inactive)',
+      "Karil's coif", "Karil's leathertop", "Karil's leatherskirt", "Karil's crossbow", 'Bolt rack',
+      'Blood Moon helm', 'Blood Moon tassets', 'Blood Moon chestplate (broken)', 'Dual macuahuitl',
+      'Eclipse Moon helm', 'Eclipse Moon chestplate', 'Eclipse Moon tassets', 'Eclipse atlatl',
+      "Dharok's helm 100",
+      'Torva full helm', 'Torva platebody', 'Torva platelegs',
+      'Twisted bow', 'Sanguinesti staff', 'Scythe of Vitur', 'Dragon claws', "Ava's accumulator", 'Shark', 'Prayer potion(4)',
+    ]);
+    expect(namesOf('sets').some((name) => /amulet of the damned|atlatl dart/i.test(name))).toBe(false);
+    // The copies the rules must tell apart, by their versions.
+    expect(equipmentRowOf(26475)).toMatchObject({ name: 'Void ranger helm (or)', slot: 'head' });
+    expect(aliases()['26475']).toBe(11664);
+    expect(equipmentRowOf(29067)).toMatchObject({ name: 'Blood moon chestplate', version: 'Broken' });
+    expect(equipmentRowOf(23973)).toMatchObject({ name: 'Crystal helm', version: 'Inactive' });
+    expect(equipmentRowOf(25862)).toMatchObject({ name: 'Bow of Faerdhinen', version: 'Inactive' });
+    expect(equipmentRowOf(4880)).toMatchObject({ name: "Dharok's helm", version: '100' });
+    // Stacks: darts, bolt racks, food and potions; every other item once.
+    for (const name of ['void', 'sets']) {
+      expect(banks[name].items.filter((item) => item.qty !== 1).map((item) => [item.id, item.qty]), name).toEqual(
+        name === 'void' ? [[11230, 2000], [385, 100], [2434, 20]] : [[4740, 500], [385, 100], [2434, 20]],
+      );
+    }
+    // At the levels of the late and the mid bank (scripts/smoke-profile.mjs, LEVELS).
+    expect(banks.void.describe).toMatch(/^Invented, Void-centred, at the levels of the late bank/);
+    expect(banks.sets.describe).toMatch(/^Invented, many kinds of sets, at the levels of the mid bank/);
+  });
+
+  it('fixtures: the extra list names every piece, companion and enhancer of the sets table', () => {
+    const { sets } = JSON.parse(readFileSync(path.resolve(HERE, '../../../src/shared/data/equipment-sets.json'), 'utf8'));
+    const names = Object.values(sets).flatMap((set) => [
+      ...set.pieces.flatMap((piece) => piece.anyOf ?? Object.values(piece.byClass).flat()), ...(set.companion?.anyOf ?? []), ...(set.enhancer?.anyOf ?? []),
+    ]);
+    for (const name of names) expect(EXTRA.equipment, name).toContain(name);
+    for (const name of names) expect(equipment().some((row) => row.name === name), name).toBe(true);
   });
 
   it('fixtures: the slices hold every item the six pages name', () => {
@@ -499,8 +570,9 @@ describe('fixtures', () => {
       .filter((entry) => entry.isFile())
       .reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
 
-    // 3.07 MB as cut on 2026-10-16 with the Abyssal Sire (2.99 MB before it, with the items of the
-    // progress fixtures' quests, the list questItems); the README states the limit.
+    // 3.20 MB as cut on 2026-10-16 with the set pages (0.13 MB) and the banks void and sets (3.07 MB
+    // before them, with the Abyssal Sire; 2.99 MB before it, with the items of the progress fixtures'
+    // quests, the list questItems); the README states the limit.
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(3_500_000);
     expect(readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8')).toContain('keeps\nit under 3.5 MB');
@@ -1196,5 +1268,41 @@ describe('saved.mjs', () => {
         expect(() => loadSaved(dir), name).toThrow(message);
       });
     }
+  });
+
+  // The set alternative plan (2.3, problem P2): R1 imported by scripts/data/fetch-sets.mjs, and the
+  // set pages the Wilderness design saved.
+  const SET_FILES = {
+    'set-alternative/data/pages_0.json': wikiAnswer(
+      [wikiPage('Test armour', 'set effect', { revid: 71, timestamp: '2026-10-15T20:00:00Z' }), wikiPage('Test Moon armour', 'moon', { revid: 72, timestamp: '2026-10-15T20:00:00Z' })],
+      { redirects: [{ from: 'Test moon armour', to: 'Test Moon armour' }] },
+    ),
+    'set-alternative/data/requests.json': [{ request: 'R1', file: 'set-alternative/data/pages_0.json', part: 1, url: 'u', titles: ['Test armour'], status: 200, bytes: 9, at: '2026-10-15T20:28:36Z', host: 'oldschool.runescape.wiki', by: 'scout' }],
+    'wilderness/wiki/Void_Knight_equipment.wiki.txt': '<!-- Void Knight equipment rev 15363192 2026-10-03T18:10:12Z -->\n| +10% to melee damage and accuracy\n',
+    'wilderness/wiki/Fire_cape.wiki.txt': '<!-- Fire cape rev 1 2026-10-01T00:00:00Z -->\nNo set.\n',
+  };
+
+  it('saved: loadSaved reads the folder set-alternative: the pages of R1 and the set pages of wilderness/wiki, null until saved', () => {
+    withSaved({ ...SAVED_FILES, ...WILDERNESS_FILES, 'wilderness/wiki/Void_Knight_equipment.wiki.txt': SET_FILES['wilderness/wiki/Void_Knight_equipment.wiki.txt'] }, (dir) => {
+      const saved = loadSaved(dir);
+      expect(saved.setPages).toBeNull();
+      expect(saved.setRequests).toBeNull();
+    });
+    withSaved({ ...SAVED_FILES, ...WILDERNESS_FILES, ...SET_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+
+      // By the title the wiki answered with, then the three set pages of the Wilderness design's
+      // folder that are saved (here one), each without its first line; no other page of that folder.
+      expect(saved.setPages).toBeInstanceOf(Map);
+      expect([...saved.setPages]).toEqual([
+        ['Test armour', { title: 'Test armour', revid: 71, timestamp: '2026-10-15T20:00:00Z', content: 'set effect' }],
+        ['Test Moon armour', { title: 'Test Moon armour', revid: 72, timestamp: '2026-10-15T20:00:00Z', content: 'moon' }],
+        ['Void Knight equipment', { title: 'Void Knight equipment', revid: 15363192, timestamp: '2026-10-03T18:10:12Z', content: '| +10% to melee damage and accuracy\n' }],
+      ]);
+      expect(saved.setRequests).toEqual(SET_FILES['set-alternative/data/requests.json']);
+    });
+    withSaved({ ...SAVED_FILES, ...SET_FILES, 'set-alternative/data/requests.json': { requests: [] } }, (dir) => {
+      expect(() => loadSaved(dir)).toThrow(/requests\.json is no list of requests$/);
+    });
   });
 });

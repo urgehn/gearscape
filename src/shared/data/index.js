@@ -22,9 +22,13 @@
 // scripts/data/validate-curated.mjs. milestones holds the account unlocks of Next steps as
 // requirement trees, each leaf backed by a quote of a saved wiki page (the same plan, D17 and 5.5),
 // held to those pages by validate-curated.mjs; the progress catalogue reads its validated rows.
+// equipmentSets is the one table of every set (the set alternative plan, 5.2): the pieces of each set
+// with its companion, its enhancer and the wiki's words for its effect, held to saved wiki pages by
+// validate-curated.mjs.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
 import deathItems from './death-items.json';
+import equipmentSets from './equipment-sets.json';
 import itemConditions from './item-conditions.json';
 import itemEquivalents from './item-equivalents.json';
 import itemSets from './item-sets.json';
@@ -43,6 +47,7 @@ export const tables = {
   bossKeys,
   wikiGroups,
   itemConditions,
+  equipmentSets,
   itemEquivalents,
   variantRules,
   poweredStaffOrder,

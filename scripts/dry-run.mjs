@@ -2,7 +2,7 @@
 // anyone. It has two passes: the boss pass of stage 2a for one account, and the Slayer pass of
 // stage 3a, which feeds every task name the game can give to an account of its own.
 //
-//   node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge]
+//   node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge|void|sets]
 //                            [--account <file>] [--probe]
 //
 // --saved    the stable copy of the saved data (scripts/data/saved.mjs knows its layout)
@@ -118,8 +118,8 @@ export {
 } from './dry-run-progress.mjs';
 export { SWITCH_FAULTS, SWITCH_KINDS, switchCheck, switchCheckData, switchReportLines, switchTally, switchVerdict } from './dry-run-sets.mjs';
 
-const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]';
-const BANKS = ['early', 'mid', 'late', 'edge'];
+const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge|void|sets] [--account <file>] [--probe]';
+const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets'];
 const DEFAULT_BANK = 'mid';
 const DEFAULT_CACHE = path.join(os.tmpdir(), 'gearscape-dry-run-cache');
 
@@ -195,7 +195,7 @@ const plain = (text) => String(text).replace(/[^A-Za-z0-9 ._()-]/g, '');
 
 // → { saved, cache, bank, account, probe }. bank is null when an account file is given.
 // Throws for an argument it does not know, a flag without its value, a bank that is none of
-// the four, and a path that names a .runelite folder.
+// the six, and a path that names a .runelite folder.
 export function dryRunArgs(argv) {
   const given = { saved: null, cache: null, bank: null, account: null, probe: false };
   for (let i = 0; i < argv.length; i += 1) {

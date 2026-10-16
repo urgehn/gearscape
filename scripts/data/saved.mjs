@@ -8,7 +8,9 @@
 // folder getting-there (the saved Unlockable content and bucket schemas, then the answers of its
 // question Q1), the Wilderness design the folder wilderness (its pages and the wiki's item
 // values, Wilderness plan section 2.1), and task 2 of the stage 3b part 1 plan the folder
-// stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests).
+// stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests), and
+// task 4 of the set alternative plan the folder set-alternative (R1 of that plan, imported by
+// scripts/data/fetch-sets.mjs, and the log of its requests).
 // Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -46,6 +48,13 @@ const STAGE_3B_FILES = {
   requests: `${STAGE_3B}/requests.json`,
 };
 const LEADS_FILE = /^leads_(\d+)\.json$/;
+// The set alternative plan (2.3; the brief of 2026-10-16 names the folder, problem P2): the answer
+// of R1 (or R2) and the log of the plan's requests, both written by scripts/data/fetch-sets.mjs.
+const SET_ALTERNATIVE = 'set-alternative/data';
+const SET_FILES = { pages: `${SET_ALTERNATIVE}/pages_0.json`, requests: `${SET_ALTERNATIVE}/requests.json` };
+// The set pages the Wilderness design saved (its folder wilderness/wiki), which the sets table
+// quotes beside the pages of R1, by their titles on the wiki.
+const WILDERNESS_SET_PAGES = ['Void Knight equipment', 'Crystal equipment', 'Barrows equipment'];
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -274,6 +283,17 @@ export function loadSaved(root) {
   };
   const stage3bRequests = stage3b('requests', json);
   if (stage3bRequests !== null && !Array.isArray(stage3bRequests)) throw new Error(`saved data: ${path.join(root, STAGE_3B_FILES.requests)} is no list of requests`);
+
+  // The set alternative plan, each null until saved: the pages of R1 by the title the wiki answered
+  // with, then the three set pages of the Wilderness design's folder that are saved.
+  const setPages = isSaved(SET_FILES.pages)
+    ? new Map([
+      ...pagesOf(json(SET_FILES.pages)).map((page) => [page.title, page]),
+      ...WILDERNESS_SET_PAGES.filter((title) => wildernessPages?.has(title)).map((title) => [title, wildernessPages.get(title)]),
+    ])
+    : null;
+  const setRequests = isSaved(SET_FILES.requests) ? json(SET_FILES.requests) : null;
+  if (setRequests !== null && !Array.isArray(setRequests)) throw new Error(`saved data: ${path.join(root, SET_FILES.requests)} is no list of requests`);
   // A raw item row with the value of its first numeric id that has one, behind its own fields; a
   // row without such an id gets no field, as the bucket leaves it out (W§7.3). Without the map
   // the rows are as they were saved: those of stage 2a were fetched without the field.
@@ -367,5 +387,13 @@ export function loadSaved(root) {
     caCompletion: stage3b('completion', json) ?? stage3b('caBucket', json),
     questEnum: isSaved(STAGE_3B_FILES.commit) && isSaved(STAGE_3B_FILES.questEnum) ? questEnumOf() : null,
     stage3bRequests,
+
+    // The set alternative plan (its 2.3), each null until scripts/data/fetch-sets.mjs saved it: the
+    // pages the sets table quotes besides the gear pages and the docs pages of 3a, as a Map<title,
+    // { title, revid, timestamp, content }> (the fifteen pages of R1, then Void Knight equipment,
+    // Crystal equipment and Barrows equipment of the folder wilderness/wiki, without their first
+    // line), and the log of the plan's requests.
+    setPages,
+    setRequests,
   };
 }

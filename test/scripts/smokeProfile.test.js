@@ -348,11 +348,27 @@ describe('testAccount', () => {
     expect(partial.sections.slayer.value).toMatchObject({ task: null, bossName: null });
   });
 
-  it('knows the four banks and no other', () => {
+  it('knows the six banks and no other', () => {
     expect(testAccount('early', 1).sections.skills.value.slayer.level).toBe(30);
     expect(testAccount('late', 1).sections.skills.value.slayer.level).toBe(99);
     expect(testAccount('edge', 1).sections.bank.value.items).toEqual(fx.bank('edge'));
-    expect(() => testAccount('rich', 1)).toThrow('no bank "rich"');
+    expect(() => testAccount('rich', 1)).toThrow('no bank "rich"; the banks are early, mid, late, edge, void, sets');
+  });
+
+  it('smokeProfile: testAccount builds the banks void and sets', () => {
+    // void at the levels of the late bank, sets at those of the mid bank, as their descriptions in
+    // banks.json say (the set alternative plan, 5.2).
+    for (const [bank, like] of [['void', 'late'], ['sets', 'mid']]) {
+      const partial = testAccount(bank, FETCHED_AT);
+      expect(partial.sections.bank.value.items, bank).toEqual(fx.bank(bank));
+      expect(partial.sections.skills.value, bank).toEqual(testAccount(like, FETCHED_AT).sections.skills.value);
+      expect(partial.sections.quests, bank).toEqual(testAccount(like, FETCHED_AT).sections.quests);
+      // The invented progress of the bank it stands beside (test/fixtures/progress/sections.json).
+      const full = testAccount(bank, FETCHED_AT, { progress: 'full' });
+      expect({ ...full.sections, bank: null }, bank).toEqual({ ...testAccount(like, FETCHED_AT, { progress: 'full' }).sections, bank: null });
+    }
+    expect(testAccount('void', 1).sections.skills.value.magic.level).toBe(99);
+    expect(testAccount('sets', 1).sections.skills.value.ranged.level).toBe(85);
   });
 
   it('smoke profile: testAccount takes a Slayer section, its source, a diaries section and quests to leave open; without them it answers as before', () => {

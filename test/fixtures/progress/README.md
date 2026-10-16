@@ -14,7 +14,7 @@ holds 1.55 MB.
 
 **Nothing here is account data.** The files hold wiki pages, wiki bucket rows and the names of a
 source file. `sections.json` is invented: the diary tiers, Combat Achievement tasks and open
-quests of the four synthetic banks of `test/fixtures/setup/banks.json`, which are no account
+quests of the six synthetic banks of `test/fixtures/setup/banks.json`, which are no account
 either. `test/shared/progress/data.js` hands all of it to the tests.
 
 ## Pages
@@ -55,8 +55,10 @@ The banks of `sections.json`:
 | mid | easy 8, medium 8, hard 2, elite 0 | Easy 41, Medium 64, Hard 30, Elite 0, Master 0, Grandmaster 0 |
 | late | easy 12, medium 12, hard 12, elite 5 | Easy 41, Medium 64, Hard 89, Elite 166, Master 173, Grandmaster 40 |
 | edge | easy 8, medium 8, hard 2, elite 0 | Easy 41, Medium 64, Hard 30, Elite 0, Master 0, Grandmaster 0 |
+| void | easy 12, medium 12, hard 12, elite 5 | Easy 41, Medium 64, Hard 89, Elite 166, Master 173, Grandmaster 40 |
+| sets | easy 8, medium 8, hard 2, elite 0 | Easy 41, Medium 64, Hard 30, Elite 0, Master 0, Grandmaster 0 |
 
-`edge` is `mid` with "Monkey Madness II" and "Song of the Elves" open.
+`edge` is `mid` with "Monkey Madness II" and "Song of the Elves" open. `void` and `sets`, the banks of the set alternative plan, are `late` and `mid`.
 
 The 522 items the fixture quests need (the item links of their `items_required` that the saved
 item rows carry) are in the list `questItems` of `scripts/fixtures/setup-extra-names.json`, so the

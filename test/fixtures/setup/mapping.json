@@ -1195,6 +1195,7 @@
   {"examine":"A magical staff imbued with the power of ice and fire.","id":30634,"members":true,"lowalch":20000,"limit":8,"value":50000,"highalch":30000,"icon":"Twinflame staff.png","name":"Twinflame staff"},
   {"examine":"A mystical bow carved from the twisted remains of the Great Olm.","id":20997,"members":true,"lowalch":1600000,"limit":8,"value":4000000,"highalch":2400000,"icon":"Twisted bow.png","name":"Twisted bow"},
   {"examine":"A buckler carved from the twisted remains of the Great Olm.","id":21000,"members":true,"lowalch":36000,"limit":8,"value":90000,"highalch":54000,"icon":"Twisted buckler.png","name":"Twisted buckler"},
+  {"examine":"A mace of obsidian.","id":6527,"members":true,"lowalch":12000,"limit":70,"value":30000,"highalch":18000,"icon":"Tzhaar-ket-em.png","name":"Tzhaar-ket-em"},
   {"examine":"A maul of obsidian.","id":6528,"members":true,"lowalch":20000,"limit":70,"value":50001,"highalch":30000,"icon":"Tzhaar-ket-om.png","name":"Tzhaar-ket-om"},
   {"highalch":84000,"members":true,"name":"Ultor ring","examine":"An occult ring that grants immense physical power.","id":28307,"value":140000,"icon":"Ultor ring.png","lowalch":56000},
   {"examine":"Ultra-good for the smallest or largest of plants.","id":21483,"members":true,"lowalch":34,"limit":2000,"value":85,"highalch":51,"icon":"Ultracompost.png","name":"Ultracompost"},

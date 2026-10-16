@@ -221,7 +221,7 @@ describe('progress fixtures', () => {
     expect(figures['0']).toBe(69.9);
   });
 
-  it('fixtures: sections.json has the four banks, twelve areas each, and task ids of the rows', () => {
+  it('fixtures: sections.json has the six banks, twelve areas each, and task ids of the rows', () => {
     expect(PROGRESS_BANKS).toEqual(Object.keys(BANK_PROGRESS));
     const tierIds = (tier) => caRows().filter((row) => row.tier === tier).map((row) => row.id);
     const doneTiers = (bank, tier) => Object.entries(progressSections(bank).diaries).filter(([, tiers]) => tiers[tier]).map(([area]) => area);
@@ -252,6 +252,10 @@ describe('progress fixtures', () => {
     expect({ ...progressSections('edge'), openQuests: [] }).toEqual(progressSections('mid'));
     expect(progressSections('edge').openQuests).toEqual(['Monkey Madness II', 'Song of the Elves']);
     for (const bank of ['early', 'mid', 'late']) expect(progressSections(bank).openQuests, bank).toEqual([]);
+    // void and sets, the banks of the set alternative plan (task 4, problem P1): the progress of the
+    // bank at whose levels each stands, late and mid.
+    expect(progressSections('void')).toEqual(progressSections('late'));
+    expect(progressSections('sets')).toEqual(progressSections('mid'));
     // The cutter's rule over the fixture rows gives the file.
     expect(bankSections(caRows())).toEqual(Object.fromEntries(PROGRESS_BANKS.map((bank) => [bank, progressSections(bank)])));
     expect(() => progressSections('main')).toThrow(/no bank/);

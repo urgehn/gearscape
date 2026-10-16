@@ -167,6 +167,13 @@ export const rawDeathPages = () => fixture(`${WILDERNESS}/death-pages.json`);
 // test can change what another one reads.
 export const deathPages = () => new Map(rawDeathPages().map((page) => [page.title, page.content]));
 
+// → [{ title, revid, timestamp, content }] of the pages the sets table (src/shared/data/equipment-sets.json,
+// set alternative plan 5.2) quotes, whole, in the order of their first quote; revid is null for a
+// page that was fetched without it.
+export const rawSetPages = () => fixture('set-pages.json');
+// The same as validateEquipmentSets() takes them: a Map<title, wikitext>, new on every call.
+export const setPages = () => new Map(rawSetPages().map((page) => [page.title, page.content]));
+
 // The pages of a fixture file that is a MediaWiki answer, each as { title, revid, timestamp,
 // content }: the shape of rawPage(), and what the fake wiki of the loader tests takes. A field
 // the answer was fetched without is null.
@@ -284,6 +291,7 @@ const TABLE_FILES = {
   bossKeys: 'boss-keys.json',
   wikiGroups: 'wiki-groups.json',
   itemConditions: 'item-conditions.json',
+  equipmentSets: 'equipment-sets.json',
   itemEquivalents: 'item-equivalents.json',
   variantRules: 'variant-rules.json',
   poweredStaffOrder: 'powered-staff-order.json',
@@ -785,7 +793,7 @@ export function readinessFor(key, account, more = {}) {
   return buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null);
 }
 
-// → [{ id, qty }] of the bank 'early', 'mid', 'late' or 'edge'.
+// → [{ id, qty }] of the bank 'early', 'mid', 'late', 'edge', 'void' or 'sets'.
 export function bank(name) {
   const banks = fixture('banks.json');
   if (!Object.hasOwn(banks, name)) throw new Error(`no bank "${name}"; the banks are ${Object.keys(banks).join(', ')}`);

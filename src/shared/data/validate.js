@@ -344,6 +344,205 @@ export function validateItemConditions(table, { equipment, aliases, pages = null
   return problems;
 }
 
+// --- equipment-sets.json ----------------------------------------------------------------------
+
+// The fourteen sets of the set alternative plan (D12), in the table's order: the four gate sets,
+// whose pieces are worn with the full set only, then the bonus sets, whose pieces stay items of
+// their own.
+const EQUIPMENT_SET_IDS = ['void', 'crystal', 'dharok', 'shayzien5', 'justiciar', 'obsidian', 'ahrim', 'karil', 'guthan', 'torag', 'verac', 'bloodMoon', 'blueMoon', 'eclipseMoon'];
+const SET_KINDS = ['gate', 'bonus'];
+// The one set whose head piece differs by combat class.
+const SET_BY_CLASS = 'void';
+const TASK_HEADGEAR = 'taskHeadgear';
+// A figure of an effect line: a number, with or without "%" ("+7" is the figure 7).
+const FIGURE = /\d+(?:[.,]\d+)*%?/g;
+
+const figuresOf = (text) => (typeof text === 'string' ? text.match(FIGURE) ?? [] : []);
+const isSentence = (text) => isText(text) && text.trim().endsWith('.');
+// The title of a wiki page as its URL writes it.
+const pageUrl = (title) => `https://oldschool.runescape.wiki/w/${title.replaceAll(' ', '_')}`;
+
+// → the effect lines of a set's `effect`, or null when it has neither shape.
+function effectLines(effect) {
+  if (!isObject(effect)) return null;
+  const keys = Object.keys(effect);
+  if (keys.length !== 1) return null;
+  if (keys[0] === EFFECT_FOR_ALL) return isText(effect.any) ? [effect.any] : null;
+  if (keys[0] !== 'byClass' || !isObject(effect.byClass)) return null;
+  const classes = Object.keys(effect.byClass);
+  const sound = classes.length === COMBAT_CLASSES.length && COMBAT_CLASSES.every((cls) => isText(effect.byClass[cls]));
+  return sound ? COMBAT_CLASSES.map((cls) => effect.byClass[cls]) : null;
+}
+
+// table: { generatedAt, sets: { [setId]: Set } } (the set alternative plan 5.2). equipment,
+// aliases: the item data its names must exist in. itemConditions: the condition table, or nothing:
+// given, a gate set's pieces must be exactly the items of the one row that asks for it, and every
+// row's setComplete must name a gate set. pages: Map<title, wikitext> of the saved set pages, or
+// null: then no quote is held to a page. → [string]
+// A set's `validated` is true exactly when every quote holds on its page and every figure of its
+// effect lines stands in a quote; a figure that stands in none is a problem with or without pages.
+export function validateEquipmentSets(table, { equipment, aliases, itemConditions = null, pages = null }) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!isObject(table.sets)) return [...problems, 'sets must be an object of sets by id'];
+
+  const ids = Object.keys(table.sets);
+  if (ids.length !== EQUIPMENT_SET_IDS.length || EQUIPMENT_SET_IDS.some((id) => !isObject(table.sets[id]))) {
+    problems.push(`sets: the set ids must be exactly ${EQUIPMENT_SET_IDS.join(', ')}`);
+  }
+
+  const gear = rowsByName(equipment);
+  const rows = Array.isArray(itemConditions?.rows) ? itemConditions.rows.filter(isObject) : null;
+  // set id → the names of its pieces, for the sets whose pieces are all sound.
+  const pieceNames = new Map();
+
+  for (const id of EQUIPMENT_SET_IDS.filter((known) => isObject(table.sets[known]))) {
+    const set = table.sets[id];
+    const say = (problem) => problems.push(`set "${id}": ${problem}`);
+    if (!isText(set.label)) say('needs a label');
+    if (!isText(set.tabLabel)) say('needs a tabLabel');
+    if (!SET_KINDS.includes(set.kind)) say('the kind must be gate or bonus');
+    const styles = Array.isArray(set.styles) ? set.styles : null;
+    if (!styles || !styles.every((style) => COMBAT_CLASSES.includes(style)) || new Set(styles).size !== styles.length) {
+      say('styles must be a list of melee, ranged and magic, each once');
+    }
+
+    // Pieces, each in its slot.
+    const pieces = Array.isArray(set.pieces) ? set.pieces : [];
+    if (pieces.length === 0) say('pieces must be a list');
+    let sound = pieces.length > 0;
+    const names = [];
+    for (const piece of pieces) {
+      const read = readPiece(piece);
+      if (read.problem) {
+        say(read.problem);
+        sound = false;
+        continue;
+      }
+      if (piece.byClass !== undefined && id !== SET_BY_CLASS) {
+        say(`byClass belongs to the head piece of the set "${SET_BY_CLASS}" alone`);
+        sound = false;
+      }
+      names.push(...read.names);
+      read.names.map((name) => wornProblem(gear, name, piece.slot)).filter(Boolean).forEach(say);
+    }
+    const slots = pieces.filter(isObject).map((piece) => piece.slot);
+    if (new Set(slots).size !== slots.length) say('a slot holds one piece of the set');
+    if (sound) pieceNames.set(id, names);
+
+    // The companion is a weapon; the enhancer is worn in its own slot.
+    const extras = [];
+    for (const [field, fixedSlot] of [['companion', 'weapon'], ['enhancer', null]]) {
+      const extra = set[field];
+      if (extra === null) continue;
+      if (!isObject(extra) || !isText(extra.slot) || !isTextList(extra.anyOf) || (fixedSlot !== null && extra.slot !== fixedSlot)) {
+        say(`${field} must be null or { slot${fixedSlot ? `: "${fixedSlot}"` : ''}, anyOf: [equipment name] }`);
+        continue;
+      }
+      extras.push(...extra.anyOf);
+      extra.anyOf.map((name) => wornProblem(gear, name, fixedSlot ?? extra.slot)).filter(Boolean).forEach((problem) => say(`${field}: ${problem}`));
+    }
+
+    if (typeof set.withAliases !== 'boolean') {
+      say('withAliases must be true or false');
+    } else if (!set.withAliases) {
+      // Without the flag a recolour or an ornamented copy would escape the set.
+      const stray = strayAlias([...names, ...extras], gear, aliases);
+      if (stray) say(`the alias file sends ${stray.id} to "${stray.name}", so the set must say withAliases`);
+    }
+
+    const clashes = slots.includes('head') ? [TASK_HEADGEAR] : [];
+    if (!Array.isArray(set.clashes) || JSON.stringify(set.clashes) !== JSON.stringify(clashes)) {
+      say(`clashes must be ${JSON.stringify(clashes)}, as the set has ${clashes.length > 0 ? 'a' : 'no'} head piece`);
+    }
+    if (typeof set.brokenCounts !== 'boolean') say('brokenCounts must be true or false');
+
+    // The effect lines, as the wiki states them.
+    const lines = effectLines(set.effect);
+    if (lines === null) say('the effect must hold the sentence any, or byClass with a sentence for melee, ranged and magic');
+    const withEnhancer = isObject(set.enhancer);
+    if (set.enhancedEffect !== null && set.enhancedEffect !== undefined) {
+      if (!withEnhancer) say('enhancedEffect belongs to a set with an enhancer');
+    } else if (withEnhancer) {
+      say("a set with an enhancer needs the wiki's line for it as enhancedEffect");
+    }
+    const effectTexts = [...(lines ?? []), ...(withEnhancer && isText(set.enhancedEffect) ? [set.enhancedEffect] : [])];
+    if (effectTexts.some((text) => !isSentence(text))) say('an effect line must be a sentence that ends with a full stop');
+
+    // The evidence: each quote on its page, each figure of an effect line in a quote.
+    const quoted = (entry) => isObject(entry) && isText(entry.page) && isText(entry.quote);
+    const evidence = Array.isArray(set.evidence) && set.evidence.every(quoted) ? set.evidence : null;
+    if (evidence === null) say('evidence must be a list of { page, quote }');
+    const quoteFigures = new Set((evidence ?? []).flatMap((entry) => figuresOf(entry.quote)));
+    const strayFigures = [...new Set(effectTexts.flatMap(figuresOf))].filter((figure) => !quoteFigures.has(figure));
+    for (const figure of strayFigures) say(`the figure "${figure}" of an effect line is in no quote`);
+    const quoteProblems = pages instanceof Map
+      ? (evidence ?? []).flatMap(({ page, quote }) => {
+        if (typeof pages.get(page) !== 'string') return [`the page "${page}" is not saved`];
+        return quoteKey(plainText(pages.get(page))).includes(quoteKey(quote)) ? [] : [`the page "${page}" does not hold the quote given for it`];
+      })
+      : [];
+    quoteProblems.forEach(say);
+    if (typeof set.validated !== 'boolean') {
+      say('validated must be true or false');
+    } else if (set.validated) {
+      if (evidence !== null && evidence.length === 0) say('validated is true without a quote');
+      else if (quoteProblems.length > 0) say('a quote does not hold, so the set cannot say validated: true');
+      else if (strayFigures.length > 0) say('an effect line has a figure in no quote, so the set cannot say validated: true');
+    } else if (pages instanceof Map && evidence !== null && evidence.length > 0 && quoteProblems.length === 0 && strayFigures.length === 0) {
+      say('every quote holds and every figure is in one, so the set must say validated: true');
+    }
+
+    // The pages it was read from: each quoted page among them.
+    if (!Array.isArray(set.source) || !isSource(set.source)) {
+      say('the source is not a list of pages of oldschool.runescape.wiki');
+    } else {
+      for (const page of new Set((evidence ?? []).map((entry) => entry.page))) {
+        if (!set.source.includes(pageUrl(page))) say(`the quoted page "${page}" is not among the sources`);
+      }
+    }
+  }
+
+  // The condition table: a gate set is the set of the one row that asks for it, with the row's
+  // word on aliases; a bonus set is asked for by no row.
+  if (rows !== null) {
+    const kindOf = (id) => (EQUIPMENT_SET_IDS.includes(id) && isObject(table.sets[id]) ? table.sets[id].kind : null);
+    const askedBy = new Map(); // gate set id → [row]
+    for (const row of rows) {
+      for (const setId of setsAskedFor(row.condition)) {
+        const kind = kindOf(setId);
+        if (kind === null) problems.push(`row ${row.id}: the sets table has no set "${setId}"`);
+        else if (kind !== 'gate') problems.push(`row ${row.id}: asks for the bonus set "${setId}"; a condition row asks only for a gate set`);
+        else askedBy.set(setId, [...(askedBy.get(setId) ?? []), row]);
+      }
+    }
+    for (const id of EQUIPMENT_SET_IDS.filter((known) => kindOf(known) === 'gate')) {
+      const say = (problem) => problems.push(`set "${id}": ${problem}`);
+      const asking = askedBy.get(id) ?? [];
+      if (asking.length !== 1) {
+        say(asking.length === 0 ? `no row has the condition setComplete ${id}` : `rows ${asking.map((row) => row.id).join(', ')} all have the condition setComplete ${id}`);
+        continue;
+      }
+      const [row] = asking;
+      const set = table.sets[id];
+      if (typeof set.withAliases === 'boolean' && set.withAliases !== (row.withAliases === true)) say(`withAliases must be ${row.withAliases === true}, as row ${row.id} says`);
+      // A piece that the row does not name would be worn without the set being asked for; an item
+      // of the row that is no piece could never complete it. Skipped while a piece is malformed.
+      const names = pieceNames.get(id);
+      if (!names) continue;
+      const items = isTextList(row.items) ? row.items : [];
+      for (const name of new Set(names)) {
+        if (!items.includes(name)) say(`"${name}" is in no row with the condition setComplete ${id}`);
+      }
+      for (const name of items) {
+        if (!names.includes(name)) problems.push(`row ${row.id}: "${name}" is no piece of the set "${id}"`);
+      }
+    }
+  }
+
+  return problems;
+}
+
 // --- item-equivalents.json --------------------------------------------------------------------
 
 // table: { generatedAt, rows: [{ name, also: [string], note, source }] }. name is the item as

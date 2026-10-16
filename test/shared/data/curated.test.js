@@ -8,7 +8,7 @@ import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-set
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
   curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, pageTexts, questListPagesOf, questNamesLine,
-  questPagesOf, readTables,
+  questPagesOf, readTables, setPagesLine, setQuotePages,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
@@ -24,7 +24,7 @@ import {
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
 import { milestoneLeads, questEnum, questListHtml, questRows, unlockableContent, unlocksPage } from '../progress/data.js';
-import { activityEnv, aliases, deathPages, equipment, index, questNames, syntheticActivity, weaponLists } from '../setup/data.js';
+import { activityEnv, aliases, deathPages, equipment, index, questNames, setPages, syntheticActivity, weaponLists } from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
@@ -703,7 +703,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table, the eight item tables, the quest names and the milestones, the ones the files hold', () => {
+  it('has the boss table, the nine item tables, the quest names and the milestones, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -718,9 +718,11 @@ describe('tables', () => {
     // The table of the game's quest names (questNames.test.js) and the milestones
     // (milestones.test.js) are checked by validate-curated.mjs beside the item tables.
     expect(Object.keys(itemTables)).toEqual([
-      'wikiGroups', 'itemConditions', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames', 'milestones',
+      'wikiGroups', 'itemConditions', 'equipmentSets', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
+      'milestones',
     ]);
-    // readTables is how a script gets them: with readFileSync, from the same ten files.
+    // The sets table (equipmentSets.test.js) is checked by validate-curated.mjs beside the others.
+    // readTables is how a script gets them: with readFileSync, from the same eleven files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1271,7 +1273,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the ten validators and says which file a problem is in', () => {
+  it('runs the eleven validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
@@ -1312,6 +1314,35 @@ describe('validate-curated', () => {
     ]);
     // 4 Salve amulets, 6 Wilderness weapons and the 19 weapons of rows 9 to 14.
     expect(problems).toHaveLength(29);
+  });
+
+  it('validate-curated: holds the sets table to the set pages once they are there, and says when they are not saved', () => {
+    expect(curatedProblems(tables, { ...data(), setPages: setPages() }, { complete: false })).toEqual([]);
+    const { obsidian } = tables.equipmentSets.sets;
+    const changed = { ...tables, equipmentSets: { ...tables.equipmentSets, sets: { ...tables.equipmentSets.sets, obsidian: { ...obsidian, evidence: [{ page: 'Obsidian armour', quote: 'a 12% bonus' }] } } } };
+    expect(curatedProblems(changed, { ...data(), setPages: setPages() }, { complete: false })).toEqual([
+      'equipment-sets.json: set "obsidian": the figure "10%" of an effect line is in no quote',
+      'equipment-sets.json: set "obsidian": the page "Obsidian armour" does not hold the quote given for it',
+      'equipment-sets.json: set "obsidian": a quote does not hold, so the set cannot say validated: true',
+    ]);
+    // Without the pages the quotes are held to nothing, the figures still to the quotes, and a line says so.
+    expect(curatedProblems(changed, data(), { complete: false })).toEqual(['equipment-sets.json: set "obsidian": the figure "10%" of an effect line is in no quote', 'equipment-sets.json: set "obsidian": an effect line has a figure in no quote, so the set cannot say validated: true']);
+    expect(setPagesLine(null)).toBe('equipment sets: the pages are not saved');
+    expect(setPagesLine(setPages())).toBeNull();
+
+    // loadSaved() hands the pages the table may quote over in three places: the set pages of R1 and
+    // of the Wilderness design, the docs pages of 3a (Slayer equipment) and the gear pages (Lizardman
+    // shaman/Strategies). The set pages come last, so they win a title two of them hold.
+    const page = (title, content) => ({ title, revid: null, timestamp: null, content });
+    const saved = {
+      pages: new Map([['Lizardman shaman/Strategies', page('Lizardman shaman/Strategies', 'acid')]]),
+      sourcePages: new Map([['Slayer equipment', page('Slayer equipment', 'shayzien')], ['Obsidian armour', page('Obsidian armour', 'old')]]),
+      setPages: new Map([['Obsidian armour', page('Obsidian armour', 'set bonus')]]),
+    };
+    expect([...setQuotePages(saved)].map(([title, each]) => [title, each.content])).toEqual([
+      ['Lizardman shaman/Strategies', 'acid'], ['Slayer equipment', 'shayzien'], ['Obsidian armour', 'set bonus'],
+    ]);
+    expect(setQuotePages({ ...saved, setPages: null })).toBeNull();
   });
 
   it('holds the death table to its three pages, and says when they are not saved', () => {

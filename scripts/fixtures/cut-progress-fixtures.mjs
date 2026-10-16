@@ -14,7 +14,7 @@
 // src/shared/data/milestones.json name, with the closure of their prerequisites, the quest list's rows of those quests and every miniquest row in the page's own
 // table markup, the names of RuneLite's Quest enum, the lead sections of the milestone pages, the
 // saved page "Unlockable content", and sections.json, the invented diary tiers, Combat Achievement
-// tasks and open quests of the four synthetic banks.
+// tasks and open quests of the six synthetic banks.
 //
 // The items the fixture quests need lie in test/fixtures/setup, cut by cut-setup-fixtures.mjs from
 // the list `questItems` of setup-extra-names.json. This cutter holds that list to the quests it
@@ -53,25 +53,31 @@ const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
 const CA_TIERS = ['Easy', 'Medium', 'Hard', 'Elite', 'Master', 'Grandmaster'];
 const COMPLETION_PAGE = 'Module:Combat Achievements/completion.json';
 
-// The invented progress of the four synthetic banks (5.2): which diary tiers are done, which
+// The invented progress of the six synthetic banks (5.2): which diary tiers are done, which
 // Combat Achievement tiers are complete and how many of the next tier's tasks (the lowest ids),
-// and which quests are open besides the profile's one open quest.
+// and which quests are open besides the profile's one open quest. The banks void and sets of the
+// set alternative plan (task 4, its problem P1) take the progress of the bank at whose levels each
+// stands: late and mid.
 const MID_DIARIES = {
   easy: ['Ardougne', 'Desert', 'Falador', 'Fremennik', 'Kandarin', 'Lumbridge & Draynor', 'Morytania', 'Varrock'],
   medium: ['Ardougne', 'Desert', 'Falador', 'Fremennik', 'Kandarin', 'Lumbridge & Draynor', 'Morytania', 'Varrock'],
   hard: ['Varrock', 'Lumbridge & Draynor'],
   elite: [],
 };
+const MID_PROGRESS = { diaries: MID_DIARIES, caComplete: ['Easy', 'Medium'], caPartial: { tier: 'Hard', tasks: 30 }, openQuests: [] };
+const LATE_PROGRESS = {
+  diaries: { easy: DIARY_AREAS, medium: DIARY_AREAS, hard: DIARY_AREAS, elite: ['Ardougne', 'Desert', 'Falador', 'Lumbridge & Draynor', 'Varrock'] },
+  caComplete: ['Easy', 'Medium', 'Hard', 'Elite', 'Master'],
+  caPartial: { tier: 'Grandmaster', tasks: 40 },
+  openQuests: [],
+};
 export const BANK_PROGRESS = Object.freeze({
   early: { diaries: { easy: [], medium: [], hard: [], elite: [] }, caComplete: [], caPartial: null, openQuests: [] },
-  mid: { diaries: MID_DIARIES, caComplete: ['Easy', 'Medium'], caPartial: { tier: 'Hard', tasks: 30 }, openQuests: [] },
-  late: {
-    diaries: { easy: DIARY_AREAS, medium: DIARY_AREAS, hard: DIARY_AREAS, elite: ['Ardougne', 'Desert', 'Falador', 'Lumbridge & Draynor', 'Varrock'] },
-    caComplete: ['Easy', 'Medium', 'Hard', 'Elite', 'Master'],
-    caPartial: { tier: 'Grandmaster', tasks: 40 },
-    openQuests: [],
-  },
-  edge: { diaries: MID_DIARIES, caComplete: ['Easy', 'Medium'], caPartial: { tier: 'Hard', tasks: 30 }, openQuests: ['Monkey Madness II', 'Song of the Elves'] },
+  mid: MID_PROGRESS,
+  late: LATE_PROGRESS,
+  edge: { ...MID_PROGRESS, openQuests: ['Monkey Madness II', 'Song of the Elves'] },
+  void: LATE_PROGRESS,
+  sets: MID_PROGRESS,
 });
 
 // When the saved answers were fetched, by the log of the stage and the dates of the saved files.
@@ -275,7 +281,7 @@ holds ${size}.
 
 **Nothing here is account data.** The files hold wiki pages, wiki bucket rows and the names of a
 source file. \`sections.json\` is invented: the diary tiers, Combat Achievement tasks and open
-quests of the four synthetic banks of \`test/fixtures/setup/banks.json\`, which are no account
+quests of the six synthetic banks of \`test/fixtures/setup/banks.json\`, which are no account
 either. \`test/shared/progress/data.js\` hands all of it to the tests.
 
 ## Pages
@@ -311,7 +317,7 @@ The banks of \`sections.json\`:
 | --- | --- | --- |
 ${Object.keys(data.sections).map((bank) => `| ${bank} | ${diaryCounts(bank)} | ${tierCounts(bank)} |`).join('\n')}
 
-\`edge\` is \`mid\` with ${BANK_PROGRESS.edge.openQuests.map((name) => `"${name}"`).join(' and ')} open.
+\`edge\` is \`mid\` with ${BANK_PROGRESS.edge.openQuests.map((name) => `"${name}"`).join(' and ')} open. \`void\` and \`sets\`, the banks of the set alternative plan, are \`late\` and \`mid\`.
 
 The ${data.items.length} items the fixture quests need (the item links of their \`items_required\` that the saved
 item rows carry) are in the list \`questItems\` of \`scripts/fixtures/setup-extra-names.json\`, so the
