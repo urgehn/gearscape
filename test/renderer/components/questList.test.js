@@ -73,7 +73,7 @@ describe('questList', () => {
     expect([...noneMarkup.slice(0, noneMarkup.indexOf('</select>')).matchAll(/<option value="([^"]*)"/g)].map((match) => match[1])).toEqual(['', 'NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
 
     // Twelve set by hand: their select shows the state set, the note says it was set by hand, and the
-    // totals say "at least": 12 of 130 quests and 32 points (questsView.test.js works both out).
+    // totals say "at least": 12 of 122 quests (the miniquests left out) and 32 points (questsView.test.js works both out).
     const hand = questsTabView({ form: 'hand' });
     const handMarkup = draw(hand, { filter: 'all' });
     expect(selects(handMarkup)).toContain(escapeHtml("Cook's Assistant"));
@@ -81,9 +81,9 @@ describe('questList', () => {
     expect(cook.slice(0, cook.indexOf('</select>'))).toContain('<option value="FINISHED" selected>Finished</option>');
     expect(cook.slice(0, cook.indexOf('</select>'))).not.toContain('<option value="" selected>');
     expect(count(handMarkup, sentence(reason('QUEST_STATE_MANUAL')))).toBe(HAND_QUESTS.length);
-    expect(hand.totals.lines).toEqual([reason('QUEST_FINISHED', { n: 12, total: 130, exact: false }), reason('QUEST_POINTS_HELD', { points: 32, exact: false })]);
+    expect(hand.totals.lines).toEqual([reason('QUEST_FINISHED', { n: 12, total: 122, exact: false }), reason('QUEST_POINTS_HELD', { points: 32, exact: false })]);
     for (const line of hand.totals.lines) expect(handMarkup).toContain(sentence(line));
-    expect(sentence(hand.totals.lines[0])).toContain('at least 12 of 130');
+    expect(sentence(hand.totals.lines[0])).toContain('at least 12 of 122');
     expect(sentence(hand.totals.lines[1])).toContain('at least 32 quest points');
     // Filtered to the quests not finished, the twelve are gone.
     expect(selects(draw(hand))).not.toContain(escapeHtml("Cook's Assistant"));
@@ -101,7 +101,8 @@ describe('questList', () => {
     // The exporter's states: both counts, the first exact.
     const view = questsTabView();
     const full = draw(view);
-    expect(view.totals.finished).toEqual({ value: 129, exact: true });
+    // 122 counted (no miniquest, the review of the built work, finding 14), all but one finished.
+    expect(view.totals.finished).toEqual({ value: 121, exact: true });
     for (const line of view.totals.lines) expect(full).toContain(sentence(line));
     expect(full).not.toContain('progress-unknown');
 

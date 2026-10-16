@@ -29,13 +29,18 @@ describe('questsView', () => {
     expect(new Set(full.rows.map((row) => row.goalId)).size).toBe(140);
     // The guide's order: Learning the Ropes (row 1) is no quest of the fixtures, Cook's Assistant
     // is row 2, Sheep Shearer (3), Misthalin Mystery (4) and Prince Ali Rescue (5) are not cut into
-    // them either, The Restless Ghost is row 6. The three the guide does not list follow, by name:
-    // Barbarian Training and Mage Arena I (miniquests) and Recipe for Disaster (listed by its parts).
+    // them either, The Restless Ghost is row 6. The two the guide does not list follow, by name:
+    // Barbarian Training and Mage Arena I (miniquests). Recipe for Disaster, which the guide lists by
+    // its parts, stands at the place of its first part, Another Cook's Quest (row 56), before it
+    // (the review of the built work, finding 14).
     expect(full.rows.slice(0, 2).map((row) => [row.name, row.guideAt])).toEqual([["Cook's Assistant", 2], ['The Restless Ghost', 6]]);
-    expect(full.rows.slice(-3).map((row) => [row.name, row.guideAt])).toEqual([['Barbarian Training', null], ['Mage Arena I', null], ['Recipe for Disaster', null]]);
+    expect(full.rows.slice(-2).map((row) => [row.name, row.guideAt, row.mini])).toEqual([['Barbarian Training', null, true], ['Mage Arena I', null, true]]);
+    const rfd = full.rows.findIndex((row) => row.name === 'Recipe for Disaster');
+    expect(full.rows.slice(rfd - 1, rfd + 2).map((row) => [row.name, row.guideAt])).toEqual([
+      ['Fairytale I - Growing Pains', 55], ['Recipe for Disaster', null], ["Recipe for Disaster - Another Cook's Quest", 56],
+    ]);
     const placed = full.rows.filter((row) => row.guideAt !== null).map((row) => row.guideAt);
     expect([...placed].sort((a, b) => a - b)).toEqual(placed);
-    expect(full.rows.slice(-3).map((row) => row.name).sort(byName)).toEqual(full.rows.slice(-3).map((row) => row.name));
     expect(rowOf(full, 'Dragon Slayer II')).toMatchObject({ guideAt: 228, state: 'FINISHED', stateFrom: 'sync', settable: false, members: true, qp: 5, difficulty: 'Grandmaster', length: 'Very Long' });
     expect(full.manual).toBe(false);
     expect(full.notes).toEqual([]);
@@ -48,7 +53,12 @@ describe('questsView', () => {
     expect(none.notes).toEqual([reason('QUEST_STATES_UNKNOWN')]);
     expect(none.rows.every((row) => row.state === null && row.stateFrom === null)).toBe(true);
     expect(none.rows.filter((row) => !row.settable).map((row) => row.name)).toEqual(['Recipe for Disaster']);
-    expect(none.totals).toEqual({ finished: null, total: 130, qp: null, lines: [] });
+    // 140 quests, the ten parts of Recipe for Disaster counted through it and the eight miniquests of
+    // the fixture list left out (finding 14): 122.
+    expect(full.rows.filter((row) => row.mini).map((row) => row.name)).toEqual([
+      "Alfred Grimhand's Barcrawl", 'Enter the Abyss', 'Lair of Tarn Razorlor', 'Curse of the Empty Lord', "The General's Shadow", 'His Faithful Servants', 'Barbarian Training', 'Mage Arena I',
+    ]);
+    expect(none.totals).toEqual({ finished: null, total: 122, qp: null, lines: [] });
 
     // A state set by hand.
     const hand = viewOf(goalAccount('mid', 'manual', { manual: { quests: { "Cook's Assistant": 'FINISHED', 'Dragon Slayer I': 'IN_PROGRESS' } } }));
@@ -62,13 +72,13 @@ describe('questsView', () => {
   it('questsView: twelve states set by hand give finished { value: 12, exact: false } and QUEST_FINISHED says at least 12', () => {
     const view = viewOf(goalAccount('mid', 'manual', { manual: { quests: Object.fromEntries(TWELVE.map(([name]) => [name, 'FINISHED'])) } }));
 
-    // 140 quests, the ten parts of Recipe for Disaster counted through it: 130.
+    // 140 quests, the ten parts of Recipe for Disaster counted through it and no miniquest: 122.
     expect(view.totals.finished).toEqual({ value: 12, exact: false });
-    expect(view.totals.total).toBe(130);
+    expect(view.totals.total).toBe(122);
     // 1 + 5 + 3 + 1 + 1 + 4 + 1 + 3 + 5 + 2 + 2 + 4 = 32 points at least: the others are not known.
     expect(view.totals.qp).toEqual({ value: 32, exact: false });
     expect(view.totals.lines).toEqual([
-      reason('QUEST_FINISHED', { n: 12, total: 130, exact: false }),
+      reason('QUEST_FINISHED', { n: 12, total: 122, exact: false }),
       reason('QUEST_POINTS_HELD', { points: 32, exact: false }),
     ]);
     expect(view.manual).toBe(true);
@@ -81,12 +91,12 @@ describe('questsView', () => {
     const account = withSections(goalAccount('mid', 'full'), { quests, questPoints: { points: 260 } });
     const view = viewOf(account);
 
-    // 130 counted, all but Dragon Slayer II finished.
-    expect(view.totals.finished).toEqual({ value: 129, exact: true });
+    // 122 counted, all but Dragon Slayer II finished.
+    expect(view.totals.finished).toEqual({ value: 121, exact: true });
     // The exporter's own count stands, whatever the sum says (248, below).
     expect(view.totals.qp).toEqual({ value: 260, exact: true });
     expect(view.totals.lines).toEqual([
-      reason('QUEST_FINISHED', { n: 129, total: 130, exact: true }),
+      reason('QUEST_FINISHED', { n: 121, total: 122, exact: true }),
       reason('QUEST_POINTS_HELD', { points: 260, exact: true }),
     ]);
 
@@ -100,7 +110,7 @@ describe('questsView', () => {
     const { "Cook's Assistant": _cook, ...lacking } = quests;
     const bound = viewOf(withSections(goalAccount('mid', 'full'), { quests: lacking, questPoints: null }));
     expect(bound.totals.qp).toEqual({ value: 247, exact: false });
-    expect(bound.totals.finished).toEqual({ value: 128, exact: false });
+    expect(bound.totals.finished).toEqual({ value: 120, exact: false });
   });
 
   it("questsView: Recipe for Disaster is not settable and takes its parts' state; each part is settable where the sync gives it no state", () => {

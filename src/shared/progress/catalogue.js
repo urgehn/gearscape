@@ -135,7 +135,8 @@ function milestonesOf(table, index, problem) {
 //   caTasks, caByGroup, milestones, problems, missing } (plan 5.4).
 // quests: the entries of the bucket that are quests of the game, by the game's names: with the
 //   quest list, those it lists (a page it does not list, such as "Rogue Trader", is no quest any
-//   sync names); without it every entry. Their items carry the ids of the item index.
+//   sync names); without it every entry. Their items carry the ids of the item index; `mini` says
+//   whether the list holds one as a miniquest (null without the list).
 // questPoints: the points of every quest of the list, a miniquest 0, a quest with parts left out
 //   since its parts carry them (D9); null without the list.
 // diaries: the areas whose page arrived and read, in DIARY_PAGES order; none without the quests,
@@ -161,7 +162,11 @@ export function buildProgressCatalogue({ quests = null, questList = null, pages 
   const listed = (read?.quests ?? []).filter((entry) => list === null || list.rows.has(entry.key));
   const leftOut = (read?.quests ?? []).length - listed.length;
   if (leftOut > 0) problem(`quests: ${leftOut} pages of the quest bucket are no quest of the quest list and are left out`);
-  const entries = listed.map((entry) => ({ ...entry, requires: resolvedOrManual(entry.requires, index), soft: resolvedOrManual(entry.soft, index) }));
+  // mini: the quest list's word that the entry is a miniquest (the review of the built work, finding
+  // 14), null without the list.
+  const entries = listed.map((entry) => ({
+    ...entry, requires: resolvedOrManual(entry.requires, index), soft: resolvedOrManual(entry.soft, index), mini: list === null ? null : list.rows.get(entry.key)?.mini === true,
+  }));
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   const questPoints = list === null ? null : questPointsOf(list, listOf(questNames?.rows));
 

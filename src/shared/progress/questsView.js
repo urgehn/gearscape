@@ -34,15 +34,17 @@ function hasStates(account) {
 // account: the account. catalogue: the ProgressCatalogue. goals: buildGoals() of the account (each
 // quest's goal, the finished ones too). → QuestsView (5.7) { accountId, source, manual, notes,
 // rows, totals, missing }:
-//   rows: [{ goalId, name, page, parent, state, stateFrom, settable, members, qp, difficulty,
-//     length, guideAt, unmet, unknown, line, notes }]: stateFrom 'sync' (the exporter's), 'manual'
+//   rows: [{ goalId, name, page, parent, state, stateFrom, settable, members, mini, qp, difficulty,
+//     length, guideAt, unmet, unknown, line, notes }] in the guide's order (a quest with parts, which
+//     the guide does not list, at the place of its first part, before it; the review of the built
+//     work, finding 14), then by name; mini: a miniquest of the quest list; stateFrom 'sync' (the exporter's), 'manual'
 //     (set by hand), 'parts' (a quest with parts, by its parts, D28) or null (not known); unmet and
 //     unknown the hard requirements not met and not known; line the goal's GOAL_MISSING,
 //     GOAL_UNKNOWN or GOAL_MET; notes QUEST_PARTS of a quest with parts and QUEST_STATE_MANUAL of
 //     a state set by hand.
 //   totals: { finished: Count|null, total, qp: Count|null, lines }, Count { value, exact }: the
 //     quests finished among those counted (a quest with parts once, by its derived state, its
-//     parts not besides it), and the quest points: the exporter's count where it gives one, else
+//     parts not besides it; no miniquest, finding 14), and the quest points: the exporter's count where it gives one, else
 //     the lower bound of the states (questPointBounds), exact where the upper bound equals it.
 export function questsView({ account = null, catalogue = null, goals = [] } = {}) {
   const progress = catalogue ?? {};
@@ -87,6 +89,7 @@ export function questsView({ account = null, catalogue = null, goals = [] } = {}
       stateFrom,
       settable: ofParts === null && findQuestState(syncOnly, entry.name) === null,
       members: typeof entry.members === 'boolean' ? entry.members : null,
+      mini: typeof entry.mini === 'boolean' ? entry.mini : null,
       qp: Number.isInteger(entry.qp) ? entry.qp : null,
       difficulty: entry.difficulty ?? null,
       length: entry.length ?? null,
@@ -97,14 +100,23 @@ export function questsView({ account = null, catalogue = null, goals = [] } = {}
       notes,
     };
   });
+  // The place of a row in the guide's order: its own, else, for a quest with parts, its first part's.
+  const placeOf = (row) => {
+    if (row.guideAt !== null) return row.guideAt;
+    const ofParts = Array.isArray(parts[questKey(row.name)]) ? parts[questKey(row.name)] : [];
+    const at = ofParts.map((part) => guideAt.get(questKey(part))).filter(Number.isInteger);
+    return at.length > 0 ? Math.min(...at) : null;
+  };
+  const places = new Map(rows.map((row) => [row, placeOf(row)]));
   rows.sort((a, b) => {
-    if ((a.guideAt === null) !== (b.guideAt === null)) return a.guideAt === null ? 1 : -1;
-    return (a.guideAt ?? 0) - (b.guideAt ?? 0) || byName(a.name, b.name);
+    const [one, other] = [places.get(a), places.get(b)];
+    if ((one === null) !== (other === null)) return one === null ? 1 : -1;
+    return (one ?? 0) - (other ?? 0) || byName(a.name, b.name);
   });
 
   // The totals. A part is counted through its parent where the catalogue holds the parent.
   const held = new Set(quests.map((entry) => entry.key));
-  const counted = rows.filter((row) => row.parent === null || !held.has(questKey(row.parent)));
+  const counted = rows.filter((row) => (row.parent === null || !held.has(questKey(row.parent))) && row.mini !== true);
   const anyState = hasStates(account) && counted.some((row) => row.state !== null);
   const finished = anyState
     ? { value: counted.filter((row) => row.state === 'FINISHED').length, exact: counted.every((row) => row.state !== null) }

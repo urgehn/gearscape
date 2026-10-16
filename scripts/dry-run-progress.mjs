@@ -310,7 +310,7 @@ function caTiersOf(globals) {
 // → what progressCheck() reads, with nothing the engines built:
 //   { questNames, enumNames, parts: { [questKey of a parent]: [game name of a part] }, parentKeys,
 //     questPoints: Map<questKey, number> | null, ca: { tiers } | null, idsOfName(name), milestones,
-//     bossNames: Map<boss key, name>, problems }
+//     bossNames: Map<boss key, name>, miniKeys: Set<questKey of a miniquest>, problems }
 export function progressCheckData(tables, values, { enumNames = null } = {}) {
   const problems = [];
   const questNames = isRecord(tables?.questNames) ? tables.questNames : null;
@@ -321,6 +321,7 @@ export function progressCheckData(tables, values, { enumNames = null } = {}) {
   const gameOf = (page) => rows.find((row) => row.page === page)?.game ?? page;
 
   let questPoints = null;
+  const miniKeys = new Set();
   const html = values?.['quest-list']?.html;
   if (typeof html === 'string') {
     const read = readQuestTables(html);
@@ -328,6 +329,7 @@ export function progressCheckData(tables, values, { enumNames = null } = {}) {
     questPoints = new Map();
     for (const row of read.rows) {
       const key = questKeyOf(gameOf(row.page));
+      if (row.mini) miniKeys.add(key);
       // A quest with parts is not counted itself: its parts are, one point each (D9).
       if (parentKeys.has(key) || row.points === null) continue;
       questPoints.set(key, row.points);
@@ -345,6 +347,7 @@ export function progressCheckData(tables, values, { enumNames = null } = {}) {
   const bossNames = new Map(listOf(tables?.bossKeys?.rows).filter((row) => isText(row?.key) && isText(row?.name)).map((row) => [row.key, row.name]));
   return {
     bossNames,
+    miniKeys,
     questNames,
     enumNames: Array.isArray(enumNames) ? enumNames : null,
     parts,
@@ -998,9 +1001,10 @@ export function progressCheck(views, form, data) {
     const anyState = has('quests') || Object.keys(isRecord(account?.manual?.quests) ? account.manual.quests : {}).length > 0;
     if (!anyState && (finished !== null || qp !== null)) fault('numberForUnknown', 'the Quests tab counts quests while no quest has a state');
     if (isRecord(finished)) {
-      // A part counts through its parent where the tab lists the parent.
+      // A part counts through its parent where the tab lists the parent; a miniquest of the quest list
+      // is no quest of the count (the review of the built work, finding 14).
       const names = new Set(listOf(quests.rows).map((row) => questKeyOf(row?.name)));
-      const counted = listOf(quests.rows).filter((row) => !(isText(row?.parent) && names.has(questKeyOf(row.parent))));
+      const counted = listOf(quests.rows).filter((row) => !(isText(row?.parent) && names.has(questKeyOf(row.parent))) && !(data?.miniKeys?.has(questKeyOf(row?.name)) ?? false));
       const states = counted.map((row) => ownQuestState(account, row.name, data));
       const value = states.filter((state) => state === 'FINISHED').length;
       if (finished.exact === true && states.includes(null)) fault('numberForUnknown', `the Quests tab says exactly ${finished.value} finished, a lower bound by the check`);
