@@ -9,7 +9,7 @@ import { checkReason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 import { caPoints } from './combat.js';
 import { LIST_SHOWN, leafUnits } from './goals.js';
-import { GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS, stepOrder } from './rank.js';
+import { GROUPS, SEAT_GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS, stepOrder } from './rank.js';
 
 const SKILL_KEYS_BY_NAME = new Map(SKILLS.map(({ key, name }) => [name, key]));
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -147,8 +147,8 @@ function topProblems(model, groups) {
   for (const id of top) types.set(byId.get(id)?.type, (types.get(byId.get(id)?.type) ?? 0) + 1);
   for (const [type, count] of types) if (count > TOP_PER_TYPE) problems.push(`top holds ${count} goals of the type ${type}`);
   for (const type of TOP_SEATS) {
-    const reachable = steps.some((goal) => goal.type === type && (goal.group === 'now' || goal.group === 'almost'));
-    if (reachable && !top.some((id) => byId.get(id)?.type === type) && top.length === TOP) problems.push(`top holds no goal of the type ${type}, which has one in now or almost`);
+    const reachable = steps.some((goal) => goal.type === type && SEAT_GROUPS[type].includes(goal.group));
+    if (reachable && !top.some((id) => byId.get(id)?.type === type) && top.length === TOP) problems.push(`top holds no goal of the type ${type}, which has one in ${SEAT_GROUPS[type].join(' or ')}`);
   }
   // Each group lists the goals of the first ten first, then the others by score.
   for (const group of GROUPS) {

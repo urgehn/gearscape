@@ -82,7 +82,11 @@ const REPORT_LABELS = Object.freeze({
 const GROUPS = Object.freeze(['now', 'almost', 'later', 'unknown']);
 const STEP_GROUPS = Object.freeze(['now', 'almost', 'later']);
 const GOAL_TYPES = Object.freeze(['quest', 'diary', 'ca', 'unlock', 'bossLearn', 'bossFarm', 'skill', 'slayer']);
-export const PROGRESS_RULES = Object.freeze({ top: 10, perType: 3, seats: Object.freeze(['diary', 'ca']), listShown: 3 });
+// seatGroups: the groups a seat takes its goal from (a diary tier from now and almost; the Combat
+// Achievement goal from any group of steps since the review of the built work, finding 8).
+export const PROGRESS_RULES = Object.freeze({
+  top: 10, perType: 3, seats: Object.freeze(['diary', 'ca']), seatGroups: Object.freeze({ diary: ['now', 'almost'], ca: ['now', 'almost', 'later'] }), listShown: 3,
+});
 // How many steps of each group the pass opens the page of, besides the first ten and one of each type.
 const PAGES_PER_GROUP = 20;
 
@@ -955,8 +959,9 @@ export function progressCheck(views, form, data) {
     for (const id of top) perType.set(steps.get(id)?.type, (perType.get(steps.get(id)?.type) ?? 0) + 1);
     for (const [type, count] of perType) if (count > PROGRESS_RULES.perType) fault('typeCap', `the first ten hold ${count} goals of the type ${type}`);
     for (const type of PROGRESS_RULES.seats) {
-      const reachable = [...steps.values()].some((goal) => goal.type === type && (goal.group === 'now' || goal.group === 'almost'));
-      if (reachable && !top.some((id) => steps.get(id)?.type === type)) fault('typeCap', `the first ten hold no goal of the type ${type}, which has one in now or almost`);
+      const groups = PROGRESS_RULES.seatGroups[type];
+      const reachable = [...steps.values()].some((goal) => goal.type === type && groups.includes(goal.group));
+      if (reachable && !top.some((id) => steps.get(id)?.type === type)) fault('typeCap', `the first ten hold no goal of the type ${type}, which has one in ${groups.join(' or ')}`);
     }
   }
 

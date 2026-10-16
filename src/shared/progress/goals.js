@@ -25,7 +25,9 @@
 //            twoSteps, completes, quests }   what rank.js scores the goal by (plain data)
 // }
 // Leaf { key, req, status, reason, soft: boolean, notes: [Reason], mark: { id, have }|null,
-//        gap: number|null, choice: { key, alt, status, text, reason }|null, goal: goalId|null }
+//        gap: number|null, span: number|null, choice: { key, alt, status, text, reason }|null,
+//        goal: goalId|null }   span: the points a Combat Achievement tier spans (caSpanOf()), which
+//        its gap is measured against
 //        choice: the choice that is not met the leaf is an alternative of (choiceOf()); its leaves
 //        are one requirement of the goal's line (leafUnits()) and stand under its heading   notes: DIARY_LEVELS_NOTE, REQ_BOOSTABLE,
 //        REQ_TO_START; mark: "I have this" (have false) or "Undo" (have true) where only the user
@@ -99,6 +101,18 @@ function leavesOf(req, ctx, top = null, found = [], choice = null, counter = { n
   return found;
 }
 
+// The points a Combat Achievement tier spans (the review of the built work, finding 8): its threshold
+// less that of the tier below it (0 below Easy); null where either is not known.
+function caSpanOf(req, ctx) {
+  if (req.t !== 'ca') return null;
+  const rows = listOf(ctx.caTiers?.tiers);
+  const at = CA_TIERS.findIndex((tier) => lower(tier) === lower(req.tier));
+  const thresholdOf = (tier) => rows.find((row) => lower(row?.name) === lower(tier))?.threshold;
+  const own = at === -1 ? undefined : thresholdOf(CA_TIERS[at]);
+  const below = at === 0 ? 0 : at > 0 ? thresholdOf(CA_TIERS[at - 1]) : undefined;
+  return isNumber(own) && isNumber(below) && own > below ? own - below : null;
+}
+
 // The xp still needed of a skill level, the points still needed of a Combat Achievement tier,
 // where they are known; null for every other leaf.
 function gapOf(req, evaluated, ctx) {
@@ -145,6 +159,7 @@ function leafRows(tree, ctx, soft, notes = () => []) {
       notes: notes(req, top),
       mark: mark !== null && (status !== 'met' || mark.have === true) ? mark : null,
       gap: gapOf(req, evaluated, ctx),
+      span: caSpanOf(req, ctx),
       choice: choiceOf(choice, ctx, soft),
     }];
   });

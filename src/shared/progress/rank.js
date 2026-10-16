@@ -17,6 +17,10 @@ export const ALMOST_READINESS = 0.6;
 export const TOP = 10;
 export const TOP_PER_TYPE = 3;
 export const TOP_SEATS = Object.freeze(['diary', 'ca']);
+// The groups a seat takes its goal from: a diary tier from Do now and Almost there, the Combat
+// Achievement goal from any group of steps (the review of the built work, finding 8: the user asked
+// for Combat Achievements as first-class guidance, and the next tier is seldom close).
+export const SEAT_GROUPS = Object.freeze({ diary: Object.freeze(['now', 'almost']), ca: Object.freeze(['now', 'almost', 'later']) });
 export const DASHBOARD_SHOWN = 5;
 export const CLOSEST = 5;
 // The groups of steps in their order, then the group of goals whose done state is not known.
@@ -26,6 +30,7 @@ export const GROUPS = Object.freeze(['now', 'almost', 'later', 'unknown']);
 const UNKNOWN_MANUAL = 0.9;
 const UNKNOWN_OTHER = 0.7;
 const SKILL_XP_SPAN = 500000;
+// The span a Combat Achievement gap is measured against where the leaf does not give its tier's.
 const CA_POINTS_SPAN = 300;
 const READINESS_FLOOR = 0.2;
 const GAP_NOT_KNOWN = 0.5;
@@ -82,7 +87,8 @@ function leafReadiness(leaf) {
   if (leaf.status !== 'unmet') return 1;
   const { t } = leaf.req;
   if (t === 'skill') return isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / SKILL_XP_SPAN) : GAP_NOT_KNOWN;
-  if (t === 'ca') return isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / CA_POINTS_SPAN) : GAP_NOT_KNOWN;
+  // Against the points the tier spans (finding 8): how far into the tier being climbed the account is.
+  if (t === 'ca') return isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / (isNumber(leaf.span) && leaf.span > 0 ? leaf.span : CA_POINTS_SPAN)) : GAP_NOT_KNOWN;
   return UNMET_LEAF[t] ?? UNMET_OTHER;
 }
 const product = (leaves) => leaves.reduce((readiness, leaf) => readiness * leafReadiness(leaf), 1);
@@ -239,7 +245,7 @@ function firstTen(ordered) {
   const seated = new Map();
   for (const type of TOP_SEATS) {
     if (top.some((goal) => goal.type === type)) continue;
-    const best = steps.find((goal) => goal.type === type && (goal.group === 'now' || goal.group === 'almost'));
+    const best = steps.find((goal) => goal.type === type && SEAT_GROUPS[type].includes(goal.group));
     if (!best) continue;
     // The lowest goal of the ten whose type stands there twice or more, and that holds no seat.
     const out = [...top].reverse().find((goal) => !seated.has(goal.id) && count(goal.type) >= 2);

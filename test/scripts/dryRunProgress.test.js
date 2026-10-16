@@ -56,7 +56,7 @@ import { caMarkId, diaryMarkId, sectionValue } from '../../src/shared/account.js
 import { combatLevel } from '../../src/shared/combat.js';
 import { describeReq } from '../../src/shared/requirements/evaluate.js';
 import { GOAL_TYPES, LIST_SHOWN } from '../../src/shared/progress/goals.js';
-import { GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS } from '../../src/shared/progress/rank.js';
+import { GROUPS, TOP, TOP_PER_TYPE, SEAT_GROUPS, TOP_SEATS } from '../../src/shared/progress/rank.js';
 import { xpForLevel } from '../../src/shared/skills.js';
 import { progressCatalogue } from '../shared/progress/goalData.js';
 import * as progress from '../shared/progress/data.js';
@@ -399,7 +399,7 @@ describe('dry run: the progress check', () => {
   });
 
   it("dry run: the check's rules of the first ten are the app's", () => {
-    expect(PROGRESS_RULES).toEqual({ top: TOP, perType: TOP_PER_TYPE, seats: TOP_SEATS, listShown: LIST_SHOWN });
+    expect(PROGRESS_RULES).toEqual({ top: TOP, perType: TOP_PER_TYPE, seats: TOP_SEATS, seatGroups: SEAT_GROUPS, listShown: LIST_SHOWN });
   });
 });
 

@@ -120,12 +120,14 @@ describe('check', () => {
       const goal = firstOf(model, (candidate) => candidate.type === 'ca');
       goal.extra = [reason('GOAL_CA_POINTS', { points: 0, need: 436, tier: 'Hard' })];
     }), /GOAL_CA_POINTS says 0 points, the account has 259/);
-    // Without the ca section the points are not known: no number may stand for them.
+    // Without the ca section the points are not known: no number may stand for them. (The goal holds
+    // the seat of the first ten since the review of the built work, finding 8: its why names its
+    // points only where it stands by its terms.)
     const noCa = goalAccount('mid', 'noExporter');
-    expect(problemsOf(copy(built), noCa)).toEqual(expect.arrayContaining([
-      'ca:hard: GOAL_CA_POINTS says 259 points, the account has null',
-      "ca:hard: GOAL_WHY names points while the account's points are not known",
-    ]));
+    expect(problemsOf(copy(built), noCa)).toEqual(expect.arrayContaining(['ca:hard: GOAL_CA_POINTS says 259 points, the account has null']));
+    const byTerms = copy(built);
+    firstOf(byTerms, (candidate) => candidate.type === 'ca').why = reason('GOAL_WHY', { form: 'terms', terms: ['far', 'points'], need: 177 });
+    expect(problemsOf(byTerms, noCa)).toContain("ca:hard: GOAL_WHY names points while the account's points are not known");
     // Without the experience no GOAL_XP may stand.
     const skills = account.sections.skills;
     const noXp = { ...account, sections: { ...account.sections, skills: { ...skills, value: Object.fromEntries(Object.entries(skills.value).map(([skill, stat]) => [skill, { ...stat, xp: null }])) } } };

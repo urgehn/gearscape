@@ -125,14 +125,20 @@ describe('rank: on the fixtures', () => {
     expect(checkProgress(open, { account, caTiers: progressCatalogue().caTiers })).toEqual([]);
   });
 
-  it('rank: the first ten seat a diary tier and the Combat Achievement goal where they stand in now or almost', () => {
+  it('rank: the first ten seat a diary tier where it stands in now or almost, and the Combat Achievement goal wherever it stands', () => {
     // The mid bank in the form full: the Kourend & Kebos Easy and Medium tiers stand in Do now and
-    // reach the ten by score; the Combat Achievement goal (177 points short: 1 − 177 ÷ 300 = 0.41,
-    // below 0.6) stands in Longer term, so no seat is kept for it.
+    // reach the ten by score. The Combat Achievement goal: 259 points, Hard at 436 and Medium at 169,
+    // so the tier spans 436 − 169 = 267 points and the account is 177 short (the review of the built
+    // work, finding 8): 1 − 177 ÷ 267 ≈ 0.337, below 0.6, so Longer term; its seat takes it from
+    // there into the first ten.
     const diaries = ranked.top.filter((id) => id.startsWith('diary:'));
     expect(diaries.length).toBeGreaterThan(0);
-    expect(groupOf(ranked, 'ca:hard')).toBe('later');
-    expect(listed(ranked).some((step) => step.why?.params?.form === 'seat')).toBe(false);
+    const ca = find(ranked, 'ca:hard');
+    expect(ca.group).toBe('later');
+    expect(ca.readiness).toBeCloseTo(1 - 177 / 267, 10);
+    expect(ca.leaves[0]).toMatchObject({ gap: 177, span: 267 });
+    expect(ranked.top).toContain('ca:hard');
+    expect(ca.why).toEqual(reason('GOAL_WHY', { form: 'seat', seat: 'ca' }));
   });
 
   it('rank: Western Provinces Easy with every known leaf met and its chompy line not known stands in almost, readiness 0.9', () => {
@@ -155,8 +161,8 @@ describe('rank: on the fixtures', () => {
     expect(pip.why).toEqual(reason('GOAL_WHY', { form: 'terms', terms: ['met', 'leads', 'quick'], n: pip.basis.direct.length, length: 'short' }));
     // A boss to farm: met, the guide's rate; its effort 0.5 is quick.
     expect(find(open, 'farm:vorkath').why).toEqual(reason('GOAL_WHY', { form: 'terms', terms: ['met', 'rate', 'quick'], gp: 4184510.7242117 }));
-    // The Combat Achievement goal: how near (0.41: far), the points still needed.
-    expect(find(open, 'ca:hard').why).toEqual(reason('GOAL_WHY', { form: 'terms', terms: ['far', 'points'], need: 177 }));
+    // The Combat Achievement goal holds its seat of the first ten (finding 8).
+    expect(find(open, 'ca:hard').why).toEqual(reason('GOAL_WHY', { form: 'seat', seat: 'ca' }));
     // Every listed row has one, but the group unknown.
     for (const step of listed(open)) expect(step.why === null, step.id).toBe(step.group === 'unknown');
   });
