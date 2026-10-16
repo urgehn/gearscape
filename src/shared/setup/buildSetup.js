@@ -17,7 +17,7 @@ import { describeReq } from '../requirements/evaluate.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
-import { evaluateCondition, setStatus } from './conditions.js';
+import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { lowersCompared, slotMetric } from './fill.js';
@@ -28,6 +28,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { setTabsOf, setWornGaps, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
@@ -212,9 +213,11 @@ function firstForBank(summaries) {
 // slot from the wiki's lists fits it no better than any other ("0 of 11 slots are filled").
 // Nothing either where the table leads because of the task (the Wilderness table on a task of
 // Krystilia's, a table named after the place) and would not lead for the bank alone.
-function variantReasonOf(ctx, call) {
+// tab: the set tab the setup is built as (tabOfCall()), or null. A tab is never the default (the
+// set alternative plan, D18, D32): it is given none of the two.
+function variantReasonOf(ctx, call, tab = null) {
   const { activity, variant } = call;
-  if (ctx.ownership.bankKnown !== true) return null;
+  if (ctx.ownership.bankKnown !== true || tab !== null) return null;
   const summaries = call.summaries ?? summariseVariants(ctx, call);
   const shown = defaultVariantId(activity, summaries, ctx.account);
   if (shown?.variantId !== variant.id) return null;
@@ -534,12 +537,14 @@ function taskNotes(ctx, call, risk, selection) {
   return notes;
 }
 
-function notesOf(ctx, call, mode, selection, required, risk) {
+// tabbed: the notes of a set tab and of the tabs a table is offered with (tabNotes(),
+// offeredNotes()), which stand right after the notes of the rows of required items.
+function notesOf(ctx, call, mode, selection, required, risk, tabbed = []) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection)];
+  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -580,6 +585,98 @@ function notesOf(ctx, call, mode, selection, required, risk) {
   return notes;
 }
 
+// --- Set tabs (the set alternative plan, 5.4, task 7) -------------------------------------------
+
+const SET_CLASSES = ['melee', 'ranged', 'magic'];
+// The clash of a set with a head piece: on a task it takes the head slot from task headgear (D27).
+const TASK_HEADGEAR_CLASH = 'taskHeadgear';
+
+// The set tab a call asks for, where the setup is built as one: call.tab in bank mode, with a known
+// bank, for a gear table. null otherwise: Recommended and an unknown bank show the base table as
+// today. A tab of another base or kind, or of a set the sets table does not hold, is a fault of the
+// caller and throws a RangeError.
+function tabOfCall(ctx, call, mode) {
+  const tab = isRecord(call?.tab) ? call.tab : null;
+  if (tab === null || mode !== 'bank' || ctx.ownership.bankKnown !== true || call.variant?.kind !== 'table') return null;
+  if (tab.kind !== 'set' || tab.baseId !== call.variant.id || !Object.hasOwn(ctx.conditionIndex?.allSets ?? {}, tab.setId)) {
+    throw new RangeError(`buildSetup: ${JSON.stringify(tab.id ?? null)} is no set tab of ${JSON.stringify(call.variant.id)}`);
+  }
+  return tab;
+}
+
+// The set tabs of call.tabs that are built on the variant on screen, in their order.
+const ownTabsOf = (call) => listOf(call?.tabs).filter((tab) => isRecord(tab) && tab.kind === 'set' && tab.baseId === call?.variant?.id);
+const setLabelOf = (ctx, setId) => ctx.conditionIndex?.allSets?.[setId]?.label ?? setId;
+
+// The styles a set tab wears, for SET_EFFECT: of the Void set the class of the helm worn, else the
+// table's class where it is one of the three.
+function stylesWorn(set, variant, selection) {
+  const helm = listOf(set.pieces).find((piece) => isRecord(piece?.byClass));
+  const head = selection?.slots?.[helm?.slot]?.pick ?? null;
+  const ofHelm = head === null ? null : SET_CLASSES.find((cls) => listOf(helm.byClass[cls]).includes(head.ownedId)) ?? null;
+  if (ofHelm !== null) return [ofHelm];
+  return SET_CLASSES.includes(variant?.combatClass) ? [variant.combatClass] : [];
+}
+
+// SET_EFFECT, with the set's page: the line of the sets table for the set worn with its enhancer
+// where the tab wears it and the table has one; else the line for every style, or one per style.
+function effectNotes(set, styles, enhanced) {
+  const line = (effect) => reason('SET_EFFECT', { set: set.label, effect }, isText(set.sourceUrl) ? set.sourceUrl : undefined);
+  if (enhanced && isText(set.enhancedEffect)) return [line(set.enhancedEffect)];
+  if (isText(set.effect?.any)) return [line(set.effect.any)];
+  return styles.filter((cls) => isText(set.effect?.byClass?.[cls])).map((cls) => line(set.effect.byClass[cls]));
+}
+
+// SET_TASK_HELM (D27): on a task, where the base table's default walk wears task headgear that the
+// tab does not, because the set takes the head slot. null otherwise. roles: the role book of the
+// call, which holds the default walk.
+function taskHelmNote(ctx, call, set, selection, roles) {
+  const task = call.taskCtx ?? {};
+  if (task.onTask !== true || !listOf(set.clashes).includes(TASK_HEADGEAR_CLASH) || roles === null) return null;
+  const base = roles.selectionOf(call.variant);
+  const picks = (walk) => WORN_SLOTS.map((slot) => walk?.slots?.[slot]?.pick ?? null).filter((pick) => pick !== null);
+  const headgear = picks(base).find((pick) => ctx.conditionIndex?.isTaskHeadgear(pick.ownedId) === true) ?? null;
+  if (headgear === null || picks(selection).some((pick) => pick.ownedId === headgear.ownedId)) return null;
+  const taskName = [task.taskName, task.category, call.activity?.title].find(isText);
+  return taskName === undefined ? null : reason('SET_TASK_HELM', { set: set.label, helmet: headgear.name, task: taskName });
+}
+
+// The notes of a set tab, in the order of 5.4: SET_TAB, SET_NO_COMPARE, SET_EFFECT (one per style
+// it wears), SET_TASK_HELM.
+function tabNotes(ctx, call, tab, selection, roles) {
+  const set = ctx.conditionIndex.allSets[tab.setId];
+  const notes = [reason('SET_TAB', { set: set.label, base: call.variant.label }), reason('SET_NO_COMPARE', { set: set.label })];
+  notes.push(...effectNotes(set, stylesWorn(set, call.variant, selection), Number.isInteger(selection?.enhancer)));
+  const helm = taskHelmNote(ctx, call, set, selection, roles);
+  return helm === null ? notes : [...notes, helm];
+}
+
+// The notes that speak of the tabs a call offers, only where call.tabs is given, in bank mode with
+// a known bank (D20): on a base table, SET_OFFERED, naming its set tabs; on every setup without a
+// risk profile, VOID_NOT_LISTED where voidListedNowhere() holds (D21).
+function offeredNotes(ctx, call, mode, tab, roles) {
+  if (mode !== 'bank' || ctx.ownership.bankKnown !== true || !Array.isArray(call.tabs)) return [];
+  const notes = [];
+  const own = tab === null ? ownTabsOf(call) : [];
+  if (own.length > 0) notes.push(reason('SET_OFFERED', { sets: own.map((each) => setLabelOf(ctx, each.setId)), tabs: own.map((each) => each.label) }));
+  if (profileOf(call) === null && isText(call.activity?.title) && voidListedNowhere(ctx, call, roles)) notes.push(reason('VOID_NOT_LISTED', { activity: call.activity.title }));
+  return notes;
+}
+
+// The SKIP_SET_NOT_USED of a gate set the walk left off names the set tab of the table that wears
+// it, where call.tabs offers one (5.7). → the selection, with those reasons named.
+function namingTabs(ctx, call, selection, tab) {
+  const own = selection === null || tab !== null ? [] : ownTabsOf(call);
+  if (own.length === 0) return selection;
+  const named = (entry) => {
+    if (entry?.reason?.code !== 'SKIP_SET_NOT_USED') return entry;
+    const found = own.find((each) => setLabelOf(ctx, each.setId) === entry.reason.params.set);
+    return found === undefined ? entry : { ...entry, reason: reason('SKIP_SET_NOT_USED', { ...entry.reason.params, tab: found.label }) };
+  };
+  const slots = Object.fromEntries(Object.entries(selection.slots).map(([slot, bank]) => [slot, { ...bank, skipped: listOf(bank.skipped).map(named) }]));
+  return { ...selection, slots };
+}
+
 // ctx: the SetupContext. call: the SetupCall; the setup is that of call.variant.
 // mode: 'bank' | 'recommended'; any other throws a RangeError.
 // → SetupResult {
@@ -615,6 +712,18 @@ function notesOf(ctx, call, mode, selection, required, risk) {
 // The rows of required items are asked for once (requiredFor) and the one answer is what the
 // slot walk locks by, what the blockers hold, what the lines list and what the notes say.
 // The result is plain data. Building it twice from the same context and call gives the same.
+//
+// A set tab (the set alternative plan, 5.4): call.tab, a TabSummary of setTabsOf() whose base is
+// call.variant, which the engines hand in (buildSetup never works the tabs out itself). In bank
+// mode with a known bank the setup is the forced walk of the base with the tab's set; variantId is
+// the tab's id, and the result gains `tab`: { kind, setId, baseId, label, set: <the set's label> }
+// (no other result has the key). Its notes, right after the notes of the rows of required items:
+// SET_TAB, SET_NO_COMPARE, SET_EFFECT (one per style it wears), SET_TASK_HELM. Its inventories are
+// the base's, with the stand-ins of what the tab wears and carries. In Recommended mode, and while
+// the bank is not known, the base is shown as today.
+// call.tabs: the TabSummaries the call offers (setTabsOf()), or nothing. Only where it is given,
+// in bank mode, does a base table's setup carry SET_OFFERED, the SKIP_SET_NOT_USED of a set its tab
+// wears name that tab, and a setup without a risk profile carry VOID_NOT_LISTED (D20, D21).
 export function buildSetup(ctx, call, mode) {
   if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
   const { activity, variant } = call;
@@ -622,16 +731,21 @@ export function buildSetup(ctx, call, mode) {
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
   const required = requiredFor(ctx, call);
-  const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required }) : null;
+  const tab = tabOfCall(ctx, call, mode);
+  const force = tab === null ? {} : { force: { setId: tab.setId, pieceFallback: true } };
+  const walked = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required, ...force }) : null;
+  const selection = namingTabs(ctx, call, walked, tab);
   const special = selection?.special ?? [];
   const risk = riskOfSetup(ctx, call, mode, selection);
   // The stand-ins of its inventories come from what the setup wears and carries (5.1).
   const roles = roleBookOf(ctx, call, mode, { worn: wornIds(selection?.slots), carried: special });
+  const tabbed = [...(tab === null ? [] : tabNotes(ctx, call, tab, selection, roles)), ...offeredNotes(ctx, call, mode, tab, roles)];
 
   return {
     activityId: activity.id,
-    variantId: variant.id,
+    variantId: tab === null ? variant.id : tab.id,
     mode,
+    ...(tab === null ? {} : { tab: { kind: tab.kind, setId: tab.setId, baseId: tab.baseId, label: tab.label, set: setLabelOf(ctx, tab.setId) } }),
     context: {
       onTask: task.onTask === true || task.onTask === false ? task.onTask : 'unknown',
       taskName: isText(task.taskName) ? task.taskName : null,
@@ -639,7 +753,7 @@ export function buildSetup(ctx, call, mode) {
       bankAt: ownership.bankAt,
       bankSource: ownership.bankSource,
     },
-    variantReason: variantReasonOf(ctx, call),
+    variantReason: variantReasonOf(ctx, call, tab),
     slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
     special,
     loadouts: exampleLoadouts(ctx, call),
@@ -647,7 +761,7 @@ export function buildSetup(ctx, call, mode) {
     required: requiredLines(ctx, call, { required }),
     checklist: showsChecklist(activity, variant) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
-    notes: notesOf(ctx, call, mode, selection, required, risk),
+    notes: notesOf(ctx, call, mode, selection, required, risk, tabbed),
     risk,
   };
 }
@@ -1052,8 +1166,103 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
+  checkTabs(result, ctx, call, fault);
   checkRisk(result, ctx, call, { reasons, required }, problems);
   return problems;
+}
+
+// What rule 21 says of each gap setWornGaps() finds in a set tab: the slot and the words.
+const GAP_WORDS = {
+  companion: ['weapon', (set) => `the weapon is no companion of the ${set.label} set`],
+  enhancer: [null, (set) => `the enhancer of the ${set.label} set that a note of the table asks for is not worn`],
+  ammunition: ['ammo', (set) => `the ammunition slot holds nothing the weapon of the ${set.label} set fires`],
+};
+
+// Rules 20, 21, 23 and 24 of checkSetup() (the set alternative plan, 5.4): a set tab, and the notes
+// that speak of the tabs a call offers. Each line begins with its place and "rule <n>".
+//   20  A result with `tab` comes from a call without a risk profile, in bank mode, with a known
+//       bank; its variantId is its tab's id, its base the call's variant, and the tab is among
+//       setTabsOf() of the call. A call that asks for a tab there gets one.
+//   21  A set tab wears a found piece of every group of its set (the helm of the base's class),
+//       each with SET_PIECE; the companion in the weapon slot; a noted enhancer in its slot; and in
+//       the ammunition slot what its weapon fires.
+//   23  Where call.tabs is given, a base table's setup in bank mode carries one SET_OFFERED naming
+//       exactly its set tabs of call.tabs, and a SKIP_SET_NOT_USED names only one of those; where it
+//       is not, neither says anything of a tab.
+//   24  VOID_NOT_LISTED stands exactly where call.tabs is given, in bank mode with a known bank and
+//       without a risk profile, and voidListedNowhere() holds, naming the activity.
+function checkTabs(result, ctx, call, fault) {
+  const { ownership, conditionIndex } = ctx;
+  const allSets = conditionIndex?.allSets ?? {};
+  const { variant } = call;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const tab = isRecord(result.tab) ? result.tab : null;
+  const banked = result.mode === 'bank' && ownership.bankKnown === true;
+  const notes = listOf(result.notes).filter(isRecord);
+  const noted = (code) => notes.filter((entry) => entry.code === code);
+  const book = banked ? createRoleBook(ctx, call) : null;
+  const slots = result.mode === 'bank' ? result.slots ?? {} : {};
+
+  // 20.
+  if (tab === null && banked && variant?.kind === 'table' && isRecord(call.tab)) fault('tab', 'rule 20: the call asks for a set tab, and the setup is none');
+  if (tab !== null) {
+    let id = null;
+    try {
+      id = tabId(tab);
+    } catch {
+      fault('tab', `rule 20: the tab is of no kind, set and base a tab has (${JSON.stringify([tab.kind, tab.setId, tab.baseId])})`);
+    }
+    if (profileOf(call) !== null) fault('tab', 'rule 20: a set tab stands in a setup with a risk profile');
+    if (result.mode !== 'bank') fault('tab', `rule 20: a set tab stands in ${String(result.mode)} mode`);
+    if (ownership.bankKnown !== true) fault('tab', 'rule 20: a set tab stands while the bank is not known');
+    if (tab.baseId !== variant?.id) fault('tab', `rule 20: the tab is built on ${String(tab.baseId)}, and the setup on ${String(variant?.id)}`);
+    if (id !== null && result.variantId !== id) fault('tab', `rule 20: the setup is ${String(result.variantId)}, and its tab ${id}`);
+    if (tab.set !== setLabelOf(ctx, tab.setId)) fault('tab', `rule 20: the tab names the set ${String(tab.set)}, and its set is ${String(setLabelOf(ctx, tab.setId))}`);
+    if (id !== null && banked && profileOf(call) === null) {
+      const offered = setTabsOf(ctx, call, call.summaries ?? summariseVariants(ctx, call), book);
+      if (!offered.some((each) => each.id === id)) fault('tab', `rule 20: ${id} is not among the tabs the call offers`);
+    }
+  }
+
+  // 21.
+  const set = tab?.kind === 'set' && result.mode === 'bank' ? allSets[tab.setId] ?? null : null;
+  if (set !== null) {
+    const cls = variant?.combatClass ?? null;
+    for (const gap of setWornGaps(ctx, slots, set, cls, { noted: enhancerNoteOf(variant, set) !== null })) {
+      if (gap.startsWith('piece ')) {
+        fault(gap.slice('piece '.length), `rule 21: the slot holds no piece of the ${set.label} set`);
+      } else {
+        const [slot, words] = GAP_WORDS[gap];
+        fault(slot ?? set.enhancer?.slot ?? 'tab', `rule 21: ${words(set)}`);
+      }
+    }
+    for (const piece of listOf(set.pieces)) {
+      const why = slots[piece.slot]?.reason;
+      if (why?.code !== 'SET_PIECE' || why.params?.set !== set.label) fault(piece.slot, `rule 21: the piece of the ${set.label} set does not stand for its set (SET_PIECE)`);
+    }
+  }
+
+  // 23.
+  const own = banked && tab === null && Array.isArray(call.tabs) ? ownTabsOf(call) : [];
+  const offered = own.length === 0 ? [] : [reason('SET_OFFERED', { sets: own.map((each) => setLabelOf(ctx, each.setId)), tabs: own.map((each) => each.label) })];
+  if (!same(noted('SET_OFFERED'), offered)) {
+    fault('notes', `rule 23: SET_OFFERED names ${noted('SET_OFFERED').map((entry) => listOf(entry.params?.tabs).join(', ')).join('; ') || 'nothing'}, and the set tabs of this table are ${own.map((each) => each.label).join(', ') || 'none'}`);
+  }
+  for (const [name, slot] of Object.entries(slots)) {
+    for (const entry of listOf(slot?.skipped).map((skip) => skip?.reason).filter((each) => each?.code === 'SKIP_SET_NOT_USED' && each.params?.tab !== undefined)) {
+      if (!own.some((each) => each.label === entry.params.tab && setLabelOf(ctx, each.setId) === entry.params.set)) {
+        fault(name, `rule 23: SKIP_SET_NOT_USED names the setup ${entry.params.tab}, which is no tab of this table for the ${entry.params.set} set`);
+      }
+    }
+  }
+
+  // 24.
+  const voidSaid = noted('VOID_NOT_LISTED');
+  const voidHolds = banked && Array.isArray(call.tabs) && profileOf(call) === null && isText(call.activity?.title) && voidListedNowhere(ctx, call, book);
+  const voidWanted = voidHolds ? [reason('VOID_NOT_LISTED', { activity: call.activity.title })] : [];
+  if (!same(voidSaid, voidWanted)) {
+    fault('notes', `rule 24: VOID_NOT_LISTED ${voidSaid.length > 0 ? 'stands' : 'does not stand'}, and ${voidHolds ? 'the Void set is found and listed nowhere where the grids switch three styles' : 'it does not hold here'}`);
+  }
 }
 
 // The Wilderness lines of checkSetup() (W§7.9; the Wilderness plan's 5.7), each beginning

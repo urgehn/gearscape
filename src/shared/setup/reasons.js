@@ -178,6 +178,17 @@ const switchAmmo = refusing(
   },
 );
 
+// --- Set tabs (the set alternative plan, 5.7, task 7; the amendment's 9.12) ---------------------
+
+// One set for each tab, and at least one: "set" and "wears it" for one tab, "sets" and "wear
+// them" for several.
+const setOffered = refusing(
+  (params) => ([params.sets].flat().length === [params.tabs].flat().length ? null : 'tabs'),
+  (params) => ([params.tabs].flat().length === 1
+    ? 'The full {sets} set, which the wiki lists for this setup, was found in your synced bank. The setup {tabs} under More setups wears it.'
+    : 'The full {sets} sets, which the wiki lists for this setup, were found in your synced bank. The setups {tabs} under More setups wear them.'),
+);
+
 // --- The sentences of a Wilderness setup (the Wilderness spec's section 6, its plan's 5.4) -----
 
 // The items kept on a death, as the settings offer them (ruling 5): a form for each. An item is
@@ -563,8 +574,13 @@ const CATALOGUE = {
     '{item}: the wiki lists it with the note \u201c{text}\u201d, which does not apply to this setup.'],
   SKIP_SET_INCOMPLETE: ['ACCOUNT', 'info', 'item set missing', '',
     '{item}: only useful with the full {set} set. Not found in your synced bank: {missing}.'],
-  SKIP_SET_NOT_USED: ['RULE', 'info', 'item set', '',
-    "{item}: the {set} set fills fewer slots from the wiki's list than the items chosen here."],
+  // True of a tie, the common case (the set alternative plan, D20): a set is worn only where it
+  // raises the coverage. `tab` names the set tab of the table where one is offered (5.7, task 7).
+  SKIP_SET_NOT_USED: ['RULE', 'info', 'item set', 'tab', plus(
+    "{item}: with the {set} set the wiki's list is covered no better than with the items chosen here.",
+    'tab',
+    ' The setup “{tab}” wears the full set.',
+  )],
   SKIP_BROKEN: ['ACCOUNT', 'info', 'item', '', '{item}: the copy in your synced bank is broken. Repair it to use it.'],
   SKIP_MARKED_UNUSABLE: ['ACCOUNT', 'info', 'item', '', '{item}: you marked it as something you cannot use.'],
   SKIP_TWO_HANDED: ['RULE', 'info', 'item shield against', '',
@@ -645,6 +661,19 @@ const CATALOGUE = {
     inventories: 'The other inventories on this wiki page are shown in “Recommended (wiki)”.',
     both: 'The wiki\'s example loadouts and the other inventories on this wiki page are shown in “Recommended (wiki)”.',
   })],
+  // A set tab, and the table it is built on (the set alternative plan, 5.7, task 7; §9.12). A tab
+  // wears a complete set the wiki lists for its table; no sentence says the set is worth more.
+  SET_TAB: ['RULE', 'info', 'set base', '', 'This setup wears the full {set} set found in your synced bank, which the wiki lists for the {base} setup.'],
+  SET_NO_COMPARE: ['RULE', 'info', 'set', '',
+    'GearScape does not calculate damage, so it cannot compare the bonus of the {set} set with the items the set replaces, and does not say which is better.'],
+  // The effect line of the sets table, as the wiki states it, with the set's page as its source.
+  SET_EFFECT: ['WIKI', 'info', 'set effect', '', 'The wiki on the {set} set: {effect}'],
+  SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '',
+    'On your {task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.'],
+  // `sets` and `tabs`: one set for each tab, in the order the tabs stand.
+  SET_OFFERED: ['ACCOUNT', 'info', 'sets tabs', '', setOffered],
+  VOID_NOT_LISTED: ['WIKI', 'info', 'activity', '',
+    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for {activity} lists it, so GearScape offers no Void setup here."],
 
   // 9.6 Inventory reasons
   INV_WIKI: ['ACCOUNT', 'info', 'have need', '', '{need} needed, {have} found in your synced bank.'],
@@ -1228,8 +1257,13 @@ function* faults(code, params) {
   }
 }
 
-// Lists that are joined with other words than ", ": the steps of a way, one after another.
-const LIST_JOINS = { ROUTE_HINT: { methods: ', then ' } };
+// Lists that are joined with other words than ", ": the steps of a way, one after another; the
+// sets and the tab labels of SET_OFFERED as a list is said, each label in quotation marks.
+const quoted = (text) => `“${text}”`;
+const LIST_JOINS = {
+  ROUTE_HINT: { methods: ', then ' },
+  SET_OFFERED: { sets: (items) => joinedParts(items), tabs: (items) => joinedParts(items.map(quoted)) },
+};
 
 // The one place a list becomes words: joined with ", " (or what LIST_JOINS says), and the items
 // of a priced list each with its price (PRICED_LISTS).
@@ -1246,7 +1280,10 @@ function show(code, name, value, now, params) {
     const about = EXACT_PRICES.includes(code) ? '' : 'about ';
     return value.map((item, at) => `${item} (${about}${formatGp(amounts[at])} gp)`).join(', ');
   }
-  return Array.isArray(value) ? value.join(LIST_JOINS[code]?.[name] ?? ', ') : String(value);
+  const join = LIST_JOINS[code]?.[name];
+  // A join of words is applied to a single value as to a list of one.
+  if (typeof join === 'function') return join([value].flat().map(String));
+  return Array.isArray(value) ? value.join(join ?? ', ') : String(value);
 }
 
 // A placeholder with the full stop the sentence puts right behind it, if any.

@@ -76,6 +76,14 @@ const CATALOGUE = [
   'CROSSCHECK_MISMATCH RULE warn',
   'PAGE_STALE RULE info',
   'SHOWN_IN_RECOMMENDED RULE info',
+  // The set alternative plan, 5.7, task 7: the notes of a set tab and of the table it is built on
+  // (§9.12). In 9.5, before the Wilderness rows, which the counts below cut by position.
+  'SET_TAB RULE info',
+  'SET_NO_COMPARE RULE info',
+  'SET_EFFECT WIKI info',
+  'SET_TASK_HELM RULE warn',
+  'SET_OFFERED ACCOUNT info',
+  'VOID_NOT_LISTED WIKI info',
   // 9.6 Inventory reasons
   'INV_WIKI ACCOUNT info',
   'INV_PARTIAL ACCOUNT warn',
@@ -454,10 +462,16 @@ const SENTENCES = [
     { item: 'Void knight top', set: 'Void Knight', missing: ['Void knight gloves', 'Void ranger helm'] },
     'Void knight top: only useful with the full Void Knight set. Not found in your synced bank: Void knight gloves, Void ranger helm.',
   ],
+  // Reworded by the set alternative plan, 5.7, task 7, to be true of a tie; with the set tab it names.
   [
     'SKIP_SET_NOT_USED',
     { item: 'Void knight top', set: 'Void Knight' },
-    "Void knight top: the Void Knight set fills fewer slots from the wiki's list than the items chosen here.",
+    "Void knight top: with the Void Knight set the wiki's list is covered no better than with the items chosen here.",
+  ],
+  [
+    'SKIP_SET_NOT_USED',
+    { item: 'Void knight top', set: 'Void Knight', tab: 'Ranged · Void Knight' },
+    "Void knight top: with the Void Knight set the wiki's list is covered no better than with the items chosen here. The setup “Ranged · Void Knight” wears the full set.",
   ],
   [
     'SKIP_BROKEN',
@@ -720,6 +734,42 @@ const SENTENCES = [
     'SHOWN_IN_RECOMMENDED',
     { what: 'both' },
     'The wiki\'s example loadouts and the other inventories on this wiki page are shown in “Recommended (wiki)”.',
+  ],
+  // The set alternative plan, 5.7, task 7 (§9.12): a set tab, and the table it is built on.
+  [
+    'SET_TAB',
+    { set: 'Void Knight', base: 'Ranged' },
+    'This setup wears the full Void Knight set found in your synced bank, which the wiki lists for the Ranged setup.',
+  ],
+  [
+    'SET_NO_COMPARE',
+    { set: 'Void Knight' },
+    'GearScape does not calculate damage, so it cannot compare the bonus of the Void Knight set with the items the set replaces, and does not say which is better.',
+  ],
+  [
+    'SET_EFFECT',
+    { set: 'Void Knight', effect: '+10% to melee damage and accuracy.' },
+    'The wiki on the Void Knight set: +10% to melee damage and accuracy.',
+  ],
+  [
+    'SET_TASK_HELM',
+    { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Zulrah' },
+    'On your Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
+  ],
+  [
+    'SET_OFFERED',
+    { sets: ['Void Knight'], tabs: ['Ranged · Void Knight'] },
+    'The full Void Knight set, which the wiki lists for this setup, was found in your synced bank. The setup “Ranged · Void Knight” under More setups wears it.',
+  ],
+  [
+    'SET_OFFERED',
+    { sets: ['Void Knight', 'crystal armour'], tabs: ['Ranged · Void Knight', 'Ranged · Crystal armour'] },
+    'The full Void Knight and crystal armour sets, which the wiki lists for this setup, were found in your synced bank. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.',
+  ],
+  [
+    'VOID_NOT_LISTED',
+    { activity: 'Chambers of Xeric' },
+    "The full Void Knight set was found in your synced bank, but none of the wiki's setups for Chambers of Xeric lists it, so GearScape offers no Void setup here.",
   ],
   // 9.6
   ['INV_WIKI', { have: 4, need: 4 }, '4 needed, 4 found in your synced bank.'],
@@ -1610,10 +1660,10 @@ describe('reasons: the catalogue', () => {
     // other 35, from QUEST_STATES_UNKNOWN to MILESTONE_HAVE).
     // 2 of the review of the built work of stage 3b part 1 (finding 2: REQ_CHOICE_MISSING and
     // REQ_CHOICE_UNKNOWN). 2 of the set alternative plan's 5.7, task 2 (INV_SWITCH_ROLE and
-    // INV_SWITCH_AMMO, in 9.6), and 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2):
-    // 220 + 2 + 2.
-    expect(codes).toHaveLength(224);
-    expect(new Set(codes).size).toBe(224);
+    // INV_SWITCH_AMMO, in 9.6), 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2), and 6
+    // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5): 220 + 2 + 2 + 6.
+    expect(codes).toHaveLength(230);
+    expect(new Set(codes).size).toBe(230);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1654,6 +1704,8 @@ describe('reasons: the catalogue', () => {
       INV_SWITCH_AMMO: ['fires', 'wikiFires'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],
+      // Task 7: the set tab of the table, where one is offered.
+      SKIP_SET_NOT_USED: ['tab'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
@@ -2321,6 +2373,53 @@ describe('reasons: the forced walk', () => {
     // No sentence of the two says better or worse (rule 20).
     for (const [code, params] of SENTENCES.filter(([each]) => ['SET_COMPANION', 'SET_PIECE_FOR'].includes(each))) {
       expect(sentenceOf(code, params), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|damage|dps)\b/i);
+    }
+  });
+});
+
+describe('reasons: set tabs', () => {
+  // The codes of 5.7 of the set alternative plan (tasks 2, 6 and 7 so far), and SKIP_SET_NOT_USED,
+  // which task 7 rewords.
+  const SET_CODES = ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO', 'SET_COMPANION', 'SET_PIECE_FOR', 'SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'VOID_NOT_LISTED', 'SKIP_SET_NOT_USED'];
+
+  it('reasons: the forms of task 7 read as written', () => {
+    // Every form is in the sentence table above; this says what that table cannot.
+    expect(reason('SET_TAB', { set: 'A', base: 'B' })).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(reason('SET_NO_COMPARE', { set: 'A' })).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(reason('SET_TASK_HELM', { set: 'A', helmet: 'B', task: 'C' })).toMatchObject({ provenance: 'RULE', severity: 'warn' });
+    expect(reason('SET_OFFERED', { sets: ['A'], tabs: ['B'] })).toMatchObject({ provenance: 'ACCOUNT', severity: 'info' });
+    expect(reason('VOID_NOT_LISTED', { activity: 'A' })).toMatchObject({ provenance: 'WIKI', severity: 'info' });
+    // The effect is the wiki's line, with the set's page; a line that ends a sentence of its own
+    // ends this one.
+    const effect = reason('SET_EFFECT', { set: "Karil's", effect: 'Tainted Shot: a 25% chance.' }, 'https://oldschool.runescape.wiki/w/Barrows_equipment');
+    expect(effect).toMatchObject({ provenance: 'WIKI', severity: 'info', sourceUrl: 'https://oldschool.runescape.wiki/w/Barrows_equipment' });
+    expect(reasonSentence(effect)).toBe("The wiki on the Karil's set: Tainted Shot: a 25% chance.");
+    // Three sets, joined as a list is: commas, then "and"; each tab label in quotation marks.
+    expect(sentenceOf('SET_OFFERED', { sets: ['A', 'B', 'C'], tabs: ['X · A', 'X · B', 'X · C'] })).toBe(
+      'The full A, B and C sets, which the wiki lists for this setup, were found in your synced bank. The setups “X · A”, “X · B” and “X · C” under More setups wear them.',
+    );
+    // One set as a plain value, not a list, reads as a list of one.
+    expect(sentenceOf('SET_OFFERED', { sets: 'A', tabs: 'X · A' })).toBe(
+      'The full A set, which the wiki lists for this setup, was found in your synced bank. The setup “X · A” under More setups wears it.',
+    );
+    // A set for each tab: lists of two lengths are refused, and so is an empty one.
+    expect(() => reason('SET_OFFERED', { sets: ['A'], tabs: ['X · A', 'X · B'] })).toThrow(RangeError);
+    expect(() => reason('SET_OFFERED', { sets: [], tabs: ['X · A'] })).toThrow(TypeError);
+    // A set tab names the set and its base; the warning its task and helmet.
+    expect(() => reason('SET_TAB', { set: 'A' })).toThrow(TypeError);
+    expect(() => reason('SET_TASK_HELM', { set: 'A', task: 'C' })).toThrow(TypeError);
+    expect(() => reason('SET_EFFECT', { set: 'A' })).toThrow(TypeError);
+  });
+
+  it('reasons: no sentence of 5.7 says better, worse, stronger or more damage', () => {
+    const rows = SENTENCES.filter(([code]) => SET_CODES.includes(code));
+    expect(new Set(rows.map(([code]) => code))).toEqual(new Set(SET_CODES));
+    // Two phrases are no claim of worth: SET_NO_COMPARE says that GearScape does not say which is
+    // better, and SKIP_SET_NOT_USED speaks of the coverage of the wiki's list. SET_EFFECT carries
+    // the wiki's own line ({effect}), which the table above fills with a line of no such word.
+    const said = (sentence) => sentence.replace('does not say which is better', '').replace('is covered no better than', '');
+    for (const [code, params] of rows) {
+      expect(said(sentenceOf(code, params)), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|more damage|dps)\b/i);
     }
   });
 });

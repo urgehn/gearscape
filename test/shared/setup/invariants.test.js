@@ -18,6 +18,7 @@ import { checkInventory } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { requiredFor } from '../../../src/shared/setup/required.js';
 import { riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
+import { setTabsOf } from '../../../src/shared/setup/setTabs.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { ammoKindOf } from '../../../src/shared/setup/weapons.js';
 import {
@@ -1576,5 +1577,101 @@ describe('invariants: stand-ins', () => {
     })).toEqual(some(new RegExp(`^slot ${bow + 1}: Scorching bow is left empty, and Toxic blowpipe stands in for it`)));
     // A stood-in group is not found: listed it passes, left out of the list it is missing.
     expect(checked((copy) => { copy.notFound = copy.notFound.filter((entry) => entry.raw !== 'Scorching bow'); })).toEqual(some(/^not found: Scorching bow was not found and is not listed/));
+  });
+});
+
+// Rules 20, 21, 23 and 24 of checkSetup() (the set alternative plan, 5.4, task 7): a set tab, and
+// the notes that speak of the tabs a call offers. Each fails on a doctored copy of a sound result.
+describe('invariants: set tabs', () => {
+  const MASORI_BODY_F = 27238;
+  const NECKLACE_OF_ANGUISH = 19547;
+  const AMULET_OF_THE_DAMNED = 12851;
+  const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+  const pickOf = (id, name) => ({ itemId: id, name, image: null, ownedId: id, ownedVariant: 'usable', wikiRow: null, wikiTier: null, rows: null });
+  const noteOf = (code, params) => reason(code, params);
+
+  // The tabs of a call; from(variant, options) builds one setup with them, checks it is sound and
+  // gives the lines checkSetup() has after `tamper` changed a copy (checked against `other`, the
+  // call the copy is held to, the call itself by default).
+  function tabsOf(anActivity, account) {
+    const ctx = contextFor(account);
+    const call = callFor(anActivity, null, { onTask: false });
+    const summaries = summariseVariants(ctx, call);
+    const tabs = setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
+    const from = (label, { setId = null, given = true } = {}) => {
+      const variant = variantNamed(anActivity, label);
+      const tab = setId === null ? null : tabs.find((each) => each.id === `set:${setId}@${variant.id}`);
+      const each = { ...call, variant, summaries, ...(given ? { tabs } : {}), ...(tab === null ? {} : { tab }) };
+      const result = buildSetup(ctx, each, 'bank');
+      expect(checkSetup(result, ctx, each)).toEqual([]);
+      return (tamper, other = (own) => own) => {
+        const copy = structuredClone(result);
+        tamper(copy);
+        return checkSetup(copy, ctx, other(each));
+      };
+    };
+    return { from, tabs, ctx };
+  }
+
+  it('invariants: rules 20, 21, 23 and 24 fail on doctored results', () => {
+    const vorkath = tabsOf(activity('Vorkath/Strategies'), accountWith({ bank: bank('late') }));
+    const voidTab = vorkath.from('Ranged', { setId: 'void' });
+    const crystalTab = vorkath.from('Ranged', { setId: 'crystal' });
+
+    // 20. With a risk profile, for a set the call offers no tab of, under an id that is not its tab's.
+    expect(voidTab(() => {}, (call) => ({ ...call, risk: { zone: 'in', kept: 3, limit: 100000, on: true } })))
+      .toEqual(some(/^tab: rule 20: a set tab stands in a setup with a risk profile/));
+    expect(voidTab((result) => {
+      result.tab.setId = 'justiciar';
+      result.tab.set = 'Justiciar armour';
+      result.variantId = result.variantId.replace('void', 'justiciar');
+    })).toEqual(some(/^tab: rule 20: set:justiciar@.* is not among the tabs the call offers/));
+    expect(voidTab((result) => { result.variantId = 'Vorkath/Strategies#g0'; })).toEqual(some(/^tab: rule 20: the setup is Vorkath\/Strategies#g0, and its tab set:void@/));
+    // A call that asks for a tab, and a setup that is none.
+    expect(voidTab((result) => { delete result.tab; })).toEqual(some(/^tab: rule 20: the call asks for a set tab, and the setup is none/));
+
+    // 21. A piece, the companion, the enhancer and the ammunition of a tab.
+    expect(voidTab((result) => { result.slots.body.pick = { ...pickOf(MASORI_BODY_F, 'Masori body (f)'), wikiRow: 1, wikiTier: 1, rows: 5 }; }))
+      .toEqual(some(/^body: rule 21: the slot holds no piece of the Void Knight set/));
+    expect(voidTab((result) => { result.slots.hands.reason = reason('WIKI_TOP'); }))
+      .toEqual(some(/^hands: rule 21: the piece of the Void Knight set does not stand for its set \(SET_PIECE\)/));
+    expect(crystalTab((result) => { result.slots.weapon.pick = { ...pickOf(20997, 'Twisted bow'), wikiRow: null }; }))
+      .toEqual(some(/^weapon: rule 21: the weapon is no companion of the crystal armour set/));
+    const zulrah = tabsOf(activity('Zulrah/Strategies'), accountWith({ bank: [...bank('sets'), { id: AMULET_OF_THE_DAMNED, qty: 1 }] }));
+    const karil = zulrah.from('Ranged', { setId: 'karil' });
+    expect(karil((result) => { result.slots.neck.pick = pickOf(NECKLACE_OF_ANGUISH, 'Necklace of anguish'); }))
+      .toEqual(some(/^neck: rule 21: the enhancer of the Karil's set that a note of the table asks for is not worn/));
+    expect(karil((result) => { result.slots.ammo = { ...result.slots.ammo, pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }), warnings: [], details: [] }; }))
+      .toEqual(some(/^ammo: rule 21: the ammunition slot holds nothing the weapon of the Karil's set fires/));
+
+    // 23. The base's SET_OFFERED taken away, naming another tab, standing without call.tabs; a
+    // SKIP_SET_NOT_USED naming a tab the table does not have.
+    const base = vorkath.from('Ranged');
+    const offeredAt = (result) => result.notes.findIndex((entry) => entry.code === 'SET_OFFERED');
+    expect(base((result) => { result.notes.splice(offeredAt(result), 1); })).toEqual(some(/^notes: rule 23: SET_OFFERED names nothing, and the set tabs of this table are Ranged · Void Knight, Ranged · Crystal armour/));
+    expect(base((result) => { result.notes[offeredAt(result)] = noteOf('SET_OFFERED', { sets: ['Void Knight'], tabs: ['Ranged · Void Knight'] }); }))
+      .toEqual(some(/^notes: rule 23: SET_OFFERED names Ranged · Void Knight, and the set tabs of this table are/));
+    const bare = vorkath.from('Ranged', { given: false });
+    expect(bare((result) => { result.notes.push(noteOf('SET_OFFERED', { sets: ['Void Knight'], tabs: ['Ranged · Void Knight'] })); }))
+      .toEqual(some(/^notes: rule 23: SET_OFFERED names Ranged · Void Knight, and the set tabs of this table are none/));
+    expect(voidTab((result) => { result.notes.push(noteOf('SET_OFFERED', { sets: ['Void Knight'], tabs: ['Ranged · Void Knight'] })); }))
+      .toEqual(some(/^notes: rule 23: SET_OFFERED names Ranged · Void Knight, and the set tabs of this table are none/));
+    expect(base((result) => {
+      result.slots.body.skipped.push({ ref: { wikiName: 'Elite void top', kind: 'item', id: 13072, image: null }, reason: noteOf('SKIP_SET_NOT_USED', { item: 'Elite void top', set: 'Void Knight', tab: 'Ranged · Void' }) });
+    })).toEqual(some(/^body: rule 23: SKIP_SET_NOT_USED names the setup Ranged · Void, which is no tab of this table for the Void Knight set/));
+
+    // 24. Taken away at CoX, where it holds; standing at Zulrah, whose tables name Void; standing
+    // without call.tabs.
+    const cox = tabsOf(activity('Chambers of Xeric/Strategies'), accountWith({ bank: bank('sets') }));
+    const coxMelee = cox.from('Melee');
+    expect(coxMelee((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'VOID_NOT_LISTED'); }))
+      .toEqual(some(/^notes: rule 24: VOID_NOT_LISTED does not stand, and the Void set is found and listed nowhere/));
+    const listed = noteOf('VOID_NOT_LISTED', { activity: 'Zulrah' });
+    expect(zulrah.from('Magic')((result) => { result.notes.push(listed); })).toEqual(some(/^notes: rule 24: VOID_NOT_LISTED stands, and it does not hold here/));
+    expect(cox.from('Melee', { given: false })((result) => { result.notes.push(noteOf('VOID_NOT_LISTED', { activity: 'Chambers of Xeric' })); }))
+      .toEqual(some(/^notes: rule 24: VOID_NOT_LISTED stands, and it does not hold here/));
+    // Naming another activity.
+    expect(coxMelee((result) => { result.notes.find((entry) => entry.code === 'VOID_NOT_LISTED').params.activity = 'Zulrah'; }))
+      .toEqual(some(/^notes: rule 24: VOID_NOT_LISTED stands, and the Void set is found and listed nowhere/));
   });
 });

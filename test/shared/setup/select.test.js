@@ -1351,7 +1351,8 @@ describe('select', () => {
     expect(left.slots.head.skipped.map((entry) => entry.reason)).toEqual([notUsed("Dharok's helm")]);
     expect(left.slots.body.pick).toMatchObject({ ownedId: FIGHTER_TORSO });
     expect(left.slots.legs.pick).toMatchObject({ ownedId: DRAGON_PLATELEGS });
-    expect(reasonSentence(notUsed("Dharok's helm"))).toBe("Dharok's helm: the Dharok set fills fewer slots from the wiki's list than the items chosen here.");
+    // The wording of the set alternative plan's 5.7 (task 7): true of a tie, as here.
+    expect(reasonSentence(notUsed("Dharok's helm"))).toBe("Dharok's helm: with the Dharok set the wiki's list is covered no better than with the items chosen here.");
 
     // A set the lists do not hold in full cannot be worn from them: the three pieces that are
     // listed are passed over, and nothing is said that was not worked out.

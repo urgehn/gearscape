@@ -17,6 +17,8 @@ import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { parsePage } from '../../../src/shared/setup/page.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { setTabsOf, tabId } from '../../../src/shared/setup/setTabs.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import {
@@ -1682,5 +1684,142 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(buildSetup(ctx, call, 'bank').variantReason).toBeNull();
     // Another place changes nothing.
     expect(strip(account, own, { location: 'Stronghold Slayer Dungeon' }).variant.label).toBe('Melee');
+  });
+});
+
+// A set tab (the set alternative plan, 5.4 and 5.7, task 7): a table built with a complete set it
+// names forced on, and the notes that speak of the tabs a call offers. The tabs are worked out by
+// setTabsOf(), as the engines will hand them in (call.tabs); buildSetup never asks for them.
+describe('buildSetup: set tabs', () => {
+  const VOID_KNIGHT = 'https://oldschool.runescape.wiki/w/Void_Knight_equipment';
+  const CRYSTAL = 'https://oldschool.runescape.wiki/w/Crystal_equipment';
+  const vorkath = () => activity('Vorkath/Strategies');
+  const zulrah = () => activity('Zulrah/Strategies');
+  const cox = () => activity('Chambers of Xeric/Strategies');
+  const notesOf = (result, code) => result.notes.filter((entry) => entry.code === code);
+
+  // The tabs of a call, and a build of one of its setups, held to checkSetup(). given: false builds
+  // without call.tabs.
+  function tabsOf(anActivity, account, task = { onTask: false }) {
+    const ctx = contextFor(account);
+    const call = callFor(anActivity, null, task);
+    const summaries = summariseVariants(ctx, call);
+    const tabs = setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
+    const build = (variant, { tab = null, mode = 'bank', given = true } = {}) => {
+      const each = { ...call, variant, summaries, ...(given ? { tabs } : {}), ...(tab === null ? {} : { tab }) };
+      const result = buildSetup(ctx, each, mode);
+      expect(checkSetup(result, ctx, each), `${variant.label} ${tab?.id ?? ''} ${mode}`).toEqual([]);
+      return result;
+    };
+    return { tabs, build, tab: (id) => tabs.find((each) => each.id === id) };
+  }
+  const idOf = (anActivity, label, setId) => tabId({ kind: 'set', setId, baseId: variantNamed(anActivity, label).id });
+
+  it('buildSetup: every tab carries SET_NO_COMPARE and SET_EFFECT with its page', () => {
+    const { tabs, build } = tabsOf(vorkath(), ofBank('late'));
+    const ranged = variantNamed(vorkath(), 'Ranged');
+    // Void and crystal on Ranged (setTabs.test.js works them out).
+    expect(tabs.map((tab) => tab.id)).toEqual([idOf(vorkath(), 'Ranged', 'void'), idOf(vorkath(), 'Ranged', 'crystal')]);
+    const effects = {
+      void: reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.' }, VOID_KNIGHT),
+      crystal: reason('SET_EFFECT', {
+        set: 'crystal armour',
+        effect: 'Each crystal armour piece has a bonus effect when equipped to give a damage and accuracy increase to the crystal bow and bow of Faerdhinen, adding up to a total 15% damage and 30% accuracy bonus when the full set is equipped.',
+      }, CRYSTAL),
+    };
+    for (const tab of tabs) {
+      const result = build(ranged, { tab });
+      const set = tab.setId === 'void' ? 'Void Knight' : 'crystal armour';
+      expect(result.variantId).toBe(tab.id);
+      expect(result.tab).toEqual({ kind: 'set', setId: tab.setId, baseId: ranged.id, label: tab.label, set });
+      // A tab is never the default.
+      expect(result.variantReason).toBeNull();
+      // Right after the notes of the rows of required items, in the order of 5.4.
+      const at = result.notes.findIndex((entry) => entry.code === 'SET_TAB');
+      expect(result.notes.slice(0, at).every((entry) => entry.code === 'REQUIRED_NOTE'), tab.id).toBe(true);
+      expect(result.notes.slice(at, at + 3)).toEqual([
+        reason('SET_TAB', { set, base: 'Ranged' }),
+        reason('SET_NO_COMPARE', { set }),
+        effects[tab.setId],
+      ]);
+      expect(codes(result.notes)).not.toContain('SET_TASK_HELM');
+      expect(codes(result.notes)).not.toContain('SET_OFFERED');
+      // The base's inventories, and every piece worn with SET_PIECE.
+      expect(result.inventories).toHaveLength(ranged.inventories.length);
+      expect(result.slots.body.reason).toEqual(reason('SET_PIECE', { set }));
+    }
+    expect(build(ranged, { tab: tabs[0] }).slots.body.pick.name).toBe('Elite void top');
+    expect(build(ranged, { tab: tabs[1] }).slots.weapon.pick.name).toBe('Bow of Faerdhinen');
+    // In Recommended mode the base is shown as the wiki wrote it, whatever the tab.
+    const wiki = build(ranged, { tab: tabs[0], mode: 'recommended' });
+    expect(wiki.variantId).toBe(ranged.id);
+    expect(wiki).not.toHaveProperty('tab');
+    expect(codes(wiki.notes)).not.toContain('SET_TAB');
+  });
+
+  it('buildSetup: the base carries one SET_OFFERED naming its tabs, and none without call.tabs', () => {
+    const { build } = tabsOf(vorkath(), ofBank('late'));
+    const ranged = variantNamed(vorkath(), 'Ranged');
+    const offered = reason('SET_OFFERED', { sets: ['Void Knight', 'crystal armour'], tabs: ['Ranged · Void Knight', 'Ranged · Crystal armour'] });
+    expect(notesOf(build(ranged), 'SET_OFFERED')).toEqual([offered]);
+    expect(reasonSentence(offered)).toBe('The full Void Knight and crystal armour sets, which the wiki lists for this setup, were found in your synced bank. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.');
+    // Melee has no tab, and the example none either.
+    for (const label of ['Melee', 'Ranged (blowpipe)']) expect(notesOf(build(variantNamed(vorkath(), label)), 'SET_OFFERED'), label).toEqual([]);
+    // Without call.tabs nothing speaks of a tab, and Recommended never does.
+    expect(notesOf(build(ranged, { given: false }), 'SET_OFFERED')).toEqual([]);
+    expect(notesOf(build(ranged, { mode: 'recommended' }), 'SET_OFFERED')).toEqual([]);
+  });
+
+  it('buildSetup: SET_TASK_HELM at Zulrah Ranged on a task with the void bank', () => {
+    // On a task Zulrah's Ranged default wears the void bank's Slayer helmet (i) (head row 1); the
+    // Void tab wears the ranger helm in its place, and the plain top and robe for the Elite ones.
+    const ranged = variantNamed(zulrah(), 'Ranged');
+    const onTask = tabsOf(zulrah(), ofBank('void'), ON_TASK);
+    const tab = onTask.tab(idOf(zulrah(), 'Ranged', 'void'));
+    expect(onTask.build(ranged).slots.head.pick.name).toBe('Slayer helmet (i)');
+    const result = onTask.build(ranged, { tab });
+    expect(result.slots.head.pick.name).toBe('Void ranger helm');
+    const helm = reason('SET_TASK_HELM', { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Synthetic boss' });
+    expect(notesOf(result, 'SET_TASK_HELM')).toEqual([helm]);
+    // Last of the notes of the tab.
+    const at = result.notes.findIndex((entry) => entry.code === 'SET_TAB');
+    expect(codes(result.notes.slice(at, at + 4))).toEqual(['SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM']);
+    expect(reasonSentence(helm)).toBe('On your Synthetic boss task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.');
+    // Off task the default wears no task headgear, and nothing is said.
+    const offTask = tabsOf(zulrah(), ofBank('void'));
+    expect(notesOf(offTask.build(ranged, { tab: offTask.tab(idOf(zulrah(), 'Ranged', 'void')) }), 'SET_TASK_HELM')).toEqual([]);
+  });
+
+  it('buildSetup: VOID_NOT_LISTED at CoX with the sets bank', () => {
+    // No table of CoX names Void and no loadout wears it; its example grids carry gear its tables
+    // name in all three classes; the sets bank holds a complete Void set. The note stands on every
+    // setup of the bank mode, the tabs among them (the panel folds it, task 10).
+    const { tabs, build } = tabsOf(cox(), ofBank('sets'));
+    const said = [reason('VOID_NOT_LISTED', { activity: 'Chambers of Xeric' })];
+    for (const variant of cox().variants) expect(notesOf(build(variant), 'VOID_NOT_LISTED'), variant.label).toEqual(said);
+    const ranged = variantNamed(cox(), 'Ranged');
+    const crystal = tabs.find((tab) => tab.id === idOf(cox(), 'Ranged', 'crystal'));
+    expect(notesOf(build(ranged, { tab: crystal }), 'VOID_NOT_LISTED')).toEqual(said);
+    // Only with call.tabs, and never in Recommended.
+    expect(notesOf(build(ranged, { given: false }), 'VOID_NOT_LISTED')).toEqual([]);
+    expect(notesOf(build(ranged, { mode: 'recommended' }), 'VOID_NOT_LISTED')).toEqual([]);
+  });
+
+  it('buildSetup: VOID_NOT_LISTED not at Vorkath, whose grids do not switch three styles', () => {
+    // Vorkath's Ranged table names Void. Without it no table names Void, the sets bank holds it
+    // whole, and still no grid of the page carries gear the tables name in all three classes: the
+    // Melee grid and the blowpipe example's carry gear of one class, melee, as the Melee table
+    // alone names their gear.
+    const page = parsedPage('Vorkath/Strategies');
+    const noRanged = activityOf([{ ...page, variants: page.variants.filter((variant) => variant.label !== 'Ranged') }]);
+    for (const anActivity of [vorkath(), noRanged]) {
+      const { build } = tabsOf(anActivity, ofBank('sets'));
+      for (const variant of anActivity.variants) expect(notesOf(build(variant), 'VOID_NOT_LISTED'), variant.label).toEqual([]);
+    }
+  });
+
+  it('buildSetup: VOID_NOT_LISTED not at Zulrah, whose tables name Void', () => {
+    const { build } = tabsOf(zulrah(), ofBank('sets'));
+    for (const variant of zulrah().variants) expect(notesOf(build(variant), 'VOID_NOT_LISTED'), variant.label).toEqual([]);
   });
 });

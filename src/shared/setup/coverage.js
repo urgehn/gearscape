@@ -2,6 +2,8 @@
 // of an activity's variants that follows from it. The numbers of 8.2 stand in this file and
 // nowhere else; they are judgements, and the default variant of every activity hangs on them.
 
+import { isTab } from './strip.js';
+
 // How much a slot counts. The special-attack list is not worn and has no weight.
 export const WEIGHTS = Object.freeze({
   weapon: 3,
@@ -127,8 +129,10 @@ const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(
 //              is first (both a whole setup or a part, special or not, avoided or not, unmet or
 //              not, worn with a listed weapon or not) and its coverage is at most PREFER_WITHIN
 //              below that table's. Of several the best is moved, and nothing passes a forced table.
+// A set tab or a switches tab (setTabs.js) is left out, whatever its coverage: a tab is never the
+// default (the set alternative plan, D18). The engines never hand one in; this is a guard.
 export function orderVariants(summaries) {
-  const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object');
+  const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object' && !isTab(summary));
   const place = new Map(given.map((summary, i) => [summary, i]));
   const tables = given.filter((summary) => summary.kind !== 'example');
   const examples = given.filter((summary) => summary.kind === 'example');

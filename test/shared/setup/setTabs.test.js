@@ -1,0 +1,315 @@
+// Set tabs (the set alternative plan, D15 to D18, D21 to D23, D27 and its 5.4): which tables of an
+// activity are offered with a complete set the table names as a setup of their own, the ids of
+// those setups, and where the wiki's own grids switch Void helms. Nothing here depends on damage:
+// a tab is offered where the set is complete, named and not already worn by the table's default,
+// never because it would be better.
+import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { coverageOf } from '../../../src/shared/setup/coverage.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { parseInvCell } from '../../../src/shared/setup/invTemplates.js';
+import { riskProfile } from '../../../src/shared/setup/risk.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
+import { TAB_KINDS, parseTabId, setTabsOf, switchEvidence, tabId } from '../../../src/shared/setup/setTabs.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import {
+  accountWith,
+  activity,
+  activityEnv,
+  bank,
+  callFor,
+  conditionIndex,
+  contextFor,
+  syntheticActivity,
+  syntheticPage,
+  variantNamed,
+  wildernessActivity,
+} from './data.js';
+
+const TWISTED_BOW = 20997;
+const ELITE_VOID_TOP = 13072;
+const ELITE_VOID_TOP_BROKEN = 20467;
+const VOID_RANGER_HELM = 11664;
+const AMULET_OF_THE_DAMNED = 12851;
+const ATLATL_DART = 28991;
+const EARMUFFS = 4166;
+const WEBWEAVER_BOW = 27655;
+// The crystal of the late bank: the active helm, body and legs, and its Bow of Faerdhinen.
+const CRYSTAL_HELM = 23971;
+const CRYSTAL_BODY = 23975;
+const CRYSTAL_LEGS = 23979;
+const BOW_OF_FAERDHINEN = 25865;
+
+const held = (items) => items.map((each) => (typeof each === 'number' ? { id: each, qty: 1 } : each));
+const ofBank = (name, more = {}) => accountWith({ bank: bank(name), ...more });
+const holding = (items, more = {}) => accountWith({ bank: held(items), ...more });
+const without = (name, ids) => bank(name).filter((item) => !ids.includes(item.id));
+
+// The tabs a call offers, as the engines will ask for them: every table summarised, the role book
+// of the call, then setTabsOf(). → { tabs, ctx, call, summaries }
+function offer(anActivity, account, { task = { onTask: false }, risk = null, mode = 'bank' } = {}) {
+  const ctx = contextFor(account);
+  const plain = callFor(anActivity, null, task);
+  const call = risk === null ? plain : { ...plain, risk: riskProfile(plain, risk) };
+  const summaries = summariseVariants(ctx, call);
+  return { tabs: setTabsOf(ctx, call, summaries, createRoleBook(ctx, call), { mode }), ctx, call, summaries };
+}
+const idsOf = (tabs) => tabs.map((tab) => tab.id);
+const setTab = (anActivity, label, setId) => tabId({ kind: 'set', setId, baseId: variantNamed(anActivity, label).id });
+
+// Lists in which every Void piece stands in one row beside a piece the late bank also holds, so
+// that the default walk ties and leaves Void off (the shape of Vorkath's Ranged table). Seven worn
+// slots with a body and legs: a whole setup, not a part of one (isPartialTable()).
+const TIED = {
+  weapon: ['Twisted bow'],
+  head: ['Masori mask (f) / Void ranger helm'],
+  body: ['Masori body (f) / Elite void top'],
+  legs: ['Masori chaps (f) / Elite void robe'],
+  hands: ['Zaryte vambraces / Void knight gloves'],
+  cape: ["Ava's assembler"],
+  feet: ['Pegasian boots'],
+};
+
+describe('setTabs', () => {
+  const vorkath = () => activity('Vorkath/Strategies');
+  const zulrah = () => activity('Zulrah/Strategies');
+  const kril = () => activity("K'ril Tsutsaroth/Strategies");
+
+  it('setTabs: Vorkath Ranged with the late bank offers "Ranged · Void Knight" after the tie, and the default still wears Masori', () => {
+    const { tabs, ctx, call, summaries } = offer(vorkath(), ofBank('late'));
+    const ranged = variantNamed(vorkath(), 'Ranged');
+
+    // Ranged lists Void beside Masori (f) in row 1 of head, body, legs and hands, and the crystal
+    // armour in row 3 with the Bow of Faerdhinen in weapon row 3. The late bank holds both sets
+    // whole and the bow; the default wears neither (the Void trial ties, and crystal is not worn
+    // with the Dragon hunter crossbow of row 1). Melee names Justiciar, which the bank lacks.
+    expect(idsOf(tabs)).toEqual([setTab(vorkath(), 'Ranged', 'void'), setTab(vorkath(), 'Ranged', 'crystal')]);
+    const plain = selectSlots(ctx, { ...call, variant: ranged }, { explain: false });
+    expect(plain.usedSets).toEqual([]);
+    expect(plain.slots.body.pick.name).toBe('Masori body (f)');
+
+    const [voidTab] = tabs;
+    const base = summaries.find((entry) => entry.id === ranged.id);
+    expect(voidTab).toMatchObject({
+      id: `set:void@${ranged.id}`,
+      kind: 'set',
+      baseId: ranged.id,
+      setId: 'void',
+      page: 'Vorkath/Strategies',
+      label: 'Ranged · Void Knight',
+      tabLabel: base.tabLabel,
+      style: base.style,
+      source: 'gearscape',
+      special: false,
+      partial: false,
+      forced: false,
+      avoid: false,
+      preferred: false,
+      isDefault: false,
+    });
+    expect(voidTab.requires).toEqual(base.requires);
+    expect(voidTab.missingRequired).toEqual(base.missingRequired);
+    // Its coverage line is the one of its own walk, with Void forced on.
+    const walked = selectSlots(ctx, { ...call, variant: ranged }, { explain: false, force: { setId: 'void', pieceFallback: true } });
+    const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, walked.slots[slot].pick]));
+    expect(voidTab).toMatchObject(coverageOf(picks, Object.keys(ranged.gear.slots), walked.twoHanded));
+    expect(voidTab.weapon).toEqual({ name: walked.slots.weapon.pick.name, wikiRow: walked.slots.weapon.pick.wikiRow });
+    expect(walked.slots.body.pick.name).toBe('Elite void top');
+    // Plain data: it survives JSON, and building it twice gives the same.
+    expect(JSON.parse(JSON.stringify(tabs))).toEqual(tabs);
+    expect(offer(vorkath(), ofBank('late')).tabs).toEqual(tabs);
+  });
+
+  it('setTabs: none for a set with a broken piece, a marked piece, or only the helm of another class', () => {
+    // Zulrah's Ranged table names the Elite void top, robe, gloves and the ranger helm (row 5);
+    // with the late bank its default wears Masori, and Void and crystal are offered.
+    const voidOf = (account) => idsOf(offer(zulrah(), account).tabs).includes(setTab(zulrah(), 'Ranged', 'void'));
+    expect(voidOf(ofBank('late'))).toBe(true);
+    // The Elite void top is the late bank's only top: broken, the set is not complete.
+    expect(voidOf(holding([...without('late', [ELITE_VOID_TOP]), ELITE_VOID_TOP_BROKEN]))).toBe(false);
+    // Marked as something the user cannot use.
+    expect(voidOf(ofBank('late', { manual: { unusable: [ELITE_VOID_TOP] } }))).toBe(false);
+    // Without the ranger helm the bank holds the melee and the mage helm, of other classes.
+    expect(voidOf(holding(without('late', [VOID_RANGER_HELM])))).toBe(false);
+  });
+
+  it('setTabs: none where the table names no robe', () => {
+    const late = ofBank('late');
+    const tied = syntheticActivity(TIED);
+    expect(idsOf(offer(tied, late).tabs)).toEqual([`set:void@${tied.variants[0].id}`]);
+    // The same table with Masori's chaps alone in the legs list names no robe.
+    const noRobe = syntheticActivity({ ...TIED, legs: ['Masori chaps (f)'] });
+    expect(offer(noRobe, late).tabs).toEqual([]);
+  });
+
+  it('setTabs: none where the default wears the set', () => {
+    // K'ril's Ranged table lists the Bow of Faerdhinen in weapon row 3 and the crystal helm, body
+    // and legs in rows 4, 3 and 3. With the late bank the default wears Masori (rows 1 and 2) and
+    // the Twisted bow, and the crystal tab is offered.
+    expect(idsOf(offer(kril(), ofBank('late')).tabs)).toContain(setTab(kril(), 'Ranged', 'crystal'));
+    // With the crystal and the bow alone, the trial worked out by hand: of the ten slots the
+    // table lists (Σw = 3 + 1 + 1 + 1 + 1 + 1 + 0.5 + 1 + 0.75 + 0.75 = 11), without the set the
+    // bow alone counts, 3 · q(3) = 1.8 (the crystal pieces leave the fill pool); with it the helm
+    // q(4) = 0.4 and the body and legs q(3) = 0.6 each come on top: 3.4 / 11 > 1.8 / 11, so the
+    // default wears crystal, and no tab is offered.
+    const crystal = holding([CRYSTAL_HELM, CRYSTAL_BODY, CRYSTAL_LEGS, BOW_OF_FAERDHINEN]);
+    const { tabs, ctx, call } = offer(kril(), crystal);
+    expect(selectSlots(ctx, { ...call, variant: variantNamed(kril(), 'Ranged') }, { explain: false }).usedSets).toEqual(['crystal']);
+    expect(tabs).toEqual([]);
+    // A bonus set worn whole by the default: the Vorkath Ranged of the void bank wears the plain
+    // Void it lists in row 2, as the trial raises the coverage.
+    const voidBank = offer(vorkath(), ofBank('void'));
+    expect(selectSlots(voidBank.ctx, { ...voidBank.call, variant: variantNamed(vorkath(), 'Ranged') }, { explain: false }).usedSets).toEqual(['void']);
+    expect(idsOf(voidBank.tabs)).not.toContain(setTab(vorkath(), 'Ranged', 'void'));
+  });
+
+  it('setTabs: none with a risk profile, on or off', () => {
+    // Callisto's Ranged table names the crystal armour and the Bow of Faerdhinen (row 2 each). With
+    // the late bank its default wears them; with a Webweaver bow too (weapon row 1) the default
+    // wears the bow and Masori, and without a profile the crystal tab is offered.
+    const callisto = wildernessActivity('Callisto/Strategies');
+    const late = holding([...bank('late'), WEBWEAVER_BOW]);
+    expect(idsOf(offer(callisto, late).tabs)).toEqual([setTab(callisto, 'Ranged', 'crystal')]);
+    for (const off of [false, true]) {
+      expect(offer(callisto, late, { risk: { wildernessRiskOff: off ? [callisto.id] : [] } }).tabs, String(off)).toEqual([]);
+    }
+  });
+
+  it('setTabs: none past a slot a row of required items locks', () => {
+    // Banshees lock the head slot with a Slayer helmet (i), a Slayer helmet or Earmuffs (row 1 of
+    // the required items, strength required): the Void helm cannot be worn there.
+    const banshees = buildActivity({
+      id: 'slayer:banshees',
+      kind: 'slayerTask',
+      title: 'Banshees',
+      pages: [{ page: syntheticPage(TIED), role: 'taskPage' }],
+      monsters: [],
+      categories: ['Banshees'],
+      slayer: null,
+    }, activityEnv());
+    const account = holding([...bank('late'), EARMUFFS]);
+    expect(offer(banshees, account).tabs).toEqual([]);
+    // The same table for a boss, where no row applies.
+    expect(offer(syntheticActivity(TIED), account).tabs).toHaveLength(1);
+  });
+
+  it('setTabs: none in Recommended or for an unknown bank', () => {
+    expect(offer(vorkath(), ofBank('late'), { mode: 'recommended' }).tabs).toEqual([]);
+    expect(offer(vorkath(), accountWith({})).tabs).toEqual([]);
+    // Without a role book there is nothing to read the default walks through.
+    const { ctx, call, summaries } = offer(vorkath(), ofBank('late'));
+    expect(setTabsOf(ctx, call, summaries, null)).toEqual([]);
+  });
+
+  it('setTabs: crystal needs a listed bow', () => {
+    // The crystal and the Twisted bow alone: the bow K'ril's table lists in row 2 is no companion.
+    expect(idsOf(offer(kril(), holding([CRYSTAL_HELM, CRYSTAL_BODY, CRYSTAL_LEGS, TWISTED_BOW])).tabs)).not.toContain(setTab(kril(), 'Ranged', 'crystal'));
+    // A table whose weapon lists name no companion, with the Bow of Faerdhinen held.
+    const noBow = syntheticActivity({ weapon: ['Twisted bow'], head: ['Masori mask (f) / Crystal helm'], body: ['Masori body (f) / Crystal body'], legs: ['Masori chaps (f) / Crystal legs'] });
+    expect(offer(noBow, ofBank('late')).tabs).toEqual([]);
+  });
+
+  it("setTabs: no Karil's tab at Zulrah without the Amulet of the Damned", () => {
+    // Zulrah's Ranged table notes on Karil's crossbow "With Karil's crossbow, full set of Karil's
+    // armour, and Amulet of the Damned"; the sets bank holds the four pieces and bolt racks.
+    const karil = setTab(zulrah(), 'Ranged', 'karil');
+    expect(idsOf(offer(zulrah(), ofBank('sets')).tabs)).not.toContain(karil);
+    const withAmulet = offer(zulrah(), holding([...bank('sets'), AMULET_OF_THE_DAMNED])).tabs;
+    expect(idsOf(withAmulet)).toContain(karil);
+    expect(withAmulet.find((tab) => tab.id === karil).label).toBe("Ranged · Karil's");
+  });
+
+  it('setTabs: no Eclipse Moon tab at CoX Ranged without atlatl darts', () => {
+    // CoX's Ranged table lists the Eclipse Moon helm, chestplate and tassets (row 4), the Eclipse
+    // atlatl (weapon row 5) and the Atlatl dart (ammunition row 4). The sets bank holds the set and
+    // its atlatl, and no dart: the atlatl cannot fire.
+    const cox = activity('Chambers of Xeric/Strategies');
+    const eclipse = setTab(cox, 'Ranged', 'eclipseMoon');
+    expect(idsOf(offer(cox, ofBank('sets')).tabs)).not.toContain(eclipse);
+    expect(idsOf(offer(cox, holding([...bank('sets'), { id: ATLATL_DART, qty: 500 }])).tabs)).toContain(eclipse);
+  });
+
+  it("setTabs: no Inquisitor's tab", () => {
+    // The void bank holds the Inquisitor's great helm, hauberk, plateskirt and mace, which
+    // Slayer task/Trolls lists on its Melee tables; the sets table holds no such set (D12).
+    expect(Object.keys(conditionIndex().allSets)).not.toContain('inquisitor');
+    const { tabs } = offer(activity('Slayer task/Trolls'), ofBank('void'));
+    for (const tab of tabs) expect(tab.setId, tab.id).not.toMatch(/inquisitor/i);
+  });
+
+  it('setTabs: a magic table that names Justiciar offers no Justiciar tab', () => {
+    // The void bank holds the Justiciar armour and the Inquisitor's pieces ranked above it.
+    const lists = (weapon) => ({
+      weapon: [weapon],
+      head: ["Inquisitor's great helm", 'Justiciar faceguard'],
+      body: ["Inquisitor's hauberk", 'Justiciar chestguard'],
+      legs: ["Inquisitor's plateskirt", 'Justiciar legguards'],
+      cape: ['Fire cape'],
+      hands: ['Barrows gloves'],
+    });
+    const melee = syntheticActivity(lists('Abyssal whip'));
+    expect(idsOf(offer(melee, ofBank('void')).tabs)).toEqual([`set:justiciar@${melee.variants[0].id}`]);
+    // The same lists with the Trident of the Seas: a magic table, of no style of Justiciar.
+    expect(offer(syntheticActivity(lists('Trident of the Seas')), ofBank('void')).tabs).toEqual([]);
+  });
+
+  it('setTabs: no crystal tab on task where the default wears the Slayer helmet (i)', () => {
+    // On a task Zulrah's Ranged default wears the late bank's Slayer helmet (i) of head row 1.
+    const crystal = setTab(zulrah(), 'Ranged', 'crystal');
+    const voidTab = setTab(zulrah(), 'Ranged', 'void');
+    const off = idsOf(offer(zulrah(), ofBank('late')).tabs);
+    expect(off).toEqual(expect.arrayContaining([crystal, voidTab]));
+    const on = offer(zulrah(), ofBank('late'), { task: { onTask: true, taskName: 'Synthetic boss' } });
+    expect(selectSlots(on.ctx, { ...on.call, variant: variantNamed(zulrah(), 'Ranged') }, { explain: false }).slots.head.pick.name).toBe('Slayer helmet (i)');
+    expect(idsOf(on.tabs)).not.toContain(crystal);
+    // Void keeps its tab, which says that the helmet is left out (SET_TASK_HELM, buildSetup).
+    expect(idsOf(on.tabs)).toContain(voidTab);
+  });
+
+  it('setTabs: ids round-trip, and a wiki variant id parses as none', () => {
+    expect(TAB_KINDS).toEqual(['set', 'switches']);
+    const id = tabId({ kind: 'set', setId: 'void', baseId: 'Vorkath/Strategies#g1' });
+    expect(id).toBe('set:void@Vorkath/Strategies#g1');
+    expect(parseTabId(id)).toEqual({ kind: 'set', setId: 'void', baseId: 'Vorkath/Strategies#g1' });
+    expect(parseTabId(tabId({ kind: 'switches', setId: 'void', baseId: 'Zulrah/Strategies#g0' }))).toEqual({ kind: 'switches', setId: 'void', baseId: 'Zulrah/Strategies#g0' });
+    // The first "@" splits: what follows is the base's id, whatever it holds.
+    expect(parseTabId('set:crystal@A@B')).toEqual({ kind: 'set', setId: 'crystal', baseId: 'A@B' });
+    for (const other of ['Zulrah/Strategies#g0', 'set:void', 'set:@Zulrah', 'set:void@', 'sets:void@A', 'switches:crystal@A', '', null, 7, {}]) {
+      expect(parseTabId(other), String(other)).toBeNull();
+    }
+    expect(() => tabId({ kind: 'example', setId: 'void', baseId: 'A' })).toThrow(TypeError);
+    expect(() => tabId({ kind: 'set', setId: '', baseId: 'A' })).toThrow(TypeError);
+  });
+
+  it('setTabs: switchEvidence of Zulrah is "Zulrah (hybrid)", worn magic, carried ranged; of Vorkath none', () => {
+    const page = zulrah();
+    const example = variantNamed(page, 'Void Mage and Ranged');
+    const evidence = switchEvidence(page, conditionIndex());
+    // The example wears the Void mage helm and carries the Void ranger helm in its grid. No other
+    // grid of the page carries a Void helm, and no table of the page has an inventory of its own.
+    expect(evidence).toEqual([{
+      worn: 'magic',
+      carried: ['ranged'],
+      grid: example.inventories[0],
+      owner: { kind: 'loadout', variantId: example.id, label: example.loadouts[0].label },
+    }]);
+    // The activity's own object, not a copy.
+    expect(evidence[0].grid).toBe(example.inventories[0]);
+    expect(evidence[0].grid.label).toBe('Zulrah (hybrid)');
+    expect(switchEvidence(vorkath(), conditionIndex())).toEqual([]);
+
+    // A table of class W that names Void for W, whose own grid carries the helm of another class.
+    const voidPage = syntheticPage({ weapon: ['Trident of the Seas'], head: ['Void mage helm'], body: ['Elite void top'], legs: ['Elite void robe'], hands: ['Void knight gloves'] });
+    const grid = (cells) => ({ label: 'Mage grid', headingPath: [], orient: null, cells, overflow: [], runePouch: null, source: 'Inventory' });
+    voidPage.variants[0].inventories = [grid([parseInvCell('Void ranger helm'), parseInvCell('Void melee helm'), ...Array(26).fill(null)])];
+    const own = buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page: voidPage, role: 'strategy' }], monsters: [], slayer: null }, activityEnv());
+    const [table] = own.variants;
+    expect(switchEvidence(own, conditionIndex())).toEqual([{
+      worn: 'magic',
+      carried: ['ranged', 'melee'],
+      grid: table.inventories[0],
+      owner: { kind: 'table', variantId: table.id, label: table.label },
+    }]);
+  });
+});

@@ -839,6 +839,20 @@ SwitchCell = { raw: null, kind: 'item', ref: ItemRef of the held copy, qty: 1 | 
 
 **`orderVariants()`** leaves out every summary whose kind is `set` or `switches` (a guard; the engines never pass one).
 
+**As built (task 7).** Contract changes and readings a later task must know:
+- **`setTabsOf(ctx, call, summaries, book, { mode = 'bank' } = {})`.** The function cannot tell Recommended from bank mode by its four arguments, so a fifth names the mode; it gives `[]` for `mode: 'recommended'`, for an unknown bank, with any risk profile, and without a book (`book` null, as `roleBookOf()` gives in Recommended). The engines (task 9) pass `{ mode }`.
+- **`switchEvidence(activity, conditionIndex)`.** Its second argument is the ConditionIndex, not the item index: the sets table gives the Void helms by class and the pieces `namesSet()` reads. `owner.label` is the loadout's label for a loadout (Zulrah: "Zulrah (hybrid)", the loadout of the example "Void Mage and Ranged"), the table's for a table. The grids of a variant are its inventories in page order, then a loadout's inventory that is not among them; a grid several variants share is evidence once.
+- **`setWornGaps(ctx, slots, set, combatClass, { noted })`** is a further export of `setTabs.js`: the one reading of "a walk wears the set whole" → `[]`, or the gaps `piece <slot>`, `companion`, `enhancer`, `ammunition`. `setTabsOf` reads (f) and (j) with it, and `checkSetup` rule 21. A piece counts by its ids or its item family, as the walk's `withWeapon` check does.
+- **`strip.js`** also exports `TAB_KINDS` and `isTab`; `setTabs.js` re-exports `TAB_KINDS`, and `coverage.js` imports `isTab` for its guard (no cycle: `strip.js` imports nothing). `setupPanel.js` imports `stripOrder` and `inMore` and exports neither; `setupPanel.test.js` imports `stripOrder` from `strip.js`. A tab whose base is not among the summaries stands at the end of its base's group.
+- **The offer rule as built.** (b) also holds the table to `isPartialTable()` of its lists. (e) the companion is "named and found" where an alternative of the weapon lists (any row, part or tier, `slotOk`) stands for a companion id that the bank holds whole and unmarked. (f) for a bonus set reads the pieces, the companion and a noted enhancer, not the ammunition. (g) the weapon slot counts as locked under a weapon row of which something is found (`required.weapon`, not conditional), besides the locks `select.js` reads (worn rows, the row with two ways, a set row); the slots a tab takes are its pieces', the companion's and a noted enhancer's. (i) is held to the set id `crystal`. (j) needs `usedSets` to hold the set and no gap.
+- **TabSummary.** `tabLabel` and `style` are the base's; `requires` and `missingRequired` are copies.
+- **`buildSetup` with `call.tab`.** The tab is built only in bank mode, with a known bank, for a table; otherwise the base is built as today and `call.tab` is not read. A `call.tab` that is no set tab of `call.variant` (kind, base, or a set the table does not hold) throws a RangeError. `result.tab` is `{ kind, setId, baseId, label, set }` and stands only on a tab's result: no other result gains the key. A tab's `variantReason` is null (task 9 gives a chosen tab `VARIANT_USER`).
+- **`SET_EFFECT`.** Where the tab wears its set's enhancer (`selection.enhancer`) and the set has an `enhancedEffect`, that line stands in the place of the plain one (5.7: "or"); a set with `effect.any` has one line; the Void set the line of the class of the helm worn (the table's class where no helm class is read).
+- **`SET_TASK_HELM`** stands only for a set whose `clashes` hold `taskHeadgear` (every set of the table), where the tab wears none of the task headgear the base's default walk wears (read through the role book); its `task` is the name `ON_TASK` uses.
+- **`VOID_NOT_LISTED`** stands on every setup of bank mode where `call.tabs` is given and the call has no risk profile, a tab's and an example's among them (D21: "every bank-mode setup"), not only on a base table's; rule 24 holds it exactly there. `voidListedNowhere()` also asks that no loadout of the wiki's wears a piece of the Void set, so that "none of the wiki's setups … lists it" is true. Task 11's own reading (`voidUnsaid`, `voidSaid`) must read the same.
+- **`SET_OFFERED`** lists are joined with commas and "and", each tab label in “ ”: `LIST_JOINS` of `reasons.js` takes a function, applied to a single value as to a list of one. A set for each tab; lists of two lengths are refused.
+- **`checkSetup`** rules 20, 21, 23 and 24 stand as numbered, after rule 19 (§18.3). Rule 20 also faults a call that asks for a tab and gets none, a `variantId` that is not the tab's id and a `tab.set` that is not the set's label; rule 21 also asks for `SET_PIECE` on every piece slot (the result carries no `usedSets`); rule 23 also faults a `SKIP_SET_NOT_USED` naming a tab that is not the table's tab of its set, and a `SET_OFFERED` on a tab.
+
 ### 5.5 The engines (task 9)
 
 **`setup(accountId, { activityId, variantId, onTask, monster })`.**
@@ -1441,6 +1455,21 @@ The report gives, per bank:
 - three examples (activity, base, set, filled/listed of base and tab).
 
 **Commit.** `feat: offer a table with a complete set it names as a setup of its own, and say that GearScape cannot compare the set's bonus`
+
+**As built.** The contract changes are in 5.4 ("As built (task 7)"): `setTabsOf(…, { mode })`, `switchEvidence(activity, conditionIndex)`, the export `setWornGaps`, `TAB_KINDS` and `isTab` in `strip.js`, `result.tab` on a tab's result alone, `VOID_NOT_LISTED` on every bank-mode setup with `call.tabs` (tabs and examples among them) and the loadout condition of `voidListedNowhere()`, the weapon row as a lock, the enhanced effect line in the place of the plain one. The catalogue count is 230 (220 + 2 + 2 + 6). Fixture facts the tests rest on:
+- "None where the default wears the set": with the late bank no fixture default wears crystal (Masori or the Twisted bow wins every table that names it), so the test holds K'ril's Ranged with the crystal and the Bow of Faerdhinen alone, the trial worked out beside it; Callisto's Ranged default wears crystal with the late bank, so its risk-profile test adds a Webweaver bow to the bank to have a tab without a profile.
+- A synthetic table needs six worn slots with body and legs, or it is a part of a setup and offers nothing (D15 (b)).
+
+The report on the saved data (the 155 pages of the gear-tables dataset, each as an activity of its own, as `measureSwitchPass` builds them, every table built with `call.tabs` and every tab, all held to `checkSetup`: 0 lines, 0 builds that threw):
+
+| Bank | Set tabs offered | By set | Most on one activity | `VOID_NOT_LISTED` |
+| --- | --- | --- | --- | --- |
+| late | 78 | void 47, crystal 31 | 4 (Zulrah) | the eight of 2.4 |
+| void | 34 | void 31, ahrim 3 | 4 (Theatre of Blood) | the eight of 2.4 |
+| sets | 54 | void 29, crystal 25 | 4 (Theatre of Blood) | the eight of 2.4 |
+| early, mid, edge | 0 | | 0 | none |
+
+The eight: Dagannoth Kings, Abyssal Sire, Chambers of Xeric (three pages), Tombs of Amascut, Phantom Muspah, Fortis Colosseum. Examples (activity, base, set, filled/listed of base and tab): Chambers of Xeric, Ranged, crystal, late: 10/10 and 9/10; Vorkath, Ranged, Void, late: 11/11 and 11/11; Mithril dragon, Magic, Ahrim's, void: 5/11 and 5/11. No Karil's tab with the sets bank (no Amulet of the Damned), no Eclipse Moon tab (no atlatl darts), no Justiciar tab with the void bank (Vorkath's Melee default, for one, wears the void bank's Justiciar whole, ranked as items).
 
 ---
 

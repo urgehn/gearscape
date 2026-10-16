@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { itemIcon } from '../../../src/renderer/components/itemIcon.js';
 import { quietReasonLine, reasonLine } from '../../../src/renderer/components/reasonLine.js';
-import { FOLDED_NOTES, setupPanel, slotRow, stripOrder, toggleRiskMode, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { FOLDED_NOTES, setupPanel, slotRow, toggleRiskMode, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatGp } from '../../../src/shared/format.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+// The strip order moved to src/shared (the set alternative plan, task 7), so the engines and the
+// panel order setups and set tabs with one function; the panel draws it unchanged.
+import { stripOrder } from '../../../src/shared/setup/strip.js';
 import {
   DAY,
   HOSTILE,

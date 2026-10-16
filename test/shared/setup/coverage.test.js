@@ -401,4 +401,17 @@ describe('orderVariants', () => {
     expect(orderVariants([])).toEqual([]);
     expect(orderVariants(null)).toEqual([]);
   });
+
+  it('coverage: orderVariants leaves a tab summary out', () => {
+    // A set tab and a switches tab (the set alternative plan, 5.4): the engines never hand one to
+    // orderVariants(), and where one is handed it is no table that could open first, whatever
+    // its coverage (D18: a tab is never the default).
+    const table = summary('Ranged', { coverage: 0.6 });
+    const setTab = summary('set:void@Ranged', { kind: 'set', baseId: 'Ranged', setId: 'void', coverage: 0.9 });
+    const switches = summary('switches:void@Ranged', { kind: 'switches', baseId: 'Ranged', setId: 'void', coverage: 1 });
+    const example = summary('Example', { kind: 'example' });
+
+    expect(ids(orderVariants([setTab, switches, example, table]))).toEqual(['Ranged', 'Example']);
+    expect(orderVariants([setTab, switches])).toEqual([]);
+  });
 });

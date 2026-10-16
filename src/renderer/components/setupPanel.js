@@ -24,6 +24,10 @@ import '../styles/setup.css';
 import { formatDay, formatGp, formatNumber } from '../../shared/format.js';
 import { WORN_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
+// The order of the strip (D36), and which setups stand behind "More setups": the special-purpose
+// tables, the tables that list a part of a setup, the wiki's examples and the set tabs. One
+// function for the engines and the panel (the set alternative plan, 5.4).
+import { inMore, stripOrder } from '../../shared/setup/strip.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
@@ -157,24 +161,6 @@ export function wikiPageUrl(title) {
   return WIKI_PAGES + title.replaceAll(' ', '_').split('/').map(encodeURIComponent).join('/');
 }
 
-// The place of a variant in the strip (D36): gear tables, then special-purpose ones, then
-// those the account is known not to meet a requirement of, then the tables that list only a
-// part of a setup, then the wiki's examples. A requirement that is not known moves nothing.
-const STRIP_GROUPS = [0, 1, 2, 3, 4];
-function stripGroup(variant) {
-  if (variant?.kind === 'example') return 4;
-  if (variant?.partial === true) return 3;
-  if (listOf(variant?.requires).some((entry) => entry?.status === 'unmet')) return 2;
-  return variant?.special === true ? 1 : 0;
-}
-
-// variants: [VariantSummary] in wiki order. → the same summaries in the order of the strip,
-// as a new list; inside a group the wiki's order stays.
-export function stripOrder(variants) {
-  const summaries = listOf(variants);
-  return STRIP_GROUPS.flatMap((group) => summaries.filter((variant) => stripGroup(variant) === group));
-}
-
 // Each position of a switch of the panel has an id, so the keyboard focus is found again on it
 // once the view was shown anew for the choice (frame.js, focusSelector).
 function modeSwitch(current) {
@@ -192,13 +178,6 @@ function displaySwitch(details) {
       html`<button type="button" class="setup-seg" id="setup-show-${show}" data-action="setup-details" data-show="${show}" aria-pressed="${pressed((show === 'list') === details)}">${label}</button>`,
   )}</div>`;
 }
-
-// The setups of the strip that are no whole gear table of their own are offered behind "More
-// setups": the special-purpose tables, the tables that list a part of a setup and the wiki's
-// examples (groups 1, 3 and 4 of stripGroup). A gear table the account is known not to meet a
-// requirement of stays in the row, with what it needs.
-const MORE_GROUPS = [1, 3, 4];
-const inMore = (variant) => MORE_GROUPS.includes(stripGroup(variant));
 
 // What the badges of a setup said, as quiet words: the style where it says more than the label,
 // "default" for the setup that opens while the user has chosen none, "wiki general" for a table
