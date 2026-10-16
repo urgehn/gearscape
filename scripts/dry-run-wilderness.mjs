@@ -413,16 +413,23 @@ function labelAsks(variant) {
 
 // The kind of fighting a weapon-slot item is for, by this check's own reading of its equipment row
 // (the review of stage 3b part 1, finding 1): 'ranged' for what fires from the ammunition slot or is
-// thrown, 'magic' for a staff or a wand with a magic attack and where its magic attack is its largest, 'melee' where a melee attack or its
-// strength is above 0; null for an item of no attack speed or none of those (a greegree, a tool).
+// thrown, 'magic' for a staff or a wand whose magic attack is above 0 and at least a quarter of its
+// best melee attack (the amendment's §8.5) and where its magic attack is its largest, 'melee' where a
+// melee attack or its strength is above 0; null for an item of no attack speed or none of those (a
+// greegree, a tool).
 const RANGED_KINDS = ['Bow', 'Crossbow', 'Thrown', 'Chinchompas'];
-function fightOf(gear) {
+// §8.5: a staff is magic while its magic attack is at least this share of its best melee attack.
+const STAFF_MAGIC_SHARE = 0.25;
+export function fightOf(gear) {
   if (!isObject(gear) || gear.slot !== 'weapon' || !(gear.speed >= 2)) return null;
   const at = gear.offensive ?? {};
   const melee = Math.max(at.stab ?? 0, at.slash ?? 0, at.crush ?? 0);
   if (RANGED_KINDS.includes(gear.category) || firedBy(gear) !== null) return 'ranged';
-  // A staff or a wand with a magic attack is for magic (an Ancient staff's crush is not what it is worn for).
-  if (/staff|wand/i.test(gear.category ?? '') && (at.magic ?? 0) > 0) return 'magic';
+  // A staff or a wand with a magic attack is for magic (an Ancient staff's crush, 40 to its magic
+  // 15, is not what it is worn for), unless its melee attack is more than four times its magic
+  // attack: the set alternative plan's void bank found Ahrim's staff (magic 15, crush 65), which
+  // §8.5 makes a melee weapon, as it does the Staff of the Dead and the flails.
+  if (/staff|wand/i.test(gear.category ?? '') && (at.magic ?? 0) > 0 && (at.magic ?? 0) >= STAFF_MAGIC_SHARE * melee) return 'magic';
   if ((at.magic ?? 0) > melee && (at.magic ?? 0) >= (at.ranged ?? 0)) return 'magic';
   if ((at.ranged ?? 0) > melee) return 'ranged';
   return melee > 0 || (gear.bonuses?.str ?? 0) > 0 ? 'melee' : null;
@@ -736,8 +743,11 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
     }
     // No weapon of the lists found that may be worn, and the weapon over the limit: a fill, which must
     // be the one of least loss of its kind of fighting (finding 1). A weapon a row of required items
-    // locks is the row's.
-    const listedHeld = foundOf(namesIn(variant, lists)).filter(usable);
+    // locks is the row's. Where the labels ask for a kind of weapon and none found is of it, the app
+    // walks the lists without them (as above), so every listed weapon found counts here: the void bank
+    // of the set alternative plan wears the Toxic blowpipe of Vorkath's "Ranged (crossbow)" without a
+    // crossbow, a listed weapon and no fill.
+    const listedHeld = foundOf(namesIn(variant, lists)).filter((id) => (anyAsked ? usable(id) : wearable(data.riskOf(id)) && !(shieldLocked && data.gearOf(id)?.isTwoHanded === true)));
     if (kept === 0 && weaponPick !== null && listedHeld.length === 0 && slots.weapon?.reason?.code !== 'REQUIRED' && !cheap(data.riskOf(weaponPick))) {
       const own = data.riskOf(weaponPick);
       const fight = fightOf(data.gearOf(weaponPick));

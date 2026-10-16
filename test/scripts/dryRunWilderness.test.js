@@ -21,6 +21,7 @@ import {
   WILDERNESS_LIMITS,
   WILDERNESS_ORDER_MARGIN,
   WILDERNESS_SETTINGS,
+  fightOf,
   goldenProblems,
   measureWildernessPass,
   wildernessAccount,
@@ -173,6 +174,45 @@ describe('dry run: the Wilderness check', () => {
       // Vorkath as a choice of a Wilderness task: the style "Ranged (crossbow)" asks for a crossbow, so
       // the late bank's Toxic blowpipe of row 2 is no weapon of it, and the Dragon hunter crossbow is.
       [built(fx.activity('Vorkath/Strategies'), fx.callFor(fx.activity('Vorkath/Strategies'), null, { zone: 'task', wilderness: true, wildernessTask: true }), holding(bankOf('late')), { variant: 'Ranged', kept: 0 }), 'task'],
+    ];
+    for (const [setup, zone] of sound) {
+      const where = `${setup.view.activity.id} ${setup.view.result.variantId} ${setup.view.mode} ${JSON.stringify(setup.settings)}`;
+      const { faults, problems } = checked(setup, zone);
+      expect(problems, where).toEqual([]);
+      expect(faults, where).toEqual(none());
+    }
+  });
+
+  it('dry run: weaponOverLimit reads the lists without the labels where no weapon they ask for is found', () => {
+    // The set alternative plan's void bank holds no crossbow, so at Vorkath's "Ranged (crossbow)" the
+    // app walks the lists without the label and wears the Toxic blowpipe of row 2, the listed weapon
+    // of least loss (role cheapest): no fill, so the rule of the fill of least loss says nothing.
+    const vorkath = fx.activity('Vorkath/Strategies');
+    const setup = built(vorkath, fx.callFor(vorkath, null, { zone: 'task', wilderness: true, wildernessTask: true }), holding(bankOf('void')), { variant: 'Ranged', kept: 0, limit: 10000 });
+    expect(setup.view.result.slots.weapon.pick.name).toBe('Toxic blowpipe');
+    expect(setup.view.result.notes.find((entry) => entry.code === 'RISK_WEAPON_UNKEPT')?.params).toMatchObject({ item: 'Toxic blowpipe', role: 'cheapest' });
+    const { faults, problems } = checked(setup, 'task');
+    expect(problems).toEqual([]);
+    expect(faults).toEqual(none());
+  });
+
+  it('dry run: the kind of fighting of a staff is magic only where its magic attack is at least a quarter of its best melee attack (§8.5)', () => {
+    const fightOfId = (id) => fightOf(fx.equipment().find((row) => row.id === id));
+    // Ahrim's staff: magic 15 against crush 65, under a quarter (16.25): melee, as the app's
+    // weaponFacts() reads it. The Staff of the Dead (17 against 70) and the Ivandis flail (8 against
+    // 62) the same. The Ancient staff (15 against 40), the Mystic air staff (14 against 40), the
+    // Trident of the Seas and the Kodai wand (no melee attack): magic.
+    expect([4710, 11791, 22398].map(fightOfId)).toEqual(['melee', 'melee', 'melee']);
+    expect([4675, 1405, 11905, 21006].map(fightOfId)).toEqual(['magic', 'magic', 'magic', 'magic']);
+    expect([ABYSSAL_WHIP, RUNE_CROSSBOW, 12926].map(fightOfId)).toEqual(['melee', 'ranged', 'ranged']);
+  });
+
+  it('dry run: the Wilderness check finds nothing in the sound setups of the banks void and sets', () => {
+    const sound = [
+      [boss(VETION, bankOf('void'), { variant: 'Melee', kept: 0 }), 'in'],
+      [boss(CALLISTO, bankOf('void'), { variant: 'Magic', kept: 0, limit: 10000 }), 'in'],
+      [boss(CALLISTO, bankOf('sets'), { variant: 'Ranged', kept: 0 }), 'in'],
+      [krystilia('Dust Devils', bankOf('void'), { kept: 0, limit: 10000 }), 'task'],
     ];
     for (const [setup, zone] of sound) {
       const where = `${setup.view.activity.id} ${setup.view.result.variantId} ${setup.view.mode} ${JSON.stringify(setup.settings)}`;
