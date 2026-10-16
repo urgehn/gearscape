@@ -192,6 +192,14 @@ describe('dry run: the progress check', () => {
     const named = fails(unsaidChoice, 'mid full', 'unmetUnsaid');
     expect(named.problems.some((problem) => problem.includes('Attack 99 or Strength 99'))).toBe(true);
 
+    // statusDiffers: a goal the check finds not done under State not known (the review of the built
+    // work, finding 10).
+    const notDone = structuredClone(full);
+    const longer = groupOf(notDone.next, 'later');
+    const open = longer.findIndex((goal) => goal.type === 'quest' && goal.done === false);
+    groupOf(notDone.next, 'unknown').push(...longer.splice(open, 1));
+    expect(fails(notDone, 'mid full', 'statusDiffers').problems.some((problem) => problem.includes('stands in unknown, and the check finds it not done'))).toBe(true);
+
     // doneListed: a finished quest listed (Dragon Slayer II's page, done in the form full).
     const done = structuredClone(full);
     const dragon = done.golden.find((entry) => entry.line.name === 'Dragon Slayer II').detail.goal;

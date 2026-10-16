@@ -44,28 +44,31 @@ describe('goals', () => {
       // fixture index lacks an item they name). Not had (false), each by its requirement: Rigour
       // (Prayer 74, the bank's Prayer is 70), Augury (Prayer 77), Rada's blessing 4 (Elite Kourend &
       // Kebos), Vengeance and Ice Barrage (Magic 94, it has 80), Morytania legs 3 and the
-      // Bonecrusher (Hard Morytania). Not known (null): the 22 whose `have` is an item not found in a
-      // pool without inventory and worn items, a Slayer reward the empty unlocks do not name, or a
-      // requirement only the user can confirm (below). The other 30 are had, the Warriors' Guild among
-      // them by its sum of levels (the review of the built work, finding 4: the mid bank's Attack and
+      // Bonecrusher (Hard Morytania); and, where their `have` is not known, Elite Void (Hard Western
+      // Provinces) and the ornate rejuvenation pool (its Construction level), whose lasting requirement
+      // is unmet (the review of the built work, finding 10). Not known (null): the 20 whose `have` is
+      // an item not found in a pool without inventory and worn items, a Slayer reward the empty
+      // unlocks do not name, or a requirement only the user can confirm (below). The other 30 are had,
+      // the Warriors' Guild among them by its sum of levels (finding 4: the mid bank's Attack and
       // Strength add up to 130 or more).
       'unlock true': 30,
-      'unlock false': 7,
-      'unlock null': 22,
+      'unlock false': 9,
+      'unlock null': 20,
       // The 71 bosses of the boss catalogue, each with the Boss page's requirements; no kills are
       // recorded (no hiscores activities, no RuneLite kill counts): every one is to learn.
       'bossLearn false': 71,
-      // The levels that are the last thing a goal misses (below).
-      'skill false': 5,
+      // The levels that are the last thing a goal misses (below); Construction for the pool.
+      'skill false': 6,
     });
     expect(goals.filter((goal) => goal.type === 'unlock' && goal.done === false).map((goal) => goal.id)).toEqual([
-      'unlock:rigour', 'unlock:augury', 'unlock:radas-blessing-4', 'unlock:vengeance', 'unlock:ice-barrage', 'unlock:morytania-legs-3', 'unlock:bonecrusher',
+      'unlock:rigour', 'unlock:augury', 'unlock:elite-void', 'unlock:radas-blessing-4', 'unlock:vengeance', 'unlock:ice-barrage', 'unlock:morytania-legs-3',
+      'unlock:bonecrusher', 'unlock:ornate-rejuvenation-pool',
     ]);
     expect(goals.filter((goal) => goal.type === 'unlock' && goal.done === null).map((goal) => goal.id)).toEqual([
       'unlock:chivalry', 'unlock:piety', 'unlock:preserve', 'unlock:infernal-cape', 'unlock:mythical-cape', 'unlock:berserker-ring-i', 'unlock:imbued-heart',
-      'unlock:void-knight-equipment', 'unlock:elite-void', 'unlock:black-mask', 'unlock:magic-secateurs', 'unlock:dramen-staff', 'unlock:malevolent-masquerade',
+      'unlock:void-knight-equipment', 'unlock:black-mask', 'unlock:magic-secateurs', 'unlock:dramen-staff', 'unlock:malevolent-masquerade',
       'unlock:bigger-and-badder', 'unlock:ring-bling', 'unlock:herb-sack', 'unlock:book-of-the-dead', 'unlock:fairy-rings', 'unlock:ectophial',
-      'unlock:drakans-medallion', 'unlock:knight-waves-training-ground', 'unlock:ornate-rejuvenation-pool',
+      'unlock:drakans-medallion', 'unlock:knight-waves-training-ground',
     ]);
     expect(bossCatalogue().bosses.every((entry) => Array.isArray(entry.hard))).toBe(true);
     expect(bossCatalogue().bosses).toHaveLength(71);
@@ -82,8 +85,9 @@ describe('goals', () => {
     // (its other hard leaves met, or only the user can confirm them): Prayer 74 for Rigour (beside
     // its prayer scroll, a mark), whose 74 is below Augury's 77; Magic 94 for Vengeance and Ice
     // Barrage; Firemaking 75 for Desert Treasure II; Agility 71 for Hard Morytania and Farming 74
-    // for Hard Kourend & Kebos, each beside a line only the user can confirm. The bank's levels: 70
-    // but Magic 80.
+    // for Hard Kourend & Kebos, each beside a line only the user can confirm; Construction 90 for the
+    // ornate rejuvenation pool, not had since the review of the built work (finding 10). The bank's
+    // levels: 70 but Magic 80.
     const skills = goals.filter((goal) => goal.type === 'skill');
     expect(skills.map((goal) => [goal.title, goal.basis.completes])).toEqual([
       ['Prayer 74', ['unlock:rigour']],
@@ -91,6 +95,7 @@ describe('goals', () => {
       ['Firemaking 75', ['quest:desert-treasure-ii-the-fallen-empire']],
       ['Agility 71', ['diary:morytania:hard']],
       ['Farming 74', ['diary:kourend-and-kebos:hard']],
+      ['Construction 90', ['unlock:ornate-rejuvenation-pool']],
     ]);
     // The xp of every level is the level's own (testAccount): Agility 71 is 76,818 xp from 70.
     expect(byId(goals, 'skill:agility').extra).toEqual([
@@ -309,6 +314,28 @@ describe('goals', () => {
     expect(bonus(build([row('test-easy-unknown', 'Easy', null), row('test-medium-unknown', 'Medium', null)]))).toEqual([]);
     // A boss not ready earns none; the next tier up with a ready one does.
     expect(bonus(build([row('test-easy-killed', 'Easy', 3), row('test-medium-locked', 'Medium', 0, 'locked'), row('test-hard-new', 'Hard', 0)]))).toEqual(['learn:test-hard-new']);
+  });
+
+  // The review of the built work, finding 10.
+  it('goals: a milestone whose have is not known is not had where what of its requirement holds for good is unmet', () => {
+    // Barrows gloves (the gloves found, else not known on a bank-only sync; Recipe for Disaster and
+    // 130,000 coins). The early bank (no gloves) in the form without the exporter, the ten parts of
+    // Recipe for Disaster set by hand not started: the quest is known not done, so the gloves cannot
+    // be had.
+    const parts = progressCatalogue().questParts['recipe for disaster'];
+    const base = goalAccount('early', 'noExporter');
+    const open = { ...base, manual: { ...base.manual, quests: { ...base.manual.quests, ...Object.fromEntries(parts.map((part) => [part, 'NOT_STARTED'])) } } };
+    const gloves = byId(goalsFor(open), 'unlock:barrows-gloves');
+    expect(gloves.leaves.find((leaf) => leaf.req.t === 'quest').status).toBe('unmet');
+    expect(gloves).toMatchObject({ done: false, state: null, control: null });
+    expect(listed(rankGoals(goalsFor(open))).find((goal) => goal.id === 'unlock:barrows-gloves').group).not.toBe('unknown');
+    // With the parts done the coins are no lasting requirement: had or not known, never not had.
+    const finished = { ...base, manual: { ...base.manual, quests: { ...base.manual.quests, ...Object.fromEntries(parts.map((part) => [part, 'FINISHED'])) } } };
+    const done = byId(goalsFor(finished), 'unlock:barrows-gloves');
+    expect(done.leaves.find((leaf) => leaf.req.t === 'quest').status).toBe('met');
+    expect(done.done).not.toBe(false);
+    // Without any state of the quest: not known, as before.
+    expect(byId(goalsFor(base), 'unlock:barrows-gloves').done).toBeNull();
   });
 
   it('goals: the Slayer task is a goal of its own while one is on', () => {

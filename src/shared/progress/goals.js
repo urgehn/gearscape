@@ -383,13 +383,28 @@ function caGoals(catalogue, account, ctx) {
   }, ctx)];
 }
 
+// The leaves of a requirement that hold for good once met (the review of the built work, finding
+// 10): a requirement with what is held now (an item, coins, a Slayer task) taken as met, since it may
+// have been spent on the milestone or met when it was got.
+export function lastingOf(req) {
+  if (!isObject(req)) return req;
+  if (req.t === 'all' || req.t === 'any') return { ...req, of: listOf(req.of).map(lastingOf) };
+  return ['item', 'gp', 'slayerTask'].includes(req.t) ? { t: 'all', of: [] } : req;
+}
+
 // A milestone (D18): had by its mark, else by its `have`, else, where it has none, once its
-// requirement is met.
+// requirement is met. Where its `have` is not known (an item a bank-only sync may not see), not
+// had where what of its requirement holds for good is known unmet (lastingOf(): Barrows gloves
+// without Recipe for Disaster), else not known.
 function milestoneGoals(catalogue, account, ctx) {
   return listOf(catalogue.milestones).map((row) => {
     const mark = milestoneMarkId(row.id);
     const marked = own(account?.manual?.unlocks, mark) === true;
-    const done = marked ? true : doneOf(statusOf(isObject(row.have) ? row.have : row.requires, ctx));
+    const have = isObject(row.have) ? statusOf(row.have, ctx) : null;
+    const done = marked ? true
+      : have === null ? doneOf(statusOf(row.requires, ctx))
+        : have !== 'unknown' ? doneOf(have)
+          : statusOf(lastingOf(row.requires), ctx) === 'unmet' ? false : null;
     return goalRow({
       id: `unlock:${row.id}`,
       type: 'unlock',

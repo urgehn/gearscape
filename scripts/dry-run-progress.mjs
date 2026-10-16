@@ -594,11 +594,24 @@ export function ownTree(req, account, data) {
 // id: a milestone's id. → whether the account has it by this check's reading: true by its mark, else by
 // its `have` (or, without one, its `requires`): true met, false unmet, null not known; undefined where
 // the check cannot answer (no such row, or a leaf it does not evaluate).
+// What of a requirement holds for good once met, by this check's own reading (the review of the built
+// work, finding 10): items, coins and a Slayer task, which the milestone may have spent or which held
+// when it was got, taken as met.
+const lastingTree = (req) => (!isRecord(req) ? req
+  : req.t === 'all' || req.t === 'any' ? { ...req, of: listOf(req.of).map(lastingTree) }
+    : ['item', 'gp', 'slayerTask'].includes(req.t) ? { t: 'all', of: [] } : req);
+
 function ownMilestoneDone(account, id, data) {
   if (markedBy(account, `${MILESTONE_MARK}${id}`)) return true;
   const row = data?.milestones?.get(id);
   if (!row) return undefined;
   const status = ownTree(isRecord(row.have) ? row.have : row.requires, account, data);
+  // A `have` that is not known: not had where what of the requirement holds for good is unmet.
+  if (status === 'unknown' && isRecord(row.have)) {
+    const lasting = ownTree(lastingTree(row.requires), account, data);
+    if (lasting === null) return undefined;
+    if (lasting === 'unmet') return false;
+  }
   return status === null ? undefined : status === 'met' ? true : status === 'unmet' ? false : null;
 }
 
@@ -916,6 +929,9 @@ export function progressCheck(views, form, data) {
     if ((STEP_GROUPS.includes(group) || listOf(next?.top).includes(goal.id)) && done === null) fault('nowStateUnknown', `${goal.id}: it stands in ${group} and the check cannot say whether it is done`);
     // doneListed: a listed goal the check finds done.
     if (done === true) fault('doneListed', `${goal.id}: it is done and stands in ${group}`);
+    // A goal the check finds not done stands among the steps, not under State not known (D12; the
+    // review of the built work, finding 10: Barrows gloves without Recipe for Disaster).
+    if (done === false && group === 'unknown') fault('statusDiffers', `${goal.id}: it stands in unknown, and the check finds it not done`);
     holdNumbers(goal);
   };
 
@@ -940,8 +956,9 @@ export function progressCheck(views, form, data) {
       if (markedBy(account, `${MILESTONE_MARK}${id}`)) return true;
       const found = ownMilestoneDone(account, id, data);
       // A milestone is had by its `have`, which the check reads by its own lookup of item names: it
-      // calls one done only by its mark, and not known only where its own answer is not known.
-      return found === null ? null : undefined;
+      // calls one done only by its mark, not had only where what of its requirement holds for good is
+      // unmet (finding 10), and not known only where its own answer is not known.
+      return found === null ? null : found === false ? false : undefined;
     }
     return undefined;
   };

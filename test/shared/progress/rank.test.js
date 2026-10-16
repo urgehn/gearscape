@@ -112,7 +112,9 @@ describe('rank: on the fixtures', () => {
     // Hard and Elite tiers need ("Defeat Zulrah"), (1 + 2 + 3,230,916 ÷ 2,000,000) ÷ 1.5 ≈ 3.08;
     // Barrows (1 + 697,455 ÷ 2,000,000) ÷ 1.5 ≈ 0.90; Duke Sucellus, behind Desert Treasure II, less.
     expect(find(open, 'farm:vorkath').score).toBeCloseTo(2, 10);
-    expect(find(open, 'farm:zulrah').score).toBeCloseTo((1 + 2 + 3230916.1630281 / 2000000) / 1.5, 10);
+    // Zulrah's tiers lead on to Elite Void, not had where Hard Western Provinces is not done (finding
+    // 10): half a step more.
+    expect(find(open, 'farm:zulrah').score).toBeCloseTo((1 + 2 + 0.5 + 3230916.1630281 / 2000000) / 1.5, 10);
     for (const farm of farms) expect(chompy.score, farm.id).toBeGreaterThan(farm.score);
     // Priest in Peril, Short and met, which seven bosses to learn need (Araxxor, the Barrows, …):
     // (3 + 6, the most the steps add) ÷ 1.5 = 6, and it stands in Do now before every farm there.
