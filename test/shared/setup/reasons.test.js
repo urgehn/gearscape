@@ -32,6 +32,9 @@ const CATALOGUE = [
   'EFFECT WIKI info',
   'NOTE_WIKI WIKI info',
   'OTHER_CANDIDATES ESTIMATE info',
+  // The set alternative plan, 5.7, task 6: the details of a walk with one set forced on (§9.12).
+  'SET_COMPANION WIKI info',
+  'SET_PIECE_FOR RULE info',
   // 9.3 Skip reasons
   'NOT_FOUND ACCOUNT info',
   'SKIP_CANT_WEAR ACCOUNT info',
@@ -406,6 +409,18 @@ const SENTENCES = [
     'OTHER_CANDIDATES',
     { items: ['Abyssal whip', 'Dragon scimitar'] },
     'Next by the same estimate: Abyssal whip, Dragon scimitar.',
+  ],
+  // The set alternative plan, 5.7, task 6 (§9.12).
+  ['SET_COMPANION', { set: 'crystal armour', need: 'weapon' }, 'Worn for the crystal armour set, whose bonus the wiki gives only with this weapon.'],
+  [
+    'SET_COMPANION',
+    { set: "Karil's", need: 'noted', item: "Karil's crossbow" },
+    "Worn with the Karil's set, as the wiki's note on Karil's crossbow for this setup asks.",
+  ],
+  [
+    'SET_PIECE_FOR',
+    { ownedName: 'Void knight top', wikiName: 'Elite void top', set: 'Void Knight' },
+    "Your Void knight top counts for the Void Knight set in the place of the wiki's Elite void top.",
   ],
   // 9.3
   ['NOT_FOUND', { item: 'Torva full helm' }, 'Torva full helm: not found in your synced bank.'],
@@ -1595,9 +1610,10 @@ describe('reasons: the catalogue', () => {
     // other 35, from QUEST_STATES_UNKNOWN to MILESTONE_HAVE).
     // 2 of the review of the built work of stage 3b part 1 (finding 2: REQ_CHOICE_MISSING and
     // REQ_CHOICE_UNKNOWN). 2 of the set alternative plan's 5.7, task 2 (INV_SWITCH_ROLE and
-    // INV_SWITCH_AMMO, in 9.6): 220 + 2.
-    expect(codes).toHaveLength(222);
-    expect(new Set(codes).size).toBe(222);
+    // INV_SWITCH_AMMO, in 9.6), and 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2):
+    // 220 + 2 + 2.
+    expect(codes).toHaveLength(224);
+    expect(new Set(codes).size).toBe(224);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1636,6 +1652,8 @@ describe('reasons: the catalogue', () => {
       // an item of none; the ammunition each side fires where it fires some.
       INV_SWITCH_ROLE: ['slot', 'cls', 'variant'],
       INV_SWITCH_AMMO: ['fires', 'wikiFires'],
+      // Task 6: the item whose note asks for the enhancer, only where it is one.
+      SET_COMPANION: ['item'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
@@ -2278,6 +2296,30 @@ describe('reasons: switches from the bank', () => {
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'bolt', wikiFires: 'bolt' })).toThrow(RangeError);
     // No sentence of the two says better or worse (rule 20).
     for (const [code, params] of SENTENCES.filter(([each]) => ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO'].includes(each))) {
+      expect(sentenceOf(code, params), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|damage|dps)\b/i);
+    }
+  });
+});
+
+describe('reasons: the forced walk', () => {
+  // Every form is in the sentence table above; this says what that table cannot (the set
+  // alternative plan, 5.7, task 6).
+  it('reasons: SET_COMPANION and SET_PIECE_FOR read as written', () => {
+    // The words of 5.7, word for word.
+    expect(sentenceOf('SET_COMPANION', { set: 'obsidian armour', need: 'weapon' })).toBe('Worn for the obsidian armour set, whose bonus the wiki gives only with this weapon.');
+    expect(sentenceOf('SET_COMPANION', { set: "Ahrim's", need: 'noted', item: "Ahrim's staff" })).toBe("Worn with the Ahrim's set, as the wiki's note on Ahrim's staff for this setup asks.");
+    expect(sentenceOf('SET_PIECE_FOR', { ownedName: 'Void knight robe', wikiName: 'Elite void robe', set: 'Void Knight' }))
+      .toBe("Your Void knight robe counts for the Void Knight set in the place of the wiki's Elite void robe.");
+    expect(reason('SET_COMPANION', { set: 'crystal armour', need: 'weapon' })).toMatchObject({ provenance: 'WIKI', severity: 'info' });
+    expect(reason('SET_PIECE_FOR', { ownedName: 'A', wikiName: 'B', set: 'C' })).toMatchObject({ provenance: 'RULE', severity: 'info' });
+
+    // A note names the item it stands on; a need no sentence has is refused.
+    expect(() => reason('SET_COMPANION', { set: "Karil's", need: 'noted' })).toThrow(TypeError);
+    expect(() => reason('SET_COMPANION', { set: "Karil's", need: 'shield' })).toThrow(RangeError);
+    expect(() => reason('SET_COMPANION', { need: 'weapon' })).toThrow(TypeError);
+    expect(() => reason('SET_PIECE_FOR', { ownedName: 'Void knight top', set: 'Void Knight' })).toThrow(TypeError);
+    // No sentence of the two says better or worse (rule 20).
+    for (const [code, params] of SENTENCES.filter(([each]) => ['SET_COMPANION', 'SET_PIECE_FOR'].includes(each))) {
       expect(sentenceOf(code, params), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|damage|dps)\b/i);
     }
   });

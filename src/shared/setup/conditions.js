@@ -367,6 +367,56 @@ export function setStatus(set, ownership, combatClass) {
   return status;
 }
 
+// The lists an item of a worn slot is worn from: the two weapon lists for the weapon slot. The
+// special-attack list is none of them: what it names is carried, not worn.
+const wornListsOf = (slot) => (slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot]);
+// Every alternative of the lists of a slot, in any row, part or tier.
+const altsOfSlot = (variant, slot) => wornListsOf(slot).flatMap((list) => altsOf(variant?.gear?.slots?.[list]));
+// The ids a group of a set stands for, the Void helm by the classes asked for.
+const groupIds = (group, classes) => new Set(group?.byClass ? classes.flatMap((cls) => listOf(group.byClass[cls])) : listOf(group?.ids));
+const naming = (alt, ids) => alt?.ref?.kind !== 'text' && alt?.ref?.slotOk === true && listOf(alt.ref.itemIds).some((id) => ids.has(id));
+
+// variant: a variant of an activity. set: one entry of ConditionIndex.sets or allSets.
+// combatClass: the class of the variant, as setStatus() takes it.
+// → whether the variant's lists name the set (the set alternative plan, D16): every piece group has
+// an alternative, in any row, part or tier, in the lists of its slot (both weapon lists for a
+// weapon piece); of the Void helm the one of the class, any helm for 'mixed' and null. The special
+// list counts for nothing, and the companion is no piece: the walk and the set tabs ask for it
+// themselves. False for a set that has no pieces.
+export function namesSet(variant, set, combatClass) {
+  const pieces = listOf(set?.pieces);
+  if (pieces.length === 0) return false;
+  const classes = SET_CLASSES.includes(combatClass) ? [combatClass] : SET_CLASSES;
+  return pieces.every((piece) => {
+    const ids = groupIds(piece, classes);
+    return altsOfSlot(variant, piece.slot).some((alt) => naming(alt, ids));
+  });
+}
+
+// variant, set: as namesSet() takes them.
+// → the wiki name of the first alternative of the variant's lists that stands for a piece of the
+// set, or for its companion, and carries a footnote that names the set's enhancer, in any case,
+// as whole words ("With Karil's crossbow, full set of Karil's armour, and Amulet of the Damned"
+// on Karil's crossbow at Zulrah); null where none does (D14). The pieces in the set's order, then
+// the companion; of each, the lists of its slot in the order of a cell's rows as the variant holds
+// them. A note on the enhancer itself, or on an item that is no piece, does not count.
+export function enhancerNoteOf(variant, set) {
+  const names = listOf(set?.enhancer?.names).filter(isText);
+  if (names.length === 0) return null;
+  const said = names.map((name) => words(escaped(name.trim())));
+  const groups = [...listOf(set.pieces), ...(isObject(set.companion) ? [set.companion] : [])];
+  for (const group of groups) {
+    const ids = groupIds(group, SET_CLASSES);
+    const noted = altsOfSlot(variant, group.slot)
+      .find((alt) => naming(alt, ids) && listOf(alt.notes).some((note) => isText(note?.text) && said.some((pattern) => pattern.test(note.text))));
+    if (noted) return noted.ref.wikiName;
+  }
+  return null;
+}
+
+// → whether a footnote of the variant asks for the set's enhancer (enhancerNoteOf()).
+export const enhancerNoted = (variant, set) => enhancerNoteOf(variant, set) !== null;
+
 const categoryKey = (category) => lower(category).replace(/s$/, '');
 
 function onTask(cond, call) {

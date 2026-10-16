@@ -23,7 +23,7 @@
 // to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
-import { evaluateCondition, setStatus } from './conditions.js';
+import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
@@ -176,7 +176,10 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
 // condition on the set takes one out.
 // rule: { kept, limit } of the call's risk profile where the Wilderness rule runs (W§5.6); null
 // for today's walk. Without it the walk can still say what its picks risk (withRisk()).
-function createWalk(ctx, call, required, rule = null) {
+// force: { setId, pieceFallback } of a set tab (the set alternative plan, D17), or null: the set is
+// on without a trial, its companion and a noted enhancer stand in their slots, and with
+// pieceFallback a piece of a group of two stands in for the other where the list names only that.
+function createWalk(ctx, call, required, rule = null, force = null) {
   const { index, ownership, conditionIndex } = ctx;
   const { variant } = call;
   const lists = variant?.gear?.slots ?? {};
@@ -200,16 +203,27 @@ function createWalk(ctx, call, required, rule = null) {
   const rowsOf = (id) => conditionIndex?.rowsOf(id) ?? [];
 
   // The pieces of a set as this variant needs them: of the Void helms the one of its class.
+  // names: the group's names in the sets table's order (Elite before plain), which a forced walk
+  // goes by within one tier of a list.
   const groups = new Map();
   function groupsOf(setId) {
     if (!groups.has(setId)) {
-      groups.set(setId, sets[setId].pieces.map((piece) => ({
+      const classes = cls === null ? COMBAT_CLASSES : [cls];
+      groups.set(setId, (allSets[setId] ?? sets[setId]).pieces.map((piece) => ({
         slot: piece.slot,
-        ids: new Set(piece.byClass ? (cls === null ? COMBAT_CLASSES : [cls]).flatMap((each) => piece.byClass[each]) : piece.ids),
+        ids: new Set(piece.byClass ? classes.flatMap((each) => piece.byClass[each]) : piece.ids),
+        names: piece.byClass ? classes.flatMap((each) => listOf(piece.names?.[each])) : listOf(piece.names),
       })));
     }
     return groups.get(setId);
   }
+  const labelOf = (setId) => (allSets[setId] ?? sets[setId]).label;
+
+  // The set a tab forces on, and the wiki name of the piece whose note asks for its enhancer, or
+  // null where no note does (enhancerNoteOf()).
+  const forcedId = force?.setId ?? null;
+  const forcedSet = forcedId === null ? null : allSets[forcedId];
+  const noteOn = forcedSet === null ? null : enhancerNoteOf(variant, forcedSet);
 
   const refView = (ref) => refViewOf(index, ref);
 
@@ -566,11 +580,12 @@ function createWalk(ctx, call, required, rule = null) {
   }
 
   // One SlotBank. given: { found?, entry?, reason, passed?, state, explain, details?, warnings?,
-  // alternative? }. Without `found` the slot is empty; without `entry` the pick is a fill.
+  // alternative?, pieceFor? }. Without `found` the slot is empty; without `entry` the pick is a fill.
   // passed: [{ alt, reason }] for an alternative of a wiki list, and [{ view, reason }] for a
-  // held item that no list names (keptOutSkips).
+  // held item that no list names (keptOutSkips). pieceFor: SET_PIECE_FOR of a piece worn in the
+  // place of the other of its group, which it says in the place of WIKI_EQUIVALENT.
   function slotOf(given) {
-    const { found = null, entry = null, passed = [], state, explain, details = [], warnings = [], alternative = null } = given;
+    const { found = null, entry = null, passed = [], state, explain, details = [], warnings = [], alternative = null, pieceFor = null } = given;
     const pick = found === null ? null : pickOf(found, entry);
     const slot = { pick, reason: given.reason, details: [], warnings: [], skipped: [], switches: [], alternative: null };
     if (!explain) return slot;
@@ -583,7 +598,9 @@ function createWalk(ctx, call, required, rule = null) {
       const { ref, notes, conditions } = entry.alt;
       // A set item is named as what the bank holds; any other copy by its own name.
       const ownedName = index.nameOf(found.viaSet ?? found.ownedId);
-      if (found.viaSet !== null || !sameName(ownedName, ref.wikiName)) {
+      if (pieceFor !== null) {
+        slot.details.push(pieceFor);
+      } else if (found.viaSet !== null || !sameName(ownedName, ref.wikiName)) {
         slot.details.push(reason('WIKI_EQUIVALENT', { ownedName, wikiName: ref.wikiName }));
       }
       const others = entry.tierAlts.filter((alt) => alt !== entry.alt).map((alt) => alt.ref.wikiName);
@@ -603,17 +620,108 @@ function createWalk(ctx, call, required, rule = null) {
   const emptySlot = (why, passed, state, explain, weapon) =>
     slotOf({ reason: reason('KEEP_EMPTY', weapon ? { why, weapon } : { why }), passed, state, explain });
 
+  // A found copy that is whole and not marked, of these ids, as ownership.find() prefers them;
+  // null where every held copy is broken or marked.
+  function wholeCopy(ids) {
+    let left = [...ids];
+    for (;;) {
+      const found = left.length === 0 ? null : ownership.find({ itemIds: left });
+      if (found === null) return null;
+      if (!found.marked && found.cls !== 'broken') return found;
+      left = left.filter((id) => id !== found.ownedId);
+    }
+  }
+
+  // The ids each name of a group stands for (its equipment rows and their aliases), once per name.
+  const idsByName = new Map();
+  function idsNamed(name) {
+    if (!idsByName.has(name)) {
+      const ids = index.equipmentIdsOfName(name);
+      idsByName.set(name, new Set([...ids, ...ids.flatMap((id) => index.aliasesOf(id))]));
+    }
+    return idsByName.get(name);
+  }
+
   // With a set on, a slot that lists one of its pieces wears the best-placed listed piece that
-  // is found whole, wherever it stands in its cell. → { entry, found } | null
-  function forcedPiece(slot, ids) {
+  // is found whole, wherever it stands in its cell. → { entry, found, standsFor } | null
+  // forcing: the group of the set a tab forces on ({ names } of groupsOf()), or null for a gate
+  // set the walk decided, which is worn as today. With it, the alternatives of one tier are tried
+  // in the sets table's order (Elite before plain), and with `fallback` (D17), where no listed
+  // piece is found whole, a whole piece of the group the list does not name is worn at the place of
+  // the first listed one: standsFor is then that entry's alternative, else null.
+  function forcedPiece(slot, ids, { forcing = null, fallback = false } = {}) {
     const entries = slot === 'weapon' ? weaponEntries('all') : entriesOf(slot, 'all').filter((entry) => !entry.none);
-    for (const entry of entries) {
-      if (!isCandidate(entry.alt.ref)) continue;
+    const named = entries.filter((entry) => isCandidate(entry.alt.ref) && entry.alt.ref.itemIds.some((id) => ids.has(id)));
+    // The place of a name of the group in the sets table's order; a name it does not hold last.
+    const names = listOf(forcing?.names);
+    const rankOf = (alt) => {
+      const at = names.findIndex((name) => alt.ref.itemIds.some((id) => idsNamed(name).has(id)));
+      return at === -1 ? names.length : at;
+    };
+    // The alternatives of one tier stand side by side in the walk's order; each tier keeps its place.
+    const sameTier = (a, b) => a.list === b.list && a.cell === b.cell && a.part === b.part && a.tier === b.tier;
+    const tiers = [];
+    for (const entry of named) {
+      if (tiers.length > 0 && sameTier(tiers.at(-1)[0], entry)) tiers.at(-1).push(entry);
+      else tiers.push([entry]);
+    }
+    const ordered = forcing === null ? named : tiers.flatMap((tier) => [...tier].sort((a, b) => rankOf(a.alt) - rankOf(b.alt)));
+    for (const entry of ordered) {
       const pieces = entry.alt.ref.itemIds.filter((id) => ids.has(id));
-      const found = pieces.length === 0 ? null : ownership.find({ itemIds: pieces });
-      if (found && !found.marked && found.cls !== 'broken') return { entry, found };
+      const found = ownership.find({ itemIds: pieces });
+      if (found && !found.marked && found.cls !== 'broken') return { entry, found, standsFor: null };
+    }
+    if (forcing === null || !fallback || named.length === 0) return null;
+    // The members of the group no alternative of the lists names, in the sets table's order.
+    const listed = new Set(named.flatMap((entry) => entry.alt.ref.itemIds));
+    const others = [...names.map((name) => [...idsNamed(name)]), [...ids]].map((group) => group.filter((id) => ids.has(id) && !listed.has(id)));
+    const found = others.reduce((hit, group) => hit ?? wholeCopy(group), null);
+    return found === null ? null : { entry: named[0], found, standsFor: named[0].alt };
+  }
+
+  // The first alternative of these entries that stands for one of `ids` and that judge() accepts
+  // for one of them, with the alternatives before it that were passed over for a reason, as
+  // listedWeapon() keeps them; one the walk would accept is passed over without a word, since
+  // the set asks for this item. A "None" row is no stop: the set asks for the item.
+  // orders: lists of entries, walked one after the other. → { entry, found, passed } | null
+  function listedAmong(orders, ids, state, asWeapon) {
+    const passed = [];
+    for (const entries of orders) {
+      for (const entry of entries) {
+        if (entry.none) continue;
+        const own = isCandidate(entry.alt.ref) ? entry.alt.ref.itemIds.filter((id) => ids.has(id)) : [];
+        const alt = own.length === 0 ? entry.alt : { ...entry.alt, ref: { ...entry.alt.ref, itemIds: own } };
+        const judged = judge(alt, state, null, asWeapon);
+        if (own.length > 0 && judged.ok) return { entry, found: judged.found, passed };
+        const said = passed.some((skip) => skip.alt.ref.wikiName === entry.alt.ref.wikiName && skip.reason.code === judged.reason?.code);
+        if (judged.reason && !said && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: judged.reason });
+      }
     }
     return null;
+  }
+
+  // The companion of the set a tab forces on (D17): the best-placed found companion of the weapon
+  // lists, of the first parts of the cells and then of the switches behind a "+", picked as a
+  // listed weapon is, with its wiki reason and SET_COMPANION. null where the lists name none that
+  // is found: the weapon is then walked as on any table, and the tab does not wear its set whole.
+  // → what pickWeapon() answers for it
+  function companionWeapon(state, explain) {
+    const hit = listedAmong([weaponEntries(), weaponEntries('later')], new Set(forcedSet.companion.ids), state, true);
+    if (hit === null) return null;
+    const details = [reason('SET_COMPANION', { set: forcedSet.label, need: 'weapon' })];
+    const slot = slotOf({ entry: hit.entry, found: hit.found, reason: rankReason(hit.entry, hit.passed), passed: hit.passed, state, explain, details });
+    return { slot, found: hit.found, row: index.equipmentFor(hit.found.ownedId), wikiRow: hit.entry.row, fill: false, mismatch: null, switched: hit.entry.part > 0 };
+  }
+
+  // The enhancer a note of the table asks for (D14, D17), worn from its slot's list as any listed
+  // item is, over every part of the cells, with its wiki reason and SET_COMPANION of the need
+  // noted; null where that list names none that is found, and the slot is walked as on any table.
+  function enhancerSlot(state, explain) {
+    const { enhancer } = forcedSet;
+    const hit = listedAmong([entriesOf(enhancer.slot, 'all')], new Set(enhancer.ids), state, false);
+    if (hit === null) return null;
+    const details = [reason('SET_COMPANION', { set: forcedSet.label, need: 'noted', item: noteOn })];
+    return slotOf({ entry: hit.entry, found: hit.found, reason: rankReason(hit.entry, hit.passed), passed: hit.passed, state, explain, details });
   }
 
   // Step 4: the best listed weapon the account holds. → { winner, loser, choice, labelled, passed }
@@ -1705,32 +1813,42 @@ function createWalk(ctx, call, required, rule = null) {
   // that are on and worn whole, but not with their weapon.
   function run(modes, explain) {
     const state = { modes, weapon: null };
-    const on = Object.keys(sets).filter((setId) => modes[setId] === 'on');
+    // The gate sets that are on, and a bonus set a tab forces on, in the order of the sets table.
+    const on = Object.keys(allSets).filter((setId) => modes[setId] === 'on');
     // The slots of a set that a row of required items locks in are among the locked slots.
     const forced = new Map(on.filter((setId) => setId !== lockedSet)
-      .flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, ids: group.ids }])));
+      .flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, group }])));
     const locked = (slot) => lockedSlot(slot, state, explain);
     let valid = true;
     const pieceMissing = new Set();
     const wrongWeapon = [];
 
+    // A piece of the set a tab forces on is walked with the sets table's order and, where the
+    // force asks for it, the piece of a group of two that the list does not name (D17).
     const setPiece = (slot) => {
-      const { setId, ids } = forced.get(slot);
-      const hit = forcedPiece(slot, ids);
+      const { setId, group } = forced.get(slot);
+      const forcing = setId === forcedId ? { forcing: group, fallback: force.pieceFallback === true } : {};
+      const hit = forcedPiece(slot, group.ids, forcing);
       if (!hit) {
         valid = false;
         pieceMissing.add(setId);
+        return null;
       }
-      return hit ? { hit, primary: reason('SET_PIECE', { set: sets[setId].label }) } : null;
+      const pieceFor = hit.standsFor === null ? null
+        : reason('SET_PIECE_FOR', { ownedName: index.nameOf(hit.found.ownedId), wikiName: hit.standsFor.ref.wikiName, set: labelOf(setId) });
+      return { hit, primary: reason('SET_PIECE', { set: labelOf(setId) }), pieceFor };
     };
+    const pieceSlot = (piece) => slotOf({ ...piece.hit, reason: piece.primary, pieceFor: piece.pieceFor, state, explain });
 
-    // The weapon first: the shield, the ammunition and some conditions hang on it.
+    // The weapon first: the shield, the ammunition and some conditions hang on it. The companion
+    // of a forced set stands in the weapon slot where its lists name one that is found.
     const ofRow = locks.has('weapon') ? locked('weapon') : null;
     const piece = ofRow === null && forced.has('weapon') ? setPiece('weapon') : null;
-    const worn = ofRow ?? (piece ? { slot: slotOf({ ...piece.hit, reason: piece.primary, state, explain }), ...piece.hit } : null);
+    const worn = ofRow ?? (piece ? { slot: pieceSlot(piece), ...piece.hit } : null);
+    const companion = worn === null && forcedSet?.companion ? companionWeapon(state, explain) : null;
     const weapon = worn
       ? { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null }
-      : pickWeapon(state, explain);
+      : companion ?? pickWeapon(state, explain);
     const slots = { weapon: weapon.slot };
     // A weapon row that counts and of which nothing was found: the weapon is picked as on any
     // table, and its slot says that it does not harm the monsters (the row is a blocker).
@@ -1745,7 +1863,7 @@ function createWalk(ctx, call, required, rule = null) {
     // A set that only pays off with its own weapon (crystal armour with the crystal bow). A
     // set that a row locks in is worn for what it protects from, with any weapon.
     for (const setId of on.filter((each) => each !== lockedSet)) {
-      const needs = sets[setId].withWeapon;
+      const needs = sets[setId]?.withWeapon ?? listOf(allSets[setId]?.companion?.ids);
       const inHand = weapon.found ? index.family(weapon.found.ownedId) : [];
       if (needs.length > 0 && !inHand.some((id) => needs.includes(id))) {
         valid = false;
@@ -1764,7 +1882,10 @@ function createWalk(ctx, call, required, rule = null) {
         continue;
       }
       const ofSet = forced.has(slot) ? setPiece(slot) : null;
-      if (ofSet) slots[slot] = slotOf({ ...ofSet.hit, reason: ofSet.primary, state, explain });
+      // The enhancer a note asks for stands in its slot, where its list names one that is found.
+      const ofNote = ofSet === null && noteOn !== null && slot === forcedSet.enhancer.slot ? enhancerSlot(state, explain) : null;
+      if (ofSet) slots[slot] = pieceSlot(ofSet);
+      else if (ofNote) slots[slot] = ofNote;
       else slots[slot] = slot === 'ammo' ? pickAmmo(state, weapon, explain) : pickWorn(slot, state, weapon, explain);
     }
 
@@ -1778,6 +1899,13 @@ function createWalk(ctx, call, required, rule = null) {
       weaponFill: weapon.fill,
       usedSets: on,
     };
+    // A walk with a set forced on says which, and the enhancer of the set it wears, if any.
+    if (forcedSet !== null) {
+      const enhancerIds = listOf(forcedSet.enhancer?.ids);
+      const inSlot = forcedSet.enhancer ? picks[forcedSet.enhancer.slot] : null;
+      selection.forced = forcedId;
+      selection.enhancer = inSlot !== null && enhancerIds.includes(inSlot.ownedId) ? inSlot.ownedId : null;
+    }
     return {
       selection,
       coverage: coverageOf(picks, Object.keys(lists), twoHanded).coverage,
@@ -1787,27 +1915,32 @@ function createWalk(ctx, call, required, rule = null) {
   }
 
   // Whether the variant's lists hold a piece for every slot of the set: only then can it be
-  // worn from them.
-  const listsHold = (setId) => groupsOf(setId).every(({ slot, ids }) => {
-    const names = (entry) => !entry.none && isCandidate(entry.alt.ref) && entry.alt.ref.itemIds.some((id) => ids.has(id));
-    return listsOf(slot).some((list) => entriesOf(list, 'all').some(names));
-  });
+  // worn from them (namesSet(), the one reading of "the table names the set").
+  const listsHold = (setId) => namesSet(variant, sets[setId], variant?.combatClass ?? null);
 
   // Step 2. Starts with every set off; then each complete set, in the order of the table, is
   // tried on top of the sets already kept, and stays on when the lists are covered better
   // with it. A tie leaves it off. A set that a row of required items locks in is on from the
   // start, and a set one of whose slots a row has locked is not tried: it stays off.
+  // forced: the set a tab forces on (D17), on without a trial; the other gate sets are decided on
+  // the slots it leaves free: not those of its pieces, of its companion and of a noted enhancer.
   // → { modes, kept }; kept: the walk with those sets, without its explanations, when one was
   // made on the way.
-  function decideSets() {
+  function decideSets({ forced = forcedId } = {}) {
     const modeOf = (setId, status) => (setId === lockedSet ? 'on' : !status.complete && status.missing.length > 0 ? 'incomplete' : 'off');
     // The gate sets are decided; a bonus set is free.
     const modes = { ...freeModes, ...Object.fromEntries(Object.keys(sets).map((setId) => [setId, modeOf(setId, statuses[setId])])) };
-    const slotsOf = (setId) => sets[setId].pieces.map((piece) => piece.slot);
+    const slotsOf = (setId) => (allSets[setId] ?? sets[setId]).pieces.map((piece) => piece.slot);
+    const forcedSlots = [];
+    if (forced !== null) {
+      modes[forced] = 'on';
+      const set = allSets[forced];
+      forcedSlots.push(...slotsOf(forced), ...(set.companion ? [set.companion.slot] : []), ...(noteOn !== null ? [set.enhancer.slot] : []));
+    }
     let kept = null;
     for (const setId of Object.keys(sets)) {
-      if (setId === lockedSet) continue;
-      const taken = [...locks.keys(), ...Object.keys(sets).filter((other) => modes[other] === 'on').flatMap(slotsOf)];
+      if (setId === lockedSet || setId === forced) continue;
+      const taken = [...locks.keys(), ...forcedSlots, ...Object.keys(sets).filter((other) => modes[other] === 'on').flatMap(slotsOf)];
       if (!statuses[setId].complete || !listsHold(setId) || slotsOf(setId).some((slot) => taken.includes(slot))) continue;
       kept ??= run(modes, false);
       const trial = run({ ...modes, [setId]: 'on' }, false);
@@ -1839,7 +1972,11 @@ function createWalk(ctx, call, required, rule = null) {
 //     notes: [Reason]                   LABEL_MISMATCH, when the label's weapon was not found
 //     weaponRow: int|null               the wiki row of the weapon; null for a weapon no list names and for none
 //     weaponFill: boolean               the weapon is an estimate: a FILL_STAT or a SPECIAL_MAIN pick
-//     usedSets: [setId]                 the gate sets that are worn, in the order of the sets table
+//     usedSets: [setId]                 the gate sets that are worn, and the set a force puts on, in
+//                                       the order of the sets table
+//     forced?: setId                    only on a walk with `force`: the set it forces on
+//     enhancer?: itemId|null            only on a walk with `force`: the id in the enhancer's slot
+//                                       where it is one of the set's enhancer, else null
 //   }
 // SlotBank { pick, reason, details, warnings, skipped, switches, alternative }
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows } | null
@@ -1884,13 +2021,32 @@ function createWalk(ctx, call, required, rule = null) {
 //     designated (RISK_KEPT_FREE and the loss line with explain).
 //   - Without prices or the death table, whatever the switch says: today's picks, risk of D28
 //     (why 'noTable' or 'noPrices', no figure), every pick's risk null, nothing said.
-export function selectSlots(ctx, call, { explain = true, required = null } = {}) {
-  const asked = required ?? requiredFor(ctx, call);
+//
+// force: { setId, pieceFallback } for a set tab (the set alternative plan, 5.4 and D17), or null.
+// The set of the sets table is on without a trial and the other gate sets are decided on the
+// slots it leaves free; each piece slot wears the best-placed listed piece found whole (SET_PIECE),
+// within one tier in the sets table's order, and with pieceFallback a whole piece of a group of two
+// at the place of the other where the lists name only that (SET_PIECE_FOR); the companion stands
+// in the weapon slot as a listed weapon (its wiki reason and SET_COMPANION need weapon); where a
+// footnote on a piece or the companion names the set's enhancer (enhancerNoteOf()), the enhancer
+// is worn from its slot's list (its wiki reason and SET_COMPANION need noted); the ammunition is
+// walked with the weapon worn. What cannot be worn leaves its slot to the normal walk. A force with
+// a risk profile, or of a set the table does not hold, throws a RangeError.
+export function selectSlots(ctx, call, { explain = true, required = null, force = null } = {}) {
   const profile = isObject(call?.risk) ? call.risk : null;
+  if (force !== null) {
+    // A set tab is never asked for in the Wilderness, whatever its switch says (D19).
+    if (profile !== null) throw new RangeError('selectSlots: no set is forced on for a call with a risk profile');
+    const allSets = ctx?.conditionIndex?.allSets ?? {};
+    if (!isObject(force) || !isText(force.setId) || !Object.hasOwn(allSets, force.setId)) {
+      throw new RangeError(`selectSlots: the sets table holds no set ${JSON.stringify(force?.setId ?? null)} to force on`);
+    }
+  }
+  const asked = required ?? requiredFor(ctx, call);
   if (profile !== null && profile.on === true && isObject(ctx.deathIndex) && ctx.prices !== null && ctx.prices !== undefined) {
     return createWalk(ctx, call, asked, { kept: profile.kept, limit: profile.limit }).runRule(explain === true);
   }
-  const walk = createWalk(ctx, call, asked);
+  const walk = createWalk(ctx, call, asked, null, force);
   const { modes, kept } = walk.decideSets();
   // Whether a set was left off as "not used" or as "off" changes a sentence, not a pick.
   const selection = explain !== true && kept ? kept.selection : walk.run(modes, explain === true).selection;

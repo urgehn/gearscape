@@ -10,6 +10,7 @@ import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { requiredFor } from '../../../src/shared/setup/required.js';
+import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { fillCandidates, selectSlots } from '../../../src/shared/setup/select.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import {
@@ -32,6 +33,7 @@ import {
   variantNamed,
   weaponListActivity,
   weaponOrder,
+  wildernessActivity,
 } from './data.js';
 import { PICK_BANKS, goldenPicks } from './goldenPicks.js';
 
@@ -2100,5 +2102,184 @@ describe('select: the rows of required items', () => {
     // On a task of the category the row waits for its monster, and restricts nothing.
     const onTask = tableFor('Vampyres', { weapon: ['Abyssal whip', 'Ivandis flail'] });
     expect(select(onTask, both).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: 1 });
+  });
+});
+
+// The set alternative plan, task 6 (5.4, D14, D17): a table walked with one set forced on.
+describe('select: the forced walk', () => {
+  const VOID_KNIGHT_TOP = 8839;
+  const VOID_KNIGHT_ROBE = 8840;
+  const ELITE_VOID_TOP = 13072;
+  const ELITE_VOID_ROBE = 13073;
+  const VOID_RANGER_HELM = 11664;
+  const KARILS_COIF = 4732;
+  const KARILS_CROSSBOW = 4734;
+  const BOLT_RACK = 4740;
+  const AMULET_OF_THE_DAMNED = 12851;
+  // The crystal pieces and the bow of the sets bank are the inactive ones.
+  const CRYSTAL_HELM_INACTIVE = 23973;
+  const CRYSTAL_BODY_INACTIVE = 23977;
+  const CRYSTAL_LEGS_INACTIVE = 23981;
+  const BOW_OF_FAERDHINEN_INACTIVE = 25862;
+  const OBSIDIAN_HELMET = 21298;
+  const OBSIDIAN_PLATEBODY = 21301;
+  const OBSIDIAN_PLATELEGS = 21304;
+  const TZHAAR_KET_OM = 6528;
+  // The slots a set of three pieces with a companion leaves to the normal walk.
+  const OPEN_SLOTS = ['cape', 'neck', 'hands', 'feet', 'ring'];
+
+  const forced = (anActivity, ctx, variant, setId, { pieceFallback = true, task = { onTask: false } } = {}) =>
+    selectSlots(ctx, callFor(anActivity, variant, task), { explain: true, force: { setId, pieceFallback } });
+  const zulrah = () => activity('Zulrah/Strategies');
+  const ranged = () => variantNamed(zulrah(), 'Ranged');
+  const picks = (selection) => Object.fromEntries(WORN_SLOTS.map((slot) => [slot, selection.slots[slot].pick?.ownedId ?? null]));
+
+  it('select: the forced walk wears every piece, the companion with SET_COMPANION, and the other slots by the normal walk', () => {
+    const sets = ofBank('sets');
+    // Without a force the sets bank wears the Twisted bow (Zulrah Ranged weapon row 1) and leaves
+    // crystal off: the trial wears the Twisted bow, which the set does not pay off with.
+    const plain = select(zulrah(), sets, { onTask: false }, ranged());
+    expect(plain.usedSets).toEqual([]);
+    expect(plain.slots.weapon.pick.ownedId).toBe(TWISTED_BOW);
+    expect(plain).not.toHaveProperty('forced');
+
+    const crystal = forced(zulrah(), sets, ranged(), 'crystal');
+    expect(crystal.usedSets).toEqual(['crystal']);
+    expect(crystal.forced).toBe('crystal');
+    expect(crystal.enhancer).toBeNull();
+    // The three pieces, each from row 2 of its list, the place of the wiki's crystal piece.
+    for (const [slot, id] of [['head', CRYSTAL_HELM_INACTIVE], ['body', CRYSTAL_BODY_INACTIVE], ['legs', CRYSTAL_LEGS_INACTIVE]]) {
+      expect(crystal.slots[slot].pick, slot).toMatchObject({ ownedId: id, wikiRow: 2 });
+      expect(crystal.slots[slot].reason, slot).toEqual(reason('SET_PIECE', { set: 'crystal armour' }));
+    }
+    // The companion is the Bow of Faerdhinen of weapon row 2, picked as a listed weapon is: the
+    // Twisted bow above it was found, the Toxic blowpipe beside it (row 1) was not.
+    const { weapon } = crystal.slots;
+    expect(weapon.pick).toMatchObject({ ownedId: BOW_OF_FAERDHINEN_INACTIVE, wikiRow: 2, wikiTier: 1 });
+    expect(weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 5, tier: 1, betterNotFound: ['Toxic blowpipe'] }));
+    expect(detail(weapon, 'SET_COMPANION')).toEqual(reason('SET_COMPANION', { set: 'crystal armour', need: 'weapon' }));
+    expect(codes(weapon.warnings)).toContain('VARIANT_UNCHARGED');
+    // The bow takes no ammunition and both hands.
+    expect(crystal.slots.shield.reason.params.why).toBe('twoHanded');
+    expect(crystal.slots.ammo.pick).toBeNull();
+    // Every slot the set leaves open is the normal walk: the same picks for the same reasons.
+    for (const slot of OPEN_SLOTS) {
+      expect(crystal.slots[slot].pick?.ownedId ?? null, slot).toBe(plain.slots[slot].pick?.ownedId ?? null);
+      expect(crystal.slots[slot].reason, slot).toEqual(plain.slots[slot].reason);
+    }
+
+    // A bonus set with a companion: the Obsidian pieces are items of their own in the default
+    // walk, which wears the whip of row 1; forced, the Tzhaar-ket-om of row 2 is the weapon.
+    const obsidian = syntheticActivity({
+      weapon: ['Abyssal whip', 'Tzhaar-ket-om'], head: ['Obsidian helmet'], body: ['Obsidian platebody'], legs: ['Obsidian platelegs'],
+    });
+    const voidBank = ofBank('void');
+    const free = select(obsidian, voidBank);
+    expect(free.usedSets).toEqual([]);
+    expect(picks(free)).toMatchObject({ weapon: ABYSSAL_WHIP, head: OBSIDIAN_HELMET, body: OBSIDIAN_PLATEBODY, legs: OBSIDIAN_PLATELEGS });
+    expect(free.slots.head.reason).toEqual(reason('WIKI_TOP'));
+    const tab = forced(obsidian, voidBank, obsidian.variants[0], 'obsidian');
+    expect(tab.usedSets).toEqual(['obsidian']);
+    expect(picks(tab)).toMatchObject({ weapon: TZHAAR_KET_OM, head: OBSIDIAN_HELMET, body: OBSIDIAN_PLATEBODY, legs: OBSIDIAN_PLATELEGS });
+    expect(tab.slots.weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1 }));
+    expect(detail(tab.slots.weapon, 'SET_COMPANION')).toEqual(reason('SET_COMPANION', { set: 'obsidian armour', need: 'weapon' }));
+    expect(tab.slots.head.reason).toEqual(reason('SET_PIECE', { set: 'obsidian armour' }));
+    // A companion the weapon lists do not name is not worn: the walk has the whip in hand.
+    const unnamed = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Obsidian helmet'], body: ['Obsidian platebody'], legs: ['Obsidian platelegs'] });
+    expect(forced(unnamed, voidBank, unnamed.variants[0], 'obsidian').slots.weapon.pick.ownedId).toBe(ABYSSAL_WHIP);
+  });
+
+  it('select: a plain Void knight top is worn where Zulrah lists only the Elite one, with SET_PIECE_FOR', () => {
+    // The void bank holds the plain Void knight top, robe and gloves and the ranger helm. Zulrah's
+    // Ranged table lists the Elite void top (body row 5) and the Elite void robe (legs row 5) alone.
+    const voidBank = ofBank('void');
+    const tab = forced(zulrah(), voidBank, ranged(), 'void');
+    expect(tab.usedSets).toEqual(['void']);
+    expect(tab.slots.body.pick).toMatchObject({ ownedId: VOID_KNIGHT_TOP, wikiRow: 5, wikiTier: 1 });
+    expect(tab.slots.body.reason).toEqual(reason('SET_PIECE', { set: 'Void Knight' }));
+    expect(detail(tab.slots.body, 'SET_PIECE_FOR')).toEqual(reason('SET_PIECE_FOR', { ownedName: 'Void knight top', wikiName: 'Elite void top', set: 'Void Knight' }));
+    // The piece counts for the set; it is not said to be the wiki's item.
+    expect(detail(tab.slots.body, 'WIKI_EQUIVALENT')).toBeUndefined();
+    expect(tab.slots.legs.pick).toMatchObject({ ownedId: VOID_KNIGHT_ROBE, wikiRow: 5 });
+    expect(detail(tab.slots.legs, 'SET_PIECE_FOR')).toEqual(reason('SET_PIECE_FOR', { ownedName: 'Void knight robe', wikiName: 'Elite void robe', set: 'Void Knight' }));
+    // A piece the list names itself needs no such word.
+    expect(tab.slots.hands.pick).toMatchObject({ ownedId: VOID_KNIGHT_GLOVES, wikiRow: 5 });
+    expect(tab.slots.head.pick).toMatchObject({ ownedId: VOID_RANGER_HELM, wikiRow: 5 });
+    for (const slot of ['hands', 'head']) expect(detail(tab.slots[slot], 'SET_PIECE_FOR'), slot).toBeUndefined();
+
+    // The fallback is the tab's alone (Q6): the default walk cannot wear Void here, and neither can
+    // a forced walk without it, whose body slot is walked as on any table.
+    const plain = select(zulrah(), voidBank, { onTask: false }, ranged());
+    expect(plain.usedSets).toEqual([]);
+    expect(plain.slots.body.pick?.ownedId ?? null).not.toBe(VOID_KNIGHT_TOP);
+    expect(forced(zulrah(), voidBank, ranged(), 'void', { pieceFallback: false }).slots.body.pick?.ownedId ?? null).not.toBe(VOID_KNIGHT_TOP);
+  });
+
+  it('select: Elite before plain where the table lists both in one tier', () => {
+    // The plain pieces stand first in their tier; the sets table puts the Elite ones first.
+    const both = syntheticActivity({
+      weapon: ['Twisted bow'],
+      head: ['Void ranger helm'],
+      body: ['Void knight top / Elite void top'],
+      legs: ['Void knight robe / Elite void robe'],
+      hands: ['Void knight gloves'],
+    });
+    const ctx = holding([VOID_KNIGHT_TOP, ELITE_VOID_TOP, VOID_KNIGHT_ROBE, ELITE_VOID_ROBE, VOID_KNIGHT_GLOVES, VOID_RANGER_HELM, TWISTED_BOW]);
+    const tab = forced(both, ctx, both.variants[0], 'void');
+    expect(tab.slots.body.pick).toMatchObject({ ownedId: ELITE_VOID_TOP, wikiRow: 1, wikiTier: 1 });
+    expect(tab.slots.legs.pick).toMatchObject({ ownedId: ELITE_VOID_ROBE, wikiRow: 1, wikiTier: 1 });
+    expect(detail(tab.slots.body, 'WIKI_EQUAL_ALT')).toEqual(reason('WIKI_EQUAL_ALT', { others: ['Void knight top'] }));
+    expect(detail(tab.slots.body, 'SET_PIECE_FOR')).toBeUndefined();
+    // The default walk keeps today's order: the set raises the coverage and is worn, with the
+    // pieces as the wiki writes them.
+    const plain = select(both, ctx);
+    expect(plain.usedSets).toEqual(['void']);
+    expect(plain.slots.body.pick.ownedId).toBe(VOID_KNIGHT_TOP);
+  });
+
+  it("select: the forced Karil's walk at Zulrah Ranged wears the Amulet of the Damned with SET_COMPANION noted, and bolt racks", () => {
+    // The sets bank holds the full Karil's with its crossbow and 500 bolt racks, without the
+    // amulet; here it is added. It also holds a complete Void set, which stays off: Karil's takes
+    // its body slot.
+    const sets = holding([...bank('sets'), { id: AMULET_OF_THE_DAMNED, qty: 1 }]);
+    const tab = forced(zulrah(), sets, ranged(), 'karil');
+    expect(tab.usedSets).toEqual(['karil']);
+    expect(tab.forced).toBe('karil');
+    expect(tab.enhancer).toBe(AMULET_OF_THE_DAMNED);
+    // The four pieces: row 4 of head, body, legs and weapon.
+    for (const [slot, id] of [['head', KARILS_COIF], ['body', KARILS_LEATHERTOP], ['legs', KARILS_LEATHERSKIRT], ['weapon', KARILS_CROSSBOW]]) {
+      expect(tab.slots[slot].pick, slot).toMatchObject({ ownedId: id, wikiRow: 4 });
+      expect(tab.slots[slot].reason, slot).toEqual(reason('SET_PIECE', { set: "Karil's" }));
+    }
+    // The amulet stands in neck row 3 ("Amulet of fury / Amulet of glory / Amulet of the Damned"),
+    // with the two necklaces of rows 1 and 2 not found ahead of it.
+    const { neck } = tab.slots;
+    expect(neck.pick).toMatchObject({ ownedId: AMULET_OF_THE_DAMNED, wikiRow: 3 });
+    expect(neck.reason).toEqual(reason('WIKI_RANK', { row: 3, of: 4, tier: 1, betterNotFound: ['Necklace of rupture', 'Necklace of anguish'] }));
+    expect(detail(neck, 'SET_COMPANION')).toEqual(reason('SET_COMPANION', { set: "Karil's", need: 'noted', item: "Karil's crossbow" }));
+    // The crossbow fires bolt racks: ammunition row 4 of 4.
+    expect(tab.slots.ammo.pick).toMatchObject({ ownedId: BOLT_RACK, wikiRow: 4 });
+    expect(tab.slots.ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: "Karil's crossbow", row: 4, of: 4 }));
+
+    // Without the amulet the note asks for what is not found: the neck is walked as on any table.
+    const without = forced(zulrah(), ofBank('sets'), ranged(), 'karil');
+    expect(without.enhancer).toBeNull();
+    expect(without.slots.neck.pick?.ownedId ?? null).not.toBe(AMULET_OF_THE_DAMNED);
+    expect(detail(without.slots.neck, 'SET_COMPANION')).toBeUndefined();
+  });
+
+  it('select: a force with a risk profile throws', () => {
+    // Callisto is fought in the Wilderness: its calls carry a risk profile, with the switch on or off.
+    const callisto = wildernessActivity('Callisto/Strategies');
+    const call = callFor(callisto, variantNamed(callisto, 'Ranged'));
+    const late = ofBank('late');
+    for (const on of [true, false]) {
+      const risky = { ...call, risk: riskProfile(call, { wildernessRiskOff: on ? [] : [callisto.id] }) };
+      expect(risky.risk.on).toBe(on);
+      expect(() => selectSlots(late, risky, { force: { setId: 'crystal', pieceFallback: true } })).toThrow(RangeError);
+      expect(() => selectSlots(late, risky, { explain: false })).not.toThrow();
+    }
+    // A set the sets table does not hold is no force either.
+    expect(() => forced(zulrah(), late, ranged(), 'inquisitor')).toThrow(RangeError);
   });
 });

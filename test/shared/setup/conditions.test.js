@@ -9,7 +9,10 @@ import { buildSetup } from '../../../src/shared/setup/buildSetup.js';
 import {
   buildConditionIndex,
   conditionsFromText,
+  enhancerNoteOf,
+  enhancerNoted,
   evaluateCondition,
+  namesSet,
   setStatus,
 } from '../../../src/shared/setup/conditions.js';
 import { fillCandidates } from '../../../src/shared/setup/select.js';
@@ -30,6 +33,7 @@ import {
   monsterRows,
   ownershipOf,
   slayerParsedPage,
+  syntheticActivity,
   syntheticPage,
   tables,
   variantNamed,
@@ -797,6 +801,88 @@ describe('setStatus', () => {
   it('answers for a set that is none', () => {
     expect(setStatus(undefined, holding(bank('late')), 'melee')).toEqual({ complete: false, missing: [], bySlot: {} });
     expect(setStatus(null, holding(bank('late')), 'melee')).toEqual({ complete: false, missing: [], bySlot: {} });
+  });
+});
+
+// The set alternative plan, task 6 (D14, D16): whether a table names a set, and whether a note
+// of the table asks for the set's enhancer.
+describe('namesSet and enhancerNoted', () => {
+  const { allSets } = conditionIndex();
+  const zulrah = () => activity('Zulrah/Strategies');
+
+  it('conditions: namesSet reads every piece group in any row, part or tier, the helm of the class, and no special list', () => {
+    // Zulrah's Ranged table lists Void (row 5 of the head, body, legs and hands lists), crystal
+    // (row 2 of head, body and legs) and Karil's (row 4 of head, body, legs and weapon). Its lists
+    // hold no Ahrim's hood, no Justiciar piece, no Obsidian helmet and no Dharok's piece.
+    const ranged = variantNamed(zulrah(), 'Ranged');
+    expect(ranged.combatClass).toBe('ranged');
+    for (const setId of ['void', 'crystal', 'karil']) expect(namesSet(ranged, allSets[setId], 'ranged'), setId).toBe(true);
+    for (const setId of ['ahrim', 'justiciar', 'obsidian', 'dharok']) expect(namesSet(ranged, allSets[setId], 'ranged'), setId).toBe(false);
+
+    // The Void helm of the table's class: the Magic table lists the Void mage helm alone (head
+    // row 5), so it names Void for magic, and for a table of mixed or no class, where any helm
+    // counts; not for ranged or melee.
+    const magic = variantNamed(zulrah(), 'Magic');
+    expect(namesSet(magic, allSets.void, 'magic')).toBe(true);
+    expect(namesSet(magic, allSets.void, 'ranged')).toBe(false);
+    expect(namesSet(magic, allSets.void, 'melee')).toBe(false);
+    expect(namesSet(magic, allSets.void, 'mixed')).toBe(true);
+    expect(namesSet(magic, allSets.void, null)).toBe(true);
+    // The Melee table lists the Obsidian platelegs (legs row 4) and no other obsidian piece.
+    expect(namesSet(variantNamed(zulrah(), 'Melee'), allSets.obsidian, 'melee')).toBe(false);
+
+    // A piece in a later row, in a later tier (">"), in a later part ("+") or behind another
+    // alternative ("/") counts: either piece of a group of two, the plain robe for the robe.
+    const written = syntheticActivity({
+      weapon: ['Twisted bow'],
+      head: ['Masori mask (f)', 'Void ranger helm'],
+      body: ['Masori body (f) > Elite void top'],
+      legs: ['Masori chaps (f) + Void knight robe'],
+      hands: ['Zaryte vambraces / Void knight gloves'],
+    }).variants[0];
+    expect(written.combatClass).toBe('ranged');
+    expect(namesSet(written, allSets.void, 'ranged')).toBe(true);
+    // A weapon piece is named by the two-handed list as well.
+    const dharok = syntheticActivity({ twoHanded: ["Dharok's greataxe"], head: ["Dharok's helm"], body: ["Dharok's platebody"], legs: ["Dharok's platelegs"] }).variants[0];
+    expect(namesSet(dharok, allSets.dharok, 'melee')).toBe(true);
+    // The special-attack list counts for nothing: a piece named there alone is carried, not worn.
+    const special = syntheticActivity({
+      weapon: ['Twisted bow'],
+      body: ['Elite void top'],
+      legs: ['Elite void robe'],
+      hands: ['Void knight gloves'],
+      special: ['Void ranger helm'],
+    }).variants[0];
+    expect(namesSet(special, allSets.void, 'ranged')).toBe(false);
+    // No set, or a variant without lists, names nothing.
+    expect(namesSet(written, undefined, 'ranged')).toBe(false);
+    expect(namesSet({ gear: null }, allSets.void, 'ranged')).toBe(false);
+  });
+
+  it('conditions: enhancerNoted holds for Zulrah Ranged\'s Karil\'s crossbow, and not for a table without the note', () => {
+    // Zulrah's Ranged table: Karil's crossbow (weapon row 4) carries the footnote "With Karil's
+    // crossbow, full set of Karil's armour, and Amulet of the Damned. …".
+    const ranged = variantNamed(zulrah(), 'Ranged');
+    expect(enhancerNoted(ranged, allSets.karil)).toBe(true);
+    expect(enhancerNoteOf(ranged, allSets.karil)).toBe("Karil's crossbow");
+    // No piece of Ahrim's stands in its lists, and Void has no enhancer.
+    expect(enhancerNoted(ranged, allSets.ahrim)).toBe(false);
+    expect(enhancerNoted(ranged, allSets.void)).toBe(false);
+    expect(enhancerNoteOf(ranged, allSets.void)).toBeNull();
+    // "Magic (Diary kill)" lists Ahrim's hood, robetop, robeskirt and staff without a note.
+    expect(enhancerNoted(variantNamed(zulrah(), 'Magic (Diary kill)'), allSets.ahrim)).toBe(false);
+
+    // A table written by hand: the note is read on a piece in any case, and on no other item.
+    const karils = (head) => syntheticActivity({
+      weapon: ["Karil's crossbow"], head, body: ["Karil's leathertop"], legs: ["Karil's leatherskirt"], neck: ['Amulet of fury / Amulet of the Damned'],
+    }).variants[0];
+    expect(enhancerNoted(karils(["Karil's coif"]), allSets.karil)).toBe(false);
+    expect(enhancerNoteOf(karils(["Karil's coif [Only with the full set and an amulet of the damned]"]), allSets.karil)).toBe("Karil's coif");
+    expect(enhancerNoted(karils(["Blessed coif [With an Amulet of the Damned]", "Karil's coif"]), allSets.karil)).toBe(false);
+    // A note on the enhancer itself is no note on a piece of the set.
+    const onAmulet = syntheticActivity({ weapon: ["Karil's crossbow"], neck: ["Amulet of the Damned [With full Karil's]"] }).variants[0];
+    expect(enhancerNoted(onAmulet, allSets.karil)).toBe(false);
+    expect(enhancerNoted(ranged, undefined)).toBe(false);
   });
 });
 

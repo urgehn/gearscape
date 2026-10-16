@@ -541,6 +541,15 @@ const CATALOGUE = {
   EFFECT: ['WIKI', 'info', 'effectText', '', '{effectText}'],
   NOTE_WIKI: ['WIKI', 'info', 'text', '', 'Wiki note: {text}'],
   OTHER_CANDIDATES: ['ESTIMATE', 'info', 'items', '', 'Next by the same estimate: {items}.'],
+  // A walk with one set forced on (the set alternative plan, 5.7, task 6; §9.12). The companion
+  // weapon a set pays off with, and an enhancer a note of the table asks for, keep their wiki
+  // reason and say why they are worn; `item` names the piece whose note asks for the enhancer.
+  SET_COMPANION: ['WIKI', 'info', 'set need', 'item', by('need', {
+    weapon: 'Worn for the {set} set, whose bonus the wiki gives only with this weapon.',
+    noted: "Worn with the {set} set, as the wiki's note on {item} for this setup asks.",
+  })],
+  // A piece of a group of two (Elite void top, Void knight top) worn where the list names the other.
+  SET_PIECE_FOR: ['RULE', 'info', 'ownedName wikiName set', '', "Your {ownedName} counts for the {set} set in the place of the wiki's {wikiName}."],
 
   // 9.3 Skip reasons (attached to passed-over items)
   NOT_FOUND: ['ACCOUNT', 'info', 'item', '', '{item}: not found in your synced bank.'],
