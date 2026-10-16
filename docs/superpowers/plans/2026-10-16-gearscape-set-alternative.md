@@ -432,8 +432,13 @@ cellRole(ctx, activity, ref) → Role | null
   category   equipment.json `category` of a weapon, else null; takes: weaponFacts(row).takes, or ammoKindOf(row)
              for an ammunition-slot item
   marks      'poison' where the wiki's name ends in (p), (p+) or (p++)
-  CellRef = { variantId, list, row, part, tier }   each cell of a table of the activity that names the item,
-                                                   tables in the order of D3, then rows ascending
+  CellRef = { variantId, list, row, part, tier }   each place of a table of the activity whose alternatives
+                                                   name the item (share an id with ref.itemIds); part is the
+                                                   index of the part in its cell, tier counts from 1, as
+                                                   select.js counts them; tables in the order of D3, then
+                                                   rows ascending (weapon before twoHanded at one row)
+  The lists that make a gear role are the weapon lists (weapon, twoHanded) for a weapon-slot item, else the
+  list of the item's slot; only where none of them names the item may a special list make it special.
   null for an item without an equipment row, or named by no list of a table (D5, D6).
 
 createRoleBook(ctx, call, { worn = [], carried = [] }) → RoleBook
@@ -448,21 +453,33 @@ createRoleBook(ctx, call, { worn = [], carried = [] }) → RoleBook
                                 then one on the activity object, then a Map keyed by callKey(call) and the
                                 variant id (D31). Every book of a call shares them.
     tablesOf(role)            → the naming tables of the role in the order of D3
-    standIn(role, taken, { weapons = [] }) → Stand | null, by D3 and D4 (and D7 under a risk profile)
+    standIn(role, taken, { weapons = [] }) → standIn(ctx, call, role, taken, { weapons, carried })
+    worn, carried             → as given
   }
-  callKey(call) = JSON of call without activity, variant, summaries, tabs and tab, keys sorted
+standIn(ctx, call, role, taken, { weapons = [], carried = [] }) → Stand | null, by D3 and D4 (and D7 under a
+                                risk profile whose switch is on); null without a known bank
+callKey(call) = JSON of call without activity, variant, summaries, tabs and tab, keys sorted (every level)
+takenOf(ids) → Taken { has(id), count(id), add(id) }: a multiset, an id as often as a copy of it is in use
   Stand = { ownedId, ref: RefView, kind: 'cell'|'listed'|'row'|'fill'|'special'|'carried', variantId,
-            variantLabel, slot, cls }
-  taken: { has(id) } of the ids D3 calls taken. The caller builds it; standIn reads ownership.qty.
+            variantLabel, slot, cls, ammo }
+  ref:  the held copy, named by its own name and shown by its page, as a pick of select.js is
+  ammo: null, or { wiki, standIn }: for a weapon stand-in of a gear role that fires another kind from the
+        ammunition slot than the wiki's item (null for none, either side): the facts of INV_SWITCH_AMMO (D8)
+  taken: { has(id), count?(id) } of the ids D3 calls taken. The caller builds it (takenOf). An id is taken
+         while count(id) ≥ ownership.qty(id); a has() without count counts one use.
   weapons: [itemId] the setup wears or the grid's weapon cells hold (found or stood in), for an
            ammunition role (D8).
 ```
 
 A candidate is accepted where it is found by `ownership.find` with a copy that is neither broken nor marked, its own class equals `role.cls` (D2), its slot is the role's slot (a two-handed weapon in `weapon`), it is not taken, and:
 - for a `fill`: a weapon's `category` equals `role.category`;
-- for an ammunition role: `ammoKindOf` equals the wiki item's, is not `blessing`, and it fits (`ammoFits`) one of `weapons`;
+- for an ammunition role: `ammoKindOf` equals the wiki item's, is not `blessing`, and it fits (`ammoFits`) one of `weapons`; an ammunition item of the kind `blessing` or `other` has no stand-in;
 - for a special role: `role.marks` is empty;
 - under a risk profile whose switch is on: `isCheap(riskOf(ctx, id), call.risk.limit)` (D7).
+
+Of an alternative (kinds `cell`, `row`, `special`, `carried`) every held copy of its ids that is not taken is tried, in the order `ownership.find` prefers them, and the first that passes stands in. Of a pick (`listed`, `fill`) its `ownedId` alone.
+
+**As built (task 1).** `standIn` is an export of its own beside the book's method, which hands it the book's call and `carried`; `takenOf` builds the multiset `taken` reads; `Stand.ammo` carries the facts of `INV_SWITCH_AMMO`; the book keeps `worn` and `carried`. The tests of task 1 judge a grid with a helper of their own (`standsOf` in `switches.test.js`) as task 2 is to judge it: the groups of a weapon role (a gear role of the slot `weapon`, or a special role) first, then the others, each in wiki order; `taken` as below; `weapons` the setup's worn weapon and the weapon cells found or stood in so far.
 
 **`annotateInventory(grid, ctx, call, { mode, special, carried, roles = null })`.**
 - **The new option.** `roles` is a RoleBook, or null (no stand-ins: Recommended, a test that asks for none).
@@ -475,7 +492,7 @@ A candidate is accepted where it is found by `ownership.find` with a copy that i
      - warning `INV_SWITCH_AMMO` where D8 says;
      - `standIn: { kind, variantId, slot, cls, ownedId }`.
   4. Otherwise → `missing`, `INV_SWITCH_MISSING`, as today.
-- **The order of judging.** Groups of a weapon role are judged first, then every other group, each in wiki order (the 28, then the overflow), so an ammunition cell reads the weapons the grid holds.
+- **The order of judging.** Groups of a weapon role (a gear role of the slot `weapon`, or a special role) are judged first, then every other group, each in wiki order (the 28, then the overflow), so an ammunition cell reads the weapons the grid holds.
 - **`taken`.** It holds the worn ids; the carried ids, for a gear role only (a carried special is a candidate of a special role, D4); every id any item cell of the grid names (`itemIds`); and the stands chosen so far.
 - **Unchanged.** The handing-out of `held` is unchanged: a stand-in is pass 2, as a substitute.
 - **`notFound`.** It also holds every group whose verdict has `standIn`, with the wiki's item, its need and its price.
@@ -1013,6 +1030,8 @@ In the test lists, **early**, **mid**, **late**, **edge**, **void** and **sets**
 **Acceptance.** The suite passes. The report gives the fixture folder's size and, for the Sire with the test bank, the stand of each cell on each table.
 
 **Commit.** `feat: the role of an inventory cell from the tables that name it, and its stand-in from the bank`
+
+**As built.** Two commits: the cut (`test: cut Abyssal Sire/Strategies …`) and the module. The cut added three item pages to the slices (Bloodbark gauntlets, Ash sanctifier, Sailors' amulet: four rows with an id), so the folder holds 3,069,872 bytes (3.07 MB). Besides the four tests this task names, the cut moved the counts of `gearCell.test.js` (61 rows, 1,747 cells, 3 text cells, 141 / 54 / 415), `page.test.js`, `wikitext.test.js`, `invTemplates.test.js` (45 inventories), `activity.test.js` and `checkParsers.test.js` (the Sire's "Arrows", a page name in the ammunition list of "Recommended", stays text; the Sire's grid is an extra, unpaired), `buildSetup.test.js`, `recommended.test.js` (537 lists), `select.test.js`, `invariants.test.js` (91 variants; the late bank's dragon weapons are kept out of the fills of the Sire's "Recommended" and Phase 1 "Melee"; the Sire's tables list the Black mask (i), so the edge table's claim is narrowed), `test/shared/slayer/catalogue.test.js` (fourteen bosses with a setup), `validateSlayer.test.js` (Abyssal Demons is T2 with the Sire), `dryRunReport.test.js`, `test/main/wiki/index.test.js` and `itemIndex.test.js` (2,929 rows, 2,865 with an id). 5.1 says what the module adds to the contract.
 
 ---
 
