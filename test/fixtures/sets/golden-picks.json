@@ -1,0 +1,756 @@
+{
+ "Fortis Colosseum/Strategies": {
+  "Fortis Colosseum/Strategies#g0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,27690,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=6570:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Fortis Colosseum/Strategies#g1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:FILL_STAT body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=22981:WIKI_TOP feet=13235:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,13576",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=6570:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Fortis Colosseum/Strategies#g2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_TOP legs=4738:FILL_STAT hands=7462:WIKI_TOP feet=11840:WIKI_RANK ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=26219:WIKI_TOP shield=22322:FILL_STAT head=26382:FILL_STAT cape=21295:WIKI_TOP neck=19553:FILL_STAT ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=25975:WIKI_TOP sets= special=13652,27690,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_TOP legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=6570:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_TOP feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=25862:WIKI_TOP shield=-:KEEP_EMPTY head=23973:SET_PIECE cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=23977:SET_PIECE legs=23981:SET_PIECE hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets=crystal special=13652"
+  },
+  "Fortis Colosseum/Strategies#g3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,27690,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=6570:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Fortis Colosseum/Strategies#g4": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Fortis Colosseum/Strategies#g5": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  }
+ },
+ "Dagannoth Kings/Strategies": {
+  "Dagannoth Kings/Strategies#g0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:WIKI_RANK shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=12926",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_RANK cape=21295:WIKI_TOP neck=19553:FILL_STAT ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=25975:WIKI_TOP sets= special=13652,12926",
+   "edge": "weapon=4151:WIKI_RANK shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_RANK shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652,12926",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_RANK cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Dagannoth Kings/Strategies#g1": {
+   "early": "weapon=1387:FILL_STAT shield=1201:WIKI_RANK head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=1127:WIKI_RANK legs=1079:WIKI_RANK hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=1201:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=12002:WIKI_TOP ammo=20220:WIKI_RANK body=4712:FILL_STAT legs=4759:WIKI_RANK hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=13126:WIKI_RANK sets= special=",
+   "late": "weapon=22323:WIKI_TOP shield=27251:WIKI_TOP head=21018:FILL_STAT cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=20657:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:WIKI_RANK head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:WIKI_RANK shield=12954:FILL_STAT head=22326:WIKI_RANK cape=6570:WIKI_RANK neck=12851:WIKI_RANK ammo=-:KEEP_EMPTY body=22327:WIKI_TOP legs=22328:WIKI_TOP hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_TOP shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Dagannoth Kings/Strategies#g2": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=13126:WIKI_RANK sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:WIKI_RANK cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=11212:FILL_STAT body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=28310:WIKI_TOP sets= special=12926",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:WIKI_RANK head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=22326:WIKI_RANK cape=10499:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Dagannoth Kings/Strategies#l0": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Dagannoth Kings/Strategies#l1": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Dagannoth Kings/Strategies#l2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Dagannoth Kings/Strategies#l3": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Inferno/Strategies": {
+  "Inferno/Strategies#g0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:WIKI_RANK ammo=20220:WIKI_TOP body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:WIKI_RANK cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=22947:WIKI_TOP body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=20657:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=22326:WIKI_TOP cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Inferno/Strategies#g1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=22947:WIKI_TOP body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=28310:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Inferno/Strategies#g2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:WIKI_TOP cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Inferno/Strategies#l0": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Inferno/Strategies#l1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Chambers of Xeric/Strategies": {
+  "Chambers of Xeric/Strategies#g0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:WIKI_RANK shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=25975:WIKI_TOP sets= special=11804,13576,27690,13652,19675",
+   "edge": "weapon=4151:WIKI_RANK shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=4151:WIKI_RANK shield=12954:WIKI_RANK head=24419:WIKI_RANK cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:WIKI_RANK legs=24421:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Chambers of Xeric/Strategies#g1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=9185:WIKI_RANK shield=3842:FILL_STAT head=10828:FILL_STAT cape=10499:WIKI_RANK neck=6585:WIKI_RANK ammo=9242:AMMO_FOR_WEAPON body=2503:WIKI_RANK legs=2497:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:WIKI_TOP cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=11212:AMMO_FOR_WEAPON body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=28310:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:WIKI_RANK cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:WIKI_RANK legs=29007:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=3842:FILL_STAT head=4708:WIKI_RANK cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:WIKI_TOP cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:FILL_STAT body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:WIKI_RANK shield=12954:FILL_STAT head=4708:WIKI_RANK cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_RANK shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g4": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g5": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22324:WIKI_TOP shield=22322:FILL_STAT head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_TOP shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=28997:WIKI_RANK shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g6": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g7": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g8": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g9": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=11920:WIKI_RANK shield=22322:FILL_STAT head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g10": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g11": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g12": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:WIKI_RANK shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:WIKI_RANK shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=4151:WIKI_RANK shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g13": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:WIKI_RANK shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#g14": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#l0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#l1": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#l2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#l3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Chambers of Xeric/Strategies#l4": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Doom of Mokhaiotl/Strategies": {
+  "Doom of Mokhaiotl/Strategies#g0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:SPECIAL_MAIN shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:WIKI_TOP cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=11212:FILL_STAT body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=25975:WIKI_TOP sets= special=12926",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:SPECIAL_MAIN shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Doom of Mokhaiotl/Strategies#g1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=28997:WIKI_RANK shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Doom of Mokhaiotl/Strategies#g2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=13652",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=28997:WIKI_RANK shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Doom of Mokhaiotl/Strategies#l0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Doom of Mokhaiotl/Strategies#l1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Zulrah/Strategies": {
+  "Zulrah/Strategies#g0": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:WIKI_RANK cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:WIKI_RANK body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:WIKI_TOP cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:WIKI_RANK cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#g1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "mid": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:WIKI_TOP cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=11212:AMMO_FOR_WEAPON body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=20657:WIKI_TOP sets= special=12926",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:WIKI_RANK neck=12851:WIKI_RANK ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=4732:WIKI_RANK cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#g2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=2550:WIKI_RANK sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=20657:WIKI_TOP sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=21304:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=29000:WIKI_TOP shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#g3": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1731:WIKI_RANK ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=3842:FILL_STAT head=4708:WIKI_TOP cape=2412:WIKI_RANK neck=12002:WIKI_RANK ammo=20220:FILL_STAT body=4712:WIKI_TOP legs=4714:WIKI_TOP hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=2550:WIKI_RANK sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:WIKI_TOP neck=12002:WIKI_RANK ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:WIKI_TOP feet=13235:WIKI_TOP ring=20657:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=4710:WIKI_RANK shield=12954:FILL_STAT head=4708:WIKI_TOP cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_TOP legs=4714:WIKI_TOP hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#l0": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#l1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#l2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#l3": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Zulrah/Strategies#l4": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Vorkath/Strategies": {
+  "Vorkath/Strategies#g0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=9185:WIKI_RANK shield=1540:WIKI_RANK head=10828:FILL_STAT cape=10499:WIKI_RANK neck=26782:WIKI_TOP ammo=9242:AMMO_FOR_WEAPON body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=12926",
+   "late": "weapon=21012:WIKI_TOP shield=22002:WIKI_TOP head=27235:WIKI_TOP cape=22109:WIKI_RANK neck=26782:WIKI_TOP ammo=21944:AMMO_FOR_WEAPON body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=28310:WIKI_TOP sets= special=12926",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=11664:SET_PIECE cape=10499:WIKI_RANK neck=12018:WIKI_TOP ammo=-:KEEP_EMPTY body=8839:SET_PIECE legs=8840:SET_PIECE hands=8842:SET_PIECE feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets=void special=",
+   "sets": "weapon=4734:FILL_STAT shield=-:KEEP_EMPTY head=26475:SET_PIECE cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=4740:FILL_STAT body=13072:SET_PIECE legs=8840:SET_PIECE hands=8842:SET_PIECE feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets=void special="
+  },
+  "Vorkath/Strategies#g1": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=26782:WIKI_TOP ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=4759:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22978:WIKI_TOP shield=22322:WIKI_TOP head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=26782:WIKI_TOP ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=27690,13652,11804,13576",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:WIKI_RANK head=22326:WIKI_RANK cape=6570:WIKI_RANK neck=12018:WIKI_TOP ammo=-:KEEP_EMPTY body=22327:WIKI_RANK legs=22328:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Vorkath/Strategies#l0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=4736:FILL_STAT legs=4738:FILL_STAT hands=7462:FILL_STAT feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=11212:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Slayer task/Trolls": {
+  "Slayer task/Trolls#g0": {
+   "early": "weapon=1333:WIKI_RANK shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:WIKI_RANK ammo=-:KEEP_EMPTY body=1127:WIKI_RANK legs=1079:WIKI_RANK hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=1215",
+   "mid": "weapon=4151:WIKI_TOP shield=12954:WIKI_TOP head=10828:WIKI_RANK cape=6570:WIKI_TOP neck=6585:WIKI_TOP ammo=20220:WIKI_TOP body=10551:WIKI_TOP legs=4087:WIKI_TOP hands=7462:WIKI_TOP feet=11840:WIKI_TOP ring=6737:FILL_STAT sets= special=5698",
+   "late": "weapon=4151:WIKI_TOP shield=22322:FILL_STAT head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:WIKI_TOP shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_TOP legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=4151:WIKI_TOP shield=12954:WIKI_TOP head=24419:FILL_STAT cape=6570:WIKI_TOP neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_TOP feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Slayer task/Trolls#g1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=1035:WIKI_RANK legs=1033:WIKI_RANK hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4675:WIKI_RANK shield=3842:FILL_STAT head=4708:FILL_STAT cape=13122:WIKI_RANK neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:WIKI_TOP feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:WIKI_TOP ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:WIKI_TOP feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Slayer task/Trolls#g2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=1215",
+   "mid": "weapon=4151:WIKI_RANK shield=12954:FILL_STAT head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=4087:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=5698",
+   "late": "weapon=22324:WIKI_TOP shield=22322:FILL_STAT head=26382:WIKI_RANK cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,27690",
+   "edge": "weapon=4151:WIKI_RANK shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_TOP shield=12954:FILL_STAT head=24419:WIKI_RANK cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:WIKI_RANK legs=24421:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_RANK cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Slayer task/Trolls#g3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:WIKI_RANK ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=1215",
+   "mid": "weapon=4151:WIKI_RANK shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=4087:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=5698",
+   "late": "weapon=22324:WIKI_RANK shield=22322:WIKI_TOP head=26382:WIKI_RANK cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13652,27690",
+   "edge": "weapon=4151:WIKI_RANK shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_RANK shield=12954:WIKI_RANK head=24419:WIKI_RANK cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:WIKI_RANK legs=24421:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_RANK cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Slayer task/Trolls#g4": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4675:WIKI_RANK shield=3842:WIKI_RANK head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=21006:WIKI_RANK shield=27251:WIKI_RANK head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:WIKI_TOP ammo=22947:FILL_STAT body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "One-defence pure": {
+  "One-defence pure#g0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:WIKI_RANK ammo=-:KEEP_EMPTY body=544:WIKI_RANK legs=542:FILL_STAT hands=1065:FILL_STAT feet=3105:WIKI_RANK ring=-:KEEP_EMPTY sets= special=1215",
+   "mid": "weapon=4587:WIKI_RANK shield=3842:WIKI_RANK head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_TOP body=10551:FILL_STAT legs=2497:WIKI_RANK hands=11124:WIKI_RANK feet=3105:WIKI_RANK ring=6737:FILL_STAT sets= special=5698",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:WIKI_TOP sets= special=13652,27690,13576,11804",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_RANK shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:WIKI_RANK ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "One-defence pure#g1": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:WIKI_RANK cape=10498:WIKI_RANK neck=1731:FILL_STAT ammo=892:AMMO_FOR_WEAPON body=544:WIKI_RANK legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:FILL_STAT legs=2497:WIKI_RANK hands=2491:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:WIKI_RANK ammo=11212:AMMO_FOR_WEAPON body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_TOP shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "One-defence pure#g2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:WIKI_RANK neck=12002:WIKI_TOP ammo=20220:WIKI_TOP body=4712:FILL_STAT legs=4714:FILL_STAT hands=11124:WIKI_RANK feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:WIKI_RANK feet=13235:FILL_STAT ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:WIKI_RANK shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Free-to-play Melee training": {
+  "Free-to-play Melee training#g0": {
+   "early": "weapon=1333:WIKI_TOP shield=1201:WIKI_RANK head=1163:WIKI_TOP cape=10498:FILL_STAT neck=1725:WIKI_TOP ammo=-:KEEP_EMPTY body=1127:WIKI_TOP legs=542:FILL_STAT hands=1065:WIKI_RANK feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=1201:WIKI_RANK head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:WIKI_RANK head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "K'ril Tsutsaroth/Strategies": {
+  "K'ril Tsutsaroth/Strategies#g0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:SPECIAL_MAIN shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_RANK shield=-:KEEP_EMPTY head=27235:WIKI_RANK cape=22109:WIKI_RANK neck=19547:WIKI_RANK ammo=11212:AMMO_FOR_WEAPON body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=25975:WIKI_TOP sets= special=12926",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:SPECIAL_MAIN shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:WIKI_RANK neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "K'ril Tsutsaroth/Strategies#g1": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_TOP feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=29589:WIKI_TOP shield=22322:WIKI_TOP head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=22981:WIKI_RANK feet=13239:WIKI_RANK ring=25975:WIKI_TOP sets= special=27690,13652,19675",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_TOP feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:WIKI_RANK legs=29025:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "K'ril Tsutsaroth/Strategies#g2": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=10551:FILL_STAT legs=4759:WIKI_RANK hands=7462:WIKI_TOP feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=29589:WIKI_TOP shield=22322:WIKI_RANK head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:FILL_STAT body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=22981:WIKI_RANK feet=13239:WIKI_RANK ring=20657:WIKI_TOP sets= special=27690,13652,19675",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=22326:WIKI_RANK cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=22327:WIKI_TOP legs=22328:WIKI_TOP hands=7462:WIKI_TOP feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_RANK shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_RANK legs=26386:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "K'ril Tsutsaroth/Strategies#g3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=4759:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=29589:WIKI_TOP shield=22322:WIKI_TOP head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_RANK sets= special=27690,13652,19675,11804",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=21304:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "K'ril Tsutsaroth/Strategies#g4": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:WIKI_RANK cape=21791:FILL_STAT neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Yama/Strategies": {
+  "Yama/Strategies#g0": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:WIKI_RANK ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:WIKI_RANK cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=29589:WIKI_TOP shield=22322:WIKI_TOP head=26382:WIKI_TOP cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13576,11804,13652,27690",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:WIKI_RANK shield=-:KEEP_EMPTY head=26382:WIKI_TOP cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Yama/Strategies#g1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#g2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:WIKI_RANK cape=2412:WIKI_RANK neck=12002:WIKI_TOP ammo=20220:WIKI_RANK body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:WIKI_TOP cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:WIKI_RANK cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:WIKI_RANK legs=4714:WIKI_RANK hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l0": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l1": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l2": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l3": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l4": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l5": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l6": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:FILL_STAT neck=6585:FILL_STAT ammo=20220:FILL_STAT body=10551:FILL_STAT legs=9676:FILL_STAT hands=7462:FILL_STAT feet=11840:FILL_STAT ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:FILL_STAT neck=19553:FILL_STAT ammo=22947:FILL_STAT body=26384:FILL_STAT legs=26386:FILL_STAT hands=22981:FILL_STAT feet=13239:FILL_STAT ring=28307:FILL_STAT sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:FILL_STAT neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=24421:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:FILL_STAT legs=26386:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l7": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l8": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l9": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Yama/Strategies#l10": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:FILL_STAT ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:FILL_STAT shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:FILL_STAT neck=12002:FILL_STAT ammo=22947:FILL_STAT body=21021:FILL_STAT legs=21024:FILL_STAT hands=19544:FILL_STAT feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  }
+ },
+ "Abyssal Sire/Strategies": {
+  "Abyssal Sire/Strategies#g0": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=10551:WIKI_RANK legs=4738:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=11212:FILL_STAT body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=25975:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:FILL_STAT shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=6570:WIKI_RANK neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=20997:FILL_STAT shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g1": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:WIKI_RANK shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:FILL_STAT neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:FILL_STAT body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:FILL_STAT ring=28313:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:WIKI_RANK shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g2": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=2503:WIKI_RANK legs=2497:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=25865:WIKI_RANK shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:WIKI_RANK neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g3": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:FILL_STAT head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=9676:FILL_STAT hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:FILL_STAT head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=24420:FILL_STAT legs=21304:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g4": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=1215",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=4759:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=5698",
+   "late": "weapon=29589:WIKI_TOP shield=22322:WIKI_TOP head=26382:FILL_STAT cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_RANK body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=25975:WIKI_TOP sets= special=27690,13652",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:FILL_STAT shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=22327:WIKI_RANK legs=22328:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=22325:FILL_STAT shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  },
+  "Abyssal Sire/Strategies#g5": {
+   "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=4151:FILL_STAT shield=12954:WIKI_RANK head=10828:FILL_STAT cape=6570:WIKI_RANK neck=6585:WIKI_RANK ammo=20220:WIKI_RANK body=10551:WIKI_RANK legs=4759:WIKI_RANK hands=7462:WIKI_RANK feet=11840:WIKI_RANK ring=6737:FILL_STAT sets= special=",
+   "late": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=21295:WIKI_TOP neck=19553:WIKI_RANK ammo=22947:WIKI_TOP body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=22981:WIKI_TOP feet=13239:WIKI_RANK ring=28307:WIKI_TOP sets= special=13576,11804,29589,19675",
+   "edge": "weapon=4151:FILL_STAT shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:WIKI_RANK legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=24417:WIKI_RANK shield=12954:WIKI_RANK head=24419:FILL_STAT cape=6570:WIKI_RANK neck=11128:FILL_STAT ammo=-:KEEP_EMPTY body=22327:WIKI_RANK legs=22328:WIKI_RANK hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22325:WIKI_TOP shield=-:KEEP_EMPTY head=26382:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=26384:WIKI_TOP legs=26386:WIKI_TOP hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g6": {
+   "early": "weapon=1387:FILL_STAT shield=4156:FILL_STAT head=579:FILL_STAT cape=10498:FILL_STAT neck=1727:FILL_STAT ammo=-:KEEP_EMPTY body=577:FILL_STAT legs=1033:FILL_STAT hands=1059:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=11905:FILL_STAT shield=3842:FILL_STAT head=4708:FILL_STAT cape=2412:WIKI_RANK neck=12002:WIKI_TOP ammo=20220:FILL_STAT body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=4097:FILL_STAT ring=6731:FILL_STAT sets= special=",
+   "late": "weapon=27275:WIKI_TOP shield=-:KEEP_EMPTY head=21018:FILL_STAT cape=21791:WIKI_TOP neck=12002:WIKI_TOP ammo=22947:WIKI_TOP body=21021:WIKI_TOP legs=21024:WIKI_TOP hands=19544:WIKI_RANK feet=13235:WIKI_RANK ring=28313:WIKI_TOP sets= special=",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=11905:FILL_STAT shield=12954:FILL_STAT head=4708:FILL_STAT cape=6570:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=4712:FILL_STAT legs=4714:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "sets": "weapon=22323:FILL_STAT shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+  },
+  "Abyssal Sire/Strategies#g7": {
+   "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
+   "mid": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=10828:FILL_STAT cape=10499:FILL_STAT neck=6585:WIKI_RANK ammo=20220:FILL_STAT body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=7462:WIKI_RANK feet=6328:FILL_STAT ring=6733:FILL_STAT sets= special=",
+   "late": "weapon=20997:WIKI_RANK shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:WIKI_RANK neck=19547:FILL_STAT ammo=11212:AMMO_FOR_WEAPON body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:WIKI_RANK ring=28310:WIKI_TOP sets= special=11804,12926,13652",
+   "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
+   "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652",
+   "sets": "weapon=20997:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:WIKI_RANK legs=4738:WIKI_RANK hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=13652"
+  }
+ }
+}
