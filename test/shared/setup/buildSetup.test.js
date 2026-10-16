@@ -44,6 +44,7 @@ import {
   slayerPages,
   slayerParsedPage,
   syntheticActivity,
+  syntheticLoadouts,
   syntheticPage,
   taskCall,
   variantNamed,
@@ -1821,5 +1822,95 @@ describe('buildSetup: set tabs', () => {
   it('buildSetup: VOID_NOT_LISTED not at Zulrah, whose tables name Void', () => {
     const { build } = tabsOf(zulrah(), ofBank('sets'));
     for (const variant of zulrah().variants) expect(notesOf(build(variant), 'VOID_NOT_LISTED'), variant.label).toEqual([]);
+  });
+
+  it('buildSetup: SWITCHES_TAB, SET_NO_COMPARE and one SET_EFFECT per style on the switches tab; SWITCHES_OFFERED on its base and the qualifying tables of the carried classes, only with call.tabs', () => {
+    // Zulrah with the late bank offers "Void with switches" on Magic, carrying ranged
+    // (setTabs.test.js works it out), with the grid "Zulrah (hybrid)".
+    const { tabs, build } = tabsOf(zulrah(), ofBank('late'));
+    const magic = variantNamed(zulrah(), 'Magic');
+    const switches = tabs.find((tab) => tab.kind === 'switches');
+    expect(switches.id).toBe(`switches:void@${magic.id}`);
+    const result = build(magic, { tab: switches });
+    expect(result.variantId).toBe(switches.id);
+    expect(result.variantReason).toBeNull();
+    expect(result.slots.head.pick.name).toBe('Void mage helm');
+    expect(result.slots.body.reason).toEqual(reason('SET_PIECE', { set: 'Void Knight' }));
+    // Right after the notes of the rows of required items, in the order of 5.4.
+    const at = result.notes.findIndex((entry) => entry.code === 'SWITCHES_TAB');
+    expect(result.notes.slice(0, at).every((entry) => entry.code === 'REQUIRED_NOTE')).toBe(true);
+    const tabNote = reason('SWITCHES_TAB', { helm: 'Void mage helm', styles: ['ranged'], grid: 'Zulrah (hybrid)' });
+    expect(result.notes.slice(at, at + 4)).toEqual([
+      tabNote,
+      reason('SET_NO_COMPARE', { set: 'Void Knight' }),
+      reason('SET_EFFECT', { set: 'Void Knight', effect: '+45% to magic accuracy; elite void provides an additional damage boost of 5% to the Magic set.' }, VOID_KNIGHT),
+      reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.' }, VOID_KNIGHT),
+    ]);
+    expect(reasonSentence(tabNote)).toBe("This setup wears the Void Knight top, robe and gloves found in your synced bank with the Void mage helm, and carries the switches for ranged of the wiki's inventory “Zulrah (hybrid)” on this page.");
+    // Everything fits, and a weapon of the class carried is in the grid (the Toxic blowpipe).
+    for (const code of ['SWITCHES_OVERFLOW', 'SWITCH_MISSING', 'SWITCHES_OFFERED', 'SET_OFFERED', 'SET_TAB']) expect(codes(result.notes), code).not.toContain(code);
+
+    // The base and Ranged, a table on which a "Void with switches" of the class carried could be
+    // built (it names Void for ranged), say it once; Melee and the examples do not.
+    const offered = reason('SWITCHES_OFFERED', { tab: 'Void with switches', styles: ['magic', 'ranged'], grid: 'Zulrah (hybrid)' });
+    expect(reasonSentence(offered)).toBe("The full Void Knight set with the helms for magic and ranged was found in your synced bank. The setup “Void with switches” under More setups wears it and carries the switches of the wiki's inventory “Zulrah (hybrid)”.");
+    for (const variant of zulrah().variants) {
+      const wanted = ['Magic', 'Ranged'].includes(variant.label) ? [offered] : [];
+      expect(notesOf(build(variant), 'SWITCHES_OFFERED'), variant.label).toEqual(wanted);
+    }
+    // Magic has no set tab of its own left, so no SET_OFFERED; Ranged keeps its own.
+    expect(notesOf(build(magic), 'SET_OFFERED')).toEqual([]);
+    expect(codes(build(variantNamed(zulrah(), 'Ranged')).notes)).toEqual(expect.arrayContaining(['SET_OFFERED', 'SWITCHES_OFFERED']));
+    // Only with call.tabs, and never in Recommended, where the tab shows its base as the wiki wrote it.
+    expect(notesOf(build(magic, { given: false }), 'SWITCHES_OFFERED')).toEqual([]);
+    expect(notesOf(build(magic, { mode: 'recommended' }), 'SWITCHES_OFFERED')).toEqual([]);
+    const wiki = build(magic, { tab: switches, mode: 'recommended' });
+    expect(wiki.variantId).toBe(magic.id);
+    expect(wiki).not.toHaveProperty('tab');
+    expect(codes(wiki.notes)).not.toContain('SWITCHES_TAB');
+  });
+
+  it('buildSetup: SWITCH_MISSING where a carried class has no weapon in the grid or from its table', () => {
+    const VOID_SET = [13072, 13073, 8842, 11663, 11664];
+    const TRIDENT_OF_THE_SEAS = 11907;
+    const ARMADYL_CROSSBOW = 11785;
+    const SHARK = 385;
+    const MAGE = { head: ['Ancestral hat / Void mage helm'], body: ['Ancestral robe top / Elite void top'], legs: ['Ancestral robe bottom / Elite void robe'], hands: ['Tormented bracelet / Void knight gloves'], cape: ['Imbued god cape'], feet: ['Eternal boots'] };
+    const RANGE = { head: ['Masori mask (f) / Void ranger helm'], body: ['Masori body (f) / Elite void top'], legs: ['Masori chaps (f) / Elite void robe'], hands: ['Zaryte vambraces / Void knight gloves'], cape: ["Ava's assembler"], feet: ['Pegasian boots'] };
+    // A hybrid page: Magic and Ranged name Void; the example wears the mage helm and carries the
+    // ranger helm, with or without a weapon of its own for ranged.
+    const hybrid = (cells) => syntheticLoadouts([
+      { label: 'Magic', slots: { ...MAGE, weapon: ['Trident of the seas'] } },
+      { label: 'Ranged', slots: { ...RANGE, weapon: ['Armadyl crossbow'] } },
+    ], [{ label: 'Hybrid', worn: { head: 'Void mage helm', body: 'Elite void top', legs: 'Elite void robe', hands: 'Void knight gloves', weapon: 'Trident of the seas' }, grid: { label: 'Hybrid', cells } }]);
+    const switchesSetup = (anActivity, held) => {
+      const { tabs, build } = tabsOf(anActivity, holding(held));
+      const tab = tabs.find((each) => each.kind === 'switches');
+      return build(anActivity.variants.find((variant) => variant.id === tab.baseId), { tab });
+    };
+    const missing = reason('SWITCH_MISSING', { style: 'ranged', variant: 'Ranged' });
+    expect(reasonSentence(missing)).toBe("No weapon for ranged was found in your synced bank among the wiki's Ranged setup of this page and the inventory it carries, so this setup carries none for ranged.");
+
+    // No ranged weapon in the bank and none in the grid: nothing is added, and the tab says so.
+    const none = switchesSetup(hybrid(['Void ranger helm', 'Shark']), [...VOID_SET, TRIDENT_OF_THE_SEAS, SHARK]);
+    expect(none.inventories[0].switches).toBe(0);
+    expect(notesOf(none, 'SWITCH_MISSING')).toEqual([missing]);
+    // The grid's Toxic blowpipe, which no table names, is no weapon switch of a table. Not held, the
+    // grid draws no ranged weapon; held, it draws one, and nothing is missing although nothing is
+    // added (the Ranged walk's weapon is that blowpipe, which the grid names).
+    expect(notesOf(switchesSetup(hybrid(['Void ranger helm', 'Toxic blowpipe']), [...VOID_SET, TRIDENT_OF_THE_SEAS, SHARK]), 'SWITCH_MISSING')).toEqual([missing]);
+    const blowpipe = switchesSetup(hybrid(['Void ranger helm', 'Toxic blowpipe']), [...VOID_SET, TRIDENT_OF_THE_SEAS, TOXIC_BLOWPIPE, SHARK]);
+    expect(blowpipe.inventories[0].cells[1]).toMatchObject({ status: 'owned', held: 1, switchOf: null });
+    expect(blowpipe.inventories[0].switches).toBe(0);
+    expect(notesOf(blowpipe, 'SWITCH_MISSING')).toEqual([]);
+    // The Ranged table's Armadyl crossbow in the grid, not found, and nothing to stand in for it:
+    // the cell is a weapon switch of ranged, so nothing is added, and the grid draws no weapon.
+    const empty = switchesSetup(hybrid(['Void ranger helm', 'Armadyl crossbow']), [...VOID_SET, TRIDENT_OF_THE_SEAS, SHARK]);
+    expect(empty.inventories[0].switches).toBe(0);
+    expect(empty.inventories[0].cells[1]).toMatchObject({ status: 'missing', held: 0 });
+    expect(notesOf(empty, 'SWITCH_MISSING')).toEqual([missing]);
+    // With the crossbow held it is added, or found in the grid's cell: nothing is missing.
+    expect(notesOf(switchesSetup(hybrid(['Void ranger helm', 'Shark']), [...VOID_SET, TRIDENT_OF_THE_SEAS, ARMADYL_CROSSBOW, SHARK]), 'SWITCH_MISSING')).toEqual([]);
+    expect(notesOf(switchesSetup(hybrid(['Void ranger helm', 'Armadyl crossbow']), [...VOID_SET, TRIDENT_OF_THE_SEAS, ARMADYL_CROSSBOW, SHARK]), 'SWITCH_MISSING')).toEqual([]);
   });
 });

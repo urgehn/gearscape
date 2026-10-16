@@ -39,6 +39,7 @@ import {
   slayerEntry,
   slayerFixtureActivities,
   syntheticActivity,
+  syntheticLoadouts,
   syntheticPage,
   tables,
   taskCall,
@@ -1598,9 +1599,11 @@ describe('invariants: set tabs', () => {
     const call = callFor(anActivity, null, { onTask: false });
     const summaries = summariseVariants(ctx, call);
     const tabs = setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
-    const from = (label, { setId = null, given = true } = {}) => {
+    // kind 'switches' asks for the "Void with switches" tab of the table.
+    const from = (label, { setId = null, kind = 'set', given = true } = {}) => {
       const variant = variantNamed(anActivity, label);
-      const tab = setId === null ? null : tabs.find((each) => each.id === `set:${setId}@${variant.id}`);
+      const id = kind === 'switches' ? `switches:void@${variant.id}` : setId === null ? null : `set:${setId}@${variant.id}`;
+      const tab = id === null ? null : tabs.find((each) => each.id === id) ?? null;
       const each = { ...call, variant, summaries, ...(given ? { tabs } : {}), ...(tab === null ? {} : { tab }) };
       const result = buildSetup(ctx, each, 'bank');
       expect(checkSetup(result, ctx, each)).toEqual([]);
@@ -1673,5 +1676,70 @@ describe('invariants: set tabs', () => {
     // Naming another activity.
     expect(coxMelee((result) => { result.notes.find((entry) => entry.code === 'VOID_NOT_LISTED').params.activity = 'Zulrah'; }))
       .toEqual(some(/^notes: rule 24: VOID_NOT_LISTED stands, and the Void set is found and listed nowhere/));
+  });
+
+  it('invariants: rule 22 fails on a dropped cell the tab does not wear, a worn switch, a helm of the worn class, a switch of a class the grid does not carry, and a missing SWITCHES_OVERFLOW', () => {
+    const TRIDENT_OF_THE_SEAS = 11907;
+    const VOID_RANGER_HELM = 11664;
+    const held = (ids) => accountWith({ bank: ids.map(([id, qty = 1]) => ({ id, qty })) });
+    const MAGE = { head: ['Ancestral hat / Void mage helm'], body: ['Ancestral robe top / Elite void top'], legs: ['Ancestral robe bottom / Elite void robe'], hands: ['Tormented bracelet / Void knight gloves'], cape: ['Imbued god cape'], feet: ['Eternal boots'] };
+    const RANGE = { head: ['Masori mask (f) / Void ranger helm'], body: ['Masori body (f) / Elite void top'], legs: ['Masori chaps (f) / Elite void robe'], hands: ['Zaryte vambraces / Void knight gloves'], cape: ["Ava's assembler"], feet: ['Pegasian boots'] };
+    // A hybrid page: Magic and Ranged name Void; the example wears the mage helm and carries the
+    // ranger helm, a rune pouch, a teleport and 25 sharks, and no ranged weapon. The Ranged table's
+    // Armadyl crossbow, Twisted buckler and Ruby dragon bolts (e) are added in front, and three of
+    // the sharks go below the grid (switches.test.js works it out).
+    const hybrid = syntheticLoadouts([
+      { label: 'Magic', slots: { ...MAGE, weapon: ['Trident of the seas'], shield: ['Malediction ward'] } },
+      { label: 'Ranged', slots: { ...RANGE, weapon: ['Armadyl crossbow'], shield: ['Twisted buckler'], ammo: ['Ruby dragon bolts (e)'] } },
+    ], [{
+      label: 'Hybrid',
+      worn: { head: 'Void mage helm', body: 'Elite void top', legs: 'Elite void robe', hands: 'Void knight gloves', weapon: 'Trident of the seas' },
+      grid: { label: 'Hybrid', cells: ['Void ranger helm', 'Rune pouch', 'Teleport to house', ...Array(25).fill('Shark')] },
+    }]);
+    const account = held([[13072], [13073], [8842], [11663], [VOID_RANGER_HELM], [TRIDENT_OF_THE_SEAS], [11924], [11785], [21000], [21944, 120], [385, 30], [12791], [8013, 5]]);
+    const { from, tabs } = tabsOf(hybrid, account);
+    const switches = tabs.find((tab) => tab.kind === 'switches');
+    expect(switches.baseId).toBe('Synthetic#g0');
+    const tab = from('Magic', { kind: 'switches' });
+    const base = from('Magic');
+
+    // A sound result first: three switches in front, three sharks below (from() holds it to []).
+    expect(tab((result) => {
+      expect(result.inventories[0]).toMatchObject({ switches: 3, pushed: 3, switchesOver: 0, dropped: [] });
+    })).toEqual([]);
+    // A dropped cell the tab does not wear: the ranger helm, which it carries.
+    expect(tab((result) => { result.inventories[0].dropped.push({ where: 'cells', at: 0, raw: 'Void ranger helm' }); }))
+      .toEqual(some(/^inventory 1, dropped: rule 22: Void ranger helm is dropped, and the tab does not wear every held copy of it/));
+    // A worn switch: the Armadyl crossbow cell made the tab's own Trident of the Seas.
+    expect(tab((result) => {
+      const [cell] = result.inventories[0].cells;
+      cell.switchOf.ownedId = TRIDENT_OF_THE_SEAS;
+      cell.ref = { wikiName: index().nameOf(TRIDENT_OF_THE_SEAS), kind: 'item', id: result.slots.weapon.pick.itemId, image: null };
+    })).toEqual(some(/: rule 22: the switch Trident of the Seas is worn by the setup, and 1 is held/));
+    // A helm of another class than the one worn.
+    expect(tab((result) => { result.slots.head.pick = { ...result.slots.head.pick, itemId: VOID_RANGER_HELM, ownedId: VOID_RANGER_HELM, name: 'Void ranger helm' }; }))
+      .toEqual(some(/^head: rule 22: the slot holds no piece of the Void Knight set for magic/));
+    // A switch of a class the grid does not carry.
+    expect(tab((result) => { result.inventories[0].cells[0].switchOf.cls = 'melee'; }))
+      .toEqual(some(/^switch Armadyl crossbow: rule 22: the switch is for melee, which the tab does not carry/));
+    // SWITCHES_OVERFLOW taken away, and miscounted.
+    const overflowAt = (result) => result.notes.findIndex((entry) => entry.code === 'SWITCHES_OVERFLOW');
+    expect(tab((result) => { result.notes.splice(overflowAt(result), 1); }))
+      .toEqual(some(/^notes: rule 22: SWITCHES_OVERFLOW does not stand, and the grid pushes 3 cells and 0 switches below the 28/));
+    expect(tab((result) => { result.notes[overflowAt(result)] = reason('SWITCHES_OVERFLOW', { n: 3, m: 2 }); }))
+      .toEqual(some(/^notes: rule 22: SWITCHES_OVERFLOW stands, and the grid pushes 3 cells/));
+    // The counts of the grid against its cells.
+    expect(tab((result) => { result.inventories[0].pushed = 2; })).toEqual(some(/^inventory 1, grid: rule 22: the counts say 3 switches, 2 pushed and 0 below/));
+    // A cell pushed below the grid that gives up no slot by D26: the rune pouch, in a shark's place.
+    expect(tab((result) => {
+      const inventory = result.inventories[0];
+      const pouch = inventory.cells.findIndex((cell) => cell?.raw === 'Rune pouch');
+      [inventory.cells[pouch], inventory.overflow[0]] = [inventory.overflow[0], inventory.cells[pouch]];
+    })).toEqual(some(/^inventory 1, overflow 1: rule 22: Rune pouch is pushed below the grid, and it is no empty, not-found, repeated or consumable cell/));
+    // The first inventory not the plan's grid.
+    expect(tab((result) => { result.inventories[0].label = 'Another'; })).toEqual(some(/^inventories: rule 22: the first inventory is Another, and the wiki's grid of the tab is Hybrid/));
+    // SWITCHES_OFFERED taken away from the base.
+    expect(base((result) => { result.notes = result.notes.filter((entry) => entry.code !== 'SWITCHES_OFFERED'); }))
+      .toEqual(some(/^notes: rule 23: SWITCHES_OFFERED does not stand, and this table is offered “Void with switches”/));
   });
 });

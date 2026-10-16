@@ -6,18 +6,24 @@
 // written here with item names of the slices. Every bank is invented for the test.
 import { describe, expect, it, vi } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { buildSetup, checkSetup, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { annotateInventory } from '../../../src/shared/setup/inventory.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { isCheap, riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
-import { callKey, cellRole, createRoleBook, standIn, takenOf, wornStack } from '../../../src/shared/setup/switches.js';
+import { planGrid, setTabsOf, switchesPlanOf } from '../../../src/shared/setup/setTabs.js';
+import { callKey, cellRole, createRoleBook, layoutSwitches, standIn, takenOf, voidSwitches, wornStack } from '../../../src/shared/setup/switches.js';
 import {
   accountWith,
   activity,
   activityEnv,
+  bank,
   callFor,
+  classIndex,
   contextFor,
   index,
+  syntheticLoadouts,
   syntheticPage,
   syntheticTables,
   variantNamed,
@@ -672,5 +678,300 @@ describe('switches: the fixtures', () => {
     const off = standsOf(ctx, withRisk(false), magic.inventories[0]);
     expect(shown(off.get("Black d'hide body").stand)).toEqual(['Masori body', 'listed', 'Ranged']);
     expect(shown(off.get("Black d'hide chaps").stand)).toEqual(["Red d'hide chaps", 'listed', 'Ranged']);
+  });
+});
+
+// "Void with switches" (the set alternative plan, D24 to D26, task 8): the tab draws the wiki's own
+// switching grid, drops what it wears, adds only the weapon a carried class lacks and fits it all in
+// 28. Theatre of Blood, Barrows and a Zulrah-like hybrid page are no fixtures: their shapes are
+// written here with item names of the slices, and every bank is invented.
+describe('switches: Void with switches', () => {
+  const ELITE_VOID_TOP = 13072;
+  const ELITE_VOID_ROBE = 13073;
+  const VOID_KNIGHT_GLOVES = 8842;
+  const VOID_MAGE_HELM = 11663;
+  const VOID_RANGER_HELM = 11664;
+  const VOID_MELEE_HELM = 11665;
+  const GHRAZI_RAPIER = 22324;
+  const SANGUINESTI_STAFF = 22323;
+  const MALEDICTION_WARD = 11924;
+  const TWISTED_BUCKLER = 21000;
+  const RUBY_DRAGON_BOLTS_E = 21944;
+  const DRAGON_KNIFE = 22804;
+  const KARILS_CROSSBOW = 4734;
+  const BOLT_RACK = 4740;
+  const SPADE = 952;
+  const BACKSLASH = String.fromCharCode(92);
+  const VOID_SET = [[ELITE_VOID_TOP], [ELITE_VOID_ROBE], [VOID_KNIGHT_GLOVES], [VOID_MAGE_HELM], [VOID_RANGER_HELM], [VOID_MELEE_HELM]];
+
+  // The lists of a whole table of each class that name Void for it beside the best armour.
+  const MELEE = { weapon: ['Scythe of vitur', 'Ghrazi rapier'], head: ['Torva full helm / Void melee helm'], body: ['Torva platebody / Elite void top'], legs: ['Torva platelegs / Elite void robe'], hands: ['Ferocious gloves / Void knight gloves'], cape: ['Infernal cape'], feet: ['Primordial boots'] };
+  const MAGE = { weapon: ['Sanguinesti staff', 'Trident of the swamp'], head: ['Ancestral hat / Void mage helm'], body: ['Ancestral robe top / Elite void top'], legs: ['Ancestral robe bottom / Elite void robe'], hands: ['Tormented bracelet / Void knight gloves'], cape: ['Imbued god cape'], feet: ['Eternal boots'] };
+  const RANGE = { weapon: ['Twisted bow', 'Toxic blowpipe'], ammo: ['Dragon arrow'], head: ['Masori mask (f) / Void ranger helm'], body: ['Masori body (f) / Elite void top'], legs: ['Masori chaps (f) / Elite void robe'], hands: ['Zaryte vambraces / Void knight gloves'], cape: ["Ava's assembler"], feet: ['Pegasian boots'] };
+  const wearing = (helm, weapon) => ({ head: helm, body: 'Elite void top', legs: 'Elite void robe', hands: 'Void knight gloves', weapon });
+
+  // Modelled on Theatre of Blood: Melee, Mage and Range name the whole Elite Void set with the helm
+  // of their class; the Entry Mode table's own grid carries the ranger and mage helms with its
+  // poisoned dagger; the loadout "Learner/Void" wears the melee helm and carries the other two.
+  const theatre = () => syntheticLoadouts([
+    { label: 'Melee', slots: MELEE },
+    { label: 'Mage', slots: MAGE },
+    { label: 'Range', slots: RANGE },
+    { label: 'Entry Mode', slots: MELEE, grids: [{ label: 'Entry Mode', cells: ['Void ranger helm', 'Void mage helm', 'Dragon dagger(p++)', 'Shark'] }] },
+  ], [{
+    label: 'Learner/Void',
+    worn: wearing('Void melee helm', 'Ghrazi rapier'),
+    grid: { label: 'Learner/Void', cells: ['Void ranger helm', 'Void mage helm', 'Toxic blowpipe', 'Trident of the swamp', 'Necklace of anguish', "Ava's assembler", 'Occult necklace', 'Shark', 'Shark', 'Shark'] },
+  }]);
+
+  // A hybrid page modelled on Zulrah's "Void Mage and Ranged": Magic and Ranged name Void; the
+  // example wears the mage helm and carries the ranger helm, and no ranged weapon. ranged: the lists
+  // of the Ranged table beside its Void; magicShield: the shield the Magic table lists.
+  const hybrid = ({ ranged = { weapon: ['Armadyl crossbow'], shield: ['Twisted buckler'], ammo: ['Ruby dragon bolts (e)'] }, magicShield = 'Malediction ward', cells = ['Void ranger helm', 'Shark', 'Shark', 'Shark'] } = {}) => syntheticLoadouts([
+    { label: 'Magic', slots: { ...MAGE, weapon: ['Trident of the seas'], shield: [magicShield] } },
+    { label: 'Ranged', slots: { ...RANGE, ...ranged } },
+  ], [{ label: 'Hybrid', worn: wearing('Void mage helm', 'Trident of the seas'), grid: { label: 'Hybrid', cells } }]);
+
+  // Modelled on Barrows' "Magic (High level)": the table names Void for magic, and its own grid
+  // carries the Elite void top, robe and gloves and the ranger helm, to switch to ranged Void.
+  const barrows = () => syntheticLoadouts([
+    {
+      label: 'Magic (High level)',
+      slots: { weapon: ['Trident of the seas'], head: ["Ahrim's hood / Void mage helm"], body: ["Ahrim's robetop / Elite void top"], legs: ["Ahrim's robeskirt / Elite void robe"], hands: ['Tormented bracelet / Void knight gloves'], cape: ['Imbued god cape'], feet: ['Eternal boots'] },
+      grids: [{ label: 'Magic (High level)', cells: ['Elite void top', 'Elite void robe', 'Void knight gloves', 'Void ranger helm', "Karil's crossbow", `Bolt rack${BACKSLASH}100`, 'Spade', 'Shark', 'Shark'] }],
+    },
+    { label: 'Ranged', slots: { ...RANGE, weapon: ["Karil's crossbow"], ammo: ['Bolt rack'] } },
+  ]);
+
+  // The switches tab of an activity for a bank, built and held to checkSetup(); with its call, its
+  // plan and its grid. Also the setups of the activity's tables, built with call.tabs.
+  function switchesTab(anActivity, held) {
+    const ctx = ctxOf(held);
+    const call = callFor(anActivity, null, { onTask: false });
+    const summaries = summariseVariants(ctx, call);
+    const tabs = setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
+    const plan = switchesPlanOf(ctx, call, summaries, createRoleBook(ctx, call));
+    const tab = tabs.find((each) => each.kind === 'switches') ?? null;
+    if (plan === null || tab === null) return { ctx, call, summaries, tabs, plan, tab, result: null };
+    const base = anActivity.variants.find((variant) => variant.id === plan.baseId);
+    const each = { ...call, variant: base, summaries, tabs, tab };
+    const result = buildSetup(ctx, each, 'bank');
+    expect(checkSetup(result, ctx, each)).toEqual([]);
+    const selection = selectSlots(ctx, each, { explain: false, force: { setId: 'void', pieceFallback: true } });
+    const book = createRoleBook(ctx, each, { worn: WORN_SLOTS.map((slot) => selection.slots[slot].pick?.ownedId).filter(Number.isInteger), carried: selection.special });
+    const switches = voidSwitches(ctx, each, plan, book, planGrid(anActivity, plan));
+    return { ctx, call: each, summaries, tabs, plan, tab, result, grid: result.inventories[0], switches };
+  }
+  const cellsShown = (cells) => cells.map((cell) => (cell === null ? null : [cell.ref?.wikiName ?? cell.raw, cell.status, cell.held]));
+  const switchesShown = (switches) => switches.map((cell) => [index().nameOf(cell.switchOf.ownedId), cell.switchOf.part, cell.qty, cell.switchOf.cls, cell.switchOf.variantLabel]);
+
+  it("switches: the tab draws the wiki's grid of D24", () => {
+    // Zulrah with the late bank: its tables have no inventory, so the tab draws the grid of the
+    // loadout that wears the Void mage helm, "Zulrah (hybrid)", and not "Zulrah (max hybrid)" of the
+    // first example, the first grid the Magic setup stands above.
+    const zulrah = activity('Zulrah/Strategies');
+    const late = switchesTab(zulrah, bank('late').map(({ id, qty }) => [id, qty]));
+    expect(late.grid.label).toBe('Zulrah (hybrid)');
+    expect(late.result.inventories).toHaveLength(1);
+    expect(late.result.tab).toEqual({ kind: 'switches', setId: 'void', baseId: variantNamed(zulrah, 'Magic').id, label: 'Void with switches', set: 'Void Knight', styles: ['magic', 'ranged'], helm: 'Void mage helm', grid: 'Zulrah (hybrid)' });
+    // Below it the page's loose inventories alone, of which Zulrah has none: the examples' grids
+    // stand below a table without an inventory, not below a setup that draws one.
+    expect(otherInventories(late.ctx, late.call, 'bank', { worn: [], carried: [] })).toEqual([]);
+    expect(otherInventories(late.ctx, { ...late.call, tab: undefined }, 'bank', { worn: [], carried: [] }).map((each) => each.label)).toContain('Zulrah (max hybrid)');
+
+    // Modelled on Theatre of Blood: the base is Melee, first in orderVariants() (it ties Entry Mode,
+    // and stands first on the page), which has no inventory of its own; so the tab draws the
+    // loadout's "Learner/Void", not the Entry Mode table's own grid with the poisoned dagger.
+    const tob = theatre();
+    const { plan, grid } = switchesTab(tob, [...VOID_SET, [GHRAZI_RAPIER], [TOXIC_BLOWPIPE], [SANGUINESTI_STAFF], [SHARK, 10]]);
+    expect(plan).toMatchObject({ baseId: 'Synthetic#g0', worn: 'melee', carried: ['ranged', 'magic'], grid: { variantId: 'Synthetic#l0', label: 'Learner/Void', owner: { kind: 'loadout', variantId: 'Synthetic#l0', label: 'Learner/Void' }, at: 0 } });
+    expect(grid.label).toBe('Learner/Void');
+  });
+
+  it("switches: the wiki's helm and weapon cells are found or stood in, and nothing is added where the grid holds a weapon of each carried class", () => {
+    // Theatre of Blood: the ranger and mage helms are found as themselves, the Toxic blowpipe too;
+    // the Trident of the swamp, which the Mage table lists in weapon row 2, takes the Mage table's
+    // pick, the Sanguinesti staff of row 1 (listed). The grid holds a weapon switch of each carried
+    // class (the blowpipe of Range's row 2, the trident of Mage's), so nothing is added.
+    const { grid, switches, result } = switchesTab(theatre(), [...VOID_SET, [GHRAZI_RAPIER], [TOXIC_BLOWPIPE], [SANGUINESTI_STAFF], [SHARK, 10]]);
+    expect(switches).toEqual([]);
+    expect(grid.switches).toBe(0);
+    expect(cellsShown(grid.cells.slice(0, 4))).toEqual([
+      ['Void ranger helm', 'owned', 1],
+      ['Void mage helm', 'owned', 1],
+      ['Toxic blowpipe', 'owned', 1],
+      ['Trident of the swamp', 'substitute', 1],
+    ]);
+    expect(grid.cells[3].chosen.wikiName).toBe('Sanguinesti staff');
+    expect(grid.cells[3].standIn).toMatchObject({ kind: 'listed', variantId: 'Synthetic#g1' });
+    expect(result.slots.head.pick.name).toBe('Void melee helm');
+    // Zulrah with the late bank: the ranger helm and the blowpipe of "Zulrah (hybrid)" are found.
+    const zulrah = switchesTab(activity('Zulrah/Strategies'), bank('late').map(({ id, qty }) => [id, qty]));
+    expect(zulrah.switches).toEqual([]);
+    expect(cellsShown(zulrah.grid.cells.slice(0, 2))).toEqual([['Void ranger helm', 'owned', 1], ['Toxic blowpipe', 'owned', 1]]);
+  });
+
+  it('switches: a weapon is added where the grid lacks one of a carried class, with its bolts as one stack, or a held stack of a thrown weapon, and a one-handed weapon brings its table\'s shield where the base wears another', () => {
+    const held = [...VOID_SET, [TRIDENT_OF_THE_SEAS], [MALEDICTION_WARD], [ARMADYL_CROSSBOW], [TWISTED_BUCKLER], [RUBY_DRAGON_BOLTS_E, 120], [SHARK, 10]];
+    // The Ranged table's bank walk wears the Armadyl crossbow, the Twisted buckler and the Ruby
+    // dragon bolts (e) of its lists; the tab (Magic, the base) wears the Malediction ward.
+    const bolts = switchesTab(hybrid(), held);
+    expect(switchesShown(bolts.switches)).toEqual([
+      ['Armadyl crossbow', 'weapon', 1, 'ranged', 'Ranged'],
+      ['Ruby dragon bolts (e)', 'ammo', 120, 'ranged', 'Ranged'],
+      ['Twisted buckler', 'shield', 1, 'ranged', 'Ranged'],
+    ]);
+    // They take the first slots, before the wiki's cells, each with what it is for.
+    expect(cellsShown(bolts.grid.cells.slice(0, 5))).toEqual([
+      ['Armadyl crossbow', 'switch', 1],
+      ['Ruby dragon bolts (e)', 'switch', 120],
+      ['Twisted buckler', 'switch', 1],
+      ['Void ranger helm', 'owned', 1],
+      ['Shark', 'owned', 1],
+    ]);
+    expect(bolts.grid.cells[1].reason).toEqual(reason('INV_SWITCH_STYLE', { item: 'Ruby dragon bolts (e)', part: 'ammo', style: 'ranged', variant: 'Ranged', weapon: 'Armadyl crossbow' }));
+    expect(bolts.grid.cells[0].switchOf).toEqual({ cls: 'ranged', part: 'weapon', variantId: 'Synthetic#g1', variantLabel: 'Ranged', ownedId: ARMADYL_CROSSBOW });
+    expect(bolts.grid.lines.slice(0, 3).map((line) => [line.ref.wikiName, line.status])).toEqual([['Armadyl crossbow', 'switch'], ['Ruby dragon bolts (e)', 'switch'], ['Twisted buckler', 'switch']]);
+    expect([bolts.grid.switches, bolts.grid.pushed, bolts.grid.switchesOver]).toEqual([3, 0, 0]);
+    expect(bolts.result.slots.shield.pick.name).toBe('Malediction ward');
+
+    // A thrown weapon held 150 times is carried as its stack, and fires nothing from the slot.
+    const knife = switchesTab(hybrid({ ranged: { weapon: ['Dragon knife'], shield: ['Twisted buckler'] } }), [...VOID_SET, [TRIDENT_OF_THE_SEAS], [MALEDICTION_WARD], [DRAGON_KNIFE, 150], [TWISTED_BUCKLER], [SHARK, 10]]);
+    expect(switchesShown(knife.switches)).toEqual([['Dragon knife', 'weapon', 150, 'ranged', 'Ranged'], ['Twisted buckler', 'shield', 1, 'ranged', 'Ranged']]);
+    // Where the base wears the shield the Ranged table picks, no shield is added.
+    const same = switchesTab(hybrid({ magicShield: 'Twisted buckler' }), held);
+    expect(same.result.slots.shield.pick.name).toBe('Twisted buckler');
+    expect(switchesShown(same.switches)).toEqual([['Armadyl crossbow', 'weapon', 1, 'ranged', 'Ranged'], ['Ruby dragon bolts (e)', 'ammo', 120, 'ranged', 'Ranged']]);
+    // A two-handed weapon brings no shield.
+    const blowpipe = switchesTab(hybrid({ ranged: { weapon: ['Toxic blowpipe'], shield: ['Twisted buckler'] } }), [...VOID_SET, [TRIDENT_OF_THE_SEAS], [MALEDICTION_WARD], [TOXIC_BLOWPIPE], [TWISTED_BUCKLER], [SHARK, 10]]);
+    expect(switchesShown(blowpipe.switches)).toEqual([['Toxic blowpipe', 'weapon', 1, 'ranged', 'Ranged']]);
+  });
+
+  it("switches: Barrows' grid drops the Void pieces the tab wears", () => {
+    const held = [...VOID_SET, [TRIDENT_OF_THE_SEAS], [KARILS_CROSSBOW], [BOLT_RACK, 100], [SPADE], [SHARK, 2]];
+    // The base is "Magic (High level)", whose own grid is the evidence (it names Void for magic and
+    // carries the ranger helm). The tab wears the Elite void top, robe and gloves, the bank's only
+    // copies: their cells are dropped, and the ranger helm's stays. Karil's crossbow is a weapon the
+    // Ranged table lists, so nothing is added.
+    const { grid, switches, plan } = switchesTab(barrows(), held);
+    expect(plan).toMatchObject({ baseId: 'Synthetic#g0', worn: 'magic', carried: ['ranged'], grid: { owner: { kind: 'table', variantId: 'Synthetic#g0' } } });
+    expect(switches).toEqual([]);
+    expect(grid.dropped).toEqual([
+      { where: 'cells', at: 0, raw: 'Elite void top' },
+      { where: 'cells', at: 1, raw: 'Elite void robe' },
+      { where: 'cells', at: 2, raw: 'Void knight gloves' },
+    ]);
+    expect(cellsShown(grid.cells.slice(0, 7))).toEqual([
+      ['Void ranger helm', 'owned', 1],
+      ["Karil's crossbow", 'owned', 1],
+      ['Bolt rack', 'owned', 100],
+      ['Spade', 'owned', 1],
+      ['Shark', 'owned', 1],
+      ['Shark', 'owned', 1],
+      null,
+    ]);
+    expect(grid.cells).toHaveLength(28);
+    // In no cell, no line and not in the folded list.
+    const names = (list) => list.map((entry) => entry?.ref?.wikiName ?? entry?.raw);
+    for (const list of [grid.cells, grid.lines, grid.notFound]) expect(names(list)).not.toEqual(expect.arrayContaining(['Elite void top']));
+    // With a second Elite void top held, one is worn and its cell keeps the other.
+    const second = switchesTab(barrows(), [...held, [ELITE_VOID_TOP]]);
+    expect(second.grid.dropped.map((entry) => entry.raw)).toEqual(['Elite void robe', 'Void knight gloves']);
+    expect(cellsShown(second.grid.cells.slice(0, 1))).toEqual([['Elite void top', 'owned', 1]]);
+  });
+
+  it('switches: the layout gives up empty cells, then cells drawn empty, then repeated copies, then consumables, and never the rune pouch or a teleport', () => {
+    const cell = (raw) => ({ raw });
+    // 28 wiki cells: a rune pouch, a teleport, an empty slot, a cell drawn empty, three sharks, a
+    // prayer potion and twenty items of their own; one cell past the 28.
+    const wiki = [cell('Rune pouch'), cell('Teleport to house'), null, cell('Lost item'), cell('Shark'), cell('Shark'), cell('Shark'), cell('Prayer potion(4)'),
+      ...Array.from({ length: 20 }, (_, i) => cell(`Item ${i + 8}`))];
+    const own = [cell('Extra')];
+    const predicates = {
+      drawnEmpty: (each) => each.raw === 'Lost item',
+      repeated: (each) => each.raw,
+      consumable: (each) => ['Shark', 'Prayer potion(4)'].includes(each.raw),
+    };
+    const added = (n) => Array.from({ length: n }, (_, i) => ({ raw: null, origin: 'switches', switchOf: { n: i + 1 } }));
+    const layout = (n) => layoutSwitches(added(n), wiki, own, predicates);
+    const raws = (list) => list.map((each) => (each === null ? null : each.raw ?? `S${each.switchOf.n}`));
+
+    // Nothing added: the wiki's grid as it is.
+    expect(raws(layout(0).cells)).toEqual(raws(wiki));
+    expect(layout(0)).toMatchObject({ switches: 0, pushed: 0, switchesOver: 0, dropped: [] });
+    // One switch takes the empty slot: no item is pushed.
+    expect(raws(layout(1).cells).slice(0, 4)).toEqual(['S1', 'Rune pouch', 'Teleport to house', 'Lost item']);
+    expect(layout(1)).toMatchObject({ switches: 1, pushed: 0, switchesOver: 0 });
+    expect(raws(layout(1).overflow)).toEqual(['Extra']);
+    // Two: then the cell drawn empty.
+    expect(raws(layout(2).overflow)).toEqual(['Lost item', 'Extra']);
+    // Four: then the later copies of the shark, the last first; the first shark stays.
+    expect(raws(layout(4).overflow)).toEqual(['Lost item', 'Shark', 'Shark', 'Extra']);
+    expect(raws(layout(4).cells).slice(0, 8)).toEqual(['S1', 'S2', 'S3', 'S4', 'Rune pouch', 'Teleport to house', 'Shark', 'Prayer potion(4)']);
+    // Six: then the consumables, the last first: the prayer potion, then the first shark.
+    expect(raws(layout(6).overflow)).toEqual(['Lost item', 'Shark', 'Shark', 'Shark', 'Prayer potion(4)', 'Extra']);
+    expect(layout(6)).toMatchObject({ switches: 6, pushed: 5, switchesOver: 0 });
+    // Seven: nothing else gives up its slot, so the last switch goes below the grid itself; the
+    // rune pouch and the teleport stay.
+    const seven = layout(7);
+    expect(raws(seven.cells)).toEqual(['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'Rune pouch', 'Teleport to house', ...Array.from({ length: 20 }, (_, i) => `Item ${i + 8}`)]);
+    expect(raws(seven.overflow)).toEqual(['Lost item', 'Shark', 'Shark', 'Shark', 'Prayer potion(4)', 'Extra', 'S7']);
+    expect(seven).toMatchObject({ switches: 7, pushed: 5, switchesOver: 1 });
+    // A cell the tab wears is dropped, and its slot is free.
+    const worn = layoutSwitches(added(1), wiki, own, { ...predicates, worn: (each) => each.raw === 'Item 9' });
+    expect(worn.dropped).toEqual([{ where: 'cells', at: 9, raw: 'Item 9' }]);
+    expect(raws(worn.cells)).not.toContain('Item 9');
+    expect(raws(worn.cells)).toContain(null);
+    expect(worn).toMatchObject({ pushed: 0, switchesOver: 0 });
+  });
+
+  it('switches: … switches that still do not fit go below the grid themselves, each with SWITCHES_OVERFLOW and its counts', () => {
+    const cell = (raw) => ({ raw });
+    // Twenty-eight items of their own, none drawn empty, repeated or a consumable: the two switches
+    // go below the grid, after the grid's own overflow.
+    const full = Array.from({ length: 28 }, (_, i) => cell(`Item ${i + 1}`));
+    const two = layoutSwitches([{ raw: null, origin: 'switches', switchOf: { n: 1 } }, { raw: null, origin: 'switches', switchOf: { n: 2 } }], full, [cell('Extra')], { repeated: (each) => each.raw });
+    expect(two.cells).toEqual(full);
+    expect(two.overflow.map((each) => each.raw ?? `S${each.switchOf.n}`)).toEqual(['Extra', 'S1', 'S2']);
+    expect(two).toMatchObject({ switches: 2, pushed: 0, switchesOver: 2 });
+
+    // Built: the hybrid grid of the ranger helm, a rune pouch, a teleport and 25 sharks, with three
+    // switches. Thirty sharks are held, so none is drawn empty; the three last sharks go below.
+    const held = [...VOID_SET, [TRIDENT_OF_THE_SEAS], [MALEDICTION_WARD], [ARMADYL_CROSSBOW], [TWISTED_BUCKLER], [RUBY_DRAGON_BOLTS_E, 120], [SHARK, 30], [12791], [8013, 5]];
+    const sharks = switchesTab(hybrid({ cells: ['Void ranger helm', 'Rune pouch', 'Teleport to house', ...Array(25).fill('Shark')] }), held);
+    expect([sharks.grid.switches, sharks.grid.pushed, sharks.grid.switchesOver]).toEqual([3, 3, 0]);
+    expect(cellsShown(sharks.grid.overflow)).toEqual([['Shark', 'owned', 1], ['Shark', 'owned', 1], ['Shark', 'owned', 1]]);
+    const overflow = reason('SWITCHES_OVERFLOW', { n: 3, m: 3 });
+    expect(sharks.result.notes.filter((entry) => entry.code === 'SWITCHES_OVERFLOW')).toEqual([overflow]);
+    expect(reasonSentence(overflow)).toBe("The 3 switches GearScape adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.");
+
+    // Built: the ranger helm and 27 items of the late bank of their own (no weapon, no ammunition,
+    // no consumable, no Void piece, nothing the tab wears): nothing gives up its slot, and the three
+    // switches go below.
+    const skip = new Set([ELITE_VOID_TOP, ELITE_VOID_ROBE, VOID_KNIGHT_GLOVES, VOID_MAGE_HELM, VOID_RANGER_HELM, VOID_MELEE_HELM, TWISTED_BUCKLER, MALEDICTION_WARD]);
+    const candidates = [...new Map(bank('late').filter(({ id }) => !skip.has(id) && index().row(id)?.page === index().nameOf(id) && classIndex().classOf(id) === null
+      && !['weapon', 'ammo'].includes(index().equipmentFor(id)?.slot)).map(({ id }) => [index().nameOf(id), id])).values()];
+    const items = [...held, ...candidates.map((id) => [id])];
+    const probe = switchesTab(hybrid(), items);
+    const wornByTab = new Set(WORN_SLOTS.map((slot) => probe.result.slots[slot].pick?.ownedId));
+    const own = candidates.filter((id) => !wornByTab.has(id)).slice(0, 27);
+    expect(own).toHaveLength(27);
+    const unique = switchesTab(hybrid({ cells: ['Void ranger helm', ...own.map((id) => index().nameOf(id))] }), items);
+    expect(unique.grid.cells.slice(0, 28).every((each) => each?.status === 'owned')).toBe(true);
+    expect([unique.grid.switches, unique.grid.pushed, unique.grid.switchesOver]).toEqual([3, 0, 3]);
+    expect(unique.grid.overflow.map((each) => each.status)).toEqual(['switch', 'switch', 'switch']);
+    const over = reason('SWITCHES_OVERFLOW', { n: 3, m: 0, k: 3 });
+    expect(unique.result.notes.filter((entry) => entry.code === 'SWITCHES_OVERFLOW')).toEqual([over]);
+    expect(reasonSentence(over)).toBe("The 3 switches GearScape adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.");
+  });
+
+  it('switches: voidSwitches adds nothing without a plan, a book or a known bank', () => {
+    const { ctx, call, plan } = switchesTab(hybrid(), [...VOID_SET, [TRIDENT_OF_THE_SEAS], [ARMADYL_CROSSBOW], [SHARK, 10]]);
+    const book = createRoleBook(ctx, call);
+    const grid = planGrid(call.activity, plan);
+    expect(voidSwitches(ctx, call, null, book, grid)).toEqual([]);
+    expect(voidSwitches(ctx, call, plan, null, grid)).toEqual([]);
+    expect(voidSwitches(contextFor(accountWith({})), call, plan, book, grid)).toEqual([]);
+    expect(voidSwitches(ctx, call, plan, book, grid).map((cell) => cell.ref.wikiName)).toEqual(['Armadyl crossbow']);
   });
 });

@@ -189,6 +189,50 @@ const setOffered = refusing(
     : 'The full {sets} sets, which the wiki lists for this setup, were found in your synced bank. The setups {tabs} under More setups wear them.'),
 );
 
+// --- Void with switches (the set alternative plan, 5.7, task 8; the amendment's 9.12) ----------
+
+// A list of combat classes, each one of the three, as "ranged" or "magic and ranged" says them.
+const noStyles = (name) => (params) => ([params[name]].flat().every((style) => STYLE_CLASSES.includes(style)) ? null : name);
+// What a switch GearScape adds is, by its part: the weapon of a class the wiki's inventory lacks,
+// the ammunition that weapon fires, the shield worn with it. `weapon` names the weapon of the
+// ammunition and of the shield; of the weapon itself there is none to name.
+const SWITCH_STYLE_WHY = Object.freeze({
+  weapon: "{item}: the switch for {style}, the weapon the {variant} setup of this page wears from your synced bank. The wiki's inventory has no {style} weapon.",
+  ammo: '{item}: the switch for {style}, the ammunition {weapon} fires in the {variant} setup of this page.',
+  shield: '{item}: the switch for {style}, the shield the {variant} setup of this page wears with {weapon}.',
+});
+const switchStyle = refusing(
+  (params) => {
+    if (!STYLE_CLASSES.includes(params.style)) return 'style';
+    if (!Object.hasOwn(SWITCH_STYLE_WHY, params.part)) return 'part';
+    return params.part === 'weapon' && has(params.weapon) ? 'weapon' : null;
+  },
+  (params) => SWITCH_STYLE_WHY[params.part],
+);
+// How many switches GearScape adds (n), how many of the wiki's items they push below the grid (m)
+// and how many of the switches do not fit either (k, at least 1 and at most n where given). Where
+// no wiki item gave up its slot (m = 0) the sentence is of the switches alone, and k is needed.
+const switchesOverflow = refusing(
+  (params) => {
+    if (!(Number.isInteger(params.n) && params.n >= 1)) return 'n';
+    if (!(Number.isInteger(params.m) && params.m >= 0)) return 'm';
+    if (has(params.k) && !(Number.isInteger(params.k) && params.k >= 1 && params.k <= params.n)) return 'k';
+    return params.m === 0 && !has(params.k) ? 'm' : null;
+  },
+  (params) => {
+    const { n, m, k } = params;
+    const are = (count) => counted(count, 'is', 'are');
+    const doNot = (count) => counted(count, 'does not', 'do not');
+    const switches = (count) => counted(count, 'switch', 'switches');
+    if (m === 0) {
+      const which = k === n ? `The {n} ${switches(n)} GearScape adds` : `{k} of the {n} ${switches(n)} GearScape adds`;
+      return `${which} ${doNot(k)} fit in the 28 slots of the wiki's inventory and ${are(k)} listed below the grid.`;
+    }
+    const first = `The {n} ${switches(n)} GearScape adds ${counted(n, 'takes the first slot', 'take the first slots')} of the inventory, so {m} ${counted(m, 'item', 'items')} of the wiki's inventory ${doNot(m)} fit in its 28 slots. ${counted(m, 'It is', 'They are')} listed below the grid.`;
+    return has(k) ? `${first} {k} ${switches(k)} ${doNot(k)} fit either and ${are(k)} listed there too.` : first;
+  },
+);
+
 // --- The sentences of a Wilderness setup (the Wilderness spec's section 6, its plan's 5.4) -----
 
 // The items kept on a death, as the settings offer them (ruling 5): a form for each. An item is
@@ -674,6 +718,17 @@ const CATALOGUE = {
   SET_OFFERED: ['ACCOUNT', 'info', 'sets tabs', '', setOffered],
   VOID_NOT_LISTED: ['WIKI', 'info', 'activity', '',
     "The full Void Knight set was found in your synced bank, but none of the wiki's setups for {activity} lists it, so GearScape offers no Void setup here."],
+  // "Void with switches" (the set alternative plan, 5.7, task 8; §9.12): the setup that wears the
+  // Void set with the helm of one style and carries the wiki's own switching inventory. `styles`
+  // are the classes it carries switches for (SWITCHES_TAB), or every class whose helm was found,
+  // the one worn first (SWITCHES_OFFERED).
+  SWITCHES_TAB: ['RULE', 'info', 'helm styles grid', '', refusing(noStyles('styles'),
+    () => "This setup wears the Void Knight top, robe and gloves found in your synced bank with the {helm}, and carries the switches for {styles} of the wiki's inventory “{grid}” on this page.")],
+  SWITCHES_OFFERED: ['ACCOUNT', 'info', 'tab styles grid', '', refusing(noStyles('styles'),
+    () => "The full Void Knight set with the helms for {styles} was found in your synced bank. The setup “{tab}” under More setups wears it and carries the switches of the wiki's inventory “{grid}”.")],
+  SWITCHES_OVERFLOW: ['RULE', 'warn', 'n m', 'k', switchesOverflow],
+  SWITCH_MISSING: ['ACCOUNT', 'info', 'style variant', '', refusing(noStyles('style'),
+    () => "No weapon for {style} was found in your synced bank among the wiki's {variant} setup of this page and the inventory it carries, so this setup carries none for {style}.")],
 
   // 9.6 Inventory reasons
   INV_WIKI: ['ACCOUNT', 'info', 'have need', '', '{need} needed, {have} found in your synced bank.'],
@@ -692,6 +747,9 @@ const CATALOGUE = {
   // and what it fires where that is not what the wiki's item fires.
   INV_SWITCH_ROLE: ['RULE', 'info', 'wikiItem chosen kind', 'slot cls variant', switchRole],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],
+  // A switch GearScape adds to the wiki's inventory of "Void with switches" (the set alternative
+  // plan, D25): the weapon of a carried class the inventory lacks, its ammunition and its shield.
+  INV_SWITCH_STYLE: ['RULE', 'info', 'item part style variant', 'weapon', switchStyle],
   INV_REQUIRED: ['RULE', 'info', 'against', '', 'Needed for {against}.'],
   INV_AUTOFINISH: ['ACCOUNT', 'info', 'against', '', 'Your account has the auto-finish unlock for {against}.'],
   INV_RUNES: ['WIKI', 'info', 'runes', '', 'Runes the wiki puts in the rune pouch: {runes}.'],
@@ -1258,11 +1316,14 @@ function* faults(code, params) {
 }
 
 // Lists that are joined with other words than ", ": the steps of a way, one after another; the
-// sets and the tab labels of SET_OFFERED as a list is said, each label in quotation marks.
+// sets and the tab labels of SET_OFFERED as a list is said, each label in quotation marks; the
+// classes of a switches tab ("magic and ranged").
 const quoted = (text) => `“${text}”`;
 const LIST_JOINS = {
   ROUTE_HINT: { methods: ', then ' },
   SET_OFFERED: { sets: (items) => joinedParts(items), tabs: (items) => joinedParts(items.map(quoted)) },
+  SWITCHES_TAB: { styles: (items) => joinedParts(items) },
+  SWITCHES_OFFERED: { styles: (items) => joinedParts(items) },
 };
 
 // The one place a list becomes words: joined with ", " (or what LIST_JOINS says), and the items

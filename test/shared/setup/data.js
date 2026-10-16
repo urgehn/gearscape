@@ -518,6 +518,40 @@ export function syntheticTables(tables, grids = [], env = activityEnv()) {
   return buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null }, env);
 }
 
+// → Activity of a page written by hand with gear tables and example loadouts, about no monster and
+// with the id "boss:synthetic": the shapes of the pages whose grids switch Void helms (Theatre of
+// Blood, Barrows, Zulrah), which are no fixtures. tables: [{ label, slots, grids }], slots as
+// syntheticPage() reads them and grids the table's own inventories, the variants "Synthetic#g0",
+// "Synthetic#g1" and on. examples: [{ label, worn, grid }], each an example whose loadout of its
+// label wears `worn` ({ [slot]: wiki name }) and carries `grid`, the variants "Synthetic#l0" and on,
+// after the tables. A grid is { label, cells }, its cells the values of an {{Inventory}} as the wiki
+// writes them ("Shark", "Bolt rack\\100", "" for an empty slot).
+export function syntheticLoadouts(tables, examples = [], env = activityEnv()) {
+  const gridOf = ({ label, cells }, source) => {
+    const [template] = findTemplates(`{{Inventory|${cells.join('|')}}}`, ['Inventory']);
+    return { label, headingPath: [], ...parseInventory(template), runePouch: null, source };
+  };
+  const own = tables.map(({ label, slots, grids = [] }, i) => ({
+    ...syntheticPage(slots, { tabLabel: label }).variants[0],
+    id: `Synthetic#g${i}`,
+    order: i,
+    inventories: grids.map((grid) => gridOf(grid, 'Inventory')),
+  }));
+  const loadouts = examples.map(({ label, worn, grid }, i) => {
+    const inventory = gridOf(grid, 'Loadout');
+    const loadout = {
+      label,
+      source: 'Loadout',
+      worn: Object.fromEntries(Object.entries(worn).map(([slot, wikiName]) => [slot, { wikiName, anchor: null, qty: null }])),
+      inventory,
+      runePouch: null,
+    };
+    return { id: `Synthetic#l${i}`, page: 'Synthetic', order: tables.length + i, kind: 'example', label, tabLabel: label, style: null, headingPath: [], gear: null, loadouts: [loadout], inventories: [inventory] };
+  });
+  const page = { ...syntheticPage({}), variants: [...own, ...loadouts], extras: [] };
+  return buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null }, env);
+}
+
 // → Activity with one table variant that holds the two weapon lists of one gear table of the
 // wiki and no other list: the weapon rows of a page that is no golden one, as the wiki wrote
 // them. The table is the first of weapon-lists.json with that page and, when given, that

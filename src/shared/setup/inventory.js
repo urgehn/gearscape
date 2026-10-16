@@ -21,7 +21,7 @@ import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { isCheap, riskOf } from './risk.js';
-import { STAND_IN_KINDS, itemClass, takenOf, wornStack } from './switches.js';
+import { STAND_IN_KINDS, heldRef, itemClass, layoutSwitches, takenOf, wornStack } from './switches.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
 const SLOTS = 28;
@@ -209,26 +209,52 @@ const isSwitch = (ref, index) => Number.isInteger(ref?.displayId) && index.equip
 const isWeaponRole = (role) => role?.kind === 'special' || (role?.kind === 'gear' && role.slot === 'weapon');
 
 // What the stand-ins of a grid are judged against (the set alternative plan, 5.1). cells: the
-// cells of the grid, the 28 and then past them. roles: the RoleBook of the setup on screen.
-// → { named: [itemId], stacks: [itemId], weapons: [itemId] }: every id an item cell names, once
-// per cell; the worn picks the setup wears as a stack, every held copy of which is in use
-// (wornStack() of switches.js); and the weapons that fire a stand-in for an ammunition cell: what
-// the setup wears, then the held copy of every weapon cell of the grid that is found, in wiki
-// order (the stand-ins add theirs).
+// cells of the grid, the 28 and then past them, the switches GearScape added among them (8.4).
+// roles: the RoleBook of the setup on screen.
+// → { named, stacks, switched, switchStacks, weapons }: every id a wiki item cell names, once per
+// cell; the worn picks the setup wears as a stack, every held copy of which is in use (wornStack()
+// of switches.js); the held copy of every added switch, as often as it holds it, or, where it holds
+// every held copy, among switchStacks; and the weapons that fire a stand-in for an ammunition cell:
+// what the setup wears, then the held copy of every weapon cell of the grid that is found, in wiki
+// order, and of every weapon switch (the stand-ins add theirs).
 function switchesOf(cells, ctx, roles) {
   const { index, ownership } = ctx;
   const isWeapon = (id) => index.equipmentFor(id)?.slot === 'weapon';
   const items = listOf(cells).filter((cell) => cell?.kind === 'item');
-  const found = items.filter((cell) => isSwitch(cell.ref, index) && isWeapon(cell.ref.displayId))
+  const added = items.filter(isAdded);
+  const wiki = added.length === 0 ? items : items.filter((cell) => !isAdded(cell));
+  const found = wiki.filter((cell) => isSwitch(cell.ref, index) && isWeapon(cell.ref.displayId))
     .map((cell) => ownership.find(cell.ref)?.ownedId)
     .filter(Number.isInteger);
   const worn = listOf(roles?.worn);
+  const whole = (cell) => cell.qty >= ownership.qty(cell.switchOf.ownedId);
   return {
-    named: items.flatMap((cell) => listOf(cell.ref.itemIds)),
+    named: wiki.flatMap((cell) => listOf(cell.ref.itemIds)),
     stacks: worn.filter((id) => wornStack(ctx, id)),
-    weapons: [...worn.filter(isWeapon), ...found],
+    switched: added.filter((cell) => !whole(cell)).flatMap((cell) => Array(cell.qty).fill(cell.switchOf.ownedId)),
+    switchStacks: added.filter(whole).map((cell) => cell.switchOf.ownedId),
+    weapons: [...worn.filter(isWeapon), ...found, ...added.map((cell) => cell.switchOf.ownedId).filter(isWeapon)],
   };
 }
+// Whether a cell is a switch GearScape added to the wiki's grid (switches.js, voidSwitches()).
+const isAdded = (cell) => cell?.origin === 'switches' && isObject(cell.switchOf);
+// worn: the ownedIds a switches tab wears. → (cell) → whether the tab wears the item of a wiki item
+// cell with every held copy: as many of the cell's ids are worn as are held, and at least one (D26).
+const wornCell = (ctx, worn) => (cell) => {
+  if (cell?.kind !== 'item' || isAdded(cell) || !isObject(cell.ref)) return false;
+  const ids = listOf(cell.ref.itemIds);
+  const wearing = listOf(worn).filter((id) => ids.includes(id)).length;
+  return wearing > 0 && ctx.ownership.total(ids) <= wearing;
+};
+// Whether a wiki cell holds a consumable: an item of a class of consumables, or a placeholder.
+const consumableCell = (ctx) => (cell) => cell?.kind === 'class'
+  || (cell?.kind === 'item' && [cell.ref?.displayId, ...listOf(cell.ref?.itemIds)].some((id) => Number.isInteger(id) && classesOf(ctx).classOf(id) !== null));
+// The ids a stand-in of a role may not take (5.1): what the setup on screen wears, for a gear role
+// what it carries, what the grid names, the switches added, and the stand-ins chosen before.
+const takenFor = (role, book, against, stood) => takenOf(
+  [...book.worn, ...(role.kind === 'gear' ? book.carried.map((entry) => entry?.ownedId) : []), ...against.named, ...against.switched, ...stood],
+  { stacks: [...against.stacks, ...against.switchStacks] },
+);
 
 // Whether an inventory says what it carries to the Wilderness (W§7.5; the Wilderness plan's 5.7):
 // in bank mode, for a call whose risk profile has the switch on, with prices and the death table
@@ -354,8 +380,10 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 //     bank is not in `special`, so it is no line of its own; a cell that names it keeps
 //     INV_SWITCH, and the notes say what it costs to lose.
 //   Cell { raw, ref: RefView|null, cls, clsText, qty, noted, need, have, status, chosen: RefView|null, reason, warning, held, heldAs: RefView|null,
-//          standIn: { kind, variantId, slot, cls, ownedId } | null }
-//   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved'
+//          standIn: { kind, variantId, slot, cls, ownedId } | null,
+//          switchOf: { cls, part, variantId, variantLabel, ownedId } | null }
+//   status: 'owned' | 'partial' | 'otherDose' | 'substitute' | 'placeholder' | 'missing' | 'unresolved', and 'switch' for a
+//     switch GearScape adds to the grid of "Void with switches" (`switches` below)
 //   standIn: for a gear-switch cell of which nothing is found, in bank mode with a role book, the
 //     stand-in the page's tables name for it (Stand of switches.js): status 'substitute', chosen
 //     the held copy, the reason INV_SWITCH_ROLE and, where it fires other ammunition than the
@@ -391,17 +419,40 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 // found. `price` and `tradeable` are those of the item (tradeOf of context.js), null for a
 // placeholder and for what could not be matched; a price that is not known is null, never 0.
 // Empty while the inventory is not annotated: nothing was looked for then.
-export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [], carried = special, roles = null } = {}) {
+//
+// switches: the grid of a "Void with switches" tab (the set alternative plan, D25, D26 and its
+// 5.4), in bank mode: { cells: [SwitchCell] (voidSwitches() of switches.js), worn: [itemId] (the
+// ownedIds of what the tab wears) }; null for every other inventory.
+//   - A wiki item cell whose item the tab wears with every held copy (as many of its ids worn as
+//     are held) is dropped: it stands in no cell, no line and not in notFound.
+//   - The added switches stand first and the wiki's cells follow in wiki order, laid out in 28 by
+//     layoutSwitches() of switches.js: where they do not fit, the wiki's empty slots, then the
+//     cells drawn empty (their group not found), then the later copies of an item, then the cells
+//     of consumables go below the grid, and then the last switches.
+//   - An added switch is judged before every wiki cell: status 'switch', need its qty, have what
+//     is held of its copy, held its qty (the plan took a held copy), the reason INV_SWITCH_STYLE,
+//     and Cell.switchOf { cls, part, variantId, variantLabel, ownedId }. It takes its copy before
+//     the wiki's own items do (pass 0), and no stand-in takes it. Its line stands before those of
+//     the wiki's groups.
+//   - The result gains switches (how many were added), pushed (the wiki cells below the grid),
+//     switchesOver (the switches below it) and dropped ([{ where: 'cells'|'overflow', at, raw }],
+//     the place of each dropped cell in the wiki's grid). No other inventory has these keys.
+// Every Cell carries switchOf, null but for an added switch.
+export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null } = {}) {
   const { index, ownership } = ctx;
   const classIndex = classesOf(ctx);
   const why = silenceOf(ctx);
   const annotated = why === null;
   const bankMode = mode === 'bank';
+  // The switches of a "Void with switches" grid, and the cells the tab wears.
+  const laying = bankMode && isObject(switches);
+  const added = laying ? listOf(switches.cells).filter(isAdded) : [];
+  const wornOf = laying ? wornCell(ctx, switches.worn) : () => false;
 
   const cellView = (cell, verdict = null, held = null, heldAs = null) => ({
     raw: cell.raw,
     ref: cell.ref ? refView(index, cell.ref) : null,
-    cls: cell.cls,
+    cls: cell.cls ?? null,
     clsText: cell.kind === 'class' ? placeholderText(cell, classIndex) : null,
     qty: cell.qty,
     noted: cell.noted,
@@ -414,6 +465,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     held,
     heldAs,
     standIn: verdict?.standIn ?? null,
+    switchOf: isAdded(cell) ? { ...cell.switchOf } : null,
   });
 
   // What the wiki puts in the pouch is a fact of the wiki, and is said whatever is known.
@@ -430,6 +482,9 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     pouchFound: !annotated ? null : heldOf(DIVINE_RUNE_POUCH) > 0 ? 'divine' : heldOf(RUNE_POUCH) > 0 ? 'rune' : false,
     reason: reason('INV_RUNES', { runes: pouch.runes.map((rune) => rune.wikiName) }),
   };
+  // The cells as they stand: the wiki's, or those of a switches grid (laid out below, once what is
+  // said of each wiki cell is known).
+  let layout = { cells: grid.cells, overflow: grid.overflow };
   const result = (cells, overflow, lines, notFound, risk = null) => ({
     label: grid.label,
     source: 'wiki',
@@ -442,11 +497,14 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     runePouch,
     notFound,
     risk,
+    ...(laying ? { switches: layout.switches, pushed: layout.pushed, switchesOver: layout.switchesOver, dropped: layout.dropped } : {}),
   });
+  const layOut = (drawnEmpty) => layoutSwitches(added, grid.cells, grid.overflow, { worn: wornOf, drawnEmpty, repeated: groupKey, consumable: consumableCell(ctx) });
 
   if (!annotated) {
     const bare = (cell) => (cell === null ? null : cellView(cell));
-    return result(grid.cells.map(bare), grid.overflow.map(bare), [], []);
+    if (laying) layout = layOut(() => false);
+    return result(layout.cells.map(bare), layout.overflow.map(bare), [], []);
   }
 
   // What is said of one group of cells; `need` is added where the groups are counted.
@@ -512,14 +570,14 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // in bank mode alone; what every stand-in of the grid is judged against; and the stand-ins
   // chosen so far, whose weapons join those the grid holds.
   const book = bankMode ? roles : null;
-  const all = [...grid.cells, ...grid.overflow].filter((cell) => cell !== null);
-  const against = book === null ? null : switchesOf(all, ctx, book);
+  // The wiki's cells, but those a switches tab wears (they are dropped), and the switches added.
+  const all = [...grid.cells, ...grid.overflow].filter((cell) => cell !== null && !wornOf(cell));
+  const against = book === null ? null : switchesOf([...added, ...all], ctx, book);
   const stood = [];
 
   // The stand-in of a gear switch of which nothing is found, as a verdict; null where none stands in.
   function standInOf(name, role) {
-    const taken = takenOf([...book.worn, ...(role.kind === 'gear' ? book.carried.map((entry) => entry?.ownedId) : []), ...against.named, ...stood], { stacks: against.stacks });
-    const stand = book.standIn(role, taken, { weapons: against.weapons });
+    const stand = book.standIn(role, takenFor(role, book, against, stood), { weapons: against.weapons });
     if (stand === null) return null;
     stood.push(stand.ownedId);
     if (index.equipmentFor(stand.ownedId)?.slot === 'weapon') against.weapons.push(stand.ownedId);
@@ -609,6 +667,19 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     if (OWN_FOUND.includes(group.verdict.status)) group.verdict.source = sourceOf(exactFirst(group.cell, ctx));
   }
 
+  // The switches a switches tab adds (D25, D28), each its own group: what it holds of its copy, the
+  // switch of its class it is, and for ammunition and a shield the weapon switch they go with.
+  const switchVerdicts = new Map(added.map((cell) => {
+    const { cls, part, variantLabel, ownedId } = cell.switchOf;
+    const weapon = part === 'weapon' ? null : added.find((other) => other.switchOf.cls === cls && other.switchOf.part === 'weapon')?.ref.wikiName;
+    const because = reason('INV_SWITCH_STYLE', { item: cell.ref.wikiName, part, style: cls, variant: variantLabel, ...(weapon ? { weapon } : {}) });
+    return [cell, { need: cell.qty, ...said('switch', ownership.qty(ownedId), because), source: sourceOf([ownedId]) }];
+  }));
+  const verdictOf = (cell) => (isAdded(cell) ? switchVerdicts.get(cell) : groups.get(groupKey(cell)).verdict);
+  // The cells as they stand, a switches grid laid out in its 28 (D26): a cell is drawn empty where
+  // nothing of its group was found.
+  if (laying) layout = layOut((cell) => notFoundSaid(groups.get(groupKey(cell)).verdict));
+
   // What the synced bank fills of each cell: what is held is handed out once over the whole
   // inventory, first to the cells of the wiki's own items, then to the placeholders, then to
   // what stands in, each in the order of the wiki (the 28, then past them). A cell takes from
@@ -639,16 +710,18 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     for (const ids of source.all ? source.pages : [source.pages.flat()]) takeFrom(ids, n, taken);
     return { n, taken };
   }
-  const passOf = (verdict) => (OWN_FOUND.includes(verdict.status) ? 0 : verdict.status === 'placeholder' ? 1 : verdict.status === 'substitute' ? 2 : null);
-  const placed = [...grid.cells.map((cell, i) => ['cells', i, cell]), ...grid.overflow.map((cell, i) => ['overflow', i, cell])].filter(([, , cell]) => cell !== null);
+  // An added switch takes its copy first of all (pass -1).
+  const passOf = (verdict) => (verdict.status === 'switch' ? -1 : OWN_FOUND.includes(verdict.status) ? 0 : verdict.status === 'placeholder' ? 1 : verdict.status === 'substitute' ? 2 : null);
+  const placed = [...layout.cells.map((cell, i) => ['cells', i, cell]), ...layout.overflow.map((cell, i) => ['overflow', i, cell])].filter(([, , cell]) => cell !== null);
   const filled = { cells: new Map(), overflow: new Map() };
-  for (const pass of [0, 1, 2]) {
+  for (const pass of [-1, 0, 1, 2]) {
     for (const [where, i, cell] of placed) {
-      const { verdict } = groups.get(groupKey(cell));
+      const verdict = verdictOf(cell);
       if (passOf(verdict) === pass) filled[where].set(i, fill(verdict.source, cell.qty ?? 1));
     }
   }
   for (const [where, i, cell] of placed) {
+    if (isAdded(cell)) continue;
     const group = groups.get(groupKey(cell));
     const got = filled[where].get(i);
     group.filled = (group.filled ?? 0) + (got?.n ?? 0);
@@ -669,21 +742,25 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   };
   const annotate = (where) => (cell, i) => {
     if (cell === null) return null;
-    const { verdict } = groups.get(groupKey(cell));
+    const verdict = verdictOf(cell);
     const got = filled[where].get(i);
     return cellView(cell, verdict, got?.n ?? 0, heldAsOf(cell, verdict, got?.taken));
   };
 
-  const lines = [...groups.values()].map(({ cell, verdict, taken }) => {
+  const lineOf = (cell, verdict, taken) => {
     const shown = cellView(cell, verdict);
     return { ref: shown.ref, clsText: shown.clsText, need: shown.need, have: shown.have, status: shown.status, reason: shown.reason, heldAs: heldAsOf(cell, verdict, taken) };
-  });
+  };
+  const lines = [
+    ...added.map((cell) => lineOf(cell, switchVerdicts.get(cell), null)),
+    ...[...groups.values()].map(({ cell, verdict, taken }) => lineOf(cell, verdict, taken)),
+  ];
   // A special-attack weapon is in the grid where a cell names it, or where it stands in for a cell
   // (the cell's chosen is that weapon).
   const standsAs = (verdict, entry) => verdict.status === 'substitute' && isObject(verdict.chosen)
     && (verdict.standIn?.ownedId === entry.ownedId || lower(verdict.chosen.wikiName) === lower(entry.ref.wikiName));
-  const inGrid = (entry) => all.some((cell) => cell.kind === 'item'
-    && (cell.ref.itemIds.includes(entry.ownedId) || lower(cell.ref.wikiName) === lower(entry.ref.wikiName) || standsAs(groups.get(groupKey(cell)).verdict, entry)));
+  const inGrid = (entry) => [...added, ...all].some((cell) => cell.kind === 'item'
+    && (cell.ref.itemIds.includes(entry.ownedId) || lower(cell.ref.wikiName) === lower(entry.ref.wikiName) || standsAs(verdictOf(cell), entry)));
   for (const entry of bankMode ? listOf(special) : []) {
     if (inGrid(entry)) continue;
     lines.push({ ref: { ...entry.ref }, clsText: null, need: 1, have: ownership.qty(entry.ownedId), status: 'owned', reason: reason('INV_SWITCH'), heldAs: null });
@@ -708,8 +785,8 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       : [])),
   ];
 
-  const cells = grid.cells.map(annotate('cells'));
-  const overflow = grid.overflow.map(annotate('overflow'));
+  const cells = layout.cells.map(annotate('cells'));
+  const overflow = layout.overflow.map(annotate('overflow'));
   const risk = carriesRisk(ctx, call, mode) ? inventoryRisk(ctx, call, grid, [...cells, ...overflow], carried) : null;
   return result(cells, overflow, lines, notFound, risk);
 }
@@ -1061,8 +1138,7 @@ function checkStandIns(placed, grid, ctx, mode, roles, fault) {
       // Left empty while the book gives it a stand-in, with every stand-in of the grid taken.
       const role = book !== null && switches && shown.status === 'missing' && ownership.total(cell.ref.itemIds) === 0 ? book.roleOf(cell.ref) : null;
       if (role !== null) {
-        const taken = takenOf([...book.worn, ...(role.kind === 'gear' ? book.carried.map((entry) => entry?.ownedId) : []), ...against.named, ...stood], { stacks: against.stacks });
-        const could = book.standIn(role, taken, { weapons: against.weapons });
+        const could = book.standIn(role, takenFor(role, book, against, stood), { weapons: against.weapons });
         if (could !== null) fault(where, `${cell.ref.wikiName} is left empty, and ${could.ref.wikiName} stands in for it`);
       }
       continue;
@@ -1090,9 +1166,126 @@ function checkStandIns(placed, grid, ctx, mode, roles, fault) {
       const gear = stand.kind !== 'special' && stand.kind !== 'carried';
       const worn = against.stacks.includes(stand.ownedId) ? Infinity : book.worn.filter((id) => id === stand.ownedId).length;
       const carried = gear ? book.carried.filter((entry) => entry?.ownedId === stand.ownedId).length : 0;
-      const uses = worn + carried + stood.filter((id) => id === stand.ownedId).length;
-      const what = worn > 0 ? 'is worn by the setup on screen' : carried > 0 ? 'is carried by the setup on screen' : 'stands in for another cell as well';
+      const switched = against.switchStacks.includes(stand.ownedId) ? Infinity : against.switched.filter((id) => id === stand.ownedId).length;
+      const uses = worn + carried + switched + stood.filter((id) => id === stand.ownedId).length;
+      const what = worn > 0 ? 'is worn by the setup on screen' : carried > 0 ? 'is carried by the setup on screen' : switched > 0 ? 'is a switch GearScape adds' : 'stands in for another cell as well';
       if (uses > held) fault(where, `the stand-in ${name} ${what}, and ${held} ${held === 1 ? 'is' : 'are'} held`);
+    }
+  }
+}
+
+// The grid a switches inventory stands as (the set alternative plan, 5.4), read back from its
+// result: each added switch as the SwitchCell its switchOf names, and each other cell as the next
+// wiki cell of its raw text that is not dropped, in grid order (cells, then overflow). A cell that
+// matches none stands as one of no item, which the rules below call not the wiki's.
+function laidOut(result, grid, ctx) {
+  const dropped = new Set(listOf(result.dropped).map((entry) => `${entry?.where}:${entry?.at}`));
+  const pool = [...grid.cells.map((cell, at) => [`cells:${at}`, cell]), ...grid.overflow.map((cell, at) => [`overflow:${at}`, cell])]
+    .filter(([key, cell]) => cell !== null && !dropped.has(key)).map(([, cell]) => cell);
+  const used = new Set();
+  const cellOf = (shown) => {
+    if (!isObject(shown)) return null;
+    if (isObject(shown.switchOf)) {
+      const { ownedId } = shown.switchOf;
+      return { raw: null, kind: 'item', ref: heldRef(ctx.index, ownedId), qty: shown.qty, noted: false, origin: 'switches', switchOf: { ...shown.switchOf } };
+    }
+    const at = pool.findIndex((cell, i) => !used.has(i) && cell.raw === shown.raw);
+    if (at < 0) return { raw: Symbol('not the wiki\'s'), kind: 'unresolved', ref: null, qty: null };
+    used.add(at);
+    return pool[at];
+  };
+  return { ...grid, cells: listOf(result.cells).map(cellOf), overflow: listOf(result.overflow).map(cellOf) };
+}
+
+// The layout of a switches inventory (rule 22, the set alternative plan, D26 and 5.4). grid: the
+// wiki's grid; worn: the ownedIds the tab wears; roles: its RoleBook. fault(where, what) records one.
+function checkLayout(result, grid, ctx, worn, roles, fault) {
+  const { index, ownership } = ctx;
+  const line = (where, what) => fault(where, `rule 22: ${what}`);
+  const wornOf = wornCell(ctx, worn);
+  const placesOf = (cells, where) => cells.map((cell, at) => ({ where, at, cell })).filter(({ cell }) => cell !== null);
+  const places = [...placesOf(grid.cells, 'cells'), ...placesOf(grid.overflow, 'overflow')];
+  // Dropped: exactly the cells the tab wears with every held copy.
+  const dropped = listOf(result.dropped);
+  const isDropped = (where, at) => dropped.some((entry) => entry?.where === where && entry?.at === at);
+  for (const { where, at, cell } of places) {
+    const name = cell.ref?.wikiName ?? String(cell.raw);
+    if (wornOf(cell) && !isDropped(where, at)) line('dropped', `${name} is worn with every held copy, and it is not dropped`);
+    if (!wornOf(cell) && isDropped(where, at)) line('dropped', `${name} is dropped, and the tab does not wear every held copy of it`);
+  }
+  for (const entry of dropped) {
+    if (!places.some(({ where, at }) => entry?.where === where && entry?.at === at)) line('dropped', `the ${String(entry?.where)} ${String(entry?.at)} of the grid is dropped, and holds no cell`);
+  }
+
+  // The switches first, then the wiki's cells in their order; below the grid the pushed cells in
+  // grid order, the grid's own overflow, then the switches that do not fit.
+  const shownCells = listOf(result.cells);
+  const shownOver = listOf(result.overflow);
+  const isSwitchView = (view) => isObject(view?.switchOf);
+  const firstWiki = shownCells.findIndex((view) => !isSwitchView(view));
+  if (shownCells.some((view, i) => isSwitchView(view) && firstWiki >= 0 && i > firstWiki)) line('grid', 'a switch stands after a cell of the wiki');
+  const own = places.filter(({ where, at }) => where === 'overflow' && !isDropped(where, at)).map(({ cell }) => cell.raw);
+  const below = shownOver.filter((view) => !isSwitchView(view));
+  const pushed = below.slice(0, Math.max(0, below.length - own.length));
+  if (below.slice(pushed.length).map((view) => view?.raw).join('\n') !== own.join('\n')) line('overflow', "the grid's own overflow does not stand after the cells pushed below the grid");
+  const lastWiki = shownOver.findLastIndex((view) => !isSwitchView(view));
+  if (shownOver.some((view, i) => isSwitchView(view) && i < lastWiki)) line('overflow', 'a switch stands below the grid before a cell of the wiki');
+  const kept = places.filter(({ where, at }) => where === 'cells' && !isDropped(where, at)).map(({ cell }) => cell.raw);
+  const inCells = shownCells.filter((view) => isObject(view) && !isSwitchView(view)).map((view) => view.raw);
+  const subsequence = (part, whole) => {
+    let at = 0;
+    for (const item of whole) if (at < part.length && part[at] === item) at += 1;
+    return at === part.length;
+  };
+  const sorted = (list) => [...list].sort().join('\n');
+  if (sorted([...inCells, ...pushed.map((view) => view?.raw)]) !== sorted(kept) || !subsequence(inCells, kept) || !subsequence(pushed.map((view) => view?.raw), kept)) {
+    line('grid', "the cells and the overflow are not the switches followed by the wiki's cells without the dropped ones");
+  }
+  const switchViews = [...shownCells, ...shownOver].filter(isSwitchView);
+  const over = shownOver.filter(isSwitchView).length;
+  if (result.switches !== switchViews.length || result.switchesOver !== over || result.pushed !== pushed.length) {
+    line('grid', `the counts say ${String(result.switches)} switches, ${String(result.pushed)} pushed and ${String(result.switchesOver)} below, and the grid holds ${switchViews.length}, ${pushed.length} and ${over}`);
+  }
+  // A pushed cell gives up its slot only where the 28 do not hold everything, and only as D26 says:
+  // a cell drawn empty, a later copy of an item, a consumable.
+  const consumable = consumableCell(ctx);
+  const cellOfView = (view) => grid.cells.find((cell) => cell?.raw === view?.raw) ?? grid.overflow.find((cell) => cell?.raw === view?.raw) ?? null;
+  const pushable = (view, earlier) => notFoundSaid(view) || earlier.some((other) => other?.raw === view.raw) || consumable(cellOfView(view));
+  if ((pushed.length > 0 || over > 0) && shownCells.some((view) => view === null)) line('grid', 'cells are pushed below the grid while a slot stands empty');
+  pushed.forEach((view, i) => {
+    if (!pushable(view, [...inCells.map((raw) => ({ raw })), ...pushed.slice(0, i)])) line(`overflow ${i + 1}`, `${view?.ref?.wikiName ?? String(view?.raw)} is pushed below the grid, and it is no empty, not-found, repeated or consumable cell`);
+  });
+  if (over > 0) {
+    shownCells.forEach((view, i) => {
+      if (isObject(view) && !isSwitchView(view) && pushable(view, shownCells.slice(0, i).filter((other) => isObject(other) && !isSwitchView(other)))) {
+        line(`slot ${i + 1}`, `a switch stands below the grid, and ${view.ref?.wikiName ?? String(view.raw)} could give up its slot`);
+      }
+    });
+  }
+
+  // Each switch: of a held copy, drawn as it, holding all it says, for its reason, and in no more
+  // places than held with what the tab wears and carries.
+  const uses = new Map();
+  for (const view of switchViews) uses.set(view.switchOf.ownedId, (uses.get(view.switchOf.ownedId) ?? 0) + (Number.isInteger(view.held) ? view.held : 0));
+  for (const view of switchViews) {
+    const { ownedId, cls, part, variantLabel } = view.switchOf;
+    const name = index.nameOf(ownedId) ?? String(ownedId);
+    const where = `switch ${name}`;
+    const held = ownership.qty(ownedId);
+    if (view.status !== 'switch') line(where, `the switch is ${String(view.status)}`);
+    if (view.ref?.wikiName !== name || view.ref?.id !== heldRef(index, ownedId).displayId) line(where, `the switch is drawn as ${String(view.ref?.wikiName)}`);
+    if (!(Number.isInteger(view.qty) && view.qty >= 1 && view.held === view.qty)) line(where, `the switch holds ${String(view.held)} of ${String(view.qty)}`);
+    const why = view.reason;
+    if (why?.code !== 'INV_SWITCH_STYLE' || why.params?.item !== name || why.params?.part !== part || why.params?.style !== cls || why.params?.variant !== variantLabel) {
+      line(where, 'the switch does not say what it is for (INV_SWITCH_STYLE)');
+    }
+    if (roles === null) continue;
+    const wornUses = listOf(roles.worn).filter((id) => id === ownedId).length;
+    const wornAll = wornUses > 0 && wornStack(ctx, ownedId);
+    const carriedUses = listOf(roles.carried).filter((entry) => entry?.ownedId === ownedId).length;
+    if (wornAll || wornUses + carriedUses + uses.get(ownedId) > held) {
+      const what = wornUses > 0 ? 'is worn by the setup' : carriedUses > 0 ? 'is carried by the setup' : 'takes a copy another switch takes';
+      line(where, `the switch ${name} ${what}, and ${held} ${held === 1 ? 'is' : 'are'} held`);
     }
   }
 }
@@ -1119,12 +1312,25 @@ function checkStandIns(placed, grid, ctx, mode, roles, fault) {
 // gear switch, or standing in for another cell no more often than it is held; a gear switch is
 // never a substitute without one; and, with `roles`, no gear switch of which nothing is found is
 // left empty where the book gives it a stand-in.
-export function checkInventory(result, grid, ctx, call, mode, { special = [], carried = special, roles = null } = {}) {
+// switches: { worn: [itemId] } for the grid of a "Void with switches" tab, in bank mode (the set
+// alternative plan, rule 22 of 5.4): the result is held to the grid it lays out (laidOut()) by the
+// rules above, an added switch counted as every drawn item is, and to the layout itself
+// (checkLayout(), lines "rule 22: …"): `dropped` is exactly the wiki cells the tab wears with every
+// held copy; the switches stand first and the wiki's cells after them in wiki order, below the grid
+// the pushed cells in grid order, the grid's own overflow, then the switches that do not fit,
+// nothing missing and nothing added; switches, pushed and switchesOver count them; a cell gives up
+// its slot only where the 28 do not hold everything and only as D26 lets it; and each switch is a
+// held copy drawn as itself, holding its qty, with INV_SWITCH_STYLE, and in no more places, with
+// what the tab wears and carries, than it is held.
+export function checkInventory(result, given, ctx, call, mode, { special = [], carried = special, roles = null, switches = null } = {}) {
   const { ownership } = ctx;
   const classIndex = classesOf(ctx);
   const annotated = silenceOf(ctx) === null;
   const problems = [];
   const fault = (where, what) => problems.push(`${where}: ${what}`);
+  const laying = mode === 'bank' && isObject(switches);
+  if (laying) checkLayout(result, given, ctx, listOf(switches.worn), mode === 'bank' ? roles : null, fault);
+  const grid = laying ? laidOut(result, given, ctx) : given;
   checkInventoryRisk(result, grid, ctx, call, mode, carried, fault);
   const tooMany = (where, have, ids) => {
     const held = ownership.total(ids);

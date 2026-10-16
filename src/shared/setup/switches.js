@@ -18,10 +18,16 @@
 //
 // The role book holds the bank walks of the activity's tables for one call form. They are worked
 // out once per context, activity and call form, and every book of that form shares them.
+//
+// "Void with switches" (D25, D26) reads the same walks: voidSwitches() adds to the wiki's own
+// switching grid only the weapon of a carried class it lacks, with that weapon's ammunition and
+// shield, from the bank walk of the class's table; layoutSwitches() fits the switches and the
+// wiki's cells into 28 slots and lists what does not fit below them.
 
-import { isPartialTable } from './coverage.js';
+import { isPartialTable, orderVariants } from './coverage.js';
 import { isCheap, riskOf } from './risk.js';
 import { selectSlots } from './select.js';
+import { qualifyingTable } from './setTabs.js';
 import { ammoFits, ammoKindOf, gearClass, weaponFacts } from './weapons.js';
 
 // The two lists the weapon is picked from (select.js); a two-handed weapon is of the slot weapon.
@@ -172,6 +178,13 @@ function heldView(index, id) {
   const page = index.row(id)?.page;
   const shown = (page === undefined ? null : index.displayId(page)) ?? id;
   return { wikiName: index.nameOf(id), kind: 'item', id: shown, image: index.imageOf(shown) };
+}
+
+// index: the item index. id: a held copy. → the ItemRef of a cell that holds that copy alone: its
+// own name, shown by its page as heldView() shows it. The ref of a switch GearScape adds (D28).
+export function heldRef(index, id) {
+  const { wikiName, id: displayId } = heldView(index, id);
+  return { wikiName, kind: 'item', itemIds: [id], exactIds: [id], displayId, slotOk: true, alsoIds: [] };
 }
 
 // ctx: the SetupContext. call: the call of the setup on screen (its activity gives the tables;
@@ -327,5 +340,155 @@ export function createRoleBook(ctx, call, { worn = [], carried = [] } = {}) {
       return [...new Set(listOf(role?.cells).map((cell) => cell.variantId))].map((id) => byId.get(id)).filter(Boolean);
     },
     standIn: (role, taken, { weapons = [] } = {}) => standIn(ctx, call, role, taken, { weapons, carried }),
+  };
+}
+
+// --- Void with switches (the set alternative plan, D25 and D26, its 5.4) ------------------------
+
+// A wiki inventory has this many slots; what does not fit stands below the grid (inventory.js).
+const SLOTS = 28;
+
+// ctx: the SetupContext. call: the call of the setup on screen; call.summaries are the
+// VariantSummaries of the activity, in whose order (orderVariants()) the tables are asked.
+// cls: a class "Void with switches" carries.
+// → the table whose bank walk gives the switch of the class (D25): the first table, in that
+// order, on which a "Void with switches" of the class could be built (qualifyingTable() of
+// setTabs.js: a gear table of the wiki, whole and not special, of the class, naming Void for it);
+// else the first whole table of the class that is not special; null where the activity has none.
+export function switchTableOf(ctx, call, cls) {
+  const variants = new Map(listOf(call?.activity?.variants).map((variant) => [variant?.id, variant]));
+  const whole = orderVariants(listOf(call?.summaries)).map((summary) => variants.get(summary.id)).filter((variant) => variant?.kind === 'table'
+    && variant.combatClass === cls && variant.special !== true && isObject(variant.gear?.slots) && !isPartialTable(Object.keys(variant.gear.slots)));
+  return whole.find((variant) => qualifyingTable(ctx.conditionIndex, variant, cls)) ?? whole[0] ?? null;
+}
+
+// ctx: the SetupContext. call: the call of the switches tab (call.summaries given, as
+// switchTableOf() reads them). plan: its SwitchesPlan (switchesPlanOf() of setTabs.js). book: the
+// RoleBook of the tab, from what it wears and carries. grid: the wiki's grid the tab draws.
+// → [SwitchCell], what GearScape adds to the wiki's grid (D25), per carried class in the order of
+// plan.carried (the order of the grid's helm cells), each the weapon, then its ammunition, then its
+// shield:
+//   { raw: null, kind: 'item', ref: ItemRef of the held copy (heldRef()), qty: 1 | the held stack,
+//     noted: false, origin: 'switches',
+//     switchOf: { cls, part: 'weapon'|'ammo'|'shield', variantId, variantLabel, ownedId } }
+//   weapon  where no cell of the grid is a weapon switch of the class (a gear role of the slot
+//           weapon and the class, cellRole()): the weapon of the class's table (switchTableOf())
+//           in its bank walk (book.selectionOf()), of the class itself; a weapon of the categories
+//           Thrown or Chinchompas held more than once as its held stack
+//   ammo    for such a weapon that fires some, the walk's ammunition where it is of that kind, as
+//           the held stack
+//   shield  for such a weapon of one hand, the walk's shield, where the tab does not wear the same
+// Taken, and so never added, is what the tab wears (a stack it wears with every held copy), what it
+// carries, every id a cell of the grid names, and an earlier switch, each while every held copy is
+// in use; a weapon that is taken leaves its class without a switch (SWITCH_MISSING, buildSetup).
+// [] without a known bank. Nothing is ranked here and nothing depends on damage.
+export function voidSwitches(ctx, call, plan, book, grid) {
+  const { index, ownership } = ctx;
+  if (!isObject(plan) || !isObject(book) || ownership.bankKnown !== true) return [];
+  const items = [...listOf(grid?.cells), ...listOf(grid?.overflow)].filter((cell) => cell?.kind === 'item' && isObject(cell.ref));
+  const worn = listOf(book.worn);
+  const named = items.flatMap((cell) => listOf(cell.ref.itemIds));
+  const taken = takenOf([...worn, ...listOf(book.carried).map((entry) => entry?.ownedId), ...named], { stacks: worn.filter((id) => wornStack(ctx, id)) });
+  const free = (id) => Number.isInteger(id) && ownership.qty(id) > taken.count(id) && !ownership.marked(id) && index.versionClass(id) !== 'broken';
+  const isWeaponSwitch = (cell, cls) => {
+    const role = book.roleOf(cell.ref);
+    return role?.kind === 'gear' && role.slot === 'weapon' && role.cls === cls;
+  };
+  const cells = [];
+  const add = (id, cls, part, variant, stack) => {
+    const qty = stack ? ownership.qty(id) - taken.count(id) : 1;
+    for (let i = 0; i < qty; i += 1) taken.add(id);
+    const switchOf = { cls, part, variantId: variant.id, variantLabel: variant.label, ownedId: id };
+    cells.push({ raw: null, kind: 'item', ref: heldRef(index, id), qty, noted: false, origin: 'switches', switchOf });
+  };
+
+  for (const cls of listOf(plan.carried)) {
+    if (items.some((cell) => isWeaponSwitch(cell, cls))) continue;
+    const variant = switchTableOf(ctx, call, cls);
+    const slots = variant === null ? {} : book.selectionOf(variant)?.slots ?? {};
+    const weapon = slots.weapon?.pick ?? null;
+    const weaponRow = weapon === null ? null : index.equipmentFor(weapon.ownedId);
+    if (!isObject(weaponRow) || itemClass(weaponRow) !== cls || !free(weapon.ownedId)) continue;
+    add(weapon.ownedId, cls, 'weapon', variant, STACK_CATEGORIES.includes(weaponRow.category) && ownership.qty(weapon.ownedId) > 1);
+
+    const takes = weaponFacts(weaponRow).takes;
+    const ammo = slots.ammo?.pick ?? null;
+    const ammoRow = ammo === null ? null : index.equipmentFor(ammo.ownedId);
+    if (takes !== null && isObject(ammoRow) && ammoKindOf(ammoRow) === takes && ammoFits(ammoRow, weaponRow) && free(ammo.ownedId)) {
+      add(ammo.ownedId, cls, 'ammo', variant, true);
+    }
+    const shield = slots.shield?.pick ?? null;
+    if (weaponRow.isTwoHanded !== true && shield !== null && !worn.includes(shield.ownedId) && free(shield.ownedId)) add(shield.ownedId, cls, 'shield', variant, false);
+  }
+  return cells;
+}
+
+// added: [SwitchCell], what voidSwitches() adds, in its order. wikiCells: the 28 cells of the
+// wiki's grid (null for an empty slot); wikiOverflow: its cells past the 28, in their order.
+// worn(cell): the tab wears the cell's item with every held copy, so the cell is dropped (it is on
+// the doll). drawnEmpty(cell): bank mode draws the cell empty (nothing of it found, nothing stands
+// in). repeated(cell): the key by which cells are copies of one item, null for none.
+// consumable(cell): the cell holds a member of a consumable class. Each is asked of a wiki cell
+// alone, never of an empty slot.
+// → { cells: [cell|null] (28), overflow: [cell], switches: n, pushed: m, switchesOver: k,
+//     dropped: [{ where: 'cells'|'overflow', at, raw }] }, by D26:
+//   cells     the added switches first, then the wiki's cells in wiki order without the dropped
+//             ones, then empty slots up to 28
+//   overflow  the wiki cells pushed past the 28, in grid order; then the grid's own overflow
+//             without the dropped ones; then the switches that do not fit
+//   Where more than 28 remain, wiki cells give up their slots in this order, each step from the
+//   last cell up: the wiki's empty slots; the cells drawn empty; the later copies of an item the
+//   grid holds more than once (its first copy stays); the cells of consumables. No other wiki cell
+//   is ever pushed: where the switches still do not fit, the last of them go below the grid.
+//   n counts every switch, m the wiki cells pushed (an empty slot is none), k the switches below.
+//   dropped: the place of each dropped cell in the wiki's grid (at from 0) and its raw text.
+export function layoutSwitches(added, wikiCells, wikiOverflow, { worn = () => false, drawnEmpty = () => false, repeated = () => null, consumable = () => false } = {}) {
+  const switches = listOf(added);
+  const dropped = [];
+  const kept = [];
+  listOf(wikiCells).forEach((cell, at) => {
+    if (isObject(cell) && worn(cell)) dropped.push({ where: 'cells', at, raw: cell.raw });
+    else kept.push(isObject(cell) ? cell : null);
+  });
+  const own = [];
+  listOf(wikiOverflow).forEach((cell, at) => {
+    if (isObject(cell) && worn(cell)) dropped.push({ where: 'overflow', at, raw: cell.raw });
+    else if (isObject(cell)) own.push(cell);
+  });
+
+  let excess = switches.length + kept.length - SLOTS;
+  const out = new Set();
+  const lastFirst = [...kept.keys()].reverse();
+  const giveUp = (test) => {
+    for (const i of lastFirst) {
+      if (excess <= 0) return;
+      if (!out.has(i) && test(kept[i], i)) {
+        out.add(i);
+        excess -= 1;
+      }
+    }
+  };
+  // Whether a cell is a later copy of its item: an earlier cell of the same key still stands.
+  const laterCopy = (cell, i) => {
+    const key = repeated(cell);
+    return key !== null && key !== undefined && kept.some((other, j) => j < i && !out.has(j) && other !== null && repeated(other) === key);
+  };
+  giveUp((cell) => cell === null);
+  giveUp((cell) => cell !== null && drawnEmpty(cell));
+  giveUp((cell, i) => cell !== null && laterCopy(cell, i));
+  giveUp((cell) => cell !== null && consumable(cell));
+
+  const over = Math.max(0, excess);
+  const fit = switches.length - over;
+  const cells = [...switches.slice(0, fit), ...kept.filter((_, i) => !out.has(i))];
+  while (cells.length < SLOTS) cells.push(null);
+  const pushed = kept.filter((cell, i) => out.has(i) && cell !== null);
+  return {
+    cells,
+    overflow: [...pushed, ...own, ...switches.slice(fit)],
+    switches: switches.length,
+    pushed: pushed.length,
+    switchesOver: over,
+    dropped,
   };
 }

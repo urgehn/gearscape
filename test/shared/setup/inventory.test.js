@@ -25,7 +25,7 @@ import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { buildRequiredIndex, requiredFor } from '../../../src/shared/setup/required.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
-import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import { createRoleBook, heldRef } from '../../../src/shared/setup/switches.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import {
   accountWith,
@@ -272,6 +272,8 @@ describe('inventory', () => {
         heldAs: null,
         // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
         standIn: null,
+        // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
+        switchOf: null,
       });
     }
     expect(result.lines).toEqual([{ ref: itemView('Shark', SHARK), clsText: null, need: 3, have: 200, status: 'owned', reason: found, heldAs: null }]);
@@ -353,6 +355,8 @@ describe('inventory', () => {
       heldAs: null,
       // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
       standIn: null,
+      // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
+      switchOf: null,
     });
     expect(result.cells[1]).toEqual(food);
     // The bank holds 40 Prayer potion(4) as well: Super restore (10) is the first of its class.
@@ -777,6 +781,8 @@ describe('inventory', () => {
       heldAs: null,
       // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
       standIn: null,
+      // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
+      switchOf: null,
     });
     expect(template).toMatchObject({ raw: '{{Skill clickpic|Prayer}}', ref: null, need: 1, have: null, status: 'unresolved', reason: reason('INV_UNRESOLVED', { raw: '{{Skill clickpic|Prayer}}' }) });
     expect(result.lines.map((line) => [line.ref?.wikiName ?? null, line.need, line.have, line.status])).toEqual([
@@ -2045,5 +2051,104 @@ describe('genericChecklist', () => {
     expect(unknown((list) => { list.annotated = true; })).toEqual(some(/^annotated is true, and should be false/));
     expect(unknown((list) => { list.lines[1].have = 0; })).toEqual(some(/^line 2: a count or a reason while nothing may be said of the bank/));
     expect(unknown((list) => { list.lines[1].reason = reason('INV_CLASS_NONE', { clsText: 'prayer restore' }); })).toEqual(some(/^line 2: a count or a reason while nothing may be said of the bank/));
+  });
+});
+
+// The grid of a "Void with switches" tab (the set alternative plan, D26 and D28, task 8): the
+// switches GearScape adds stand first, as cells of their own, and a cell the tab wears is dropped.
+describe('inventory: the grid of Void with switches', () => {
+  const ARMADYL_CROSSBOW = 11785;
+  const RUBY_DRAGON_BOLTS_E = 21944;
+  const ELITE_VOID_TOP = 13072;
+  const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+  // A switch as voidSwitches() adds it, for ranged from the table "Setup 1".
+  const switchCell = (id, part = 'weapon', qty = 1) => ({
+    raw: null, kind: 'item', ref: heldRef(index(), id), qty, noted: false, origin: 'switches', switchOf: { cls: 'ranged', part, variantId: 'Synthetic#g0', variantLabel: 'Setup 1', ownedId: id },
+  });
+  // The grid of one line, annotated with the switches and what the tab wears, and its check.
+  function laid(written, account, cells, worn = []) {
+    const anActivity = activityWith(`{{Inventory|${written}}}`);
+    const [variant] = anActivity.variants;
+    const call = callFor(anActivity, variant);
+    const ctx = contextFor(account);
+    const grid = variant.inventories[0];
+    const result = annotateInventory(grid, ctx, call, { mode: 'bank', special: [], roles: null, switches: { cells, worn } });
+    const check = (tamper = () => {}, wornNow = worn) => {
+      const copy = structuredClone(result);
+      tamper(copy);
+      return checkInventory(copy, grid, ctx, call, 'bank', { special: [], roles: createRoleBook(ctx, call, { worn: wornNow }), switches: { worn: wornNow } });
+    };
+    return { result, check, ctx, call, grid };
+  }
+
+  it('inventory: an added switch stands first, holds its copy, is counted, and is held to the bank', () => {
+    const switches = [switchCell(ARMADYL_CROSSBOW), switchCell(RUBY_DRAGON_BOLTS_E, 'ammo', 120)];
+    const { result, check } = laid('Shark|Shark', holding([[ARMADYL_CROSSBOW], [RUBY_DRAGON_BOLTS_E, 120], [SHARK, 2]]), switches);
+    const style = reason('INV_SWITCH_STYLE', { item: 'Armadyl crossbow', part: 'weapon', style: 'ranged', variant: 'Setup 1' });
+    expect(result.cells[0]).toEqual({
+      raw: null,
+      ref: itemView('Armadyl crossbow', ARMADYL_CROSSBOW),
+      cls: null,
+      clsText: null,
+      qty: 1,
+      noted: false,
+      // need its qty, have what the bank holds of its copy, held its qty.
+      need: 1,
+      have: 1,
+      status: 'switch',
+      chosen: null,
+      reason: style,
+      warning: null,
+      held: 1,
+      heldAs: null,
+      standIn: null,
+      switchOf: { cls: 'ranged', part: 'weapon', variantId: 'Synthetic#g0', variantLabel: 'Setup 1', ownedId: ARMADYL_CROSSBOW },
+    });
+    // The ammunition names the weapon switch it goes with, and holds the whole stack.
+    expect(result.cells[1]).toMatchObject({ status: 'switch', need: 120, have: 120, held: 120, reason: reason('INV_SWITCH_STYLE', { item: 'Ruby dragon bolts (e)', part: 'ammo', style: 'ranged', variant: 'Setup 1', weapon: 'Armadyl crossbow' }) });
+    expect(result.cells.slice(2, 4).map((cell) => [cell.raw, cell.status, cell.held])).toEqual([['Shark', 'owned', 1], ['Shark', 'owned', 1]]);
+    expect(result.cells.slice(4).every((cell) => cell === null)).toBe(true);
+    expect(result).toMatchObject({ switches: 2, pushed: 0, switchesOver: 0, dropped: [] });
+    // A line of its own, before those of the wiki's groups; nothing of it is "not found".
+    expect(result.lines.map((line) => [line.ref.wikiName, line.status, line.need])).toEqual([['Armadyl crossbow', 'switch', 1], ['Ruby dragon bolts (e)', 'switch', 120], ['Shark', 'owned', 2]]);
+    expect(result.notFound).toEqual([]);
+    expect(check()).toEqual([]);
+
+    // Held to the bank: a switch that holds less than it says, one drawn twice, one the tab wears.
+    expect(check((copy) => { copy.cells[0].held = 0; })).toEqual(some(/^switch Armadyl crossbow: rule 22: the switch holds 0 of 1/));
+    expect(check((copy) => { copy.cells[27] = structuredClone(copy.cells[0]); copy.switches = 3; }))
+      .toEqual(some(/^switch Armadyl crossbow: rule 22: the switch Armadyl crossbow takes a copy another switch takes, and 1 is held/));
+    expect(check((copy) => { copy.cells[27] = structuredClone(copy.cells[0]); copy.switches = 3; })).toEqual(some(/^held: 2 of Armadyl crossbow are drawn, and 1 is held/));
+    expect(check(() => {}, [ARMADYL_CROSSBOW])).toEqual(some(/^switch Armadyl crossbow: rule 22: the switch Armadyl crossbow is worn by the setup, and 1 is held/));
+    // A switch that does not say what it is for, and one after a cell of the wiki.
+    expect(check((copy) => { copy.cells[0].reason = reason('INV_SWITCH'); })).toEqual(some(/^switch Armadyl crossbow: rule 22: the switch does not say what it is for \(INV_SWITCH_STYLE\)/));
+    expect(check((copy) => { [copy.cells[1], copy.cells[2]] = [copy.cells[2], copy.cells[1]]; })).toEqual(some(/^grid: rule 22: a switch stands after a cell of the wiki/));
+    // Without the switches option the result is no longer the wiki's grid.
+    const { ctx, call, grid } = laid('Shark|Shark', holding([[ARMADYL_CROSSBOW], [RUBY_DRAGON_BOLTS_E, 120], [SHARK, 2]]), switches);
+    expect(checkInventory(result, grid, ctx, call, 'bank', { special: [] })).toEqual(some(/^slot 1: the cell is not the wiki's/));
+  });
+
+  it('inventory: a cell the tab wears with every held copy is dropped, and no other inventory has the keys of a switches grid', () => {
+    // The tab wears the bank's one Elite void top: its cell is dropped, in no cell, line or folded list.
+    const { result, check } = laid('Elite void top|Shark', holding([[ELITE_VOID_TOP], [SHARK, 2]]), [], [ELITE_VOID_TOP]);
+    expect(result.dropped).toEqual([{ where: 'cells', at: 0, raw: 'Elite void top' }]);
+    expect(result.cells[0]).toMatchObject({ raw: 'Shark', status: 'owned', held: 1 });
+    expect(result.cells.slice(1).every((cell) => cell === null)).toBe(true);
+    expect(result.lines.map((line) => line.ref.wikiName)).toEqual(['Shark']);
+    expect(result.notFound).toEqual([]);
+    expect(check()).toEqual([]);
+    expect(check((copy) => { copy.dropped = []; })).toEqual(some(/^dropped: rule 22: Elite void top is worn with every held copy, and it is not dropped/));
+    // With a second top held, one is worn and the cell keeps the other.
+    const two = laid('Elite void top|Shark', holding([[ELITE_VOID_TOP, 2], [SHARK, 2]]), [], [ELITE_VOID_TOP]);
+    expect(two.result.dropped).toEqual([]);
+    expect(two.result.cells[0]).toMatchObject({ raw: 'Elite void top', status: 'owned', held: 1 });
+    // Any other inventory, and the switches option in Recommended, keep the wiki's grid.
+    const plain = annotate(activityWith('{{Inventory|Elite void top|Shark}}'), holding([[ELITE_VOID_TOP], [SHARK, 2]]));
+    for (const key of ['switches', 'pushed', 'switchesOver', 'dropped']) expect(plain, key).not.toHaveProperty(key);
+    expect(plain.cells[0]).toMatchObject({ raw: 'Elite void top', switchOf: null });
+    const anActivity = activityWith('{{Inventory|Elite void top|Shark}}');
+    const wiki = annotateInventory(anActivity.variants[0].inventories[0], contextFor(holding([[ELITE_VOID_TOP]])), callFor(anActivity, anActivity.variants[0]), { mode: 'recommended', switches: { cells: [switchCell(ARMADYL_CROSSBOW)], worn: [ELITE_VOID_TOP] } });
+    expect(wiki).not.toHaveProperty('switches');
+    expect(wiki.cells[0].raw).toBe('Elite void top');
   });
 });

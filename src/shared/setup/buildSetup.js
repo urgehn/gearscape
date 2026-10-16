@@ -28,8 +28,8 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
-import { setTabsOf, setWornGaps, tabId, voidListedNowhere } from './setTabs.js';
-import { createRoleBook } from './switches.js';
+import { planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
+import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
@@ -269,17 +269,24 @@ export function listsTaskOnly(ctx, variant) {
 // → [InventoryResult & { from: string|null }]: from is the label of the example the inventory
 //   belongs to, null for one that belongs to none. Each is annotated as an inventory of no
 //   variant, with the stand-ins of the setup on screen.
+// A "Void with switches" tab (call.tab of the kind switches, in bank mode with a known bank) draws
+// a wiki grid as its own first inventory, so below it stand the inventories of the page that fit
+// no gear table and belong to no loadout alone, as below a variant with an inventory of its own.
 export function otherInventories(ctx, call, mode, { carried = [], worn = [] } = {}) {
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
-  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles }), from }));
+  return otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) }).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles }), from }));
 }
+
+// Whether a call builds a "Void with switches" tab in this mode: one of the kind switches on a
+// table, in bank mode with a known bank (buildSetup() refuses one that the call does not offer).
+const switchesCall = (ctx, call, mode) => mode === 'bank' && ctx.ownership.bankKnown === true && call?.variant?.kind === 'table' && call?.tab?.kind === 'switches';
 
 // results: what otherInventories() answered for ctx, call, mode and the same options.
 // → [string]: one line per broken rule of checkInventory() ("inventory <n>, …"), and one where
 // the results are not those of the grids below the setup; [] for sound results.
 export function checkOtherInventories(results, ctx, call, mode, { carried = [], worn = [] } = {}) {
-  const grids = otherGrids(call.activity, call.variant);
+  const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
   if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
@@ -298,10 +305,11 @@ function roleBookOf(ctx, call, mode, { worn = [], carried = [] } = {}) {
 export const wornIds = (slots) => WORN_SLOTS.map((slot) => slots?.[slot]?.pick?.ownedId).filter(Number.isInteger);
 
 // The grids otherInventories() shows for a variant, each with the label of the example it
-// belongs to: the one place that says which inventories stand below a setup.
-function otherGrids(activity, variant) {
+// belongs to: the one place that says which inventories stand below a setup. own: the setup
+// draws a wiki grid of its own although the variant has none (a "Void with switches" tab).
+function otherGrids(activity, variant, { own = false } = {}) {
   const loose = listOf(activity?.extras).map((grid) => ({ grid, from: null }));
-  if (listOf(variant?.inventories).length > 0) return loose;
+  if (own || listOf(variant?.inventories).length > 0) return loose;
   const examples = listOf(activity?.variants).filter((entry) => entry.kind === 'example' && entry.id !== variant?.id);
   return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => ({ grid, from: entry.label })))];
 }
@@ -309,9 +317,10 @@ function otherGrids(activity, variant) {
 // Whether a setup shows GearScape's default list (amendment 10.5): the variant has no wiki
 // inventory, and none of the page is shown below it either; next to the wiki's own the list
 // would be noise. Never for a skilling boss: food and a boost for a fight say nothing of
-// catching fish, as its tables list tools and no combat gear.
-function showsChecklist(activity, variant) {
-  return activity?.skilling !== true && listOf(variant?.inventories).length === 0 && otherGrids(activity, variant).length === 0;
+// catching fish, as its tables list tools and no combat gear. Never for a setup that draws a wiki
+// grid of its own (own).
+function showsChecklist(activity, variant, { own = false } = {}) {
+  return !own && activity?.skilling !== true && listOf(variant?.inventories).length === 0 && otherGrids(activity, variant).length === 0;
 }
 
 // Whether a slot holds one of these items.
@@ -598,15 +607,29 @@ const TASK_HEADGEAR_CLASH = 'taskHeadgear';
 function tabOfCall(ctx, call, mode) {
   const tab = isRecord(call?.tab) ? call.tab : null;
   if (tab === null || mode !== 'bank' || ctx.ownership.bankKnown !== true || call.variant?.kind !== 'table') return null;
-  if (tab.kind !== 'set' || tab.baseId !== call.variant.id || !Object.hasOwn(ctx.conditionIndex?.allSets ?? {}, tab.setId)) {
-    throw new RangeError(`buildSetup: ${JSON.stringify(tab.id ?? null)} is no set tab of ${JSON.stringify(call.variant.id)}`);
+  const known = tab.kind === 'set' ? Object.hasOwn(ctx.conditionIndex?.allSets ?? {}, tab.setId)
+    : tab.kind === 'switches' && tab.setId === VOID_SET && Object.hasOwn(ctx.conditionIndex?.allSets ?? {}, VOID_SET);
+  if (!known || tab.baseId !== call.variant.id) {
+    throw new RangeError(`buildSetup: ${JSON.stringify(tab.id ?? null)} is no tab of ${JSON.stringify(call.variant.id)}`);
   }
   return tab;
+}
+
+// The plan of a switches tab (switchesPlanOf() of setTabs.js), which the call must offer on its
+// variant: a tab the call does not offer there is a fault of the caller and throws a RangeError.
+function planOfCall(ctx, call, summaries) {
+  const plan = switchesPlanOf(ctx, call, summaries, createRoleBook(ctx, call));
+  if (plan === null || plan.baseId !== call.variant.id) {
+    throw new RangeError(`buildSetup: the call offers no Void with switches on ${JSON.stringify(call.variant.id)}`);
+  }
+  return plan;
 }
 
 // The set tabs of call.tabs that are built on the variant on screen, in their order.
 const ownTabsOf = (call) => listOf(call?.tabs).filter((tab) => isRecord(tab) && tab.kind === 'set' && tab.baseId === call?.variant?.id);
 const setLabelOf = (ctx, setId) => ctx.conditionIndex?.allSets?.[setId]?.label ?? setId;
+// The Void set of the sets table, the set of every switches tab.
+const VOID_SET = 'void';
 
 // The styles a set tab wears, for SET_EFFECT: of the Void set the class of the helm worn, else the
 // table's class where it is one of the three.
@@ -651,16 +674,76 @@ function tabNotes(ctx, call, tab, selection, roles) {
   return helm === null ? notes : [...notes, helm];
 }
 
+// The notes of a switches tab (the set alternative plan, 5.4, task 8), in the order of 5.4:
+// SWITCHES_TAB, SET_NO_COMPARE, one SET_EFFECT per class it wears or carries, SET_TASK_HELM,
+// SWITCHES_OVERFLOW where its grid pushes cells or switches below the 28, and one SWITCH_MISSING
+// per carried class for which it carries no weapon (switchesMissing()). plan: its SwitchesPlan;
+// grid: the first of its inventories, the wiki's grid laid out with the switches.
+function switchesNotes(ctx, call, plan, selection, roles, grid, special) {
+  const set = ctx.conditionIndex.allSets[VOID_SET];
+  const helm = selection?.slots?.head?.pick?.name ?? null;
+  const notes = [
+    ...(helm === null ? [] : [reason('SWITCHES_TAB', { helm, styles: plan.carried, grid: plan.grid.label })]),
+    reason('SET_NO_COMPARE', { set: set.label }),
+    ...effectNotes(set, [plan.worn, ...plan.carried], false),
+  ];
+  const task = taskHelmNote(ctx, call, set, selection, roles);
+  if (task !== null) notes.push(task);
+  if (grid?.pushed > 0 || grid?.switchesOver > 0) {
+    notes.push(reason('SWITCHES_OVERFLOW', { n: grid.switches, m: grid.pushed, ...(grid.switchesOver > 0 ? { k: grid.switchesOver } : {}) }));
+  }
+  return [...notes, ...switchesMissing(ctx, call, plan, grid, special)];
+}
+
+// SWITCH_MISSING (D25): one per carried class of a switches tab for which its grid draws no weapon
+// of the class (a switch, a found cell or a stand-in, each by the item it is drawn as) and the tab
+// carries no special-attack weapon of it either, naming the table of the class whose bank walk
+// would have given the switch (switchTableOf() of switches.js). No sentence where the activity has
+// no table of the class: there is none to name.
+function switchesMissing(ctx, call, plan, grid, special) {
+  const { index } = ctx;
+  const classOf = (id) => {
+    const row = Number.isInteger(id) ? index.equipmentFor(id) : null;
+    return row?.slot === 'weapon' ? itemClass(row) : null;
+  };
+  const drawnIdOf = (cell) => {
+    if (!(cell?.held > 0)) return null;
+    if (isRecord(cell.switchOf)) return cell.switchOf.ownedId;
+    if (isRecord(cell.standIn)) return cell.standIn.ownedId;
+    return (cell.status === 'substitute' || cell.status === 'placeholder' ? cell.chosen : cell.heldAs ?? cell.ref)?.id ?? null;
+  };
+  const carried = [...[...listOf(grid?.cells), ...listOf(grid?.overflow)].map(drawnIdOf), ...listOf(special).map((entry) => entry?.ownedId)].map(classOf);
+  return plan.carried.filter((cls) => !carried.includes(cls)).flatMap((cls) => {
+    const variant = switchTableOf(ctx, call, cls);
+    return variant === null ? [] : [reason('SWITCH_MISSING', { style: cls, variant: variant.label })];
+  });
+}
+
 // The notes that speak of the tabs a call offers, only where call.tabs is given, in bank mode with
-// a known bank (D20): on a base table, SET_OFFERED, naming its set tabs; on every setup without a
-// risk profile, VOID_NOT_LISTED where voidListedNowhere() holds (D21).
+// a known bank (D20): on a base table, SET_OFFERED, naming its set tabs; on the base of the
+// switches tab and on every table a switch of a class it carries could be built on
+// (qualifyingTable()), SWITCHES_OFFERED; on every setup without a risk profile, VOID_NOT_LISTED
+// where voidListedNowhere() holds (D21).
 function offeredNotes(ctx, call, mode, tab, roles) {
   if (mode !== 'bank' || ctx.ownership.bankKnown !== true || !Array.isArray(call.tabs)) return [];
   const notes = [];
   const own = tab === null ? ownTabsOf(call) : [];
   if (own.length > 0) notes.push(reason('SET_OFFERED', { sets: own.map((each) => setLabelOf(ctx, each.setId)), tabs: own.map((each) => each.label) }));
+  const offered = switchesOffered(ctx, call, tab);
+  if (offered !== null) notes.push(offered);
   if (profileOf(call) === null && isText(call.activity?.title) && voidListedNowhere(ctx, call, roles)) notes.push(reason('VOID_NOT_LISTED', { activity: call.activity.title }));
   return notes;
+}
+
+// SWITCHES_OFFERED of a table's setup (no tab) where call.tabs holds a switches tab whose base it
+// is, or a class of whose carried classes it qualifies for; null otherwise.
+function switchesOffered(ctx, call, tab) {
+  const switches = tab !== null ? undefined : listOf(call.tabs).find((each) => isRecord(each) && each.kind === 'switches');
+  if (switches === undefined) return null;
+  const { variant } = call;
+  const carried = listOf(switches.styles).slice(1);
+  if (variant?.id !== switches.baseId && !carried.some((cls) => qualifyingTable(ctx.conditionIndex, variant, cls))) return null;
+  return reason('SWITCHES_OFFERED', { tab: switches.label, styles: switches.styles, grid: switches.grid });
 }
 
 // The SKIP_SET_NOT_USED of a gate set the walk left off names the set tab of the table that wears
@@ -724,6 +807,15 @@ function namingTabs(ctx, call, selection, tab) {
 // call.tabs: the TabSummaries the call offers (setTabsOf()), or nothing. Only where it is given,
 // in bank mode, does a base table's setup carry SET_OFFERED, the SKIP_SET_NOT_USED of a set its tab
 // wears name that tab, and a setup without a risk profile carry VOID_NOT_LISTED (D20, D21).
+//
+// A "Void with switches" tab (5.4, task 8): call.tab of the kind switches, which the call must
+// offer on call.variant (switchesPlanOf(); else a RangeError). It is the forced Void walk of the
+// base, and result.tab also holds styles ([worn, ...carried]), helm (the name of the helm worn) and
+// grid (the label of the wiki's grid it draws). Its first inventory is that grid, with the switches
+// GearScape adds (voidSwitches()) laid out in its 28 (annotateInventory() with `switches`); the
+// base's own other inventories follow. Its notes: SWITCHES_TAB, SET_NO_COMPARE, one SET_EFFECT per
+// class it wears or carries, SET_TASK_HELM, SWITCHES_OVERFLOW, SWITCH_MISSING. With call.tabs, its
+// base and every table a switch of a carried class could be built on carry SWITCHES_OFFERED.
 export function buildSetup(ctx, call, mode) {
   if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
   const { activity, variant } = call;
@@ -732,20 +824,34 @@ export function buildSetup(ctx, call, mode) {
   const bankKnown = ownership.bankKnown === true;
   const required = requiredFor(ctx, call);
   const tab = tabOfCall(ctx, call, mode);
+  // A switches tab: the plan the call offers, read with the summaries of the call (D23, D24).
+  const summaries = tab?.kind === 'switches' ? call.summaries ?? summariseVariants(ctx, call) : null;
+  const plan = tab?.kind === 'switches' ? planOfCall(ctx, call, summaries) : null;
   const force = tab === null ? {} : { force: { setId: tab.setId, pieceFallback: true } };
   const walked = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required, ...force }) : null;
   const selection = namingTabs(ctx, call, walked, tab);
   const special = selection?.special ?? [];
   const risk = riskOfSetup(ctx, call, mode, selection);
   // The stand-ins of its inventories come from what the setup wears and carries (5.1).
-  const roles = roleBookOf(ctx, call, mode, { worn: wornIds(selection?.slots), carried: special });
-  const tabbed = [...(tab === null ? [] : tabNotes(ctx, call, tab, selection, roles)), ...offeredNotes(ctx, call, mode, tab, roles)];
+  const worn = wornIds(selection?.slots);
+  const roles = roleBookOf(ctx, call, mode, { worn, carried: special });
+  const ofVariant = (each) => annotateInventory(each, ctx, call, { mode, special, roles });
+  // A switches tab draws the plan's grid first, with the switches GearScape adds laid out in its 28
+  // (D25, D26), then the base's own other inventories.
+  const grid = plan === null ? null : planGrid(activity, plan);
+  const inventories = plan === null ? listOf(variant.inventories).map(ofVariant) : [
+    annotateInventory(grid, ctx, call, { mode, special, roles, switches: { cells: voidSwitches(ctx, { ...call, summaries }, plan, roles, grid), worn } }),
+    ...listOf(variant.inventories).filter((each) => each !== grid).map(ofVariant),
+  ];
+  const ofTab = tab === null ? [] : plan === null ? tabNotes(ctx, call, tab, selection, roles) : switchesNotes(ctx, { ...call, summaries }, plan, selection, roles, inventories[0], special);
+  const tabbed = [...ofTab, ...offeredNotes(ctx, call, mode, tab, roles)];
+  const ofSwitches = plan === null ? {} : { styles: [plan.worn, ...plan.carried], helm: selection?.slots?.head?.pick?.name ?? null, grid: plan.grid.label };
 
   return {
     activityId: activity.id,
     variantId: tab === null ? variant.id : tab.id,
     mode,
-    ...(tab === null ? {} : { tab: { kind: tab.kind, setId: tab.setId, baseId: tab.baseId, label: tab.label, set: setLabelOf(ctx, tab.setId) } }),
+    ...(tab === null ? {} : { tab: { kind: tab.kind, setId: tab.setId, baseId: tab.baseId, label: tab.label, set: setLabelOf(ctx, tab.setId), ...ofSwitches } }),
     context: {
       onTask: task.onTask === true || task.onTask === false ? task.onTask : 'unknown',
       taskName: isText(task.taskName) ? task.taskName : null,
@@ -757,9 +863,9 @@ export function buildSetup(ctx, call, mode) {
     slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
     special,
     loadouts: exampleLoadouts(ctx, call),
-    inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special, roles })),
+    inventories,
     required: requiredLines(ctx, call, { required }),
-    checklist: showsChecklist(activity, variant) ? genericChecklist(ctx, call) : null,
+    checklist: showsChecklist(activity, variant, { own: plan !== null }) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
     notes: notesOf(ctx, call, mode, selection, required, risk, tabbed),
     risk,
@@ -1112,7 +1218,7 @@ export function checkSetup(result, ctx, call) {
   if (checklist !== null && packed > 0) fault('checklist', 'rule 16: the default list stands next to a wiki inventory of the variant');
   else if (checklist !== null && below > 0) fault('checklist', 'rule 16: the default list stands above inventories of the wiki page');
   else if (checklist !== null && call.activity?.skilling === true) fault('checklist', 'rule 16: the default list stands in the setup of a skilling boss');
-  else if (checklist === null && showsChecklist(call.activity, variant)) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
+  else if (checklist === null && showsChecklist(call.activity, variant, { own: isSwitchesResult(ctx, call, result) })) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
   if (checklist !== null) problems.push(...checkChecklist(checklist, ctx, call).map((problem) => `checklist, rule 16, ${problem}`));
 
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
@@ -1147,16 +1253,21 @@ export function checkSetup(result, ctx, call) {
   }
 
   // 10. Every wiki inventory of the variant: 28 slots in wiki order, and no count above what
-  // is held. A worn item of an example loadout is marked only when it is held.
-  const grids = listOf(variant?.inventories);
+  // is held. A worn item of an example loadout is marked only when it is held. A switches tab
+  // draws the wiki grid of its plan first, with the switches laid out in it (rule 22 holds the
+  // layout), then the variant's own other inventories.
+  const worn = result.mode === 'bank' ? wornIds(result.slots) : [];
+  const switchesGrid = isSwitchesResult(ctx, call, result) ? gridOfPlan(ctx, call) : null;
+  const grids = switchesGrid === null ? listOf(variant?.inventories) : [switchesGrid, ...listOf(variant?.inventories).filter((each) => each !== switchesGrid)];
   const inventories = listOf(result.inventories);
   if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   // The stand-ins of the inventories are held to the setup they stand below (the set alternative
   // plan, 5.1): the role book of what it wears and carries.
   const special = result.mode === 'bank' ? listOf(result.special) : [];
-  const roles = roleBookOf(ctx, call, result.mode, { worn: result.mode === 'bank' ? wornIds(result.slots) : [], carried: special });
+  const roles = roleBookOf(ctx, call, result.mode, { worn, carried: special });
   inventories.slice(0, grids.length).forEach((inventory, i) => {
-    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles }).map((problem) => `inventory ${i + 1}, ${problem}`));
+    const laid = switchesGrid !== null && i === 0 ? { switches: { worn } } : {};
+    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles, ...laid }).map((problem) => `inventory ${i + 1}, ${problem}`));
   });
   for (const loadout of listOf(result.loadouts)) {
     for (const [name, item] of Object.entries(loadout.worn ?? {})) {
@@ -1171,6 +1282,15 @@ export function checkSetup(result, ctx, call) {
   return problems;
 }
 
+// Whether a result is a "Void with switches" tab built as one: of the kind switches, in bank mode
+// with a known bank, on a table.
+const isSwitchesResult = (ctx, call, result) => result?.tab?.kind === 'switches' && switchesCall(ctx, call, result.mode);
+// The wiki grid of the switches tab a call offers on its variant (planGrid()), or null.
+function gridOfPlan(ctx, call) {
+  const plan = switchesPlanOf(ctx, call, call.summaries ?? summariseVariants(ctx, call), createRoleBook(ctx, call));
+  return plan === null || plan.baseId !== call.variant?.id ? null : planGrid(call.activity, plan);
+}
+
 // What rule 21 says of each gap setWornGaps() finds in a set tab: the slot and the words.
 const GAP_WORDS = {
   companion: ['weapon', (set) => `the weapon is no companion of the ${set.label} set`],
@@ -1178,17 +1298,20 @@ const GAP_WORDS = {
   ammunition: ['ammo', (set) => `the ammunition slot holds nothing the weapon of the ${set.label} set fires`],
 };
 
-// Rules 20, 21, 23 and 24 of checkSetup() (the set alternative plan, 5.4): a set tab, and the notes
-// that speak of the tabs a call offers. Each line begins with its place and "rule <n>".
+// Rules 20 to 24 of checkSetup() (the set alternative plan, 5.4): a set tab, a switches tab, and
+// the notes that speak of the tabs a call offers. Each line begins with its place and "rule <n>".
 //   20  A result with `tab` comes from a call without a risk profile, in bank mode, with a known
 //       bank; its variantId is its tab's id, its base the call's variant, and the tab is among
 //       setTabsOf() of the call. A call that asks for a tab there gets one.
 //   21  A set tab wears a found piece of every group of its set (the helm of the base's class),
 //       each with SET_PIECE; the companion in the weapon slot; a noted enhancer in its slot; and in
 //       the ammunition slot what its weapon fires.
+//   22  A switches tab: checkSwitchesTab(), and the layout of its first inventory (rule 10).
 //   23  Where call.tabs is given, a base table's setup in bank mode carries one SET_OFFERED naming
-//       exactly its set tabs of call.tabs, and a SKIP_SET_NOT_USED names only one of those; where it
-//       is not, neither says anything of a tab.
+//       exactly its set tabs of call.tabs, and a SKIP_SET_NOT_USED names only one of those; the
+//       base of the switches tab and every table a switch of a class it carries could be built on
+//       (qualifyingTable()) carry one SWITCHES_OFFERED naming it, and no other setup does; where
+//       call.tabs is not given, nothing says anything of a tab.
 //   24  VOID_NOT_LISTED stands exactly where call.tabs is given, in bank mode with a known bank and
 //       without a risk profile, and voidListedNowhere() holds, naming the activity.
 function checkTabs(result, ctx, call, fault) {
@@ -1242,11 +1365,21 @@ function checkTabs(result, ctx, call, fault) {
     }
   }
 
+  // 22.
+  if (tab?.kind === 'switches' && isSwitchesResult(ctx, call, result)) checkSwitchesTab(result, ctx, call, book, fault);
+
   // 23.
   const own = banked && tab === null && Array.isArray(call.tabs) ? ownTabsOf(call) : [];
   const offered = own.length === 0 ? [] : [reason('SET_OFFERED', { sets: own.map((each) => setLabelOf(ctx, each.setId)), tabs: own.map((each) => each.label) })];
   if (!same(noted('SET_OFFERED'), offered)) {
     fault('notes', `rule 23: SET_OFFERED names ${noted('SET_OFFERED').map((entry) => listOf(entry.params?.tabs).join(', ')).join('; ') || 'nothing'}, and the set tabs of this table are ${own.map((each) => each.label).join(', ') || 'none'}`);
+  }
+  // SWITCHES_OFFERED on the base of the switches tab and on every table a switch of a class it
+  // carries could be built on, once; nowhere else, and never on a tab.
+  const switchesSaid = noted('SWITCHES_OFFERED');
+  const switchesWanted = banked && Array.isArray(call.tabs) ? [switchesOffered(ctx, call, tab)].filter((entry) => entry !== null) : [];
+  if (!same(switchesSaid, switchesWanted)) {
+    fault('notes', `rule 23: SWITCHES_OFFERED ${switchesSaid.length > 0 ? 'stands' : 'does not stand'}, and ${switchesWanted.length > 0 ? `this table is offered “${switchesWanted[0].params.tab}”` : 'no Void with switches is offered on this table'}`);
   }
   for (const [name, slot] of Object.entries(slots)) {
     for (const entry of listOf(slot?.skipped).map((skip) => skip?.reason).filter((each) => each?.code === 'SKIP_SET_NOT_USED' && each.params?.tab !== undefined)) {
@@ -1262,6 +1395,77 @@ function checkTabs(result, ctx, call, fault) {
   const voidWanted = voidHolds ? [reason('VOID_NOT_LISTED', { activity: call.activity.title })] : [];
   if (!same(voidSaid, voidWanted)) {
     fault('notes', `rule 24: VOID_NOT_LISTED ${voidSaid.length > 0 ? 'stands' : 'does not stand'}, and ${voidHolds ? 'the Void set is found and listed nowhere where the grids switch three styles' : 'it does not hold here'}`);
+  }
+}
+
+// Rule 22 of checkSetup() (the set alternative plan, 5.4, task 8): a "Void with switches" tab, each
+// line beginning with its place and "rule 22". The layout of its first inventory and its switches
+// (held, drawn as themselves, in no more places than held with what the tab wears and carries) are
+// held by checkInventory() under rule 10 ("inventory 1, …: rule 22: …"). Here: the call offers the
+// tab on this table; it wears the gloves, a top, a robe and the helm of the class worn, each with
+// SET_PIECE; its first inventory is the plan's grid; its tab names the classes, the helm and the
+// grid; each switch is of a carried class, a weapon of its class where the wiki's grid has no weapon
+// switch of it, and an ammunition or a shield beside a weapon switch of its class; and its notes
+// carry SWITCHES_TAB and SET_NO_COMPARE once, SWITCHES_OVERFLOW exactly where its first inventory
+// pushes cells or switches below the 28, with those counts, and SWITCH_MISSING exactly for the
+// carried classes it carries no weapon for.
+function checkSwitchesTab(result, ctx, call, book, fault) {
+  const { index } = ctx;
+  const line = (where, what) => fault(where, `rule 22: ${what}`);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const summaries = call.summaries ?? summariseVariants(ctx, call);
+  const plan = switchesPlanOf(ctx, call, summaries, book);
+  if (plan === null || plan.baseId !== call.variant?.id) {
+    line('tab', 'the call offers no Void with switches on this table');
+    return;
+  }
+  const voidSet = ctx.conditionIndex.allSets[VOID_SET];
+  const slots = result.slots ?? {};
+  for (const gap of setWornGaps(ctx, slots, voidSet, plan.worn)) line(gap.replace(/^piece /, ''), `the slot holds no piece of the ${voidSet.label} set for ${plan.worn}`);
+  for (const piece of listOf(voidSet.pieces)) {
+    const why = slots[piece.slot]?.reason;
+    if (why?.code !== 'SET_PIECE' || why.params?.set !== voidSet.label) line(piece.slot, `the piece of the ${voidSet.label} set does not stand for its set (SET_PIECE)`);
+  }
+  const grid = planGrid(call.activity, plan);
+  const first = listOf(result.inventories)[0] ?? null;
+  if (first?.label !== grid?.label || !Number.isInteger(first?.switches)) line('inventories', `the first inventory is ${first?.label ?? 'none'}, and the wiki's grid of the tab is ${grid?.label}`);
+  const helm = slots.head?.pick?.name ?? null;
+  const styles = [plan.worn, ...plan.carried];
+  if (!same([result.tab.styles, result.tab.helm, result.tab.grid], [styles, helm, grid?.label])) {
+    line('tab', `the tab names ${JSON.stringify([result.tab.styles, result.tab.helm, result.tab.grid])}, and wears and carries ${JSON.stringify([styles, helm, grid?.label])}`);
+  }
+
+  // Each switch, against the plan and the wiki's grid.
+  const views = [...listOf(first?.cells), ...listOf(first?.overflow)].filter((view) => isRecord(view?.switchOf));
+  const wikiCells = [...listOf(grid?.cells), ...listOf(grid?.overflow)].filter((cell) => cell?.kind === 'item' && isRecord(cell.ref));
+  const hasWeapon = (cls) => wikiCells.some((cell) => {
+    const role = book.roleOf(cell.ref);
+    return role?.kind === 'gear' && role.slot === 'weapon' && role.cls === cls;
+  });
+  for (const view of views) {
+    const { cls, part, ownedId } = view.switchOf;
+    const where = `switch ${index.nameOf(ownedId) ?? String(ownedId)}`;
+    const row = index.equipmentFor(ownedId);
+    if (!plan.carried.includes(cls)) line(where, `the switch is for ${cls}, which the tab does not carry`);
+    else if (part === 'weapon' && hasWeapon(cls)) line(where, `the switch is for ${cls}, and the wiki's inventory has a ${cls} weapon switch`);
+    else if (part !== 'weapon' && !views.some((other) => other.switchOf.cls === cls && other.switchOf.part === 'weapon')) line(where, `the ${part} of no weapon switch for ${cls}`);
+    if (part === 'weapon' && (row?.slot !== 'weapon' || itemClass(row) !== cls)) line(where, `the weapon switch for ${cls} is no ${cls} weapon`);
+  }
+
+  // Its notes.
+  const notes = listOf(result.notes).filter(isRecord);
+  const noted = (code) => notes.filter((entry) => entry.code === code);
+  const said = helm === null ? [] : [{ helm, styles: plan.carried, grid: plan.grid.label }];
+  if (!same(noted('SWITCHES_TAB').map((entry) => entry.params), said)) line('notes', 'SWITCHES_TAB does not stand once naming the helm worn, the classes carried and the grid');
+  if (noted('SET_NO_COMPARE').length !== 1) line('notes', 'SET_NO_COMPARE does not stand once');
+  const pushes = first?.pushed > 0 || first?.switchesOver > 0;
+  const counts = pushes ? [{ n: first.switches, m: first.pushed, ...(first.switchesOver > 0 ? { k: first.switchesOver } : {}) }] : [];
+  if (!same(noted('SWITCHES_OVERFLOW').map((entry) => entry.params), counts)) {
+    line('notes', `SWITCHES_OVERFLOW ${noted('SWITCHES_OVERFLOW').length > 0 ? 'stands' : 'does not stand'}, and ${pushes ? `the grid pushes ${first.pushed} cells and ${first.switchesOver} switches below the 28` : 'everything fits in the 28'}`);
+  }
+  const missing = switchesMissing(ctx, { ...call, summaries }, plan, first, result.special);
+  if (!same(noted('SWITCH_MISSING'), missing)) {
+    line('notes', `SWITCH_MISSING names ${noted('SWITCH_MISSING').map((entry) => entry.params?.style).join(', ') || 'nothing'}, and the tab carries no weapon for ${missing.map((entry) => entry.params.style).join(', ') || 'none of its classes'}`);
   }
 }
 

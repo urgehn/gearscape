@@ -84,6 +84,11 @@ const CATALOGUE = [
   'SET_TASK_HELM RULE warn',
   'SET_OFFERED ACCOUNT info',
   'VOID_NOT_LISTED WIKI info',
+  // Its task 8: the notes of "Void with switches" and of the tables it is offered on (§9.12).
+  'SWITCHES_TAB RULE info',
+  'SWITCHES_OFFERED ACCOUNT info',
+  'SWITCHES_OVERFLOW RULE warn',
+  'SWITCH_MISSING ACCOUNT info',
   // 9.6 Inventory reasons
   'INV_WIKI ACCOUNT info',
   'INV_PARTIAL ACCOUNT warn',
@@ -98,6 +103,8 @@ const CATALOGUE = [
   // which the counts below cut by position.
   'INV_SWITCH_ROLE RULE info',
   'INV_SWITCH_AMMO RULE warn',
+  // Its task 8: a switch GearScape adds to the wiki's inventory of "Void with switches".
+  'INV_SWITCH_STYLE RULE info',
   'INV_REQUIRED RULE info',
   'INV_AUTOFINISH ACCOUNT info',
   'INV_RUNES WIKI info',
@@ -771,6 +778,63 @@ const SENTENCES = [
     { activity: 'Chambers of Xeric' },
     "The full Void Knight set was found in your synced bank, but none of the wiki's setups for Chambers of Xeric lists it, so GearScape offers no Void setup here.",
   ],
+  // The set alternative plan, 5.7, task 8 (§9.12): "Void with switches", every form.
+  [
+    'SWITCHES_TAB',
+    { helm: 'Void mage helm', styles: ['ranged'], grid: 'Zulrah (hybrid)' },
+    "This setup wears the Void Knight top, robe and gloves found in your synced bank with the Void mage helm, and carries the switches for ranged of the wiki's inventory “Zulrah (hybrid)” on this page.",
+  ],
+  [
+    'SWITCHES_TAB',
+    { helm: 'Void melee helm', styles: ['ranged', 'magic'], grid: 'Learner/Void' },
+    "This setup wears the Void Knight top, robe and gloves found in your synced bank with the Void melee helm, and carries the switches for ranged and magic of the wiki's inventory “Learner/Void” on this page.",
+  ],
+  [
+    'SWITCHES_OFFERED',
+    { tab: 'Void with switches', styles: ['magic', 'ranged'], grid: 'Zulrah (hybrid)' },
+    "The full Void Knight set with the helms for magic and ranged was found in your synced bank. The setup “Void with switches” under More setups wears it and carries the switches of the wiki's inventory “Zulrah (hybrid)”.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 3, m: 3 },
+    "The 3 switches GearScape adds take the first slots of the inventory, so 3 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 1, m: 1 },
+    "The 1 switch GearScape adds takes the first slot of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 3, m: 2, k: 1 },
+    "The 3 switches GearScape adds take the first slots of the inventory, so 2 items of the wiki's inventory do not fit in its 28 slots. They are listed below the grid. 1 switch does not fit either and is listed there too.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 3, m: 1, k: 2 },
+    "The 3 switches GearScape adds take the first slots of the inventory, so 1 item of the wiki's inventory does not fit in its 28 slots. It is listed below the grid. 2 switches do not fit either and are listed there too.",
+  ],
+  // No wiki item gave up its slot: the sentence is of the switches alone.
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 2, m: 0, k: 2 },
+    "The 2 switches GearScape adds do not fit in the 28 slots of the wiki's inventory and are listed below the grid.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 1, m: 0, k: 1 },
+    "The 1 switch GearScape adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
+  ],
+  [
+    'SWITCHES_OVERFLOW',
+    { n: 3, m: 0, k: 1 },
+    "1 of the 3 switches GearScape adds does not fit in the 28 slots of the wiki's inventory and is listed below the grid.",
+  ],
+  [
+    'SWITCH_MISSING',
+    { style: 'ranged', variant: 'Ranged' },
+    "No weapon for ranged was found in your synced bank among the wiki's Ranged setup of this page and the inventory it carries, so this setup carries none for ranged.",
+  ],
   // 9.6
   ['INV_WIKI', { have: 4, need: 4 }, '4 needed, 4 found in your synced bank.'],
   ['INV_PARTIAL', { have: 0, need: 3 }, '3 needed, only 0 found in your synced bank.'],
@@ -837,6 +901,22 @@ const SENTENCES = [
     'INV_SWITCH_ROLE',
     { wikiItem: 'Spectral spirit shield', chosen: 'Elysian spirit shield', kind: 'listed', slot: 'shield', variant: 'Melee' },
     'Spectral spirit shield was not found in your synced bank. Elysian spirit shield stands in as the shield switch: the Melee setup of this page wears it from your synced bank, and the wiki lists it there.',
+  ],
+  // The set alternative plan, 5.7 (task 8): a switch GearScape adds, by its part.
+  [
+    'INV_SWITCH_STYLE',
+    { item: 'Armadyl crossbow', part: 'weapon', style: 'ranged', variant: 'Ranged' },
+    "Armadyl crossbow: the switch for ranged, the weapon the Ranged setup of this page wears from your synced bank. The wiki's inventory has no ranged weapon.",
+  ],
+  [
+    'INV_SWITCH_STYLE',
+    { item: 'Ruby dragon bolts (e)', part: 'ammo', style: 'ranged', variant: 'Ranged', weapon: 'Armadyl crossbow' },
+    'Ruby dragon bolts (e): the switch for ranged, the ammunition Armadyl crossbow fires in the Ranged setup of this page.',
+  ],
+  [
+    'INV_SWITCH_STYLE',
+    { item: 'Twisted buckler', part: 'shield', style: 'ranged', variant: 'Ranged', weapon: 'Armadyl crossbow' },
+    'Twisted buckler: the switch for ranged, the shield the Ranged setup of this page wears with Armadyl crossbow.',
   ],
   [
     'INV_SWITCH_AMMO',
@@ -1661,9 +1741,10 @@ describe('reasons: the catalogue', () => {
     // 2 of the review of the built work of stage 3b part 1 (finding 2: REQ_CHOICE_MISSING and
     // REQ_CHOICE_UNKNOWN). 2 of the set alternative plan's 5.7, task 2 (INV_SWITCH_ROLE and
     // INV_SWITCH_AMMO, in 9.6), 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2), and 6
-    // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5): 220 + 2 + 2 + 6.
-    expect(codes).toHaveLength(230);
-    expect(new Set(codes).size).toBe(230);
+    // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5), and 5 of its task 8 (SWITCHES_TAB to
+    // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5.
+    expect(codes).toHaveLength(235);
+    expect(new Set(codes).size).toBe(235);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1706,6 +1787,9 @@ describe('reasons: the catalogue', () => {
       SET_COMPANION: ['item'],
       // Task 7: the set tab of the table, where one is offered.
       SKIP_SET_NOT_USED: ['tab'],
+      // Task 8: the weapon of an ammunition or a shield switch; the switches that do not fit.
+      INV_SWITCH_STYLE: ['weapon'],
+      SWITCHES_OVERFLOW: ['k'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
@@ -1801,12 +1885,14 @@ describe('reasons: reasonSentence', () => {
 
   // The parameters that count something. Every sentence that takes one must read as English for 1.
   it('no sentence puts a plural word or "are" behind the count 1', () => {
-    const counts = ['n', 'filled', 'listed', 'total', 'methods', 't', 'lists', 'kept', 'setting'];
+    const counts = ['n', 'm', 'k', 'filled', 'listed', 'total', 'methods', 't', 'lists', 'kept', 'setting'];
     for (const [code, params] of SENTENCES) {
       for (const name of counts.filter((count) => typeof params[count] === 'number')) {
-        const one = sentenceOf(code, { ...params, [name]: 1 });
+        // Of the switches GearScape adds no more go below the grid than were added (SWITCHES_OVERFLOW).
+        const bounded = code === 'SWITCHES_OVERFLOW' && name === 'n' && typeof params.k === 'number' ? { k: 1 } : {};
+        const one = sentenceOf(code, { ...params, [name]: 1, ...bounded });
 
-        expect(one, `${code} with ${name} 1`).not.toMatch(/(?<!\d)1 (?:levels|slots|pieces|methods|ticks|activities|lists|items)\b/);
+        expect(one, `${code} with ${name} 1`).not.toMatch(/(?<!\d)1 (?:levels|slots|pieces|methods|ticks|activities|lists|items|switches)\b/);
         expect(one, `${code} with ${name} 1`).not.toMatch(/\bone of the 1\b|(?<!\d)1 most valuable items\b/);
         expect(one, `${code} with ${name} 1`).not.toMatch(/\bAll 1\b|(?<!\d)1 of \d+ slots? are\b/);
       }
@@ -2378,9 +2464,12 @@ describe('reasons: the forced walk', () => {
 });
 
 describe('reasons: set tabs', () => {
-  // The codes of 5.7 of the set alternative plan (tasks 2, 6 and 7 so far), and SKIP_SET_NOT_USED,
+  // The codes of 5.7 of the set alternative plan (tasks 2, 6, 7 and 8), and SKIP_SET_NOT_USED,
   // which task 7 rewords.
-  const SET_CODES = ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO', 'SET_COMPANION', 'SET_PIECE_FOR', 'SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'VOID_NOT_LISTED', 'SKIP_SET_NOT_USED'];
+  const SET_CODES = [
+    'INV_SWITCH_ROLE', 'INV_SWITCH_AMMO', 'SET_COMPANION', 'SET_PIECE_FOR', 'SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'VOID_NOT_LISTED',
+    'SKIP_SET_NOT_USED', 'SWITCHES_TAB', 'SWITCHES_OFFERED', 'INV_SWITCH_STYLE', 'SWITCHES_OVERFLOW', 'SWITCH_MISSING',
+  ];
 
   it('reasons: the forms of task 7 read as written', () => {
     // Every form is in the sentence table above; this says what that table cannot.
@@ -2409,6 +2498,39 @@ describe('reasons: set tabs', () => {
     expect(() => reason('SET_TAB', { set: 'A' })).toThrow(TypeError);
     expect(() => reason('SET_TASK_HELM', { set: 'A', task: 'C' })).toThrow(TypeError);
     expect(() => reason('SET_EFFECT', { set: 'A' })).toThrow(TypeError);
+  });
+
+  it('reasons: the forms of task 8 read as written', () => {
+    // Every form is in the sentence table above; this says what that table cannot.
+    expect(reason('SWITCHES_TAB', { helm: 'A', styles: ['ranged'], grid: 'B' })).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(reason('SWITCHES_OFFERED', { tab: 'A', styles: ['magic', 'ranged'], grid: 'B' })).toMatchObject({ provenance: 'ACCOUNT', severity: 'info' });
+    expect(reason('INV_SWITCH_STYLE', { item: 'A', part: 'weapon', style: 'ranged', variant: 'B' })).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(reason('SWITCHES_OVERFLOW', { n: 1, m: 1 })).toMatchObject({ provenance: 'RULE', severity: 'warn' });
+    expect(reason('SWITCH_MISSING', { style: 'magic', variant: 'B' })).toMatchObject({ provenance: 'ACCOUNT', severity: 'info' });
+    // One class as a plain value reads as a list of one; three as a list.
+    expect(sentenceOf('SWITCHES_TAB', { helm: 'Void mage helm', styles: 'ranged', grid: 'G' })).toContain('carries the switches for ranged of the wiki');
+    expect(sentenceOf('SWITCHES_OFFERED', { tab: 'T', styles: ['melee', 'ranged', 'magic'], grid: 'G' })).toContain('with the helms for melee, ranged and magic was found');
+    // A part, a class or a weapon no sentence has is refused; the ammunition and the shield name the
+    // weapon they go with, and the weapon itself names none.
+    const style = { item: 'A', part: 'ammo', style: 'ranged', variant: 'B', weapon: 'C' };
+    expect(() => reason('INV_SWITCH_STYLE', { ...style, part: 'helm' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_STYLE', { ...style, style: 'hybrid' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_STYLE', { ...style, part: 'weapon' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_STYLE', { ...style, weapon: undefined })).toThrow(TypeError);
+    expect(() => reason('INV_SWITCH_STYLE', { ...style, part: 'shield', weapon: undefined })).toThrow(TypeError);
+    // The counts: at least one switch, no fewer than none pushed, and of the switches below the grid
+    // at least one and no more than were added; with none pushed, how many are below.
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 0, m: 1 })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 2, m: -1 })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 2, m: 0 })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 2, m: 1, k: 3 })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 2, m: 1, k: 0 })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OVERFLOW', { n: 1.5, m: 1 })).toThrow(RangeError);
+    // A class is one of the three.
+    expect(() => reason('SWITCHES_TAB', { helm: 'A', styles: ['ranged', 'hybrid'], grid: 'B' })).toThrow(RangeError);
+    expect(() => reason('SWITCHES_OFFERED', { tab: 'A', styles: ['none'], grid: 'B' })).toThrow(RangeError);
+    expect(() => reason('SWITCH_MISSING', { style: 'hybrid', variant: 'B' })).toThrow(RangeError);
+    expect(() => reason('SWITCH_MISSING', { style: 'ranged' })).toThrow(TypeError);
   });
 
   it('reasons: no sentence of 5.7 says better, worse, stronger or more damage', () => {

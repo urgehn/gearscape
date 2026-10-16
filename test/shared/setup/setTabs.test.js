@@ -11,7 +11,7 @@ import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { parseInvCell } from '../../../src/shared/setup/invTemplates.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
-import { TAB_KINDS, parseTabId, setTabsOf, switchEvidence, tabId } from '../../../src/shared/setup/setTabs.js';
+import { TAB_KINDS, parseTabId, planGrid, setTabsOf, switchEvidence, switchesPlanOf, tabId } from '../../../src/shared/setup/setTabs.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import {
   accountWith,
@@ -22,6 +22,7 @@ import {
   conditionIndex,
   contextFor,
   syntheticActivity,
+  syntheticLoadouts,
   syntheticPage,
   variantNamed,
   wildernessActivity,
@@ -311,5 +312,145 @@ describe('setTabs', () => {
       grid: table.inventories[0],
       owner: { kind: 'table', variantId: table.id, label: table.label },
     }]);
+  });
+});
+
+// "Void with switches" (the set alternative plan, D23 and D24, task 8): offered only where a grid of
+// the wiki's own wears a Void helm of one class and carries the helm of another.
+describe('setTabs: Void with switches', () => {
+  const VOID_MAGE_HELM = 11663;
+  const VOID_MELEE_HELM = 11665;
+  const zulrah = () => activity('Zulrah/Strategies');
+  const vorkathPage = () => activity('Vorkath/Strategies');
+  const switchesOf = (tabs) => tabs.filter((tab) => tab.kind === 'switches');
+  // The plan of a call, as the engines will ask for it.
+  const planOf = (anActivity, account) => {
+    const { ctx, call, summaries } = offer(anActivity, account);
+    return switchesPlanOf(ctx, call, summaries, createRoleBook(ctx, call));
+  };
+  // The Void lists of a table of one class: every piece beside the best piece of the class.
+  const VOID_OF = {
+    melee: { weapon: ['Abyssal whip'], head: ['Torva full helm / Void melee helm'], body: ['Torva platebody / Elite void top'], legs: ['Torva platelegs / Elite void robe'], hands: ['Ferocious gloves / Void knight gloves'], cape: ['Infernal cape'], feet: ['Primordial boots'] },
+    ranged: { weapon: ['Toxic blowpipe'], head: ['Masori mask (f) / Void ranger helm'], body: ['Masori body (f) / Elite void top'], legs: ['Masori chaps (f) / Elite void robe'], hands: ['Zaryte vambraces / Void knight gloves'], cape: ["Ava's assembler"], feet: ['Pegasian boots'] },
+  };
+
+  it('setTabs: switches only where an evidence grid exists', () => {
+    // Chambers of Xeric: no table names Void, and no grid carries a Void helm.
+    expect(switchesOf(offer(activity('Chambers of Xeric/Strategies'), ofBank('sets')).tabs)).toEqual([]);
+    expect(planOf(activity('Chambers of Xeric/Strategies'), ofBank('sets'))).toBeNull();
+    // Vorkath: its Ranged table names Void, and none of its grids carries a Void helm.
+    expect(switchesOf(offer(vorkathPage(), ofBank('late')).tabs)).toEqual([]);
+    expect(planOf(vorkathPage(), ofBank('late'))).toBeNull();
+    // Modelled on Giant Mole: two Void tables of two classes, melee or ranged, and an example whose
+    // grid carries no helm. Each table keeps its Void tab; there is no switches tab.
+    const mole = syntheticLoadouts([{ label: 'Melee', slots: VOID_OF.melee }, { label: 'Ranged', slots: VOID_OF.ranged }], [{
+      label: 'Example',
+      worn: { head: 'Void melee helm', body: 'Elite void top', legs: 'Elite void robe', hands: 'Void knight gloves', weapon: 'Abyssal whip' },
+      grid: { label: 'Example', cells: ['Toxic blowpipe', 'Shark', 'Shark'] },
+    }]);
+    expect(switchEvidence(mole, conditionIndex())).toEqual([]);
+    const { tabs } = offer(mole, ofBank('late'));
+    expect(switchesOf(tabs)).toEqual([]);
+    expect(planOf(mole, ofBank('late'))).toBeNull();
+    expect(idsOf(tabs)).toEqual(['set:void@Synthetic#g0', 'set:void@Synthetic#g1']);
+  });
+
+  it('setTabs: Zulrah with the late bank offers Void with switches, base Magic, carrying ranged only', () => {
+    const page = zulrah();
+    const magic = variantNamed(page, 'Magic');
+    const example = variantNamed(page, 'Void Mage and Ranged');
+    const { tabs, summaries } = offer(page, ofBank('late'));
+    // The evidence is the grid "Zulrah (hybrid)" of the example "Void Mage and Ranged": worn magic,
+    // carried ranged (setTabs: switchEvidence of Zulrah). Magic is the first table of orderVariants()
+    // and names Void for magic (head row 1 "Void mage helm" … the late bank holds the Elite top and
+    // robe, the gloves and all three helms).
+    const plan = planOf(page, ofBank('late'));
+    expect(plan).toEqual({
+      baseId: magic.id,
+      worn: 'magic',
+      carried: ['ranged'],
+      grid: { variantId: example.id, label: 'Zulrah (hybrid)', owner: { kind: 'loadout', variantId: example.id, label: 'Zulrah (hybrid)' }, at: 0 },
+    });
+    // The activity's own object of that grid: not "Zulrah (max hybrid)", the grid of the first example.
+    expect(planGrid(page, plan)).toBe(example.inventories[0]);
+    const [tab] = switchesOf(tabs);
+    const base = summaries.find((entry) => entry.id === magic.id);
+    expect(tab).toMatchObject({
+      id: `switches:void@${magic.id}`,
+      kind: 'switches',
+      baseId: magic.id,
+      setId: 'void',
+      page: 'Zulrah/Strategies',
+      label: 'Void with switches',
+      tabLabel: base.tabLabel,
+      style: base.style,
+      source: 'gearscape',
+      special: false,
+      partial: false,
+      forced: false,
+      preferred: false,
+      isDefault: false,
+      styles: ['magic', 'ranged'],
+      grid: 'Zulrah (hybrid)',
+    });
+    // Its coverage is the forced Void walk of Magic, as a set tab's is.
+    const walked = selectSlots(offer(page, ofBank('late')).ctx, { ...callFor(page, null, { onTask: false }), variant: magic }, { explain: false, force: { setId: 'void', pieceFallback: true } });
+    const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, walked.slots[slot].pick]));
+    expect(tab).toMatchObject(coverageOf(picks, Object.keys(magic.gear.slots), walked.twoHanded));
+    expect(walked.slots.head.pick.name).toBe('Void mage helm');
+    expect(JSON.parse(JSON.stringify(tabs))).toEqual(tabs);
+  });
+
+  it('setTabs: the base follows orderVariants, not the stored choice', () => {
+    const page = zulrah();
+    const ranged = variantNamed(page, 'Ranged');
+    const stored = ofBank('late', { manual: { variantChoice: { [page.id]: ranged.id } } });
+    expect(planOf(page, stored).baseId).toBe(variantNamed(page, 'Magic').id);
+  });
+
+  it('setTabs: none without the helm of the worn class', () => {
+    // The void bank holds the plain top and robe, the gloves and the melee and ranger helms: no
+    // mage helm for the class the grid "Zulrah (hybrid)" wears.
+    expect(bank('void').some((item) => item.id === VOID_MAGE_HELM)).toBe(false);
+    expect(switchesOf(offer(zulrah(), ofBank('void')).tabs)).toEqual([]);
+    expect(planOf(zulrah(), ofBank('void'))).toBeNull();
+  });
+
+  it('setTabs: none where no carried helm is found', () => {
+    // The late bank with the mage helm alone of the three: the ranger helm the grid carries is gone.
+    const mageOnly = holding(without('late', [VOID_RANGER_HELM, VOID_MELEE_HELM]));
+    expect(switchesOf(offer(zulrah(), mageOnly).tabs)).toEqual([]);
+    expect(planOf(zulrah(), mageOnly)).toBeNull();
+    // Magic then keeps its Void tab.
+    expect(idsOf(offer(zulrah(), mageOnly).tabs)).toContain(setTab(zulrah(), 'Magic', 'void'));
+  });
+
+  it("setTabs: the per-style Void tabs of Zulrah's Ranged and Melee stay beside the switches tab, and Magic has none", () => {
+    const page = zulrah();
+    // The switches tab stands first, before the set tabs of its base (of which Magic has none: its
+    // Void tab would be the switches tab without its switches, D15 (h)).
+    expect(idsOf(offer(page, ofBank('late')).tabs)).toEqual([
+      `switches:void@${variantNamed(page, 'Magic').id}`,
+      setTab(page, 'Ranged', 'void'),
+      setTab(page, 'Ranged', 'crystal'),
+      setTab(page, 'Melee', 'void'),
+    ]);
+    // Without the switches tab, as with the mage helm alone, Magic has its Void tab.
+    expect(idsOf(offer(page, holding(without('late', [VOID_RANGER_HELM, VOID_MELEE_HELM]))).tabs)).toContain(setTab(page, 'Magic', 'void'));
+  });
+
+  it('setTabs: no switches tab with a risk profile, in Recommended or for an unknown bank', () => {
+    const page = zulrah();
+    expect(switchesOf(offer(page, ofBank('late'), { mode: 'recommended' }).tabs)).toEqual([]);
+    expect(switchesOf(offer(page, accountWith({})).tabs)).toEqual([]);
+    const { ctx, call, summaries } = offer(page, ofBank('late'));
+    // Zulrah is no Wilderness boss, so its call has no profile of its own: one is handed in, on or off.
+    for (const on of [true, false]) {
+      const risky = { ...call, risk: { zone: 'in', kept: 3, limit: 100000, on } };
+      expect(switchesOf(setTabsOf(ctx, risky, summaries, createRoleBook(ctx, risky))), String(on)).toEqual([]);
+      expect(switchesPlanOf(ctx, risky, summaries, createRoleBook(ctx, risky)), String(on)).toBeNull();
+    }
+    expect(switchesPlanOf(ctx, call, summaries, null)).toBeNull();
+    expect(switchesPlanOf(ctx, call, summaries, createRoleBook(ctx, call), { mode: 'recommended' })).toBeNull();
   });
 });

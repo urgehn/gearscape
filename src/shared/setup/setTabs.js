@@ -11,9 +11,14 @@
 // switch all three styles (voidListedNowhere(), D21). The default walks are read through the role
 // book of the call (switches.js), the walks the summaries were built from; the only walk of its own
 // is the forced walk of a tab it offers.
+//
+// "Void with switches" (D23, D24) is a tab of the kind switches: offered where a grid of the wiki's
+// own wears a Void helm of one class and carries the helm of another, on the first table of the
+// worn class that names Void for it (switchesPlanOf(), qualifyingTable()), drawing that grid
+// (planGrid()). What it adds to the grid is voidSwitches()'s of switches.js.
 
 import { enhancerNoteOf, namesSet, setStatus } from './conditions.js';
-import { coverageOf, isPartialTable } from './coverage.js';
+import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { requiredFor } from './required.js';
 import { selectSlots } from './select.js';
@@ -32,6 +37,8 @@ const CRYSTAL = 'crystal';
 const VOID = 'void';
 // The sign between the base's label and the set's in a tab's label ("Ranged · Void Knight"; UI text).
 const LABEL_JOIN = ' · ';
+// The label of the switches tab (UI text, the plan's rule 18).
+const SWITCHES_LABEL = 'Void with switches';
 // A tab id: its kind, the set and, after the first "@", the id of the base table (D22).
 const TAB_ID = /^(set|switches):([A-Za-z][A-Za-z0-9]*)@(.+)$/s;
 
@@ -177,16 +184,21 @@ function offerOf(ctx, call, summary, variant, set, book) {
   // ammunition its weapon fires. One that does not is no tab (the dry run reports such a walk).
   const forced = selectSlots(ctx, forVariant, { explain: false, required, force: { setId: set.id, pieceFallback: true } });
   if (!listOf(forced.usedSets).includes(set.id) || setWornGaps(ctx, forced.slots, set, cls, { noted }).length > 0) return null;
+  return tabSummary('set', set.id, `${summary.label}${LABEL_JOIN}${set.tabLabel}`, summary, variant, forced);
+}
 
+// The TabSummary of a tab of kind and set on a table: the base's special, partial, avoid,
+// requirements, blockers, page, tab label and style; the coverage and weapon of the forced walk.
+function tabSummary(kind, setId, label, summary, variant, forced) {
   const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, forced.slots?.[slot]?.pick ?? null]));
   const weapon = picks.weapon;
   return {
-    id: tabId({ kind: 'set', setId: set.id, baseId: variant.id }),
-    kind: 'set',
+    id: tabId({ kind, setId, baseId: variant.id }),
+    kind,
     baseId: variant.id,
-    setId: set.id,
+    setId,
     page: summary.page,
-    label: `${summary.label}${LABEL_JOIN}${set.tabLabel}`,
+    label,
     tabLabel: summary.tabLabel,
     style: summary.style,
     source: 'gearscape',
@@ -207,31 +219,138 @@ function offerOf(ctx, call, summary, variant, set, book) {
 // summaries: [VariantSummary] of summariseVariants() for the call. book: the RoleBook of the call
 // (createRoleBook()), through which the default walks of the tables are read. mode: 'bank' or
 // 'recommended'.
-// → [TabSummary], the set tabs the call offers (D15), ordered by stripOrder() of their bases, then
-// in the order of the sets table:
-//   { id, kind: 'set', baseId, setId, page, label, tabLabel, style, source: 'gearscape', special,
-//     partial, forced: false, avoid, preferred: false, requires, missingRequired, coverage, filled,
-//     listed, weapon, isDefault: false }
+// → [TabSummary], the tabs the call offers (D15, D23), ordered by stripOrder() of their bases, then
+// the switches tab of its base (D23) before the set tabs in the order of the sets table:
+//   { id, kind: 'set'|'switches', baseId, setId, page, label, tabLabel, style, source: 'gearscape',
+//     special, partial, forced: false, avoid, preferred: false, requires, missingRequired, coverage,
+//     filled, listed, weapon, isDefault: false }
+//   and, for the switches tab, styles: [worn, ...carried] (the classes of its helms, the one worn
+//   first) and grid: the label of the wiki's grid it draws.
 //   special, partial, avoid, requires, missingRequired, page, tabLabel and style are the base's;
 //   coverage, filled, listed and weapon come from the forced walk. label: "{base label} · {set
-//   tabLabel}".
+//   tabLabel}" of a set tab, "Void with switches" of the switches tab. The base of the switches
+//   tab has no Void set tab of its own (D15 (h)): that tab would be the switches tab without its
+//   switches. Every other table keeps its Void tab.
 // [] in Recommended, for an unknown bank, with any risk profile (D19) and without a book. Plain
 // data; the same for the same context and call.
 export function setTabsOf(ctx, call, summaries, book, { mode = 'bank' } = {}) {
   if (mode !== 'bank' || !isRecord(book) || ctx?.ownership?.bankKnown !== true || isRecord(call?.risk)) return [];
   const sets = Object.values(ctx.conditionIndex?.allSets ?? {});
   const variants = new Map(listOf(call?.activity?.variants).map((variant) => [variant?.id, variant]));
+  const switches = switchesOffer(ctx, call, summaries);
   const tabs = [];
   for (const summary of stripOrder(listOf(summaries).filter((entry) => isRecord(entry) && !isTab(entry)))) {
     const variant = variants.get(summary.id);
     // (b) A gear table of the wiki that lists a whole setup.
     if (variant?.kind !== 'table' || summary.partial === true || isPartialTable(Object.keys(variant.gear?.slots ?? {}))) continue;
+    const isBase = switches !== null && switches.plan.baseId === variant.id;
+    if (isBase) tabs.push(switchesTab(switches));
     for (const set of sets) {
+      // (h) No Void tab on the base of "Void with switches".
+      if (isBase && set.id === VOID) continue;
       const tab = offerOf(ctx, call, summary, variant, set, book);
       if (tab !== null) tabs.push(tab);
     }
   }
   return tabs;
+}
+
+// --- Void with switches (D23, D24) -----------------------------------------------------------------
+
+// conditionIndex: the ConditionIndex. variant: a variant of an activity. cls: a combat class.
+// → whether the variant is a table "Void with switches" may be built on, or take the switch of a
+// class from (D23 (a), D25): a gear table of the wiki, whole and not special, of the class, whose
+// lists name Void for it (namesSet()).
+export function qualifyingTable(conditionIndex, variant, cls) {
+  const voidSet = conditionIndex?.allSets?.[VOID] ?? null;
+  return isRecord(voidSet) && variant?.kind === 'table' && variant.special !== true && SET_CLASSES.includes(cls) && variant.combatClass === cls
+    && isRecord(variant.gear?.slots) && !isPartialTable(Object.keys(variant.gear.slots)) && namesSet(variant, voidSet, cls);
+}
+
+// The switches tab a call offers, with what it is built from, or null (D23, D24): { plan, summary,
+// base, forced }, the plan, the base's summary and variant, and the base's forced Void walk.
+function switchesOffer(ctx, call, summaries) {
+  const { conditionIndex, ownership } = ctx;
+  const voidSet = conditionIndex?.allSets?.[VOID] ?? null;
+  const activity = call?.activity;
+  if (!isRecord(voidSet)) return null;
+  const evidence = switchEvidence(activity, conditionIndex);
+  if (evidence.length === 0) return null;
+  // One switches tab per activity: of the class its first evidence grid wears.
+  const { worn } = evidence[0];
+  const variants = new Map(listOf(activity?.variants).map((variant) => [variant?.id, variant]));
+  const tables = listOf(summaries).filter((entry) => isRecord(entry) && !isTab(entry));
+  // (a) The base: the first qualifying table of the class in the order setups open by (§8.2),
+  // without the stored choice.
+  const summary = orderVariants(tables).find((entry) => entry.partial !== true && qualifyingTable(conditionIndex, variants.get(entry.id), worn));
+  if (summary === undefined) return null;
+  const base = variants.get(summary.id);
+  // (c) The gloves, a top, a robe and the helm of the class worn, found whole.
+  if (!setStatus(voidSet, ownership, worn).complete) return null;
+  // D24: the base's own inventory where it is evidence; else the inventory of a loadout that wears
+  // the helm of the class, first in page order; else the own inventory of another qualifying table.
+  const ofWorn = evidence.filter((entry) => entry.worn === worn);
+  const chosen = ofWorn.find((entry) => listOf(base.inventories).includes(entry.grid))
+    ?? ofWorn.find((entry) => entry.owner.kind === 'loadout')
+    ?? ofWorn.find((entry) => entry.owner.kind === 'table' && qualifyingTable(conditionIndex, variants.get(entry.owner.variantId), worn));
+  if (chosen === undefined) return null;
+  // (d) The classes carried are those of the grid's helm cells whose helm is found whole.
+  const helm = listOf(voidSet.pieces).find((piece) => isRecord(piece?.byClass));
+  const carried = chosen.carried.filter((cls) => usable(ownership, helm?.byClass?.[cls]));
+  if (carried.length === 0) return null;
+  // As for a set tab (D15 (g)): no slot of the set locked by a row of required items, but by the
+  // row of the Void set itself.
+  const forVariant = { ...call, variant: base };
+  const required = requiredFor(ctx, forVariant);
+  const locks = lockedSlots(required);
+  if (locks.setId !== VOID && slotsOfSet(voidSet, false).some((slot) => locks.slots.has(slot))) return null;
+  // The forced Void walk of the base wears the set whole, with the helm of the class worn.
+  const forced = selectSlots(ctx, forVariant, { explain: false, required, force: { setId: VOID, pieceFallback: true } });
+  if (!listOf(forced.usedSets).includes(VOID) || setWornGaps(ctx, forced.slots, voidSet, worn).length > 0) return null;
+
+  const owner = variants.get(chosen.owner.variantId);
+  const at = gridsOf(owner).findIndex((entry) => entry.grid === chosen.grid);
+  const plan = { baseId: base.id, worn, carried, grid: { variantId: owner.id, label: chosen.grid.label, owner: { ...chosen.owner }, at } };
+  return { plan, summary, base, forced };
+}
+
+// The TabSummary of the switches tab.
+const switchesTab = ({ plan, summary, base, forced }) => ({
+  ...tabSummary('switches', VOID, SWITCHES_LABEL, summary, base, forced),
+  styles: [plan.worn, ...plan.carried],
+  grid: plan.grid.label,
+});
+
+// ctx: the SetupContext. call: a SetupCall of the activity (call.variant is not read). summaries:
+// [VariantSummary] of summariseVariants() for the call, whose order (orderVariants()) gives the
+// base. book: the RoleBook of the call, or null (Recommended). mode: 'bank' or 'recommended'.
+// → SwitchesPlan | null, the "Void with switches" the call offers (D23, D24):
+//   { baseId, worn: cls, carried: [cls], grid: { variantId, label, owner, at } }
+//   worn     the class of the first evidence grid of switchEvidence(), whose helm the tab wears
+//   baseId   the first table in orderVariants() order that is a gear table of the wiki, whole and
+//            not special, of that class, naming Void for it (qualifyingTable())
+//   grid     the evidence grid the tab draws (D24): the base's own inventory where it is evidence;
+//            else the inventory of a loadout that wears the helm of the class, first in page
+//            order; else the own inventory of another qualifying table. variantId is the variant
+//            whose grids hold it, at its place among them (inventories in page order, then a
+//            loadout's that is not among them; planGrid() finds it), label its label, owner the
+//            evidence's owner
+//   carried  the classes of the grid's helm cells whose helm is found whole, in the order of the
+//            cells; at least one
+// null in Recommended, for an unknown bank, with any risk profile, without a book, where no grid of
+// the activity is evidence, where no table qualifies, where the gloves, a top, a robe or the helm of
+// the class worn is not found whole, where no carried helm is, where a row of required items locks
+// a slot of the set, and where the forced Void walk of the base does not wear the set whole.
+export function switchesPlanOf(ctx, call, summaries, book, { mode = 'bank' } = {}) {
+  if (mode !== 'bank' || !isRecord(book) || ctx?.ownership?.bankKnown !== true || isRecord(call?.risk)) return null;
+  return switchesOffer(ctx, call, summaries)?.plan ?? null;
+}
+
+// activity: the Activity of a plan. plan: a SwitchesPlan. → the activity's own object of the grid
+// the plan names, or null.
+export function planGrid(activity, plan) {
+  const owner = listOf(activity?.variants).find((variant) => variant?.id === plan?.grid?.variantId);
+  return owner === undefined ? null : gridsOf(owner)[plan.grid.at]?.grid ?? null;
 }
 
 // The class of the Void helm among ids, of the classes in order; null for none.
