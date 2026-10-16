@@ -3,7 +3,7 @@
 // Achievements), the open tasks at the bosses the account is ready for with the way to the boss's
 // setup, and every boss's tasks as a fold of its own.
 import { describe, expect, it } from 'vitest';
-import { CA_SHOWN, caBossesOnScreen, caGroupKeys, caList, caMarksOnScreen } from '../../../src/renderer/components/caList.js';
+import { CA_SHOWN, caBossesOnScreen, caGroupKeys, caList, caMarksOnScreen, caReadyCounts } from '../../../src/renderer/components/caList.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { HAND_MARKS, HOSTILE, HOSTILE_ESCAPED, NOW, combatTabView, count } from '../views/samples.js';
@@ -68,15 +68,33 @@ describe('caList', () => {
     expect(caMarksOnScreen(view).size).toBe(0);
     // The note that says how to get them.
     expect(draw(hand)).toContain(sentence(reason('CA_UNKNOWN')));
+
+    // A higher tier marked (the review of the built work, finding 13): it and the tiers below read
+    // "Marked", the lower ones without a control of their own (the higher mark answers them), the
+    // tiers above "Not known" with "I have this".
+    const hard = { ...hand, tiers: hand.tiers.map((tier, i) => ({
+      ...tier,
+      reached: i <= 2 ? true : null,
+      reachedFrom: i <= 2 ? 'mark' : null,
+      mark: { id: tier.mark.id, have: i === 2, implied: i < 2 },
+    })) };
+    const marked = tierRows(cardOf(draw(hard), 'ca-points'));
+    expect(marked.map((row) => row.at(-1))).toEqual(['Marked', 'Marked', 'Marked|Undo', 'Not known|I have this', 'Not known|I have this', 'Not known|I have this']);
+    expect([...caMarksOnScreen(hard)]).toEqual(hard.tiers.slice(2).map((tier) => tier.mark.id));
   });
 
-  it('caList: CA_TASKS_OFF without the task list, and no list of open tasks', () => {
+  it('caList: CA_TASKS_OFF without the task list, and the tasks at the bosses ready, each with its done state not known', () => {
     const view = combatTabView({ form: 'tiersOnly' });
     expect(view.tasksKnown).toBe(false);
     const markup = draw(view);
     expect(markup).toContain(sentence(reason('CA_TASKS_OFF')));
-    expect(markup).not.toContain('ca-ready');
-    expect(markup).not.toContain('data-action="ca-setup"');
+    // The review of the built work, finding 11: the tasks at the bosses ready are listed, not as open
+    // ones, each saying that whether it is done is not known, and with "Setup".
+    const card = cardOf(markup, 'ca-ready');
+    expect(card).toContain(`<div class="card-title">Tasks at bosses you are ready for<span class="card-count">${view.ready.length}</span></div>`);
+    expect(count(card, sentence(reason('CA_TASK_DONE')))).toBe(CA_SHOWN);
+    expect(count(card, 'data-action="ca-setup"')).toBe(CA_SHOWN);
+    expect(caReadyCounts(view, CA_SHOWN)).toEqual({ total: view.ready.length, shown: CA_SHOWN });
     // The groups still stand, each closed; opened, its tasks with "not known" done marks.
     const keys = caGroupKeys(view);
     const open = draw(view, { folds: { caGroup: { [keys[1]]: true } } });
@@ -85,10 +103,10 @@ describe('caList', () => {
       expect(open).toContain(sentence(task.line));
       expect(task.done).toBeNull();
     }
-    expect(count(open, sentence(reason('CA_TASK_DONE')))).toBe(group.tasks.length);
+    expect(count(cardOf(open, 'ca-groups'), sentence(reason('CA_TASK_DONE')))).toBe(group.tasks.length);
     expect(open).toContain(sentence(reason('CA_GROUP_UNKNOWN', { n: group.tasks.length })));
-    // The order is said where the tasks are.
-    expect(cardOf(markup, 'ca-groups')).toContain(sentence(reason('CA_ORDER', { order: 'completion' })));
+    // The order is said once, with the tasks at the bosses ready, the first list of tasks.
+    expect(cardOf(markup, 'ca-ready')).toContain(sentence(reason('CA_ORDER', { order: 'completion' })));
   });
 
   it('caList: Setup opens the boss of its row in the Bosses view', () => {
@@ -128,9 +146,11 @@ describe('caList', () => {
     const view = combatTabView();
     const keys = caGroupKeys(view);
     expect(new Set(keys).size).toBe(keys.length);
-    // A monster no row names is kept by its name.
-    expect(view.groups[0]).toMatchObject({ key: null, monster: 'Aberrant Spectre' });
-    expect(keys[0]).toBe('aberrant-spectre');
+    // The bosses ready or in caution first (finding 11); a monster no row names is kept by its name.
+    expect(['ready', 'caution']).toContain(view.groups[0].state);
+    const spectre = view.groups.findIndex((group) => group.key === null);
+    expect(view.groups[spectre]).toMatchObject({ key: null, monster: 'Aberrant Spectre' });
+    expect(keys[spectre]).toBe('aberrant-spectre');
     const markup = draw(view);
     const card = cardOf(markup, 'ca-groups');
     expect(card).toContain(`<div class="card-title">Tasks by boss<span class="card-count">${view.groups.length}</span></div>`);
@@ -139,17 +159,17 @@ describe('caList', () => {
     }
     // Opened: the lines of the group (the tasks left with their points; no setup for a monster no
     // row names), then each task with whether it is done and the wiki's figure.
-    const open = draw(view, { folds: { caGroup: { [keys[0]]: true, [keys[1]]: true } } });
-    for (const group of view.groups.slice(0, 2)) {
+    const open = draw(view, { folds: { caGroup: { [keys[0]]: true, [keys[spectre]]: true } } });
+    for (const group of [view.groups[0], view.groups[spectre]]) {
       for (const line of group.lines) expect(open).toContain(sentence(line));
       for (const task of group.tasks) {
         expect(open).toContain(sentence(task.line));
         expect(open).toContain(sentence(task.doneLine));
       }
     }
-    expect(view.groups[0].lines).toContainEqual(reason('CA_NO_SETUP', { monster: 'Aberrant Spectre' }));
+    expect(view.groups[spectre].lines).toContainEqual(reason('CA_NO_SETUP', { monster: 'Aberrant Spectre' }));
     // The others stay closed.
-    expect(open).toContain(`id="fold-caGroup-${keys[2]}" data-action="fold" data-fold="caGroup" data-key="${keys[2]}" aria-expanded="false">`);
+    expect(open).toContain(`id="fold-caGroup-${keys[1]}" data-action="fold" data-fold="caGroup" data-key="${keys[1]}" aria-expanded="false">`);
   });
 
   it('caList: escapes what comes from the wiki', () => {

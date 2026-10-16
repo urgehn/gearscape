@@ -4,8 +4,11 @@
 // the bosses the account is ready for, most commonly completed first where the wiki gives a figure.
 //
 // Points come from the exporter's tier counts and the page's points per tier; without the ca
-// section they, a tier's reached state and its count are null, never 0. Which task is done comes
-// from the exporter's task list alone: without it no task is called open or done.
+// section they and a tier's count are null, never 0, and a tier is reached only by the user's mark
+// of it or of a higher tier (D8; the review of the built work, finding 13). Which task is done comes
+// from the exporter's task list alone: without it no task is called open or done, and the tasks at
+// the bosses the account is ready for are listed all the same, their done state not known
+// (finding 11).
 
 import { caMarkId, sectionValue } from '../account.js';
 import { reason } from '../setup/reasons.js';
@@ -22,6 +25,8 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 const own = (record, key) => (isObject(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
 const tierPlace = (tier) => CA_TIERS.indexOf(tier);
+// The place of a group by its boss's state: ready, caution, then any other (finding 11).
+const statePlace = (group) => (STATE_ORDER.includes(group.state) ? STATE_ORDER.indexOf(group.state) : STATE_ORDER.length);
 
 // The order of the tasks (D16): by the wiki's completion figure, most commonly completed first;
 // a task without a figure after those with one; then by tier, easiest first; then by the wiki's id.
@@ -52,11 +57,17 @@ function taskLine(task, done) {
 // → CombatView (5.7) { accountId, source, notes, points, next, lines, tiers, tasksKnown, order,
 //   ready, groups, missing }:
 //   lines: CA_POINTS, then CA_NEXT or CA_ALL; empty without the ca section.
-//   tiers: [{ name, points, threshold, reached, completed, total, mark }]: total the wiki's count
-//     of tasks of the tier, else the exporter's, else null; mark { id, have } ("I have this" of a
-//     tier) only where the sync has no ca section.
-//   groups: [{ key, monster, name, state, activityId, tasks, lines }] by name: lines
-//     CA_GROUP_LEFT or CA_GROUP_UNKNOWN, and CA_NO_SETUP where the group has no setup.
+//   tiers: [{ name, points, threshold, reached, reachedFrom, completed, total, mark }]: total the
+//     wiki's count of tasks of the tier, else the exporter's, else null; reachedFrom 'sync' (the
+//     points), 'mark' (without the section, the tier's mark or a higher one's) or null; mark
+//     { id, have, implied } ("I have this" of a tier) only where the sync has no ca section, implied
+//     where a higher tier's mark answers it (no control of its own).
+//   ready: [{ task, line, boss }] the tasks at the bosses the account is ready for, then those in
+//     caution: with the task list those open, without it every one (done not known), by caTaskOrder.
+//   groups: [{ key, monster, name, state, activityId, tasks, lines }]: the bosses ready, then in
+//     caution, then the others, each by name; tasks by caTaskOrder (the wiki's completion figure
+//     first, D16 as amended); lines CA_GROUP_LEFT or CA_GROUP_UNKNOWN, and CA_NO_SETUP where the
+//     group has no setup.
 export function combatView({ account = null, catalogue = null, rows = [] } = {}) {
   const progress = catalogue ?? {};
   const section = sectionValue(account, 'ca');
@@ -66,21 +77,27 @@ export function combatView({ account = null, catalogue = null, rows = [] } = {})
   const { known, done } = section === null ? { known: false, done: new Map() } : joinTasks(tasks, section);
   const points = section === null ? null : caPoints(section, caTiers);
 
-  // The tiers.
+  // The tiers. Without the section the highest tier marked reaches it and every tier below (D8).
   const exporterTiers = new Map(listOf(section?.tiers).filter(isObject).map((tier) => [lower(tier.name), tier]));
+  const markedOf = (name) => own(account?.manual?.unlocks, caMarkId(name)) === true;
+  const highestMarked = section === null ? Math.max(-1, ...CA_TIERS.map((name, at) => (markedOf(name) ? at : -1))) : -1;
   const tiers = listOf(caTiers?.tiers).map((tier) => {
     const threshold = Number.isInteger(tier.threshold) ? tier.threshold : null;
     const counted = exporterTiers.get(lower(tier.name));
     const wikiTotal = tasks.filter((task) => task.tier === tier.name).length;
     const mark = caMarkId(tier.name);
+    const at = tierPlace(tier.name);
+    const byMark = section === null && at !== -1 && at <= highestMarked;
+    const reached = section !== null ? (points !== null && threshold !== null ? points >= threshold : null) : byMark ? true : null;
     return {
       name: tier.name,
       points: Number.isInteger(tier.points) ? tier.points : null,
       threshold,
-      reached: points !== null && threshold !== null ? points >= threshold : null,
+      reached,
+      reachedFrom: section !== null ? (reached === null ? null : 'sync') : byMark ? 'mark' : null,
       completed: section !== null && Number.isInteger(counted?.completed) ? counted.completed : null,
       total: wikiTotal > 0 ? wikiTotal : Number.isInteger(counted?.total) ? counted.total : null,
-      mark: section === null && mark !== null ? { id: mark, have: own(account?.manual?.unlocks, mark) === true } : null,
+      mark: section === null && mark !== null ? { id: mark, have: markedOf(tier.name), implied: byMark && !markedOf(tier.name) } : null,
     };
   });
 
@@ -111,12 +128,13 @@ export function combatView({ account = null, catalogue = null, rows = [] } = {})
     if (!known && listed.length > 0) groupLines.push(reason('CA_GROUP_UNKNOWN', { n: listed.length }));
     if (boss.activityId === null) groupLines.push(reason('CA_NO_SETUP', { monster: boss.name }));
     return { ...boss, tasks: listed, lines: groupLines };
-  }).sort((a, b) => byName(a.name, b.name) || (a.key ?? '').localeCompare(b.key ?? ''));
+  }).sort((a, b) => statePlace(a) - statePlace(b) || byName(a.name, b.name) || (a.key ?? '').localeCompare(b.key ?? ''));
 
-  // The open tasks at the bosses the account is ready for, then at those it may be (caution).
-  const ready = !known ? [] : groups
+  // The open tasks at the bosses the account is ready for, then at those it may be (caution); without
+  // the task list every task there, its done state not known (finding 11).
+  const ready = groups
     .filter((group) => STATE_ORDER.includes(group.state))
-    .flatMap((group) => group.tasks.filter((task) => task.done === false).map((task) => ({
+    .flatMap((group) => group.tasks.filter((task) => (known ? task.done === false : task.done === null)).map((task) => ({
       task,
       line: task.line,
       boss: { key: group.key, name: group.name, state: group.state, activityId: group.activityId },

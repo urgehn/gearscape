@@ -1204,7 +1204,10 @@ export function diariesTabView({ form = 'full', missing = [] } = {}) {
 // kept (351 for the bank mid): a view as small as a test of it needs, which renders faster. The first
 // twelve groups hold bosses with a setup (Abyssal Sire), monsters without one (Aberrant Spectre) and
 // ready bosses (Amoxliatl, Barrows Chests).
-const CA_TRIM = { groups: 12, ready: 25 };
+// groups: the first of the bosses ready or in caution, then the first of the others (the groups stand
+// in that order since the review of the built work, finding 11).
+const CA_TRIM = { groups: 8, others: 4, ready: 25 };
+const steady = (group) => ['ready', 'caution'].includes(group.state);
 export function combatTabView({ form = 'full', missing = [], trim = true } = {}) {
   return once(JSON.stringify(['combat tab', form, missing, trim]), () => {
     const { account } = progressOf(form);
@@ -1212,7 +1215,7 @@ export function combatTabView({ form = 'full', missing = [], trim = true } = {})
     return {
       ...view,
       accountId: ACCOUNT_ID,
-      groups: trim ? view.groups.slice(0, CA_TRIM.groups) : view.groups,
+      groups: trim ? [...view.groups.filter(steady).slice(0, CA_TRIM.groups), ...view.groups.filter((group) => !steady(group)).slice(0, CA_TRIM.others)] : view.groups,
       ready: trim ? view.ready.slice(0, CA_TRIM.ready) : view.ready,
       missing,
     };

@@ -25,12 +25,12 @@ describe('combatView', () => {
     expect(view.lines).toEqual([reason('CA_POINTS', { points: 259 }), reason('CA_NEXT', { need: 177, tier: 'Hard' })]);
     // The bucket's tasks by tier (plan 2.1): 41, 64, 89, 166, 173, 122.
     expect(view.tiers).toEqual([
-      { name: 'Easy', points: 1, threshold: 41, reached: true, completed: 41, total: countOf('Easy'), mark: null },
-      { name: 'Medium', points: 2, threshold: 169, reached: true, completed: 64, total: 64, mark: null },
-      { name: 'Hard', points: 3, threshold: 436, reached: false, completed: 30, total: 89, mark: null },
-      { name: 'Elite', points: 4, threshold: 1100, reached: false, completed: 0, total: 166, mark: null },
-      { name: 'Master', points: 5, threshold: 1965, reached: false, completed: 0, total: 173, mark: null },
-      { name: 'Grandmaster', points: 6, threshold: 2697, reached: false, completed: 0, total: 122, mark: null },
+      { name: 'Easy', points: 1, threshold: 41, reached: true, reachedFrom: 'sync', completed: 41, total: countOf('Easy'), mark: null },
+      { name: 'Medium', points: 2, threshold: 169, reached: true, reachedFrom: 'sync', completed: 64, total: 64, mark: null },
+      { name: 'Hard', points: 3, threshold: 436, reached: false, reachedFrom: 'sync', completed: 30, total: 89, mark: null },
+      { name: 'Elite', points: 4, threshold: 1100, reached: false, reachedFrom: 'sync', completed: 0, total: 166, mark: null },
+      { name: 'Master', points: 5, threshold: 1965, reached: false, reachedFrom: 'sync', completed: 0, total: 173, mark: null },
+      { name: 'Grandmaster', points: 6, threshold: 2697, reached: false, reachedFrom: 'sync', completed: 0, total: 122, mark: null },
     ]);
     expect(countOf('Easy')).toBe(41);
     expect(view.tasksKnown).toBe(true);
@@ -55,12 +55,22 @@ describe('combatView', () => {
     expect(first.completionLine).toEqual(reason('CA_COMPLETION', { pct: first.completion }));
   });
 
-  it('combatView: without the task list ready is empty, done is null, CA_TASK_DONE says not known and CA_TASKS_OFF stands', () => {
-    const view = viewOf(goalAccount('mid', 'tiersOnly'));
+  it('combatView: without the task list the tasks at the bosses ready are listed with done not known, CA_TASK_DONE says not known and CA_TASKS_OFF stands', () => {
+    const account = goalAccount('mid', 'tiersOnly');
+    const view = viewOf(account);
     // The tier counts still give the points.
     expect(view.points).toBe(259);
     expect(view.tasksKnown).toBe(false);
-    expect(view.ready).toEqual([]);
+    // The review of the built work, finding 11: every task at a boss ready or in caution, its done
+    // state not known, ready first, each by the wiki's completion figure.
+    const ofReady = view.groups.filter((group) => ['ready', 'caution'].includes(group.state)).flatMap((group) => group.tasks);
+    expect(ofReady.length).toBeGreaterThan(0);
+    expect(view.ready.map((entry) => entry.task.id).sort((a, b) => a - b)).toEqual(ofReady.map((task) => task.id).sort((a, b) => a - b));
+    expect(view.ready.every((entry) => entry.task.done === null)).toBe(true);
+    const states = view.ready.map((entry) => entry.boss.state);
+    expect(states.indexOf('caution') === -1 || states.lastIndexOf('ready') < states.indexOf('caution')).toBe(true);
+    const figures = view.ready.filter((entry) => entry.boss.state === 'ready').map((entry) => entry.task.completion);
+    expect([...figures].sort((a, b) => b - a)).toEqual(figures);
     const tasks = view.groups.flatMap((group) => group.tasks);
     expect(tasks.every((task) => task.done === null)).toBe(true);
     expect(tasks.every((task) => task.doneLine.code === 'CA_TASK_DONE' && !('done' in task.doneLine.params))).toBe(true);
@@ -96,6 +106,11 @@ describe('combatView', () => {
       const figures = view.ready.filter((entry) => entry.boss.state === state).map((entry) => entry.task.completion);
       expect([...figures].sort((a, b) => b - a), state).toEqual(figures);
     }
+    // The groups: the bosses ready, then in caution, then the others (the review of the built work,
+    // finding 11), each part by name.
+    const places = view.groups.map((group) => (['ready', 'caution'].includes(group.state) ? ['ready', 'caution'].indexOf(group.state) : 2));
+    expect([...places].sort((a, b) => a - b)).toEqual(places);
+    expect(places[0]).toBe(0);
     // A group of a ready boss says what is left: its open tasks and their points.
     const amoxliatl = view.groups.find((group) => group.key === 'amoxliatl');
     const open = amoxliatl.tasks.filter((task) => task.done === false);
@@ -136,17 +151,28 @@ describe('combatView', () => {
     expect(view.lines).toEqual([]);
     expect(view.source).toBeNull();
     expect(view.tasksKnown).toBe(false);
-    expect(view.ready).toEqual([]);
-    expect(view.tiers.every((tier) => tier.reached === null && tier.completed === null)).toBe(true);
+    // The tasks at the bosses ready are listed all the same, done not known (finding 11).
+    expect(view.ready.length).toBeGreaterThan(0);
+    expect(view.ready.every((entry) => entry.task.done === null)).toBe(true);
+    expect(view.tiers.every((tier) => tier.reached === null && tier.reachedFrom === null && tier.completed === null)).toBe(true);
     // The wiki's counts stand; "I have this" per tier.
     expect(view.tiers.map((tier) => tier.total)).toEqual([41, 64, 89, 166, 173, 122]);
-    expect(view.tiers[2].mark).toEqual({ id: 'progress:ca:hard', have: false });
+    expect(view.tiers[2].mark).toEqual({ id: 'progress:ca:hard', have: false, implied: false });
     expect(view.notes[0]).toEqual(reason('CA_UNKNOWN'));
     expect(view.notes).not.toContainEqual(reason('CA_TASKS_OFF'));
 
-    // A tier marked by hand: its mark says so, and nothing is called reached by number.
+    // A tier marked by hand (the review of the built work, finding 13): it and every tier below are
+    // reached by the mark, the lower ones by the higher mark, which answers them (no control of their
+    // own); the tiers above are not known; no points are called reached by number.
     const marked = viewOf(goalAccount('mid', 'manual', { manual: { unlocks: { 'progress:ca:elite': true } } }));
-    expect(marked.tiers[3]).toMatchObject({ name: 'Elite', reached: null, mark: { id: 'progress:ca:elite', have: true } });
+    expect(marked.tiers.map((tier) => [tier.name, tier.reached, tier.reachedFrom, tier.mark])).toEqual([
+      ['Easy', true, 'mark', { id: 'progress:ca:easy', have: false, implied: true }],
+      ['Medium', true, 'mark', { id: 'progress:ca:medium', have: false, implied: true }],
+      ['Hard', true, 'mark', { id: 'progress:ca:hard', have: false, implied: true }],
+      ['Elite', true, 'mark', { id: 'progress:ca:elite', have: true, implied: false }],
+      ['Master', null, null, { id: 'progress:ca:master', have: false, implied: false }],
+      ['Grandmaster', null, null, { id: 'progress:ca:grandmaster', have: false, implied: false }],
+    ]);
     expect(marked.points).toBeNull();
   });
 

@@ -366,7 +366,7 @@ describe('quests view', () => {
       'Your quests', 'Quests finished', 'Quest points', 'not known', 'Quests', 'Order', 'Show', 'Optimal quest guide order', 'A–Z', 'State', 'Not finished', 'All quests',
       'Not set', 'Not started', 'In progress', 'Finished', 'Not known', 'Closest', 'Areas', 'Easy', 'Medium', 'Hard', 'Elite', 'Done', 'Not done', 'I have this', 'Undo',
       'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards', 'Advice, not required', 'Setup', 'Wiki', 'Points', 'Tier', 'Points a task', 'Points required',
-      'Tasks', 'Reached', 'Yes', 'No', 'Marked', 'Open tasks at bosses you are ready for', 'Tasks by boss', 'Show more', 'Ready', 'Caution', 'Locked', 'Master', 'Grandmaster',
+      'Tasks', 'Reached', 'Yes', 'No', 'Marked', 'Open tasks at bosses you are ready for', 'Tasks at bosses you are ready for', 'Tasks by boss', 'Show more', 'Ready', 'Caution', 'Locked', 'Master', 'Grandmaster',
     ]);
     for (const kind of QUESTS_KINDS) {
       const data = questsSample(kind);

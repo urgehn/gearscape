@@ -17,7 +17,9 @@ import { markButton, markOf } from './reqLines.js';
 
 // How many open tasks the list shows at first, and how many more each "Show more" adds.
 export const CA_SHOWN = 10;
-const TITLES = { points: 'Points', ready: 'Open tasks at bosses you are ready for', groups: 'Tasks by boss' };
+// ready: with the exporter's task list, its open tasks; readyAll: without it, every task there, whose
+// done state is not known (the review of stage 3b part 1, finding 11).
+const TITLES = { points: 'Points', ready: 'Open tasks at bosses you are ready for', readyAll: 'Tasks at bosses you are ready for', groups: 'Tasks by boss' };
 const COLUMNS = [['Tier', ''], ['Points a task', 'num'], ['Points required', 'num'], ['Done', 'num'], ['Tasks', 'num'], ['Reached', '']];
 const REACHED = { true: 'Yes', false: 'No', null: 'Not known' };
 const MARKED = 'Marked';
@@ -56,10 +58,13 @@ const setupButton = (key, id) => html`<button type="button" class="btn btn-sm" i
 
 // --- The points and the tiers -----------------------------------------------------------------------
 
+// A tier reached by a mark says so; one a higher tier's mark answers has no control of its own
+// (finding 13).
 function reachedCell(tier) {
   const mark = markOf(tier.mark);
-  const word = mark?.have === true && tier.reached !== true ? MARKED : REACHED[tier.reached === true ? 'true' : tier.reached === false ? 'false' : 'null'];
-  return html`<td><span class="ca-reached">${word}</span>${mark === null ? '' : markButton(mark, `ca-mark-${slugOf(tier.name)}`)}</td>`;
+  const word = tier.reachedFrom === 'mark' || (mark?.have === true && tier.reached !== true) ? MARKED : REACHED[tier.reached === true ? 'true' : tier.reached === false ? 'false' : 'null'];
+  const control = mark === null || tier.mark.implied === true ? '' : markButton(mark, `ca-mark-${slugOf(tier.name)}`);
+  return html`<td><span class="ca-reached">${word}</span>${control}</td>`;
 }
 
 function tierTable(tiers) {
@@ -79,8 +84,10 @@ function pointsCard(view, now) {
 
 // --- The open tasks at the bosses the account is ready for -------------------------------------------
 
-function readyRow(entry, i, now) {
-  const lines = [entry.line, entry.task?.completionLine].filter(isRecord).map((line) => quietReasonLine(line, now)).filter((line) => line !== '');
+// known: the exporter's task list is on, so every task listed is open; else each says that its done
+// state is not known.
+function readyRow(entry, i, now, known) {
+  const lines = [entry.line, known ? null : entry.task?.doneLine, entry.task?.completionLine].filter(isRecord).map((line) => quietReasonLine(line, now)).filter((line) => line !== '');
   const { boss } = entry;
   return html`<div class="goal-row ca-task"><div class="goal-lines">${lines}</div><div class="goal-boss"><span class="goal-boss-name">${boss.name}</span>${stateBadge(boss.state)}${
     hasSetup(boss) ? setupButton(boss.key, `ca-setup-${i}`) : ''
@@ -89,12 +96,13 @@ function readyRow(entry, i, now) {
 
 function readyCard(view, now, shown) {
   const ready = records(view.ready).filter((entry) => isRecord(entry.boss) && isText(entry.boss.name));
-  if (view.tasksKnown !== true || ready.length === 0) return '';
+  if (ready.length === 0) return '';
+  const known = view.tasksKnown === true;
   const rows = ready.slice(0, shown);
   const order = notesOf(view, [ORDER_NOTE]).map((entry) => quietReasonLine(entry, now));
-  return html`<section class="card ca-ready"><div class="card-header"><div class="card-title">${TITLES.ready}${cardCount(ready.length)}</div></div>${
+  return html`<section class="card ca-ready"><div class="card-header"><div class="card-title">${known ? TITLES.ready : TITLES.readyAll}${cardCount(ready.length)}</div></div>${
     order.length === 0 ? '' : html`<div class="progress-sub">${order}</div>`
-  }<div class="goal-rows">${rows.map((entry, i) => readyRow(entry, i, now))}</div>${
+  }<div class="goal-rows">${rows.map((entry, i) => readyRow(entry, i, now, known))}</div>${
     ready.length > rows.length ? html`<button type="button" class="btn btn-sm next-more" id="ca-more" data-action="ca-more">${MORE_LABEL}</button>` : ''
   }</section>`;
 }
@@ -141,13 +149,13 @@ export function caList(view, state = {}) {
 // view: a CombatView. → the ids of the marks of the tiers, held or not, which the table shows where
 // the sync has no Combat Achievements: the only ids "I have this" and "Undo" of the tab may send.
 export function caMarksOnScreen(view) {
-  return new Set(records(view?.tiers).map((tier) => markOf(tier.mark)).filter((mark) => mark !== null).map((mark) => mark.id));
+  return new Set(records(view?.tiers).filter((tier) => tier.mark?.implied !== true).map((tier) => markOf(tier.mark)).filter((mark) => mark !== null).map((mark) => mark.id));
 }
 
 // view: a CombatView. { folds, shown }: as caList takes them. → the keys of the bosses whose "Setup" is
 // on screen: those of the open tasks shown, and of the groups open.
 export function caBossesOnScreen(view, { folds = {}, shown = CA_SHOWN } = {}) {
-  const ready = view?.tasksKnown === true ? records(view?.ready).slice(0, shownOf(shown)).map((entry) => entry.boss) : [];
+  const ready = records(view?.ready).slice(0, shownOf(shown)).map((entry) => entry.boss);
   const keys = caGroupKeys(view);
   const groups = records(view?.groups).filter((group, i) => groupOpen(folds, keys[i]));
   return new Set([...ready, ...groups].filter(hasSetup).map((boss) => boss.key));
@@ -156,6 +164,6 @@ export function caBossesOnScreen(view, { folds = {}, shown = CA_SHOWN } = {}) {
 // view: a CombatView. shown: how many open tasks are shown. → how many open tasks the list holds, and
 // how many it shows: what "Show more" of the view reads.
 export function caReadyCounts(view, shown) {
-  const total = view?.tasksKnown === true ? records(view?.ready).length : 0;
+  const total = records(view?.ready).length;
   return { total, shown: Math.min(total, shownOf(shown)) };
 }
