@@ -1471,6 +1471,8 @@ The report on the saved data (the 155 pages of the gear-tables dataset, each as 
 
 The eight: Dagannoth Kings, Abyssal Sire, Chambers of Xeric (three pages), Tombs of Amascut, Phantom Muspah, Fortis Colosseum. Examples (activity, base, set, filled/listed of base and tab): Chambers of Xeric, Ranged, crystal, late: 10/10 and 9/10; Vorkath, Ranged, Void, late: 11/11 and 11/11; Mithril dragon, Magic, Ahrim's, void: 5/11 and 5/11. No Karil's tab with the sets bank (no Amulet of the Damned), no Eclipse Moon tab (no atlatl darts), no Justiciar tab with the void bank (Vorkath's Melee default, for one, wears the void bank's Justiciar whole, ranked as items).
 
+The dry runs with the banks early, mid, late, edge, void and sets print OK; with late and sets every line but the timings is the same as at `4cd348d` (the engines pass no `call.tabs` before task 9). In the first round of six runs back to back, void and early failed the Slayer budget alone (51.5 ms each); run again alone they print 45.4 and 45.7 ms and OK. `npx vitest run --maxWorkers=4`: 169 files, 6,357 tests; under full parallel load one test it does not touch timed out (`dryRunReport.test.js`, "prints the size of travel-pages …"), as in task 6. `npm run smoke` and the packaged `GearScape.exe --smoke` print SMOKE OK.
+
 ---
 
 ### Task 8 — Void with switches
