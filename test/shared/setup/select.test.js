@@ -1821,8 +1821,8 @@ describe('select', () => {
         compared += 1;
       }
     }
-    // The twelve pages have 53 gear tables.
-    expect(compared).toBe(53);
+    // The thirteen pages have 61 gear tables: 53 of stage 2a and the Abyssal Sire's 8.
+    expect(compared).toBe(61);
   });
 
   it('gives every worn slot one entry, whatever the table lists', () => {

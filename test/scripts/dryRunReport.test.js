@@ -150,7 +150,7 @@ const cleanTravel = () => ({
 // among the gear tables, the wiki's general Slayer setup with them, without which no task but
 // one with tables of its own has a setup.
 const slayerRaw = () => fixtureRaw();
-// The same with the twelve golden pages alone: a wiki copy without the general Slayer setup.
+// The same with the thirteen golden pages alone: a wiki copy without the general Slayer setup.
 const goldenRaw = () => ({
   ...fixtureRaw(),
   pages: new Map(fx.GOLDEN.map((title) => [title, fx.rawPage(title)])),
@@ -524,7 +524,7 @@ describe('dry run', () => {
     expect(problems).toEqual([]);
     expect(stats.requests).toBe(0);
     expect(stats.violations).toBe(0);
-    expect(stats.datasets).toMatchObject({ 'gear-tables': 12, 'boss-pages': 2, equipment: fx.equipment().length, 'item-index': fx.itemRows().length });
+    expect(stats.datasets).toMatchObject({ 'gear-tables': 13, 'boss-pages': 2, equipment: fx.equipment().length, 'item-index': fx.itemRows().length });
     // The Slayer task pages are counted by the titles of the wiki's list, with or without a text.
     expect(stats.datasets['slayer-tasks']).toBe(85);
     // The travel pages are not among the fixtures' saved data: not seeded, not asked for, not known.
@@ -537,9 +537,9 @@ describe('dry run', () => {
     // The seeded item index carries the fixture rows' values: every row with an id has one.
     expect(stats.itemValues).toBe(fx.itemRows().length);
     expect(stats.itemValues).toBe(fx.itemRows().filter((row) => Number.isFinite(row.value)).length);
-    expect(stats.pages).toEqual({ aligned: 12, stale: 0, bucketOnly: 0 });
-    // The boss table has 71 rows; 11 of them stand on a golden page.
-    expect(stats.bosses).toMatchObject({ catalogue: 71, rows: 71, withSetup: 11, errors: 0 });
+    expect(stats.pages).toEqual({ aligned: 13, stale: 0, bucketOnly: 0 });
+    // The boss table has 71 rows; 12 of them stand on a golden page (the Abyssal Sire among them).
+    expect(stats.bosses).toMatchObject({ catalogue: 71, rows: 71, withSetup: 12, errors: 0 });
     expect(Object.values(stats.states).reduce((sum, count) => sum + count, 0)).toBe(71);
     expect(Object.keys(stats.states)).toEqual(['ready', 'caution', 'unknown', 'locked']);
     // Every variant of every boss in both modes, and none of them threw.

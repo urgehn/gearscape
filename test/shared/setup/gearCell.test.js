@@ -1,6 +1,6 @@
 // Gear cells of the recommended_equipment bucket (amendment 5.1 steps 3 to 9): item tokens,
 // what stands between them, and the footnotes of the matching wikitext cell. Synthetic cells
-// write an item as [[File:x.png|link=Name]]; real ones come from the 53 fixture rows.
+// write an item as [[File:x.png|link=Name]]; real ones come from the 61 fixture rows.
 import { describe, expect, it } from 'vitest';
 import {
   BUCKET_SLOTS,
@@ -475,28 +475,30 @@ describe('gearCell', () => {
     ]);
   });
 
-  it('counts on the 53 fixture rows', () => {
+  it('counts on the 61 fixture rows', () => {
     const cells = rawBucketRows().flatMap((row) => Object.values(JSON.parse(row.json)['Recommended Equipment']).flat());
     const parsed = cells.map((cell) => parseBucketCell(cell));
     const count = (test) => parsed.filter(test).length;
 
-    expect(cells).toHaveLength(1477);
+    // 1477 cells of the 53 rows of stage 2a and 270 of the Abyssal Sire's 8.
+    expect(cells).toHaveLength(1747);
     // An item cell has no text and a text cell no parts; the two "See Ranged" cells of
-    // Chambers of Xeric are the only text cells.
+    // Chambers of Xeric and the Sire's "See Phase 1 recommended" are the only text cells.
     expect(count((cell) => (cell.text === null) === (cell.parts.length === 0))).toBe(0);
-    expect(count((cell) => cell.text !== null)).toBe(2);
+    expect(count((cell) => cell.text !== null)).toBe(3);
     expect(parsed.every((cell) => cell.parts.every((part) => part.tiers.length > 0 && part.tiers.every((tier) => tier.alts.length > 0)))).toBe(true);
 
     // Counted once with the reference parser on the same rows: a script that reads
     // test/fixtures/setup/bucket-rows.json, runs parseCell of
     // <SAVED>/review-opus2-b41c/scripts/r2_parse.mjs on every cell and counts the cells with
     // parts.length > 1, with a part of more than one tier, and with a tier of more than one
-    // alternative. It gave 140, 46 and 396.
+    // alternative. It gave 140, 46 and 396 on the 53 rows of stage 2a, and 1, 8 and 19 on the
+    // Abyssal Sire's 8 (2026-10-16): 141, 54 and 415.
     expect({
       multiPart: count((cell) => kinds(cell).part),
       multiTier: count((cell) => kinds(cell).tier),
       multiAlternative: count((cell) => kinds(cell).alt),
-    }).toEqual({ multiPart: 140, multiTier: 46, multiAlternative: 396 });
+    }).toEqual({ multiPart: 141, multiTier: 54, multiAlternative: 415 });
   });
 
   it('the reduced weapon lists parse like the full cells', () => {
@@ -516,8 +518,8 @@ describe('gearCell', () => {
         }
       });
     }
-    // Not an empty comparison: every one of the 53 tables has a weapon list or a 2h list.
-    expect(compared).toBeGreaterThan(53);
+    // Not an empty comparison: every one of the 61 tables has a weapon list or a 2h list.
+    expect(compared).toBeGreaterThan(61);
   });
 
   it('every cell of the weapon lists parses, and side by side tokens are two items', () => {
@@ -754,7 +756,7 @@ describe('attachFootnotes', () => {
       });
     }
 
-    // Every placeholder of the 53 bucket rows got its note, and none went missing on the way.
+    // Every placeholder of the 61 bucket rows got its note, and none went missing on the way.
     const placeholders = rawBucketRows().reduce((sum, row) => sum + (row.json.match(/UNIQ--/g) ?? []).length, 0);
     expect(placeholders).toBeGreaterThan(200);
     expect(notes).toBe(placeholders);

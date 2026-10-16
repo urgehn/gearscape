@@ -103,7 +103,7 @@ describe('wikitext', () => {
     // One {{Recommended equipment}} per bucket row; see TEMPLATE_COUNTS in fixtures.test.js.
     const counts = GOLDEN.map((title) => findTemplates(stripInert(rawPage(title).content), 'Recommended equipment').length);
 
-    expect(counts).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3]);
+    expect(counts).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3, 8]);
   });
 
   it('headingPathAt', () => {

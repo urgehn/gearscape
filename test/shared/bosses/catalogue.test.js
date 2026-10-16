@@ -1,6 +1,6 @@
 // The boss catalogue (amendment 13.1, 13.6, 13.7): one entry per row of boss-keys.json, joined
 // with the gear tables, the monster rows, the page "Boss", the Bossing Ladder, the money making
-// guides and the Combat Achievements. The fixture catalogue is built over the twelve golden
+// guides and the Combat Achievements. The fixture catalogue is built over the thirteen golden
 // pages and the monster slice, so most rows have no setup and no monster row there; the Boss
 // page, the ladder, the guides and the Combat Achievements are whole.
 import { describe, expect, it } from 'vitest';
@@ -182,9 +182,11 @@ describe('catalogue', () => {
     expect(blind.activity).toMatchObject({ categories: [], slayer: { category: null, taskNames: ['Vorkath'], tier: null, ownTable: false } });
   });
 
-  it('the golden pages give eleven bosses a setup', () => {
+  it('the golden pages give twelve bosses a setup', () => {
+    // The eleven of stage 2a, and the Abyssal Sire: its row of boss-keys.json names the page
+    // "Abyssal Sire/Strategies", the thirteenth golden page (the set alternative plan, task 1).
     expect(catalogue().bosses.filter((boss) => boss.activity !== null).map((boss) => boss.key)).toEqual([
-      'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl', 'kril-tsutsaroth',
+      'abyssal-sire', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl', 'kril-tsutsaroth',
       'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
     ]);
     // The three kings share one page: each has an activity of its own with the page's setups.

@@ -904,8 +904,8 @@ describe('summariseVariants', () => {
         }
       }
     }
-    // 53 gear tables, three banks.
-    expect(compared).toBe(159);
+    // 61 gear tables (53 of stage 2a and the Abyssal Sire's 8), three banks.
+    expect(compared).toBe(183);
   });
 
   it('marks a table that lists only a part of a setup, whatever the bank holds', () => {

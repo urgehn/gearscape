@@ -798,13 +798,16 @@ describe('activity', () => {
     expect(Object.isFrozen(first.variants[0].gear.slots.head[0])).toBe(false);
   });
 
-  it('the names that stay text on the 12 pages', () => {
+  it('the names that stay text on the 13 pages', () => {
     const unresolved = Object.fromEntries(GOLDEN.map((title) => [title, activity(title).unresolved]).filter(([, names]) => names.length > 0));
 
-    // A spell book and a class of staves in a shield list, and a hat the item data does not
-    // have under that name. None of them is an item the app could find in a bank. The spell
-    // book is linked as "Autocast#Arceuus spellbook" and is listed without that anchor.
+    // A spell book and a class of staves in a shield list, a hat the item data does not have
+    // under that name, and the page of every kind of arrow in the ammunition list of the Sire's
+    // "Recommended" (its picture is the Bronze arrow, its link the page "Arrows"). None of them is
+    // an item the app could find in a bank. The spell book is linked as "Autocast#Arceuus
+    // spellbook" and is listed without that anchor.
     expect(unresolved).toEqual({
+      'Abyssal Sire/Strategies': ['Arrows'],
       'Doom of Mokhaiotl/Strategies': ['Autocast', 'Powered staff'],
       'One-defence pure': ['Gnome hat'],
     });

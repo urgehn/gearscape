@@ -232,8 +232,8 @@ describe('inventory', () => {
   it('every inventory of the golden pages parses into 28 cells', () => {
     const inventories = GOLDEN.flatMap((title) => templatesOf(title, 'Inventory').map(parseInventory));
 
-    // 6 + 4 + 4 + 5 + 2 + 0 + 3 + 2 + 0 + 0 + 5 + 13; see TEMPLATE_COUNTS in fixtures.test.js.
-    expect(inventories).toHaveLength(44);
+    // 6 + 4 + 4 + 5 + 2 + 0 + 3 + 2 + 0 + 0 + 5 + 13 + 1; see TEMPLATE_COUNTS in fixtures.test.js.
+    expect(inventories).toHaveLength(45);
     for (const inventory of inventories) {
       expect(inventory.cells).toHaveLength(28);
       expect(inventory.overflow).toEqual([]);

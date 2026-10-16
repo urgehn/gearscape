@@ -1721,6 +1721,7 @@ Fixtures are the wikitext and the bucket rows of each page, stored as fetched on
 | `Free-to-play Melee training` | A `style` containing a link; a cell with lead text and inline requirement annotations; the group "Rune god armour" resolves by slot. |
 | `K'ril Tsutsaroth/Strategies` | A sixth row is read; alternatives separated only by a line break are equal; with the mid bank no listed weapon is found in any tab, the default variant is "Melee" and the weapon is a `FILL_STAT` pick. |
 | `Yama/Strategies` | Two gear tables in one tab become two variants sharing the tab's inventories; 13 inventories for 3 tables are distributed without loss. |
+| `Abyssal Sire/Strategies` | The thirteenth (the set alternative plan, task 1). Eight tables, all special, none with an inventory of its own; the page's one inventory "Melee and ranged" belongs to no variant (an extra). In "From my bank" its gear switches that the bank lacks (Scorching bow, Blood ancient sceptre, Burning claws, Ava's assembler) take a stand-in from the tables that name them, of the wiki item's own class, on each of the eight tables; Bracelet of slaughter and Dramen staff, which no table names, take none. "Recommended" is classed ranged by its Scorching bow and wears a Fire cape: its cape never stands in for the Ava's assembler. |
 
 ### 18.2 Synthetic banks
 

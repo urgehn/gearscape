@@ -838,15 +838,15 @@ describe('registry', () => {
 
   // The app asks for every dataset at start, and the wiki's API is to be asked one request at
   // a time. The two tests below start the seven real loaders at once over the fixtures, with
-  // limits that fit them: the twelve golden pages with their 53 bucket rows, the item slice
-  // (2861 rows, 2861 ids, 2861 rows with a value) and the monster slice (289 rows, 35 categories); the tests of those
+  // limits that fit them: the thirteen golden pages with their 61 bucket rows, the item slice
+  // (2865 rows, 2865 ids, 2865 rows with a value) and the monster slice (289 rows, 35 categories); the tests of those
   // two loaders show how the figures come about. The Boss pages, the money making guides and
   // the Combat Achievements are whole. The wiki lists the 85 Slayer task pages and holds nine
   // of them: the eight of the fixtures, of which "Slayer task/Dragons" has no Slayer infobox,
   // and the golden page "Slayer task/Trolls" (7 + 1 pages with the infobox).
   const LOADERS = {
-    'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 53, minPages: 12, minAligned: 12 }),
-    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 2861, minIds: 2861, minValues: 2861 }),
+    'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 61, minPages: 13, minAligned: 13 }),
+    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 2865, minIds: 2865, minValues: 2865 }),
     monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 289, minCategories: 35 }),
     'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
     'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
@@ -906,14 +906,14 @@ describe('registry', () => {
     expect(seen.most).toBe(1);
     expect(shared.getJson).not.toHaveBeenCalled();
     expect(datasets.status().map((entry) => [entry.name, entry.error])).toEqual(WIKI_NAMES.map((name) => [name, null]));
-    // The gear bucket and its twelve pages are two requests; the list of the Slayer task pages
+    // The gear bucket and its thirteen pages are two requests; the list of the Slayer task pages
     // and its 85 titles, 50 to a request, are three; each other dataset is one: 2 + 3 + 5.
     expect(wiki.urls).toHaveLength(10);
     expect(wiki.urls.every((url) => url.startsWith('https://oldschool.runescape.wiki/api.php?'))).toBe(true);
 
-    expect(values['gear-tables'].order).toHaveLength(12);
+    expect(values['gear-tables'].order).toHaveLength(13);
     expect(Object.values(values['gear-tables'].pages).every((page) => page.aligned)).toBe(true);
-    expect(values['item-index'].rows).toHaveLength(2861);
+    expect(values['item-index'].rows).toHaveLength(2865);
     // Downloaded with its values, so the copy is current and is not asked for again.
     expect(DATASETS['item-index'].current(values['item-index'])).toBe(true);
     expect(datasets.status().find((entry) => entry.name === 'item-index').stale).toBe(false);

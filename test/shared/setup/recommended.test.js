@@ -105,11 +105,12 @@ describe('recommended', () => {
         }
       }
     }
-    // bucket-rows.json: the 53 gear tables have 454 lists between them
+    // bucket-rows.json: the 61 gear tables have 537 lists between them
     // (K'ril Tsutsaroth 59, Dagannoth Kings 35, Zulrah 43, Free-to-play Melee training 9,
-    // Chambers of Xeric 47, One-defence pure 36, Vorkath 24, Inferno 36, Trolls 54,
-    // Fortis Colosseum 70, Yama 25, Doom of Mokhaiotl 16).
-    expect(lists).toBe(454);
+    // Abyssal Sire 83, Chambers of Xeric 47, One-defence pure 36, Vorkath 24, Inferno 36,
+    // Trolls 54, Fortis Colosseum 70, Yama 25, Doom of Mokhaiotl 16). The Sire's eight tables
+    // list 10, 8, 8, 10, 12, 12, 12 and 11 slots.
+    expect(lists).toBe(537);
     // An example loadout has no rows.
     const example = activity('Zulrah/Strategies').variants.find((variant) => variant.kind === 'example');
     expect(recommendedSlots(ctx, callFor(activity('Zulrah/Strategies'), example))).toEqual({});

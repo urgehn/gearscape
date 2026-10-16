@@ -178,9 +178,11 @@ describe('validate-slayer: the tiers', () => {
     expect(lines.map((line) => named(line).replace(/ \[\w+\]$/, ''))).toEqual(slayerCatalogue().categories);
     expect(lines.filter((line) => line.startsWith('T1'))).toEqual(['T1  Kurask', 'T1  Trolls']);
     expect(lines).toContain('T3  Banshees');
-    // The eight categories a boss or a monster of the fixtures has a gear page for. Vorkath's
-    // rows carry "Blue Dragons" and "Zombies"; the three kings are one choice.
+    // The nine categories a boss or a monster of the fixtures has a gear page for. Vorkath's
+    // rows carry "Blue Dragons" and "Zombies"; the three kings are one choice; the Abyssal Sire,
+    // whose page is the thirteenth golden page, is the boss of Abyssal Demons.
     expect(lines.filter((line) => line.startsWith('T2'))).toEqual([
+      'T2  Abyssal Demons [demon]  →  Abyssal Sire (boss): wiki setup',
       'T2  Basilisks  →  Basilisk Knight: wiki setup',
       'T2  Blue Dragons [dragon]  →  Vorkath (boss): wiki setup',
       'T2  Dagannoth  →  Dagannoth Kings (boss): wiki setup',
@@ -204,11 +206,11 @@ describe('validate-slayer: the tiers', () => {
       'Greater Demons [demon]', 'Kalphite [kalphite]', 'Lava Dragons [dragon]', 'Metal Dragons [dragon]', 'Revenants [undead]', 'Skeletal Wyverns [dragon]',
       'Skeletons [undead]', 'Zombies [undead]',
     ]);
-    // 2 + 8 + 107 = 117.
+    // 2 + 9 + 106 = 117.
     expect(totals).toEqual([
-      'entries 117: T1 2, T2 8, T3 107',
+      'entries 117: T1 2, T2 9, T3 106',
       "the wiki's own table is a choice (Q3): none",
-      'with a special: 8',
+      'with a special: 9',
       'with a shared attribute: 14 (calculator)',
     ]);
     expect(problems).toEqual([]);
@@ -222,10 +224,11 @@ describe('validate-slayer: the tiers', () => {
 
     expect(lines).toContain("T2  Frost Dragons [dragon]  →  Frost dragon: wiki setup (the task's own table)");
     expect(lines).toContain("T2  Metal Dragons [dragon]  →  Metal dragons: wiki setup (the task's own table)");
+    // The nine of the test above and these two: 2 + 11 + 104 = 117.
     expect(totals).toEqual([
-      'entries 117: T1 2, T2 10, T3 105',
+      'entries 117: T1 2, T2 11, T3 104',
       "the wiki's own table is a choice (Q3): Frost Dragons, Metal Dragons",
-      'with a special: 10',
+      'with a special: 11',
       'with a shared attribute: 14 (bucket)',
     ]);
   });
@@ -258,11 +261,11 @@ describe('validate-slayer: the tiers', () => {
     expect(attributes).toBe('calculator');
     expect(catalogue.categories).toEqual(slayerCategories().filter((category) => category !== 'Bosses'));
     expect(tierReport(catalogue, attributes)).toEqual(tierReport(expected, 'calculator'));
-    // 35 categories without "Bosses"; the two T1 and the eight T2 entries all have fixture rows.
+    // 35 categories without "Bosses"; the two T1 and the nine T2 entries all have fixture rows.
     expect(tierReport(catalogue, attributes).totals).toEqual([
-      'entries 34: T1 2, T2 8, T3 24',
+      'entries 34: T1 2, T2 9, T3 23',
       "the wiki's own table is a choice (Q3): none",
-      'with a special: 8',
+      'with a special: 9',
       // 18: without the monsters the wiki marks as gone (Bloodthirsty rows whose attributes are not
       // known), Banshees share undead, Hydras dragon, Kurask and Turoth leafy; and the 14 of the
       // test above, Black Dragons and Skeletons among them.

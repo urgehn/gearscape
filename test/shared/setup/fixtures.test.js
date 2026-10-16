@@ -56,10 +56,11 @@ const itemRowsOf = (id) => rawItemRows().filter((row) => (row.item_id ?? []).inc
 const equipmentRowOf = (id) => equipment().find((row) => row.id === id) ?? null;
 
 describe('fixtures', () => {
-  it('the 12 golden pages are present with content', () => {
+  it('the 13 golden pages are present with content', () => {
     const files = readdirSync(path.join(FIXTURE_DIR, 'pages')).sort();
 
-    expect(GOLDEN).toHaveLength(12);
+    // The twelve of stage 2a and the Abyssal Sire (the set alternative plan, task 1).
+    expect(GOLDEN).toHaveLength(13);
     expect(files).toEqual(GOLDEN.map((title) => `${pageSlug(title)}.json`).sort());
     for (const title of GOLDEN) {
       const page = rawPage(title);
@@ -72,7 +73,7 @@ describe('fixtures', () => {
     }
   });
 
-  it('the twelve golden pages and their bucket rows are those of stage 2a', () => {
+  it('the thirteen golden pages and their bucket rows are those of stage 2a and the Abyssal Sire', () => {
     // The five gear pages of stage 3a lie in test/fixtures/slayer: nothing here counts them.
     const pageDir = path.join(FIXTURE_DIR, 'pages');
     const titles = readdirSync(pageDir).map((file) => JSON.parse(readFileSync(path.join(pageDir, file), 'utf8')).title);
@@ -109,9 +110,12 @@ describe('fixtures', () => {
     ['Free-to-play Melee training', [1, 0, 0, 0, 0]],
     ["K'ril Tsutsaroth/Strategies", [5, 5, 0, 5, 0]],
     ['Yama/Strategies', [3, 13, 12, 12, 0]],
+    // Counted on the cut of 2026-10-16: eight gear tables, the one inventory "Melee and ranged"
+    // with its rune pouch, no worn gear and no loadout.
+    ['Abyssal Sire/Strategies', [8, 1, 0, 1, 0]],
   ];
 
-  it('template counts on the raw wikitext are the ones measured on 2026-10-13', () => {
+  it('template counts on the raw wikitext are the ones measured on 2026-10-13 and 2026-10-16', () => {
     expect(TEMPLATE_COUNTS.map(([title]) => title)).toEqual(GOLDEN);
     for (const [title, counts] of TEMPLATE_COUNTS) {
       const { content } = rawPage(title);
@@ -121,8 +125,9 @@ describe('fixtures', () => {
 
   it('bucket rows per page', () => {
     // One row per gear table, so the first column of the table above.
-    expect(GOLDEN.map((title) => rawBucketRows(title).length)).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3]);
-    expect(rawBucketRows()).toHaveLength(53);
+    expect(GOLDEN.map((title) => rawBucketRows(title).length)).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3, 8]);
+    // 53 of the twelve pages of stage 2a and the Sire's 8.
+    expect(rawBucketRows()).toHaveLength(61);
     for (const row of rawBucketRows()) {
       expect(Object.keys(row).sort()).toEqual(['json', 'page_name', 'page_name_sub']);
       expect(GOLDEN).toContain(row.page_name);
@@ -242,12 +247,14 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2861 of the 2925; the 64 without an id have
+    // Every row with a numeric id carries one (README): 2865 of the 2929; the 64 without an id have
     // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
-    // 2894 before the quests of the milestones joined them, task 6.)
+    // 2894 before the quests of the milestones joined them, task 6; 2861 of 2925 before the Abyssal
+    // Sire, whose page adds four rows with an id: Bloodbark gauntlets, Ash sanctifier and the two of
+    // Sailors' amulet, charged and inert.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(2925);
-    expect(withId).toHaveLength(2861);
+    expect(rawItemRows()).toHaveLength(2929);
+    expect(withId).toHaveLength(2865);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -492,8 +499,8 @@ describe('fixtures', () => {
       .filter((entry) => entry.isFile())
       .reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
 
-    // 2.98 MB as cut on 2026-10-15 with the items of the progress fixtures' quests (the list
-    // questItems); the README states the limit.
+    // 3.07 MB as cut on 2026-10-16 with the Abyssal Sire (2.99 MB before it, with the items of the
+    // progress fixtures' quests, the list questItems); the README states the limit.
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(3_500_000);
     expect(readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8')).toContain('keeps\nit under 3.5 MB');

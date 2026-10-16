@@ -1,5 +1,5 @@
 // The parser check of scripts/data/check-parsers.mjs. The script itself runs over the saved
-// wiki data, which no test reads; here its counting and its bounds are run on the twelve
+// wiki data, which no test reads; here its counting and its bounds are run on the thirteen
 // golden pages and on made-up figures.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -66,40 +66,44 @@ describe('check-parsers', () => {
     const measured = measure(GOLDEN.map(pageEntry), resolver());
 
     expect(measured).toMatchObject({
-      pages: 12,
-      aligned: 12,
-      // One table per bucket row; the cell counts are those of the gear-cell tests on the same 53 rows.
-      tables: 53,
-      cells: 1477,
-      textCells: 2,
-      multiPart: 140,
-      multiTier: 46,
-      multiAlt: 396,
-      // {{Inventory}} templates per page, in the order of GOLDEN: 6 + 4 + 4 + 5 + 2 + 0 + 3 + 2 + 0 + 0 + 5 + 13.
-      inventories: 44,
+      pages: 13,
+      aligned: 13,
+      // One table per bucket row; the cell counts are those of the gear-cell tests on the same 61 rows.
+      tables: 61,
+      cells: 1747,
+      textCells: 3,
+      multiPart: 141,
+      multiTier: 54,
+      multiAlt: 415,
+      // {{Inventory}} templates per page, in the order of GOLDEN: 6 + 4 + 4 + 5 + 2 + 0 + 3 + 2 + 0 + 0 + 5 + 13 + 1.
+      inventories: 45,
       // Same tab: Fortis Colosseum 6, K'ril Tsutsaroth 5, Trolls 2.
       rule1: 13,
       // Same label: Vorkath 2, Inferno 2, Yama 1.
       rule2: 5,
       rule3: 0,
       rule4: 0,
-      // Dagannoth Kings 4, Inferno 2, Chambers of Xeric 5, Doom of Mokhaiotl 2, Vorkath 1, Yama 12.
-      unpaired: 26,
+      // Dagannoth Kings 4, Inferno 2, Chambers of Xeric 5, Doom of Mokhaiotl 2, Vorkath 1, Yama 12,
+      // Abyssal Sire 1 (its one inventory, under a heading of its own after the tables).
+      unpaired: 27,
       fellBack: 0,
       // Vorkath 1, Zulrah 5, Dagannoth Kings 4, Chambers of Xeric 5, Inferno 2, Doom of Mokhaiotl 2, Yama 11.
       examples: 30,
-      // The second inventory of the Yama tab "Oathplate/Harmony".
-      extras: 1,
+      // The second inventory of the Yama tab "Oathplate/Harmony", and the Abyssal Sire's "Melee
+      // and ranged", which no example takes.
+      extras: 2,
     });
-    // Three names of the golden pages are neither an item nor a group: a spellbook and a kind
+    // Four names of the golden pages are neither an item nor a group: a spellbook and a kind
     // of weapon in the shield list of Doom of Mokhaiotl "clearing Demonic larvae" (rows 2 and
-    // 3), and in the head list of One-defence pure "Magic" (row 3) a hat that is no item name.
+    // 3), in the head list of One-defence pure "Magic" (row 3) a hat that is no item name, and in
+    // the ammunition list of the Abyssal Sire's "Recommended" (row 2) the page of every arrow.
     expect(measured.unresolved).toEqual([
       { name: 'Autocast#Arceuus spellbook', count: 1, page: 'Doom of Mokhaiotl/Strategies' },
       { name: 'Powered staff', count: 1, page: 'Doom of Mokhaiotl/Strategies' },
       { name: 'Gnome hat', count: 1, page: 'One-defence pure' },
+      { name: 'Arrows', count: 1, page: 'Abyssal Sire/Strategies' },
     ]);
-    expect(measured.textMentions).toBe(3);
+    expect(measured.textMentions).toBe(4);
     expect(measured.mentions).toBeGreaterThan(measured.cells);
   });
 

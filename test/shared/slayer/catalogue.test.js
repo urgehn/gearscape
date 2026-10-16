@@ -103,7 +103,7 @@ describe('activity ids', () => {
 });
 
 describe('slayer catalogue', () => {
-  it('the fixtures: 117 entries, and a boss catalogue with thirteen setups', () => {
+  it('the fixtures: 117 entries, and a boss catalogue with fourteen setups', () => {
     const catalogue = slayerCatalogue();
 
     expect(Object.keys(catalogue)).toEqual(['categories', 'entry', 'unknown', 'activity', 'problems']);
@@ -111,9 +111,10 @@ describe('slayer catalogue', () => {
     expect(catalogue.categories).toEqual(categories().filter((category) => category !== 'Bosses'));
     expect(catalogue.categories).toHaveLength(117);
     expect(catalogue.problems).toEqual([]);
-    // The eleven of the golden pages, and the two bosses among the five Slayer gear pages.
+    // The twelve of the golden pages (the Abyssal Sire among them), and the two bosses among the
+    // five Slayer gear pages.
     expect(slayerBosses().bosses.filter((entry) => entry.activity !== null).map((entry) => entry.key)).toEqual([
-      'alchemical-hydra', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl',
+      'abyssal-sire', 'alchemical-hydra', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl',
       'grotesque-guardians', 'kril-tsutsaroth', 'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
     ]);
     for (const category of catalogue.categories) expect(Object.keys(catalogue.entry(category)), category).toEqual(ENTRY_KEYS);

@@ -54,6 +54,7 @@ describe('normaliseGearBucketRows', () => {
       'Dagannoth Kings/Strategies',
       'Zulrah/Strategies',
       'Free-to-play Melee training',
+      'Abyssal Sire/Strategies',
       'Chambers of Xeric/Strategies',
       'One-defence pure',
       'Vorkath/Strategies',
@@ -65,7 +66,7 @@ describe('normaliseGearBucketRows', () => {
     ]);
     expect(Object.keys(byPage)).toEqual(order);
     expect(dropped).toBe(0);
-    expect(GOLDEN.map((title) => byPage[title].length)).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3]);
+    expect(GOLDEN.map((title) => byPage[title].length)).toEqual([6, 3, 3, 15, 3, 4, 2, 5, 3, 1, 5, 3, 8]);
     expect(byPage['Fortis Colosseum/Strategies'].map((table) => table.style)).toEqual([
       'Ranged', 'Mage', 'Budget', 'Melee', 'GM time', 'High efficiency',
     ]);

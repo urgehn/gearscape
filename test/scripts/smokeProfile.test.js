@@ -105,12 +105,13 @@ describe('seed cache', () => {
     expect(values['combat-achievements']).toEqual({ tasks: progress.caRows().map(({ name, tier, monster, id, type, task }) => ({ name, tier, monster, id, type, task })) });
     expect(values['combat-achievements'].tasks.map(({ name, tier, monster }) => ({ name, tier, monster }))).toEqual(fx.rawCombatAchievements().map(({ name, tier, monster }) => ({ name, tier, monster })));
 
-    // The gear pages are pairs that line up, checked at the time given: the twelve golden pages
-    // and the five gear pages of the Slayer fixtures, the wiki's general Slayer setup among them.
+    // The gear pages are pairs that line up, checked at the time given: the thirteen golden pages
+    // (twelve of stage 2a and the Abyssal Sire) and the five gear pages of the Slayer fixtures,
+    // the wiki's general Slayer setup among them.
     const gear = values['gear-tables'];
     expect(gear.order).toEqual([...new Set([...fx.rawBucketRows(), ...fx.slayerBucketRows()].map((row) => row.page_name))]);
     expect([...gear.order].sort()).toEqual([...fx.gearTitles()].sort());
-    expect(gear.order).toHaveLength(12 + 5);
+    expect(gear.order).toHaveLength(13 + 5);
     for (const title of fx.GOLDEN) {
       expect(gear.pages[title], title).toEqual({ ...fx.pageEntry(title), checkedAt: FETCHED_AT });
       expect(gear.pages[title].aligned, title).toBe(true);
@@ -528,7 +529,7 @@ describe('smoke profile', () => {
     expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
     expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('mid').diaries);
 
-    // The gear pages of the cache: the twelve golden pages, the five of the Slayer fixtures, the
+    // The gear pages of the cache: the thirteen golden pages, the five of the Slayer fixtures, the
     // six of the Wilderness fixtures and the stand-in for the wiki's own table of Frost Dragons.
     const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
     expect([...gear.order].sort()).toEqual([...fx.gearTitles(), ...fx.WILDERNESS_GOLDEN, OWN_TABLE_STAND_IN.title].sort());

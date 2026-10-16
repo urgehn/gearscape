@@ -260,6 +260,7 @@
   {"examine":"Used for high level missile spells.","id":565,"members":true,"lowalch":160,"limit":25000,"value":400,"highalch":240,"icon":"Blood rune.png","name":"Blood rune"},
   {"examine":"Keeps my chest protected.","id":25404,"members":true,"lowalch":48000,"limit":70,"value":120000,"highalch":72000,"icon":"Bloodbark body.png","name":"Bloodbark body"},
   {"highalch":6000,"members":true,"name":"Bloodbark boots","examine":"Great foot protection.","id":25410,"value":10000,"icon":"Bloodbark boots.png","lowalch":4000},
+  {"examine":"These should protect my hands.","id":25407,"members":true,"lowalch":4000,"limit":70,"value":10000,"highalch":6000,"icon":"Bloodbark gauntlets.png","name":"Bloodbark gauntlets"},
   {"highalch":9000,"members":true,"name":"Bloodbark helm","examine":"A rather interesting smelling helmet.","id":25413,"value":15000,"icon":"Bloodbark helm.png","lowalch":6000},
   {"examine":"Strong leg protection.","id":25416,"members":true,"lowalch":32000,"limit":70,"value":80000,"highalch":48000,"icon":"Bloodbark legs.png","name":"Bloodbark legs"},
   {"examine":"The chestplate of the Blue Moon.","id":29013,"members":true,"lowalch":116004,"limit":15,"value":290010,"highalch":174006,"icon":"Blue Moon chestplate.png","name":"Blue Moon chestplate"},

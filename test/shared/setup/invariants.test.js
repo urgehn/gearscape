@@ -266,9 +266,10 @@ describe('invariants', () => {
         expect(checkSetup(result, ctx, call), where).toEqual([]);
       }
     }
-    // 49 of the 83 variants of the golden pages have an inventory, each one (Fortis Colosseum 6,
+    // 49 of the 91 variants of the golden pages have an inventory, each one (Fortis Colosseum 6,
     // Dagannoth Kings 4, Inferno 4, Chambers of Xeric 5, Doom of Mokhaiotl 2, Zulrah 5, Vorkath 3,
-    // Trolls 2, K'ril Tsutsaroth 5, Yama 13); four banks, two modes.
+    // Trolls 2, K'ril Tsutsaroth 5, Yama 13); none of the Abyssal Sire's eight tables has one of
+    // its own, the page's one inventory belongs to no variant. Four banks, two modes.
     expect(inventories).toBe(49 * 4 * 2);
     expect(counted).toBeGreaterThan(10000);
     // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot.
@@ -308,8 +309,8 @@ describe('invariants', () => {
         tables += 1;
       }
     }
-    // 53 gear tables, four banks.
-    expect(tables).toBe(212);
+    // 61 gear tables (53 of stage 2a and the Abyssal Sire's 8), four banks.
+    expect(tables).toBe(244);
     expect(ticks).toBeGreaterThan(500);
   });
 
@@ -339,8 +340,9 @@ describe('invariants', () => {
         }
       }
     }
-    // 83 variants, two modes, two states of the task, two accounts.
-    expect(setups).toBe(83 * 2 * 2 * 2);
+    // 91 variants (83 of stage 2a and the Abyssal Sire's eight tables), two modes, two states of
+    // the task, two accounts.
+    expect(setups).toBe(91 * 2 * 2 * 2);
   });
 
   it('a Slayer helmet or Black mask is picked only on task', () => {
@@ -410,12 +412,15 @@ describe('invariants', () => {
     // Not vacuous. One fill is such a weapon: the lance among dragons. And of the four banks the
     // late one holds the lance and the crossbow of the dragon hunter, Arclight and Emberlight,
     // none of which is worn where the weapon is a fill: on two tables of the Doom of Mokhaiotl
-    // and one of Yama (demons, no dragons), two of Zulrah (no attribute), one of the Trolls page
-    // and the one of the free-to-play guide (no monster named). Seven tables in the three states
-    // of the task, and the table written by hand at Zulrah.
+    // and one of Yama (demons, no dragons), two of Zulrah (no attribute), one of the Trolls page,
+    // the one of the free-to-play guide (no monster named), and two of the Abyssal Sire (a demon):
+    // "Recommended", whose list names the Scorching bow alone and which wears the Twisted bow as a
+    // fill, and the Phase 1 "Melee", whose list names the Noxious halberd alone and which wears
+    // the Scythe of Vitur. Nine tables in the three states of the task, and the table written by
+    // hand at Zulrah.
     expect(worn).toBe(1);
-    expect([...keptOutOn].sort()).toEqual(['Doom of Mokhaiotl', 'Free-to-play Melee training', 'Slayer task/Trolls', 'Synthetic', 'Yama', 'Zulrah']);
-    expect(keptOut).toBe(7 * 3 + 1);
+    expect([...keptOutOn].sort()).toEqual(['Abyssal Sire', 'Doom of Mokhaiotl', 'Free-to-play Melee training', 'Slayer task/Trolls', 'Synthetic', 'Yama', 'Zulrah']);
+    expect(keptOut).toBe(9 * 3 + 1);
   });
 
   it('a set piece only with its set', () => {
@@ -484,13 +489,16 @@ describe('invariants', () => {
     expect(conditionIndex().setOf(DHAROKS_HELM)).toBe('dharok');
     for (const id of [DHAROKS_PLATEBODY_BROKEN, KARILS_LEATHERTOP_BROKEN, ELITE_VOID_TOP_BROKEN]) expect(index().versionClass(id), String(id)).toBe('broken');
     for (const setId of ['dharok', 'shayzien5', 'void']) expect(setStatus(conditionIndex().sets[setId], edge.ownership, null).complete, setId).toBe(false);
-    // The golden pages list none of the three, which is why the table exists.
+    // The golden pages list none of the three but the Black mask (i), which the Abyssal Sire's
+    // eight tables list in row 2 of the head behind the Slayer helmet (i): no golden page lists
+    // the three together, which is why the table exists.
     const listed = new Set(GOLDEN.flatMap((title) => activity(title).variants).flatMap((variant) => Object.entries(variant.gear?.slots ?? {}))
       .filter(([slot]) => slot !== 'special')
       .flatMap(([, cells]) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts))))
       .filter((entry) => entry.ref.kind === 'item')
       .flatMap((entry) => entry.ref.itemIds));
-    for (const id of [BLACK_MASK_I, DHAROKS_HELM, SHAYZIEN_HELM_5]) expect(listed.has(id), String(id)).toBe(false);
+    for (const id of [DHAROKS_HELM, SHAYZIEN_HELM_5]) expect(listed.has(id), String(id)).toBe(false);
+    expect(GOLDEN.filter((title) => activity(title).variants.some((variant) => altsIn(variant.gear?.slots?.head ?? []).some((entry) => entry.ref.itemIds.includes(BLACK_MASK_I))))).toEqual(['Abyssal Sire/Strategies']);
   });
 
   it('the edge bank on a table that lists what the golden pages do not', () => {
@@ -922,13 +930,14 @@ describe('invariants', () => {
         setups += 1;
       }
     }
-    // 83 variants, four banks, two modes.
-    expect(setups).toBe(83 * 4 * 2);
-    // Seven of the 83 have no inventory while their page shows none below them either: three
+    // 91 variants (83 of stage 2a and the Abyssal Sire's eight tables), four banks, two modes.
+    expect(setups).toBe(91 * 4 * 2);
+    // Seven of the 91 have no inventory while their page shows none below them either: three
     // tables of "Slayer task/Trolls", the three of "One-defence pure" and the one of
-    // "Free-to-play Melee training". The other 27 without an inventory of their own stand above
+    // "Free-to-play Melee training". The other 35 without an inventory of their own stand above
     // the inventories of their page's examples (Dagannoth Kings 3, Inferno 1, Chambers of Xeric
-    // 15, Doom of Mokhaiotl 3, Zulrah 4) or above one that belongs to no variant (Yama 1).
+    // 15, Doom of Mokhaiotl 3, Zulrah 4) or above one that belongs to no variant (Yama 1, and the
+    // Abyssal Sire 8 above its one inventory "Melee and ranged").
     expect(lists).toBe(7 * 4 * 2);
   });
 

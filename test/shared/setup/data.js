@@ -58,6 +58,7 @@ export const GOLDEN = Object.freeze([
   'Free-to-play Melee training',
   "K'ril Tsutsaroth/Strategies",
   'Yama/Strategies',
+  'Abyssal Sire/Strategies',
 ]);
 
 // The gear pages of the Slayer fixtures: the wiki's general Slayer setup, a task page with gear
@@ -125,7 +126,7 @@ export function rawPage(title) {
   return fixture(`pages/${pageSlug(golden(title))}.json`);
 }
 
-// The raw recommended_equipment bucket rows of one golden page, in bucket order; all 53 without a title.
+// The raw recommended_equipment bucket rows of one golden page, in bucket order; all 61 without a title.
 export function rawBucketRows(title) {
   const rows = fixture('bucket-rows.json');
   if (title === undefined) return rows;
@@ -593,7 +594,7 @@ export function setupFor(title, variantLabel, bankName, { onTask = false, mode =
   return buildSetup(contextFor(accountWith({ bank: bank(bankName) })), call, mode);
 }
 
-// What buildCatalogue() takes, over the fixtures: the real boss table, the twelve golden pages
+// What buildCatalogue() takes, over the fixtures: the real boss table, the thirteen golden pages
 // as the gear tables (every other strategy page is a page the data does not hold), the monster
 // slice, and the Boss page, the ladder, the guides and the Combat Achievements whole. A test
 // replaces a field to build the catalogue of other data.
@@ -621,7 +622,7 @@ export function entry(key) {
 // The Slayer catalogue over the fixtures (plan 5.6). The pieces below are what the engines hand
 // to createSlayerCatalogue(), cut down to what the fixtures hold.
 
-// The order of the gear-tables dataset: the twelve golden pages, then the five of the Slayer fixtures.
+// The order of the gear-tables dataset: the thirteen golden pages, then the five of the Slayer fixtures.
 export const gearTitles = () => once('gear titles', () => Object.freeze([...GOLDEN, ...SLAYER_GOLDEN]));
 
 // The value of the slayer-tasks dataset: the 85 titles of the wiki's list, last read and checked
@@ -658,8 +659,8 @@ export function pageAs(title, parsed) {
 export const slayerEnv = () => ({ ...activityEnv(), categories: categories() });
 
 // The boss catalogue the Slayer catalogue is built with: over the seventeen gear pages and the
-// monster rows as the app holds them when the calculator filled in the attributes. Thirteen
-// bosses have a setup here: the eleven of catalogue(), the Alchemical Hydra and the Grotesque
+// monster rows as the app holds them when the calculator filled in the attributes. Fourteen
+// bosses have a setup here: the twelve of catalogue(), the Alchemical Hydra and the Grotesque
 // Guardians.
 export const slayerBosses = () => once('slayer bosses', () => deepFreeze(buildCatalogue({
   ...catalogueInput(),

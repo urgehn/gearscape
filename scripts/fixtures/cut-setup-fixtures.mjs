@@ -1,5 +1,5 @@
 // Cuts every file under test/fixtures/setup/ from the saved wiki data of stage 2a (plan
-// section 2): twelve gear-table pages whole, their bucket rows, the weapon lists of every gear
+// section 2): thirteen gear-table pages whole, their bucket rows, the weapon lists of every gear
 // table, and the slices of the item, equipment, price and monster data that those name. The
 // fixtures are committed; run this only to re-cut them, for example after adding a name to
 // setup-extra-names.json:
@@ -41,6 +41,9 @@ const GOLDEN = [
   'Free-to-play Melee training',
   "K'ril Tsutsaroth/Strategies",
   'Yama/Strategies',
+  // The thirteenth (set alternative plan, task 1): the page of the regression test of the
+  // switches from the bank, whose one inventory belongs to no gear table.
+  'Abyssal Sire/Strategies',
 ];
 
 // The gear pages of the Slayer fixtures (3a plan, task 1): the wiki's general Slayer setup, a
@@ -515,7 +518,7 @@ here serve all three folders.
 
 ## Golden pages
 
-The wikitext of twelve gear-table pages, whole, as \`{ title, revid, timestamp, content }\`. They
+The wikitext of thirteen gear-table pages, whole, as \`{ title, revid, timestamp, content }\`. They
 were fetched on ${FETCHED.pages} without revision ids, so \`revid\` is \`null\`; \`timestamp\` is the time of
 the revision that was fetched.
 
@@ -527,9 +530,9 @@ ${pageLines.join('\n')}
 
 | File | What it is |
 | --- | --- |
-| \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the twelve pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
+| \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the thirteen pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
 | \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
-| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the twelve pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
 | \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |

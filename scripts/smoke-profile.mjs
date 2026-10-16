@@ -86,7 +86,7 @@ export const TRAVEL_STAND_INS = Object.freeze({
 });
 
 // The fixtures in the shape scripts/data/saved.mjs hands the saved data over in: what
-// datasetValues() takes. The gear pages are the twelve golden pages and the five gear pages of
+// datasetValues() takes. The gear pages are the thirteen golden pages and the five gear pages of
 // the Slayer fixtures, the wiki's general Slayer setup ("Slayer training") among them. The
 // fixtures hold no file of the calculator's monsters. Of the 85 Slayer task pages the wiki lists
 // they hold eight whole, and two more among the gear pages (Trolls and Kurasks). The Combat

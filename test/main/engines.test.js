@@ -604,7 +604,7 @@ describe('with the real dataset registry', () => {
 // ---------------------------------------------------------------------------------------------
 // The boss list, the Slayer task and the setups. The datasets come from the real registry. Its
 // definitions hand out values built from the fixtures of the Setup Advisor with the shared
-// normalisers: the twelve golden pages and the five gear pages of the Slayer fixtures as the
+// normalisers: the thirteen golden pages and the five gear pages of the Slayer fixtures as the
 // gear tables, the slices of the item and the monster data, the task pages of the Slayer
 // fixtures, and the Boss page, the ladder, the guides and the Combat Achievements whole.
 
@@ -620,17 +620,18 @@ const LIST_DATASETS = ALL_DATASETS.filter((name) => name !== 'prices');
 // The twelfth dataset, which Getting there reads (plan D18).
 const TRAVEL_PAGES = 'travel-pages';
 const BOSS_COUNT = 71;
-// The bosses whose strategy page is one of the gear pages: eleven on the golden pages, and
-// the Alchemical Hydra and the Grotesque Guardians on those of the Slayer fixtures.
+// The bosses whose strategy page is one of the gear pages: twelve on the golden pages (the
+// Abyssal Sire among them, whose row of boss-keys.json names "Abyssal Sire/Strategies"), and the
+// Alchemical Hydra and the Grotesque Guardians on those of the Slayer fixtures.
 const GOLDEN_BOSSES = [
-  'alchemical-hydra', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl',
+  'abyssal-sire', 'alchemical-hydra', 'chambers-of-xeric', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'doom-of-mokhaiotl',
   'grotesque-guardians', 'kril-tsutsaroth', 'sol-heredit', 'tzkal-zuk', 'vorkath', 'yama', 'zulrah',
 ];
-// Those 13 bosses stand on 11 pages: the three Dagannoth Kings share one.
-const GOLDEN_BOSS_PAGES = 11;
-// The variants of those bosses, in the order of GOLDEN_BOSSES:
-// 2 + 20 + 3 × 7 + 5 + 6 + 5 + 6 + 5 + 3 + 14 + 9 = 96.
-const BOSS_VARIANTS = 96;
+// Those 14 bosses stand on 12 pages: the three Dagannoth Kings share one.
+const GOLDEN_BOSS_PAGES = 12;
+// The variants of those bosses, in the order of GOLDEN_BOSSES (the Sire's eight tables first):
+// 8 + 2 + 20 + 3 × 7 + 5 + 6 + 5 + 6 + 5 + 3 + 14 + 9 = 104.
+const BOSS_VARIANTS = 104;
 const READINESS_FIELDS = [
   'bossKey', 'state', 'stateReason', 'tier', 'hard', 'soft', 'gear', 'supplies', 'experience', 'guide',
   'positives', 'blockers', 'cautions', 'unknowns',
@@ -1609,8 +1610,9 @@ describe('engines', () => {
 
   it('without item-index no supply caution and no inventory status', async () => {
     // A bank without food. With the item names at hand every boss says so whose table has a wiki
-    // inventory that packs food, a prayer restore or a protection: five of the thirteen. The tables
-    // the other eight are judged by have no wiki inventory, and nothing is said about one.
+    // inventory that packs food, a prayer restore or a protection: five of the fourteen. The tables
+    // the other nine are judged by have no wiki inventory, and nothing is said about one (the
+    // Abyssal Sire's one inventory belongs to none of its tables).
     const bare = fx.accountWith({ bank: [{ id: ABYSSAL_WHIP, qty: 1 }] });
     const complete = await world({ account: bare }).engines.bosses(bare.id);
     expect(sorted(complete.rows.filter(saysSupplyMissing).map((row) => row.key))).toEqual(['alchemical-hydra', 'kril-tsutsaroth', 'sol-heredit', 'vorkath', 'yama']);
@@ -1780,7 +1782,7 @@ describe('engines', () => {
     const { engines, id } = world();
 
     expect(await engines.selfCheck(id)).toEqual([`boss:zulrah ${ZULRAH_RANGED} recommended: the setup could not be built: planted fault`]);
-    // Every variant of the thirteen bosses, each in both modes.
+    // Every variant of the fourteen bosses, each in both modes.
     expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
   });
 
@@ -2096,7 +2098,7 @@ describe('engines: the Slayer task', () => {
     expect(buildReadiness).not.toHaveBeenCalled();
     expect(activitiesOf(summariseVariants)).toEqual([BLUE_DRAGONS, VORKATH]);
     expect(activitiesOf(buildSetup)).toEqual([BLUE_DRAGONS, VORKATH]);
-    // The list then builds the summaries of the other twelve bosses, and not Vorkath's again.
+    // The list then builds the summaries of the other thirteen bosses, and not Vorkath's again.
     await engines.bosses(id);
     expect(buildReadiness).toHaveBeenCalledTimes(BOSS_COUNT);
     expect(activitiesOf(summariseVariants).filter((activityId) => activityId === VORKATH)).toHaveLength(1);
