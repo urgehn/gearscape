@@ -13,6 +13,9 @@
 // (scripts/dry-run-required.mjs). Which weapons and ammunition the wiki lists for a setup it reads
 // from the gear page, parsed as data by the app's page reader (src/shared/setup/page.js), and
 // matches their names to what the account holds by its own lookups (the stage 3b part 1 plan, 5.1).
+// With the switch on, a stand-in an inventory draws for a gear switch (the set alternative plan, D7)
+// must cost the limit or less to lose by the same numbers; the inventory's figure counts it by the
+// item it is drawn as.
 //
 // It prints counts and times only, never a name of the account or an item it holds; a line of
 // `problems` names the run, the setup and the item, and for a synthetic bank that is fixture data.
@@ -45,7 +48,8 @@ export const WILDERNESS_SETTINGS = Object.freeze([
 
 // The faults of a setup, in the order the report and the verdict name them.
 export const WILDERNESS_FAULTS = Object.freeze([
-  'threw', 'riskMissing', 'unprotectedAbove', 'withinMargin', 'keptBeyondSetting', 'keptNotByOrder', 'figureLeavesOut', 'neverWornWorn', 'weaponOverLimit', 'ammoOverLimit', 'riskWhereNone', 'golden',
+  'threw', 'riskMissing', 'unprotectedAbove', 'withinMargin', 'keptBeyondSetting', 'keptNotByOrder', 'figureLeavesOut', 'neverWornWorn', 'weaponOverLimit', 'ammoOverLimit', 'standInOverLimit',
+  'riskWhereNone', 'golden',
 ]);
 const FAULT_LABELS = Object.freeze({
   threw: ['call into the engines threw', 'calls into the engines threw'],
@@ -58,6 +62,7 @@ const FAULT_LABELS = Object.freeze({
   neverWornWorn: ['never-worn item is worn', 'never-worn items are worn'],
   weaponOverLimit: ['weapon is worn over the limit where a listed one would do', 'weapons are worn over the limit where a listed one would do'],
   ammoOverLimit: ['stack of ammunition is brought over the limit where a listed one would do', 'stacks of ammunition are brought over the limit where a listed one would do'],
+  standInOverLimit: ['stand-in of an inventory costs more than the limit to lose', 'stand-ins of inventories cost more than the limit to lose'],
   riskWhereNone: ['risk code stands outside the Wilderness', 'risk codes stand outside the Wilderness'],
   golden: ['golden line differs', 'golden lines differ'],
 });
@@ -72,6 +77,7 @@ const REPORT_LABELS = Object.freeze({
   neverWornWorn: 'never-worn items worn',
   weaponOverLimit: 'weapons over the limit',
   ammoOverLimit: 'ammunition over the limit',
+  standInOverLimit: 'stand-ins over the limit',
   riskWhereNone: 'risk codes outside the Wilderness',
   golden: 'golden lines that differ',
 });
@@ -479,6 +485,11 @@ function keptBy(entries, kept) {
 
 const keyOf = (entry) => `${entry?.place}#${entry?.ownedId}`;
 const zeroFaults = () => Object.fromEntries(WILDERNESS_FAULTS.map((fault) => [fault, 0]));
+// W§5.6, Values: an item is wearable unless it is lost for good, or its loss is not known and its
+// keep value is above the limit or not known; a wearable item is cheap when its limit value is at
+// most the limit. own: an OwnRisk of wildernessCheckData().
+export const wearableUnder = (own, limit) => own.basis !== 'gone' && (known(own.loss) || (known(own.keepValue) && own.keepValue <= limit));
+export const cheapUnder = (own, limit) => wearableUnder(own, limit) && known(own.limitValue) && own.limitValue <= limit;
 
 // view: a SetupView of the engines. settings: what settings.get() answered when it was built.
 // data: from wildernessCheckData(). zone: the zone the run expects of the setup's activity ('in',
@@ -524,6 +535,10 @@ const zeroFaults = () => Object.fromEntries(WILDERNESS_FAULTS.map((fault) => [fa
 //                      RISK_WEAPON_UNKEPT of the role cheapestFill naming it
 //   ammoOverLimit      (D2) a stack of AMMO_STACK of what the weapon fires costs more than the limit
 //                      where a listed copy of the kind found costs the limit or less
+//   with the switch on (risk.on):
+//   standInOverLimit   a cell of an inventory (the setup's own or one below it) that a stand-in fills
+//                      (the set alternative plan, D7) with an item that is not cheap under the limit
+//                      by this check's numbers
 //   Of the lists this check reads the names alone, held against the account's sections, a copy
 //   that is broken left out, with a shield a row of required items locks no weapon that takes both
 //   hands, and of a label that asks for a kind of weapon only weapons of that kind (labelAsks()).
@@ -556,6 +571,18 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
     fault('riskMissing', `the setup of ${view.activity?.id} is for ${risk.kept} kept, ${risk.limit} gp, ${risk.on ? 'on' : 'off'}; asked for ${asked.kept}, ${asked.limit}, ${asked.on ? 'on' : 'off'}`);
   }
   if (result.mode !== 'bank') return { faults, problems, counts };
+
+  // A stand-in of an inventory (a gear switch the bank fills from the page's tables, the set
+  // alternative plan's D7): with the switch on it is cheap under the limit by this check's numbers.
+  if (risk.on === true) {
+    for (const inventory of [...listOf(result.inventories), ...listOf(view.extras)].filter(isObject)) {
+      for (const cell of [...listOf(inventory.cells), ...listOf(inventory.overflow)].filter((each) => isObject(each?.standIn))) {
+        const own = data.riskOf(cell.standIn.ownedId);
+        if (cheapUnder(own, risk.limit)) continue;
+        fault('standInOverLimit', `the inventory "${inventory.label}": ${cell.ref?.wikiName} is stood in by ${data.nameOf(cell.standIn.ownedId)}, which costs ${String(own.limitValue)} gp to lose, more than the limit of ${risk.limit} gp`);
+      }
+    }
+  }
 
   const notes = listOf(result.notes).filter(isObject);
   const noted = (code) => notes.filter((entry) => entry.code === code);
@@ -652,8 +679,8 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
     if (item.place === 'special' || slots[item.place]?.reason?.code !== 'REQUIRED') return null;
     return requiredSlotItems({ view, run, account, data: data.required }, item.place);
   };
-  const wearable = (own) => own.basis !== 'gone' && (known(own.loss) || (known(own.keepValue) && own.keepValue <= limit));
-  const cheap = (own) => wearable(own) && known(own.limitValue) && own.limitValue <= limit;
+  const wearable = (own) => wearableUnder(own, limit);
+  const cheap = (own) => cheapUnder(own, limit);
 
   for (const item of items) {
     const held = lockedTo(item);

@@ -90,6 +90,13 @@ const DRAGON_DAGGER_P = 1231;
 const DRAGON_DAGGER_PPP = 5698;
 const MYSTIC_AIR_STAFF = 1405;
 const RUNE_SCIMITAR = 1333;
+const MASORI_BODY = 27229;
+const MYSTIC_ROBE_BOTTOM = 4093;
+const MYSTIC_ROBE_TOP = 4091;
+const RED_DHIDE_CHAPS = 2495;
+const RUBY_BOLTS_E = 9242;
+const RUNE_CROSSBOW = 9185;
+const TRIDENT_OF_THE_SEAS = 11907;
 
 const VETION = "Vet'ion/Strategies";
 const CALLISTO = 'Callisto/Strategies';
@@ -334,6 +341,37 @@ describe('dry run: the Wilderness check', () => {
     expect(over.problems).toEqual(['ammoOverLimit: ammo: 100 of Diamond dragon bolts (e) cost 273400 gp, more than 25000 gp, and Diamond bolts (e) of the list found costs 25000 gp or less for 100']);
   });
 
+  it('dryRunWilderness: standInOverLimit on a doctored view', () => {
+    // The set alternative plan, D7 and task 3. Callisto "Magic" with a bank of Ranged gear: its
+    // inventory carries a Black d'hide body and chaps, which the Ranged table lists. Under the rule the
+    // Ranged walk keeps the Masori body, over the limit, and wears the Red d'hide chaps (2,426 gp): the
+    // chaps stand in, the body cell stays empty (task 1).
+    const held = [[MASORI_BODY], [RED_DHIDE_CHAPS], [RUNE_CROSSBOW], [TRIDENT_OF_THE_SEAS], [RUBY_BOLTS_E, 200], [MYSTIC_ROBE_TOP], [MYSTIC_ROBE_BOTTOM]].map(([id, qty = 1]) => ({ id, qty }));
+    const magic = (on) => boss(CALLISTO, held, { variant: 'Magic', on });
+    const cellOf = (setup, name) => setup.view.result.inventories[0].cells.find((cell) => cell?.ref?.wikiName === name);
+    const sound = magic(true);
+    expect(cellOf(sound, "Black d'hide chaps").standIn).toMatchObject({ ownedId: RED_DHIDE_CHAPS, kind: 'listed' });
+    expect(cellOf(sound, "Black d'hide body").status).toBe('missing');
+    expect(checked(sound).faults).toEqual(none());
+
+    // The Masori body standing in for the body with the switch on: it costs more than the limit to lose.
+    const over = magic(true);
+    const chaps = cellOf(over, "Black d'hide chaps");
+    Object.assign(cellOf(over, "Black d'hide body"), {
+      status: 'substitute', held: 1, chosen: { wikiName: 'Masori body', kind: 'item', id: MASORI_BODY, image: null },
+      standIn: { ...chaps.standIn, slot: 'body', ownedId: MASORI_BODY },
+    });
+    const faulted = checked(over);
+    // (The inventory's total, which the doctoring left as it was, no longer says what it draws.)
+    expect(faulted.faults).toEqual({ ...none(), standInOverLimit: 1, figureLeavesOut: 1 });
+    expect(faulted.problems).toContain(`standInOverLimit: the inventory "Magic": Black d'hide body is stood in by Masori body, which costs ${DATA.riskOf(MASORI_BODY).limitValue} gp to lose, more than the limit of 25000 gp`);
+    expect(DATA.riskOf(MASORI_BODY).limitValue).toBeGreaterThan(25000);
+    // With the switch off a stand-in is chosen as anywhere: the Masori body stands in, and is no fault.
+    const off = magic(false);
+    expect(cellOf(off, "Black d'hide body").standIn).toMatchObject({ ownedId: MASORI_BODY });
+    expect(checked(off).faults).toEqual(none());
+  });
+
   it("dry run: the check's own numbers", () => {
     const own = (id) => {
       const { loss, basis, keepValue } = DATA.riskOf(id);
@@ -574,6 +612,7 @@ describe('dry run: the report and the verdict of the Wilderness pass', () => {
       'wilderness never-worn items worn: 0',
       'wilderness weapons over the limit: 0',
       'wilderness ammunition over the limit: 0',
+      'wilderness stand-ins over the limit: 0',
       'wilderness risk codes outside the Wilderness: 0',
       'wilderness golden lines that differ: 0',
       'wilderness golden lines checked: 3',
@@ -599,6 +638,7 @@ describe('dry run: the report and the verdict of the Wilderness pass', () => {
     expect(failing((stats) => { stats.faults.golden = 1; })).toEqual(['the Wilderness pass: 1 golden line differs']);
     expect(failing((stats) => { stats.faults.weaponOverLimit = 1; })).toEqual(['the Wilderness pass: 1 weapon is worn over the limit where a listed one would do']);
     expect(failing((stats) => { stats.faults.ammoOverLimit = 2; })).toEqual(['the Wilderness pass: 2 stacks of ammunition are brought over the limit where a listed one would do']);
+    expect(failing((stats) => { stats.faults.standInOverLimit = 1; })).toEqual(['the Wilderness pass: 1 stand-in of an inventory costs more than the limit to lose']);
     for (const fault of WILDERNESS_FAULTS) expect(failing((stats) => { stats.faults[fault] = 1; }), fault).toHaveLength(1);
     expect(failing((stats) => { stats.golden.checked = 0; })).toEqual(['the Wilderness pass: no golden line was checked']);
     expect(failing((stats) => { stats.requests = 1; })).toEqual(['the Wilderness pass: 1 request was attempted']);

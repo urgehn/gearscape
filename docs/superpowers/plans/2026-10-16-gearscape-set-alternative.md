@@ -538,6 +538,19 @@ Of an alternative (kinds `cell`, `row`, `special`, `carried`) every held copy of
   - "sets switch cells with no role, weapon slot: n".
 - `dry-run-wilderness.mjs` gains the fault `standInOverLimit`: with the switch on, a stand-in that is not cheap under the limit.
 
+**As built (task 3).**
+- **The shape.** `switchCheck(view, own) → { faults: [{ fault, problem }], counts: { stoodIn: { [kind]: n }, noRole, noRoleWeapon } }`, with `own = { data, account, setups }`:
+  - `data` is `switchCheckData(tables, values, { pageOf })`: the check's own lookups of the item rows, the equipment rows, the alias map, the group table, the table of equivalent items and the Grand Exchange packs, the account's sections, and the gear and task pages parsed with `page.js` (`pageOf` hands a test's pages written by hand);
+  - `setups` is a Map of variant id → the bank-mode SetupResult of each table of the activity for the same call: the naming tables' picks.
+- **Exports** besides `switchCheck`: `switchCheckData`, `SWITCH_FAULTS`, `SWITCH_KINDS` (a test holds it equal to `STAND_IN_KINDS`), `switchTally()`, `switchReportLines(stats, line)`, `switchVerdict(stats)`. Of `src/` the module imports `account.js` and `page.js`; for the limit under the rule it reads `wildernessCheckData` of `dry-run-wilderness.mjs`.
+- **"Drawn"** is the check's own words of the found-only rule (§10.6): the renderer's `foundOnly()` cannot be loaded under plain Node (`fold.js` imports a stylesheet). A test holds the two to the same answer on a doctored view.
+- **A pass of its own.** `measureSwitchPass({ cache, tables, account, bankName, runs })` of `dry-run.mjs` runs after every timed pass, on engines of its own. It asks for the setups the boss pass asks for (every variant of the boss list in both modes) and those of the Slayer pass's runs (each task's own activity and its choices), and builds every page of the gear tables as an activity of its own (`page:<title>`, kind `monster`, through `createSetupContext` and `buildSetup`). Run inside the boss and the Slayer pass, the checks moved the Slayer pass's first view from 44–45 ms to 47–65 ms against its budget of 50 (15 runs on the saved data); in a pass of its own nothing timed holds their work. A run takes about 34 s per bank instead of 26 to 30. Its figures are `stats.switches`, reported after the progress lines.
+- **`standInNotDrawn` is judged per group.** A group of several cells hands its stand-in out as it holds it, as it does the wiki's own item: Slayer training's "Ranged (Wilderness Slayer)" packs two Expeditious bracelets, and one pair of Leather gloves fills one of them. The fault is a stand-in none of whose cells is drawn, or whose group has no line of a substitute.
+- **`standInWrongRole`** also faults a stand-in that is taken (worn, carried for a gear role, named by a cell, the stand-in of a group judged before) or, under the rule, not cheap.
+- **The report lines:** `sets switch views checked`, `… pages built as activities of their own`, `… builds that threw`, `… cells stood in` and one per kind, one per fault, `… cells with no role` and `… cells with no role (weapon slot)` (a label has no comma), `… ms the checks` and `… ms the pass`. `noRole` counts the gear-switch cells left empty (`missing`) whose item no list of a table names, per view. The verdict fails on any fault, on a call or build that threw, and on a check that saw no view.
+- **`standInOverLimit`** stands after `ammoOverLimit` in `WILDERNESS_FAULTS` ("wilderness stand-ins over the limit").
+- **For task 11:** the set pass can be built into `measureSwitchPass`, which already asks the engines for every boss and Slayer setup and builds every page, in place of `measureSetsPass(engines, ctxParts, bank)`.
+
 ### 5.2 `equipment-sets.json` (task 4)
 
 ```
@@ -1136,6 +1149,25 @@ The report says, per bank:
 It gives one example per kind (page, inventory, wiki item, stand-in). Seen to fail once, then put back: with task 2's rule 3 taken out, the late bank prints `switchLeftEmpty` above 0.
 
 **Commit.** `test: hold every stand-in and every switch cell left empty to a reading of the dry run's own over every saved page`
+
+**As built.** 5.1 ("As built (task 3)") says what the check and its pass add to the contract. Measured over the switch pass, every view counted (7,453 views a bank, 155 pages), every switch fault 0 on each bank, `wilderness stand-ins over the limit` 0:
+
+| Bank | Stood in | cell | listed | row | fill | special | carried | No role | of the weapon slot | The pass |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| early | 4,761 | 0 | 125 | 1 | 4,059 | 325 | 251 | 4,120 | 1,056 | 7.8 s |
+| mid | 4,764 | 319 | 2,367 | 551 | 930 | 336 | 261 | 3,693 | 1,006 | 7.4 s |
+| late | 4,274 | 483 | 1,976 | 656 | 62 | 706 | 391 | 3,372 | 1,001 | 7.4 s |
+| edge | 156 | 0 | 151 | 0 | 5 | 0 | 0 | 4,179 | 1,058 | 6.9 s |
+
+One example per kind (the boss pass, page and setup, inventory: wiki item → stand-in, of the table):
+- `cell`: Scurrius "Melee (high level)", its inventory: Bone mace → Abyssal whip, of "Melee (mid level)" (late).
+- `listed`: Barrows "Magic (Low level)", its inventory: Magic shortbow (i) → Toxic blowpipe, of "Ranged (Ahrim)" (late).
+- `row`: Mad Angel "Melee (Low level)", its inventory: Dragon defender → Avernic defender, of "Melee" (late).
+- `fill`: Barrows "Magic (Low level)", its inventory: Magic shortbow (i) → Magic shortbow, of "Ranged (Ahrim)" (early).
+- `special`: Mad Angel "Melee (1 Defence Pure)", its inventory: Crimson kisten → Voidwaker, of "Melee" (late).
+- `carried`: Amoxliatl "Melee", "Inventory": Burning claws → Dragon claws, of "Melee" (late).
+
+Seen to fail once, then put back: with rule 3 of `annotateInventory` taken out, the late bank printed `switchLeftEmpty` 3,182 and `specialLeftEmpty` 1,109 (the first: Barrows "Magic (Low level)", Magic shortbow (i) left empty while the Toxic blowpipe of "Ranged (Ahrim)" is held and free), beside the self check's own faults.
 
 ---
 

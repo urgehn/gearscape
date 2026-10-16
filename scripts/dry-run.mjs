@@ -45,12 +45,20 @@
 // each answer to a check of its own that evaluates every requirement itself, without evaluate.js,
 // goals.js or rank.js, and to the golden table of six requirement trees.
 //
+// The switch pass (measureSwitchPass; the set alternative plan, task 3) last asks engines of its own
+// for every setup the boss pass and the Slayer pass ask for, and builds every page of the gear tables
+// as an activity of its own; it holds every inventory of each to the switch check (switchCheck,
+// scripts/dry-run-sets.mjs), a reading of the dry run's own: a gear-switch cell left empty where the
+// page's tables name a stand-in the bank holds, a stand-in that is not drawn or is no candidate of the
+// tables that name its item, a stand-in in Recommended. It asks switches.js, setTabs.js and select.js
+// for nothing, and runs after the timed passes, so that none of their times holds its work.
+//
 // It prints counts and times only, one "<label>: <number>" per line: never a name or an id of
 // the account, never an item or a quantity it holds. It exits with 1 when a rule of a setup is
 // broken, a boss is missing, a task is shown as another or without a setup, a required item is
 // not reported, a way is suggested that is not open or a check of the route pass fails, a check
-// of the Wilderness pass or of the progress pass fails, a request was attempted or a time budget is
-// exceeded.
+// of the Wilderness pass, of the progress pass or the switch check fails, a request was attempted or
+// a time budget is exceeded.
 //
 // Without --probe nothing here reaches the network. --probe sends at most three requests to
 // the wiki and is run only after the user has agreed to that.
@@ -71,10 +79,16 @@ import { parseBossPage } from '../src/shared/bosses/bossPage.js';
 import { buildCatalogue } from '../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../src/shared/bosses/ladder.js';
 import { sharedAttribute } from '../src/shared/bosses/monsters.js';
+import { resolveItemSets } from '../src/shared/items/ownership.js';
 import { buildWikiItemIndex, resolveGroups, resolveName } from '../src/shared/items/wikiIndex.js';
+import { buildActivity } from '../src/shared/setup/activity.js';
+import { buildSetup, otherInventories, summariseVariants, wornIds } from '../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../src/shared/setup/conditions.js';
-import { buildWeaponOrder } from '../src/shared/setup/fill.js';
+import { callZone, createSetupContext } from '../src/shared/setup/context.js';
+import { buildWeaponOrder, resolveStaffOrder } from '../src/shared/setup/fill.js';
+import { buildClassIndex } from '../src/shared/setup/inventory.js';
 import { parsePage } from '../src/shared/setup/page.js';
+import { buildRequiredIndex } from '../src/shared/setup/required.js';
 import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { enumNames, loadSaved, savedRoot } from './data/saved.mjs';
@@ -83,6 +97,7 @@ import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
 import { measureProgressPass, ownRun, progressCheckData, progressReportLines, progressRuns, progressVerdict } from './dry-run-progress.mjs';
 import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
+import { switchCheck, switchCheckData, switchReportLines, switchTally, switchVerdict } from './dry-run-sets.mjs';
 import {
   OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
 } from './dry-run-travel.mjs';
@@ -101,6 +116,7 @@ export {
 export {
   PROGRESS_BUDGETS_MS, PROGRESS_FAULTS, PROGRESS_FORMS, PROGRESS_GOLDEN, measureProgressPass, progressCheck, progressCheckData, progressReportLines, progressRuns, progressVerdict,
 } from './dry-run-progress.mjs';
+export { SWITCH_FAULTS, SWITCH_KINDS, switchCheck, switchCheckData, switchReportLines, switchTally, switchVerdict } from './dry-run-sets.mjs';
 
 const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge] [--account <file>] [--probe]';
 const BANKS = ['early', 'mid', 'late', 'edge'];
@@ -379,15 +395,22 @@ function catalogueOf(values, tables) {
     },
   });
 
+  const weaponOrder = weaponOrderOf(gear, index, groups);
+  return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null, index, groups };
+}
+
+// The wiki's own order of weapons over the weapon lists of the gear tables, as the engines build it:
+// a name counts as a weapon when it is one item, and the items that only count as it are compared as
+// that weapon.
+function weaponOrderOf(gear, index, groups) {
   const lists = listOf(gear?.order)
     .flatMap((title) => listOf(gear.pages[title]?.tables))
     .map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
-  const weaponOrder = buildWeaponOrder(lists, (wikiName) => {
+  return buildWeaponOrder(lists, (wikiName) => {
     const ref = resolveName(index, groups, wikiName, 'weapon');
     if (ref.kind !== 'item') return [];
     return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
   });
-  return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null, index, groups };
 }
 
 // Counts every reason and every inventory in a view model, wherever it stands.
@@ -467,6 +490,20 @@ async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
   };
   const engines = createEngines({ datasets, store, settings, tables, ...(yieldImpl === undefined ? {} : { yieldImpl }) });
   return { network, names, values, held, settings, engines };
+}
+
+// The switch check (scripts/dry-run-sets.mjs) over the views of one activity, built for one call in
+// both modes: each view is held to the check's own reading, with the bank-mode setups of the
+// activity's tables as the picks of the tables that name an item. switches: a SwitchTally. data:
+// switchCheckData() of the pass. views: { bank: [SetupView], recommended: [SetupView] }. where: what
+// a line of the tally names first.
+function checkSwitches(switches, data, account, views, where) {
+  const from = performance.now();
+  const setups = new Map(views.bank.map((view) => [view.result.variantId, view.result]));
+  for (const view of [...views.bank, ...views.recommended]) {
+    switches.add(switchCheck(view, { data, account, setups }), `${where} ${view.result.variantId} ${view.result.mode}`);
+  }
+  switches.time('check', performance.now() - from);
 }
 
 // The run itself, over a dataset cache that is already seeded.
@@ -1025,6 +1062,116 @@ export async function measureProgress({ cache, tables, bankName = null, account 
   return measureProgressPass(engines, store, { runs, data, at: Date.now(), requests: () => network.attempted() });
 }
 
+// The switch pass (the set alternative plan, task 3, 5.1 and 5.8 (a)), over a dataset cache that is
+// already seeded: every setup the boss pass and the Slayer pass ask the engines for, asked for again
+// by engines of its own, and every page of the gear-tables dataset as an activity of its own, each
+// view held to the switch check (scripts/dry-run-sets.mjs) with the bank-mode setups of the same
+// activity and call as the picks of the tables that name an item.
+//   - The bosses: every variant of every boss of the list in both modes, for the account given.
+//   - The Slayer runs: for each, an account of its own with the bank given, its task's own activity
+//     and every choice it offers, every variant of each in both modes (with the monster it picked).
+//   - The pages: each built with buildActivity() of the kind monster (about no monster, on no task),
+//     createSetupContext() and buildSetup() as the engines build a setup, every variant in "From my
+//     bank" with the inventories below it. This reaches the switches of the pages no boss and no task
+//     opens (Nightmare Zone, Tormented Demon, Barbarian Assault).
+// The pass runs after every timed pass and on engines of its own: inside the boss and the Slayer pass
+// the checks slowed the first view of the Slayer pass past its budget (task 3 measured 47 to 65 ms
+// against 44 to 45 without them, on the saved data), and nothing of this pass is timed against a budget.
+// cache, tables: as measureSlayerPass(). account: the account of the boss pass and the pages.
+// bankName, runs: the synthetic bank and slayerRuns() of the Slayer pass; none for an account file.
+// → { stats, problems }: stats.switches of dryRunReport() (SwitchTally's stats), and one line per fault
+// or throw, for a log. A call or a build that throws is counted, and the pass goes on.
+export async function measureSwitchPass({ cache, tables, account, bankName = null, runs = [] }) {
+  const started = performance.now();
+  const switches = switchTally();
+  const { values, held, settings, engines } = await offlineEngines({ cache, tables });
+  await engines.warm();
+  const data = switchCheckData(tables, values);
+  const hand = (one) => {
+    held.clear();
+    held.set(one.id, one);
+  };
+  const ask = async (where, work) => {
+    try {
+      return await work();
+    } catch (error) {
+      switches.threw(where, error);
+      return null;
+    }
+  };
+  // Every variant of an activity in both modes, for one call, then checked.
+  const activityOf = async (owner, activityId, monster, where) => {
+    const views = { bank: [], recommended: [] };
+    settings.mode = MODES[0];
+    const first = await ask(`${where}${activityId} as shown`, () => engines.setup(owner.id, { activityId, variantId: null, onTask: false, monster }));
+    for (const mode of MODES) {
+      settings.mode = mode;
+      for (const variantId of listOf(first?.variants).map((variant) => variant.id)) {
+        const view = await ask(`${where}${activityId} ${variantId} ${mode}`, () => engines.setup(owner.id, { activityId, variantId, onTask: false, monster }));
+        if (view?.result) views[mode].push(view);
+      }
+    }
+    settings.mode = MODES[0];
+    checkSwitches(switches, data, owner, views, `${where}${activityId}`);
+  };
+
+  hand(account);
+  const list = await ask('the boss list', () => engines.bosses(account.id));
+  for (const row of listOf(list?.rows)) await activityOf(account, row.activityId, null, '');
+
+  const at = Date.now();
+  for (const run of listOf(runs)) {
+    const where = `${run.label} "${run.expect.name}": `;
+    const own = syntheticAccount(bankName, at, { slayer: run.section.value, slayerSource: run.section.source, diaries: run.diaries, openQuests: run.openQuests });
+    hand(own);
+    const task = (await ask(where, () => engines.slayer(own.id)))?.task ?? null;
+    const offered = isText(task?.activityId) ? distinct([task.activityId, ...listOf(task.choices).map((choice) => choice.activityId)]) : [];
+    for (const activityId of offered) await activityOf(own, activityId, run.monster, where);
+  }
+
+  const gear = values['gear-tables'];
+  const index = buildWikiItemIndex({ itemRows: values['item-index']?.rows ?? null, equipment: values.equipment, aliases: values.aliases, mapping: values.mapping });
+  const groups = resolveGroups(tables.wikiGroups, values.equipment, tables.itemEquivalents);
+  const conditionIndex = buildConditionIndex(tables.itemConditions, index);
+  const classIndex = buildClassIndex(tables.consumableClasses, index);
+  const env = { index, groups, conditionIndex, variantRules: tables.variantRules ?? null, categories: listOf(values.monsters?.categories) };
+  const ctx = createSetupContext({
+    account,
+    index,
+    groups,
+    conditionIndex,
+    classIndex,
+    requiredIndex: buildRequiredIndex(tables.slayerRequiredItems ?? null, { index, classIndex, conditionIndex }),
+    combatClasses: tables.slayerCombatClasses ?? null,
+    weaponOrder: weaponOrderOf(gear, index, groups),
+    staffOrder: resolveStaffOrder(tables.poweredStaffOrder, index),
+    sets: resolveItemSets(tables.itemSets, index),
+    prices: values.prices ?? null,
+    monsters: listOf(values.monsters?.rows),
+  });
+  for (const title of listOf(gear?.order)) {
+    const id = `page:${title}`;
+    const views = { bank: [], recommended: [] };
+    try {
+      const activity = buildActivity({ id, kind: 'monster', title, pages: [{ page: parsePage(gear.pages[title]), role: 'strategy' }], monsters: [], slayer: null }, env);
+      const call = { activity, variant: null, taskCtx: { onTask: false, taskName: null, category: null }, kcOf: () => null, ...callZone(activity, false), wildernessTask: false, task: null, monster: null };
+      const summaries = summariseVariants(ctx, call);
+      for (const variant of activity.variants) {
+        const result = buildSetup(ctx, { ...call, variant, summaries }, MODES[0]);
+        const extras = otherInventories(ctx, { ...call, variant }, MODES[0], { carried: result.special, worn: wornIds(result.slots) });
+        views.bank.push({ activity: { id, kind: activity.kind, title }, mode: MODES[0], variants: summaries, result, extras });
+      }
+    } catch (error) {
+      switches.threw(id, error);
+      continue;
+    }
+    switches.page();
+    checkSwitches(switches, data, account, views, id);
+  }
+  switches.time('pass', performance.now() - started);
+  return { stats: switches.stats, problems: switches.problems };
+}
+
 const staffLabel = (place) => `staff ${place + 1} (${plain(place < STAFF_PAIRS.length ? STAFF_PAIRS[place].first : STAFF_PAIRS.at(-1).second)})`;
 
 // → the lines of the report, each "<label>: <number>". A figure that is not known is -1.
@@ -1069,11 +1216,13 @@ export function dryRunReport(stats) {
   // The Slayer pass, when it was run: every line of it begins "slayer"; then the route pass, when
   // it was run: every line of it begins "travel"; then the Wilderness pass: "wilderness"; then the
   // progress pass: "progress".
-  const { slayer, travel, wilderness, progress } = stats;
+  // Last the switch pass of the set alternative: every line of it begins "sets switch".
+  const { slayer, travel, wilderness, progress, switches } = stats;
   if (isObject(slayer)) slayerLines(slayer, line);
   if (isObject(travel)) travelReportLines(travel, line);
   if (isObject(wilderness)) wildernessReportLines(wilderness, line);
   if (isObject(progress)) progressReportLines(progress, line);
+  if (isObject(switches)) switchReportLines(switches, line);
   return lines;
 }
 
@@ -1156,6 +1305,7 @@ export function dryRunVerdict(stats) {
     ...(isObject(stats.travel) ? travelVerdict(stats.travel) : []),
     ...(isObject(stats.wilderness) ? wildernessVerdict(stats.wilderness) : []),
     ...(isObject(stats.progress) ? progressVerdict(stats.progress) : []),
+    ...(isObject(stats.switches) ? switchVerdict(stats.switches) : []),
   ];
 }
 
@@ -1261,8 +1411,9 @@ async function main(argv) {
 
   // The Slayer pass feeds accounts of its own, each with the synthetic bank. An account file
   // has the one task its player has, so the pass is left out for it.
+  const runs = args.account === null ? slayerRuns(slayerRunInput(saved, tables, values.monsters?.rows)) : [];
   if (args.account === null) {
-    const pass = await measureSlayerPass({ cache: args.cache, tables, bankName: args.bank, runs: slayerRuns(slayerRunInput(saved, tables, values.monsters?.rows)) });
+    const pass = await measureSlayerPass({ cache: args.cache, tables, bankName: args.bank, runs });
     stats.slayer = pass.stats;
     problems.push(...pass.problems.map((problem) => `slayer ${problem}`));
   }
@@ -1281,6 +1432,11 @@ async function main(argv) {
   const progress = await measureProgress({ cache: args.cache, tables, names, ...(args.account === null ? { bankName: args.bank } : { account }) });
   stats.progress = progress.stats;
   problems.push(...progress.problems.map((problem) => `progress ${problem}`));
+  // The switch pass, after every timed pass: the setups of the boss pass and of the Slayer pass again,
+  // and every page of the gear tables as an activity of its own, held to the switch check.
+  const switches = await measureSwitchPass({ cache: args.cache, tables, account, ...(args.account === null ? { bankName: args.bank, runs } : {}) });
+  stats.switches = switches.stats;
+  problems.push(...switches.problems.map((problem) => `sets ${problem}`));
 
   for (const line of dryRunReport(stats)) console.log(line);
   // A line of a check can name a task and an item. For a synthetic bank that is fixture data.
