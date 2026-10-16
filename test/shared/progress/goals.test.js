@@ -291,6 +291,26 @@ describe('goals', () => {
     expect(byId(done, 'unlock:fairy-rings').line).toEqual(reason('GOAL_UNKNOWN', { items: [text] }));
   });
 
+  // The review of the built work, finding 9: a kill count that is not known is no "no kills".
+  it('goals: the bonus of the ladder goes to a ready boss known to have no kills, on the tier above the highest the account kills on', () => {
+    const entry = (key) => ({ key, name: key, hard: [], soft: [] });
+    const row = (key, tier, kc, state = 'ready') => ({ key, name: key, tier, state, experience: { kc, reason: null }, guide: { gpPerHour: 1000000, reason: null } });
+    const account = accountWith({});
+    const build = (rows) => buildGoals({ account, catalogue: { quests: [], diaries: [], milestones: [] }, rows, entries: rows.map((each) => entry(each.key)), reqCtx: { account } });
+    const bonus = (goals) => goals.filter((goal) => goal.basis.lowestReady).map((goal) => goal.id);
+    // Easy: one killed (farm), one known unkilled; Medium: one known unkilled, one of a count not known.
+    const rows = [row('test-easy-killed', 'Easy', 12), row('test-easy-new', 'Easy', 0), row('test-medium-new', 'Medium', 0), row('test-medium-unknown', 'Medium', null)];
+    const goals = build(rows);
+    expect(goals.map((goal) => goal.id)).toEqual(['farm:test-easy-killed', 'learn:test-easy-new', 'learn:test-medium-new', 'learn:test-medium-unknown']);
+    // Kills on Easy: the bonus goes to Medium, to the boss known unkilled and not to the one not known.
+    expect(bonus(goals)).toEqual(['learn:test-medium-new']);
+    // Without any kill known the lowest tier with such a boss; a count not known earns nothing.
+    expect(bonus(build(rows.slice(1)))).toEqual(['learn:test-easy-new']);
+    expect(bonus(build([row('test-easy-unknown', 'Easy', null), row('test-medium-unknown', 'Medium', null)]))).toEqual([]);
+    // A boss not ready earns none; the next tier up with a ready one does.
+    expect(bonus(build([row('test-easy-killed', 'Easy', 3), row('test-medium-locked', 'Medium', 0, 'locked'), row('test-hard-new', 'Hard', 0)]))).toEqual(['learn:test-hard-new']);
+  });
+
   it('goals: the Slayer task is a goal of its own while one is on', () => {
     const account = goalAccount('mid', 'full');
     const task = { state: 'task', task: { name: 'Blue Dragons', amount: 87, wikiPage: 'Slayer task/Blue dragons' } };

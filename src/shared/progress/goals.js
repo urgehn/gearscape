@@ -22,7 +22,8 @@
 //                              goal out of Do now, the mark of the first such line of advice ("I have
 //                              this" on the row of Next steps; the review of the built work, finding 6)
 //   basis: { order, length, tasks, weight, gpPerHour, tier, lowestReady, need, xpGap, direct,
-//            twoSteps, completes, quests }   what rank.js scores the goal by (plain data)
+//            twoSteps, completes, quests }   what rank.js scores the goal by (plain data);
+//            lowestReady: a boss to learn on the tier the ladder's bonus goes to (learnTierOf())
 // }
 // Leaf { key, req, status, reason, soft: boolean, notes: [Reason], mark: { id, have }|null,
 //        gap: number|null, span: number|null, choice: { key, alt, status, text, reason }|null,
@@ -414,14 +415,28 @@ function ladderReq(blocks) {
   return parts.length > 0 ? { t: 'all', of: parts } : null;
 }
 
+// The tier of the Bossing Ladder a boss to learn earns the bonus of on (the review of the built work,
+// finding 9): of the bosses the account is ready for and known to have no kills of (a kill count of
+// 0, never one that is not known), those of the lowest tier at or above the one just over the
+// highest tier the account has kills in (the lowest tier where it has none). null where no such
+// boss stands.
+function learnTierOf(rows) {
+  const tierAt = (row) => (LADDER_TIERS.includes(row?.tier) ? LADDER_TIERS.indexOf(row.tier) : -1);
+  const killed = listOf(rows).filter((row) => isNumber(row?.experience?.kc) && row.experience.kc > 0).map(tierAt).filter((at) => at !== -1);
+  const from = killed.length > 0 ? Math.max(...killed) + 1 : 0;
+  const ready = listOf(rows).filter((row) => row?.state === 'ready' && row.experience?.kc === 0).map(tierAt).filter((at) => at >= from);
+  return ready.length > 0 ? LADDER_TIERS[Math.min(...ready)] : null;
+}
+
 // The bosses (D11): to learn while no kills are recorded, to farm where kills are and the wiki's
 // guide gives a rate. A boss with kills and no rate is no goal, nor one whose requirements the
 // wiki's pages do not give (its entry's `hard` is null). Each is judged with the boss list's own
-// answer to whether the account is on a task for it.
+// answer to whether the account is on a task for it. A boss whose kill count is not known is one to
+// learn without the bonus of the ladder's tier (`lowestReady`: learnTierOf()), which only a count
+// of 0 earns (finding 9).
 function bossGoals(rows, entries, ctx) {
   const byKey = new Map(listOf(rows).filter(isObject).map((row) => [row.key ?? row.bossKey, row]));
-  const ready = listOf(rows).filter((row) => row?.state === 'ready' && LADDER_TIERS.includes(row.tier)).map((row) => LADDER_TIERS.indexOf(row.tier));
-  const lowest = ready.length > 0 ? LADDER_TIERS[Math.min(...ready)] : null;
+  const learnTier = learnTierOf(rows);
   return listOf(entries).flatMap((entry) => {
     const row = byKey.get(entry?.key);
     if (!row || !Array.isArray(entry.hard)) return [];
@@ -443,7 +458,7 @@ function bossGoals(rows, entries, ctx) {
       notes: (req) => reqDetails(req),
       caution: row.state === 'caution',
       extra: [row.experience?.reason, row.guide?.reason].filter(isObject),
-      basis: { gpPerHour: kills ? gp : null, tier: row.tier ?? null, lowestReady: !kills && lowest !== null && row.tier === lowest },
+      basis: { gpPerHour: kills ? gp : null, tier: row.tier ?? null, lowestReady: kc === 0 && learnTier !== null && row.tier === learnTier },
     }, bossCtx)];
   });
 }

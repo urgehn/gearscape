@@ -318,7 +318,7 @@ const whyPart = (term, params) => ({
   caution: 'every requirement is met, but the boss list shows it under Caution',
   leads: params.n === 1 ? 'it is needed for 1 other step' : 'it is needed for {n} other steps',
   rate: "the wiki's guide gives about {gp} gp an hour",
-  learn: 'it is on the lowest tier of the Bossing Ladder with a boss you are ready for',
+  learn: 'it is on the next tier of the Bossing Ladder with a boss you are ready for and have not killed',
   weight: 'GearScape counts it among the most useful milestones',
   quick: has(params.length) ? 'it is a {length} quest' : 'it takes little time',
   points: '{need} points take you to the next tier',

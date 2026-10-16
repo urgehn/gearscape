@@ -1414,7 +1414,7 @@ const SENTENCES = [
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'leads', 'quick'], n: 3, length: 'short' }, 'Stands here because every requirement is met, it is needed for 3 other steps and it is a short quest.'],
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'leads'], n: 1 }, 'Stands here because every requirement is met and it is needed for 1 other step.'],
   ['GOAL_WHY', { form: 'terms', terms: ['met', 'rate'], gp: 4000000 }, "Stands here because every requirement is met and the wiki's guide gives about 4M gp an hour."],
-  ['GOAL_WHY', { form: 'terms', terms: ['met', 'learn'] }, 'Stands here because every requirement is met and it is on the lowest tier of the Bossing Ladder with a boss you are ready for.'],
+  ['GOAL_WHY', { form: 'terms', terms: ['met', 'learn'] }, 'Stands here because every requirement is met and it is on the next tier of the Bossing Ladder with a boss you are ready for and have not killed.'],
   ['GOAL_WHY', { form: 'terms', terms: ['close', 'weight', 'quick'] }, 'Stands here because most of what it needs is met, GearScape counts it among the most useful milestones and it takes little time.'],
   ['GOAL_WHY', { form: 'terms', terms: ['close', 'points'], need: 45 }, 'Stands here because most of what it needs is met and 45 points take you to the next tier.'],
   ['GOAL_WHY', { form: 'terms', terms: ['far'] }, 'Stands here because much of what it needs is not met yet or not known.'],
@@ -2346,7 +2346,7 @@ describe('reasons: progress', () => {
     // finding 6): advice, or the boss list's caution, each in the place of "met".
     expect(why(['advice', 'leads', 'quick'], { n: 8, length: 'short' }))
       .toBe("Stands here because every requirement is met, but the wiki's advice for it is not met or not confirmed yet, it is needed for 8 other steps and it is a short quest.");
-    expect(why(['caution', 'learn'])).toBe('Stands here because every requirement is met, but the boss list shows it under Caution and it is on the lowest tier of the Bossing Ladder with a boss you are ready for.');
+    expect(why(['caution', 'learn'])).toBe('Stands here because every requirement is met, but the boss list shows it under Caution and it is on the next tier of the Bossing Ladder with a boss you are ready for and have not killed.');
     expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['met', 'advice'] })).toThrow(RangeError);
   });
 
