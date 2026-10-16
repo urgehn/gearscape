@@ -22,7 +22,9 @@
 //            twoSteps, completes, quests }   what rank.js scores the goal by (plain data)
 // }
 // Leaf { key, req, status, reason, soft: boolean, notes: [Reason], mark: { id, have }|null,
-//        gap: number|null, goal: goalId|null }   notes: DIARY_LEVELS_NOTE, REQ_BOOSTABLE,
+//        gap: number|null, choice: { key, alt, status, text, reason }|null, goal: goalId|null }
+//        choice: the choice that is not met the leaf is an alternative of (choiceOf()); its leaves
+//        are one requirement of the goal's line (leafUnits()) and stand under its heading   notes: DIARY_LEVELS_NOTE, REQ_BOOSTABLE,
 //        REQ_TO_START; mark: "I have this" (have false) or "Undo" (have true) where only the user
 //        can answer; gap: the xp still needed of a skill level, the points still needed of a Combat
 //        Achievement tier; goal: the goal a hard leaf names (a quest, a diary tier, the Combat
@@ -33,7 +35,7 @@
 import { diaryAreaSlug, diaryMarkId, sectionValue } from '../account.js';
 import { LADDER_TIERS } from '../bosses/ladder.js';
 import { formatNumber, slugOf } from '../format.js';
-import { describeReq, evaluateReq, findDiary, findQuestState, markOf, questKey, sameQuest } from '../requirements/evaluate.js';
+import { describeChoice, describeReq, evaluateReq, findDiary, findQuestState, markOf, questKey, sameQuest } from '../requirements/evaluate.js';
 import { reqDetails, reqReason } from '../requirements/reqReason.js';
 import { reason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
@@ -74,19 +76,23 @@ function shortList(texts) {
 // --- Leaves --------------------------------------------------------------------------------------
 
 // The single requirements of a tree, in order, each with the place in the top `all` it stands in
-// (`top`, for a quest's "required to start"). A choice that is met gives only the leaves of its
-// first met alternative: those are what meets it.
-function leavesOf(req, ctx, top = null, found = []) {
+// (`top`, for a quest's "required to start") and the choice it is an alternative of (`choice`: the
+// outermost `any` of two alternatives or more above it that is not met, with the place of the
+// alternative it stands in; null for none). A choice that is met gives only the leaves of its first
+// met alternative: those are what meets it. counter: the number of the next choice of the tree.
+function leavesOf(req, ctx, top = null, found = [], choice = null, counter = { n: 0 }) {
   if (!isObject(req)) return found;
   if (req.t === 'all' || req.t === 'any') {
     const parts = listOf(req.of);
-    const chosen = req.t === 'any' && evaluateReq(req, ctx).status === 'met'
-      ? [parts.find((part) => evaluateReq(part, ctx).status === 'met')]
-      : parts;
-    chosen.forEach((part, i) => leavesOf(part, ctx, top ?? (req.t === 'all' ? i : null), found));
+    const status = req.t === 'any' ? evaluateReq(req, ctx).status : null;
+    if (status === 'met') return leavesOf(parts.find((part) => evaluateReq(part, ctx).status === 'met'), ctx, top, found, choice, counter);
+    const opens = req.t === 'any' && choice === null && parts.length > 1;
+    const own = opens ? { n: counter.n, req, status } : null;
+    if (opens) counter.n += 1;
+    parts.forEach((part, i) => leavesOf(part, ctx, top ?? (req.t === 'all' ? i : null), found, own === null ? choice : { ...own, alt: i }, counter));
     return found;
   }
-  found.push({ req, top });
+  found.push({ req, top, choice });
   return found;
 }
 
@@ -100,11 +106,27 @@ function gapOf(req, evaluated, ctx) {
   return points !== null && isNumber(tier?.threshold) ? Math.max(0, tier.threshold - points) : null;
 }
 
+// The choice a leaf is an alternative of, as a Leaf carries it (the review of the built work,
+// finding 2): { key, alt, status, text, reason }: key the choice's own ('choice:<n>', 'soft:' in
+// front for advice), alt the place of the alternative the leaf stands in, status the choice's
+// ('unmet' or 'unknown'), text its words as one requirement (describeChoice()), reason the heading
+// its alternatives stand under (REQ_CHOICE_MISSING, REQ_CHOICE_UNKNOWN).
+function choiceOf(choice, ctx, soft) {
+  if (choice === null) return null;
+  return {
+    key: `${soft ? 'soft:' : ''}choice:${choice.n}`,
+    alt: choice.alt,
+    status: choice.status,
+    text: describeChoice(choice.req, { bossName: ctx.bossName, self: ctx.self }),
+    reason: reason(choice.status === 'unmet' ? 'REQ_CHOICE_MISSING' : 'REQ_CHOICE_UNKNOWN'),
+  };
+}
+
 // tree: requires or soft. → [Leaf]. notes(req, top) gives the notes a leaf carries besides the
 // wiki's word on a boost.
 function leafRows(tree, ctx, soft, notes = () => []) {
   const seen = new Set();
-  return leavesOf(tree, ctx).flatMap(({ req, top }) => {
+  return leavesOf(tree, ctx).flatMap(({ req, top, choice }) => {
     const key = `${soft ? 'soft:' : ''}${JSON.stringify(req)}`;
     if (seen.has(key)) return [];
     seen.add(key);
@@ -120,6 +142,7 @@ function leafRows(tree, ctx, soft, notes = () => []) {
       notes: notes(req, top),
       mark: mark !== null && (status !== 'met' || mark.have === true) ? mark : null,
       gap: gapOf(req, evaluated, ctx),
+      choice: choiceOf(choice, ctx, soft),
     }];
   });
 }
@@ -130,20 +153,51 @@ const statusOf = (tree, ctx) => (isObject(tree) ? evaluateReq(tree, ctx).status 
 // a kill count outside that boss's own row).
 export const leafWords = (leaf) => leaf?.reason?.params?.text ?? describeReq(leaf?.req);
 
+// leaves: leaves of one goal, in tree order. → [Unit], what the line of a goal names one by one (the
+// review of the built work, finding 2): a leaf outside every choice is a unit of its own
+// { status, text, leaves: [leaf], choice: null }; the leaves of one choice that is not met are one
+// unit { status, text, leaves, choice } with the choice's status and words.
+export function leafUnits(leaves) {
+  const units = [];
+  const byChoice = new Map();
+  for (const leaf of listOf(leaves)) {
+    const choice = isObject(leaf?.choice) ? leaf.choice : null;
+    if (choice === null) {
+      units.push({ status: leaf.status, text: leafWords(leaf), leaves: [leaf], choice: null });
+    } else if (byChoice.has(choice.key)) {
+      byChoice.get(choice.key).leaves.push(leaf);
+    } else {
+      const unit = { status: choice.status, text: choice.text, leaves: [leaf], choice };
+      byChoice.set(choice.key, unit);
+      units.push(unit);
+    }
+  }
+  return units;
+}
+
+// unit: a unit of leafUnits() that is a choice. → its alternatives, each the leaves it holds, in
+// the order of the choice.
+export function alternativesOf(unit) {
+  const alts = new Map();
+  for (const leaf of unit.leaves) alts.set(leaf.choice?.alt ?? 0, [...(alts.get(leaf.choice?.alt ?? 0) ?? []), leaf]);
+  return [...alts.values()];
+}
+
 // The line of a goal (5.6): what of its hard requirement is missing, else what is not known, else
-// that every requirement is met; and GOAL_SOFT where advice is not met or not known.
+// that every requirement is met; and GOAL_SOFT where advice is not met or not known. A choice that
+// is not met is one requirement of the line, named by its alternatives ("Rope or Hard Desert Diary").
 function lineOf(leaves) {
-  const hard = leaves.filter((leaf) => !leaf.soft);
-  const unmet = hard.filter((leaf) => leaf.status === 'unmet');
-  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map(leafWords)));
-  const unknown = hard.filter((leaf) => leaf.status === 'unknown');
-  if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map(leafWords)));
+  const hard = leafUnits(leaves.filter((leaf) => !leaf.soft));
+  const unmet = hard.filter((unit) => unit.status === 'unmet');
+  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map((unit) => unit.text)));
+  const unknown = hard.filter((unit) => unit.status === 'unknown');
+  if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map((unit) => unit.text)));
   return reason('GOAL_MET');
 }
 
 function softLine(leaves) {
-  const open = leaves.filter((leaf) => leaf.soft && leaf.status !== 'met');
-  return open.length > 0 ? [reason('GOAL_SOFT', shortList(open.map(leafWords)))] : [];
+  const open = leafUnits(leaves.filter((leaf) => leaf.soft)).filter((unit) => unit.status !== 'met');
+  return open.length > 0 ? [reason('GOAL_SOFT', shortList(open.map((unit) => unit.text)))] : [];
 }
 
 const doneOf = (answer) => (answer === 'met' ? true : answer === 'unmet' ? false : null);
@@ -387,15 +441,22 @@ function slayerGoals(task, ctx) {
 // What only the user can confirm: a leaf not known that "I have this" answers.
 const confirmable = (leaf) => leaf.status === 'unknown' && leaf.mark !== null;
 
-// goal: a goal of done false. → { skill, level, confirm: [Leaf] } where one skill's level is the last
-// thing it misses: every unmet hard leaf a level of that skill (the highest of them is the level),
-// every other hard leaf met or one only the user can confirm; else null.
+// goal: a goal of done false. → { skill, level, confirm: [Unit] } where one skill's level is the last
+// thing it misses, by the units of its hard leaves (leafUnits(), the review of the built work,
+// finding 2): every unmet unit a level of that skill outside every choice (the highest of them is
+// the level), every other unit met or one only the user can confirm (a leaf with its mark, or a
+// choice one of whose alternatives holds only such leaves and met ones); else null.
 function lastLevel(goal) {
-  const open = goal.leaves.filter((leaf) => !leaf.soft && leaf.status !== 'met');
-  const unmet = open.filter((leaf) => leaf.status === 'unmet');
-  if (unmet.length === 0 || !unmet.every((leaf) => leaf.req.t === 'skill' && leaf.req.skill === unmet[0].req.skill && isNumber(leaf.req.level))) return null;
-  if (!open.every((leaf) => leaf.status === 'unmet' || confirmable(leaf))) return null;
-  return { skill: unmet[0].req.skill, level: Math.max(...unmet.map((leaf) => leaf.req.level)), confirm: open.filter(confirmable) };
+  const open = leafUnits(goal.leaves.filter((leaf) => !leaf.soft)).filter((unit) => unit.status !== 'met');
+  const unmet = open.filter((unit) => unit.status === 'unmet');
+  const levelOf = (unit) => (unit.choice === null && unit.leaves[0].req.t === 'skill' && isNumber(unit.leaves[0].req.level) ? unit.leaves[0].req : null);
+  const first = unmet.length > 0 ? levelOf(unmet[0]) : null;
+  if (first === null || !unmet.every((unit) => levelOf(unit)?.skill === first.skill)) return null;
+  const confirmed = (unit) => unit.status === 'unknown' && (unit.choice === null
+    ? confirmable(unit.leaves[0])
+    : alternativesOf(unit).some((alt) => alt.every((leaf) => leaf.status === 'met' || confirmable(leaf))));
+  if (!open.every((unit) => unit.status === 'unmet' || confirmed(unit))) return null;
+  return { skill: first.skill, level: Math.max(...unmet.map((unit) => levelOf(unit).level)), confirm: open.filter(confirmed) };
 }
 
 function skillGoals(goals, account, ctx) {
@@ -417,7 +478,7 @@ function skillGoals(goals, account, ctx) {
     const req = { t: 'skill', skill: key, level };
     const xp = own(skills, key)?.xp;
     const xpGap = isNumber(xp) ? Math.max(0, xpForLevel(level) - xp) : null;
-    const confirmTexts = [...new Set(confirm.map(leafWords))];
+    const confirmTexts = [...new Set(confirm.map((unit) => unit.text))];
     return goalRow({
       id: `skill:${key}`,
       type: 'skill',
@@ -486,7 +547,8 @@ function namedBy(goals, catalogue, name) {
   const names = new Map();
   for (const goal of goals) {
     if (goal.done !== false || goal.type === 'skill' || goal.type === 'slayer') continue;
-    const named = new Set(goal.leaves.filter((leaf) => !leaf.soft).map((leaf) => name(leaf.req)).filter((id) => id !== null && id !== goal.id));
+    // An alternative of a choice is no step the goal needs (the review of the built work, finding 2).
+    const named = new Set(goal.leaves.filter((leaf) => !leaf.soft && leaf.choice === null).map((leaf) => name(leaf.req)).filter((id) => id !== null && id !== goal.id));
     names.set(goal.id, named);
   }
   // A quest whose notable unlocks name a milestone leads to it.
@@ -529,7 +591,7 @@ function withLeads(goals, catalogue) {
         direct: goal.type === 'skill' ? [] : first,
         twoSteps: second,
         // The goals of the quests an unmet hard leaf names: their own effort adds to this one's.
-        quests: leaves.filter((leaf) => leaf.status === 'unmet' && leaf.req.t === 'quest' && leaf.goal !== null).map((leaf) => leaf.goal),
+        quests: leaves.filter((leaf) => leaf.status === 'unmet' && leaf.req.t === 'quest' && leaf.goal !== null && leaf.choice === null).map((leaf) => leaf.goal),
       },
     };
   });

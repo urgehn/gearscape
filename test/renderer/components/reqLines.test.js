@@ -89,6 +89,31 @@ describe('reqLines', () => {
     expect(count(markup, 'data-action="progress-mark"')).toBe(1);
   });
 
+  // The review of the built work, finding 2: the alternatives of a choice that is not met stand
+  // together under its sentence, and a leaf outside it stands alone.
+  it('reqLines: the alternatives of a choice that is not met stand under its heading, and nothing else does', () => {
+    const choice = { key: 'choice:0', alt: 0, status: 'unknown', text: 'Rope or Hard Desert Diary', reason: reason('REQ_CHOICE_UNKNOWN') };
+    const before = leaf({ key: 'a', reason: reason('REQ_MET', { text: 'Attack 60' }) });
+    const rope = leaf({ key: 'b', status: 'unknown', reason: reason('REQ_UNKNOWN', { text: 'Rope' }), choice });
+    const desert = leaf({ key: 'c', status: 'unmet', reason: reason('REQ_MISSING', { text: 'Hard Desert Diary' }), choice: { ...choice, alt: 1 } });
+    const after = leaf({ key: 'd', reason: reason('REQ_MET', { text: 'Strength 60' }) });
+    const markup = draw([before, rope, desert, after]);
+
+    expect(count(markup, 'class="goal-req-choice"')).toBe(1);
+    const block = markup.slice(markup.indexOf('<div class="goal-req-choice">'));
+    expect(block.startsWith(`<div class="goal-req-choice">${toString(reasonLine(choice.reason, NOW))}<div class="goal-reqs goal-req-alts">`)).toBe(true);
+    // The two alternatives inside it, the leaves before and after outside it.
+    const inside = block.slice(0, block.indexOf(sentence(after.reason)));
+    expect(inside).toContain(sentence(rope.reason));
+    expect(inside).toContain(sentence(desert.reason));
+    expect(markup.indexOf(sentence(before.reason))).toBeLessThan(markup.indexOf('goal-req-choice'));
+    // Quiet in a list, as every line there.
+    expect(draw([rope, desert], { quiet: true })).toContain(toString(quietReasonLine(choice.reason, NOW)));
+    // Two choices side by side are two blocks.
+    const other = leaf({ key: 'e', status: 'unmet', reason: reason('REQ_MISSING', { text: 'Test item' }), choice: { ...choice, key: 'choice:1' } });
+    expect(count(draw([rope, desert, other]), 'class="goal-req-choice"')).toBe(2);
+  });
+
   it('escapes what comes from the wiki', () => {
     const markup = draw([leaf({ reason: reason('REQ_UNKNOWN', { text: HOSTILE }), notes: [reason('REQ_BOOSTABLE', { skill: HOSTILE, boostable: true })], mark: { id: HOSTILE, have: false } })]);
 

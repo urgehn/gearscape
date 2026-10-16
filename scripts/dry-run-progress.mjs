@@ -867,17 +867,35 @@ export function progressCheck(views, form, data) {
 
     holdLeaves(leaves, goal.id);
 
-    // unmetUnsaid: every hard leaf the check finds unmet is named by GOAL_MISSING, where the line lists it.
-    const said = hard.filter((leaf) => leaf.status === 'unmet');
-    const mine = hard.filter((leaf) => status(leaf) === 'unmet');
+    // unmetUnsaid: every hard requirement the check finds unmet is named by GOAL_MISSING, where the line
+    // lists it: a leaf outside every choice by its words; a choice that is not met (the leaves of one
+    // `choice`, the review of the built work, finding 2) as one, unmet where the check finds every
+    // alternative unmet (one of its leaves unmet), by the choice's words.
+    const units = [];
+    for (const leaf of hard) {
+      const key = isRecord(leaf.choice) ? leaf.choice.key : null;
+      const last = units.at(-1);
+      if (key !== null && last?.key === key) last.leaves.push(leaf);
+      else units.push({ key, leaves: [leaf], choice: key === null ? null : leaf.choice });
+    }
+    const unitStatus = (unit, of) => {
+      if (unit.choice === null) return of(unit.leaves[0]);
+      const alts = new Map();
+      for (const leaf of unit.leaves) alts.set(leaf.choice.alt, [...(alts.get(leaf.choice.alt) ?? []), of(leaf)]);
+      const each = [...alts.values()].map((statuses) => (statuses.includes('unmet') ? 'unmet' : statuses.every((one) => one === 'met') ? 'met' : 'unknown'));
+      return each.includes('met') ? 'met' : each.every((one) => one === 'unmet') ? 'unmet' : 'unknown';
+    };
+    const said = units.filter((unit) => (unit.choice === null ? unit.leaves[0].status : unit.choice.status) === 'unmet');
+    const mine = units.filter((unit) => unitStatus(unit, status) === 'unmet');
     if (mine.length > 0) {
       const params = goal.line?.params ?? {};
       const items = listOf(params.items);
-      for (const leaf of mine) {
-        const at = said.indexOf(leaf);
-        const words = ownWords(leaf.req) ?? leaf.key;
+      for (const unit of mine) {
+        const at = said.indexOf(unit);
+        const own = unit.choice === null ? ownWords(unit.leaves[0].req) : unit.choice.text;
+        const words = own ?? unit.leaves[0].key;
         if (goal.line?.code !== 'GOAL_MISSING' || at === -1) fault('unmetUnsaid', `${goal.id}: ${words} is unmet and its line does not name it`);
-        else if (at < PROGRESS_RULES.listShown ? ownWords(leaf.req) !== null && items[at] !== ownWords(leaf.req) : (params.more ?? 0) < said.length - PROGRESS_RULES.listShown) {
+        else if (at < PROGRESS_RULES.listShown ? own !== null && items[at] !== own : (params.more ?? 0) < said.length - PROGRESS_RULES.listShown) {
           fault('unmetUnsaid', `${goal.id}: GOAL_MISSING does not name ${words} where it stands`);
         }
       }

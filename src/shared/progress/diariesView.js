@@ -12,7 +12,7 @@ import { diaryMarkId, sectionValue } from '../account.js';
 import { evaluateReq } from '../requirements/evaluate.js';
 import { reason } from '../setup/reasons.js';
 import { DIARY_TIERS } from './diaries.js';
-import { diaryGoalId, rewardJudge } from './goals.js';
+import { diaryGoalId, leafUnits, rewardJudge } from './goals.js';
 import { diaryRewards } from './panels.js';
 import { closest, rankGoals } from './rank.js';
 
@@ -28,10 +28,13 @@ const own = (record, key) => (isObject(record) && typeof key === 'string' && Obj
 // → { quests, levels, skills, other, xp, unknown, line }: of the hard requirements, the quests not
 // done; the levels short summed over the skills short (each skill by its highest level asked) and
 // how many skills that is; the other unmet requirements (a combat level, quest points, a kill, an
-// item); the experience still needed, only where every short skill's is known; the requirements
-// not known; and DIARY_GAP saying it.
+// item, a choice none of whose alternatives is met); the experience still needed, only where every
+// short skill's is known; the requirements not known (a choice that is not known counts once); and
+// DIARY_GAP saying it.
 export function diaryGap(leaves, reqCtx) {
-  const hard = listOf(leaves).filter((leaf) => !leaf.soft);
+  const units = leafUnits(listOf(leaves).filter((leaf) => !leaf.soft));
+  const hard = units.filter((unit) => unit.choice === null).map((unit) => unit.leaves[0]);
+  const choices = units.filter((unit) => unit.choice !== null);
   const unmet = hard.filter((leaf) => leaf.status === 'unmet');
   const quests = unmet.filter((leaf) => leaf.req?.t === 'quest').length;
   const short = new Map();
@@ -45,8 +48,8 @@ export function diaryGap(leaves, reqCtx) {
   const levels = [...short.values()].reduce((sum, skill) => sum + Math.max(0, skill.level - skill.have), 0);
   const xps = [...short.values()].map((skill) => skill.xpGap);
   const xp = short.size > 0 && xps.every((gap) => typeof gap === 'number' && gap > 0) ? xps.reduce((sum, gap) => sum + gap, 0) : null;
-  const other = unmet.length - quests - skillLeaves;
-  const unknown = hard.filter((leaf) => leaf.status === 'unknown').length;
+  const other = unmet.length - quests - skillLeaves + choices.filter((unit) => unit.status === 'unmet').length;
+  const unknown = hard.filter((leaf) => leaf.status === 'unknown').length + choices.filter((unit) => unit.status === 'unknown').length;
   const gap = { quests, levels, skills: levels > 0 ? short.size : 0, other, xp, unknown };
   return { ...gap, line: reason('DIARY_GAP', { quests, levels, skills: gap.skills, other, unknown, xp }) };
 }

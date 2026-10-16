@@ -2,6 +2,7 @@
 // fixtures for the synthetic banks in the forms of the dry run (goalData.js). Every number pinned
 // here is worked out by hand from the fixtures, with the working beside it.
 import { describe, expect, it } from 'vitest';
+import { leafUnits } from '../../../src/shared/progress/goals.js';
 import { questsView } from '../../../src/shared/progress/questsView.js';
 import { byName } from '../../../src/shared/progress/rank.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -128,9 +129,11 @@ describe('questsView', () => {
     const goals = goalsFor(goalAccount('mid', 'noExporter'));
     for (const row of view.rows) {
       const goal = goals.find((candidate) => candidate.id === row.goalId);
-      const hard = goal.leaves.filter((leaf) => !leaf.soft);
-      expect(row.unmet, row.name).toBe(hard.filter((leaf) => leaf.status === 'unmet').length);
-      expect(row.unknown, row.name).toBe(hard.filter((leaf) => leaf.status === 'unknown').length);
+      // A choice that is not met counts once, by its own status (the review of the built work,
+      // finding 2): the units of leafUnits().
+      const hard = leafUnits(goal.leaves.filter((leaf) => !leaf.soft));
+      expect(row.unmet, row.name).toBe(hard.filter((unit) => unit.status === 'unmet').length);
+      expect(row.unknown, row.name).toBe(hard.filter((unit) => unit.status === 'unknown').length);
       expect(row.line, row.name).toEqual(goal.line);
     }
     // Cook's Assistant has no requirement.

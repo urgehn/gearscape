@@ -261,6 +261,36 @@ describe('goals', () => {
     expect(kcOf(byId(goals, 'learn:obor'))).toEqual([reason('REQ_UNKNOWN', { text: '1 kill' })]);
   });
 
+  // The review of the built work, finding 2: a choice is one requirement, its alternatives are no
+  // steps the goal needs, and its readiness is that of its best alternative.
+  it('goals: a choice that is not met is one requirement of the line, its alternatives lead to nothing, and it is as ready as its best alternative', () => {
+    // Fairy rings: Fairytale I, Fairytale II started, and a Dramen staff, a Lunar staff or the Elite
+    // Lumbridge & Draynor Diary. The early bank with both quests open: the staffs are not known (the
+    // bank alone, without inventory and worn items), the diary is not done.
+    const goals = goalsFor(goalAccount('early', 'full', { openQuests: ['Fairytale I - Growing Pains', 'Fairytale II - Cure a Queen'] }));
+    const rings = byId(goals, 'unlock:fairy-rings');
+    const text = 'one of Dramen staff, Lunar staff or Elite Lumbridge & Draynor Diary';
+    expect(rings.leaves.map((leaf) => [leaf.status, leaf.reason.params.text, leaf.choice?.key ?? null, leaf.choice?.alt ?? null])).toEqual([
+      ['unmet', 'Fairytale I - Growing Pains', null, null],
+      ['unmet', 'Fairytale II - Cure a Queen (partial completion)', null, null],
+      ['unknown', 'Dramen staff', 'choice:0', 0],
+      ['unknown', 'Lunar staff', 'choice:0', 1],
+      ['unmet', 'Elite Lumbridge & Draynor Diary', 'choice:0', 2],
+    ]);
+    expect(rings.leaves[2].choice).toEqual({ key: 'choice:0', alt: 0, status: 'unknown', text, reason: reason('REQ_CHOICE_UNKNOWN') });
+    // The diary is no longer named missing: the choice is not known, and the two quests are missing.
+    expect(rings.line).toEqual(reason('GOAL_MISSING', { items: ['Fairytale I - Growing Pains', 'Fairytale II - Cure a Queen (partial completion)'] }));
+    // The diary tier is not needed for Fairy rings: no edge from an alternative.
+    expect(byId(goals, 'diary:lumbridge-and-draynor:elite').basis.direct).not.toContain('unlock:fairy-rings');
+    // Readiness: the two quests 0.6 each, the choice its best alternative, a staff not known (0.7),
+    // not the product 0.7 × 0.7 × 0.5: 0.6 × 0.6 × 0.7 = 0.252.
+    const ranked = listed(rankGoals(goals)).find((goal) => goal.id === 'unlock:fairy-rings');
+    expect(ranked.readiness).toBeCloseTo(0.252, 10);
+    // With the quests done the choice alone stands, not known, and the line names it as one.
+    const done = goalsFor(goalAccount('early', 'full'));
+    expect(byId(done, 'unlock:fairy-rings').line).toEqual(reason('GOAL_UNKNOWN', { items: [text] }));
+  });
+
   it('goals: the Slayer task is a goal of its own while one is on', () => {
     const account = goalAccount('mid', 'full');
     const task = { state: 'task', task: { name: 'Blue Dragons', amount: 87, wikiPage: 'Slayer task/Blue dragons' } };

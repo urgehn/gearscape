@@ -8,7 +8,7 @@ import { describeReq } from '../requirements/evaluate.js';
 import { checkReason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 import { caPoints } from './combat.js';
-import { LIST_SHOWN, leafWords } from './goals.js';
+import { LIST_SHOWN, leafUnits } from './goals.js';
 import { GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS, stepOrder } from './rank.js';
 
 const SKILL_KEYS_BY_NAME = new Map(SKILLS.map(({ key, name }) => [name, key]));
@@ -64,22 +64,28 @@ function goalProblems(goal, group) {
   if (goal.soft === null ? soft.length > 0 : !agrees(goal.soft, soft)) say(`its soft status ${goal.soft} is not what its soft leaves give`);
 
   // 2. Do now: not done, every leaf met, no caution. A goal with a hard leaf not met is not there.
-  const unmet = hard.filter((leaf) => leaf.status === 'unmet');
-  const unknown = hard.filter((leaf) => leaf.status === 'unknown');
   if (group === 'now') {
     if (goal.done !== false) say(`it stands in now with the done state ${goal.done}`);
     if (leaves.some((leaf) => leaf.status !== 'met')) say('it stands in now with a leaf that is not met');
     if (goal.caution === true) say('it stands in now with a caution');
   }
-  // 3. The line names every unmet hard leaf, else every unknown one, in leaf order.
+  // 3. The line names every unmet hard requirement, else every unknown one, in leaf order: a leaf, or
+  // a choice that is not met as one (leafUnits(), the review of the built work, finding 2).
   const code = goal.line?.code;
-  if (unmet.length > 0) {
+  const units = leafUnits(hard);
+  const unmetUnits = units.filter((unit) => unit.status === 'unmet');
+  const unknownUnits = units.filter((unit) => unit.status === 'unknown');
+  if (unmetUnits.length > 0) {
     if (code !== 'GOAL_MISSING') say(`its line is ${code} with an unmet leaf`);
-    else if (!sameList(goal.line.params, unmet.map(leafWords))) say('GOAL_MISSING does not name its unmet leaves');
-  } else if (unknown.length > 0) {
+    else if (!sameList(goal.line.params, unmetUnits.map((unit) => unit.text))) say('GOAL_MISSING does not name its unmet leaves');
+  } else if (unknownUnits.length > 0) {
     if (code !== 'GOAL_UNKNOWN') say(`its line is ${code} with unknown leaves only`);
-    else if (!sameList(goal.line.params, unknown.map(leafWords))) say('GOAL_UNKNOWN does not name its unknown leaves');
+    else if (!sameList(goal.line.params, unknownUnits.map((unit) => unit.text))) say('GOAL_UNKNOWN does not name its unknown leaves');
   } else if (code !== 'GOAL_MET') say(`its line is ${code} with every hard leaf met`);
+  // A leaf of a choice is one of a choice that is not met, whose status the choice gives.
+  for (const unit of units.filter((each) => each.choice !== null)) {
+    if (unit.choice.status === 'met' || !agrees(unit.choice.status, unit.leaves)) say(`its choice ${unit.choice.key} is ${unit.choice.status}, and its leaves do not give that`);
+  }
 
   // 4. A goal whose done state is not known stands in unknown and says so; no other does.
   if (goal.done === true) say('it is done and listed');

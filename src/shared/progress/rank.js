@@ -11,7 +11,7 @@
 // first ten (5.6 works the scores out). No score is ever shown as a number.
 
 import { reason } from '../setup/reasons.js';
-import { GOAL_TYPES } from './goals.js';
+import { GOAL_TYPES, alternativesOf, leafUnits } from './goals.js';
 
 export const ALMOST_READINESS = 0.6;
 export const TOP = 10;
@@ -76,20 +76,25 @@ export const byName = (a, b) => collator.compare(sortName(a), sortName(b));
 
 const hardLeaves = (goal) => listOf(goal.leaves).filter((leaf) => !leaf.soft);
 
-// 1 where the hard requirement is met; else the product over the unmet hard leaves and the unknown
-// ones (5.6). Soft leaves do not count: they decide caution alone.
+// What one hard leaf leaves of the readiness: 1 where it is met.
+function leafReadiness(leaf) {
+  if (leaf.status === 'unknown') return leaf.mark !== null && leaf.mark !== undefined ? UNKNOWN_MANUAL : UNKNOWN_OTHER;
+  if (leaf.status !== 'unmet') return 1;
+  const { t } = leaf.req;
+  if (t === 'skill') return isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / SKILL_XP_SPAN) : GAP_NOT_KNOWN;
+  if (t === 'ca') return isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / CA_POINTS_SPAN) : GAP_NOT_KNOWN;
+  return UNMET_LEAF[t] ?? UNMET_OTHER;
+}
+const product = (leaves) => leaves.reduce((readiness, leaf) => readiness * leafReadiness(leaf), 1);
+
+// 1 where the hard requirement is met; else the product over the units of the hard leaves
+// (leafUnits() of goals.js): a leaf what it leaves (5.6), a choice that is not met what its best
+// alternative leaves (the review of the built work, finding 2: one alternative is enough, so the
+// others take nothing away). Soft leaves do not count: they decide caution alone.
 export function readinessOf(goal) {
   if (goal.status === 'met') return 1;
-  let readiness = 1;
-  for (const leaf of hardLeaves(goal)) {
-    if (leaf.status === 'unknown') readiness *= leaf.mark !== null && leaf.mark !== undefined ? UNKNOWN_MANUAL : UNKNOWN_OTHER;
-    if (leaf.status !== 'unmet') continue;
-    const { t } = leaf.req;
-    if (t === 'skill') readiness *= isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / SKILL_XP_SPAN) : GAP_NOT_KNOWN;
-    else if (t === 'ca') readiness *= isNumber(leaf.gap) ? Math.max(READINESS_FLOOR, 1 - leaf.gap / CA_POINTS_SPAN) : GAP_NOT_KNOWN;
-    else readiness *= UNMET_LEAF[t] ?? UNMET_OTHER;
-  }
-  return readiness;
+  return leafUnits(hardLeaves(goal)).reduce((readiness, unit) => readiness
+    * (unit.choice === null ? leafReadiness(unit.leaves[0]) : Math.max(...alternativesOf(unit).map(product))), 1);
 }
 
 // The effort of a goal of its own type, with the experience still needed; without the quests its
@@ -143,11 +148,15 @@ function valuesOf(goals) {
 
 // Whether every unmet hard leaf is a level, Combat Achievement points, or a quest whose own
 // requirements are met (5.6): the quest's goal, which the leaf names, has its hard requirement met.
+// A choice that is not met is so where one of its alternatives is (finding 2).
 function nearlyThere(goal, byId) {
-  return hardLeaves(goal).filter((leaf) => leaf.status === 'unmet').every((leaf) => {
+  const near = (leaf) => {
+    if (leaf.status !== 'unmet') return true;
     if (leaf.req.t === 'skill' || leaf.req.t === 'skillSum' || leaf.req.t === 'ca') return true;
     return leaf.req.t === 'quest' && byId.get(leaf.goal)?.status === 'met';
-  });
+  };
+  return leafUnits(hardLeaves(goal)).filter((unit) => unit.status === 'unmet')
+    .every((unit) => (unit.choice === null ? near(unit.leaves[0]) : alternativesOf(unit).some((alt) => alt.every(near))));
 }
 
 function groupOf(goal, readiness, byId) {

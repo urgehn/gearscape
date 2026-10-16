@@ -11,7 +11,7 @@
 import { sectionValue } from '../account.js';
 import { findQuestState, questKey, questPointBounds } from '../requirements/evaluate.js';
 import { reason } from '../setup/reasons.js';
-import { questGoalId } from './goals.js';
+import { leafUnits, questGoalId } from './goals.js';
 import { byName } from './rank.js';
 
 const STATES = ['NOT_STARTED', 'IN_PROGRESS', 'FINISHED'];
@@ -73,7 +73,8 @@ export function questsView({ account = null, catalogue = null, goals = [] } = {}
       stateFrom = findQuestState(syncOnly, entry.name) !== null ? 'sync' : 'manual';
     }
     const goal = byGoal.get(questGoalId(entry.name));
-    const hard = listOf(goal?.leaves).filter((leaf) => !leaf.soft);
+    // A choice that is not met counts once (leafUnits(), the review of the built work, finding 2).
+    const hard = leafUnits(listOf(goal?.leaves).filter((leaf) => !leaf.soft));
     const notes = [];
     if (ofParts !== null) notes.push(reason('QUEST_PARTS', { n: ofParts.length }));
     if (stateFrom === 'manual') notes.push(reason('QUEST_STATE_MANUAL'));
@@ -90,8 +91,8 @@ export function questsView({ account = null, catalogue = null, goals = [] } = {}
       difficulty: entry.difficulty ?? null,
       length: entry.length ?? null,
       guideAt: guideAt.get(entry.key) ?? null,
-      unmet: hard.filter((leaf) => leaf.status === 'unmet').length,
-      unknown: hard.filter((leaf) => leaf.status === 'unknown').length,
+      unmet: hard.filter((unit) => unit.status === 'unmet').length,
+      unknown: hard.filter((unit) => unit.status === 'unknown').length,
       line: goal?.line ?? null,
       notes,
     };

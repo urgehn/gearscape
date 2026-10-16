@@ -906,6 +906,10 @@ const CATALOGUE = {
     [false, 'The wiki says {skill} cannot be boosted for this.'],
   ])],
   REQ_TO_START: ['WIKI', 'info', '', '', 'The wiki says this is needed to start the quest.'],
+  // The heading of the alternatives of a choice that is not met (the review of stage 3b part 1,
+  // finding 2): one of the lines below it is enough.
+  REQ_CHOICE_MISSING: ['ACCOUNT', 'block', '', '', 'One of the requirements below is enough, and none of them is met.'],
+  REQ_CHOICE_UNKNOWN: ['ACCOUNT', 'warn', '', '', 'One of the requirements below is enough; whether one of them is met is not known.'],
   // The panels of "What do I need" and the three views of Quests & Diaries (the plan's task 8;
   // DIARY_LEVELS_NOTE and QUEST_LENGTH came with task 7, whose goals carry them).
   QUEST_STATES_UNKNOWN: ['ACCOUNT', 'warn', '', '',

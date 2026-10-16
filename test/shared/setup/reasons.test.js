@@ -207,6 +207,9 @@ const CATALOGUE = [
   'REQ_MARKED ACCOUNT info',
   'REQ_BOOSTABLE WIKI info',
   'REQ_TO_START WIKI info',
+  // The review of the built work, finding 2: the heading of a choice that is not met.
+  'REQ_CHOICE_MISSING ACCOUNT block',
+  'REQ_CHOICE_UNKNOWN ACCOUNT warn',
   // The panels and the views of Quests & Diaries, task 8 (DIARY_LEVELS_NOTE and QUEST_LENGTH
   // came with task 7, whose goals carry them).
   'QUEST_STATES_UNKNOWN ACCOUNT warn',
@@ -1435,6 +1438,8 @@ const SENTENCES = [
   ['REQ_BOOSTABLE', { skill: 'Crafting', boostable: true }, 'The wiki says Crafting may be boosted for this.'],
   ['REQ_BOOSTABLE', { skill: 'Ranged', boostable: false }, 'The wiki says Ranged cannot be boosted for this.'],
   ['REQ_TO_START', {}, 'The wiki says this is needed to start the quest.'],
+  ['REQ_CHOICE_MISSING', {}, 'One of the requirements below is enough, and none of them is met.'],
+  ['REQ_CHOICE_UNKNOWN', {}, 'One of the requirements below is enough; whether one of them is met is not known.'],
   ['DIARY_LEVELS_NOTE', {}, "No task of this tier names this level: the wiki lists it for one of the tier's quests or other requirements."],
   ['QUEST_LENGTH', { difficulty: 'Master', length: 'Very Long' }, 'Difficulty Master, length Very Long, as the wiki gives them.'],
   // The panels and views of task 8.
@@ -1507,10 +1512,12 @@ describe('reasons: the catalogue', () => {
     // (SKIP_RISK_AMMO, RISK_AMMO_NO_PRICE), and 54 of its 5.8 (task 7: the 17 codes from GOAL_MET
     // to REQ_TO_START, and DIARY_LEVELS_NOTE and QUEST_LENGTH, which its goals carry; task 8: the
     // other 35, from QUEST_STATES_UNKNOWN to MILESTONE_HAVE).
-    expect(codes).toHaveLength(218);
-    expect(new Set(codes).size).toBe(218);
+    // 2 of the review of the built work of stage 3b part 1 (finding 2: REQ_CHOICE_MISSING and
+    // REQ_CHOICE_UNKNOWN).
+    expect(codes).toHaveLength(220);
+    expect(new Set(codes).size).toBe(220);
     expect(WILDERNESS_CODES).toHaveLength(41);
-    expect(PROGRESS_CODES).toHaveLength(54);
+    expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
   });
 
@@ -2318,15 +2325,16 @@ describe('reasons: progress', () => {
   it('reasons: the codes of goals and requirements read as 5.8 writes them, with their provenance', () => {
     // What the sync says is ACCOUNT, what the wiki says WIKI, GearScape's rules RULE, its order and
     // weights ESTIMATE (D24).
-    const provenance = Object.fromEntries(PROGRESS_CODES.slice(0, 17).map((code) => [code, REASON_CODES[code].provenance]));
+    const provenance = Object.fromEntries(PROGRESS_CODES.slice(0, 19).map((code) => [code, REASON_CODES[code].provenance]));
     expect(provenance).toEqual({
       GOAL_MET: 'ACCOUNT', GOAL_MISSING: 'ACCOUNT', GOAL_UNKNOWN: 'ACCOUNT', GOAL_LEADS_TO: 'RULE', GOAL_REWARDS: 'WIKI', GOAL_ORDER: 'ESTIMATE',
       GOAL_STATE_UNKNOWN: 'ACCOUNT', GOAL_WHY: 'ESTIMATE', GOAL_SOFT: 'RULE', GOAL_SLAYER: 'ACCOUNT', GOAL_SKILL: 'ACCOUNT', GOAL_XP: 'ACCOUNT',
       GOAL_CA_POINTS: 'ACCOUNT', GOAL_NONE: 'ACCOUNT', REQ_MARKED: 'ACCOUNT', REQ_BOOSTABLE: 'WIKI', REQ_TO_START: 'WIKI',
+      REQ_CHOICE_MISSING: 'ACCOUNT', REQ_CHOICE_UNKNOWN: 'ACCOUNT',
     });
     // Only a missing hard requirement blocks; what the sync cannot give is a warning (task 8).
     expect(PROGRESS_CODES.filter((code) => REASON_CODES[code].severity !== 'info'))
-      .toEqual(['GOAL_MISSING', 'QUEST_STATES_UNKNOWN', 'DIARY_UNKNOWN', 'CA_UNKNOWN', 'CA_TASKS_OFF']);
+      .toEqual(['GOAL_MISSING', 'REQ_CHOICE_MISSING', 'REQ_CHOICE_UNKNOWN', 'QUEST_STATES_UNKNOWN', 'DIARY_UNKNOWN', 'CA_UNKNOWN', 'CA_TASKS_OFF']);
 
     // GOAL_WHY: each part, in its order, joined by commas and "and".
     const why = (terms, params = {}) => sentenceOf('GOAL_WHY', { form: 'terms', terms, ...params });
@@ -2385,7 +2393,7 @@ describe('reasons: progress', () => {
     // What the sync says is ACCOUNT (the counts held, the gaps, the earlier tiers not done), what
     // the wiki says WIKI (its words of a quest, a reward, a task, its figures), GearScape's rules
     // RULE (why a reward matters, the order of the tasks), its estimate ESTIMATE (the closest).
-    const provenance = Object.fromEntries(PROGRESS_CODES.slice(17).map((code) => [code, REASON_CODES[code].provenance]));
+    const provenance = Object.fromEntries(PROGRESS_CODES.slice(19).map((code) => [code, REASON_CODES[code].provenance]));
     expect(provenance).toEqual({
       QUEST_STATES_UNKNOWN: 'ACCOUNT', QUEST_STATE_MANUAL: 'ACCOUNT', QUEST_FINISHED: 'ACCOUNT', QUEST_POINTS_HELD: 'ACCOUNT', QUEST_PARTS: 'ACCOUNT',
       QUEST_ITEM: 'ACCOUNT', QUEST_ITEM_TEXT: 'WIKI', QUEST_ENEMY: 'WIKI', QUEST_START: 'WIKI', QUEST_LENGTH: 'WIKI', QUEST_GUIDE: 'WIKI',

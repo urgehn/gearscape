@@ -180,6 +180,17 @@ describe('dry run: the progress check', () => {
     const unsaid = structuredClone(full);
     steps(unsaid).find((goal) => goal.line.code === 'GOAL_MISSING').line = { ...unsaid.next.order, code: 'GOAL_MET', params: {} };
     fails(unsaid, 'mid full', 'unmetUnsaid');
+    // … and a choice the check finds unmet (Attack 99 or Strength 99 on the mid bank's 80s) that the
+    // line does not name as one (the review of the built work, finding 2).
+    const unsaidChoice = structuredClone(full);
+    const missing = steps(unsaidChoice).find((goal) => goal.line.code === 'GOAL_MISSING');
+    const choice = { key: 'choice:9', alt: 0, status: 'unmet', text: 'Attack 99 or Strength 99' };
+    missing.leaves.push(
+      { key: 'test-attack', req: { t: 'skill', skill: 'attack', level: 99 }, status: 'unmet', soft: false, notes: [], mark: null, gap: null, choice, goal: null },
+      { key: 'test-strength', req: { t: 'skill', skill: 'strength', level: 99 }, status: 'unmet', soft: false, notes: [], mark: null, gap: null, choice: { ...choice, alt: 1 }, goal: null },
+    );
+    const named = fails(unsaidChoice, 'mid full', 'unmetUnsaid');
+    expect(named.problems.some((problem) => problem.includes('Attack 99 or Strength 99'))).toBe(true);
 
     // doneListed: a finished quest listed (Dragon Slayer II's page, done in the form full).
     const done = structuredClone(full);

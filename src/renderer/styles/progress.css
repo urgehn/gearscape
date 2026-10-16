@@ -121,6 +121,18 @@
   padding-left: 14px;
 }
 
+/* The alternatives of a choice that is not met, under their heading: one of them is enough. */
+.goal-req-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.goal-req-alts {
+  padding-left: 14px;
+}
+
 /* === THE PAGE OF A STEP === */
 .goal-page-head {
   display: flex;

@@ -3,7 +3,9 @@
 // (DIARY_LEVELS_NOTE, REQ_BOOSTABLE, REQ_TO_START) and, beside a leaf only the user can answer,
 // "I have this" (a mark not held) or "Undo" (a mark held). The leaves of advice (`soft`, as a boss's
 // recommended levels and a quest's lines of "ability to …") stand under a heading of their own, after
-// what is required. Every sentence is a reason of the catalogue; the words here are labels.
+// what is required. The alternatives of a choice that is not met (a leaf's `choice`) stand together
+// under the choice's own sentence, one of them being enough (the review of stage 3b part 1, finding 2).
+// Every sentence is a reason of the catalogue; the words here are labels.
 import '../styles/progress.css';
 import { html } from '../html.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
@@ -44,6 +46,29 @@ function leafLine(leaf, i, now, prefix, quiet) {
   }</div>`;
 }
 
+// leaves: leaves in tree order. line: (leaf) → its markup. → the markup of each leaf outside every
+// choice, and of each choice that is not met: its heading, then its alternatives.
+function grouped(leaves, line, now, quiet) {
+  const parts = [];
+  let open = null;
+  for (const leaf of leaves) {
+    const choice = isRecord(leaf.choice) && isText(leaf.choice.key) ? leaf.choice : null;
+    if (choice === null) {
+      open = null;
+      parts.push({ line: line(leaf) });
+      continue;
+    }
+    if (open === null || open.key !== choice.key) {
+      open = { key: choice.key, reason: isRecord(choice.reason) ? choice.reason : null, lines: [] };
+      parts.push(open);
+    }
+    open.lines.push(line(leaf));
+  }
+  const heading = (said) => (said === null ? '' : quiet ? quietReasonLine(said, now) : reasonLine(said, now));
+  return parts.map((part) => (part.lines === undefined ? part.line
+    : html`<div class="goal-req-choice">${heading(part.reason)}<div class="goal-reqs goal-req-alts">${part.lines}</div></div>`));
+}
+
 // leaves: the leaves of a goal, in tree order. now: what an age is measured against. prefix: what the
 // ids of the marks start with, so two lists on one page have ids of their own. quiet: true in a list
 // (the tabs of Quests & Diaries), where a tag behind every line is noise; the page of a step says them
@@ -54,7 +79,7 @@ export function reqLines(leaves, now, { prefix = 'req', quiet = false } = {}) {
   const line = (leaf) => leafLine(leaf, all.indexOf(leaf), now, prefix, quiet === true);
   const hard = all.filter((leaf) => leaf.soft !== true);
   const soft = all.filter((leaf) => leaf.soft === true);
-  return html`${hard.length === 0 ? '' : html`<div class="goal-reqs">${hard.map(line)}</div>`}${
-    soft.length === 0 ? '' : html`<div class="goal-sub">${SOFT_TITLE}</div><div class="goal-reqs">${soft.map(line)}</div>`
+  return html`${hard.length === 0 ? '' : html`<div class="goal-reqs">${grouped(hard, line, now, quiet === true)}</div>`}${
+    soft.length === 0 ? '' : html`<div class="goal-sub">${SOFT_TITLE}</div><div class="goal-reqs">${grouped(soft, line, now, quiet === true)}</div>`
   }`;
 }

@@ -1049,6 +1049,12 @@ The review of the built work (plan section 10.2) changed these, for every code o
 - **A sum of levels** `{ t: 'skillSum', skills, level }` (the Warriors' Guild's "combined Attack and Strength level of at least 130") is a requirement the sync answers from its levels: `describeReq` names it "Attack and Strength 130 combined", and `REQ_MISSING`'s `have` is the sum.
 - **Every quest** `{ t: 'allQuests' }` (the Quest point cape, Elite Falador's "Completion of all quests", a diary's row "All quests" without the globals) is every point of the catalogue's table of quest points, answered as quest points of that total; **a level in any skill** `{ t: 'anySkill', level }` is met by one skill at it and unmet only where every level is known. `describeReq`: "all quests (excluding miniquests)", "level 99 in any skill".
 - **A kill count names its boss** outside that boss's own row: `describeReq(req, { bossName, self })` gives "1 Kalphite Queen kill" ("50 Vorkath kills") in a diary tier, a milestone or a quest, and "1 kill" on the boss's own row (its goal of Next steps, the boss list) and wherever no name is known. `reqReason` passes the context's `bossName` and `self`; the goals of a boss carry their own key as `self`. The items of `GOAL_MISSING`, `GOAL_UNKNOWN`, `GOAL_SOFT` and `GOAL_SKILL` are the words of each leaf's own sentence.
+- **A choice that is not met is one requirement** (`any` of two alternatives or more): the line of a goal names it once, by `describeChoice()` ("Rope or Hard Desert Diary"; for three or more "one of Dramen staff, Lunar staff or Elite Lumbridge & Draynor Diary"), with the choice's own status, so an unmet alternative beside an unknown one is no "Missing". Its alternatives stand under a heading on the page and in the lists, the two new codes below, and none of them counts as a step the goal leads from. A choice that is met shows the alternative that meets it, as before.
+
+| Code | Params | Provenance | Severity | Sentence |
+| --- | --- | --- | --- | --- |
+| `REQ_CHOICE_MISSING` | — | ACCOUNT | block | "One of the requirements below is enough, and none of them is met." The heading of the alternatives of a choice none of whose alternatives is met. |
+| `REQ_CHOICE_UNKNOWN` | — | ACCOUNT | warn | "One of the requirements below is enough; whether one of them is met is not known." The heading of a choice that is not known. |
 
 ## 10. Inventory
 

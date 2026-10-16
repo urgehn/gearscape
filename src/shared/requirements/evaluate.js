@@ -512,3 +512,13 @@ export function describeReq(req, options = {}) {
   const text = textOf(req, options ?? {});
   return isName(text) ? text : 'an unknown requirement';
 }
+
+// The words a choice (`any`) is named with as one requirement (the review of stage 3b part 1,
+// finding 2): "A or B" for two alternatives, "one of A, B or C" for more, each alternative by
+// describeReq() with the same options. A choice of one alternative is that alternative.
+export function describeChoice(req, options = {}) {
+  const ways = listOf(req?.of).map((part) => describeReq(part, options));
+  if (ways.length < 2) return ways.length === 1 ? ways[0] : describeReq(req, options);
+  if (ways.length === 2) return `${ways[0]} or ${ways[1]}`;
+  return `one of ${ways.slice(0, -1).join(', ')} or ${ways.at(-1)}`;
+}
