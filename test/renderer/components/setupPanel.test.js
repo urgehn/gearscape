@@ -875,10 +875,11 @@ describe('setupPanel', () => {
     expect(line).not.toContain(`<span class="inv-name">${escapeHtml(swapped.ref.wikiName)}</span>`);
     // No rune of the pouch was found, so there is no pouch.
     expect(block).not.toContain('inv-pouch');
-    // The folded line, and opened, the five items with their prices.
-    expect(closed).toContain(`id="fold-notFound-inv" data-action="fold" data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${sentence(reason('INV_NOT_FOUND', { n: 5 }))}</button>`);
+    // The folded line, and opened, the six items with their prices: the wiki's Diamond dragon
+    // bolts (e) and Zaryte crossbow, whose stand-ins fill their cells, among them.
+    expect(closed).toContain(`id="fold-notFound-inv" data-action="fold" data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${sentence(reason('INV_NOT_FOUND', { n: 6 }))}</button>`);
     expect(closed).not.toContain('<li class="setup-item">');
-    expect(count(block, '<li class="setup-item">')).toBe(5);
+    expect(count(block, '<li class="setup-item">')).toBe(6);
     expect(block).toContain('<span class="setup-item-name">Guthix rest</span><span class="setup-item-qty">× 3</span>');
     expect(block.indexOf('data-fold="notFound"')).toBeGreaterThan(block.indexOf('<div class="inv-grid'));
 

@@ -28,6 +28,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { createRoleBook } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
@@ -259,14 +260,39 @@ export function listsTaskOnly(ctx, variant) {
 // ctx, call: the pair of context.js; call.variant is the variant on screen. mode: as buildSetup.
 // carried: the special-attack weapons the setup on screen carries (its result.special in bank
 // mode), which the setup's figure counts: what an inventory carries to the Wilderness leaves them
-// out (review of the Wilderness work, task 9's double count).
+// out (review of the Wilderness work, task 9's double count). worn: the ownedIds of the worn
+// picks of the setup on screen ([] where nothing was picked). The two make the role book the
+// stand-ins of the inventories come from in bank mode (the set alternative plan, D9 and 5.1).
 // → [InventoryResult & { from: string|null }]: from is the label of the example the inventory
 //   belongs to, null for one that belongs to none. Each is annotated as an inventory of no
-//   variant: nothing of a table's special-attack list stands in for a cell.
-export function otherInventories(ctx, call, mode, { carried = [] } = {}) {
+//   variant, with the stand-ins of the setup on screen.
+export function otherInventories(ctx, call, mode, { carried = [], worn = [] } = {}) {
   const forNone = { ...call, variant: null };
-  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried }), from }));
+  const roles = roleBookOf(ctx, call, mode, { worn, carried });
+  return otherGrids(call.activity, call.variant).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles }), from }));
 }
+
+// results: what otherInventories() answered for ctx, call, mode and the same options.
+// → [string]: one line per broken rule of checkInventory() ("inventory <n>, …"), and one where
+// the results are not those of the grids below the setup; [] for sound results.
+export function checkOtherInventories(results, ctx, call, mode, { carried = [], worn = [] } = {}) {
+  const grids = otherGrids(call.activity, call.variant);
+  if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
+  const forNone = { ...call, variant: null };
+  const roles = roleBookOf(ctx, call, mode, { worn, carried });
+  return results.flatMap((result, i) => checkInventory(result, grids[i].grid, ctx, forNone, mode, { carried, roles }).map((problem) => `inventory ${i + 1}, ${problem}`));
+}
+
+// The role book of the setup on screen (switches.js), which gives a gear switch of its
+// inventories a stand-in from the bank: in bank mode with a known bank alone, from what the setup
+// wears and carries; null otherwise, so that nothing stands in.
+function roleBookOf(ctx, call, mode, { worn = [], carried = [] } = {}) {
+  return mode === 'bank' && ctx.ownership.bankKnown === true ? createRoleBook(ctx, call, { worn, carried }) : null;
+}
+
+// slots: the SlotBank of each worn slot of a setup, or nothing. → [itemId]: the ownedIds of its
+// worn picks, in the order of the slots.
+export const wornIds = (slots) => WORN_SLOTS.map((slot) => slots?.[slot]?.pick?.ownedId).filter(Number.isInteger);
 
 // The grids otherInventories() shows for a variant, each with the label of the example it
 // belongs to: the one place that says which inventories stand below a setup.
@@ -599,6 +625,8 @@ export function buildSetup(ctx, call, mode) {
   const selection = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required }) : null;
   const special = selection?.special ?? [];
   const risk = riskOfSetup(ctx, call, mode, selection);
+  // The stand-ins of its inventories come from what the setup wears and carries (5.1).
+  const roles = roleBookOf(ctx, call, mode, { worn: wornIds(selection?.slots), carried: special });
 
   return {
     activityId: activity.id,
@@ -615,7 +643,7 @@ export function buildSetup(ctx, call, mode) {
     slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
     special,
     loadouts: exampleLoadouts(ctx, call),
-    inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special })),
+    inventories: listOf(variant.inventories).map((grid) => annotateInventory(grid, ctx, call, { mode, special, roles })),
     required: requiredLines(ctx, call, { required }),
     checklist: showsChecklist(activity, variant) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
@@ -1009,9 +1037,12 @@ export function checkSetup(result, ctx, call) {
   const grids = listOf(variant?.inventories);
   const inventories = listOf(result.inventories);
   if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
+  // The stand-ins of the inventories are held to the setup they stand below (the set alternative
+  // plan, 5.1): the role book of what it wears and carries.
+  const special = result.mode === 'bank' ? listOf(result.special) : [];
+  const roles = roleBookOf(ctx, call, result.mode, { worn: result.mode === 'bank' ? wornIds(result.slots) : [], carried: special });
   inventories.slice(0, grids.length).forEach((inventory, i) => {
-    const special = result.mode === 'bank' ? listOf(result.special) : [];
-    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special }).map((problem) => `inventory ${i + 1}, ${problem}`));
+    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles }).map((problem) => `inventory ${i + 1}, ${problem}`));
   });
   for (const loadout of listOf(result.loadouts)) {
     for (const [name, item] of Object.entries(loadout.worn ?? {})) {

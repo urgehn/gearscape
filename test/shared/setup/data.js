@@ -26,9 +26,11 @@ import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { callZone, createSetupContext } from '../../../src/shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
+import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/page.js';
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { buildDeathIndex } from '../../../src/shared/setup/risk.js';
+import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import { isWildernessTask } from '../../../src/shared/slayer/taskName.js';
 
@@ -491,6 +493,21 @@ export function syntheticActivity(slots, options, env = activityEnv()) {
     slayer: null,
   };
   return deepFreeze(buildActivity(spec, env));
+}
+
+// → Activity of a page of several gear tables written by hand, with grids that belong to no table
+// (as the Abyssal Sire's one inventory), about no monster and with the id "boss:synthetic".
+// tables: [{ label, slots }], each written as syntheticPage() reads it, the variants
+// "Synthetic#g0", "Synthetic#g1" and on. grids: [written], each as the wiki writes an
+// {{Inventory}}, the extras "Inventory 1", "Inventory 2" and on.
+export function syntheticTables(tables, grids = [], env = activityEnv()) {
+  const variants = tables.map(({ label, slots }, i) => ({ ...syntheticPage(slots, { tabLabel: label }).variants[0], id: `Synthetic#g${i}`, order: i }));
+  const extras = grids.map((written, i) => {
+    const [template] = findTemplates(written, ['Inventory']);
+    return { label: `Inventory ${i + 1}`, headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' };
+  });
+  const page = { ...syntheticPage({}), variants, extras };
+  return buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null }, env);
 }
 
 // → Activity with one table variant that holds the two weapon lists of one gear table of the

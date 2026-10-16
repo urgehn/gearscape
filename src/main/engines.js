@@ -37,11 +37,11 @@ import { goalPanel } from '../shared/progress/panels.js';
 import { questsView } from '../shared/progress/questsView.js';
 import { GROUPS, rankGoals } from '../shared/progress/rank.js';
 import { questKey } from '../shared/requirements/evaluate.js';
-import { buildSetup, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../shared/setup/buildSetup.js';
+import { buildSetup, checkOtherInventories, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants, wornIds } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
 import { callZone, createSetupContext, reqContext } from '../shared/setup/context.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../shared/setup/fill.js';
-import { buildClassIndex, checkInventory } from '../shared/setup/inventory.js';
+import { buildClassIndex } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
@@ -980,9 +980,12 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     // the monster, and the risk profile where it has one.
     const asked = [activity.id, switched, call.monster, ...(profile === null ? [] : [profile.kept, profile.limit, profile.on])];
     const result = once(JSON.stringify(['setup', ...asked, mode, variant.id]), () => buildSetup(ctx, { ...call, variant, summaries }, mode));
-    // What the inventories below say they carry to the Wilderness leaves out the special-attack
-    // weapons the setup carries, which its figure counts: with a profile they are the variant's.
-    const carried = profile !== null && mode === 'bank' ? listOf(result.special) : [];
+    // The inventories below take their stand-ins from what the setup on screen wears and carries
+    // (the set alternative plan, D9 and 5.1), and what they say they carry to the Wilderness
+    // leaves out the special-attack weapons it carries, which its figure counts. In Recommended
+    // nothing is worn or carried.
+    const carried = mode === 'bank' ? listOf(result.special) : [];
+    const worn = mode === 'bank' ? wornIds(result.slots) : [];
 
     return {
       ...view,
@@ -995,12 +998,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       variants: summaries,
       chosen: { variantId: variant.id, by },
       result,
-      // The inventories of the page that are not the variant's own. A variant that has an
-      // inventory gets those that belong to no variant, which are the same for all of them, but
-      // with a risk profile, where they leave out what the variant carries.
+      // The inventories of the page that are not the variant's own. In bank mode they hang on
+      // the setup on screen, whose worn and carried items their stand-ins leave out (D31). In
+      // Recommended a variant that has an inventory gets those that belong to no variant, which
+      // are the same for all of them.
       extras: once(
-        JSON.stringify(['extras', ...asked, mode, variant.inventories.length > 0 && profile === null ? null : variant.id]),
-        () => otherInventories(ctx, { ...call, variant }, mode, { carried }),
+        JSON.stringify(['extras', ...asked, mode, mode === 'bank' || variant.inventories.length === 0 || profile !== null ? variant.id : null]),
+        () => otherInventories(ctx, { ...call, variant }, mode, { carried, worn }),
       ),
       taskSwitch: stage.canSwitch && listsTaskOnly(built.ctx, variant),
     };
@@ -1500,18 +1504,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         }
         await yieldImpl();
       }
-      // The inventories of the pages that fit no gear table.
+      // The inventories of the pages that fit no gear table. With no variant on screen: the
+      // inventories of no variant, then those of the examples, with the stand-ins of a setup that
+      // wears and carries nothing.
       const forNone = { ...call, variant: null };
       for (const mode of SETUP_MODES) {
         check(
           `${activity.id} other setups ${mode}`,
           () => otherInventories(ctx, forNone, mode),
-          (results) => {
-            // With no variant on screen: the inventories of no variant, then those of the examples.
-            const grids = [...activity.extras, ...activity.variants.filter((variant) => variant.kind === 'example').flatMap((variant) => variant.inventories)];
-            if (results.length !== grids.length) return [`${results.length} other inventories, the pages have ${grids.length}`];
-            return results.flatMap((result, i) => checkInventory(result, grids[i], ctx, forNone, mode).map((problem) => `inventory ${i + 1}, ${problem}`));
-          },
+          (results) => checkOtherInventories(results, ctx, forNone, mode),
         );
       }
       await yieldImpl();

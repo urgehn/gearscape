@@ -38,7 +38,8 @@ describe('invPanel', () => {
 
     expect(markup).toContain('<div class="inv-pack inv-pack-v">');
     expect(slotsIn(markup)).toHaveLength(28);
-    expect(slotsIn(markup)[0]).toContain(`src="${IMAGES}Diamond_dragon_bolts_(e)_5.png"`);
+    // The stand-in the mid bank gives the wiki's Diamond dragon bolts (e), with its own icon.
+    expect(slotsIn(markup)[0]).toContain(`src="${IMAGES}Diamond_bolts_(e)_5.png"`);
     expect(draw({ ...inventory, orient: 'h' })).toContain('<div class="inv-pack inv-pack-h">');
   });
 

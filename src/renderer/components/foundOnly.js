@@ -61,13 +61,16 @@ export function foundOnly(inventory) {
     if (line.status === 'substitute') return { ...line, ref: chosenFor(line) ?? line.ref, have: null, need: null };
     return isRecord(line.heldAs) ? { ...line, ref: line.heldAs } : line;
   };
-  // An item of which the bank fills no cell is among what was not found, and has no line.
+  // An item of which the bank fills no cell is among what was not found, and has no line. So is
+  // the wiki's item of a cell a stand-in fills (the set alternative plan, 5.1), whose line stays:
+  // it is named by the item that stands in.
   const notFound = new Set(listOf(inventory.notFound).filter((entry) => isRecord(entry) && entry.inPouch !== true).map(nameOf));
+  const standsIn = (line) => line.status === 'substitute' && cells.some((cell) => isFilled(cell) && isRecord(cell.standIn) && sameItem(cell.ref, line.ref));
   return {
     ...inventory,
     cells: listOf(inventory.cells).map((cell) => (isFilled(cell) ? shownCell(cell) : null)),
     overflow: listOf(inventory.overflow).filter(isFilled).map(shownCell),
-    lines: listOf(inventory.lines).filter((line) => isFound(line) && !notFound.has(nameOf(line))).map(shownLine),
+    lines: listOf(inventory.lines).filter((line) => isFound(line) && (!notFound.has(nameOf(line)) || standsIn(line))).map(shownLine),
     runePouch: runes.length === 0 ? null : { ...pouch, runes, pouchFound: pouch.pouchFound === false ? null : pouch.pouchFound, reason: null },
   };
 }

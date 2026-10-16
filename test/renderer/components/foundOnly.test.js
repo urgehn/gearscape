@@ -57,6 +57,48 @@ describe('foundOnly', () => {
     expect(given.cells[2].chosen).toBeNull();
   });
 
+  it("foundOnly: a stand-in's line is kept, named by its chosen item", () => {
+    // The set alternative plan, 5.1: the wiki's Scorching bow is not found, and the Toxic blowpipe
+    // the page's Ranged table wears stands in. The bow stays among what was not found, and the
+    // stand-in keeps its line, named by the item that stands in. A consumable substitute of which
+    // the bank fills no cell is among what was not found too, and has no line.
+    const BOW = item('Scorching bow', 29591);
+    const PIPE = item('Toxic blowpipe', 12926);
+    const MANTA = item('Manta ray', 391);
+    const role = reason('INV_SWITCH_ROLE', { wikiItem: 'Scorching bow', chosen: 'Toxic blowpipe', kind: 'listed', slot: 'weapon', cls: 'ranged', variant: 'Ranged' });
+    const swapped = reason('INV_SUB_CLASS', { wikiItem: 'Manta ray', chosen: 'Shark', clsText: 'food' });
+    const stood = {
+      ...cell(BOW, { status: 'substitute', reasonOf: role }),
+      have: 0,
+      chosen: PIPE,
+      standIn: { kind: 'listed', variantId: 'Abyssal Sire/Strategies#g2', slot: 'weapon', cls: 'ranged', ownedId: 12926 },
+    };
+    const manta = { ...cell(MANTA, { status: 'substitute', held: 0, reasonOf: swapped }), have: 0, chosen: item('Shark', 385) };
+    const given = {
+      ...inventory(
+        [stood, manta],
+        [
+          { ref: BOW, clsText: null, need: 1, have: 0, status: 'substitute', reason: role, heldAs: null },
+          { ref: MANTA, clsText: null, need: 1, have: 0, status: 'substitute', reason: swapped, heldAs: null },
+        ],
+      ),
+      notFound: [
+        { ref: BOW, clsText: null, raw: 'Scorching bow', need: 1, price: 50000000, tradeable: true, inPouch: false },
+        { ref: MANTA, clsText: null, raw: 'Manta ray', need: 1, price: 1500, tradeable: true, inPouch: false },
+      ],
+    };
+    const shown = foundOnly(given);
+
+    expect(shown.cells[0]).toMatchObject({ chosen: PIPE, have: null, need: null, standIn: given.cells[0].standIn });
+    expect(shown.cells[1]).toBeNull();
+    expect(shown.lines).toEqual([{ ref: PIPE, clsText: null, need: null, have: null, status: 'substitute', reason: role, heldAs: null }]);
+    // Both presentations draw the stand-in with its own icon, never the wiki's bow.
+    for (const markup of [panel(shown), grid(shown)]) {
+      expect(markup).toContain('alt="Toxic blowpipe"');
+      expect(markup).not.toContain('alt="Scorching bow"');
+    }
+  });
+
   it('"Recommended (wiki)" draws the item the wiki names', () => {
     const markup = panel(inventory([cell(DIVINE, { status: 'partial', heldAs: POUCH })]));
     expect(markup).toContain('alt="Divine rune pouch"');

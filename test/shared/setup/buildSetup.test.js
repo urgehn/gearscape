@@ -14,8 +14,10 @@ import {
 } from '../../../src/shared/setup/buildSetup.js';
 import { orderVariants } from '../../../src/shared/setup/coverage.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { parsePage } from '../../../src/shared/setup/page.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import {
   FIXTURE_NOW,
@@ -435,17 +437,35 @@ describe('buildSetup', () => {
   });
 
   it('bank mode replaces in the inventory, Recommended does not', () => {
-    // Vorkath "Ranged" packs a Zaryte crossbow, which is on the table's special list. The mid
-    // bank holds the Toxic blowpipe of that list, and sharks where the wiki says "cheap food".
+    // Vorkath "Ranged" packs a Zaryte crossbow, which only the table's special list names (row 1).
+    // The mid bank holds the Toxic blowpipe of that list (row 2), which the setup carries, and
+    // sharks where the wiki says "cheap food". It packs Diamond dragon bolts (e) too, the second
+    // part of ammo row 1 ("Ruby dragon bolts (e) + Diamond dragon bolts (e)"); the setup wears the
+    // whole stack of its Ruby bolts (e) (row 2), so the Diamond bolts (e) beside them stand in.
     const picked = setupFor('Vorkath/Strategies', 'Ranged', 'mid').inventories[0];
     const wiki = setupFor('Vorkath/Strategies', 'Ranged', 'mid', { mode: 'recommended' }).inventories[0];
 
-    expect(picked.cells[4]).toMatchObject({ raw: 'Zaryte crossbow', status: 'substitute', chosen: { wikiName: 'Toxic blowpipe' }, reason: reason('INV_SWITCH') });
+    expect(picked.cells[4]).toMatchObject({
+      raw: 'Zaryte crossbow',
+      status: 'substitute',
+      chosen: { wikiName: 'Toxic blowpipe' },
+      reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Zaryte crossbow', chosen: 'Toxic blowpipe', kind: 'carried', variant: 'Ranged' }),
+    });
+    expect(picked.cells[0]).toMatchObject({
+      raw: 'Diamond dragon bolts (e)',
+      status: 'substitute',
+      chosen: { wikiName: 'Diamond bolts (e)' },
+      reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Diamond dragon bolts (e)', chosen: 'Diamond bolts (e)', kind: 'row', slot: 'ammo', cls: 'ranged', variant: 'Ranged' }),
+      warning: null,
+    });
     expect(wiki.cells[4]).toMatchObject({ raw: 'Zaryte crossbow', status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Zaryte crossbow' }) });
-    expect(picked.cells.filter((cell) => cell.status === 'substitute')).toHaveLength(4);
+    // The two stand-ins and the three consumables of other classes.
+    expect(picked.cells.filter((cell) => cell.status === 'substitute')).toHaveLength(5);
     expect(wiki.cells.filter((cell) => cell.status === 'substitute')).toHaveLength(0);
-    // The found special-attack weapon is a line of its own in bank mode only.
-    expect(picked.lines.at(-1)).toMatchObject({ ref: { wikiName: 'Toxic blowpipe' }, status: 'owned', reason: reason('INV_SWITCH') });
+    // The carried blowpipe stands in for the crossbow, so it is no line of its own; Recommended
+    // names it nowhere.
+    expect(picked.lines.map((line) => line.ref?.wikiName)).not.toContain('Toxic blowpipe');
+    expect(picked.lines.find((line) => line.ref?.wikiName === 'Zaryte crossbow')).toMatchObject({ status: 'substitute' });
     expect(wiki.lines.map((line) => line.ref?.wikiName)).not.toContain('Toxic blowpipe');
     // What is found is the same in both: eleven karambwans of 80, and a class cell names its member.
     expect(wiki.cells[8]).toEqual(picked.cells[8]);
@@ -1079,6 +1099,60 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     ]);
     // A task page of its own without an inventory gets the list as well: Kurask's three tables.
     for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label).checklist, variant.label).not.toBeNull();
+  });
+
+  it('buildSetup: the inventories of a setup take their stand-ins from what it wears and carries, in bank mode alone', () => {
+    // The set alternative plan, 5.1. A table that wears the whip of its weapon list (row 1;
+    // row 2 is the tentacle) and carries the Voidwaker of its special list (row 2; row 1 is the
+    // Dragon claws), with an inventory of its own that packs the claws and the tentacle.
+    const VOIDWAKER = 27690;
+    const ABYSSAL_WHIP = 4151;
+    const page = syntheticPage({ weapon: ['Abyssal whip', 'Abyssal tentacle'], special: ['Dragon claws', 'Voidwaker'] });
+    const [template] = findTemplates('{{Inventory|Dragon claws|Abyssal tentacle|Shark}}', ['Inventory']);
+    page.variants[0].inventories.push({ label: 'Inventory 1', headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' });
+    const table = buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null }, activityEnv());
+    const call = callFor(table, table.variants[0]);
+    const built = (held, mode = 'bank') => {
+      const ctx = contextFor(accountWith({ bank: held.map(([id, qty = 1]) => ({ id, qty })) }));
+      const result = buildSetup(ctx, call, mode);
+      expect(checkSetup(result, ctx, call), mode).toEqual([]);
+      return result;
+    };
+    const cells = (result) => result.inventories[0].cells.slice(0, 2).map((cell) => [cell.status, cell.standIn?.kind ?? null, cell.chosen?.wikiName ?? null]);
+
+    // One whip, worn: the claws' cell takes the Voidwaker the setup carries; the tentacle's cell
+    // finds the whip, its table's pick, worn, and stays empty.
+    const one = built([[ABYSSAL_WHIP], [VOIDWAKER]]);
+    expect(one.slots.weapon.pick.ownedId).toBe(ABYSSAL_WHIP);
+    expect(one.special.map((entry) => entry.ownedId)).toEqual([VOIDWAKER]);
+    expect(cells(one)).toEqual([['substitute', 'carried', 'Voidwaker'], ['missing', null, null]]);
+    // Two whips: one is worn, the other stands in for the tentacle as the table's pick.
+    expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]]))).toEqual([['substitute', 'carried', 'Voidwaker'], ['substitute', 'listed', 'Abyssal whip']]);
+    // Recommended stays the wiki as written.
+    expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]], 'recommended'))).toEqual([['missing', null, null], ['missing', null, null]]);
+  });
+
+  it('buildSetup: the inventories below a setup take their stand-ins from what that setup wears and carries', () => {
+    // The Abyssal Sire's one inventory below the Phase 2 "Ranged" table, which wears the Toxic
+    // blowpipe and Ava's accumulator and carries the Dragon claws (switches.test.js, the bank
+    // invented there): handed the worn picks, the bow's and the assembler's cells stay empty;
+    // handed nothing worn, both take what that table wears.
+    const sire = activity('Abyssal Sire/Strategies');
+    const ranged = sire.variants.find((variant) => variant.id === 'Abyssal Sire/Strategies#g7');
+    const ctx = contextFor(accountWith({ bank: [12926, 11907, 13652, 10499, 4151, 12954, 6570, 772].map((id) => ({ id, qty: 1 })) }));
+    const call = callFor(sire, ranged);
+    const result = buildSetup(ctx, call, 'bank');
+    const worn = WORN_SLOTS.map((slot) => result.slots[slot].pick?.ownedId).filter(Number.isInteger);
+    expect(worn).toEqual(expect.arrayContaining([12926, 10499]));
+    const standsOf = (inventories) => inventories[0].cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName, cell.standIn.kind]);
+
+    expect(standsOf(otherInventories(ctx, call, 'bank', { worn, carried: result.special }))).toEqual([
+      ['Burning claws', 'Dragon claws', 'carried'], ['Blood ancient sceptre', 'Trident of the Seas', 'listed'],
+    ]);
+    expect(standsOf(otherInventories(ctx, call, 'bank'))).toEqual([
+      ["Ava's assembler", "Ava's accumulator", 'fill'], ['Scorching bow', 'Toxic blowpipe', 'listed'], ['Burning claws', 'Dragon claws', 'special'], ['Blood ancient sceptre', 'Trident of the Seas', 'listed'],
+    ]);
+    expect(standsOf(otherInventories(ctx, call, 'recommended', { worn, carried: result.special }))).toEqual([]);
   });
 
   it('buildSetup: a boss variant with a wiki inventory has no checklist; Zulrah, whose inventories stand below as examples, has none either', () => {

@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import { midPrice } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import {
   annotateInventory,
   buildClassIndex,
@@ -22,7 +23,9 @@ import { parseInventory, parseRunePouch } from '../../../src/shared/setup/invTem
 import { parsePage } from '../../../src/shared/setup/page.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { buildRequiredIndex, requiredFor } from '../../../src/shared/setup/required.js';
+import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import {
   accountWith,
@@ -45,9 +48,11 @@ import {
   slayerEnv,
   slayerParsedPage,
   syntheticPage,
+  syntheticTables,
   tables,
   taskCall,
   variantNamed,
+  wildernessActivity,
 } from './data.js';
 
 const SHARK = 385;
@@ -105,13 +110,24 @@ function activityWith(written, { slots = {}, pouch = null, env = activityEnv() }
   return buildActivity(spec, env);
 }
 
+// The setup on screen as buildSetup() hands it to the inventories in bank mode with a known bank:
+// the special-attack weapons its selection found, and the role book of what it wears and carries
+// (the set alternative plan, 5.1). Nothing in Recommended and while the bank is not known.
+function onScreen(ctx, call, mode = 'bank') {
+  if (mode !== 'bank' || !ctx.ownership.bankKnown) return { special: [], worn: [], roles: null };
+  const selection = selectSlots(ctx, call, { explain: false });
+  const worn = WORN_SLOTS.map((slot) => selection.slots[slot].pick?.ownedId).filter(Number.isInteger);
+  return { special: selection.special, worn, roles: createRoleBook(ctx, call, { worn, carried: selection.special }) };
+}
+
 // The annotated inventory of such an activity. In bank mode the special-attack weapons are
-// those the selection of the same variant found, as buildSetup() hands them over.
+// those the selection of the same variant found, as buildSetup() hands them over, and so is the
+// role book the stand-ins come from.
 function annotate(anActivity, account, { mode = 'bank', ctx = contextFor(account) } = {}) {
   const [variant] = anActivity.variants;
   const call = callFor(anActivity, variant);
-  const special = mode === 'bank' && ctx.ownership.bankKnown ? selectSlots(ctx, call).special : [];
-  return annotateInventory(variant.inventories[0], ctx, call, { mode, special });
+  const { special, roles } = onScreen(ctx, call, mode);
+  return annotateInventory(variant.inventories[0], ctx, call, { mode, special, roles });
 }
 // The first cell of an inventory of one line, annotated.
 const cellOf = (written, account, options) => annotate(activityWith(`{{Inventory|${written}}}`), account, options).cells[0];
@@ -254,6 +270,8 @@ describe('inventory', () => {
         // Each cell holds one of the 200.
         held: 1,
         heldAs: null,
+        // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
+        standIn: null,
       });
     }
     expect(result.lines).toEqual([{ ref: itemView('Shark', SHARK), clsText: null, need: 3, have: 200, status: 'owned', reason: found, heldAs: null }]);
@@ -333,6 +351,8 @@ describe('inventory', () => {
       warning: null,
       held: 1,
       heldAs: null,
+      // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
+      standIn: null,
     });
     expect(result.cells[1]).toEqual(food);
     // The bank holds 40 Prayer potion(4) as well: Super restore (10) is the first of its class.
@@ -513,10 +533,30 @@ describe('inventory', () => {
     expect(found[2]).toMatchObject({ have: 0, status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Bandos godsword' }) });
     expect(reasonSentence(found[2].reason)).toBe('Gear switch from the wiki setup. Bandos godsword was not found in your synced bank.');
 
-    // The claws are on the table's special list, and the Voidwaker of that list is found.
-    const replaced = annotate(table(), holding([[ABYSSAL_WHIP], [VOIDWAKER]])).cells;
-    expect(replaced[0]).toMatchObject({ have: 0, status: 'substitute', chosen: itemView('Voidwaker', VOIDWAKER), reason: gearSwitch, warning: null });
-    expect(replaced[2]).toMatchObject({ status: 'missing', chosen: null });
+    // The claws are on the table's special list (row 1), and the Voidwaker of its row 2 is found.
+    // The setup carries it (Selection.special), so it stands in as the weapon already carried
+    // (the set alternative plan, D4: the role special, of the kind carried).
+    const replacedAll = annotate(table(), holding([[ABYSSAL_WHIP], [VOIDWAKER]]));
+    const replaced = replacedAll.cells;
+    expect(replaced[0]).toMatchObject({
+      have: 0,
+      status: 'substitute',
+      chosen: itemView('Voidwaker', VOIDWAKER),
+      reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Dragon claws', chosen: 'Voidwaker', kind: 'carried', variant: 'Setup 1' }),
+      warning: null,
+      held: 1,
+      standIn: { kind: 'carried', variantId: 'Synthetic#g0', slot: 'weapon', cls: 'melee', ownedId: VOIDWAKER },
+    });
+    expect(replaced[2]).toMatchObject({ status: 'missing', chosen: null, standIn: null });
+    // The Voidwaker the setup carries has no line of its own: a cell's chosen is that weapon.
+    expect(replacedAll.lines.map((line) => [line.ref.wikiName, line.status])).toEqual([['Dragon claws', 'substitute'], ['Abyssal whip', 'owned'], ['Bandos godsword', 'missing']]);
+    // The claws stay among what was not found.
+    expect(replacedAll.notFound.map((entry) => entry.raw)).toEqual(['Dragon claws', 'Bandos godsword']);
+    // Without a role book (a call that asks for no stand-ins) nothing stands in.
+    const [variant] = table().variants;
+    const ctx = contextFor(holding([[ABYSSAL_WHIP], [VOIDWAKER]]));
+    const bare = annotateInventory(variant.inventories[0], ctx, callFor(table(), variant), { mode: 'bank', special: selectSlots(ctx, callFor(table(), variant)).special });
+    expect(bare.cells[0]).toMatchObject({ status: 'missing', chosen: null, standIn: null, reason: reason('INV_SWITCH_MISSING', { item: 'Dragon claws' }) });
 
     // Nothing of the special list is found.
     const missing = annotate(table(), holding([[ABYSSAL_WHIP]])).cells;
@@ -735,6 +775,8 @@ describe('inventory', () => {
       // Nothing of it fills the cell.
       held: 0,
       heldAs: null,
+      // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
+      standIn: null,
     });
     expect(template).toMatchObject({ raw: '{{Skill clickpic|Prayer}}', ref: null, need: 1, have: null, status: 'unresolved', reason: reason('INV_UNRESOLVED', { raw: '{{Skill clickpic|Prayer}}' }) });
     expect(result.lines.map((line) => [line.ref?.wikiName ?? null, line.need, line.have, line.status])).toEqual([
@@ -853,17 +895,21 @@ describe('inventory', () => {
     const [variant] = vorkath.variants;
     const ctx = contextFor(ofBank('mid'));
     const call = callFor(vorkath, variant);
-    const { special } = selectSlots(ctx, call);
+    const { special, roles } = onScreen(ctx, call);
     expect(special.map((entry) => entry.ref.wikiName)).toEqual(['Toxic blowpipe']);
-    const result = annotateInventory(variant.inventories[0], ctx, call, { mode: 'bank', special });
+    const result = annotateInventory(variant.inventories[0], ctx, call, { mode: 'bank', special, roles });
 
     expect(result.cells.map((cell) => cell.status)).toEqual([
-      // Diamond dragon bolts (e): a switch that is on no special list.
-      'missing',
+      // Diamond dragon bolts (e): part 2 of the Ranged ammo row 1 ("Ruby dragon bolts (e) +
+      // Diamond dragon bolts (e)"). The setup wears the stack of its Ruby bolts (e) (row 2), and
+      // the Diamond bolts (e) beside them in that row stand in (the kind row), fired by the Rune
+      // crossbow it wears.
+      'substitute',
       // Divine ranging potion(3), Extended super antifire(2), Extended anti-venom+: the bank's
       // Ranging potion, Extended antifire and Antidote++ stand in.
       'substitute', 'substitute', 'substitute',
-      // Zaryte crossbow, on the special list: the blowpipe of that list is found.
+      // Zaryte crossbow, which only the special list names (row 1): the blowpipe of its row 2,
+      // which the setup carries, stands in.
       'substitute',
       'placeholder', 'placeholder', 'placeholder',
       'owned',
@@ -874,12 +920,22 @@ describe('inventory', () => {
       // Guthix rest, in no class.
       'missing', 'missing', 'missing',
     ]);
-    expect(result.cells[4]).toMatchObject({ chosen: itemView('Toxic blowpipe', 12926), reason: reason('INV_SWITCH') });
+    expect(result.cells[0]).toMatchObject({
+      chosen: itemView('Diamond bolts (e)', 9243),
+      reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Diamond dragon bolts (e)', chosen: 'Diamond bolts (e)', kind: 'row', slot: 'ammo', cls: 'ranged', variant: 'Ranged' }),
+      standIn: { kind: 'row', variantId: 'Vorkath/Strategies#g0', slot: 'ammo', cls: 'ranged', ownedId: 9243 },
+      held: 1,
+    });
+    expect(result.cells[4]).toMatchObject({
+      chosen: itemView('Toxic blowpipe', 12926),
+      reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Zaryte crossbow', chosen: 'Toxic blowpipe', kind: 'carried', variant: 'Ranged' }),
+      standIn: { kind: 'carried', variantId: 'Vorkath/Strategies#g0', slot: 'weapon', cls: 'ranged', ownedId: 12926 },
+    });
     expect(result.cells[2].warning).toEqual(reason('INV_NEEDS_SHIELD', { chosen: 'Extended antifire' }));
     // Eleven karambwans (slot 9 and slots 15 to 24) of the 80 held.
     expect(result.cells[8]).toMatchObject({ need: 11, have: 80 });
     expect(result.lines.map((line) => [line.ref?.wikiName ?? line.clsText, line.need, line.status])).toEqual([
-      ['Diamond dragon bolts (e)', 1, 'missing'],
+      ['Diamond dragon bolts (e)', 1, 'substitute'],
       ['Divine ranging potion(3)', 1, 'substitute'],
       ['Extended super antifire(2)', 1, 'substitute'],
       ['Extended anti-venom+', 1, 'substitute'],
@@ -889,15 +945,16 @@ describe('inventory', () => {
       ['any good food', 5, 'placeholder'],
       ['Divine rune pouch', 1, 'partial'],
       ['Guthix rest', 3, 'missing'],
-      // The found special-attack weapon, which no cell names.
-      ['Toxic blowpipe', 1, 'owned'],
+      // The found special-attack weapon stands in for the Zaryte crossbow: no line of its own.
     ]);
+    // The wiki's bolts and crossbow stay among what was not found.
+    expect(result.notFound.map((entry) => entry.raw)).toEqual(['Diamond dragon bolts (e)', 'Zaryte crossbow', 'Guthix rest', 'Law rune', 'Dust rune', 'Chaos rune']);
     expect(result.runePouch).toMatchObject({ pouchFound: 'rune' });
     expect(result.runePouch.runes.map((rune) => [rune.ref.wikiName, rune.need, rune.have])).toEqual([['Law rune', 1, 0], ['Dust rune', 1, 0], ['Chaos rune', 1, 0]]);
-    expect(checkInventory(result, variant.inventories[0], ctx, call, 'bank')).toEqual([]);
+    expect(checkInventory(result, variant.inventories[0], ctx, call, 'bank', { special, roles })).toEqual([]);
     // Plain data, and the same on a second run.
     expect(JSON.parse(JSON.stringify(result))).toEqual(result);
-    expect(annotateInventory(variant.inventories[0], ctx, call, { mode: 'bank', special })).toEqual(result);
+    expect(annotateInventory(variant.inventories[0], ctx, call, { mode: 'bank', special, roles })).toEqual(result);
     expect(Object.isFrozen(variant.inventories[0])).toBe(true);
   });
 
@@ -912,6 +969,204 @@ describe('inventory', () => {
     expect(result.cells).toHaveLength(28);
     expect(result.cells.filter(Boolean).every((cell) => cell.status !== null && cell.reason !== null)).toBe(true);
     expect(result.cells.map((cell) => cell?.raw ?? null)).toEqual(yama.extras[0].cells.map((cell) => cell?.raw ?? null));
+  });
+});
+
+// Switches from the bank (the set alternative plan, D1 to D9 and its 5.1): a gear-switch cell
+// whose item is not found takes a stand-in that the page's tables name for it, from the role book
+// of the setup on screen. The bank of the Sire is invented for the test, as in switches.test.js.
+describe('inventory: switches from the bank', () => {
+  const SIRE = 'Abyssal Sire/Strategies';
+  const sire = () => activity(SIRE);
+  const table = (n) => sire().variants.find((variant) => variant.id === `${SIRE}#g${n}`);
+  const TOXIC_BLOWPIPE = 12926;
+  const TOXIC_BLOWPIPE_EMPTY = 12924;
+  // The partly charged Trident: the bank's copy. A stand-in is shown by the item of its page, as a
+  // pick is: the page "Trident of the Seas" by its charged version, Trident of the Seas (full).
+  const TRIDENT_OF_THE_SEAS = 11907;
+  const TRIDENT_SHOWN = 11905;
+  const AVAS_ACCUMULATOR = 10499;
+  const DRAGON_DEFENDER = 12954;
+  const FIRE_CAPE = 6570;
+  const DRAMEN_STAFF = 772;
+  const ANGLERFISH = 13441;
+  const BLOOD_ANCIENT_SCEPTRE_L = 28473;
+  const SCORCHING_BOW = 29591;
+  const SIRE_BANK = [
+    [TOXIC_BLOWPIPE], [TRIDENT_OF_THE_SEAS], [DRAGON_CLAWS], [AVAS_ACCUMULATOR], [ABYSSAL_WHIP], [DRAGON_DEFENDER], [FIRE_CAPE], [DRAMEN_STAFF],
+    [ANGLERFISH, 12], [SUPER_RESTORE_4, 10],
+  ];
+  // The page's one inventory below the setup of table n, annotated as otherInventories() does it:
+  // as an inventory of no variant, with the role book of the setup on screen.
+  const below = (ctx, n, mode = 'bank', call = callFor(sire(), table(n))) => {
+    const { special, roles } = onScreen(ctx, call, mode);
+    return annotateInventory(sire().extras[0], ctx, { ...call, variant: null }, { mode, special: [], carried: special, roles });
+  };
+  const cellNamed = (result, name) => result.cells.find((cell) => cell?.ref?.wikiName === name);
+
+  it("inventory: the Sire's inventory on each of the eight tables is drawn with the stands of task 1", () => {
+    const ctx = contextFor(holding(SIRE_BANK));
+    // The stands of switches.test.js ("the Sire's inventory on each of the eight tables"), worked
+    // out there by hand from the fixture: [item, id held, kind, the table it comes from, slot,
+    // class, id shown].
+    const blowpipe = ['Toxic blowpipe', TOXIC_BLOWPIPE, 'listed', 2, 'weapon', 'ranged', TOXIC_BLOWPIPE];
+    const trident = ['Trident of the Seas', TRIDENT_OF_THE_SEAS, 'listed', 1, 'weapon', 'magic', TRIDENT_SHOWN];
+    const claws = (kind) => ['Dragon claws', DRAGON_CLAWS, kind, 4, 'weapon', 'melee', DRAGON_CLAWS];
+    const accumulator = ["Ava's accumulator", AVAS_ACCUMULATOR, 'fill', 2, 'cape', 'ranged', AVAS_ACCUMULATOR];
+    const stands = {
+      0: { 'Scorching bow': null, 'Blood ancient sceptre': trident, 'Burning claws': claws('special'), "Ava's assembler": accumulator },
+      1: { 'Scorching bow': blowpipe, 'Blood ancient sceptre': null, 'Burning claws': claws('special'), "Ava's assembler": accumulator },
+      2: { 'Scorching bow': null, 'Blood ancient sceptre': trident, 'Burning claws': claws('special'), "Ava's assembler": null },
+      3: { 'Scorching bow': blowpipe, 'Blood ancient sceptre': trident, 'Burning claws': claws('special'), "Ava's assembler": accumulator },
+      4: { 'Scorching bow': blowpipe, 'Blood ancient sceptre': trident, 'Burning claws': claws('carried'), "Ava's assembler": accumulator },
+      5: { 'Scorching bow': blowpipe, 'Blood ancient sceptre': trident, 'Burning claws': claws('special'), "Ava's assembler": accumulator },
+      6: { 'Scorching bow': blowpipe, 'Blood ancient sceptre': null, 'Burning claws': claws('special'), "Ava's assembler": accumulator },
+      7: { 'Scorching bow': null, 'Blood ancient sceptre': trident, 'Burning claws': claws('carried'), "Ava's assembler": null },
+    };
+    for (let n = 0; n < 8; n += 1) {
+      const result = below(ctx, n);
+      const where = table(n).label;
+      for (const [name, stand] of Object.entries(stands[n])) {
+        const cell = cellNamed(result, name);
+        if (stand === null) {
+          // A candidate the setup wears is taken: the cell stays empty in bank mode.
+          expect(cell, `${where}: ${name}`).toMatchObject({ status: 'missing', chosen: null, standIn: null, held: 0, reason: reason('INV_SWITCH_MISSING', { item: name }) });
+          continue;
+        }
+        const [chosen, id, kind, from, slot, cls, shownId] = stand;
+        const gear = kind !== 'special' && kind !== 'carried';
+        expect(cell, `${where}: ${name}`).toMatchObject({
+          status: 'substitute',
+          have: 0,
+          held: 1,
+          // Drawn with the stand-in's own icon.
+          chosen: itemView(chosen, shownId),
+          reason: reason('INV_SWITCH_ROLE', { wikiItem: name, chosen, kind, ...(gear ? { slot, cls } : {}), variant: table(from).label }),
+          standIn: { kind, variantId: `${SIRE}#g${from}`, slot, cls, ownedId: id },
+        });
+        // The blowpipe fires nothing from the ammunition slot, where the Scorching bow fires arrows.
+        expect(cell.warning, `${where}: ${name}`).toEqual(chosen === 'Toxic blowpipe' ? reason('INV_SWITCH_AMMO', { chosen, wikiItem: name, wikiFires: 'arrow' }) : null);
+      }
+      // Bracelet of slaughter has no role, and the Dramen staff is found as itself.
+      expect(cellNamed(result, 'Bracelet of slaughter'), where).toMatchObject({ status: 'missing', standIn: null });
+      expect(cellNamed(result, 'Dramen staff'), where).toMatchObject({ status: 'owned', standIn: null, reason: reason('INV_SWITCH') });
+      // No Fire cape stands in anywhere.
+      expect(result.cells.filter((cell) => cell?.standIn?.ownedId === FIRE_CAPE), where).toEqual([]);
+      // Every wiki item of a stood-in cell stays among what was not found, with its price.
+      expect(result.notFound.map((entry) => entry.raw), where).toEqual(expect.arrayContaining(['Scorching bow', 'Blood ancient sceptre', 'Burning claws', "Ava's assembler", 'Bracelet of slaughter']));
+      expect(result.notFound.find((entry) => entry.raw === 'Scorching bow'), where).toMatchObject({ need: 1, ref: itemView('Scorching bow', SCORCHING_BOW) });
+      expect(checkInventory(result, sire().extras[0], ctx, { ...callFor(sire(), table(n)), variant: null }, 'bank', { carried: onScreen(ctx, callFor(sire(), table(n))).special, roles: onScreen(ctx, callFor(sire(), table(n))).roles }), where).toEqual([]);
+    }
+  });
+
+  it('inventory: no stand-in in Recommended', () => {
+    const ctx = contextFor(holding(SIRE_BANK));
+    const call = callFor(sire(), table(5));
+    const { roles } = onScreen(ctx, call);
+    // Recommended stays the wiki as written, even with a role book handed over by mistake.
+    const recommended = annotateInventory(sire().extras[0], ctx, { ...call, variant: null }, { mode: 'recommended', special: [], roles });
+    expect(recommended.cells.filter((cell) => cell?.status === 'substitute' || cell?.standIn)).toEqual([]);
+    expect(cellNamed(recommended, 'Scorching bow')).toMatchObject({ status: 'missing', chosen: null, standIn: null });
+    // And in bank mode without a role book nothing stands in either.
+    const bare = annotateInventory(sire().extras[0], ctx, { ...call, variant: null }, { mode: 'bank', special: [] });
+    expect(bare.cells.filter((cell) => cell?.standIn)).toEqual([]);
+  });
+
+  it('inventory: a found switch stays INV_SWITCH', () => {
+    // The Scorching bow is held: it is found as itself, and nothing stands in for it.
+    const ctx = contextFor(holding([...SIRE_BANK, [SCORCHING_BOW]]));
+    const result = below(ctx, 5);
+    expect(cellNamed(result, 'Scorching bow')).toMatchObject({ status: 'owned', have: 1, held: 1, chosen: null, standIn: null, reason: reason('INV_SWITCH'), warning: null });
+    expect(result.notFound.map((entry) => entry.raw)).not.toContain('Scorching bow');
+    // The blowpipe then stands in for nothing else of the grid.
+    expect(result.cells.filter((cell) => cell?.standIn?.ownedId === TOXIC_BLOWPIPE)).toEqual([]);
+  });
+
+  it('inventory: a cell of a found other version is no stand-in', () => {
+    // A Blood ancient sceptre (l) is a version of the wiki's item: the cell is found, and the
+    // Trident stands in for nothing.
+    const ctx = contextFor(holding([...SIRE_BANK, [BLOOD_ANCIENT_SCEPTRE_L]]));
+    const result = below(ctx, 5);
+    expect(cellNamed(result, 'Blood ancient sceptre')).toMatchObject({ status: 'owned', have: 1, held: 1, chosen: null, standIn: null, reason: reason('INV_SWITCH') });
+    expect(result.cells.filter((cell) => cell?.standIn?.ownedId === TRIDENT_OF_THE_SEAS)).toEqual([]);
+    // The same of an uncharged copy: a Toxic blowpipe (empty) for the wiki's Toxic blowpipe.
+    expect(cellOf('Toxic blowpipe', holding([[TOXIC_BLOWPIPE_EMPTY]]))).toMatchObject({ status: 'owned', have: 1, standIn: null, reason: reason('INV_SWITCH') });
+  });
+
+  it('inventory: an ammunition cell reads the weapon a stand-in put in the grid', () => {
+    // The synthetic page of switches.test.js modelled on Phantom Muspah's "Magic & Ranged": the
+    // grid carries the Twisted bow, the Zaryte crossbow and Ruby dragon bolts (e); the Ranged
+    // table lists the Armadyl and the Rune crossbow at weapon4 and weapon5, and Ruby bolts (e) at
+    // ammo2. The setup on screen is the Magic table, which wears the Trident.
+    const RANGED = { head: ['Masori mask (f)'], body: ['Masori body (f)'], legs: ['Masori chaps (f)'], cape: ["Dizana's quiver"], feet: ['Avernic treads (max)'], hands: ['Zaryte vambraces'] };
+    const MAGIC = { head: ['Ancestral hat'], body: ['Ancestral robe top'], legs: ['Ancestral robe bottom'], cape: ['Imbued god cape'], feet: ['Eternal boots'], hands: ['Tormented bracelet'] };
+    const muspah = (cells) => syntheticTables([
+      { label: 'Magic', slots: { ...MAGIC, weapon: ["Tumeken's shadow", 'Trident of the Seas'] } },
+      {
+        label: 'Ranged',
+        slots: { ...RANGED, weapon: ['Twisted bow', 'Zaryte crossbow', 'Toxic blowpipe', 'Armadyl crossbow', 'Rune crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)', 'Dragon arrow'] },
+      },
+    ], [`{{Inventory|${cells.join('|')}}}`]);
+    const ARMADYL_CROSSBOW = 11785;
+    const RUBY_BOLTS_E = 9242;
+    const ctx = contextFor(holding([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW], [RUBY_BOLTS_E, 200], [SHARK, 5]]));
+    const annotated = (cells) => {
+      const page = muspah(cells);
+      const call = callFor(page, page.variants[0]);
+      const { special, roles } = onScreen(ctx, call);
+      return annotateInventory(page.extras[0], ctx, { ...call, variant: null }, { mode: 'bank', special: [], carried: special, roles });
+    };
+    // The Twisted bow takes the blowpipe the Ranged table wears (row 3); the Zaryte crossbow finds
+    // it taken and takes the Armadyl crossbow of row 4; the bolts then take Ruby bolts (e) of
+    // ammo row 2, which the Armadyl crossbow fires. Weapon cells are judged first, so the bolts
+    // read the crossbow also where the wiki writes them before it.
+    for (const cells of [['Twisted bow', 'Zaryte crossbow', 'Ruby dragon bolts (e)', 'Shark'], ['Ruby dragon bolts (e)', 'Twisted bow', 'Zaryte crossbow', 'Shark']]) {
+      const result = annotated(cells);
+      const standOf = (name) => cellNamed(result, name)?.standIn;
+      expect(standOf('Twisted bow'), cells.join()).toMatchObject({ kind: 'listed', ownedId: TOXIC_BLOWPIPE });
+      expect(standOf('Zaryte crossbow'), cells.join()).toMatchObject({ kind: 'row', ownedId: ARMADYL_CROSSBOW });
+      expect(standOf('Ruby dragon bolts (e)'), cells.join()).toEqual({ kind: 'row', variantId: 'Synthetic#g1', slot: 'ammo', cls: 'ranged', ownedId: RUBY_BOLTS_E });
+      expect(cellNamed(result, 'Ruby dragon bolts (e)'), cells.join()).toMatchObject({ status: 'substitute', held: 1, chosen: itemView('Ruby bolts (e)', RUBY_BOLTS_E) });
+    }
+    // Without a crossbow held nothing fires bolts: the bolt cell stays empty.
+    const ctxNone = contextFor(holding([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [RUBY_BOLTS_E, 200]]));
+    const page = muspah(['Twisted bow', 'Zaryte crossbow', 'Ruby dragon bolts (e)']);
+    const call = callFor(page, page.variants[0]);
+    const { special, roles } = onScreen(ctxNone, call);
+    const none = annotateInventory(page.extras[0], ctxNone, { ...call, variant: null }, { mode: 'bank', special: [], carried: special, roles });
+    expect(cellNamed(none, 'Ruby dragon bolts (e)')).toMatchObject({ status: 'missing', standIn: null });
+  });
+
+  it('inventory: under the rule a stand-in is cheap', () => {
+    // Callisto with the Wilderness fixtures, as in switches.test.js: the Magic inventory carries a
+    // Black d'hide body and chaps, which the Ranged table lists. Under the rule (3 kept, a limit
+    // of 25,000) the Ranged walk keeps the Masori body, whose loss is far over the limit, and
+    // wears the Red d'hide chaps (2,426 gp): the body cell stays empty, the chaps cell takes them.
+    const MASORI_BODY = 27229;
+    const RED_DHIDE_CHAPS = 2495;
+    const RUNE_CROSSBOW = 9185;
+    const RUBY_BOLTS_E = 9242;
+    const MYSTIC_ROBE_TOP = 4091;
+    const MYSTIC_ROBE_BOTTOM = 4093;
+    const callisto = wildernessActivity('Callisto/Strategies');
+    const magic = variantNamed(callisto, 'Magic');
+    const ctx = contextFor(holding([[MASORI_BODY], [RED_DHIDE_CHAPS], [RUNE_CROSSBOW], [TRIDENT_OF_THE_SEAS], [RUBY_BOLTS_E, 200], [MYSTIC_ROBE_TOP], [MYSTIC_ROBE_BOTTOM]]));
+    const withRisk = (on) => {
+      const call = callFor(callisto, magic);
+      return { ...call, risk: riskProfile(call, { wildernessKept: 3, wildernessLimit: 25000, wildernessRiskOff: on ? [] : [callisto.id] }) };
+    };
+    const annotated = (call) => {
+      const { special, roles } = onScreen(ctx, call);
+      return annotateInventory(magic.inventories[0], ctx, call, { mode: 'bank', special, roles });
+    };
+    const on = annotated(withRisk(true));
+    expect(cellNamed(on, "Black d'hide body")).toMatchObject({ status: 'missing', standIn: null, held: 0 });
+    expect(cellNamed(on, "Black d'hide chaps")).toMatchObject({ status: 'substitute', held: 1, standIn: { kind: 'listed', ownedId: RED_DHIDE_CHAPS } });
+    // What the inventory carries to the Wilderness counts the chaps it draws.
+    expect(on.risk.total).toBeGreaterThan(0);
+    // With the switch off a stand-in is chosen as anywhere: the Masori body.
+    const off = annotated(withRisk(false));
+    expect(cellNamed(off, "Black d'hide body")).toMatchObject({ status: 'substitute', standIn: { kind: 'listed', ownedId: MASORI_BODY } });
   });
 });
 

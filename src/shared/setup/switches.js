@@ -35,15 +35,19 @@ const POISONED = /\(p\+{0,2}\)\s*$/i;
 const FIRED_KINDS = ['arrow', 'bolt', 'boltRack', 'javelin', 'atlatlDart'];
 // The call fields a walk does not read, or that name the setup on screen and not its form (D31).
 const NOT_OF_THE_FORM = ['activity', 'variant', 'summaries', 'tabs', 'tab'];
+// The kinds of a stand-in (Stand.kind): the four of a gear switch, in the order its candidates
+// are asked (D3), then the two of a special-attack weapon (D4).
+export const STAND_IN_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
 const listsOf = (slot) => (slot === 'weapon' ? WEAPON_LISTS : [slot]);
 
-// The class an item is worn for, from its equipment row (D2): a weapon's by weaponFacts(), any
-// other piece's by its bonuses (gearClass()); null for a piece without an offensive bonus.
-const classOfRow = (row) => (row.slot === 'weapon' ? weaponFacts(row).cls : gearClass(row));
+// row: an equipment.json row. → the class an item is worn for (D2): a weapon's by weaponFacts(),
+// any other piece's by its bonuses (gearClass()); null for a piece without an offensive bonus,
+// and for no row. The one reading of the class of a role and of its stand-in.
+export const itemClass = (row) => (!isObject(row) ? null : row.slot === 'weapon' ? weaponFacts(row).cls : gearClass(row));
 // What an item fires, or is fired as: a weapon's ammunition kind, an ammunition item's own kind.
 const takesOfRow = (row) => (row.slot === 'weapon' ? weaponFacts(row).takes : row.slot === 'ammo' ? ammoKindOf(row) : null);
 
@@ -102,7 +106,7 @@ export function cellRole(ctx, activity, ref) {
     return [...places.values()];
   }));
 
-  const cls = classOfRow(row);
+  const cls = itemClass(row);
   const gear = placesIn(listsOf(row.slot));
   if (gear.length > 0) {
     return { kind: 'gear', slot: row.slot, cls, category: row.slot === 'weapon' ? row.category ?? null : null, takes: takesOfRow(row), cells: gear };
@@ -139,13 +143,28 @@ function selectionOf(ctx, call, variant) {
   return walks.get(key);
 }
 
-// ids: [itemId], with an id as often as a copy of it is in use. → Taken { has(id), count(id),
-// add(id) }: the ids D3 calls taken, as standIn() reads them.
-export function takenOf(ids = []) {
+// ids: [itemId], with an id as often as a copy of it is in use. stacks: [itemId] of which every
+// held copy is in use (a stack the setup wears, wornStack()). → Taken { has(id), count(id),
+// add(id) }: the ids D3 calls taken, as standIn() reads them; count() of a stack is Infinity.
+export function takenOf(ids = [], { stacks = [] } = {}) {
   const counts = new Map();
+  const whole = new Set(listOf(stacks));
   const add = (id) => counts.set(id, (counts.get(id) ?? 0) + 1);
   listOf(ids).forEach(add);
-  return { has: (id) => counts.has(id), count: (id) => counts.get(id) ?? 0, add };
+  return { has: (id) => counts.has(id) || whole.has(id), count: (id) => (whole.has(id) ? Infinity : counts.get(id) ?? 0), add };
+}
+
+// The categories of a weapon that is a stack where it is held more than once (D25: a thrown
+// weapon or chinchompas held more than once is carried as its held stack).
+const STACK_CATEGORIES = ['Thrown', 'Chinchompas'];
+
+// ctx: the SetupContext. id: a worn pick of the setup on screen. → whether the setup wears it as
+// a stack, which puts every held copy in use (D3): ammunition, whose slot holds the whole stack,
+// and a thrown weapon or chinchompas held more than once.
+export function wornStack(ctx, id) {
+  const row = ctx.index.equipmentFor(id);
+  if (!isObject(row)) return false;
+  return row.slot === 'ammo' || (row.slot === 'weapon' && STACK_CATEGORIES.includes(row.category) && ctx.ownership.qty(id) > 1);
 }
 
 // The item a held copy is drawn as: its own name, shown by its page as a pick is (select.js).
@@ -193,7 +212,7 @@ export function standIn(ctx, call, role, taken, { weapons = [], carried = [] } =
   function accepts(id, kind) {
     if (!Number.isInteger(id) || !free(id) || ownership.marked(id) || index.versionClass(id) === 'broken') return false;
     const row = index.equipmentFor(id);
-    if (!isObject(row) || classOfRow(row) !== role.cls) return false;
+    if (!isObject(row) || itemClass(row) !== role.cls) return false;
     if (role.kind === 'gear' && row.slot !== role.slot) return false;
     if (kind === 'fill' && role.slot === 'weapon' && row.category !== role.category) return false;
     if (isAmmo) {
@@ -219,7 +238,7 @@ export function standIn(ctx, call, role, taken, { weapons = [], carried = [] } =
     const row = index.equipmentFor(ownedId);
     const fires = row.slot === 'weapon' ? weaponFacts(row).takes : null;
     const ammo = role.kind === 'gear' && role.slot === 'weapon' && fires !== role.takes ? { wiki: role.takes, standIn: fires } : null;
-    return { ownedId, ref: heldView(index, ownedId), kind, variantId: variant.id, variantLabel: variant.label, slot: row.slot, cls: classOfRow(row), ammo };
+    return { ownedId, ref: heldView(index, ownedId), kind, variantId: variant.id, variantLabel: variant.label, slot: row.slot, cls: itemClass(row), ammo };
   };
   // The first alternative of some cells, as written, that gives a copy of the kind. An alternative
   // that names the wiki's item is passed over by itself: nothing of that item is held, or the cell

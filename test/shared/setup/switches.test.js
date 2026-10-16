@@ -7,11 +7,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
-import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
+import { annotateInventory } from '../../../src/shared/setup/inventory.js';
 import { isCheap, riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
-import { callKey, cellRole, createRoleBook, standIn, takenOf } from '../../../src/shared/setup/switches.js';
-import { findTemplates } from '../../../src/shared/setup/wikitext.js';
+import { callKey, cellRole, createRoleBook, standIn, takenOf, wornStack } from '../../../src/shared/setup/switches.js';
 import {
   accountWith,
   activity,
@@ -20,6 +19,7 @@ import {
   contextFor,
   index,
   syntheticPage,
+  syntheticTables,
   variantNamed,
   wildernessActivity,
 } from './data.js';
@@ -82,9 +82,10 @@ function onScreen(ctx, call) {
 // What stands in for each group of a grid's cells, judged as the plan's 5.1 says
 // annotateInventory() judges them: the groups of a weapon role (a gear role of the slot weapon,
 // or a special role) first, then the others, each in wiki order. taken holds the setup's worn
-// picks, the special-attack weapons it carries (for a gear role only), every id an item cell of
-// the grid names, and the stands chosen so far. A cell whose own item is found has no stand; a
-// found weapon, as a stand-in weapon, is a weapon the grid holds for an ammunition role.
+// picks (a worn stack with every held copy, wornStack()), the special-attack weapons it carries
+// (for a gear role only), every id an item cell of the grid names, and the stands chosen so far.
+// A cell whose own item is found has no stand; a found weapon, as a stand-in weapon, is a weapon
+// the grid holds for an ammunition role.
 // → Map<wikiName, { role, stand }> for the cells whose item is not found and that have a role.
 function standsOf(ctx, call, grid) {
   const { worn, carried } = onScreen(ctx, call);
@@ -106,7 +107,7 @@ function standsOf(ctx, call, grid) {
         continue;
       }
       if (role === null) continue;
-      const taken = takenOf([...worn, ...(role.kind === 'gear' ? carried.map((entry) => entry.ownedId) : []), ...named, ...stood]);
+      const taken = takenOf([...worn, ...(role.kind === 'gear' ? carried.map((entry) => entry.ownedId) : []), ...named, ...stood], { stacks: worn.filter((id) => wornStack(ctx, id)) });
       const stand = book.standIn(role, taken, { weapons });
       if (stand) {
         stood.push(stand.ownedId);
@@ -123,17 +124,7 @@ const shown = (stand) => (stand ? [index().nameOf(stand.ownedId), stand.kind, st
 const standsShown = (stands) => Object.fromEntries([...stands].map(([name, { stand }]) => [name, shown(stand)]));
 
 // A page of several gear tables written by hand, with grids that belong to no table (as the
-// Sire's one inventory). tables: [{ label, slots }], each written as syntheticPage() reads it.
-// grids: [written] as the wiki writes an {{Inventory}}.
-function syntheticTables(tables, grids = []) {
-  const variants = tables.map(({ label, slots }, i) => ({ ...syntheticPage(slots, { tabLabel: label }).variants[0], id: `Synthetic#g${i}`, order: i }));
-  const extras = grids.map((written, i) => {
-    const [template] = findTemplates(written, ['Inventory']);
-    return { label: `Inventory ${i + 1}`, headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' };
-  });
-  const page = { ...syntheticPage({}), variants, extras };
-  return buildActivity({ id: 'boss:synthetic', kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null }, activityEnv());
-}
+// Sire's one inventory): syntheticTables() of data.js.
 const grid = (...names) => `{{Inventory|${names.join('|')}}}`;
 // The armour of a whole table of each style, so that a table with it is no part of a setup.
 const MELEE_ARMOUR = { head: ['Torva full helm'], body: ['Torva platebody'], legs: ['Torva platelegs'], cape: ['Infernal cape'], feet: ['Primordial boots'], hands: ['Ferocious gloves'] };
@@ -240,6 +231,26 @@ describe('switches: the Abyssal Sire', () => {
     expect(stands.get('Blood ancient sceptre').stand).toMatchObject({ ownedId: TRIDENT_OF_THE_SEAS, slot: 'weapon', cls: 'magic' });
     expect(stands.get('Burning claws').stand).toMatchObject({ ownedId: DRAGON_CLAWS, kind: 'special', variantId: `${SIRE}#g4`, cls: 'melee' });
     expect(stands.get("Ava's assembler").stand).toMatchObject({ ownedId: AVAS_ACCUMULATOR, slot: 'cape', cls: 'ranged' });
+  });
+
+  it('switches: annotateInventory draws the stands standsOf works out, on each of the eight tables', () => {
+    // Task 2: the inventory judges a grid as this file's standsOf() does, so the stands of the
+    // test above are what the page's one inventory draws below each setup.
+    for (const held of [SIRE_BANK, [...SIRE_BANK, [ANCIENT_SCEPTRE]], without(SIRE_BANK, DRAGON_CLAWS)]) {
+      const ctx = ctxOf(held);
+      for (let n = 0; n < 8; n += 1) {
+        const call = callFor(sire(), table(n));
+        const { worn, carried } = onScreen(ctx, call);
+        const result = annotateInventory(sireGrid(), ctx, { ...call, variant: null }, { mode: 'bank', special: [], carried, roles: createRoleBook(ctx, call, { worn, carried }) });
+        const stands = standsOf(ctx, call, sireGrid());
+        const drawn = Object.fromEntries(result.cells.filter((cell) => cell?.ref && stands.has(cell.ref.wikiName))
+          .map((cell) => [cell.ref.wikiName, cell.standIn === null ? null : [index().nameOf(cell.standIn.ownedId), cell.standIn.kind, cell.standIn.variantId]]));
+        const expected = Object.fromEntries([...stands].map(([name, { stand }]) => [name, stand === null ? null : [index().nameOf(stand.ownedId), stand.kind, stand.variantId]]));
+        // Not vacuous: the four switch cells with a role, whatever the bank.
+        expect(Object.keys(expected).sort(), table(n).label).toEqual(["Ava's assembler", 'Blood ancient sceptre', 'Burning claws', 'Scorching bow']);
+        expect(drawn, table(n).label).toEqual(expected);
+      }
+    }
   });
 
   it('switches: … with an Ancient sceptre held too, Blood ancient sceptre takes the Ancient sceptre, kind cell', () => {
@@ -576,6 +587,38 @@ describe('switches: stand-ins on synthetic pages', () => {
     expect(melee.get('Abyssal tentacle').stand).toBeNull();
     // Free, the claws stand in for the tentacle: of two held, the setup carries one.
     expect(shown(stands(['Abyssal tentacle'], [[TOXIC_BLOWPIPE], [DRAGON_CLAWS, 2]]).get('Abyssal tentacle').stand)).toEqual(['Dragon claws', 'listed', 'Melee']);
+  });
+});
+
+describe('switches: a stack the setup wears', () => {
+  const RUNE_DART = 811;
+  const DIAMOND_BOLTS_E = 9243;
+
+  it('switches: a stack the setup wears is taken whole', () => {
+    // Ammunition is worn as its whole stack, and so is a thrown weapon held more than once (D25):
+    // every held copy is in use. A blowpipe held once and a whip held twice are pieces.
+    const ctx = ctxOf([[RUBY_BOLTS_E, 200], [RUNE_DART, 2000], [TOXIC_BLOWPIPE], [ABYSSAL_WHIP, 2]]);
+    expect([RUBY_BOLTS_E, RUNE_DART, TOXIC_BLOWPIPE, ABYSSAL_WHIP].map((id) => wornStack(ctx, id))).toEqual([true, true, false, false]);
+    const taken = takenOf([ABYSSAL_WHIP], { stacks: [RUBY_BOLTS_E] });
+    expect([taken.has(RUBY_BOLTS_E), taken.count(RUBY_BOLTS_E), taken.count(ABYSSAL_WHIP), taken.count(TOXIC_BLOWPIPE)]).toEqual([true, Infinity, 1, 0]);
+  });
+
+  it("switches: Vorkath's Diamond dragon bolts (e) take the Diamond bolts (e) beside the worn Ruby bolts (e), never the worn stack", () => {
+    // The Ranged table's ammo rows: 1 "Ruby dragon bolts (e) + Diamond dragon bolts (e)", 2 "Ruby
+    // bolts (e) + Diamond bolts (e)". Its own inventory packs Diamond dragon bolts (e), part 2 of
+    // row 1. With a Rune crossbow (weapon row 5) the setup wears the Ruby bolts (e) of row 2, the
+    // whole stack.
+    const vorkath = activity('Vorkath/Strategies');
+    const ranged = variantNamed(vorkath, 'Ranged');
+    const call = callFor(vorkath, ranged);
+    const both = ctxOf([[RUNE_CROSSBOW], [RUBY_BOLTS_E, 500], [DIAMOND_BOLTS_E, 500], [SHARK, 10]]);
+    expect(onScreen(both, call).worn).toEqual(expect.arrayContaining([RUNE_CROSSBOW, RUBY_BOLTS_E]));
+    // The naming cell holds nothing found; the table's pick is the worn stack; the other row's
+    // alternatives give the Diamond bolts (e).
+    expect(shown(standsOf(both, call, ranged.inventories[0]).get('Diamond dragon bolts (e)').stand)).toEqual(['Diamond bolts (e)', 'row', 'Ranged']);
+    // Without them the cell stays empty: 500 Ruby bolts (e) are held, and all are worn.
+    const ruby = ctxOf([[RUNE_CROSSBOW], [RUBY_BOLTS_E, 500], [SHARK, 10]]);
+    expect(standsOf(ruby, call, ranged.inventories[0]).get('Diamond dragon bolts (e)').stand).toBeNull();
   });
 });
 

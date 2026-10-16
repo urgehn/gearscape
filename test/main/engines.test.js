@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SMOKE_SLAYER_TASK } from '../../scripts/smoke-profile.mjs';
 import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engines.js';
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
+import { foundOnly } from '../../src/renderer/components/foundOnly.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { createDatasets } from '../../src/main/wiki/index.js';
 import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
@@ -1538,6 +1539,55 @@ describe('engines', () => {
     // Recommended replaces nothing.
     expect(recommended.extras[0].cells.filter(Boolean).some((cell) => cell.status === 'substitute')).toBe(false);
     expect((await engines.setup(id, ask('boss:yama'))).extras).toBe(recommended.extras);
+  });
+
+  // The user's report of 2026-10-15 (the set alternative plan, task 2): the Abyssal Sire, "From my
+  // bank", Melee - Defence reduction. The page's one inventory carries the Scorching bow and the
+  // Blood ancient sceptre, which the bank lacks, while the page's Ranged and Magic tables wear the
+  // Toxic blowpipe and the Trident of the Seas from it. The bank is invented for the test.
+  const SIRE = 'Abyssal Sire/Strategies';
+  const SIRE_BANK = [
+    [12926], [11907], [13652], [10499], [ABYSSAL_WHIP], [12954], [6570], [772], [13441, 12], [3024, 10],
+  ].map(([id, qty = 1]) => ({ id, qty })); // the blowpipe, the Trident, the claws, the accumulator, the whip, the defender, the Fire cape, the Dramen staff, food and restores
+
+  it("engines: the Sire's extras on Melee - Defence reduction draw Toxic blowpipe and Trident of the seas", async () => {
+    const { engines, id, settings } = world({ account: fx.accountWith({ bank: SIRE_BANK }) });
+    const view = await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g5`));
+    expect(view.variants.find((variant) => variant.id === view.chosen.variantId).label).toBe('Melee - Defence reduction');
+
+    const [below] = view.extras;
+    expect(below.label).toBe('Inventory recommendations › Melee and ranged');
+    const shown = foundOnly(below);
+    const drawn = shown.cells.filter(Boolean).map((cell) => [cell.ref.wikiName, cell.chosen?.wikiName ?? null, cell.held]);
+    // The bow's cell takes the blowpipe of the Ranged tables, the sceptre's the Trident of the
+    // Phase 1 Magic table, each with the one copy held.
+    expect(drawn).toEqual(expect.arrayContaining([['Scorching bow', 'Toxic blowpipe', 1], ['Blood ancient sceptre', 'Trident of the Seas', 1]]));
+    // The folded line still counts the wiki's bow and sceptre as not found.
+    expect(below.notFound.map((entry) => entry.raw)).toEqual(expect.arrayContaining(['Scorching bow', 'Blood ancient sceptre']));
+    // The stand-ins keep their lines, named by the item that stands in.
+    expect(shown.lines.map((line) => line.ref.wikiName)).toEqual(expect.arrayContaining(['Toxic blowpipe', 'Trident of the Seas']));
+
+    // Recommended on the same page draws the Scorching bow with its cross and no stand-in.
+    settings.mode = 'recommended';
+    const wiki = await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g5`));
+    const bow = wiki.extras[0].cells.find((cell) => cell?.ref?.wikiName === 'Scorching bow');
+    expect(bow).toMatchObject({ status: 'missing', chosen: null, standIn: null });
+    expect(wiki.extras[0].cells.filter((cell) => cell?.standIn)).toEqual([]);
+  });
+
+  it('engines: the extras of two variants of one page differ where their worn items differ', async () => {
+    const { engines, id } = world({ account: fx.accountWith({ bank: SIRE_BANK }) });
+    const standsOf = (view) => view.extras[0].cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName]);
+    // Melee - Defence reduction wears neither the blowpipe nor the Trident: both stand in. The
+    // Ranged table of Phase 2 wears the blowpipe and the accumulator itself, so the bow's and the
+    // assembler's cells stay empty below it.
+    const melee = await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g5`));
+    const ranged = await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g7`));
+    expect(standsOf(melee)).toEqual([["Ava's assembler", "Ava's accumulator"], ['Scorching bow', 'Toxic blowpipe'], ['Burning claws', 'Dragon claws'], ['Blood ancient sceptre', 'Trident of the Seas']]);
+    expect(standsOf(ranged)).toEqual([['Burning claws', 'Dragon claws'], ['Blood ancient sceptre', 'Trident of the Seas']]);
+    // Each is kept under the setup on screen: the same setup again gives the same extras.
+    expect((await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g5`))).extras).toBe(melee.extras);
+    expect((await engines.setup(id, ask('boss:abyssal-sire', `${SIRE}#g7`))).extras).toBe(ranged.extras);
   });
 
   it('setup() names the items the account marked as not usable', async () => {

@@ -124,6 +124,60 @@ const missingRequired = refusing(
   },
 );
 
+// --- Switches from the bank (the set alternative plan, 5.7, task 2; the amendment's 9.12) ------
+
+// The word a slot is named with in "stands in as the {cls} {slot} switch".
+const ROLE_SLOT_WORDS = Object.freeze({
+  weapon: 'weapon', shield: 'shield', head: 'helm', body: 'body', legs: 'legs', cape: 'cape', neck: 'amulet', hands: 'gloves', feet: 'boots', ring: 'ring', ammo: 'ammunition',
+});
+// What a weapon fires from the ammunition slot (AmmoKind of weapons.js), in words.
+const AMMO_WORDS = Object.freeze({ arrow: 'arrows', bolt: 'bolts', boltRack: 'bolt racks', javelin: 'javelins', atlatlDart: 'atlatl darts' });
+const STYLE_CLASSES = ['melee', 'ranged', 'magic'];
+// Why a stand-in stands in, by its kind: the four of a gear switch, then the two of a
+// special-attack weapon.
+const STAND_IN_WHY = Object.freeze({
+  cell: 'the wiki lists it beside {wikiItem} for the {variant} setup of this page.',
+  listed: 'the {variant} setup of this page wears it from your synced bank, and the wiki lists it there.',
+  row: 'the wiki lists it for the {variant} setup of this page.',
+  fill: "the {variant} setup of this page wears it from your synced bank, as GearScape's estimate where the wiki's list holds nothing found.",
+});
+const SPECIAL_WHY = Object.freeze({
+  special: 'the wiki lists it for the {variant} setup of this page.',
+  carried: 'this setup carries it, and the wiki lists it for the {variant} setup of this page.',
+});
+// A gear switch names its slot and the setup it comes from; a special-attack weapon the setup.
+// A slot, a class or a kind no sentence has is refused, and so is a kind without what it names.
+const switchRole = refusing(
+  (params) => {
+    if (has(params.slot) && !Object.hasOwn(ROLE_SLOT_WORDS, params.slot)) return 'slot';
+    if (has(params.cls) && !STYLE_CLASSES.includes(params.cls)) return 'cls';
+    if (Object.hasOwn(STAND_IN_WHY, params.kind)) return has(params.slot) && has(params.variant) ? null : 'kind';
+    return Object.hasOwn(SPECIAL_WHY, params.kind) && has(params.variant) ? null : 'kind';
+  },
+  (params) => {
+    const lead = '{wikiItem} was not found in your synced bank. {chosen} stands in as the ';
+    if (Object.hasOwn(SPECIAL_WHY, params.kind)) return `${lead}special-attack weapon: ${SPECIAL_WHY[params.kind]}`;
+    return `${lead}${has(params.cls) ? '{cls} ' : ''}${ROLE_SLOT_WORDS[params.slot]} switch: ${STAND_IN_WHY[params.kind]}`;
+  },
+);
+// What each side fires, of which at least one is given and the two differ. With neither the
+// sentence keeps the placeholder {fires}, which has no value, and reason() refuses it.
+const switchAmmo = refusing(
+  (params) => {
+    const unknown = ['fires', 'wikiFires'].find((name) => has(params[name]) && !Object.hasOwn(AMMO_WORDS, params[name]));
+    if (unknown !== undefined) return unknown;
+    return has(params.fires) && params.fires === params.wikiFires ? 'fires' : null;
+  },
+  (params) => {
+    const fires = has(params.fires) ? AMMO_WORDS[params.fires] : null;
+    const wikiFires = has(params.wikiFires) ? AMMO_WORDS[params.wikiFires] : null;
+    if (fires !== null && wikiFires !== null) return `{chosen} fires ${fires}, where {wikiItem} fires ${wikiFires}: bring ${fires} for this switch.`;
+    if (fires !== null) return `{chosen} fires ${fires}, which {wikiItem} does not: bring ${fires} for this switch.`;
+    if (wikiFires !== null) return `{chosen} takes no ammunition in the ammunition slot, where {wikiItem} fires ${wikiFires}.`;
+    return '{chosen} fires {fires}.';
+  },
+);
+
 // --- The sentences of a Wilderness setup (the Wilderness spec's section 6, its plan's 5.4) -----
 
 // The items kept on a death, as the settings offer them (ruling 5): a form for each. An item is
@@ -595,6 +649,11 @@ const CATALOGUE = {
   INV_SWITCH: ['WIKI', 'info', '', '', 'Gear switch from the wiki setup.'],
   INV_SWITCH_MISSING: ['ACCOUNT', 'info', 'item', '',
     'Gear switch from the wiki setup. {item} was not found in your synced bank.'],
+  // A gear switch of the wiki's inventory that the bank lacks, filled from the bank by the tables
+  // of the page that name it (the set alternative plan, D1 to D8): why it stands in, by its kind,
+  // and what it fires where that is not what the wiki's item fires.
+  INV_SWITCH_ROLE: ['RULE', 'info', 'wikiItem chosen kind', 'slot cls variant', switchRole],
+  INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],
   INV_REQUIRED: ['RULE', 'info', 'against', '', 'Needed for {against}.'],
   INV_AUTOFINISH: ['ACCOUNT', 'info', 'against', '', 'Your account has the auto-finish unlock for {against}.'],
   INV_RUNES: ['WIKI', 'info', 'runes', '', 'Runes the wiki puts in the rune pouch: {runes}.'],

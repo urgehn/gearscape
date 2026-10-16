@@ -780,10 +780,12 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     const pack = elementOf(draw(view), '<div class="doll-col doll-pack">');
     const slots = slotsOfPack(pack);
 
-    // Vorkath for the mid bank: the bolts and three Guthix rests were not found; four cells were
-    // filled by a substitute.
-    expect(inventory.cells.filter((cell) => cell?.status === 'missing')).toHaveLength(4);
-    expect(inventory.cells.filter((cell) => cell?.status === 'substitute')).toHaveLength(4);
+    // Vorkath for the mid bank: three Guthix rests were not found; five cells were filled by a
+    // substitute: the Diamond bolts (e) and the Toxic blowpipe stand in for the wiki's Diamond
+    // dragon bolts (e) and Zaryte crossbow (the set alternative plan, task 2), three consumables
+    // of other classes for the wiki's potions.
+    expect(inventory.cells.filter((cell) => cell?.status === 'missing')).toHaveLength(3);
+    expect(inventory.cells.filter((cell) => cell?.status === 'substitute')).toHaveLength(5);
     expect(slots).toHaveLength(28);
     inventory.cells.forEach((cell, i) => {
       if (filledCell(cell)) expect(slots[i], `slot ${i + 1}`).not.toMatch(/^ inv-slot-empty/);
@@ -794,7 +796,8 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     expect(slots[swapped]).toContain(`aria-label="${escapeHtml(inventory.cells[swapped].chosen.wikiName)}"`);
     expect(pack).not.toMatch(/inv-missing|inv-unresolved|tip-state-missing|>not found</);
     expect(pack).not.toContain('Guthix rest');
-    expect(pack).not.toContain('Diamond dragon bolts (e)');
+    // The wiki's bolts are drawn nowhere; the sentence of their stand-in names them.
+    expect(pack).not.toMatch(/(?:alt|aria-label)="Diamond dragon bolts \(e\)"/);
     // Its card names the item that stands in, says why, and counts nothing: what is held of the
     // wiki's item is none, and is not said of the one that stands in.
     const card = cardOf(pack, `tip-inv-${swapped}`);
@@ -811,10 +814,11 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     const closed = elementOf(draw(view), '<div class="doll-col doll-pack">');
     const line = elementOf(closed, '<div class="fold inv-not-found">');
 
-    expect(inventory.notFound.map((entry) => entry.raw)).toEqual(['Diamond dragon bolts (e)', 'Guthix rest', 'Law rune', 'Dust rune', 'Chaos rune']);
+    // The wiki's bolts and crossbow, of which stand-ins fill the cells, stay among what was not found.
+    expect(inventory.notFound.map((entry) => entry.raw)).toEqual(['Diamond dragon bolts (e)', 'Zaryte crossbow', 'Guthix rest', 'Law rune', 'Dust rune', 'Chaos rune']);
     expect(line).toBe(
       `<div class="fold inv-not-found"><button type="button" class="fold-toggle" id="fold-notFound-inv" data-action="fold" data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${
-        sentence(reason('INV_NOT_FOUND', { n: 5 }))
+        sentence(reason('INV_NOT_FOUND', { n: 6 }))
       }</button></div>`,
     );
     expect(closed.indexOf('<div class="fold inv-not-found">')).toBeGreaterThan(closed.indexOf('<div class="inv-pack '));
@@ -822,14 +826,14 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     const open = elementOf(elementOf(draw(view, { folds: { notFound: true } }), '<div class="doll-col doll-pack">'), '<div class="fold inv-not-found">');
     const items = open.split('<li class="setup-item">').slice(1);
     expect(open).toContain('data-key="inv" aria-expanded="true"');
-    expect(items).toHaveLength(5);
+    expect(items).toHaveLength(6);
     // Each with its icon, the amount the wiki packs where that is more than one, and its price.
-    expect(items[1]).toContain(`<img class="item-icon" src="${IMAGES}Guthix_rest(4).png"`);
-    expect(items[1]).toContain('<span class="setup-item-name">Guthix rest</span><span class="setup-item-qty">× 3</span>');
-    expect(items[1]).toContain(`<span class="rec-price">about ${formatGp(inventory.notFound[1].price)}</span>`);
+    expect(items[2]).toContain(`<img class="item-icon" src="${IMAGES}Guthix_rest(4).png"`);
+    expect(items[2]).toContain('<span class="setup-item-name">Guthix rest</span><span class="setup-item-qty">× 3</span>');
+    expect(items[2]).toContain(`<span class="rec-price">about ${formatGp(inventory.notFound[2].price)}</span>`);
     expect(items[0]).not.toContain('setup-item-qty');
     // The runes of the pouch say that they go there.
-    expect(items[2]).toContain('<span class="setup-item-name">Law rune</span><span class="setup-item-slot">Rune pouch</span><span class="rec-price">about 122</span>');
+    expect(items[3]).toContain('<span class="setup-item-name">Law rune</span><span class="setup-item-slot">Rune pouch</span><span class="rec-price">about 122</span>');
     // Where everything was found there is no line.
     const all = structuredClone(view);
     all.result.inventories[0].notFound = [];

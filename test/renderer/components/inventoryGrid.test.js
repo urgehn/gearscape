@@ -123,8 +123,11 @@ describe('inventoryGrid', () => {
       const shown = entry.chosen ?? entry.ref;
       expect(boxes[k], `slot ${k + 1}`).toContain(escapeHtml(shown.wikiName));
     });
-    // Slot 1 is a gear switch, slot 9 the first karambwan, slot 26 the first Guthix rest.
-    expect(boxes[0]).toContain(`<img class="item-icon" src="${IMAGES}Diamond_dragon_bolts_(e)_5.png" alt="Diamond dragon bolts (e)"`);
+    // Slot 1 is a gear switch, slot 9 the first karambwan, slot 26 the first Guthix rest. The mid
+    // bank lacks the wiki's Diamond dragon bolts (e), and the Diamond bolts (e) the Ranged table
+    // lists beside them stand in, drawn with their own icon (the set alternative plan, D8).
+    expect(boxes[0]).toContain(`<img class="item-icon" src="${IMAGES}Diamond_bolts_(e)_5.png" alt="Diamond bolts (e)"`);
+    expect(boxes[0]).toContain('inv-substitute');
     expect(boxes[8]).toContain('alt="Cooked karambwan"');
     expect(boxes[25]).toContain('alt="Guthix rest"');
   });
@@ -277,7 +280,9 @@ describe('inventoryGrid', () => {
     const shown = lines(draw(inventory));
 
     expect(shown).toHaveLength(inventory.lines.length);
-    expect(shown).toHaveLength(11);
+    // One per item of the grid (inventory.test.js, "annotates the inventory of Vorkath for the mid
+    // bank"): the carried Toxic blowpipe stands in for the Zaryte crossbow and has no line of its own.
+    expect(shown).toHaveLength(10);
     inventory.lines.forEach((line, k) => {
       expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-name">${escapeHtml(line.ref?.wikiName ?? line.clsText)}</span>`);
       expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-count">${line.have} / ${line.need}</span>`);

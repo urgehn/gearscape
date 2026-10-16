@@ -459,7 +459,12 @@ createRoleBook(ctx, call, { worn = [], carried = [] }) → RoleBook
 standIn(ctx, call, role, taken, { weapons = [], carried = [] }) → Stand | null, by D3 and D4 (and D7 under a
                                 risk profile whose switch is on); null without a known bank
 callKey(call) = JSON of call without activity, variant, summaries, tabs and tab, keys sorted (every level)
-takenOf(ids) → Taken { has(id), count(id), add(id) }: a multiset, an id as often as a copy of it is in use
+takenOf(ids, { stacks = [] }) → Taken { has(id), count(id), add(id) }: a multiset, an id as often as a copy of it
+  is in use; an id of `stacks` has every held copy in use (count Infinity)
+wornStack(ctx, id) → whether the setup on screen wears its pick `id` as a stack: ammunition, and a weapon of
+  the categories Thrown or Chinchompas held more than once (D25's reading of a stack)
+itemClass(row) → the class of an equipment row as D2 reads it (weaponFacts().cls, gearClass() else; null)
+STAND_IN_KINDS = ['cell', 'listed', 'row', 'fill', 'special', 'carried']
   Stand = { ownedId, ref: RefView, kind: 'cell'|'listed'|'row'|'fill'|'special'|'carried', variantId,
             variantLabel, slot, cls, ammo }
   ref:  the held copy, named by its own name and shown by its page, as a pick of select.js is
@@ -480,6 +485,8 @@ A candidate is accepted where it is found by `ownership.find` with a copy that i
 Of an alternative (kinds `cell`, `row`, `special`, `carried`) every held copy of its ids that is not taken is tried, in the order `ownership.find` prefers them, and the first that passes stands in. Of a pick (`listed`, `fill`) its `ownedId` alone.
 
 **As built (task 1).** `standIn` is an export of its own beside the book's method, which hands it the book's call and `carried`; `takenOf` builds the multiset `taken` reads; `Stand.ammo` carries the facts of `INV_SWITCH_AMMO`; the book keeps `worn` and `carried`. The tests of task 1 judge a grid with a helper of their own (`standsOf` in `switches.test.js`) as task 2 is to judge it: the groups of a weapon role (a gear role of the slot `weapon`, or a special role) first, then the others, each in wiki order; `taken` as below; `weapons` the setup's worn weapon and the weapon cells found or stood in so far.
+
+**As built (task 2).** A worn stack is taken whole: the setup wears every held copy of its ammunition (and of a thrown weapon held more than once), so the worn Ruby bolts (e) of Vorkath's "Ranged" setup never stand in for the wiki's Diamond dragon bolts (e), whose cell takes the Diamond bolts (e) beside them (`row`). The caller passes the worn stacks to `takenOf` (`stacks`), and `checkInventory` counts them so. The engines pass `carried` = `result.special` in bank mode with or without a risk profile: it is the book's, and the inventory's Wilderness figure reads it only with the switch on, as before. `weapons` holds the setup's worn weapons and every found weapon cell of the grid, whatever its place, and the weapon stand-ins of the first pass. `buildSetup.js` also exports `wornIds(slots)` (the ownedIds of the worn picks) and `checkOtherInventories(results, ctx, call, mode, { carried, worn })`, which builds the same role book as `otherInventories` and holds each result to `checkInventory`; the engines' `selfCheck` uses it for the inventories of no variant. `checkSetup` (rule 10) builds the role book from the result's worn picks and `special`.
 
 **`annotateInventory(grid, ctx, call, { mode, special, carried, roles = null })`.**
 - **The new option.** `roles` is a RoleBook, or null (no stand-ins: Recommended, a test that asks for none).
@@ -511,7 +518,8 @@ Of an alternative (kinds `cell`, `row`, `special`, `carried`) every held copy of
 - A `substitute` with `standIn` is held: `standIn.ownedId` is among the ids of its `source` and `ownership.qty(standIn.ownedId) > 0`. It is none of the worn picks, unless more copies are held. It is named by no other cell of the grid. Its kind is one of the six. Its class equals the wiki item's (D2).
 - A stood-in group is in `notFound`. **The rule of today** that faults a `notFound` entry "and something of it was found" (`inventory.js` line 1085) does not count a cell filled by a stand-in as something of the wiki's item found.
 - No stand-in appears in Recommended mode.
-- A gear-switch cell left `missing` while `roles.roleOf()` gives a role and `roles.standIn()` gives a stand is a fault (the invariant form of `switchLeftEmpty`).
+- A gear-switch cell left `missing` while `roles.roleOf()` gives a role and `roles.standIn()` gives a stand is a fault (the invariant form of `switchLeftEmpty`). Its `taken` holds every stand-in of the grid, so a cell left empty because an earlier cell took the copy is no fault.
+- As built: also a fault are a `standIn` on a cell that is no `substitute` or no gear switch, a `chosen` that is not the item of `standIn.ownedId`, a `standIn.cls` that is not the class of its own row, and a gear switch that is a `substitute` without `standIn` (the special-list substitute of today is gone).
 
 **The dry run (task 3).** `scripts/dry-run-sets.mjs` exports:
 - `switchCheck(view, own) → [fault]`. The check's own reading (`own`) works out, for a cell of a drawn inventory of a bank-mode view, its naming cells and tables by walking the lists itself, the item's class from the equipment row, and the candidates of D3 and D4 from the dry run's own built setups of the naming tables and the bank's items. A candidate counts as taken where it is worn or carried by the setup on screen, named by another cell, or already the stand-in of an earlier cell of the grid, up to `ownership.qty`. Its faults:
@@ -833,7 +841,7 @@ Word maps, defined in `reasons.js`:
   - with `fires` alone: "{chosen} fires {fires}, which {wikiItem} does not: bring {fires} for this switch."
   - with `wikiFires` alone: "{chosen} takes no ammunition in the ammunition slot, where {wikiItem} fires {wikiFires}."
 
-  (`fires` and `wikiFires` are AmmoKinds, said with `AMMO_WORDS`.)
+  (`fires` and `wikiFires` are AmmoKinds, said with `AMMO_WORDS`. As built: a kind `AMMO_WORDS` lacks, and the same kind on both sides, are refused.)
 
 **Task 6**
 
@@ -1081,6 +1089,14 @@ node scripts/dry-run.mjs --saved E:\Koding\gearscape-saved-2a --bank early|mid|l
 The report says, per bank, how many cells were stood in by kind, and how today's special-list substitutes changed in number (D4 replaces the rule; the counts of `INV_SWITCH` substitutes may fall), with one example of each change.
 
 **Commit.** `feat: fill a gear switch the bank lacks with a stand-in the page's tables name for it`
+
+**As built.** The contract additions are in 5.1 ("As built (task 2)"): a worn stack is taken whole (`takenOf`'s `stacks`, `wornStack`), `itemClass` and `STAND_IN_KINDS`, `wornIds` and `checkOtherInventories`. Measured over the boss pass of the dry run in bank mode, every variant with its own inventories and the extras below it, each view counted (a throwaway script in the session scratch folder against the code before and after):
+- **early**: 1,061 stand-ins (fill 989, special 34, carried 32, listed 6), 47 with `INV_SWITCH_AMMO`; e.g. Barrows "Magic (Low level)", Magic shortbow (i) → Magic shortbow (`fill`).
+- **mid**: 1,364 (listed 858, fill 239, row 109, cell 89, special 36, carried 33), 122 with the warning; e.g. Vorkath "Ranged", Diamond dragon bolts (e) → Diamond bolts (e) (`row`).
+- **late**: 1,251 (listed 613, cell 206, special 191, row 155, carried 80, fill 6), 100 with the warning; e.g. Scurrius "Melee (high level)", Bone mace → Abyssal whip (`cell`).
+- **edge**: 55 (all listed); e.g. Chambers of Xeric "Ranged", Dual macuahuitl → Abyssal whip.
+- **Today's special-list substitutes** (36, 51, 90, 0): kept as the weapon carried 15, 4, 17; another item 4, 16, 63 (late: 35 carried, 15 special, 9 listed, 2 row, 2 cell; e.g. Nex "Hybrid", Zaryte crossbow: Voidwaker → Dragon hunter crossbow; Corporeal Beast "Quick-Pool", Elder maul: Voidwaker → Dragon warhammer); left empty 17, 31, 10 (e.g. Tombs of Amascut "Melee", Bone dagger: the Dragon dagger is packed by the grid itself, so taken; Mad angel "Melee (Low level)", Dragon mace: a gear role, whose carried Bandos godsword is taken).
+- **The dry run's reason counts** (its own tally, the first variant's extras per mode): `INV_SWITCH` 151, 1,253, 4,440, 24 (242, 1,375, 4,687, 24 before), `INV_SWITCH_MISSING` 7,406, 6,106, 3,000, 8,478 (8,312, 7,182, 4,014, 8,508), `INV_SWITCH_ROLE` 978, 1,178, 1,204, 30, `INV_SWITCH_AMMO` 24, 44, 52, 0. Slowest setup 6.1 to 7.5 ms, the Slayer pass's slowest setup 8.3 to 21.2 and slowest view 43.9 to 49.1 (early again: 46.6 and 45.1), Wilderness slowest setup 9.5 to 17.0, longest stretch 35.5 to 37.9: every budget holds.
 
 ---
 

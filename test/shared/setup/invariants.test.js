@@ -11,12 +11,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkSetup, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { setStatus } from '../../../src/shared/setup/conditions.js';
 import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { checkInventory } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { requiredFor } from '../../../src/shared/setup/required.js';
 import { riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { ammoKindOf } from '../../../src/shared/setup/weapons.js';
 import {
   GOLDEN,
@@ -1487,5 +1489,92 @@ describe('invariants: the Wilderness (W§7.9)', () => {
 
     // An inventory whose worth is not that of its found lines.
     expect(vetion((result) => { result.inventories[0].risk.total += 1; })).toEqual(some(/^inventory 1, risk: /));
+  });
+});
+
+// The stand-ins of switches from the bank (the set alternative plan, 5.1, task 2): checkInventory
+// holds every stand-in to the bank, the setup on screen, the grid and the class of the wiki's item,
+// and fails a gear switch left empty while a stand-in exists. The bank is the invented one of the
+// Sire tests (switches.test.js); the setup on screen is "Melee - Defence reduction", whose walk
+// wears the Abyssal whip, the Dragon defender and the Fire cape and carries nothing, and under
+// which the page's one inventory takes the Toxic blowpipe for the Scorching bow, the Trident of
+// the Seas for the Blood ancient sceptre, the Dragon claws for the Burning claws and Ava's
+// accumulator for Ava's assembler.
+describe('invariants: stand-ins', () => {
+  const SIRE = 'Abyssal Sire/Strategies';
+  const TOXIC_BLOWPIPE = 12926;
+  const TRIDENT_OF_THE_SEAS = 11907;
+  const DRAGON_CLAWS = 13652;
+  const AVAS_ACCUMULATOR = 10499;
+  const DRAGON_DEFENDER = 12954;
+  const FIRE_CAPE = 6570;
+  const DRAMEN_STAFF = 772;
+  const ARMADYL_CROSSBOW = 11785;
+  const SIRE_BANK = [
+    [TOXIC_BLOWPIPE], [TRIDENT_OF_THE_SEAS], [DRAGON_CLAWS], [AVAS_ACCUMULATOR], [ABYSSAL_WHIP], [DRAGON_DEFENDER], [FIRE_CAPE], [DRAMEN_STAFF],
+    [13441, 12], [3024, 10],
+  ].map(([id, qty = 1]) => ({ id, qty }));
+  const some = (pattern) => expect.arrayContaining([expect.stringMatching(pattern)]);
+
+  it('invariants: checkInventory fails a stand-in that is worn, one named by another cell, one of another class, one whose ownedId is not held, one of Recommended, and a cell left missing where a stand-in exists; it passes a stood-in group in notFound', () => {
+    const sire = activity(SIRE);
+    const call = callFor(sire, sire.variants.find((variant) => variant.id === `${SIRE}#g5`));
+    const ctx = contextFor(accountWith({ bank: SIRE_BANK }));
+    const result = buildSetup(ctx, call, 'bank');
+    const worn = WORN_SLOTS.map((slot) => result.slots[slot].pick?.ownedId).filter(Number.isInteger);
+    expect(worn).toEqual(expect.arrayContaining([ABYSSAL_WHIP, DRAGON_DEFENDER, FIRE_CAPE]));
+    const [below] = otherInventories(ctx, call, 'bank', { worn, carried: result.special });
+    const grid = sire.extras[0];
+    const forNone = { ...call, variant: null };
+    const roles = createRoleBook(ctx, call, { worn, carried: result.special });
+    const at = (name) => below.cells.findIndex((cell) => cell?.ref?.wikiName === name);
+    const view = (name, id) => ({ wikiName: name, kind: 'item', id, image: index().imageOf(id) });
+    const checked = (tamper = () => {}, mode = 'bank') => {
+      const copy = structuredClone(below);
+      tamper(copy);
+      return checkInventory(copy, grid, ctx, forNone, mode, { carried: result.special, roles: mode === 'bank' ? roles : null });
+    };
+
+    // Sound, with the four stood-in groups among what was not found.
+    expect(below.cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.standIn.ownedId])).toEqual([
+      ["Ava's assembler", AVAS_ACCUMULATOR], ['Scorching bow', TOXIC_BLOWPIPE], ['Burning claws', DRAGON_CLAWS], ['Blood ancient sceptre', TRIDENT_OF_THE_SEAS],
+    ]);
+    expect(below.notFound.map((entry) => entry.raw)).toEqual(expect.arrayContaining(['Scorching bow', 'Blood ancient sceptre', 'Burning claws', "Ava's assembler"]));
+    expect(checked()).toEqual([]);
+    // The check of the setup holds the variant's own inventories the same way (none here).
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+
+    // Worn: the claws cell drawn as the whip the setup wears (one held).
+    const claws = at('Burning claws');
+    expect(checked((copy) => {
+      copy.cells[claws].standIn.ownedId = ABYSSAL_WHIP;
+      copy.cells[claws].chosen = view('Abyssal whip', ABYSSAL_WHIP);
+    })).toEqual(some(new RegExp(`^slot ${claws + 1}: the stand-in Abyssal whip is worn by the setup on screen, and 1 is held`)));
+    // Named by another cell: the bow cell drawn as the Dramen staff the grid packs, which is melee besides.
+    const bow = at('Scorching bow');
+    const dramen = checked((copy) => {
+      copy.cells[bow].standIn.ownedId = DRAMEN_STAFF;
+      copy.cells[bow].chosen = view('Dramen staff', DRAMEN_STAFF);
+    });
+    expect(dramen).toEqual(some(new RegExp(`^slot ${bow + 1}: the stand-in Dramen staff is named by another cell of the grid`)));
+    expect(dramen).toEqual(some(new RegExp(`^slot ${bow + 1}: the stand-in Dramen staff is melee, and Scorching bow is ranged`)));
+    // Another class, said by the stand-in itself.
+    expect(checked((copy) => { copy.cells[bow].standIn.cls = 'magic'; })).toEqual(some(new RegExp(`^slot ${bow + 1}: the stand-in says it is magic, and Toxic blowpipe is ranged`)));
+    // Not held: an Armadyl crossbow the bank does not hold.
+    expect(checked((copy) => {
+      copy.cells[bow].standIn.ownedId = ARMADYL_CROSSBOW;
+      copy.cells[bow].chosen = view('Armadyl crossbow', ARMADYL_CROSSBOW);
+    })).toEqual(some(new RegExp(`^slot ${bow + 1}: the stand-in Armadyl crossbow is not held`)));
+    // Drawn as another item than the stand-in, and of a kind there is none of.
+    expect(checked((copy) => { copy.cells[bow].chosen = view('Trident of the Seas', TRIDENT_OF_THE_SEAS); })).toEqual(some(new RegExp(`^slot ${bow + 1}: drawn as Trident of the Seas, and the stand-in is Toxic blowpipe`)));
+    expect(checked((copy) => { copy.cells[bow].standIn.kind = 'guess'; })).toEqual(some(new RegExp(`^slot ${bow + 1}: the stand-in is of the kind guess`)));
+    // Recommended draws no stand-in.
+    expect(checked(() => {}, 'recommended')).toEqual(some(new RegExp(`^slot ${bow + 1}: a stand-in in Recommended mode`)));
+    // Left empty while a stand-in exists: the bow cell as it was before task 2.
+    expect(checked((copy) => {
+      Object.assign(copy.cells[bow], { status: 'missing', chosen: null, standIn: null, held: 0, warning: null, reason: reason('INV_SWITCH_MISSING', { item: 'Scorching bow' }) });
+    })).toEqual(some(new RegExp(`^slot ${bow + 1}: Scorching bow is left empty, and Toxic blowpipe stands in for it`)));
+    // A stood-in group is not found: listed it passes, left out of the list it is missing.
+    expect(checked((copy) => { copy.notFound = copy.notFound.filter((entry) => entry.raw !== 'Scorching bow'); })).toEqual(some(/^not found: Scorching bow was not found and is not listed/));
   });
 });

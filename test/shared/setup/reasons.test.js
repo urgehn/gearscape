@@ -82,6 +82,11 @@ const CATALOGUE = [
   'INV_PLACEHOLDER_NONE WIKI warn',
   'INV_SWITCH WIKI info',
   'INV_SWITCH_MISSING ACCOUNT info',
+  // The set alternative plan, 5.7, task 2: a gear switch of the wiki's inventory that the bank
+  // lacks, filled from the bank by the tables that name it. In 9.6, before the Wilderness rows,
+  // which the counts below cut by position.
+  'INV_SWITCH_ROLE RULE info',
+  'INV_SWITCH_AMMO RULE warn',
   'INV_REQUIRED RULE info',
   'INV_AUTOFINISH ACCOUNT info',
   'INV_RUNES WIKI info',
@@ -729,6 +734,59 @@ const SENTENCES = [
     'INV_SWITCH_MISSING',
     { item: 'Toxic blowpipe' },
     'Gear switch from the wiki setup. Toxic blowpipe was not found in your synced bank.',
+  ],
+  // The set alternative plan, 5.7 (task 2), every form: the six kinds of a stand-in, a cell of no
+  // class, and the three forms of the ammunition warning.
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Blood ancient sceptre', chosen: 'Ancient sceptre', kind: 'cell', slot: 'weapon', cls: 'magic', variant: 'Magic' },
+    'Blood ancient sceptre was not found in your synced bank. Ancient sceptre stands in as the magic weapon switch: the wiki lists it beside Blood ancient sceptre for the Magic setup of this page.',
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Scorching bow', chosen: 'Toxic blowpipe', kind: 'listed', slot: 'weapon', cls: 'ranged', variant: 'Ranged' },
+    'Scorching bow was not found in your synced bank. Toxic blowpipe stands in as the ranged weapon switch: the Ranged setup of this page wears it from your synced bank, and the wiki lists it there.',
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Zaryte crossbow', chosen: 'Armadyl crossbow', kind: 'row', slot: 'weapon', cls: 'ranged', variant: 'Ranged' },
+    'Zaryte crossbow was not found in your synced bank. Armadyl crossbow stands in as the ranged weapon switch: the wiki lists it for the Ranged setup of this page.',
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: "Ava's assembler", chosen: "Ava's accumulator", kind: 'fill', slot: 'cape', cls: 'ranged', variant: 'Ranged' },
+    "Ava's assembler was not found in your synced bank. Ava's accumulator stands in as the ranged cape switch: the Ranged setup of this page wears it from your synced bank, as GearScape's estimate where the wiki's list holds nothing found.",
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Burning claws', chosen: 'Dragon claws', kind: 'special', variant: 'Melee - No defence reduction' },
+    'Burning claws was not found in your synced bank. Dragon claws stands in as the special-attack weapon: the wiki lists it for the Melee - No defence reduction setup of this page.',
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Burning claws', chosen: 'Dragon claws', kind: 'carried', variant: 'Melee - No defence reduction' },
+    'Burning claws was not found in your synced bank. Dragon claws stands in as the special-attack weapon: this setup carries it, and the wiki lists it for the Melee - No defence reduction setup of this page.',
+  ],
+  // An item of no class: "{cls} " is left out.
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Spectral spirit shield', chosen: 'Elysian spirit shield', kind: 'listed', slot: 'shield', variant: 'Melee' },
+    'Spectral spirit shield was not found in your synced bank. Elysian spirit shield stands in as the shield switch: the Melee setup of this page wears it from your synced bank, and the wiki lists it there.',
+  ],
+  [
+    'INV_SWITCH_AMMO',
+    { chosen: 'Rune crossbow', wikiItem: 'Scorching bow', fires: 'bolt', wikiFires: 'arrow' },
+    'Rune crossbow fires bolts, where Scorching bow fires arrows: bring bolts for this switch.',
+  ],
+  [
+    'INV_SWITCH_AMMO',
+    { chosen: 'Heavy ballista', wikiItem: 'Toxic blowpipe', fires: 'javelin' },
+    'Heavy ballista fires javelins, which Toxic blowpipe does not: bring javelins for this switch.',
+  ],
+  [
+    'INV_SWITCH_AMMO',
+    { chosen: 'Toxic blowpipe', wikiItem: 'Twisted bow', wikiFires: 'arrow' },
+    'Toxic blowpipe takes no ammunition in the ammunition slot, where Twisted bow fires arrows.',
   ],
   ['INV_REQUIRED', { against: 'Rockslugs' }, 'Needed for Rockslugs.'],
   ['INV_AUTOFINISH', { against: 'Rockslugs' }, 'Your account has the auto-finish unlock for Rockslugs.'],
@@ -1536,9 +1594,10 @@ describe('reasons: the catalogue', () => {
     // to REQ_TO_START, and DIARY_LEVELS_NOTE and QUEST_LENGTH, which its goals carry; task 8: the
     // other 35, from QUEST_STATES_UNKNOWN to MILESTONE_HAVE).
     // 2 of the review of the built work of stage 3b part 1 (finding 2: REQ_CHOICE_MISSING and
-    // REQ_CHOICE_UNKNOWN).
-    expect(codes).toHaveLength(220);
-    expect(new Set(codes).size).toBe(220);
+    // REQ_CHOICE_UNKNOWN). 2 of the set alternative plan's 5.7, task 2 (INV_SWITCH_ROLE and
+    // INV_SWITCH_AMMO, in 9.6): 220 + 2.
+    expect(codes).toHaveLength(222);
+    expect(new Set(codes).size).toBe(222);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1573,6 +1632,10 @@ describe('reasons: the catalogue', () => {
       SKIP_NOT_ON_TASK: ['task'],
       SLAYER_TASK_CHANGED: ['amount'],
       INV_MISSING: ['price'],
+      // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for
+      // an item of none; the ammunition each side fires where it fires some.
+      INV_SWITCH_ROLE: ['slot', 'cls', 'variant'],
+      INV_SWITCH_AMMO: ['fires', 'wikiFires'],
       REQ_MISSING: ['have'],
       EXPERIENCE: ['pb'],
       PLACE_ASSIGNED: ['master'],
@@ -2176,6 +2239,47 @@ describe('reasons: what "From my bank" leaves out', () => {
     }
     expect(() => reason('SHOWN_IN_RECOMMENDED', { what: 'loadouts' })).toThrow(RangeError);
     expect(() => reason('SHOWN_IN_RECOMMENDED', {})).toThrow(TypeError);
+  });
+});
+
+describe('reasons: switches from the bank', () => {
+  // Every form is in the sentence table above; this says what that table cannot (the set
+  // alternative plan, 5.7, task 2).
+  it('reasons: INV_SWITCH_ROLE and INV_SWITCH_AMMO read as written', () => {
+    const role = { wikiItem: 'Scorching bow', chosen: 'Toxic blowpipe', kind: 'listed', slot: 'weapon', cls: 'ranged', variant: 'Ranged' };
+    // The example of 5.7, word for word.
+    expect(sentenceOf('INV_SWITCH_ROLE', role)).toBe('Scorching bow was not found in your synced bank. Toxic blowpipe stands in as the ranged weapon switch: the Ranged setup of this page wears it from your synced bank, and the wiki lists it there.');
+    expect(reason('INV_SWITCH_ROLE', role)).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(reason('INV_SWITCH_AMMO', { chosen: 'Rune crossbow', wikiItem: 'Scorching bow', fires: 'bolt' })).toMatchObject({ provenance: 'RULE', severity: 'warn' });
+    // Each slot by its word.
+    const words = { weapon: 'weapon', shield: 'shield', head: 'helm', body: 'body', legs: 'legs', cape: 'cape', neck: 'amulet', hands: 'gloves', feet: 'boots', ring: 'ring', ammo: 'ammunition' };
+    for (const [slot, word] of Object.entries(words)) {
+      expect(sentenceOf('INV_SWITCH_ROLE', { ...role, slot, cls: 'melee' }), slot).toContain(` stands in as the melee ${word} switch: `);
+    }
+    // Each kind of ammunition by its word.
+    const fired = { arrow: 'arrows', bolt: 'bolts', boltRack: 'bolt racks', javelin: 'javelins', atlatlDart: 'atlatl darts' };
+    for (const [kind, word] of Object.entries(fired)) {
+      expect(sentenceOf('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: kind }), kind).toBe(`A fires ${word}, which B does not: bring ${word} for this switch.`);
+    }
+
+    // A gear switch needs its slot and the setup; a special-attack weapon the setup. Unknown
+    // kinds, slots, classes and ammunition have no sentence.
+    expect(() => reason('INV_SWITCH_ROLE', without(role, 'slot'))).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', without(role, 'variant'))).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', { wikiItem: 'Burning claws', chosen: 'Dragon claws', kind: 'carried' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', { ...role, kind: 'guess' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', { ...role, slot: 'pocket' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', { ...role, cls: 'hybrid' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', without(role, 'chosen'))).toThrow(TypeError);
+    expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B' })).toThrow(TypeError);
+    expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'blessing' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', wikiFires: 'other' })).toThrow(RangeError);
+    // The same kind on both sides is no warning.
+    expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'bolt', wikiFires: 'bolt' })).toThrow(RangeError);
+    // No sentence of the two says better or worse (rule 20).
+    for (const [code, params] of SENTENCES.filter(([each]) => ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO'].includes(each))) {
+      expect(sentenceOf(code, params), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|damage|dps)\b/i);
+    }
   });
 });
 
