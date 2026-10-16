@@ -209,6 +209,25 @@ describe('contrast', () => {
     expect(contrast(token('--text-secondary'), GROUNDS.sunken)).toBeGreaterThanOrEqual(AA);
   });
 
+  it('theme: the quiet counts of the set tabs and the switches, and the mark of a switch, read on their grounds', () => {
+    // The set alternative plan, 5.6 and L§14: "+2 setups" on the button of a table in the row, at
+    // rest in its track and pressed; "+ 3 switches" after the label of a grid, on a card; the mark
+    // "+" of a switch on the ground of the game's inventory, and in the key on its dark disc.
+    expect(resolve(styleOf('.setup-pick-tabs', 'color'), TOKENS)).toBe(TOKENS.get('--text-secondary'));
+    expect(resolve(styleOf('.inv-switch-count', 'color'), TOKENS)).toBe(TOKENS.get('--text-secondary'));
+    const tints = [...styleOf('.setup-seg[aria-pressed="true"]', 'background').matchAll(/rgba\([^)]*\)/g)].map((match) => colourOf(match[0]));
+    for (const ground of [GROUNDS.sunken, ...tints.map((tint) => over(tint, GROUNDS.sunken))]) {
+      expect(contrast(token('--text-secondary'), ground), 'the count of the tabs').toBeGreaterThanOrEqual(AA);
+    }
+    for (const ground of [lit(GROUNDS.card), lit(GROUNDS.raised)]) expect(contrast(token('--text-secondary'), ground), 'the count of the switches').toBeGreaterThanOrEqual(AA);
+    expect(resolve(styleOf('.inv-switch .inv-mark', 'color'), TOKENS)).toBe(TOKENS.get('--gold-light'));
+    expect(resolve(styleOf('.doll-key.inv-switch', 'color'), TOKENS)).toBe(TOKENS.get('--gold-light'));
+    expect(contrast(token('--gold-light'), token('--surface-item')), 'the mark on an item').toBeGreaterThanOrEqual(AA);
+    expect(contrast(token('--gold-light'), token('--surface-frame')), 'the mark in the key').toBeGreaterThanOrEqual(AA);
+    // Told from the substitute's mark by its colour too.
+    expect(resolve(styleOf('.inv-switch .inv-mark', 'color'), TOKENS)).not.toBe(resolve(styleOf('.inv-substitute .inv-mark', 'color'), TOKENS));
+  });
+
   it('nothing is blurred behind text', () => {
     for (const sheet of ALL_SHEETS) {
       expect(readSheet(sheet), sheet).not.toMatch(/backdrop-filter|filter:\s*blur|text-shadow/);

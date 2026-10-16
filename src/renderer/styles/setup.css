@@ -127,6 +127,9 @@
 
 .setup-pick-need { font-size: 11.5px; color: var(--orange-light); }
 .setup-pick-word { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
+/* How many set tabs are built on a table, quietly on its button in the row: they stand under
+   "More setups", right after it. */
+.setup-pick-tabs { font-size: 11.5px; font-weight: 400; color: var(--text-secondary); }
 
 /* The setup GearScape opens with: a quiet word in its position, the last of it. */
 .setup-pick-default {

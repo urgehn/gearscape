@@ -14,14 +14,15 @@ import '../styles/blocks.css';
 import '../styles/doll.css';
 import { formatNumber } from '../../shared/format.js';
 import { html } from '../html.js';
-import { STATUSES, shownOf } from './inventoryGrid.js';
+import { STATUSES, amountOf, shownOf } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonText } from './reasonLine.js';
 import { describedBy, tipCard, tipFor } from './tipCard.js';
 
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
 
-// What a status of a cell is called on its card: a key of TIP_STATES.
+// What a status of a cell is called on its card: a key of TIP_STATES. A switch is one GearScape
+// adds to the wiki's grid of "Void with switches" (the set alternative plan, D28).
 const TIP_STATE_OF = {
   owned: 'found',
   partial: 'partial',
@@ -30,6 +31,7 @@ const TIP_STATE_OF = {
   placeholder: 'placeholder',
   missing: 'missing',
   unresolved: 'unresolved',
+  switch: 'switch',
 };
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -47,6 +49,17 @@ export function stackText(qty) {
   if (qty < 100000) return String(qty);
   if (qty < 10000000) return `${Math.floor(qty / 1000)}K`;
   return `${Math.floor(qty / 1000000)}M`;
+}
+
+// The name a wiki inventory stands under, over its grid or on its tab: its wiki label, and where
+// GearScape added switches in front of it ("Void with switches", the set alternative plan, D28 and
+// its 5.6) how many, quietly after it: "+ 3 switches". A label, never a sentence; the grid's own
+// cells keep the wiki's marks.
+export function packLabel(inventory) {
+  const label = typeof inventory?.label === 'string' ? inventory.label : '';
+  const added = inventory?.switches;
+  if (!Number.isInteger(added) || added <= 0) return label;
+  return html`${label}<span class="inv-switch-count">+ ${added} ${added === 1 ? 'switch' : 'switches'}</span>`;
 }
 
 // The mark of a status, for the eye: the card of the item names the status in words.
@@ -77,9 +90,10 @@ function slot(cell, key, now, tab) {
   // An edge for a warning of its own (a potion that protects only with a shield, say). What
   // was not found is said by its mark.
   const warned = reasonText(cell.warning, now) !== '';
-  const amount = stackText(cell.qty);
+  const drawn = amountOf(cell);
+  const amount = stackText(drawn);
   const states = [TIP_STATE_OF[cell.status], warned ? 'warning' : null].filter(Boolean);
-  const qty = Number.isInteger(cell.qty) ? `\u00d7 ${formatNumber(cell.qty)}${cell.noted === true ? ' noted' : ''}` : cell.noted === true ? 'noted' : '';
+  const qty = drawn !== null ? `\u00d7 ${formatNumber(drawn)}${cell.noted === true ? ' noted' : ''}` : cell.noted === true ? 'noted' : '';
   // What is held of the item against what the wiki packs of it, as the full list's line says;
   // nothing in an inventory that was not annotated.
   const counted = isSet(cell.have) || isSet(cell.need);

@@ -437,6 +437,27 @@ describe('next view', () => {
     expect(quest.state.onTask).toBeUndefined();
   });
 
+  it('next view: the page of a boss step draws the set tabs as the Bosses view does, and its setup-variant stores a tab by its id', async () => {
+    // The set alternative plan, 5.6: the page of a boss step draws the one setup panel (goalPanel.js),
+    // so its strip lists the tabs under "More setups", with the count on their base.
+    const data = nextSample('bossSetTab');
+    const TAB = 'set:void@Vorkath/Strategies#g0';
+    const state = { goal: NEXT_GOALS.boss, shared: { folds: { setups: true } } };
+    const markup = render(data, state);
+    const panelState = { now: NOW, expanded: undefined, inventoryTab: undefined, details: false, folds: { setups: true }, onTask: false, bring: true };
+    expect(markup).toContain(toString(setupPanel(data.setup, panelState)));
+    expect(markup).toMatch(new RegExp(`data-variant="${TAB}" aria-pressed="true"><span class="setup-pick-label">Ranged · Void Knight</span>`));
+    expect(markup).toContain('<span class="setup-pick-tabs">+2 setups</span>');
+    expect(markup).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+    // Choosing the other tab stores its id through setup.choose, as the Bosses view does, and closes
+    // the list.
+    const ctx = fakeContext(vi, { api: fakeApi(), data, state });
+    await next.actions['setup-variant'](ctx, { variant: 'set:crystal@Vorkath/Strategies#g0' });
+    expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'set:crystal@Vorkath/Strategies#g0', ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.state.shared.folds.setups).toBe(false);
+  });
+
   it('a boss of a page opens in the Bosses view, for the account of the steps, and no other boss does', async () => {
     const ctx = fakeContext(vi, { data: nextSample('quest'), state: { goal: NEXT_GOALS.quest } });
     await next.actions['goal-boss'](ctx, { boss: 'vardorvis' });

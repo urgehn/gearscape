@@ -17,7 +17,10 @@ const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is s
 
 // status: [class, what the mark says to someone who does not see it, the mark]. The classes
 // are written out in full: the stylesheet check looks for each name in the source. The
-// inventory panel of the setup doll (invPanel.js) marks its cells with the same.
+// inventory panel of the setup doll (invPanel.js) marks its cells with the same. A switch is one
+// GearScape adds to the wiki's grid of "Void with switches" (the set alternative plan, D28): "+",
+// the sign the wiki writes before a switch, which no arrow is, so it is told from the substitute's
+// at the smallest size.
 export const STATUSES = {
   owned: ['inv-owned', 'found', raw('&#10003;')],
   partial: ['inv-partial', 'partly found', raw('&#189;')],
@@ -26,6 +29,7 @@ export const STATUSES = {
   placeholder: ['inv-placeholder', 'placeholder', raw('&#9671;')],
   missing: ['inv-missing', 'not found', raw('&#10007;')],
   unresolved: ['inv-unresolved', 'not matched', raw('?')],
+  switch: ['inv-switch', 'switch', raw('+')],
 };
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -35,6 +39,14 @@ const statusOf = (key) => (typeof key === 'string' && Object.hasOwn(STATUSES, ke
 const mark = ([, text, sign]) => html`<span class="inv-mark" role="img" aria-label="${text}">${sign}</span>`;
 // "have / need". A count that is not known is a dash, never 0.
 const counts = (have, need) => `${formatNumber(have)} / ${formatNumber(need)}`;
+
+// The amount a cell draws: the one the wiki gives, or the stack a switch GearScape adds holds. A
+// weapon or a shield GearScape adds is one item (the set alternative plan, D25), drawn as the wiki
+// draws a cell it gives no amount for: without one. → an amount, or null for none.
+export function amountOf(cell) {
+  const qty = Number.isInteger(cell?.qty) ? cell.qty : null;
+  return isRecord(cell?.switchOf) && cell.switchOf.part !== 'ammo' && qty === 1 ? null : qty;
+}
 
 // What a cell is shown by: the item chosen for it, else its own item. A class placeholder
 // nothing was chosen for is shown by its words ("any good food"), and a cell that names no
@@ -54,7 +66,7 @@ function box(cell, now) {
   }" title="${sentence === '' ? name : sentence}">${
     typeof image === 'string' && image !== '' ? itemIcon({ name, image }) : html`<span class="inv-text">${name}</span>`
   }${status === null ? '' : mark(status)}${
-    Number.isInteger(cell.qty) ? html`<span class="inv-amount">${formatNumber(cell.qty)}</span>` : ''
+    amountOf(cell) === null ? '' : html`<span class="inv-amount">${formatNumber(amountOf(cell))}</span>`
   }${cell.noted === true ? html`<span class="inv-noted">noted</span>` : ''}</div>`;
 }
 

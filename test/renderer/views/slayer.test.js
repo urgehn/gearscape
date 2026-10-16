@@ -328,6 +328,25 @@ describe('slayer view', () => {
       expect(data.setup.taskSwitch).toBe(true);
     });
 
+    it('slayer view: a boss chosen for the task draws its set tabs as the Bosses view does, with SET_TASK_HELM above the panel', () => {
+      // The set alternative plan, 5.6: the Slayer view draws the one setup panel. With the void bank on
+      // the Blue dragons task, Vorkath's Melee table is offered "Melee · Justiciar" (engines.test.js):
+      // on the task its default wears the Slayer helmet (i), and the tab says the helmet is left out.
+      const data = slayerSample('blueDragonsVorkathTab');
+      const state = { shared: { folds: { setups: true } } };
+      const markup = render(data, state);
+      const picker = markup.slice(markup.indexOf('<div class="setup-picker">'), markup.indexOf('<div class="setup-notes">', markup.indexOf('<div class="setup-picker">')));
+      const panel = toString(setupPanel({ ...data.setup, taskSwitch: false }, { now: NOW, expanded: undefined, inventoryTab: undefined, details: false, folds: { setups: true } }));
+      expect(markup).toContain(panel);
+      expect(picker).toMatch(/data-variant="set:justiciar@Vorkath\/Strategies#g1" aria-pressed="true"><span class="setup-pick-label">Melee · Justiciar<\/span>/);
+      expect(picker).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+      const helm = data.setup.result.notes.find((note) => note.code === 'SET_TASK_HELM');
+      expect(helm.params).toMatchObject({ helmet: 'Slayer helmet (i)' });
+      const said = markup.indexOf(escapeHtml(reasonSentence(helm, { now: NOW })));
+      expect(said).toBeGreaterThan(markup.indexOf('<div class="setup-picker">'));
+      expect(said).toBeLessThan(markup.indexOf('<div class="fold setup-why">'));
+    });
+
     it('slayer view: the setup is the one of the task shown, for the account shown', () => {
       // A setup of another activity, or of another account, is not drawn.
       const other = slayerSample('blueDragons');

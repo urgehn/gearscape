@@ -20,8 +20,10 @@ import { itemIcon } from './itemIcon.js';
 import { reasonText } from './reasonLine.js';
 
 // The statuses of a cell or a line of which something was found; a placeholder is found where a
-// member of its class was. The main process lists the rest in `notFound` (shared/setup/inventory.js).
-const FOUND = ['owned', 'partial', 'otherDose', 'substitute'];
+// member of its class was. A switch GearScape adds to the wiki's grid of "Void with switches" is a
+// copy the bank holds (the set alternative plan, D28): drawn as a found item, with its own mark. The
+// main process lists the rest in `notFound` (shared/setup/inventory.js).
+const FOUND = ['owned', 'partial', 'otherDose', 'substitute', 'switch'];
 // Holds the place of an icon where what was not found is no item: a placeholder of the wiki.
 const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
 

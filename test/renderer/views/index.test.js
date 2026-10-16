@@ -7,6 +7,7 @@ import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { FOLDS, KEYED_FOLDS, setFold } from '../../../src/renderer/components/fold.js';
 import { NAV_GROUPS, focusSelector, pageTitle } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
+import { ENTER_ATTRIBUTE, actedSelector } from '../../../src/renderer/motion.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import {
@@ -26,8 +27,10 @@ import {
   bankView,
   bankViewWithoutPrices,
   bossList,
+  count,
   dashboardData,
   datasets,
+  fakeContext,
   nextSample,
   nextStepsView,
   questsSample,
@@ -140,8 +143,14 @@ const SAMPLES = {
     { list: bossList(), setup: null, sort: 'state' },
     // One detail per setup the panel can show. The sample `hostile` is not among them: its
     // escaped text still reads " onerror=", which the check for handler attributes below would
-    // take for one. The Bosses view and the panel each have an escaping test of their own.
-    ...SETUP_KINDS.filter((kind) => kind !== 'hostile').map((kind) => ({ list: bossList(), setup: setupView(kind) })),
+    // take for one. The Bosses view and the panel each have an escaping test of their own. Of the
+    // samples of the set tabs (the set alternative plan, task 10) "Void with switches" of Zulrah:
+    // a set tab on screen with the others of its table under "More setups" is the sample of the
+    // page of a boss step in Next steps and of the Slayer view below, the synthetic page's switches
+    // and the Abyssal Sire's stand-ins no state opens (the view would draw the list again), and the
+    // panel's own tests draw every sample. Each one more here draws the boss list some thirty times
+    // more, in a test already near its time under a full parallel run.
+    ...SETUP_KINDS.filter((kind) => !['hostile', 'tabs', 'setTab', 'switchesAdded', 'standIns'].includes(kind)).map((kind) => ({ list: bossList(), setup: setupView(kind) })),
     { list: bossList(), setup: withTwoInventories() },
     { list: bossList(), setup: setupViewFor('zulrah') },
     // Getting there of Vorkath: one place whose ways reach every status; and a travel call that threw.
@@ -456,6 +465,46 @@ describe('the keyboard focus after a fold', () => {
     }
     // Every fold the app has was turned over at least once.
     expect(FOLDS.filter((name) => !seen.has(name))).toEqual([]);
+  });
+});
+
+// A set tab is a position of "More setups" (the set alternative plan, 5.6, L§14): choosing one is no
+// navigation, and answers as every position does.
+describe('choosing a set tab', () => {
+  it('index: choosing a tab keeps the focus on its position and marks it acted, without data-enter', async () => {
+    const bosses = VIEWS.find((view) => view.id === 'bosses');
+    const TAB = 'set:void@Vorkath/Strategies#g0';
+    const list = bossList();
+    // Vorkath with the late bank, "More setups" open: the tab "Ranged · Void Knight" is in the list.
+    const before = { list, setup: setupView('tabs') };
+    const state = { open: 'vorkath', shared: { folds: { setups: true } } };
+    const clicked = toString(bosses.render(before, { now: NOW, ...state })).match(new RegExp(`<button [^>]*data-variant="${TAB}"[^>]*>`))[0];
+    const id = clicked.match(/ id="([^"]*)"/)[1];
+    expect(clicked).toContain('aria-pressed="false"');
+
+    // The click: the view stores the tab as the account's choice, closes the list and shows itself
+    // again (a reload the handler asks for, which the acted mark follows), and goes nowhere.
+    const ctx = fakeContext(vi, { api: { setup: { choose: vi.fn(async () => true) } }, state, data: before });
+    const dataset = { action: 'setup-variant', variant: TAB };
+    await bosses.actions['setup-variant'](ctx, dataset);
+    expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', TAB, list.accountId]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.navigate).not.toHaveBeenCalled();
+    expect(ctx.state.shared.folds.setups).toBe(false);
+
+    // The view the main process then answers has the tab on screen. The focus is found again on the
+    // same position, which now stands in the row, pressed; the acted mark finds it and nothing else.
+    const after = toString(bosses.render({ list, setup: setupView('setTab') }, ctx.state));
+    const again = after.match(new RegExp(`<button [^>]*id="${id}"[^>]*>`, 'g')) ?? [];
+    expect(again).toHaveLength(1);
+    expect(focusSelector({ id, dataset: {} })).toBe(`[id="${id}"]`);
+    expect(again[0]).toContain(`data-action="setup-variant" data-variant="${TAB}" aria-pressed="true"`);
+    expect(actedSelector(dataset)).toBe(`[data-action="setup-variant"][data-variant="${TAB}"]`);
+    expect(count(after, `data-action="setup-variant" data-variant="${TAB}"`)).toBe(1);
+    const row = after.slice(after.indexOf('<div class="setup-picks"'), after.indexOf('More setups ('));
+    expect(row).toContain(again[0]);
+    // A position answers under the acted mark alone: the view brings no mark of an arrival.
+    expect(after).not.toContain(ENTER_ATTRIBUTE);
   });
 });
 

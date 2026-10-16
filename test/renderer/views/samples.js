@@ -13,12 +13,14 @@ import { goalPanel } from '../../../src/shared/progress/panels.js';
 import { questsView } from '../../../src/shared/progress/questsView.js';
 import { GROUPS, rankGoals } from '../../../src/shared/progress/rank.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants, wornIds } from '../../../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { resolveStaffOrder } from '../../../src/shared/setup/fill.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
+import { parseTabId, setTabsOf } from '../../../src/shared/setup/setTabs.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { SKILLS } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
 import { bossRowsFor, goalAccount, goalCtx, goalsFor, panelCtx, progressCatalogue, transports } from '../../shared/progress/goalData.js';
@@ -417,14 +419,31 @@ function fixtureAccount(sections, options) {
 // settings: what settings.get() answers. A Wilderness activity (a call with a zone) is built with
 // the risk profile they give (riskProfile), its summaries under the rule while its switch is on,
 // as withProfile() of engines.js does; any other activity has no profile and is built as before.
+// variant: the label of a variant, or the id of a set tab ('set:void@…', 'switches:void@…'; the set
+// alternative plan, D22), asked for. In "From my bank" with a known bank and no risk profile the call
+// offers the set tabs of setTabsOf() (5.5): they follow the activity's own setups in `variants`, every
+// build is handed them (`call.tabs`), and a tab asked for by its id is built on its base. The
+// inventories below the setup take their stand-ins from what it wears and carries, as engines.js
+// hands them on.
 function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'bank', missing = [], boss = fx.entry('vorkath'), settings = appSettings() }) {
   const profile = riskProfile(given, settings);
   const call = profile === null ? given : { ...given, risk: profile };
   const summaries = summariseVariants(ctx, profile?.on === true ? call : given);
-  const shown = defaultVariantId(activity, summaries, account);
-  const chosen = variant === null ? activity.variants.find((entry) => entry.id === shown.variantId) : fx.variantNamed(activity, variant);
-  const isDefault = summaries.some((summary) => summary.isDefault && summary.id === chosen.id);
-  const result = buildSetup(ctx, { ...call, variant: chosen, summaries }, mode);
+  const offered = mode === 'bank' && ctx.ownership.bankKnown === true && profile === null;
+  const tabs = offered ? setTabsOf(ctx, call, summaries, createRoleBook(ctx, call), { mode }) : [];
+  const shown = defaultVariantId(activity, summaries, account, { mode, tabs });
+  const askedTab = parseTabId(variant) === null ? null : tabs.find((entry) => entry.id === variant);
+  if (askedTab === undefined) throw new Error(`the tab "${variant}" is not offered`);
+  const storedTab = variant === null ? tabs.find((entry) => entry.id === shown.variantId) ?? null : null;
+  const tab = askedTab ?? storedTab;
+  const chosen = tab !== null
+    ? activity.variants.find((entry) => entry.id === tab.baseId)
+    : variant === null ? activity.variants.find((entry) => entry.id === shown.variantId) : fx.variantNamed(activity, variant);
+  const onScreen = tab?.id ?? chosen.id;
+  const isDefault = tab === null && summaries.some((summary) => summary.isDefault && summary.id === chosen.id);
+  const forSetup = { ...call, variant: chosen, summaries, ...(mode === 'bank' ? { tabs } : {}), ...(tab === null ? {} : { tab }) };
+  const result = buildSetup(ctx, forSetup, mode);
+  const bank = mode === 'bank';
   return {
     accountId: account.id,
     activity: {
@@ -434,10 +453,10 @@ function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'b
       pages: activity.wikiPages.map((page) => ({ title: page.title, role: page.role, revid: page.revid, checkedAt: SYNCED, stale: page.stale })),
     },
     mode,
-    variants: summaries,
-    chosen: { variantId: chosen.id, by: shown.by === 'user' && shown.variantId === chosen.id ? 'user' : isDefault ? 'default' : 'asked' },
+    variants: tabs.length === 0 ? summaries : [...summaries, ...tabs],
+    chosen: { variantId: onScreen, by: shown.by === 'user' && shown.variantId === onScreen ? 'user' : isDefault ? 'default' : 'asked' },
     result,
-    extras: otherInventories(ctx, { ...call, variant: chosen }, mode, { carried: profile !== null && mode === 'bank' ? result.special : [] }),
+    extras: otherInventories(ctx, { ...call, variant: chosen, ...(tab === null ? {} : { tab }) }, mode, { carried: bank ? result.special : [], worn: bank ? wornIds(result.slots) : [] }),
     taskSwitch: boss !== null && canBeTask(boss) && listsTaskOnly(ctx, chosen),
     unusable: [...account.manual.unusable],
     missing,
@@ -539,7 +558,32 @@ function hostileSetup() {
   return view;
 }
 
-// The named setups of Vorkath; the account holds the bank `mid` unless the name says otherwise.
+// A "Void with switches" setup that adds switches to the wiki's grid (the set alternative plan, D25
+// to D28), on a page written for the samples as invariants.test.js writes it: Magic and Ranged name
+// Void; the example wears the mage helm and carries the ranger helm, a rune pouch, a teleport and 25
+// sharks, and no ranged weapon. The account holds an Elite void set with both helms and what the two
+// tables wear. The Ranged table's Armadyl crossbow, Twisted buckler and Ruby dragon bolts (e) are
+// added in front of the grid, so three of the sharks are listed below it.
+function switchesAddedSetup() {
+  const MAGE = { head: ['Ancestral hat / Void mage helm'], body: ['Ancestral robe top / Elite void top'], legs: ['Ancestral robe bottom / Elite void robe'], hands: ['Tormented bracelet / Void knight gloves'], cape: ['Imbued god cape'], feet: ['Eternal boots'] };
+  const RANGE = { head: ['Masori mask (f) / Void ranger helm'], body: ['Masori body (f) / Elite void top'], legs: ['Masori chaps (f) / Elite void robe'], hands: ['Zaryte vambraces / Void knight gloves'], cape: ["Ava's assembler"], feet: ['Pegasian boots'] };
+  const activity = fx.syntheticLoadouts([
+    { label: 'Magic', slots: { ...MAGE, weapon: ['Trident of the seas'], shield: ['Malediction ward'] } },
+    { label: 'Ranged', slots: { ...RANGE, weapon: ['Armadyl crossbow'], shield: ['Twisted buckler'], ammo: ['Ruby dragon bolts (e)'] } },
+  ], [{
+    label: 'Hybrid',
+    worn: { head: 'Void mage helm', body: 'Elite void top', legs: 'Elite void robe', hands: 'Void knight gloves', weapon: 'Trident of the seas' },
+    grid: { label: 'Hybrid', cells: ['Void ranger helm', 'Rune pouch', 'Teleport to house', ...Array(25).fill('Shark')] },
+  }]);
+  // Elite void top and robe, Void knight gloves, the mage and the ranger helm, the Trident of the
+  // Seas, a Malediction ward, an Armadyl crossbow, a Twisted buckler, 120 Ruby dragon bolts (e), 30
+  // sharks, a rune pouch and 5 teleports to house.
+  const held = [[13072], [13073], [8842], [11663], [11664], [11907], [11924], [11785], [21000], [21944, 120], [385, 30], [12791], [8013, 5]];
+  const account = fixtureAccount({ bank: held.map(([id, qty = 1]) => ({ id, qty })) });
+  return viewOf({ activity, ctx: fx.contextFor(account), account, call: fx.callFor(activity, null), variant: 'switches:void@Synthetic#g0', boss: null });
+}
+
+// The named setups; of Vorkath where the name does not say otherwise, for the bank `mid` unless it does.
 const SETUP_VIEWS = {
   bank: () => setupViewFor('vorkath'),
   recommended: () => setupViewFor('vorkath', { mode: 'recommended' }),
@@ -554,6 +598,19 @@ const SETUP_VIEWS = {
   asked: () => setupViewFor('vorkath', { variant: 'Melee' }),
   noData: withoutSetupData,
   hostile: hostileSetup,
+  // The set tabs (the set alternative plan, task 10). The late bank holds the Void Knight set and the
+  // crystal armour that Vorkath's Ranged table names: the table that opens (Melee) with the tabs of
+  // Ranged under "More setups", and the tab "Ranged · Void Knight" asked for by its id.
+  tabs: () => setupViewFor('vorkath', { bank: 'late' }),
+  setTab: () => setupViewFor('vorkath', { bank: 'late', variant: 'set:void@Vorkath/Strategies#g0' }),
+  // Zulrah's "Void with switches" with the late bank: the Magic table's Void set with the mage helm,
+  // and the wiki's grid "Zulrah (hybrid)", which holds a weapon of each class it carries.
+  switchesTab: () => setupViewFor('zulrah', { bank: 'late', variant: 'switches:void@Zulrah/Strategies#g0' }),
+  // A "Void with switches" that adds three switches in front of the wiki's grid.
+  switchesAdded: () => once('switches added', switchesAddedSetup),
+  // The Abyssal Sire's "Melee - Defence reduction" with the void bank: the page's one inventory
+  // below the setup, its switches stood in for from the bank (task 2), and VOID_NOT_LISTED.
+  standIns: () => setupViewFor('abyssal-sire', { bank: 'void', variant: 'Melee - Defence reduction' }),
 };
 
 export const SETUP_KINDS = Object.freeze(Object.keys(SETUP_VIEWS));
@@ -763,18 +820,19 @@ export function slayerSetupViewFor(category, { bank = 'mid', mode = 'bank', vari
 
 // The setup of a boss that was chosen for a category task, as the main process builds it: the
 // account is on that task, and the boss counts for it. The boss is given a second inventory, as
-// the Bosses view's sample has, so that the tabs of the panel are on screen here too.
-function chosenBossSetup(key, category) {
-  const view = once(JSON.stringify(['chosen boss', key, category]), () => {
+// the Bosses view's sample has, so that the tabs of the panel are on screen here too. bank: the
+// fixture bank of the account; variant: the label of a variant or the id of a set tab, asked for.
+function chosenBossSetup(key, category, { bank = 'mid', variant = null } = {}) {
+  const view = once(JSON.stringify(['chosen boss', key, category, bank, variant]), () => {
     const boss = fx.entry(key);
-    const account = fixtureAccount({ bank: fx.bank('mid'), slayer: slayerSection(category) });
+    const account = fixtureAccount({ bank: fx.bank(bank), slayer: slayerSection(category) });
     const call = {
       ...fx.readinessCall(boss, account),
       taskCtx: { onTask: true, taskName: category, category },
       task: { name: category, tier: fx.slayerEntry(category).tier, master: 'Konar quo Maten', location: null, unknownName: null },
       monster: null,
     };
-    return viewOf({ activity: boss.activity, ctx: fx.contextFor(account), account, call, boss });
+    return viewOf({ activity: boss.activity, ctx: fx.contextFor(account), account, call, variant, boss });
   });
   const second = structuredClone(view.result.inventories[0]);
   second.label = 'With a cannon';
@@ -814,6 +872,13 @@ const SLAYER_SAMPLES = {
   // T2: the general setup, with Vorkath to choose.
   blueDragons: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), slayerSetupViewFor('Blue Dragons')),
   blueDragonsVorkath: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons', shown: 'boss:vorkath' }), chosenBossSetup('vorkath', 'Blue Dragons')),
+  // The same with the void bank, on the tab "Melee · Justiciar": on the task the default of Vorkath's
+  // Melee table wears the Slayer helmet (i), so the Justiciar set it names is a tab of its own, with
+  // SET_TASK_HELM (the set alternative plan, task 9).
+  blueDragonsVorkathTab: () => slayerData(
+    slayerViewFor('Blue Dragons', { name: 'Blue dragons', shown: 'boss:vorkath' }),
+    chosenBossSetup('vorkath', 'Blue Dragons', { bank: 'void', variant: 'set:justiciar@Vorkath/Strategies#g1' }),
+  ),
   // T3 with a required head the bank `edge` does not hold.
   banshees: () => slayerData(slayerViewFor('Banshees'), slayerSetupViewFor('Banshees', { bank: 'edge' })),
   // T3 whose required item counts against one of its monsters, before and after that one is picked.
@@ -1159,6 +1224,9 @@ const NEXT_SAMPLES = {
   boss: () => pageData(NEXT_GOALS.boss, { setup: setupView('bank'), setupFailed: false, travel: travelSample('boss'), travelFailed: false }),
   bossTabs: () => pageData(NEXT_GOALS.boss, { setup: vorkathWithTwoInventories(), setupFailed: false, travel: travelSample('boss'), travelFailed: false }),
   bossFailed: () => pageData(NEXT_GOALS.boss, { setup: null, setupFailed: true, travel: null, travelFailed: true }),
+  // Vorkath with the late bank, on its tab "Ranged · Void Knight": the page draws the panel of the
+  // Bosses view, its set tabs under "More setups" (the set alternative plan, 5.6).
+  bossSetTab: () => pageData(NEXT_GOALS.boss, { setup: setupView('setTab'), setupFailed: false, travel: travelSample('boss'), travelFailed: false }),
   zulrah: () => pageData(NEXT_GOALS.zulrah, { setup: setupViewFor('zulrah'), setupFailed: false }),
   vetion: () => pageData(NEXT_GOALS.vetion, { setup: wildernessSetupViewFor('vetion'), setupFailed: false }),
   // The Slayer task: the setup the Slayer view shows and its Getting there.

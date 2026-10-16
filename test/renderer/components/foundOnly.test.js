@@ -99,6 +99,29 @@ describe('foundOnly', () => {
     }
   });
 
+  it('foundOnly: a switch GearScape adds is drawn as a found item, with its mark and its line', () => {
+    // The set alternative plan, D28: "Void with switches" adds the weapon the Ranged table wears, in
+    // front of the wiki's grid; the bank holds the copy it took, so the cell is filled.
+    const BOW = item('Armadyl crossbow', 11785);
+    const style = reason('INV_SWITCH_STYLE', { item: 'Armadyl crossbow', part: 'weapon', style: 'ranged', variant: 'Ranged' });
+    const added = {
+      ...cell(BOW, { status: 'switch', reasonOf: style }),
+      raw: null,
+      qty: 1,
+      switchOf: { cls: 'ranged', part: 'weapon', variantId: 'Synthetic#g1', variantLabel: 'Ranged', ownedId: 11785 },
+    };
+    const given = inventory([added], [{ ref: BOW, clsText: null, need: 1, have: 1, status: 'switch', reason: style, heldAs: null }]);
+    const shown = foundOnly(given);
+
+    expect(shown.cells[0]).toEqual(added);
+    expect(shown.lines).toEqual(given.lines);
+    expect(panel(shown)).toContain('<div class="inv-slot inv-switch" data-tip="tip-inv0-0">');
+    expect(panel(shown)).toContain('<span class="inv-mark" aria-hidden="true">+</span>');
+    expect(panel(shown)).toContain('<span class="tip-state tip-state-other">switch</span>');
+    expect(grid(shown)).toContain('<span class="inv-mark" role="img" aria-label="switch">+</span>');
+    expect(grid(shown)).toContain('<li class="inv-line inv-switch">');
+  });
+
   it('"Recommended (wiki)" draws the item the wiki names', () => {
     const markup = panel(inventory([cell(DIVINE, { status: 'partial', heldAs: POUCH })]));
     expect(markup).toContain('alt="Divine rune pouch"');

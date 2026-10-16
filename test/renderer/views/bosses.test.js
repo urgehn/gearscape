@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { SMOKE_WAY_SELECTOR } from '../../../src/renderer/components/gettingThere.js';
-import { wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
+import { setupPanel, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { sortRows } from '../../../src/renderer/views/bossSearch.js';
 import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
@@ -1504,6 +1504,24 @@ describe('bosses view', () => {
       expect(markup).toContain('<h2 class="boss-title">Vorkath</h2>');
       expect(markup).not.toContain('setup-panel');
       expect(markup).not.toContain(NO_GEAR_TABLE);
+    });
+
+    it('bosses view: the page of a boss draws the set tabs of its setup under More setups, the count on their base and the switches GearScape adds', () => {
+      // The set alternative plan, 5.6: the Bosses view draws the one setup panel, so its strip, its
+      // count and its marks stand here as setupPanel draws them.
+      const state = { open: 'vorkath', shared: { folds: { setups: true } } };
+      for (const setup of [setupView('tabs'), setupView('setTab')]) {
+        const markup = render({ list: bossList(), setup }, state);
+        expect(markup).toContain(toString(setupPanel(setup, panelState({ now: NOW, ...state }))));
+        expect(markup).toContain('<span class="setup-pick-tabs">+2 setups</span>');
+        expect(markup).toContain('<span class="setup-pick-word">full set · made by GearScape</span>');
+      }
+      expect(render({ list: bossList(), setup: setupView('setTab') }, { open: 'vorkath' })).toMatch(/data-variant="set:void@Vorkath\/Strategies#g0" aria-pressed="true" title="full set · made by GearScape"/);
+      // Zulrah's "Void with switches", and a setup of another boss is not drawn.
+      const zulrah = render({ list: bossList(), setup: setupView('switchesTab') }, { open: 'zulrah' });
+      expect(zulrah).toMatch(/data-variant="switches:void@Zulrah\/Strategies#g0" aria-pressed="true" title="switches · made by GearScape"/);
+      expect(zulrah).toContain('<div class="setup-label">Zulrah (hybrid)</div>');
+      expect(render({ list: bossList(), setup: setupView('switchesTab') }, { open: 'vorkath' })).not.toContain('setup-panel');
     });
 
     it('an open key that is not in the list falls back to the list', () => {

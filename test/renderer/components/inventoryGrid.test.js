@@ -11,9 +11,10 @@ const CLOSE_QUOTE = String.fromCharCode(0x201d);
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
 const IMAGES = 'https://oldschool.runescape.wiki/images/';
 
-const STATUS_CLASS = /inv-(?:owned|partial|other-dose|substitute|placeholder|missing|unresolved)/;
-// What the seven status marks say to someone who does not see them.
-const STATUS_TEXTS = ['found', 'partly found', 'other dose', 'substitute', 'placeholder', 'not found', 'not matched'];
+const STATUS_CLASS = /inv-(?:owned|partial|other-dose|substitute|placeholder|missing|unresolved|switch)/;
+// What the eight status marks say to someone who does not see them; the last is a switch GearScape
+// adds to the wiki's grid of "Void with switches" (the set alternative plan, D28).
+const STATUS_TEXTS = ['found', 'partly found', 'other dose', 'substitute', 'placeholder', 'not found', 'not matched', 'switch'];
 
 const draw = (inventory, now = NOW) => toString(inventoryGrid(inventory, now));
 const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
@@ -110,6 +111,13 @@ const STATUSES = [
     status: 'unresolved',
     reason: reason('INV_UNRESOLVED', { raw: 'Dwarven rock cake (cool)' }),
   })],
+  ['switch', 'inv-switch', 'switch', cell({
+    raw: null,
+    ref: item('Armadyl crossbow', 11785),
+    qty: 1,
+    status: 'switch',
+    reason: reason('INV_SWITCH_STYLE', { item: 'Armadyl crossbow', part: 'weapon', style: 'ranged', variant: 'Ranged' }),
+  })],
 ];
 
 describe('inventoryGrid', () => {
@@ -158,8 +166,8 @@ describe('inventoryGrid', () => {
     expect(box).toContain(`title="${sentence(entry.reason)}"`);
   });
 
-  it('gives each of the seven statuses a class and a text of its own', () => {
-    expect(new Set(STATUSES.map(([, className]) => className)).size).toBe(7);
+  it('gives each of the eight statuses a class and a text of its own', () => {
+    expect(new Set(STATUSES.map(([, className]) => className)).size).toBe(8);
     expect(STATUSES.map(([, , text]) => text)).toEqual(STATUS_TEXTS);
   });
 

@@ -27,12 +27,13 @@ import { reason } from '../../shared/setup/reasons.js';
 // The order of the strip (D36), and which setups stand behind "More setups": the special-purpose
 // tables, the tables that list a part of a setup, the wiki's examples and the set tabs. One
 // function for the engines and the panel (the set alternative plan, 5.4).
-import { inMore, stripOrder } from '../../shared/setup/strip.js';
+import { inMore, isTab, stripOrder } from '../../shared/setup/strip.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
+import { packLabel } from './invPanel.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
 import { setupDoll } from './setupDoll.js';
@@ -96,7 +97,13 @@ const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
 // for, two items that do not stack, switch items under each slot, what every monster of the task
 // is, that the account is on a task (beside the on-task switch, where there is one). A note the
 // catalogue gains later is shown, not folded, until it is named here.
-export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE']);
+// A set tab or "Void with switches" (the set alternative plan, D20 and its 5.6) folds what it is and
+// what the wiki says of the set (SET_TAB, SWITCHES_TAB, SET_EFFECT), a class it carries no weapon for
+// (SWITCH_MISSING), and that the wiki lists the Void set nowhere on the page (VOID_NOT_LISTED). What
+// the tab cannot do (SET_NO_COMPARE), a bonus it leaves out on a task (SET_TASK_HELM), the setups
+// offered on a table (SET_OFFERED, SWITCHES_OFFERED) and items moved below the grid
+// (SWITCHES_OVERFLOW) stay above.
+export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE', 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
 // The notes that say what the on-task switch is set to mean: beside the switch, where it is drawn.
 const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
 // The notes that say what the switch "Wilderness risk mode" is set to mean, and that prices are
@@ -179,11 +186,19 @@ function displaySwitch(details) {
   )}</div>`;
 }
 
+// The quiet words of a setup GearScape builds on a table of the wiki (the set alternative plan, D18
+// and its 5.6): a set tab wears a full set, "Void with switches" carries switches, and neither is
+// the wiki's. A tab is never "default": nothing can say a set is worth more without a damage
+// calculation, so a tab never opens by itself.
+const TAB_WORDS = Object.freeze({ set: Object.freeze(['full set', 'made by GearScape']), switches: Object.freeze(['switches', 'made by GearScape']) });
+
 // What the badges of a setup said, as quiet words: the style where it says more than the label,
 // "default" for the setup that opens while the user has chosen none, "wiki general" for a table
 // of the wiki's page on Slayer training, "special purpose", "part of a setup" for a table that
-// lists one weapon for one room of a raid, and "wiki example". Labels, never sentences.
+// lists one weapon for one room of a raid, and "wiki example"; a tab has its own (TAB_WORDS).
+// Labels, never sentences.
 function wordsOf(variant) {
+  if (isTab(variant)) return [...TAB_WORDS[variant.kind]];
   const { label, style } = variant;
   const styled = isText(style) && style.toLowerCase() !== String(label).toLowerCase();
   return [
@@ -199,15 +214,20 @@ function wordsOf(variant) {
 // What a setup needs that the account is known not to have: "needs Dragon Slayer II".
 const needsOf = (variant) => listOf(variant.requires).filter((entry) => entry?.status === 'unmet').map((entry) => `needs ${entry.text}`);
 
+// How many tabs of the strip are built on a table, as the quiet count on its button in the row:
+// "+1 setup", "+2 setups" (D18). Its tabs stand under "More setups", right after it.
+const tabCountOf = (n) => `+${n} ${n === 1 ? 'setup' : 'setups'}`;
+
 // One setup to pick: its name and how many of its slots the bank fills ("8/11"), what it needs
 // that the account does not have, and its quiet words. In the row "default" stays in sight,
 // quietly, so the setup GearScape opens with is known also once another one is chosen, and the
 // other words are under the pointer; in the list of "More setups" all of them stand beside the
 // name. place: its place in the order of the strip, which names its id: the id of a variant is no
 // name an id can carry, and the place stays the same whichever setup is chosen and whether the
-// list is open.
+// list is open. tabs: how many tabs are built on it, counted quietly on its button in the row
+// before "default" (the list draws them right after it).
 const DEFAULT_WORD = 'default';
-function pickButton(variant, chosenId, place, inList = false) {
+function pickButton(variant, chosenId, place, inList = false, tabs = 0) {
   const covered = Number.isInteger(variant.filled) && Number.isInteger(variant.listed);
   const words = wordsOf(variant);
   const marked = !inList && words.includes(DEFAULT_WORD);
@@ -216,22 +236,27 @@ function pickButton(variant, chosenId, place, inList = false) {
     titled === '' ? '' : html` title="${titled}"`
   }><span class="setup-pick-label">${variant.label}</span>${covered ? html`<span class="setup-pick-cover">${variant.filled}/${variant.listed}</span>` : ''}${
     needsOf(variant).map((need) => html`<span class="setup-pick-need">${need}</span>`)
-  }${marked ? html`<span class="setup-pick-default">${DEFAULT_WORD}</span>` : ''}${inList && words.length > 0 ? html`<span class="setup-pick-word">${words.join(' · ')}</span>` : ''}</button>`;
+  }${!inList && tabs > 0 ? html`<span class="setup-pick-tabs">${tabCountOf(tabs)}</span>` : ''}${
+    marked ? html`<span class="setup-pick-default">${DEFAULT_WORD}</span>` : ''
+  }${inList && words.length > 0 ? html`<span class="setup-pick-word">${words.join(' · ')}</span>` : ''}</button>`;
 }
 
 // The one row that picks the setup: every whole gear table of the page in the order of the
-// strip, then "More setups (N)", which opens the rest as a list below the row. The setup on
+// strip, then "More setups (N)", which opens the rest as a list below the row: the set tabs, each
+// right after the table it is built on (the set alternative plan, D18), among them. The setup on
 // screen is pressed, and stands in the row also where it is one of the rest and the list is
-// closed. open: whether the list is open.
+// closed. A table with tabs counts them quietly on its button in the row. open: whether the list
+// is open.
 function picker(view, open) {
   const variants = stripOrder(view.variants).filter(isRecord);
   const chosen = view.chosen?.variantId;
   const placeOf = (variant) => variants.indexOf(variant);
+  const tabsOn = (variant) => (isTab(variant) ? 0 : variants.filter((tab) => isTab(tab) && tab.baseId === variant.id).length);
   const more = variants.filter(inMore);
   const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
   if (variants.length === 0) return '';
   return html`<div class="setup-picker">${
-    row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant)))}</div>`
+    row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant), false, tabsOn(variant)))}</div>`
   }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
     open && more.length > 0
       ? html`<div class="setup-more-list" role="group" aria-label="More setups">${more.map((variant) => pickButton(variant, chosen, placeOf(variant), true))}</div>`
@@ -252,9 +277,12 @@ function blockersOf(result, now, line = reasonLine) {
   }</div>`;
 }
 
-// "From the wiki page …": the page the chosen variant stands on, and the day it was last read.
+// "From the wiki page …": the page the chosen variant stands on, and the day it was last read. A
+// set tab is built on a table of the wiki, which it names: the tab itself is GearScape's.
 function sourceLine(view) {
-  const summary = listOf(view.variants).find((variant) => variant?.id === view.chosen?.variantId);
+  const variants = listOf(view.variants);
+  const chosen = variants.find((variant) => variant?.id === view.chosen?.variantId);
+  const summary = isTab(chosen) ? variants.find((variant) => variant?.id === chosen.baseId) ?? null : chosen;
   const url = wikiPageUrl(summary?.page);
   if (url === null) return '';
   const page = listOf(view.activity?.pages).find((entry) => entry?.title === summary.page);
@@ -556,7 +584,8 @@ function gridOf(inventory, { now, bank, notFound }, key) {
   return html`${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}${riskNotes(inventory, now, reasonLine)}`;
 }
 
-// The wiki inventories of the variant: the first, with a tab for each when it has several.
+// The wiki inventories of the variant: the first, with a tab for each when it has several. Each is
+// named by its wiki label, with the switches GearScape added to it, quietly (packLabel).
 function inventoryBlock(inventories, state, show) {
   if (inventories.length === 0) return '';
   const { inventoryTab } = state;
@@ -565,9 +594,9 @@ function inventoryBlock(inventories, state, show) {
     inventories.length > 1
       ? html`<div class="setup-tabs">${inventories.map(
           (inventory, i) =>
-            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
+            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${packLabel(inventory)}</button>`,
         )}</div>`
-      : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
+      : html`<div class="setup-label">${packLabel(inventories[0])}</div>`
   }${gridOf(inventories[tab], show, 'inv')}`);
 }
 

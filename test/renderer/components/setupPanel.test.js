@@ -539,7 +539,9 @@ describe('setupPanel', () => {
   });
 
   it('folds under "Why this setup" only the notes that say why the setup is shown and where its data comes from', () => {
-    expect(FOLDED_NOTES).toEqual(WHY_CODES);
+    // And those of a set tab that say what it is and what the wiki says of its set (the set
+    // alternative plan, 5.6; "setupPanel (set tabs)" below).
+    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
     // Every note of a setup, with the severity the catalogue gives it, where the panel puts it.
     // The switch of Vorkath's table is not drawn: the task line stands with the others above.
     const notes = [
@@ -1099,6 +1101,161 @@ describe('setupPanel', () => {
     }
     // An age follows the time it is given.
     expect(draw(setupView('bank'), { now: NOW + 2 * DAY })).toContain('Bank data: Account Data Exporter, 2 d old.');
+  });
+});
+
+// The set tabs and "Void with switches" in the strip and the notes (the set alternative plan, task
+// 10, its D18, D20 and 5.6). The tabs are the engines' (setTabsOf(), as samples.js asks for them):
+// with the late bank Vorkath's Ranged table is offered "Ranged · Void Knight" and "Ranged · Crystal
+// armour", and Zulrah's Magic table "Void with switches", its Ranged table a Void and a crystal tab,
+// its Melee table a Void tab (engines.test.js, "engines: set tabs").
+describe('setupPanel (set tabs)', () => {
+  const RANGED = 'Vorkath/Strategies#g0';
+  const MELEE = 'Vorkath/Strategies#g1';
+  const RANGED_VOID = `set:void@${RANGED}`;
+  const RANGED_CRYSTAL = `set:crystal@${RANGED}`;
+  const ZULRAH_SWITCHES = 'switches:void@Zulrah/Strategies#g0';
+  const TAB_WORDS = 'full set · made by GearScape';
+  const SWITCHES_WORDS = 'switches · made by GearScape';
+  const buttonOf = (markup, id) => stripButtons(markup).find((button) => button.includes(` data-variant="${escapeHtml(id)}"`));
+  const pickerOf = (markup) => markup.slice(markup.indexOf('<div class="setup-picker">'), markup.indexOf('<div class="setup-slots">'));
+  const placesOf = (markup) => stripButtons(markup).map((button) => Number(button.match(/ id="setup-pick-(\d+)"/)[1]));
+  const summaryOf = (view, id) => view.variants.find((variant) => variant.id === id);
+
+  it('setupPanel: tabs stand in More setups right after their base, with filled/listed and the words full set and made by GearScape, and never default', () => {
+    const view = setupView('tabs');
+    // Closed: the two tables in the row, Melee pressed and the default; the two tabs of Ranged and
+    // the wiki's example behind "More setups".
+    const closed = pickerOf(draw(view, { folds: {} }));
+    expect(stripLabels(closed)).toEqual(['Ranged', 'Melee']);
+    expect(closed).toContain('data-fold="setups" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>More setups (3)</button>');
+    // Open: the tabs right after their base in the order of the strip, the example after them; each
+    // keeps its place in the strip as its id (Ranged 0, its tabs 1 and 2, Melee 3, the example 4).
+    const open = pickerOf(draw(view));
+    const list = open.slice(open.indexOf('<div class="setup-more-list"'));
+    expect(stripLabels(list)).toEqual(['Ranged · Void Knight', 'Ranged · Crystal armour', 'Ranged (blowpipe)']);
+    expect(placesOf(open)).toEqual([0, 3, 1, 2, 4]);
+    expect(stripOrder(view.variants).map((variant) => variant.id)).toEqual([RANGED, RANGED_VOID, RANGED_CRYSTAL, MELEE, 'Vorkath/Strategies#l0']);
+    // Each with the coverage of its own walk, and the two quiet words; the crystal tab wears what
+    // its base does not, so it fills another share of its lists than its base.
+    for (const id of [RANGED_VOID, RANGED_CRYSTAL]) {
+      const tab = summaryOf(view, id);
+      expect(buttonOf(open, id).endsWith(`aria-pressed="false"><span class="setup-pick-label">${tab.label}</span><span class="setup-pick-cover">${tab.filled}/${tab.listed}</span><span class="setup-pick-word">${TAB_WORDS}</span>`), id).toBe(true);
+    }
+    expect([summaryOf(view, RANGED_CRYSTAL).filled, summaryOf(view, RANGED_CRYSTAL).listed]).not.toEqual([summaryOf(view, RANGED).filled, summaryOf(view, RANGED).listed]);
+    // "Void with switches" says so.
+    const zulrah = pickerOf(draw(setupViewFor('zulrah', { bank: 'late' })));
+    expect(wordsOf(buttonOf(zulrah, ZULRAH_SWITCHES))).toBe(SWITCHES_WORDS);
+    expect(stripLabels(zulrah.slice(zulrah.indexOf('<div class="setup-more-list"')))).toEqual([
+      'Void with switches', 'Ranged · Void Knight', 'Ranged · Crystal armour', 'Melee · Void Knight',
+      'Magic (Diary kill)', 'Max Magic &amp; Ranged', 'Void Mage and Ranged', 'Magic Only', 'Ranged Only', 'Melee Only',
+    ]);
+
+    // A tab on screen stands in the row while the list is closed, right after its base, pressed, its
+    // words under the pointer; never "default", even where a summary said so.
+    const chosen = setupView('setTab');
+    expect(chosen.chosen).toEqual({ variantId: RANGED_VOID, by: 'asked' });
+    const row = pickerOf(draw(chosen, { folds: {} }));
+    expect(stripLabels(row)).toEqual(['Ranged', 'Ranged · Void Knight', 'Melee']);
+    expect(buttonOf(row, RANGED_VOID)).toMatch(new RegExp(`aria-pressed="true" title="${TAB_WORDS}"><span class="setup-pick-label">Ranged · Void Knight</span><span class="setup-pick-cover">\\d+/\\d+</span>$`));
+    summaryOf(chosen, RANGED_VOID).isDefault = true;
+    for (const markup of [pickerOf(draw(chosen, { folds: {} })), pickerOf(draw(chosen))]) {
+      expect(buttonOf(markup, RANGED_VOID)).not.toContain('default');
+      expect(count(markup, '<span class="setup-pick-default">default</span>')).toBe(1);
+      expect(buttonOf(markup, MELEE)).toContain('<span class="setup-pick-default">default</span>');
+    }
+  });
+
+  it('setupPanel: a base with tabs shows the quiet count on its button; a base without none', () => {
+    const vorkath = pickerOf(draw(setupView('tabs'), { folds: {} }));
+    // Ranged has two tabs: the count follows its coverage; Melee has none.
+    expect(buttonOf(vorkath, RANGED)).toMatch(/<span class="setup-pick-cover">\d+\/\d+<\/span><span class="setup-pick-tabs">\+2 setups<\/span>$/);
+    expect(buttonOf(vorkath, MELEE)).not.toContain('setup-pick-tabs');
+    expect(count(vorkath, 'setup-pick-tabs')).toBe(1);
+    // Zulrah: Magic has its "Void with switches", Ranged a Void and a crystal tab, Melee a Void tab;
+    // the count stands before the word "default".
+    const zulrah = pickerOf(draw(setupViewFor('zulrah', { bank: 'late' }), { folds: {} }));
+    expect(buttonOf(zulrah, 'Zulrah/Strategies#g0')).toMatch(/<span class="setup-pick-tabs">\+1 setup<\/span><span class="setup-pick-default">default<\/span>$/);
+    expect(buttonOf(zulrah, 'Zulrah/Strategies#g1')).toContain('<span class="setup-pick-tabs">+2 setups</span>');
+    expect(buttonOf(zulrah, 'Zulrah/Strategies#g2')).toContain('<span class="setup-pick-tabs">+1 setup</span>');
+    // The count is the row's: in the list the tabs stand right after their base. A tab carries none.
+    const open = pickerOf(draw(setupViewFor('zulrah', { bank: 'late' })));
+    expect(count(open.slice(open.indexOf('<div class="setup-more-list"')), 'setup-pick-tabs')).toBe(0);
+    // Without tabs (the mid bank holds no complete set Vorkath's tables name) there is no count.
+    expect(draw(setupView('bank'))).not.toContain('setup-pick-tabs');
+    expect(draw(setupView('recommended'))).not.toContain('setup-pick-tabs');
+  });
+
+  it('setupPanel: SET_NO_COMPARE stands above the panel; SET_TAB, SET_EFFECT and VOID_NOT_LISTED are under Why this setup', () => {
+    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
+    // Where each note of the tabs stands, for the setups that carry it: the tab of a set, the
+    // switches tab of Zulrah and the one that adds switches and pushes three sharks below its grid
+    // (SWITCHES_OVERFLOW), the base of the set tabs (SET_OFFERED) and of the switches tab
+    // (SWITCHES_OFFERED), the Sire (VOID_NOT_LISTED, D21), Vorkath's Justiciar tab on a task
+    // (SET_TASK_HELM).
+    const placesIn = (view) => {
+      const markup = draw(view, { folds: { why: true } });
+      const fold = markup.indexOf('<div class="fold setup-why">');
+      const slots = markup.indexOf('<div class="setup-slots">');
+      const codes = ['SET_TAB', 'SWITCHES_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'SWITCHES_OFFERED', 'SWITCHES_OVERFLOW', 'SWITCH_MISSING', 'VOID_NOT_LISTED'];
+      return Object.fromEntries(view.result.notes.filter((note) => codes.includes(note.code)).map((note) => {
+        const at = markup.indexOf(sentence(note));
+        expect(at, note.code).not.toBe(-1);
+        return [note.code, at > fold ? 'why' : at < slots ? 'above' : 'elsewhere'];
+      }));
+    };
+    expect(placesIn(setupView('setTab'))).toEqual({ SET_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why' });
+    expect(placesIn(setupView('switchesTab'))).toEqual({ SWITCHES_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why' });
+    expect(placesIn(setupView('switchesAdded'))).toEqual({ SWITCHES_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why', SWITCHES_OVERFLOW: 'above' });
+    expect(placesIn(setupViewFor('vorkath', { bank: 'late', variant: 'Ranged' }))).toEqual({ SET_OFFERED: 'above' });
+    expect(placesIn(setupViewFor('zulrah', { bank: 'late' }))).toEqual({ SWITCHES_OFFERED: 'above' });
+    expect(placesIn(setupView('standIns'))).toEqual({ VOID_NOT_LISTED: 'why' });
+    expect(placesIn(slayerSample('blueDragonsVorkathTab').setup)).toMatchObject({ SET_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why', SET_TASK_HELM: 'above' });
+    // SWITCH_MISSING, which no sample carries, is folded too.
+    const missing = setupView('switchesTab');
+    const note = reason('SWITCH_MISSING', { style: 'melee', variant: 'Melee' });
+    missing.result.notes.push(note);
+    expect(placesIn(missing)).toMatchObject({ SWITCH_MISSING: 'why' });
+    // Closed, the fold holds them out of sight; what stands above is there all the same.
+    const closed = draw(setupView('setTab'), { folds: {} });
+    for (const entry of setupView('setTab').result.notes) {
+      if (['SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT'].includes(entry.code)) expect(closed.includes(sentence(entry)), entry.code).toBe(entry.code === 'SET_NO_COMPARE');
+    }
+  });
+
+  it('setupPanel: the source line of a tab names the wiki table it is built on', () => {
+    const markup = draw(setupView('setTab'), { folds: { why: true } });
+    expect(markup).toMatch(/>From the wiki page Vorkath\/Strategies, tab Ranged, read [^<]*<\/button>/);
+    expect(markup).not.toContain('tab Ranged · Void Knight');
+  });
+
+  it('setupPanel: the full list draws a switch cell with its mark and a stand-in as a substitute, and labels a grid with the switches added', () => {
+    const view = setupView('switchesAdded');
+    const markup = draw(view);
+    const block = blockOf(markup, 'Inventory');
+    // The label of the wiki's grid, with how many switches GearScape added, quietly.
+    expect(block).toContain('<div class="setup-label">Hybrid<span class="inv-switch-count">+ 3 switches</span></div>');
+    // The three switches first, each with the mark "+", its sentence as its title.
+    const boxes = block.split('<div class="inv-cell').slice(1, 4);
+    view.result.inventories[0].cells.slice(0, 3).forEach((cell, i) => {
+      expect(cell.status, cell.ref.wikiName).toBe('switch');
+      expect(boxes[i].startsWith(` inv-switch" title="${sentence(cell.reason)}">`), cell.ref.wikiName).toBe(true);
+      expect(boxes[i]).toContain('<span class="inv-mark" role="img" aria-label="switch">+</span>');
+    });
+    // A weapon or a shield GearScape adds is one item, drawn without an amount; the bolts are the
+    // held stack.
+    expect(boxes.map((box) => box.match(/<span class="inv-amount">([^<]*)<\/span>/)?.[1] ?? null)).toEqual([null, '120', null]);
+    // Their lines stand first, with the mark.
+    expect(block).toContain('<li class="inv-line inv-switch"><span class="inv-mark" role="img" aria-label="switch">+</span>');
+    // A grid without switches has its label alone: Zulrah's "Zulrah (hybrid)" holds a weapon of each
+    // class it carries.
+    expect(blockOf(draw(setupView('switchesTab')), 'Inventory')).toContain('<div class="setup-label">Zulrah (hybrid)</div>');
+    // A stand-in is a substitute, drawn by its own item.
+    const sire = setupView('standIns');
+    const extra = blockOf(draw(sire), 'Inventories on this wiki page');
+    const stood = sire.extras[0].cells.find((cell) => cell?.standIn?.kind === 'listed');
+    expect(extra).toContain(`<div class="inv-cell inv-substitute" title="${sentence(stood.reason)}">`);
+    expect(extra).toContain(`alt="${escapeHtml(stood.chosen.wikiName)}"`);
   });
 });
 

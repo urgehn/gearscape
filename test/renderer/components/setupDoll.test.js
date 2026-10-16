@@ -1000,6 +1000,107 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   });
 });
 
+// The switches GearScape adds and the stand-ins of the bank (the set alternative plan, task 10, its
+// D8, D28 and 5.6), in the panel as the wiki draws a setup.
+describe('the switches and the stand-ins', () => {
+  const slotsOfPack = (pack) => pack.split('<div class="inv-slot').slice(1);
+  const SWITCH_MARK = '<span class="inv-mark" aria-hidden="true">+</span>';
+
+  it('setupDoll: a switch cell shows its item, the mark "+" and INV_SWITCH_STYLE on its card; the key names switch', () => {
+    const view = setupView('switchesAdded');
+    const [inventory] = view.result.inventories;
+    const markup = draw(view, { folds: { key: true } });
+    const pack = elementOf(markup, '<div class="doll-col doll-pack">');
+    const slots = slotsOfPack(pack);
+
+    // The page's Ranged table's crossbow, its bolts and its buckler, added in front of the wiki's grid.
+    expect(inventory.cells.slice(0, 3).map((cell) => [cell.status, cell.ref.wikiName, cell.qty])).toEqual([
+      ['switch', 'Armadyl crossbow', 1], ['switch', 'Ruby dragon bolts (e)', 120], ['switch', 'Twisted buckler', 1],
+    ]);
+    inventory.cells.slice(0, 3).forEach((cell, i) => {
+      const name = escapeHtml(cell.ref.wikiName);
+      expect(slots[i], name).toMatch(new RegExp(`^ inv-switch" data-tip="tip-inv-${i}"><span class="inv-hit" tabindex="-?[01]" role="img" aria-label="${name.replace(/[()]/g, '\\$&')}"`));
+      expect(slots[i]).toContain(`alt="${name}"`);
+      expect(count(slots[i], SWITCH_MARK)).toBe(1);
+      // Its card: the item, the state "switch", and the sentence that says what it is for.
+      const card = cardOf(pack, `tip-inv-${i}`);
+      expect(card).toContain(`<span class="tip-name">${name}`);
+      expect(card).toContain('<span class="tip-state tip-state-other">switch</span>');
+      expect(sentencesIn(card)).toEqual([sentence(cell.reason)]);
+      expect(cell.reason.code).toBe('INV_SWITCH_STYLE');
+    });
+    // The bolts as the held stack; the crossbow and the buckler are one item each, drawn without an
+    // amount, as the wiki draws a cell it gives none for.
+    expect(slots[1]).toContain('<span class="inv-stack">120</span>');
+    expect(cardOf(pack, 'tip-inv-1')).toContain('<span class="tip-qty">× 120</span>');
+    for (const i of [0, 2]) {
+      expect(slots[i]).not.toContain('inv-stack');
+      expect(cardOf(pack, `tip-inv-${i}`)).not.toContain('tip-qty');
+    }
+    // The wiki's own cells keep the wiki's marks: the ranger helm it carries is found.
+    expect(slots[3]).toMatch(/^ inv-owned"/);
+    // The key names the mark where a switch is drawn, and nowhere else.
+    const legend = elementOf(markup, '<div class="doll-legend">');
+    expect(legend).toContain('<li><span class="doll-key inv-switch" aria-hidden="true">+</span>switch</li>');
+    for (const other of [setupView('bank'), setupView('switchesTab'), setupView('standIns')]) {
+      expect(elementOf(draw(other, { folds: { key: true } }), '<div class="doll-legend">') ?? '').not.toContain('inv-switch');
+    }
+  });
+
+  it('setupDoll: a stand-in shows its own icon and the mark of a substitute, and the folded line counts the wiki\'s item', () => {
+    const view = setupView('standIns');
+    const [extra] = view.extras;
+    const pack = elementOf(draw(view), '<div class="doll-extras">');
+    const slots = slotsOfPack(pack);
+    // The Sire's one inventory below "Melee - Defence reduction", with the void bank: its four
+    // switches stood in for from the bank (task 2's Sire cases, D3 and D4).
+    const stood = extra.cells.map((cell, i) => [cell, i]).filter(([cell]) => cell?.standIn);
+    expect(stood.map(([cell]) => [cell.ref.wikiName, cell.chosen.wikiName])).toEqual([
+      ["Ava's assembler", "Ava's accumulator"], ['Scorching bow', 'Toxic blowpipe'], ['Burning claws', 'Dragon claws'], ['Blood ancient sceptre', 'Trident of the Seas (full)'],
+    ]);
+    for (const [cell, i] of stood) {
+      const chosen = escapeHtml(cell.chosen.wikiName);
+      // The stand-in's own icon, the mark of a substitute, and its card saying why it stands in.
+      expect(slots[i], chosen).toMatch(/^ inv-substitute[ "]/);
+      expect(slots[i]).toContain(`<img class="item-icon" src="${imageUrl(cell.chosen.image)}" alt="${chosen}"`);
+      expect(slots[i]).toContain('<span class="inv-mark" aria-hidden="true">&#8644;</span>');
+      expect(slots[i]).not.toContain(`alt="${escapeHtml(cell.ref.wikiName)}"`);
+      // A weapon that fires other ammunition than the wiki's says so (INV_SWITCH_AMMO, D8).
+      const card = cardOf(pack, `tip-x0-${i}`);
+      expect(card).toContain('<span class="tip-state tip-state-other">substitute</span>');
+      expect(sentencesIn(card)).toEqual([cell.reason, cell.warning].filter(Boolean).map(sentence));
+      expect(cell.reason.code).toBe('INV_SWITCH_ROLE');
+      expect(cell.warning?.code ?? 'INV_SWITCH_AMMO').toBe('INV_SWITCH_AMMO');
+    }
+    // The wiki's items are drawn nowhere in the grid, and the folded line counts them.
+    for (const [cell] of stood) expect(pack).not.toContain(`aria-label="${escapeHtml(cell.ref.wikiName)}"`);
+    expect(pack).toContain(`${sentence(reason('INV_NOT_FOUND', { n: extra.notFound.length }))}</button>`);
+    const open = elementOf(elementOf(draw(view, { folds: { notFound: true } }), '<div class="doll-extras">'), '<div class="fold inv-not-found">');
+    for (const [cell] of stood) expect(open).toContain(`<span class="setup-item-name">${escapeHtml(cell.ref.wikiName)}</span>`);
+  });
+
+  it('setupDoll: the overflow of a switches grid is listed under "Also listed by the wiki"', () => {
+    const view = setupView('switchesAdded');
+    const [inventory] = view.result.inventories;
+    const pack = elementOf(draw(view), '<div class="doll-col doll-pack">');
+    // Three switches in front take the slots of the last three sharks (D26): they are listed below.
+    expect(inventory).toMatchObject({ switches: 3, pushed: 3, switchesOver: 0 });
+    expect(inventory.overflow.map((cell) => cell.ref.wikiName)).toEqual(['Shark', 'Shark', 'Shark']);
+    const more = elementOf(pack, '<div class="inv-panel-more">');
+    expect(more).toContain('<div class="setup-sub">Also listed by the wiki</div>');
+    expect(count(more, '<div class="inv-slot inv-owned" data-tip="tip-inv-more')).toBe(3);
+    expect(more).toContain('aria-label="Shark"');
+    // The grid is labelled by the wiki's label, with the switches added after it, quietly.
+    expect(pack).toContain('<div class="setup-label">Hybrid<span class="inv-switch-count">+ 3 switches</span></div>');
+    // And above the panel, SWITCHES_OVERFLOW says why.
+    const overflow = view.result.notes.find((note) => note.code === 'SWITCHES_OVERFLOW');
+    expect(overflow.params).toMatchObject({ n: 3, m: 3 });
+    const markup = draw(view);
+    expect(markup.indexOf(sentence(overflow))).toBeGreaterThan(-1);
+    expect(markup.indexOf(sentence(overflow))).toBeLessThan(markup.indexOf('<div class="doll-layout">'));
+  });
+});
+
 // Every reason a SetupView carries, wherever it stands.
 function reasonsOf(view) {
   const { result } = view;

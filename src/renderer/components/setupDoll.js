@@ -35,7 +35,7 @@ import { formatGp, formatNumber } from '../../shared/format.js';
 import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
-import { invPanel, stackText } from './invPanel.js';
+import { invPanel, packLabel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { itemIcon } from './itemIcon.js';
@@ -96,9 +96,10 @@ const MARKS = {
   kept: ['doll-mark-kept', '\u25c6'],
 };
 
-// The marks the legend explains, in its order, and the statuses of an inventory cell.
+// The marks the legend explains, in its order, and the statuses of an inventory cell; a switch is
+// one GearScape adds to the wiki's grid of "Void with switches" (the set alternative plan, D28).
 const LEGEND = ['found', 'lower', 'missing', 'warning', 'estimate', 'required', 'kept'];
-const CELL_MARKS = ['partial', 'otherDose', 'substitute', 'placeholder', 'unresolved'];
+const CELL_MARKS = ['partial', 'otherDose', 'substitute', 'placeholder', 'unresolved', 'switch'];
 // The sources of a sentence, in the order the legend names them.
 const SOURCES = ['WIKI', 'ACCOUNT', 'RULE', 'ESTIMATE'];
 
@@ -382,7 +383,8 @@ function packOf(inventory, { now, bank, notFound }, key) {
   return drawsAnything(shown) ? invPanel(shown, now, key, after) : after;
 }
 
-// The wiki inventories of the variant: the one chosen, with a tab for each where there are several.
+// The wiki inventories of the variant: the one chosen, with a tab for each where there are several,
+// each named by its wiki label with the switches GearScape added to it, quietly (packLabel).
 function inventoryOf(inventories, state) {
   if (inventories.length === 0) return '';
   const { inventoryTab } = state;
@@ -391,9 +393,9 @@ function inventoryOf(inventories, state) {
     inventories.length > 1
       ? html`<div class="setup-tabs">${inventories.map(
           (inventory, i) =>
-            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${inventory?.label ?? ''}</button>`,
+            html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${packLabel(inventory)}</button>`,
         )}</div>`
-      : html`<div class="setup-label">${inventories[0]?.label ?? ''}</div>`
+      : html`<div class="setup-label">${packLabel(inventories[0])}</div>`
   }${packOf(inventories[tab], state, 'inv')}`;
 }
 

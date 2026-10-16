@@ -861,6 +861,28 @@ describe('styles/motion.css', () => {
     }
   });
 
+  // The set tabs and the switches (look and motion §14; the set alternative plan, 5.6): choosing a tab
+  // is a position of "More setups", which answers as every position does, and nothing new moves.
+  it('motion: a set tab chosen answers as a position of the strip, and the counts and the switch mark move nothing', () => {
+    const NEW = /setup-pick-tabs|inv-switch/;
+    for (const sheet of ALL_SHEETS) {
+      for (const rule of sheetRules(sheet)) {
+        for (const selector of rule.selectors.filter((entry) => NEW.test(entry))) {
+          expect(selector, `${sheet}: ${selector}`).not.toMatch(/:hover|:active|\[data-acted\]/);
+          for (const property of ['animation', 'transition']) expect(valueIn(rule, property), `${sheet}: ${selector} ${property}`).toBeUndefined();
+        }
+      }
+    }
+    // A tab chosen from the list closes it and stands in the row, pressed: the glow of a pressed
+    // position grows out of it, and what it switched fades in below the strip, as for any setup.
+    const strip = declared(['motion.css'], 'animation').filter((entry) => entry.media === null).flatMap((entry) => entry.selectors);
+    expect(strip).toContain(`.setup-seg[${ACTED_ATTRIBUTE}][aria-pressed="true"]::after`);
+    expect(strip).toContain(`.setup-picker:has(> .setup-picks > [${ACTED_ATTRIBUTE}]) ~ *`);
+    const markup = toString(setupPanel(setupView('setTab'), { now: NOW }));
+    const row = markup.slice(markup.indexOf('<div class="setup-picks"'), markup.indexOf('</div>', markup.indexOf('<div class="setup-picks"')));
+    expect(row).toMatch(/<button type="button" class="setup-seg setup-pick" id="setup-pick-1" data-action="setup-variant" data-variant="set:void@Vorkath\/Strategies#g0" aria-pressed="true"/);
+  });
+
   it('animates nothing else but the loading blocks and the dot of an account that is online', () => {
     const others = declared(['motion.css'], 'animation').filter((entry) => entry.media === null && entry.value !== 'none' && !/^(enter|acted)-/.test(animationName(entry.value)));
 
