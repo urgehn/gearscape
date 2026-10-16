@@ -989,6 +989,37 @@ describe('defaultVariantId', () => {
     expect(defaultVariantId(empty, [], ofBank('mid'))).toBeNull();
     expect(defaultVariantId(empty, [], storing(melee.id))).toBeNull();
   });
+
+  // The set alternative plan, D32: a stored tab is the user's choice in bank mode while the call
+  // offers it, its base in Recommended, and no choice otherwise; readiness hands nothing in.
+  it('defaultVariantId: a stored tab among the tabs given is the choice, in Recommended its base, and else none', () => {
+    const vorkath = activity('Vorkath/Strategies');
+    const ranged = variantNamed(vorkath, 'Ranged');
+    const melee = variantNamed(vorkath, 'Melee');
+    const ctx = contextFor(ofBank('late'));
+    const call = callFor(vorkath, null);
+    const summaries = summariseVariants(ctx, call);
+    // With the late bank Melee opens first, and Ranged is offered two tabs (setTabs.test.js).
+    const tabs = setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
+    const voidTab = tabId({ kind: 'set', setId: 'void', baseId: ranged.id });
+    const stale = tabId({ kind: 'set', setId: 'crystal', baseId: melee.id });
+    expect(tabs.map((tab) => tab.id)).toEqual([voidTab, tabId({ kind: 'set', setId: 'crystal', baseId: ranged.id })]);
+    const storing = (variantId) => ofBank('late', { manual: { variantChoice: { 'boss:vorkath': variantId } } });
+    const byDefault = { variantId: melee.id, by: 'default' };
+
+    expect(defaultVariantId(vorkath, summaries, storing(voidTab), { mode: 'bank', tabs })).toEqual({ variantId: voidTab, by: 'user' });
+    // No tabs given (readiness), none offered, or not this one: no choice.
+    expect(defaultVariantId(vorkath, summaries, storing(voidTab))).toEqual(byDefault);
+    expect(defaultVariantId(vorkath, summaries, storing(voidTab), { tabs: [] })).toEqual(byDefault);
+    expect(defaultVariantId(vorkath, summaries, storing(stale), { mode: 'bank', tabs })).toEqual(byDefault);
+    // In Recommended, the base while the wiki still has it, whatever is offered.
+    expect(defaultVariantId(vorkath, summaries, storing(voidTab), { mode: 'recommended', tabs: [] })).toEqual({ variantId: ranged.id, by: 'user' });
+    expect(defaultVariantId(vorkath, summaries, storing(stale), { mode: 'recommended' })).toEqual({ variantId: melee.id, by: 'user' });
+    expect(defaultVariantId(vorkath, summaries, storing('set:void@Vorkath/Strategies#g9'), { mode: 'recommended' })).toEqual(byDefault);
+    // A table stored is the choice in both modes, as before.
+    for (const mode of ['bank', 'recommended']) expect(defaultVariantId(vorkath, summaries, storing(ranged.id), { mode, tabs })).toEqual({ variantId: ranged.id, by: 'user' });
+    expect(() => defaultVariantId(vorkath, summaries, storing(voidTab), { mode: 'wiki' })).toThrow(RangeError);
+  });
 });
 
 describe('readinessVariantId', () => {
@@ -1756,6 +1787,42 @@ describe('buildSetup: set tabs', () => {
     expect(wiki.variantId).toBe(ranged.id);
     expect(wiki).not.toHaveProperty('tab');
     expect(codes(wiki.notes)).not.toContain('SET_TAB');
+  });
+
+  it('buildSetup: variantReasonOf gives VARIANT_USER to a chosen tab, never VARIANT_DEFAULT to a tab, and VARIANT_DEFAULT to the table a stale stored tab fell back to', () => {
+    // With the late bank Melee opens first, and Ranged has the two tabs of the test above.
+    const ranged = variantNamed(vorkath(), 'Ranged');
+    const melee = variantNamed(vorkath(), 'Melee');
+    const voidTab = idOf(vorkath(), 'Ranged', 'void');
+    const storing = (bankName, variantId) => ofBank(bankName, { manual: { variantChoice: { 'boss:vorkath': variantId } } });
+
+    // The tab the account chose is the setup shown first: the user's. Its base and the default are not.
+    const chosen = tabsOf(vorkath(), storing('late', voidTab));
+    expect(chosen.build(ranged, { tab: chosen.tab(voidTab) }).variantReason).toEqual(reason('VARIANT_USER'));
+    expect(chosen.build(ranged).variantReason).toBeNull();
+    expect(chosen.build(melee).variantReason).toBeNull();
+    expect(chosen.build(ranged, { tab: chosen.tab(idOf(vorkath(), 'Ranged', 'crystal')) }).variantReason).toBeNull();
+    // Without the tabs of the call the stored tab is no choice: the tab says nothing, Melee is the default.
+    expect(chosen.build(ranged, { tab: chosen.tab(voidTab), given: false }).variantReason).toBeNull();
+    expect(chosen.build(melee, { given: false }).variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
+
+    // No choice: a tab is never the default.
+    const none = tabsOf(vorkath(), ofBank('late'));
+    for (const tab of none.tabs) expect(none.build(ranged, { tab }).variantReason, tab.id).toBeNull();
+    const melees = none.build(melee).variantReason;
+    expect(melees).toMatchObject({ code: 'VARIANT_DEFAULT' });
+
+    // A stored tab no longer offered: Melee's crystal tab, which is not offered, and the void tab
+    // with the mid bank, which offers none (Ranged then opens first). The table shown says why.
+    expect(tabsOf(vorkath(), storing('late', idOf(vorkath(), 'Melee', 'crystal'))).build(melee).variantReason).toEqual(melees);
+    const fallen = tabsOf(vorkath(), storing('mid', voidTab));
+    expect(fallen.tabs).toEqual([]);
+    expect(fallen.build(ranged).variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
+    expect(fallen.build(ranged).variantReason).toEqual(tabsOf(vorkath(), ofBank('mid')).build(ranged).variantReason);
+
+    // In Recommended the stored tab opens its base, the user's choice.
+    expect(chosen.build(ranged, { mode: 'recommended' }).variantReason).toEqual(reason('VARIANT_USER'));
+    expect(chosen.build(melee, { mode: 'recommended' }).variantReason).toBeNull();
   });
 
   it('buildSetup: the base carries one SET_OFFERED naming its tabs, and none without call.tabs', () => {

@@ -117,6 +117,19 @@ describe('readiness', () => {
     expect(chosen.state).toBe('caution');
   });
 
+  it('readiness: a stored tab leaves the gear line as before', () => {
+    // With the late bank Vorkath's Ranged table is offered a Void Knight and a crystal armour tab
+    // (setTabs.test.js), and its Melee table is the one the list judges by. The list hands the
+    // default no tabs (the set alternative plan, D32), so a stored tab, offered or not, of a base
+    // that exists or not, is no choice: the row is the one without a choice, never the tab's base.
+    const plain = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('late') }));
+    expect(plain.gear).toMatchObject({ variantId: 'Vorkath/Strategies#g1', variant: 'Melee' });
+    for (const stored of ['set:void@Vorkath/Strategies#g0', 'set:crystal@Vorkath/Strategies#g0', 'switches:void@Vorkath/Strategies#g0', 'set:void@Vorkath/Strategies#g9']) {
+      const row = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('late'), manual: { variantChoice: { 'boss:vorkath': stored } } }));
+      expect(row, stored).toEqual(plain);
+    }
+  });
+
   it('locked by a missing quest', () => {
     const row = vorkath({ quests: { 'Dragon Slayer II': 'NOT_STARTED' } });
 

@@ -1632,6 +1632,9 @@ describe('invariants: set tabs', () => {
     expect(voidTab((result) => { result.variantId = 'Vorkath/Strategies#g0'; })).toEqual(some(/^tab: rule 20: the setup is Vorkath\/Strategies#g0, and its tab set:void@/));
     // A call that asks for a tab, and a setup that is none.
     expect(voidTab((result) => { delete result.tab; })).toEqual(some(/^tab: rule 20: the call asks for a set tab, and the setup is none/));
+    // A tab said to be the setup the bank fits best (task 9: a tab is never the default).
+    expect(voidTab((result) => { result.variantReason = reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }); }))
+      .toEqual(some(/^variant reason: rule 20: a set tab is said to be shown first for what the bank holds$/));
 
     // 21. A piece, the companion, the enhancer and the ammunition of a tab.
     expect(voidTab((result) => { result.slots.body.pick = { ...pickOf(MASORI_BODY_F, 'Masori body (f)'), wikiRow: 1, wikiTier: 1, rows: 5 }; }))

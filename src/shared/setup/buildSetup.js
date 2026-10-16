@@ -28,7 +28,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
-import { planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
+import { parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
@@ -182,11 +182,21 @@ export function summariseVariants(ctx, call) {
 // → { variantId, by: 'user'|'default' }: the variant shown when the user names none. The one
 // the account stored for the activity, while the wiki still has it; else the first of
 // orderVariants(). null for an activity without variants.
-export function defaultVariantId(activity, summaries, account) {
+// A stored set tab (the set alternative plan, D32; its id of setTabs.js): in bank mode the tab
+// itself, { variantId: <tab id>, by: 'user' }, while it is among `tabs`, the tabs the call offers
+// (setTabsOf()); in Recommended, which shows no tab, its base while the wiki still has it. Without
+// `tabs` (readiness hands in none), or where the tab is no longer offered, it is no choice and the
+// order decides, so a stored tab never makes the boss list judge by its base. mode: 'bank' or
+// 'recommended'; any other throws a RangeError.
+export function defaultVariantId(activity, summaries, account, { mode = 'bank', tabs = null } = {}) {
+  if (!MODES.includes(mode)) throw new RangeError(`defaultVariantId: there is no mode ${JSON.stringify(mode)}`);
   const variants = listOf(activity?.variants);
   if (variants.length === 0) return null;
   const stored = storedChoice(account, activity);
   if (variants.some((variant) => variant.id === stored)) return { variantId: stored, by: 'user' };
+  const tab = parseTabId(stored);
+  if (tab !== null && mode === 'bank' && listOf(tabs).some((each) => isRecord(each) && each.id === stored)) return { variantId: stored, by: 'user' };
+  if (tab !== null && mode === 'recommended' && variants.some((variant) => variant.id === tab.baseId)) return { variantId: tab.baseId, by: 'user' };
   const [first] = orderVariants(summaries);
   return { variantId: (first ?? variants[0]).id, by: 'default' };
 }
@@ -213,15 +223,18 @@ function firstForBank(summaries) {
 // slot from the wiki's lists fits it no better than any other ("0 of 11 slots are filled").
 // Nothing either where the table leads because of the task (the Wilderness table on a task of
 // Krystilia's, a table named after the place) and would not lead for the bank alone.
-// tab: the set tab the setup is built as (tabOfCall()), or null. A tab is never the default (the
-// set alternative plan, D18, D32): it is given none of the two.
-function variantReasonOf(ctx, call, tab = null) {
+// mode: the mode of the setup. tab: the set tab the setup is built as (tabOfCall()), or null. The
+// setup shown first is read as the engines read it (the set alternative plan, D32), with the tabs
+// the call offers (call.tabs): a tab the account chose is the user's (VARIANT_USER), a tab is never
+// the default (D18), and a table shown because a stored tab is no longer offered can be.
+function variantReasonOf(ctx, call, mode, tab = null) {
   const { activity, variant } = call;
-  if (ctx.ownership.bankKnown !== true || tab !== null) return null;
+  if (ctx.ownership.bankKnown !== true) return null;
   const summaries = call.summaries ?? summariseVariants(ctx, call);
-  const shown = defaultVariantId(activity, summaries, ctx.account);
-  if (shown?.variantId !== variant.id) return null;
+  const shown = defaultVariantId(activity, summaries, ctx.account, { mode, tabs: call.tabs ?? null });
+  if (shown?.variantId !== (tab?.id ?? variant.id)) return null;
   if (shown.by === 'user') return reason('VARIANT_USER');
+  if (tab !== null) return null;
   const summary = summaries.find((entry) => entry.id === variant.id);
   if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
   if (firstForBank(summaries) !== variant.id) return null;
@@ -859,7 +872,7 @@ export function buildSetup(ctx, call, mode) {
       bankAt: ownership.bankAt,
       bankSource: ownership.bankSource,
     },
-    variantReason: variantReasonOf(ctx, call, tab),
+    variantReason: variantReasonOf(ctx, call, mode, tab),
     slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
     special,
     loadouts: exampleLoadouts(ctx, call),
@@ -1302,7 +1315,8 @@ const GAP_WORDS = {
 // the notes that speak of the tabs a call offers. Each line begins with its place and "rule <n>".
 //   20  A result with `tab` comes from a call without a risk profile, in bank mode, with a known
 //       bank; its variantId is its tab's id, its base the call's variant, and the tab is among
-//       setTabsOf() of the call. A call that asks for a tab there gets one.
+//       setTabsOf() of the call. A call that asks for a tab there gets one. A tab is never given
+//       VARIANT_DEFAULT.
 //   21  A set tab wears a found piece of every group of its set (the helm of the base's class),
 //       each with SET_PIECE; the companion in the weapon slot; a noted enhancer in its slot; and in
 //       the ammunition slot what its weapon fires.
@@ -1341,6 +1355,8 @@ function checkTabs(result, ctx, call, fault) {
     if (tab.baseId !== variant?.id) fault('tab', `rule 20: the tab is built on ${String(tab.baseId)}, and the setup on ${String(variant?.id)}`);
     if (id !== null && result.variantId !== id) fault('tab', `rule 20: the setup is ${String(result.variantId)}, and its tab ${id}`);
     if (tab.set !== setLabelOf(ctx, tab.setId)) fault('tab', `rule 20: the tab names the set ${String(tab.set)}, and its set is ${String(setLabelOf(ctx, tab.setId))}`);
+    // A tab is never the default (D18, D32): the account may have chosen it, nothing else opens it first.
+    if (result.variantReason?.code === 'VARIANT_DEFAULT') fault('variant reason', 'rule 20: a set tab is said to be shown first for what the bank holds');
     if (id !== null && banked && profileOf(call) === null) {
       const offered = setTabsOf(ctx, call, call.summaries ?? summariseVariants(ctx, call), book);
       if (!offered.some((each) => each.id === id)) fault('tab', `rule 20: ${id} is not among the tabs the call offers`);

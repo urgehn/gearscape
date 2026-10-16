@@ -1070,6 +1070,33 @@ describe('bosses and setups', () => {
     expect(engines.setup).toHaveBeenCalledWith(ID, longest);
   });
 
+  // A set tab of the set alternative (its D22) is asked for and stored by its id, a variant id
+  // like any other: 'set:<setId>@<baseId>' and 'switches:void@<baseId>', up to 200 characters.
+  it('ipc: a tab id of 200 characters passes setup.get and setup.choose', async () => {
+    const { call, engines } = setup();
+    const set = `set:void@${'v'.repeat(191)}`; // 9 + 191 = 200
+    const switches = `switches:void@${'v'.repeat(186)}`; // 14 + 186 = 200
+    const tabs = [set, switches, 'set:crystal@Vorkath/Strategies#g0'];
+    expect([set.length, switches.length]).toEqual([200, 200]);
+
+    for (const variantId of tabs) {
+      await call(CHANNELS.setupGet, { activityId: VORKATH, variantId, onTask: false, monster: null });
+      expect(await call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId })).toBe(true);
+    }
+    expect(engines.setup.mock.calls).toEqual(tabs.map((variantId) => [ID, { activityId: VORKATH, variantId, onTask: false, monster: null }]));
+    expect(engines.chooseVariant.mock.calls).toEqual(tabs.map((variantId) => [ID, VORKATH, variantId]));
+
+    // One character more is refused, as for every variant id.
+    engines.setup.mockClear();
+    engines.chooseVariant.mockClear();
+    for (const variantId of [`${set}v`, `${switches}v`]) {
+      await expect(call(CHANNELS.setupGet, { activityId: VORKATH, variantId, onTask: false, monster: null })).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.setupChoose, { accountId: ID, activityId: VORKATH, variantId })).rejects.toThrow(TypeError);
+    }
+    expect(engines.setup).not.toHaveBeenCalled();
+    expect(engines.chooseVariant).not.toHaveBeenCalled();
+  });
+
   it('setup:choose answers true or false and false without an active account', async () => {
     const { call, engines } = setup();
     const nobody = setup({ activeId: null });

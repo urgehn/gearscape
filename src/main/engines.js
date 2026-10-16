@@ -46,6 +46,8 @@ import { parsePage } from '../shared/setup/page.js';
 import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
+import { parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
+import { createRoleBook } from '../shared/setup/switches.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
@@ -127,6 +129,44 @@ const zoneOfEntry = (entry) => {
   const place = entry?.wilderness;
   return isObject(place) ? { zone: place.zone, minLevel: place.minLevel, maxLevel: place.maxLevel } : null;
 };
+
+// The set tabs a call offers (setTabsOf() of setTabs.js; the set alternative plan, 5.5): in "From my
+// bank" with a known bank and without a risk profile alone (D19), the default walks read through the
+// role book of the call. ctx: the context with prices; profile: the call's risk profile or null.
+// → [TabSummary]; [] in Recommended, for an unknown bank and with a risk profile.
+function offeredTabs(ctx, call, summaries, mode, profile) {
+  if (mode !== 'bank' || ctx.ownership.bankKnown !== true || profile !== null) return [];
+  return setTabsOf(ctx, call, summaries, createRoleBook(ctx, call), { mode });
+}
+
+// The setup an id names among those of an activity (D22, D32): a variant of the activity is
+// itself; a tab of `tabs` (the tabs offered, in bank mode) is that tab on its base; in Recommended,
+// which shows no tab, a tab id names its base while the activity has it. → { variant, tab: TabSummary
+// | null }, or null for any other id, which is no request: a tab that is not offered, a base the wiki
+// dropped, the id of nothing.
+function setupNamed(activity, tabs, mode, id) {
+  const variants = listOf(activity?.variants);
+  const own = variants.find((variant) => variant.id === id);
+  if (own) return { variant: own, tab: null };
+  const parsed = parseTabId(id);
+  if (parsed === null) return null;
+  const tab = mode === 'bank' ? listOf(tabs).find((each) => each.id === id) : undefined;
+  const base = variants.find((variant) => variant.id === (tab?.baseId ?? parsed.baseId));
+  if (base === undefined) return null;
+  if (tab !== undefined) return { variant: base, tab };
+  return mode === 'recommended' ? { variant: base, tab: null } : null;
+}
+
+// Whether an id names a setup of an activity that the account may store as its choice (§8.2; the
+// set alternative plan, D22): a variant of the activity, or a tab on one of them of a set of the sets
+// table (Void alone for "Void with switches", which parseTabId() holds). Whether the tab is offered
+// now is not asked: the bank changes, and a stored tab that is not offered is no choice (D32).
+function choosable(activity, conditionIndex, id) {
+  const variants = listOf(activity?.variants);
+  if (variants.some((variant) => variant.id === id)) return true;
+  const tab = parseTabId(id);
+  return tab !== null && variants.some((variant) => variant.id === tab.baseId) && Object.hasOwn(conditionIndex?.allSets ?? {}, tab.setId);
+}
 
 // For JSON.stringify: writes the keys of every object in one order, so that two values with
 // the same content give the same text whatever order their keys were set in.
@@ -665,7 +705,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       stages: new Map(),
       rows: null, // the promise of { rows, failed }, once the list was asked for
       list: null, // { mode, view }: the finished list view
-      setups: { pricesAt: null, built: new Map() }, // the setups built with the prices of one fetch
+      setups: { pricesAt: null, built: new Map(), ctx: null }, // the setups built with the prices of one fetch, and their context
       progress: null, // { key, promise }: the progress build, once progress was asked for (progressOf)
     };
   }
@@ -890,8 +930,18 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // The setups built with the prices of one fetch, for the account of a build: what setup() and
   // selfCheck() keep. A new fetch of prices starts a new map.
   function setupsOf(built, prices) {
-    if (built.setups.pricesAt !== fetchedAt(prices)) built.setups = { pricesAt: fetchedAt(prices), built: new Map() };
+    if (built.setups.pricesAt !== fetchedAt(prices)) built.setups = { pricesAt: fetchedAt(prices), built: new Map(), ctx: null };
     return built.setups.built;
+  }
+
+  // The setup context with the prices of one fetch, for the account of a build: one object for as
+  // long as the setups of that fetch are kept (setupsOf()), so the bank walks of the tables that the
+  // role book of switches.js keeps per context (the stand-ins, the set tabs) are walked once for all
+  // the setups of an activity, not again for each one asked for.
+  function contextOf(built, prices) {
+    setupsOf(built, prices);
+    built.setups.ctx ??= { ...built.ctx, prices: prices?.value ?? null };
+    return built.setups.ctx;
   }
 
   // What a setup of a stage is built from with the settings of now (Wilderness plan D4, D17): the
@@ -915,17 +965,24 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   // → SetupView | null (no such account, or no activity with that id)
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
-  //     variants: [VariantSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
+  //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
   //     unusable: [itemId], missing: [datasetName] }
   // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown` or `monster:<slug>`.
   // activity.kind is 'boss', 'slayerTask' or 'monster'.
+  // variants: the summaries of the activity's variants, then in "From my bank" the set tabs the
+  //   call offers (setTabsOf(); the set alternative plan, 5.5), none with a risk profile.
   // extras: the inventories of the wiki page that are shown below those of the variant, from
   //   otherInventories(). taskSwitch: whether the switch "I am on a Slayer task for this boss"
   //   changes anything: the activity is a boss that can be a Slayer task and the variant lists a
   //   task-only item.
   // The variant is the one asked for when the activity has it, else the one the account chose,
-  // else the default. onTask true is the switch "I am on a Slayer task for this boss"; it counts
+  // else the default. A set tab is asked for and stored by its id (D22): in bank mode an offered
+  // tab is built as the tab on its base, and chosen.variantId is the tab's id; in Recommended its
+  // base is shown; a tab that is not offered is no request, and stored it is no choice (D32). A
+  // tab is never the default. Each setup, and the inventories below it, is kept under the id of
+  // the setup on screen, the tab's or the variant's (D31).
+  // onTask true is the switch "I am on a Slayer task for this boss"; it counts
   // for a boss alone. The task context of a Slayer or monster activity is the account's own:
   // on task when its current task is a task for the activity. monster: the monster page picked
   // in the Slayer view; it counts for a task's own activity, when it is a monster of the task.
@@ -967,19 +1024,25 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       if (!kept.has(id)) kept.set(id, build());
       return kept.get(id);
     };
-    const ctx = { ...built.ctx, prices: prices?.value ?? null };
+    const ctx = contextOf(built, prices);
     const { call, summaries, profile } = withProfile(stage, ctx, kept, current);
-
-    const shown = defaultVariantId(activity, summaries, account);
-    const variant = activity.variants.find((candidate) => candidate.id === variantId)
-      ?? activity.variants.find((candidate) => candidate.id === shown.variantId);
-    const isDefault = summaries.some((summary) => summary.isDefault && summary.id === variant.id);
-    const by = shown.by === 'user' && shown.variantId === variant.id ? 'user' : isDefault ? 'default' : 'asked';
 
     // What a setup of the activity hangs on besides its variant and the mode: the on-task switch,
     // the monster, and the risk profile where it has one.
     const asked = [activity.id, switched, call.monster, ...(profile === null ? [] : [profile.kept, profile.limit, profile.on])];
-    const result = once(JSON.stringify(['setup', ...asked, mode, variant.id]), () => buildSetup(ctx, { ...call, variant, summaries }, mode));
+    // The set tabs the call offers, worked out once for it (the set alternative plan, 5.5, D31);
+    // none in Recommended.
+    const tabs = mode === 'bank' ? once(JSON.stringify(['tabs', ...asked]), () => offeredTabs(ctx, call, summaries, mode, profile)) : [];
+    const shown = defaultVariantId(activity, summaries, account, { mode, tabs });
+    const { variant, tab } = setupNamed(activity, tabs, mode, variantId) ?? setupNamed(activity, tabs, mode, shown.variantId);
+    // The setup on screen: a tab by its id, else its variant. A tab is never the default (D18).
+    const onScreen = tab?.id ?? variant.id;
+    const isDefault = tab === null && summaries.some((summary) => summary.isDefault && summary.id === variant.id);
+    const by = shown.by === 'user' && shown.variantId === onScreen ? 'user' : isDefault ? 'default' : 'asked';
+
+    // Every build of bank mode is handed the tabs the call offers, so a table names its own.
+    const forSetup = { ...call, variant, summaries, ...(mode === 'bank' ? { tabs } : {}), ...(tab === null ? {} : { tab }) };
+    const result = once(JSON.stringify(['setup', ...asked, mode, onScreen]), () => buildSetup(ctx, forSetup, mode));
     // The inventories below take their stand-ins from what the setup on screen wears and carries
     // (the set alternative plan, D9 and 5.1), and what they say they carry to the Wilderness
     // leaves out the special-attack weapons it carries, which its figure counts. In Recommended
@@ -995,29 +1058,32 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         title: activity.title,
         pages: activity.wikiPages.map((page) => ({ title: page.title, role: page.role, revid: page.revid, checkedAt: page.fetchedAt, stale: page.stale })),
       },
-      variants: summaries,
-      chosen: { variantId: variant.id, by },
+      // The activity's own setups, then the tabs offered (the strip puts each after its table).
+      variants: tabs.length === 0 ? summaries : once(JSON.stringify(['variants', ...asked]), () => [...summaries, ...tabs]),
+      chosen: { variantId: onScreen, by },
       result,
       // The inventories of the page that are not the variant's own. In bank mode they hang on
-      // the setup on screen, whose worn and carried items their stand-ins leave out (D31). In
-      // Recommended a variant that has an inventory gets those that belong to no variant, which
-      // are the same for all of them.
+      // the setup on screen, a tab or a table, whose worn and carried items their stand-ins leave
+      // out (D31). In Recommended a variant that has an inventory gets those that belong to no
+      // variant, which are the same for all of them.
       extras: once(
-        JSON.stringify(['extras', ...asked, mode, mode === 'bank' || variant.inventories.length === 0 || profile !== null ? variant.id : null]),
-        () => otherInventories(ctx, { ...call, variant }, mode, { carried, worn }),
+        JSON.stringify(['extras', ...asked, mode, mode === 'bank' ? onScreen : variant.inventories.length === 0 || profile !== null ? variant.id : null]),
+        () => otherInventories(ctx, { ...call, variant, ...(tab === null ? {} : { tab }) }, mode, { carried, worn }),
       ),
       taskSwitch: stage.canSwitch && listsTaskOnly(built.ctx, variant),
     };
   }
 
   // Stores the variant the user opened as the account's choice for the activity, of whatever
-  // kind it is. → true when the activity has the variant and the choice is stored, else false.
+  // kind it is, or the set tab (by its id, D22). → true when the activity has the variant, or the
+  // base of the tab and its set is one of the sets table (choosable()), and the choice is stored;
+  // else false.
   async function chooseVariant(accountId, activityId, variantId) {
     if (!store.get(accountId)) return false;
     const shared = await sharedFor(await read(LIST_DATASETS));
     const key = bossKeyOf(activityId);
     const activity = key === null ? subjectOf(shared, activityId)?.activity : shared.bosses.get(key)?.activity;
-    if (!activity?.variants.some((variant) => variant.id === variantId)) return false;
+    if (!activity || !choosable(activity, shared.conditionIndex, variantId)) return false;
 
     // Read after the wait, so a choice that was stored meanwhile is built on, not lost.
     const choices = store.get(accountId)?.manual?.variantChoice ?? {};
@@ -1452,8 +1518,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // must keep: first the list and the setups of every boss, then those of the account's current
   // Slayer task (its own activity and every choice it offers, the bosses among them). Each is
   // built from the call setup() makes for it, so a boss or a monster the task counts for is
-  // checked on that task. scope 'task' checks the current task alone: no row of the list is
-  // built, and no boss the task does not offer.
+  // checked on that task. Every set tab a call offers is built in bank mode, and the inventories
+  // below it are checked with what it wears and carries ("<activity id> <tab id> bank: …" and
+  // "<activity id> <tab id> other setups bank: …"). scope 'task' checks the current task alone: no
+  // row of the list is built, and no boss the task does not offer.
   // → [string]: one line per broken rule ("<activity id> <variant id> <mode>: …"), one per boss
   // whose row could not be built, one per activity of the task whose setups could not be built
   // and one per setup whose build threw; [] when all of it is sound. A line is for a log or a
@@ -1465,8 +1533,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
-    const ctx = { ...built.ctx, prices: data.prices?.value ?? null };
     const kept = setupsOf(built, data.prices);
+    const ctx = contextOf(built, data.prices);
     const current = settings.get();
     const lines = [];
     const checked = new Set(); // the ids of the activities whose setups were checked
@@ -1483,24 +1551,47 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       }
     }
 
-    // Every variant of one activity in both modes, and what setup() hands out besides, each built
-    // as setup() builds it: with the risk profile of the settings and its summaries.
+    // Every variant of one activity in both modes, every set tab the call offers in bank mode with
+    // the inventories below it, and what setup() hands out besides, each built as setup() builds
+    // it: with the risk profile of the settings, its summaries and, in bank mode, its tabs.
     async function checkActivity(stage) {
       const { activity } = stage;
       checked.add(activity.id);
       let shown = null;
+      let tabs = [];
       try {
         shown = withProfile(stage, ctx, kept, current);
+        tabs = offeredTabs(ctx, shown.call, shown.summaries, 'bank', shown.profile);
       } catch (error) {
-        // The summaries under the rule threw: no setup of the activity can be built as setup() builds it.
+        // The summaries under the rule, or the tabs, threw: no setup of the activity can be built
+        // as setup() builds it.
         lines.push(`${activity.id}: the setups could not be built: ${messageOf(error)}`);
         return;
       }
       const { call, summaries } = shown;
       for (const variant of activity.variants) {
-        const forVariant = { ...call, variant, summaries };
         for (const mode of SETUP_MODES) {
+          const forVariant = { ...call, variant, summaries, ...(mode === 'bank' ? { tabs } : {}) };
           check(`${activity.id} ${variant.id} ${mode}`, () => buildSetup(ctx, forVariant, mode), (result) => checkSetup(result, ctx, forVariant));
+        }
+        await yieldImpl();
+      }
+      // A tab (the set alternative plan, 5.5), and the inventories below it, held to the rules with
+      // what the tab wears and carries, as setup() hands them out.
+      for (const tab of tabs) {
+        const forTab = { ...call, variant: activity.variants.find((variant) => variant.id === tab.baseId), summaries, tabs, tab };
+        let made = null;
+        check(`${activity.id} ${tab.id} bank`, () => {
+          made = buildSetup(ctx, forTab, 'bank');
+          return made;
+        }, (result) => checkSetup(result, ctx, forTab));
+        if (made !== null) {
+          const below = { carried: listOf(made.special), worn: wornIds(made.slots) };
+          check(
+            `${activity.id} ${tab.id} other setups bank`,
+            () => otherInventories(ctx, forTab, 'bank', below),
+            (results) => checkOtherInventories(results, ctx, forTab, 'bank', below),
+          );
         }
         await yieldImpl();
       }

@@ -1952,12 +1952,25 @@ describe('engines', () => {
     expect(store.get(id)).toBe(before);
   });
 
-  it.each(['early', 'mid', 'late', 'edge'])('selfCheck reports nothing for the four banks: %s', async (bankName) => {
+  // The set tabs of the set alternative each bank is offered off task, each built once more, in bank
+  // mode, with the inventories below it (the plan's task 9). By boss, from the pages
+  // (setTabs.test.js and buildSetup.test.js work them out; the Dagannoth Kings' page counts for its
+  // three bosses):
+  //   late  chambers-of-xeric 1, dagannoth-prime, -rex and -supreme 1 each, doom-of-mokhaiotl 1,
+  //         kril-tsutsaroth 2, tzkal-zuk 1, vorkath 2, yama 1, zulrah 4 (the switches tab among them)
+  //         = 1 + 3 + 1 + 2 + 1 + 2 + 1 + 4 = 15
+  //   void  doom-of-mokhaiotl 1, kril-tsutsaroth 1, zulrah 2 = 4
+  //   sets  chambers-of-xeric 1, the three Dagannoth Kings 1 each, kril-tsutsaroth 1, tzkal-zuk 1,
+  //         vorkath 1, yama 1, zulrah 2 (the switches tab among them) = 1 + 3 + 1 + 1 + 1 + 1 + 2 = 10
+  //   early, mid and edge none: no complete set a table names.
+  const TABS_OF_BANK = { early: 0, mid: 0, late: 15, edge: 0, void: 4, sets: 10 };
+  it.each(Object.keys(TABS_OF_BANK))('selfCheck reports nothing for the six banks: %s', async (bankName) => {
     const { engines, id } = world({ account: holding(bankName) });
 
     expect(await engines.selfCheck(id)).toEqual([]);
     expect((await engines.bosses(id)).errors).toBe(0);
-    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
+    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS + TABS_OF_BANK[bankName]);
+    expect(vi.mocked(buildSetup).mock.calls.filter(([, call]) => call.tab).length).toBe(TABS_OF_BANK[bankName]);
   });
 
   it('selfCheck reports nothing for an account on a boss task and for one with a Quest Helper bank', async () => {
@@ -2029,6 +2042,248 @@ describe('engines', () => {
 
     expect(view.accountId).toBe(id);
     expect(view.slots.map((entry) => entry.slot)).toEqual(SLOT_ORDER);
+  });
+});
+
+// The set tabs in the setup view (the set alternative plan, task 9, D18, D22, D31 and D32, its
+// 5.5): setup() offers the tabs of setTabsOf() after the activity's own setups, builds a tab asked
+// for by its id or stored as the account's choice, keys a setup and the inventories below it by the
+// tab, and chooseVariant() and selfCheck() know tabs. setTabs.test.js and buildSetup.test.js work out
+// which tabs the fixture pages offer: with the late bank Vorkath's Ranged table is offered Void
+// Knight and crystal armour, and no other table of Vorkath anything.
+describe('engines: set tabs', () => {
+  beforeEach(resetSpies);
+
+  const RANGED_VOID = 'set:void@Vorkath/Strategies#g0';
+  const RANGED_CRYSTAL = 'set:crystal@Vorkath/Strategies#g0';
+  const MELEE_JUSTICIAR = 'set:justiciar@Vorkath/Strategies#g1';
+  const ZULRAH_MAGIC = 'Zulrah/Strategies#g0';
+  const ZULRAH_SWITCHES = `switches:void@${ZULRAH_MAGIC}`;
+  const ZULRAH_RANGED_VOID = `set:void@${ZULRAH_RANGED}`;
+  const ZULRAH_RANGED_CRYSTAL = `set:crystal@${ZULRAH_RANGED}`;
+  const storing = (bankName, variantId, more = {}) => holding(bankName, { manual: { variantChoice: { [VORKATH]: variantId } }, ...more });
+  const tabsIn = (view) => view.variants.filter((variant) => ['set', 'switches'].includes(variant.kind));
+
+  it('engines: the view of Vorkath with the late bank lists the tabs after its three setups, and the default is Melee as before', async () => {
+    const { engines, id } = world({ account: holding('late') });
+
+    const view = await engines.setup(id, ask(VORKATH));
+
+    // The plan's "after the four tables": Vorkath's page has two tables and an example.
+    expect(view.variants.map((variant) => variant.id)).toEqual([VORKATH_RANGED, VORKATH_MELEE, VORKATH_EXAMPLE, RANGED_VOID, RANGED_CRYSTAL]);
+    expect(tabsIn(view).map(({ kind, baseId, setId, label, source, isDefault }) => ({ kind, baseId, setId, label, source, isDefault }))).toEqual([
+      { kind: 'set', baseId: VORKATH_RANGED, setId: 'void', label: 'Ranged · Void Knight', source: 'gearscape', isDefault: false },
+      { kind: 'set', baseId: VORKATH_RANGED, setId: 'crystal', label: 'Ranged · Crystal armour', source: 'gearscape', isDefault: false },
+    ]);
+    expect(view.variants.filter((variant) => variant.isDefault).map((variant) => variant.id)).toEqual([VORKATH_MELEE]);
+    expect(view.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
+    expect(view.result).toMatchObject({ variantId: VORKATH_MELEE, variantReason: { code: 'VARIANT_DEFAULT' } });
+    expect(view.result).not.toHaveProperty('tab');
+    // The boss list judges by the table it judged by before.
+    expect(rowOf(await engines.bosses(id), 'vorkath').gear.variantId).toBe(VORKATH_MELEE);
+
+    // Every bank-mode build is handed the tabs: the base names its two, Melee none.
+    const ranged = await engines.setup(id, ask(VORKATH, VORKATH_RANGED));
+    expect(ranged.result.notes.filter((entry) => entry.code === 'SET_OFFERED')).toEqual([
+      reason('SET_OFFERED', { sets: ['Void Knight', 'crystal armour'], tabs: ['Ranged · Void Knight', 'Ranged · Crystal armour'] }),
+    ]);
+    expect(codesOf(view.result.notes)).not.toContain('SET_OFFERED');
+    expect(ranged.variants).toBe(view.variants);
+
+    // A tab asked for by its id is built as the tab, on its base.
+    const tab = await engines.setup(id, ask(VORKATH, RANGED_VOID));
+    expect(tab.chosen).toEqual({ variantId: RANGED_VOID, by: 'asked' });
+    expect(tab.result).toMatchObject({ activityId: VORKATH, variantId: RANGED_VOID, mode: 'bank', variantReason: null });
+    expect(tab.result.tab).toEqual({ kind: 'set', setId: 'void', baseId: VORKATH_RANGED, label: 'Ranged · Void Knight', set: 'Void Knight' });
+    expect(tab.result.slots.body.pick.name).toBe('Elite void top');
+    expect(codesOf(tab.result.notes)).toEqual(expect.arrayContaining(['SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT']));
+    expect(tab.taskSwitch).toBe(ranged.taskSwitch);
+    // Each of the three is built once, and asked again is the one kept.
+    expect((await engines.setup(id, ask(VORKATH, RANGED_VOID))).result).toBe(tab.result);
+    expect(vi.mocked(buildSetup).mock.calls.map(([, call]) => call.tab?.id ?? call.variant.id)).toEqual([VORKATH_MELEE, VORKATH_RANGED, RANGED_VOID]);
+    for (const [, call] of vi.mocked(buildSetup).mock.calls) expect(call.tabs).toEqual(tabsIn(view));
+  });
+
+  it('engines: a tab is never the default, and chosen.by of a stored tab is user', async () => {
+    const { engines, id } = world({ account: storing('late', RANGED_VOID) });
+
+    const view = await engines.setup(id, ask(VORKATH));
+    expect(view.chosen).toEqual({ variantId: RANGED_VOID, by: 'user' });
+    expect(view.result).toMatchObject({ variantId: RANGED_VOID, variantReason: reason('VARIANT_USER') });
+    expect(view.result.tab.baseId).toBe(VORKATH_RANGED);
+    // The strip still marks the table that would open without a choice, and no tab.
+    expect(view.variants.filter((variant) => variant.isDefault).map((variant) => variant.id)).toEqual([VORKATH_MELEE]);
+    // Asked for by its id, the tab stored is still the user's; its base and the default are not
+    // the setup shown first, and say nothing of why they are shown.
+    expect((await engines.setup(id, ask(VORKATH, RANGED_VOID))).chosen).toEqual({ variantId: RANGED_VOID, by: 'user' });
+    const base = await engines.setup(id, ask(VORKATH, VORKATH_RANGED));
+    expect(base.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'asked' });
+    expect(base.result.variantReason).toBeNull();
+    const melee = await engines.setup(id, ask(VORKATH, VORKATH_MELEE));
+    expect(melee.chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
+    expect(melee.result.variantReason).toBeNull();
+    // Another tab of the same base, not chosen: asked, with no reason.
+    const crystal = await engines.setup(id, ask(VORKATH, RANGED_CRYSTAL));
+    expect(crystal.chosen).toEqual({ variantId: RANGED_CRYSTAL, by: 'asked' });
+    expect(crystal.result.variantReason).toBeNull();
+  });
+
+  it('engines: a stored tab no longer offered falls back to the default; in Recommended it shows its base', async () => {
+    // The mid bank holds no complete set that a table of Vorkath names: no tab is offered, and
+    // the stored tab counts as no choice. Ranged opens first, as without a choice.
+    const fallen = world({ account: storing('mid', RANGED_VOID) });
+    const view = await fallen.engines.setup(fallen.id, ask(VORKATH));
+    expect(view.variants.map((variant) => variant.id)).toEqual([VORKATH_RANGED, VORKATH_MELEE, VORKATH_EXAMPLE]);
+    expect(view.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+    expect(view.result).toMatchObject({ variantId: VORKATH_RANGED, variantReason: { code: 'VARIANT_DEFAULT' } });
+    expect(view.result).not.toHaveProperty('tab');
+    // Asked for by its id, a tab that is not offered is no request either.
+    expect((await fallen.engines.setup(fallen.id, ask(VORKATH, RANGED_VOID))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+
+    // Recommended offers no tab: the stored tab opens its base as the wiki wrote it, the user's
+    // choice; a tab asked for by its id shows its base too.
+    const wiki = world({ account: storing('late', RANGED_VOID), mode: 'recommended' });
+    const shown = await wiki.engines.setup(wiki.id, ask(VORKATH));
+    expect(shown.variants.map((variant) => variant.id)).toEqual([VORKATH_RANGED, VORKATH_MELEE, VORKATH_EXAMPLE]);
+    expect(shown.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
+    expect(shown.result).toMatchObject({ mode: 'recommended', variantId: VORKATH_RANGED, variantReason: reason('VARIANT_USER') });
+    expect(shown.result).not.toHaveProperty('tab');
+    const asked = await wiki.engines.setup(wiki.id, ask(VORKATH, RANGED_CRYSTAL));
+    expect(asked.chosen).toEqual({ variantId: VORKATH_RANGED, by: 'user' });
+    expect(asked.result).toBe(shown.result);
+    for (const [, call] of vi.mocked(buildSetup).mock.calls.filter(([, , mode]) => mode === 'recommended')) {
+      expect(call).not.toHaveProperty('tab');
+      expect(call).not.toHaveProperty('tabs');
+    }
+    // A stored tab whose base the wiki dropped falls back in Recommended as well.
+    const dropped = world({ account: storing('late', 'set:void@Vorkath/Strategies#g9'), mode: 'recommended' });
+    expect((await dropped.engines.setup(dropped.id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_MELEE, by: 'default' });
+  });
+
+  it('engines: base, tab, base give their own extras', async () => {
+    // Zulrah's tables have no inventory: below each stand the five inventories of the page's
+    // example loadouts, whose stand-ins come from what the setup on screen wears. With the sets bank
+    // "Ranged" wears the Twisted bow, and the Toxic blowpipe of "Ranged Only" takes the Bow of
+    // Faerdhinen (inactive) of its own list; "Ranged · Crystal armour" wears that bow, so the
+    // blowpipe's cell takes the Twisted bow written in it, and the Masori of "Max Magic & Ranged"
+    // the Karil's pieces that Ranged wears and the tab does not.
+    const { engines, id } = world({ account: holding('sets') });
+    const standsOf = (view, from) => view.extras.find((extra) => extra.from === from).cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName]);
+
+    const base = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED));
+    const tab = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED_CRYSTAL));
+    const again = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED));
+
+    expect(base.result.slots.weapon.pick.name).toBe('Twisted bow');
+    expect(tab.result.slots.weapon.pick.name).toBe('Bow of Faerdhinen (inactive)');
+    expect(standsOf(base, 'Ranged Only')).toEqual([['Toxic blowpipe', 'Bow of Faerdhinen (inactive)']]);
+    expect(standsOf(tab, 'Ranged Only')).toEqual([['Toxic blowpipe', 'Twisted bow']]);
+    expect(standsOf(base, 'Max Magic & Ranged')).toEqual([['Toxic blowpipe', 'Bow of Faerdhinen (inactive)']]);
+    expect(standsOf(tab, 'Max Magic & Ranged')).toEqual([
+      ['Masori body (f)', "Karil's leathertop"], ['Masori chaps (f)', "Karil's leatherskirt"], ['Masori mask (f)', "Karil's coif"], ['Toxic blowpipe', 'Eclipse atlatl'],
+    ]);
+    // The tab's extras are those of what the tab wears and carries.
+    const [ctx, call] = vi.mocked(buildSetup).mock.calls.find(([, each]) => each.tab?.id === ZULRAH_RANGED_CRYSTAL);
+    expect(tab.extras).toEqual(realSetups.otherInventories(ctx, call, 'bank', { carried: tab.result.special, worn: realSetups.wornIds(tab.result.slots) }));
+    // The base's second view is its first: setup and extras are kept under the setup on screen.
+    expect(again.result).toBe(base.result);
+    expect(again.extras).toBe(base.extras);
+    expect((await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED_CRYSTAL))).extras).toBe(tab.extras);
+  });
+
+  it('engines: the setups of one fetch of prices share one context, so the bank walks of the role book are kept for all of them', async () => {
+    // The role book (switches.js) keeps the bank walks of the tables per context; the tabs, the
+    // stand-ins and every tab build read them. A new fetch of prices gives a new context.
+    const { engines, id, renew } = world({ account: holding('late') });
+    await engines.setup(id, ask(VORKATH));
+    await engines.setup(id, ask(VORKATH, RANGED_VOID));
+    await engines.setup(id, ask(ZULRAH));
+    expect(await engines.selfCheck(id)).toEqual([]);
+    const contexts = () => new Set(vi.mocked(buildSetup).mock.calls.map(([ctx]) => ctx));
+    expect(contexts().size).toBe(1);
+    await renew('prices', { ...datasetValues().prices });
+    await engines.setup(id, ask(VORKATH));
+    expect(contexts().size).toBe(2);
+    const [, later] = [...contexts()];
+    expect(later.prices).toEqual(datasetValues().prices);
+  });
+
+  it('engines: chooseVariant stores a tab id; refuses one whose base the activity lacks or whose set is none', async () => {
+    const { engines, store, id } = world({ account: holding('late') });
+
+    expect(await engines.chooseVariant(id, VORKATH, RANGED_VOID)).toBe(true);
+    expect(store.get(id).manual.variantChoice).toEqual({ [VORKATH]: RANGED_VOID });
+    expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: RANGED_VOID, by: 'user' });
+    // The switches tab of Zulrah, and a tab of a set the table is not offered now: the bank may
+    // change, and a tab that is not offered falls back (D32).
+    expect(await engines.chooseVariant(id, ZULRAH, ZULRAH_SWITCHES)).toBe(true);
+    expect(await engines.chooseVariant(id, VORKATH, `set:crystal@${VORKATH_MELEE}`)).toBe(true);
+    expect(store.get(id).manual.variantChoice).toEqual({ [VORKATH]: `set:crystal@${VORKATH_MELEE}`, [ZULRAH]: ZULRAH_SWITCHES });
+
+    const before = store.get(id);
+    for (const refused of [
+      'set:void@Vorkath/Strategies#g9', // no such base
+      ZULRAH_RANGED_VOID, // a base of another activity
+      'set:torva@Vorkath/Strategies#g0', // no set of the sets table
+      'set:inquisitor@Vorkath/Strategies#g0',
+      'switches:crystal@Vorkath/Strategies#g0', // a switches tab is of Void alone
+      'set:void@', 'set:@Vorkath/Strategies#g0', 'set:void', 'void@Vorkath/Strategies#g0',
+    ]) {
+      expect(await engines.chooseVariant(id, VORKATH, refused), refused).toBe(false);
+    }
+    expect(store.setManual).toHaveBeenCalledTimes(3);
+    expect(store.get(id)).toBe(before);
+  });
+
+  it('engines: Vorkath on a Blue Dragons task with the void bank offers "Melee · Justiciar" with SET_TASK_HELM naming the Slayer helmet (i), and the Salve amulet(ei) stays in the neck', async () => {
+    // The plan named "Ranged · Void Knight" here; on the fixtures it is not offered. Vorkath's
+    // Ranged table lists no task headgear, so on the task its default still wears the void bank's
+    // Void set whole. Its Melee table lists the Slayer helmet (i) first: on the task the default
+    // wears it, so the Justiciar set it names is no longer worn whole, and the tab is offered.
+    const account = holding('void', { slayer: slayerTask('Blue dragons') });
+    const { engines, id } = world({ account });
+
+    const view = await engines.setup(id, ask(VORKATH));
+    expect(tabsIn(view).map((tab) => tab.id)).toEqual([MELEE_JUSTICIAR]);
+    const melee = await engines.setup(id, ask(VORKATH, VORKATH_MELEE));
+    expect(melee.result.slots.head.pick.name).toBe('Slayer helmet (i)');
+    const tab = await engines.setup(id, ask(VORKATH, MELEE_JUSTICIAR));
+    expect(tab.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
+    expect(tab.result.slots.head.pick.name).toBe('Justiciar faceguard');
+    expect(tab.result.slots.neck.pick.name).toBe('Salve amulet(ei)');
+    expect(tab.result.notes.filter((entry) => entry.code === 'SET_TASK_HELM')).toEqual([
+      reason('SET_TASK_HELM', { set: 'Justiciar armour', helmet: 'Slayer helmet (i)', task: 'Blue Dragons' }),
+    ]);
+    // The Slayer view offers Vorkath for the task; its setup is this one.
+    expect((await engines.slayer(id)).task.choices.map((choice) => choice.activityId)).toContain(VORKATH);
+    // Off the task the default wears the set whole, and no tab is offered.
+    const off = world({ account: holding('void') });
+    expect(tabsIn(await off.engines.setup(off.id, ask(VORKATH)))).toEqual([]);
+  });
+
+  it('engines: selfCheck reports a doctored tab result, and a tab\'s extras held to checkInventory', async () => {
+    // A tab that says it is its base; and the inventories below a tab of Zulrah marked as not
+    // annotated, which checkInventory finds of each of the five.
+    vi.mocked(buildSetup).mockImplementation((ctx, call, mode) => {
+      const result = realSetups.buildSetup(ctx, call, mode);
+      return call.tab?.id === RANGED_VOID && mode === 'bank' ? { ...result, variantId: VORKATH_RANGED } : result;
+    });
+    vi.mocked(annotateInventory).mockImplementation((grid, ctx, call, options) => {
+      const result = realInventory.annotateInventory(grid, ctx, call, options);
+      return call.variant === null && call.tab?.id === ZULRAH_RANGED_VOID ? { ...result, annotated: false } : result;
+    });
+    const { engines, id } = world({ account: holding('late') });
+
+    const lines = await engines.selfCheck(id);
+
+    expect(sorted(lines)).toEqual(sorted([
+      `${VORKATH} ${RANGED_VOID} bank: tab: rule 20: the setup is ${VORKATH_RANGED}, and its tab ${RANGED_VOID}`,
+      ...[1, 2, 3, 4, 5].map((n) => `${ZULRAH} ${ZULRAH_RANGED_VOID} other setups bank: inventory ${n}, grid: annotated is false, and should be true`),
+    ]));
+    // Every tab the bank is offered is built and checked once, in bank mode alone: Zulrah's four.
+    const checked = vi.mocked(checkSetup).mock.calls.map(([result]) => result).filter((result) => result.tab);
+    expect(checked.every((result) => result.mode === 'bank')).toBe(true);
+    expect(checked.filter((result) => result.activityId === ZULRAH).map((result) => result.variantId)).toEqual([ZULRAH_SWITCHES, ZULRAH_RANGED_VOID, ZULRAH_RANGED_CRYSTAL, `set:void@Zulrah/Strategies#g2`]);
   });
 });
 
