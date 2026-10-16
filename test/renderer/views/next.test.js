@@ -325,6 +325,17 @@ describe('next view', () => {
     ]) await next.actions['progress-mark'](given, dataset);
     expect(ctx.api.account.setUnlock).toHaveBeenCalledTimes(2);
     expect(shut.api.account.setUnlock).not.toHaveBeenCalled();
+    // The mark of the advice a row of the list carries (the review of the built work, finding 6): on
+    // screen with its row, and drawn there.
+    const held = structuredClone(nextSample('marked'));
+    const advice = { id: 'progress:manual:the-ability-to-defeat-a-test-monster', have: false };
+    const first = groupOf(held.next, 'now')[0];
+    first.advice = advice;
+    const heldCtx = fakeContext(vi, { api: fakeApi(), data: { ...held, detail: null }, state: {} });
+    expect(toString(next.render(heldCtx.data, heldCtx.state))).toContain(`data-action="progress-mark" data-mark="${advice.id}" data-have="yes">I have this</button>`);
+    await next.actions['progress-mark'](heldCtx, { mark: advice.id, have: 'yes' });
+    expect(heldCtx.api.account.setUnlock.mock.calls).toEqual([[advice.id, true, ACCOUNT]]);
+
     // Another account's steps: nothing either.
     const otherCtx = fakeContext(vi, { api: fakeApi(), data: { ...page, detail: { ...page.detail, accountId: 'rsn:iron tester' } }, state: { goal: NEXT_GOALS.marked } });
     await next.actions['progress-mark'](otherCtx, { mark: leaf.mark.id, have: 'undo' });

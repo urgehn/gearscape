@@ -161,6 +161,31 @@ describe('rank: on the fixtures', () => {
     for (const step of listed(open)) expect(step.why === null, step.id).toBe(step.group === 'unknown');
   });
 
+  // The review of the built work, finding 6: what keeps a met step out of Do now.
+  it('rank: a step every requirement of which is met says what holds it in Almost there, and its row carries the mark of the advice', () => {
+    // Big Chompy Bird Hunting left open: met, its ability line not known; the row's mark is that line's.
+    const open = rankGoals(goalsFor(goalAccount('mid', 'full', { openQuests: ['Big Chompy Bird Hunting'] })));
+    const chompy = find(open, 'quest:big-chompy-bird-hunting');
+    expect(chompy.group).toBe('almost');
+    expect(chompy.why.params.terms[0]).toBe('advice');
+    const line = chompy.leaves.find((leaf) => leaf.soft);
+    expect(chompy.advice).toEqual({ id: line.mark.id, have: false });
+    // A boss in caution with its hard requirement and its advice met: caution.
+    const cautions = listed(ranked).filter((step) => step.caution && step.status === 'met' && step.soft === 'met');
+    for (const step of cautions) expect(step.why.params.terms[0], step.id).toBe('caution');
+    // A boss whose recommended levels are short: advice, and no mark (no line only the user answers).
+    const short = listed(ranked).find((step) => step.type === 'bossLearn' && step.status === 'met' && step.soft === 'unmet');
+    expect(short.why.params.terms[0]).toBe('advice');
+    expect(short.advice).toBeNull();
+    // A step in Do now says met as before (where its why is of terms: a capped one says it is capped),
+    // and carries no mark.
+    for (const step of open.groups.now) {
+      expect(step.advice, step.id).toBeNull();
+      if (step.why.params.form === 'terms') expect(step.why.params.terms[0], step.id).toBe('met');
+    }
+    expect(checkProgress(open)).toEqual([]);
+  });
+
   it('rank: closest gives the diary goals of done false by group, readiness and effort, at most five', () => {
     // Done false: Kourend & Kebos all four, Lumbridge & Draynor Elite, Morytania Hard and Elite,
     // Western Provinces all four. Easy and Medium of Kourend & Kebos are met (now, effort 1.2 and

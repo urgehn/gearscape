@@ -1056,6 +1056,8 @@ The review of the built work (plan section 10.2) changed these, for every code o
 | `REQ_CHOICE_MISSING` | — | ACCOUNT | block | "One of the requirements below is enough, and none of them is met." The heading of the alternatives of a choice none of whose alternatives is met. |
 | `REQ_CHOICE_UNKNOWN` | — | ACCOUNT | warn | "One of the requirements below is enough; whether one of them is met is not known." The heading of a choice that is not known. |
 
+- **`GOAL_WHY` says what keeps a met step out of Do now**: two terms of how near the account is, in the place of `met`, for a step in Almost there whose every requirement is met: `advice` "every requirement is met, but the wiki's advice for it is not met or not confirmed yet" (its advice not met or not known), else `caution` "every requirement is met, but the boss list shows it under Caution". Order: met, close, far, advice, caution, leads, …; still exactly one of the five. Such a step's row in Next steps carries "I have this" of its first line of advice only the user can confirm (`GoalRow.advice`), where it has no control of its own; the Dashboard draws no mark.
+
 ## 10. Inventory
 
 ### 10.1 Source

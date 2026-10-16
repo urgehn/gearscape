@@ -76,11 +76,16 @@ const quietLines = (reasons, now, className) => {
 
 // goal: a GoalRow. now: what an age is measured against. ids: { name, control } the ids of the title
 // and of the control, where the view gives them (so the keyboard focus can be put back on them).
+// advice: true where the view takes the marks of advice (Next steps): a step that only advice not
+// known keeps out of Do now carries "I have this" of that advice (GoalRow.advice; the review of
+// stage 3b part 1, finding 6), where it has no control of its own.
 // What the step says of itself comes first; why it stands there, what it leads to and gives follow,
 // a size smaller.
-export function goalRow(goal, now, { ids = {} } = {}) {
+export function goalRow(goal, now, { ids = {}, advice = false } = {}) {
   const label = typeLabel(goal.type);
-  const control = goalControl(goal, isText(ids.control) ? ids.control : null);
+  const own = goalControl(goal, isText(ids.control) ? ids.control : null);
+  const adviceMark = advice === true && own === '' ? markOf(goal?.advice) : null;
+  const control = adviceMark === null ? own : markButton(adviceMark, isText(ids.control) ? ids.control : null);
   return html`<div class="goal-row"><div class="goal-head"><button type="button" class="goal-name"${isText(ids.name) ? html` id="${ids.name}"` : ''} data-action="open-goal" data-goal="${goal.id}">${goal.title}</button>${
     label === '' ? '' : html`<span class="goal-type">${label}</span>`
   }</div>${quietLines(ownLines(goal), now, 'goal-lines')}${quietLines(whyLines(goal), now, 'goal-why')}${control === '' ? '' : html`<div class="goal-control">${control}</div>`}</div>`;

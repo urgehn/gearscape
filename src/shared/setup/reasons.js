@@ -306,12 +306,16 @@ const STATE_UNKNOWN = {
 
 // GOAL_WHY of the form terms: the parts of the score a row stands by (D12), each a fixed phrase,
 // in this order. One of met, close and far always stands: how near the account is to the step.
-const WHY_TERMS = ['met', 'close', 'far', 'leads', 'rate', 'learn', 'weight', 'quick', 'points'];
-const WHY_READINESS = ['met', 'close', 'far'];
+// advice and caution (the review of stage 3b part 1, finding 6): every requirement is met, and what
+// keeps the step out of Do now.
+const WHY_TERMS = ['met', 'close', 'far', 'advice', 'caution', 'leads', 'rate', 'learn', 'weight', 'quick', 'points'];
+const WHY_READINESS = ['met', 'close', 'far', 'advice', 'caution'];
 const whyPart = (term, params) => ({
   met: 'every requirement is met',
   close: 'most of what it needs is met',
   far: 'much of what it needs is not met yet or not known',
+  advice: "every requirement is met, but the wiki's advice for it is not met or not confirmed yet",
+  caution: 'every requirement is met, but the boss list shows it under Caution',
   leads: params.n === 1 ? 'it is needed for 1 other step' : 'it is needed for {n} other steps',
   rate: "the wiki's guide gives about {gp} gp an hour",
   learn: 'it is on the lowest tier of the Bossing Ladder with a boss you are ready for',

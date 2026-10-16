@@ -2342,6 +2342,12 @@ describe('reasons: progress', () => {
     expect(why(['met', 'leads', 'rate', 'quick'], { n: 2, gp: 2500000, length: 'very short' }))
       .toBe("Stands here because every requirement is met, it is needed for 2 other steps, the wiki's guide gives about 2.5M gp an hour and it is a very short quest.");
     expect(why(['far', 'points'], { need: 1100 })).toBe('Stands here because much of what it needs is not met yet or not known and 1,100 points take you to the next tier.');
+    // What keeps a step whose every requirement is met out of Do now (the review of the built work,
+    // finding 6): advice, or the boss list's caution, each in the place of "met".
+    expect(why(['advice', 'leads', 'quick'], { n: 8, length: 'short' }))
+      .toBe("Stands here because every requirement is met, but the wiki's advice for it is not met or not confirmed yet, it is needed for 8 other steps and it is a short quest.");
+    expect(why(['caution', 'learn'])).toBe('Stands here because every requirement is met, but the boss list shows it under Caution and it is on the lowest tier of the Bossing Ladder with a boss you are ready for.');
+    expect(() => reason('GOAL_WHY', { form: 'terms', terms: ['met', 'advice'] })).toThrow(RangeError);
   });
 
   it('reasons: GOAL_WHY is refused for terms out of their order, without one of how near the account is, and for a form of another kind', () => {

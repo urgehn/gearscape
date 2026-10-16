@@ -135,13 +135,15 @@ function shownTravel(data, state) {
   return activity !== null && isRecord(travel) && travel.accountId === detail.accountId && travel.subject?.id === activity ? travel : null;
 }
 
-// The marks the view on screen offers: the controls of the steps listed, and on a page those of the
-// step and of its leaves. The only ids "I have this" and "Undo" send.
+// The marks the view on screen offers: the controls of the steps listed and the marks of the advice
+// their rows carry, and on a page those of the step and of its leaves. The only ids "I have this"
+// and "Undo" send.
 function marksOnScreen(data, state) {
   const detail = shownDetail(data, state);
   const goals = detail === null ? listedGoals(data?.next, state) : [detail.goal];
   const controls = goals.map((goal) => (goal?.control?.kind === 'mark' ? markOf(goal.control) : null)).filter((mark) => mark !== null).map((mark) => mark.id);
-  return new Set([...controls, ...(detail === null ? [] : panelMarks(detail))]);
+  const advice = detail === null ? goals.map((goal) => markOf(goal?.advice)).filter((mark) => mark !== null).map((mark) => mark.id) : [];
+  return new Set([...controls, ...advice, ...(detail === null ? [] : panelMarks(detail))]);
 }
 
 // The quests whose state select is on screen.
@@ -186,7 +188,7 @@ function rows(next, state, group) {
   const shown = goals.slice(0, shownOf(state, group));
   return {
     goals,
-    markup: html`<div class="goal-rows">${shown.map((goal, i) => goalRow(goal, state.now, { ids: rowIds(group, i) }))}</div>${
+    markup: html`<div class="goal-rows">${shown.map((goal, i) => goalRow(goal, state.now, { ids: rowIds(group, i), advice: true }))}</div>${
       goals.length > shown.length
         ? html`<button type="button" class="btn btn-sm next-more" id="next-more-${group}" data-action="next-more" data-group="${group}">${MORE_LABEL}</button>`
         : ''

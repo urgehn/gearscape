@@ -18,6 +18,9 @@
 //   leaves: [Leaf],            every leaf of requires, then of soft, in tree order; of a choice
 //                              (`any`) that is met only the leaves of its first met alternative
 //   state, control, line, leads, rewards, extra: the Reasons and the control of 5.6
+//   advice: { id, have: false }|null   where every requirement is met and advice not known holds the
+//                              goal out of Do now, the mark of the first such line of advice ("I have
+//                              this" on the row of Next steps; the review of the built work, finding 6)
 //   basis: { order, length, tasks, weight, gpPerHour, tier, lowestReady, need, xpGap, direct,
 //            twoSteps, completes, quests }   what rank.js scores the goal by (plain data)
 // }
@@ -206,18 +209,26 @@ const doneOf = (answer) => (answer === 'met' ? true : answer === 'unmet' ? false
 function goalRow(fields, ctx) {
   const { requires = null, soft = null, notes, extra = [], basis = {}, ...rest } = fields;
   const leaves = [...leafRows(requires, ctx, false, notes), ...leafRows(soft, ctx, true)];
+  const status = statusOf(requires, ctx);
+  const softStatus = isObject(soft) ? statusOf(soft, ctx) : null;
+  // Where every requirement is met and advice only the user can confirm keeps the goal out of Do now
+  // (the review of the built work, finding 6), the mark of the first such advice, for its row.
+  const advice = status === 'met' && softStatus !== null && softStatus !== 'met'
+    ? leaves.find((leaf) => leaf.soft && leaf.status === 'unknown' && leaf.mark?.have === false)?.mark ?? null
+    : null;
   return {
     group: null,
     why: null,
     readiness: null,
     effort: null,
     score: null,
-    status: statusOf(requires, ctx),
-    soft: isObject(soft) ? statusOf(soft, ctx) : null,
+    status,
+    soft: softStatus,
     caution: false,
     leaves,
     state: null,
     control: null,
+    advice: advice === null ? null : { id: advice.id, have: false },
     line: lineOf(leaves),
     leads: null,
     rewards: null,

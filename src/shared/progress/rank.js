@@ -170,10 +170,18 @@ function groupOf(goal, readiness, byId) {
 
 // --- GOAL_WHY ---------------------------------------------------------------------------------------
 
+// How near the account is (5.6): met, close or far by the readiness; a goal whose every requirement
+// is met and that stands in Almost there says what holds it there (the review of the built work,
+// finding 6): advice not met or not known (`advice`), else the boss list's caution (`caution`).
+function nearness(goal, scored) {
+  if (scored.readiness === 1 && goal.group === 'almost') return goal.soft !== null && goal.soft !== 'met' ? 'advice' : 'caution';
+  return scored.readiness === 1 ? 'met' : scored.readiness >= ALMOST_READINESS ? 'close' : 'far';
+}
+
 // The terms of the score a row stands by (5.6): how near the account is, the largest term of its
 // value above its base, and that it is quick or the points it takes.
 function whyOf(goal, scored) {
-  const terms = [scored.readiness === 1 ? 'met' : scored.readiness >= ALMOST_READINESS ? 'close' : 'far'];
+  const terms = [nearness(goal, scored)];
   const params = {};
   const value = goal.type === 'skill'
     ? { leads: listOf(goal.basis.completes).length > 0 ? scored.value : 0 }

@@ -63,6 +63,23 @@ describe('goalRow', () => {
     expect(milestone.why).toBeNull();
   });
 
+  // The review of the built work, finding 6: a met step that advice keeps out of Do now carries the
+  // mark of that advice, where the view asks for it (Next steps) and the step has no control of its own.
+  it('goalRow: a step held by advice not known carries "I have this" of that advice where the view asks for it', () => {
+    const base = nextStepsView().groups[0].goals[0];
+    const advice = { id: 'progress:manual:the-ability-to-defeat-a-test-monster', have: false };
+    const held = { ...base, advice };
+    const button = `<div class="goal-control"><button type="button" class="btn btn-sm goal-mark" id="c-3" data-action="progress-mark" data-mark="${advice.id}" data-have="yes">I have this</button></div>`;
+    expect(draw(held, { ids: { control: 'c-3' }, advice: true })).toContain(button);
+    // Not where the view does not ask (the Dashboard), and not beside a control of the step's own.
+    expect(draw(held, { ids: { control: 'c-3' } })).not.toContain('progress-mark');
+    const own = draw({ ...held, control: { kind: 'mark', id: 'progress:milestone:test', have: false } }, { ids: { control: 'c-3' }, advice: true });
+    expect(count(own, 'data-action="progress-mark"')).toBe(1);
+    expect(own).toContain('data-mark="progress:milestone:test"');
+    // A mark of another shape is none.
+    expect(draw({ ...base, advice: { id: 'x' } }, { advice: true })).not.toContain('progress-mark');
+  });
+
   it('says the Slayer task by its own line, not that every requirement is met', () => {
     const { pinned } = nextStepsView();
     const markup = draw(pinned);
