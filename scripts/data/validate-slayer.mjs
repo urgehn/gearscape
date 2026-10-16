@@ -210,10 +210,11 @@ export function savedCatalogue(saved, tables, items = savedData(saved)) {
     return parsed.get(title);
   };
 
+  const groups = resolveGroups(tables.wikiGroups, equipment, tables.itemEquivalents);
   const env = {
     index,
-    groups: resolveGroups(tables.wikiGroups, equipment, tables.itemEquivalents),
-    conditionIndex: buildConditionIndex(tables.itemConditions, index),
+    groups,
+    conditionIndex: buildConditionIndex(tables.itemConditions, index, tables.equipmentSets, groups),
     variantRules: tables.variantRules ?? null,
     categories,
   };
@@ -306,7 +307,15 @@ function itemEntries(row) {
   return lists.flatMap(entriesOf).filter((entry) => typeof entry.item === 'string');
 }
 
-// The item names of the pieces of the sets a row asks for. sets: the sets of the condition table.
+// The gate sets of the sets table (equipment-sets.json) by id, as the table writes them: the sets
+// a row of required items can ask for. {} without the table.
+function gateSetsOf(tables) {
+  const sets = tables?.equipmentSets?.sets;
+  if (sets === null || typeof sets !== 'object') return {};
+  return Object.fromEntries(Object.entries(sets).filter(([, set]) => set !== null && typeof set === 'object' && set.kind === 'gate'));
+}
+
+// The item names of the pieces of the sets a row asks for. sets: the gate sets of the sets table.
 function pieceNames(row, sets) {
   const pieces = waysOf(row).filter((way) => way.kind === 'set').flatMap((way) => listOf(sets?.[way.set]?.pieces));
   return pieces.flatMap((piece) => textsOf(piece?.anyOf ?? Object.values(piece?.byClass ?? {}).flat()));
@@ -321,7 +330,7 @@ function sentenceAt(text, at) {
 
 // row: a row of the required-items table. tableRows: from slayerEquipmentRows(). leads:
 // Map<page title, wikitext> of the saved lead sections. monsterRows: [MonsterRow]. sets: the
-// sets of the condition table. → where the wiki states the row, the first that holds:
+// gate sets of the sets table. → where the wiki states the row, the first that holds:
 //   { checked: 'slayerEquipment', page: 'Slayer equipment', item, link }   a table row names an
 //       item of the row, or pictures a piece of its set, and its last cell links a monster of
 //       the row; item: that item as the table names it (for a set, the name the table gives the
@@ -362,7 +371,7 @@ export function checkedOn(row, { tableRows, leads, monsterRows, sets }) {
 
 const CHECKED = [['slayerEquipment', 'on Slayer equipment'], ['lead', 'on a lead'], ['unverified', 'unverified']];
 
-// tables: the curated tables; slayerRequiredItems and the sets of itemConditions are read.
+// tables: the curated tables; slayerRequiredItems and the gate sets of equipmentSets are read.
 // data: { equipmentPage: the wikitext of "Slayer equipment" or null, leads, monsterRows }.
 // → { lines, total, needsPerson, problems }
 // lines: one per row, what was found and where: 'row 1: Slayer equipment: the row of Earmuffs
@@ -381,7 +390,7 @@ export function requiredReport(tables, { equipmentPage, leads, monsterRows }) {
     return { lines: [], total: null, needsPerson: [], problems: [`${EQUIPMENT_PAGE}: the saved page is not trusted: ${trust}`] };
   }
 
-  const sources = { tableRows, leads, monsterRows, sets: tables.itemConditions?.sets ?? {} };
+  const sources = { tableRows, leads, monsterRows, sets: gateSetsOf(tables) };
   const rows = listOf(tables.slayerRequiredItems?.rows).filter((row) => row !== null && typeof row === 'object');
   const found = rows.map((row) => ({ row, on: checkedOn(row, sources) }));
   const lines = found.map(({ row, on }) => {
@@ -430,10 +439,10 @@ export function requiredData(saved, tables, items = savedData(saved)) {
 
 // tables: the curated tables. data: from requiredData(). → every problem validateSlayerRequired()
 // finds in the table of required items, each with the file. The sets, with the slots of their
-// pieces, are those of the condition table, the boss tasks those of the boss table.
+// pieces, are the gate sets of the sets table, the boss tasks those of the boss table.
 // complete says whether the categories and the monster rows are whole.
 export function requiredProblems(tables, data, { complete = true } = {}) {
-  const sets = Object.entries(tables.itemConditions?.sets ?? {});
+  const sets = Object.entries(gateSetsOf(tables));
   const slotsOf = (pieces) => (Array.isArray(pieces) ? pieces : []).map((piece) => piece?.slot).filter((slot) => typeof slot === 'string');
   return validateSlayerRequired(tables.slayerRequiredItems, {
     categories: data.categories,

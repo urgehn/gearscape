@@ -340,7 +340,7 @@ export function slayerEntriesOf(values, tables) {
     }
     return parsed.get(title);
   };
-  const env = { index, groups, conditionIndex: buildConditionIndex(tables.itemConditions, index), variantRules: tables.variantRules ?? null, categories: listOf(values.monsters?.categories) };
+  const env = { index, groups, conditionIndex: buildConditionIndex(tables.itemConditions, index, tables.equipmentSets, groups), variantRules: tables.variantRules ?? null, categories: listOf(values.monsters?.categories) };
   const slayer = createSlayerCatalogue({
     monsters: values.monsters?.rows ?? null,
     categories: env.categories,
@@ -389,7 +389,7 @@ function catalogueOf(values, tables) {
     env: {
       index,
       groups,
-      conditionIndex: buildConditionIndex(tables.itemConditions, index),
+      conditionIndex: buildConditionIndex(tables.itemConditions, index, tables.equipmentSets, groups),
       variantRules: tables.variantRules ?? null,
       categories: listOf(values.monsters?.categories),
     },
@@ -1132,7 +1132,7 @@ export async function measureSwitchPass({ cache, tables, account, bankName = nul
   const gear = values['gear-tables'];
   const index = buildWikiItemIndex({ itemRows: values['item-index']?.rows ?? null, equipment: values.equipment, aliases: values.aliases, mapping: values.mapping });
   const groups = resolveGroups(tables.wikiGroups, values.equipment, tables.itemEquivalents);
-  const conditionIndex = buildConditionIndex(tables.itemConditions, index);
+  const conditionIndex = buildConditionIndex(tables.itemConditions, index, tables.equipmentSets, groups);
   const classIndex = buildClassIndex(tables.consumableClasses, index);
   const env = { index, groups, conditionIndex, variantRules: tables.variantRules ?? null, categories: listOf(values.monsters?.categories) };
   const ctx = createSetupContext({

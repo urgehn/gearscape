@@ -30,7 +30,7 @@ const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
 const GODS = ['Ancient', 'Armadyl', 'Bandos', 'Guthix', 'Saradomin', 'Zamorak'];
 
-const { wikiGroups, itemConditions, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
+const { wikiGroups, itemConditions, equipmentSets, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
 
 const groupNamed = (name) => wikiGroups.groups.find((group) => group.names[0] === name);
 const classOf = (id) => consumableClasses.classes.find((entry) => entry.id === id);
@@ -39,7 +39,7 @@ const pagesOf = (id) => classOf(id).members.map((member) => member.pages);
 // The validators over the fixture slices, each with the data it reads.
 const check = {
   groups: (table) => validateWikiGroups(table, { equipment: equipment() }),
-  conditions: (table) => validateItemConditions(table, { equipment: equipment(), aliases: aliases() }),
+  conditions: (table) => validateItemConditions(table, { equipment: equipment(), aliases: aliases(), equipmentSets }),
   equivalents: (table, groupTable = wikiGroups) => validateItemEquivalents(table, { equipment: equipment(), wikiGroups: groupTable }),
   rules: (table) => validateVariantRules(table, { questNames: questNames() }),
   staves: (table) => validatePoweredStaffOrder(table, { equipment: equipment() }),
@@ -53,7 +53,6 @@ const conditionRow = (id, change) => ({
   ...itemConditions,
   rows: itemConditions.rows.map((row) => (row.id === id ? { ...row, ...change } : row)),
 });
-const conditionSet = (id, change) => ({ ...itemConditions, sets: { ...itemConditions.sets, [id]: { ...itemConditions.sets[id], ...change } } });
 const setsOf = (...sets) => ({ ...itemSets, sets });
 
 describe('curated', () => {
@@ -103,9 +102,9 @@ describe('curated', () => {
       ['group "Chaps": the spelling "blessed d\'hide_chaps" is also a spelling of the group "Blessed chaps"'],
     ],
     [
-      'a fifth set id',
-      () => check.conditions({ ...itemConditions, sets: { ...itemConditions.sets, guthan: itemConditions.sets.dharok } }),
-      ['sets: the set ids must be exactly void, crystal, dharok, shayzien5'],
+      'a sets block in the condition table',
+      () => check.conditions({ ...itemConditions, sets: { dharok: { label: 'Dharok' } } }),
+      ['sets: the sets live in equipment-sets.json, not in the condition table'],
     ],
     [
       'a staff of category Staff',
@@ -444,43 +443,15 @@ describe('curated', () => {
     ]);
   });
 
-  it('the void set needs gloves, a top, a robe and a helm by class', () => {
-    expect(itemConditions.sets.void.pieces).toEqual([
-      { slot: 'hands', anyOf: ['Void knight gloves'] },
-      { slot: 'body', anyOf: ['Void knight top', 'Elite void top'] },
-      { slot: 'legs', anyOf: ['Void knight robe', 'Elite void robe'] },
-      { slot: 'head', byClass: { melee: ['Void melee helm'], ranged: ['Void ranger helm'], magic: ['Void mage helm'] } },
-    ]);
-    expect(itemConditions.sets.void.withWeapon).toBeUndefined();
-  });
-
-  it('the other three sets are those of §7.2', () => {
-    const { crystal, dharok, shayzien5 } = itemConditions.sets;
-
-    expect(Object.keys(itemConditions.sets)).toEqual(['void', 'crystal', 'dharok', 'shayzien5']);
-    expect(crystal.pieces).toEqual([
-      { slot: 'head', anyOf: ['Crystal helm'] },
-      { slot: 'body', anyOf: ['Crystal body'] },
-      { slot: 'legs', anyOf: ['Crystal legs'] },
-    ]);
-    // equipment.json writes the bow with a capital F.
-    // With the corrupted bow, which is an item page of its own.
-    expect(crystal.withWeapon).toEqual(['Bow of Faerdhinen', 'Bow of Faerdhinen (c)', 'Crystal bow']);
-    expect(dharok.pieces).toEqual([
-      { slot: 'head', anyOf: ["Dharok's helm"] },
-      { slot: 'body', anyOf: ["Dharok's platebody"] },
-      { slot: 'legs', anyOf: ["Dharok's platelegs"] },
-      { slot: 'weapon', anyOf: ["Dharok's greataxe"] },
-    ]);
-    expect(shayzien5.pieces).toEqual([
-      { slot: 'head', anyOf: ['Shayzien helm (5)'] },
-      { slot: 'body', anyOf: ['Shayzien body (5)'] },
-      { slot: 'legs', anyOf: ['Shayzien greaves (5)'] },
-      { slot: 'feet', anyOf: ['Shayzien boots (5)'] },
-      { slot: 'hands', anyOf: ['Shayzien gloves (5)'] },
-    ]);
+  it('item conditions: the table holds its rows alone, and rows 4 to 7 ask for the four gate sets of equipment-sets.json', () => {
+    // The sets live in equipment-sets.json (the set alternative plan, task 5; its pieces, companions
+    // and labels are pinned in equipmentSets.test.js). The rows that ask for a set stay here.
+    expect(Object.keys(itemConditions)).toEqual(['generatedAt', 'rows']);
+    const asking = itemConditions.rows.filter((row) => row.condition.t === 'setComplete');
+    expect(asking.map((row) => [row.id, row.condition.set])).toEqual([[4, 'void'], [5, 'crystal'], [6, 'dharok'], [7, 'shayzien5']]);
+    expect(asking.map((row) => equipmentSets.sets[row.condition.set].kind)).toEqual(['gate', 'gate', 'gate', 'gate']);
     // A label stands in "Part of the {set} set, …" and "… the full {set} set."
-    expect(Object.values(itemConditions.sets).map((set) => set.label)).toEqual(['Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien']);
+    expect(asking.map((row) => equipmentSets.sets[row.condition.set].label)).toEqual(['Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien']);
   });
 
   it('the special words are the fourteen of §8.2', () => {
@@ -671,15 +642,15 @@ describe('curated', () => {
     const sources = [
       ...wikiGroups.groups.map((group) => group.source),
       ...itemConditions.rows.map((row) => row.source),
-      ...Object.values(itemConditions.sets).map((set) => set.source),
+      ...Object.values(equipmentSets.sets).map((set) => set.source),
       ...variantRules.requires.map((rule) => rule.source),
       poweredStaffOrder.source,
       ...consumableClasses.classes.map((entry) => entry.source),
       itemSets.source,
     ];
 
-    // 30 groups, 14 rows, 4 sets, 1 rule, the staff order, 10 classes, the item sets.
-    expect(sources).toHaveLength(61);
+    // 30 groups, 14 rows, 14 sets, 1 rule, the staff order, 10 classes, the item sets.
+    expect(sources).toHaveLength(71);
     for (const source of sources) {
       const urls = Array.isArray(source) ? source : [source];
       expect(urls.length).toBeGreaterThan(0);
@@ -739,8 +710,8 @@ describe('validators', () => {
       'rows: the row ids must be 1 to 14, each once',
       'row at position 15: is not an object',
     ]);
-    expect(check.conditions({ ...itemConditions, sets: null })[0]).toBe('row 4: the table has no set "void"');
-    expect(check.conditions({ ...itemConditions, sets: null })).toContain('sets: the set ids must be exactly void, crystal, dharok, shayzien5');
+    expect(check.conditions({ ...itemConditions, sets: null })).toEqual(['sets: the sets live in equipment-sets.json, not in the condition table']);
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: aliases(), equipmentSets: [] })[0]).toBe('row 4: the sets table has no set "void"');
     expect(check.rules({ ...variantRules, requires: [null] })).toEqual(['rule 1: is not an object']);
     expect(check.staves({ ...poweredStaffOrder, order: [null], wildernessFirst: [null] })).toEqual([
       'order must be a list of ranks, each a list of equipment names',
@@ -893,59 +864,29 @@ describe('validateItemConditions', () => {
     expect(check.conditions(conditionRow(3, { condition: all }))).toEqual([]);
   });
 
-  it('ties a setComplete row to its set: the same names on both sides', () => {
+  it('validate: item-conditions without its sets block is sound; a setComplete of a bonus set, or of no set, is a problem', () => {
+    // The table of 2026-10-16 has no sets block; the gate sets it asks for are those of the sets table.
+    expect(Object.hasOwn(itemConditions, 'sets')).toBe(false);
+    expect(check.conditions(itemConditions)).toEqual([]);
+    // Row 6 asks for Dharok's, a gate set. Asked for Guthan's instead, a bonus set, or for a set
+    // the sets table does not hold, the row is a problem, also inside a condition of several parts.
     expect(check.conditions(conditionRow(6, { condition: { t: 'setComplete', set: 'guthan' } }))).toEqual([
-      'row 6: the table has no set "guthan"',
-      'set "dharok": "Dharok\'s helm" is in no row with the condition setComplete dharok',
-      'set "dharok": "Dharok\'s platebody" is in no row with the condition setComplete dharok',
-      'set "dharok": "Dharok\'s platelegs" is in no row with the condition setComplete dharok',
-      'set "dharok": "Dharok\'s greataxe" is in no row with the condition setComplete dharok',
+      'row 6: asks for the bonus set "guthan"; a condition row asks only for a gate set',
     ]);
-    // A piece the row does not name would be worn without the set being asked for.
-    expect(check.conditions(conditionRow(7, { items: itemConditions.rows[6].items.slice(0, 4) }))).toEqual([
-      'set "shayzien5": "Shayzien gloves (5)" is in no row with the condition setComplete shayzien5',
+    expect(check.conditions(conditionRow(6, { condition: { t: 'setComplete', set: 'elite' } }))).toEqual(['row 6: the sets table has no set "elite"']);
+    expect(check.conditions(conditionRow(3, { condition: { t: 'all', of: [{ t: 'onTask' }, { t: 'setComplete', set: 'karil' }] } }))).toEqual([
+      'row 3: asks for the bonus set "karil"; a condition row asks only for a gate set',
     ]);
-    expect(check.conditions(conditionRow(6, { items: [...itemConditions.rows[5].items, "Guthan's helm"] }))).toEqual([
-      'row 6: "Guthan\'s helm" is no piece of the set "dharok"',
+    // Without the sets table no set is known, and every row that asks for one says so.
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: aliases() })).toEqual([
+      'row 4: the sets table has no set "void"',
+      'row 5: the sets table has no set "crystal"',
+      'row 6: the sets table has no set "dharok"',
+      'row 7: the sets table has no set "shayzien5"',
     ]);
-  });
-
-  it('reports a set piece that is unknown or worn in another slot', () => {
-    const pieces = itemConditions.sets.crystal.pieces;
-
-    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'head', anyOf: ['Crystal helmet'] }, ...pieces] }))).toEqual([
-      'set "crystal": "Crystal helmet" has no equipment row',
-      'set "crystal": "Crystal helmet" is in no row with the condition setComplete crystal',
-    ]);
-    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'body', anyOf: ['Crystal helm'] }, ...pieces.slice(1)] }))).toEqual([
-      'set "crystal": "Crystal helm" is worn in the head slot, not in body',
-    ]);
-    expect(check.conditions(conditionSet('crystal', { pieces: [{ slot: 'head' }, ...pieces] }))).toEqual([
-      'set "crystal": a piece needs a slot and exactly one of anyOf and byClass',
-    ]);
-    expect(check.conditions(conditionSet('crystal', { pieces: [] }))[0]).toBe('set "crystal": pieces must be a list');
-    expect(check.conditions(conditionSet('crystal', { label: '' }))).toEqual(['set "crystal": needs a label']);
-  });
-
-  it('wants byClass on a head piece, with a list for each combat class', () => {
-    const [gloves, top, robe, helm] = itemConditions.sets.void.pieces;
-    const withHelm = (piece) => check.conditions(conditionSet('void', { pieces: [gloves, top, robe, piece] }));
-    const problem = ['set "void": byClass belongs to a head piece and takes a list of names for melee, ranged and magic'];
-
-    expect(withHelm(helm)).toEqual([]);
-    expect(withHelm({ slot: 'head', byClass: { melee: ['Void melee helm'], ranged: ['Void ranger helm'] } })[0]).toBe(problem[0]);
-    expect(withHelm({ slot: 'head', byClass: { ...helm.byClass, mixed: ['Void mage helm'] } })).toEqual(problem);
-    expect(check.conditions(conditionSet('void', { pieces: [gloves, top, robe, helm, { slot: 'feet', byClass: helm.byClass }] }))).toEqual(problem);
-  });
-
-  it('reports a withWeapon name that is unknown or no weapon', () => {
-    expect(check.conditions(conditionSet('crystal', { withWeapon: ['Bow of faerdhinen', 'Crystal bow'] }))).toEqual([
-      'set "crystal": "Bow of faerdhinen" has no equipment row',
-    ]);
-    expect(check.conditions(conditionSet('crystal', { withWeapon: ['Crystal helm'] }))).toEqual([
-      'set "crystal": "Crystal helm" is worn in the head slot, not in weapon',
-    ]);
-    expect(check.conditions(conditionSet('crystal', { withWeapon: [] }))).toEqual(['set "crystal": withWeapon must be a list of equipment names']);
+    // The rows alone are checked here: whether a gate set's pieces are the items of its row is a
+    // check of validateEquipmentSets (equipmentSets.test.js).
+    expect(check.conditions(conditionRow(7, { items: itemConditions.rows[6].items.slice(0, 4) }))).toEqual([]);
   });
 
   it('insists on withAliases where the alias file sends other ids to an item of the row', () => {
@@ -962,10 +903,10 @@ describe('validateItemConditions', () => {
   it('follows a chain of aliases to the row', () => {
     const chained = { ...aliases(), 900001: 900000, 900000: 13379 };
 
-    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: chained })).toEqual([
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: chained, equipmentSets })).toEqual([
       'row 7: the alias file sends 900000 to "Shayzien helm (5)", so the row must say withAliases',
     ]);
-    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: null })).toEqual([]);
+    expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: null, equipmentSets })).toEqual([]);
   });
 
   it('wants a rule on every row: one sentence that ends with a full stop', () => {
@@ -1030,7 +971,7 @@ describe('validateItemConditions', () => {
     const pages = () => new Map(itemConditions.rows
       .filter((row) => Object.hasOwn(subject, row.id))
       .flatMap((row) => row.items.map((name) => [name, pageOf(name, row.id)])));
-    const withPages = (table, saved = pages()) => validateItemConditions(table, { equipment: equipment(), aliases: aliases(), pages: saved });
+    const withPages = (table, saved = pages()) => validateItemConditions(table, { equipment: equipment(), aliases: aliases(), pages: saved, equipmentSets });
     const quotesOf = (id, items = itemConditions.rows[id - 1].items) => items.map((page) => ({ page, quote: `It is only stronger against ${said[id]}.` }));
     const SALVES = ['Salve amulet', 'Salve amulet (e)', 'Salve amulet(i)', 'Salve amulet(ei)'];
     // The shipped table with the quotes of the made-up pages on every row that asks for them, and
@@ -1050,7 +991,7 @@ describe('validateItemConditions', () => {
       expect(withPages(proven(3, {}))).toEqual([]);
       // Without the pages nothing can be held against them.
       expect(check.conditions(itemConditions)).toEqual([]);
-      expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: aliases(), pages: null })).toEqual([]);
+      expect(validateItemConditions(itemConditions, { equipment: equipment(), aliases: aliases(), pages: null, equipmentSets })).toEqual([]);
     });
 
     it('item conditions: no row is validated without evidence its page holds', () => {

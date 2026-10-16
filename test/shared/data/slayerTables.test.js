@@ -15,7 +15,7 @@ import { categories, classIndex, conditionIndex, equipment, index, monsterRows, 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
 
-const { slayerTaskAliases, slayerRequiredItems, itemConditions, bossKeys } = tables;
+const { slayerTaskAliases, slayerRequiredItems, equipmentSets, bossKeys } = tables;
 
 // The boss tasks of the Slayer skill, as the boss table names them: 36 names.
 const bossTaskNames = () => [...new Set(bossKeys.rows.map((row) => row.slayerTaskName).filter((name) => name !== null))];
@@ -200,16 +200,17 @@ describe('slayer aliases', () => {
 });
 
 describe('required items', () => {
-  // What the table is checked against: the fixture slices, the sets of the condition table with
+  // What the table is checked against: the fixture slices, the gate sets of the sets table with
   // the slots of their pieces, and the boss tasks of the boss table.
+  const gateSets = Object.entries(equipmentSets.sets).filter(([, set]) => set.kind === 'gate');
   const requiredData = (more = {}) => ({
     categories: categories(),
     monsterRows: monsterRows(),
     index: index(),
     equipment: equipment(),
     classIndex: classIndex(),
-    setIds: Object.keys(itemConditions.sets),
-    setSlots: Object.fromEntries(Object.entries(itemConditions.sets).map(([id, set]) => [id, set.pieces.map((piece) => piece.slot)])),
+    setIds: gateSets.map(([id]) => id),
+    setSlots: Object.fromEntries(gateSets.map(([id, set]) => [id, set.pieces.map((piece) => piece.slot)])),
     bossTaskNames: bossTaskNames(),
     questNames: questNames(),
     ...more,
@@ -447,7 +448,7 @@ describe('required items', () => {
     expect(checkRequired(withRow(28, { ways: [rowOf(28).ways[0], ...inventory({ cls: 'superDuper' })] }))).toEqual([
       'row 28: the inventory way: "superDuper" is no class of consumables with a member',
     ]);
-    expect(checkRequired(withRow(16, { ways: [{ kind: 'set', set: 'shayzien9' }] }))).toEqual(['row 16: the condition table has no set "shayzien9"']);
+    expect(checkRequired(withRow(16, { ways: [{ kind: 'set', set: 'shayzien9' }] }))).toEqual(['row 16: the sets table has no gate set "shayzien9"']);
     // A version is one a row of that name has.
     expect(checkRequired(withRow(15, { ways: [{ kind: 'shield', anyOf: [{ item: 'Bug lantern', version: 'Burning' }] }] }))).toEqual([
       'row 15: the shield way: "Bug lantern" has no version "Burning"',

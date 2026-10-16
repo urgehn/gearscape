@@ -307,12 +307,14 @@ describe('validate-slayer: the required items', () => {
   const withRows = (...rows) => ({ ...curated(), slayerRequiredItems: { ...tables.slayerRequiredItems, rows } });
 
   const leads = () => new Map(leadPages().map((page) => [page.title, page.content]));
+  // The gate sets of the sets table, the sets a row of required items can ask for.
+  const gateSets = () => Object.fromEntries(Object.entries(tables.equipmentSets.sets).filter(([, set]) => set.kind === 'gate'));
   // What a row is looked for in: the table of the page, the leads, the monster rows, the sets.
   const sources = (more = {}) => ({
     tableRows: slayerEquipmentRows(slayerEquipmentPage().content),
     leads: leads(),
     monsterRows: monsterRows(),
-    sets: tables.itemConditions.sets,
+    sets: gateSets(),
     ...more,
   });
   // The same as the report takes it: the page itself instead of its rows.
@@ -383,6 +385,27 @@ describe('validate-slayer: the required items', () => {
     expect(tableRow('Shayzien armour')).toEqual({ items: ['Shayzien armour'], pics: ['Shayzien body (5)'], links: ['lizardman shaman', 'Defence', 'steel armour', 'black armour'] });
     expect(checkedOn(rowOf(16), sources())).toEqual(onTable('Shayzien armour', 'lizardman shaman'));
     expect(checkedOn({ ...rowOf(16), ways: [{ kind: 'set', set: 'dharok' }] }, sources())).toEqual(NOWHERE);
+  });
+
+  it('validateSlayer: the set ids and slots of the required items come from the sets table', () => {
+    // Row 16 asks for the tier-5 Shayzien set, a gate set of equipment-sets.json; the condition
+    // table holds no sets any more.
+    expect(rowOf(16).ways).toEqual([{ kind: 'set', set: 'shayzien5' }]);
+    expect(Object.hasOwn(tables.itemConditions, 'sets')).toBe(false);
+    const problemsOf = (tablesOf) => requiredProblems(tablesOf, requiredData(saved(), tablesOf, items()), { complete: false });
+    expect(problemsOf(curated())).toEqual([]);
+    // A bonus set is no set a row can ask for, and without the sets table none is known.
+    expect(problemsOf(withRows({ ...rowOf(16), ways: [{ kind: 'set', set: 'karil' }] }))).toContain('slayer-required-items.json: row 16: the sets table has no gate set "karil"');
+    const { equipmentSets, ...withoutSets } = curated();
+    expect(equipmentSets).toBe(tables.equipmentSets);
+    expect(problemsOf(withoutSets)).toContain('slayer-required-items.json: row 16: the sets table has no gate set "shayzien5"');
+
+    // The pieces a row is looked for by are those of the sets table: the Shayzien body (5) the
+    // table of Slayer equipment pictures in the row of the armour.
+    expect(requiredReport(withRows(rowOf(16)), data()).lines).toEqual(['row 16: Slayer equipment: the row of Shayzien armour links lizardman shaman']);
+    expect(requiredReport({ ...withoutSets, slayerRequiredItems: { ...tables.slayerRequiredItems, rows: [rowOf(16)] } }, data()).lines).toEqual([
+      'row 16: neither the page Slayer equipment nor a saved lead',
+    ]);
   });
 
   it('validate-slayer: the Tortugan shield row links the Dire gryphon and the Shellbane gryphon, the two monsters of its row', () => {

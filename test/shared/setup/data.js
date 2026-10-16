@@ -313,10 +313,10 @@ export const deathItems = () => tables().deathItems;
 // That table read against the fixture slices (Wilderness plan 5.5), as a setup context holds it.
 export const deathIndex = () => once('death index', () => buildDeathIndex(deathItems(), index()));
 
-// The group table with the table of equivalent items, and the condition table, resolved
-// against the fixture slices.
+// The group table with the table of equivalent items, and the condition table with the sets
+// table, resolved against the fixture slices as the engines resolve them.
 export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents));
-export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index()));
+export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index(), tables().equipmentSets, groups()));
 
 // The ids a name of a weapon list stands for when it names one item: its own, and those of
 // the items that count as it; none for a group and for a name that is no item. This is what

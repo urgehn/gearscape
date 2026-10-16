@@ -757,7 +757,7 @@ describe('activity', () => {
   it('builds with an item index that knows no item page', () => {
     // The item-index dataset is missing: names come from equipment.json and the price mapping.
     const partial = buildWikiItemIndex({ itemRows: null, equipment: equipment(), aliases: aliases(), mapping: mapping() });
-    const env = { ...activityEnv(), index: partial, conditionIndex: buildConditionIndex(tables().itemConditions, partial) };
+    const env = { ...activityEnv(), index: partial, conditionIndex: buildConditionIndex(tables().itemConditions, partial, tables().equipmentSets, groups()) };
     const built = buildActivity(specOf([parsedPage('Vorkath/Strategies')]), env);
     const [ranged, melee] = built.variants;
 

@@ -675,7 +675,7 @@ The effect lines (as built): the base helm rows of Void, each joined with the El
 
 ### 5.3 One source for sets (task 5)
 
-**`buildConditionIndex(itemConditions, index, equipmentSets = null)` → ConditionIndex.**
+**`buildConditionIndex(itemConditions, index, equipmentSets = null, groups = null)` → ConditionIndex** (`groups` as built in task 5, see below).
 - `sets`: the gate sets as today, `{ [setId]: { label, pieces, withWeapon } }`. `withWeapon` holds the companion ids for `crystal`, as today.
 - `allSets`: every set of the table, `{ [setId]: { id, label, tabLabel, kind, styles, pieces, companion, enhancer, clashes, effect, enhancedEffect, sourceUrl } }`.
   - A piece is `{ slot, names, ids }`, the Void helm `{ slot, names: byClass, byClass }`, as today.
@@ -701,6 +701,30 @@ The task greps for `itemConditions.sets`, `itemConditions?.sets` and `.sets` of 
 - `decideSets()` loops over the gate sets alone, as today.
 - `fillPool` keeps leaving out `setOf()` pieces alone, so bonus pieces stay fills.
 - Every pick of today is unchanged. The dry run's reason counts per bank are unchanged, line for line, and so are the golden lines.
+
+**As built (task 5).** Contract fixes, each needed to keep "as today":
+- **A fourth argument: `buildConditionIndex(itemConditions, index, equipmentSets = null, groups = null)`.** `groups` is `resolveGroups()`, which every caller already holds. Crystal's `withWeapon` of today holds the corrupted Bow of Faerdhinen: 25867, and the nine recolours the alias file sends to it. The old block named "Bow of Faerdhinen (c)", but the sets table does not name it (D14: "with (c) through the equivalents table"). Without the equivalents, `withWeapon` would shrink to 23983, 25862 and 25865, and crystal worn with the (c) bow would turn into `noWeapon`. So the names of a companion or an enhancer also stand for what `groups.also(name)` counts as them, with those ids' aliases where the set says `withAliases`. Without `groups` a companion is its own names alone. The pieces never go through the equivalents, as before.
+- **`setStatus` names a missing group by its last item.** The Void top and robe groups now stand Elite first (5.2), so naming a group by its first item would turn today's "Not found in your synced bank: …, Void knight top, Void knight robe, …" of `SKIP_SET_INCOMPLETE` into "Elite void top, Elite void robe". So a group of several items is named by its last item, the piece the others are made from. The Void helm is named by the helm of the first class asked for, as before. Every other group has one name, so its `missing` is unchanged. `sets[…].pieces[…].names` follow the table order (Elite first), and so does `allSets`.
+- **`failing()` matches a set condition by `setsOf(id)`, not `setOf(id)`,** so the mode `free` is reachable. For a gate set the two give the same answer, since no id is a piece of two gate sets. The Wilderness rule's modes (`riskModes()`) carry `free` for the bonus sets too.
+- `allSets[id]` also leaves out `brokenCounts` (no code reads it, D13). A set whose `kind` is neither value counts as `bonus`, so it gates nothing. `effect` is a copy, `enhancedEffect` is null without a line, and `sourceUrl` is null without a source.
+- `validateItemConditions(table, { equipment, aliases, equipmentSets = null, pages = null })`. It finds a problem in:
+  - a `sets` key in the condition table: "sets: the sets live in equipment-sets.json, not in the condition table";
+  - a `setComplete` of no set of the sets table ("the sets table has no set …"), and without the sets table every one;
+  - a `setComplete` of a bonus set ("asks for the bonus set …; a condition row asks only for a gate set").
+  `SET_IDS` and the checks of a set's pieces against its row are gone. They are `validateEquipmentSets`'s, and `equipmentSets.test.js` took over the shape checks of a piece. `validateSlayerRequired` reads the gate set ids of the sets table, and its message is now "the sets table has no gate set …".
+- `item-conditions.json`: the `sets` block is gone, and `generatedAt` is 2026-10-16.
+- **The snapshot of R9.** `test/fixtures/sets/golden-picks.json` holds `goldenPicks()` of `test/shared/setup/goldenPicks.js` at `18cba0a`, before any change of the task: 91 variants of the thirteen golden pages, off task, with all six banks (early, mid, late, edge, void, sets). It records, for each of the eleven slots, the pick's `ownedId` and its primary reason code, then `usedSets` and the carried special-attack weapons.
+
+The readers the grep found, and what became of each:
+- `src/shared/setup/conditions.js` line 71 reads the sets table.
+- `src/shared/data/validate.js`: `conditionProblems` line 164 and lines 253–342 with `SET_IDS` take the sets table's kinds. The set checks are gone.
+- `src/main/engines.js` line 554 and `scripts/dry-run.mjs` lines 343, 392 and 1135 pass `equipmentSets` and `groups`.
+- `scripts/dry-run-required.mjs` line 73 now takes `gateSetsOf(tables.equipmentSets)`. Line 204 reads them unchanged.
+- `scripts/data/validate-slayer.mjs`: line 216 passes the sets table and `groups`; lines 384, 436 and 444 read `gateSetsOf(tables)`.
+- `scripts/data/validate-curated.mjs` hands `equipmentSets` to `validateItemConditions`.
+- Tests: `test/shared/setup/data.js` (`conditionIndex()`), `test/renderer/views/samples.js` line 478, the doctored indexes of `activity.test.js`, `recommended.test.js` and `select.test.js`, and `equipmentSets.test.js` line 209. The readers `curated.test.js` (lines 56, 107, 448–483, 674, 742, 896–949), `slayerTables.test.js` (211–212, and its message at 451), `dryRunReport.test.js` (1293–1298) and `validateSlayer.test.js` (315) moved too.
+
+Left as they are: `buildActivity`'s `setIds`, `required.js` (lines 142 and 413), `recommended.js` line 73, `buildSetup.js` lines 801 and 1250, and `conditionsFromText`'s `item.sets`. All of them read `conditionIndex.sets` or `setOf()`, which still mean the gate sets.
 
 ### 5.4 Set tabs and Void with switches (tasks 6, 7 and 8)
 
@@ -1299,6 +1323,13 @@ node scripts/data/validate-slayer.mjs --saved E:\Koding\gearscape-saved-2a   →
 The report says which lines were compared.
 
 **Commit.** `refactor: read every set from equipment-sets.json, with the bonus sets beside the four the selection gates`
+
+**As built.** The contract fixes are in 5.3 ("As built (task 5)"): a fourth argument `groups`, how `setStatus` names a missing group, and the `setsOf()` match of `failing()`. The checks compared each output with the same output at `18cba0a`, taken before the change:
+- The dry runs with the banks early, mid, late, edge, void and sets: every line of each run but the timings (the lines with "ms") and node's warning line, so every "reasons <CODE>: n" line, the golden lines, the verdicts and the fault counts of every pass. All are the same. Two runs first failed the Slayer budget alone, each because a script ran beside it: the baseline of early (54.2 ms) and the run of sets after the change (51.3 ms). Run alone, they passed (45.6 and 44.9 ms), with the same lines. The slowest Slayer view ranges from 44.1 to 47.2 ms after the change, against 43.5 to 46.0 before. The ten statuses of the bonus sets cost about 9 µs per walk.
+- `validate-slayer.mjs` and `validate-curated.mjs`: the whole output is the same, with 0 problems each.
+- The picks of `golden-picks.json`: unchanged (`select.test.js`).
+
+`npx vitest run` (full parallel): 167 files, 6,303 tests. `npm run smoke` and the packaged `GearScape.exe --smoke` print SMOKE OK.
 
 ---
 

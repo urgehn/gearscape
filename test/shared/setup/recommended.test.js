@@ -13,6 +13,7 @@ import {
   bank,
   callFor,
   contextFor,
+  groups,
   index,
   prices,
   syntheticActivity,
@@ -412,7 +413,7 @@ describe('recommended', () => {
     const doctored = buildConditionIndex({
       ...tables().itemConditions,
       rows: tables().itemConditions.rows.map((row) => ([3, 9].includes(row.id) ? { ...row, validated: false, effect: null } : row)),
-    }, index());
+    }, index(), tables().equipmentSets, groups());
     const unproven = contextFor(accountWith({ bank: bank('mid') }), { conditionIndex: doctored });
     const vorkath = activity('Vorkath/Strategies');
     const conditionsOf = (context, list, name) => altNamed(recommendedSlots(context, callFor(vorkath, vorkath.variants[0]))[list], name).conditions;

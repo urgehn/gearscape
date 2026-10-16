@@ -578,14 +578,20 @@ The percentages in rows 1 and 2 were read on the wiki on 2026-10-13. The salve p
 
 ### 7.2 Sets
 
+The sets live in `src/shared/data/equipment-sets.json`, the one source of every set (the set alternative plan, D11 to D13, 5.2). It holds fourteen sets of two kinds, each with its pieces by slot (best first: Elite before plain), the styles it serves, its companion weapon and its enhancer where it has one, its clashes, and the wiki's own words for its effect with quotes held to saved pages. The condition table above keeps rows 4 to 7, which ask for the four gate sets, and has no sets of its own. `buildConditionIndex(itemConditions, index, equipmentSets, groups)` reads the sets from it: `sets` holds the gate sets, `allSets` all fourteen, `setsOf(id)` names every set an item is a piece of.
+
+**Gate sets.** Their pieces leave the fill pool and are worn with the full set only (§8.3 step 2):
+
 | Set | Complete when found |
 | --- | --- |
-| `void` | Void knight gloves; a top (Void knight top or Elite void top); a robe (Void knight robe or Elite void robe); and a helm. The helm must match the variant's combat class (melee, ranger, mage); for a `mixed` or unknown class any helm counts. |
-| `crystal` | Crystal helm, Crystal body and Crystal legs. |
+| `void` | Void knight gloves; a top (Elite void top or Void knight top); a robe (Elite void robe or Void knight robe); and a helm. The helm must match the variant's combat class (melee, ranger, mage); for a `mixed` or unknown class any helm counts. |
+| `crystal` | Crystal helm, Crystal body and Crystal legs. Worn only with its companion, the Bow of Faerdhinen (with the corrupted bow, which the table of equivalents counts as it) or a Crystal bow. |
 | `dharok` | All four Dharok's pieces. |
 | `shayzien5` | All five tier-5 Shayzien pieces. |
 
-A broken piece does not count. An uncharged (inactive) crystal piece counts and carries its warning.
+**Bonus sets.** Justiciar, obsidian, the five other Barrows sets (Ahrim's, Karil's, Guthan's, Torag's, Verac's) and the three Moon sets. Their pieces stay items of their own: ranked where the wiki lists them, fills where it does not, and never passed over for the set (the walk's mode `free`). The set exists for the set tabs of the set alternative plan, which never change what the default setup wears. Inquisitor's, Virtus, Bloodbark, Torva, Oathplate and Sunfire fanatic are no sets: their bonus is per piece, or they have no set effect.
+
+A broken piece does not count. An uncharged (inactive) crystal piece counts and carries its warning. A set that is not complete names each missing group by one item: a group of several items by the piece the others are made from (the Void knight top), the Void helm by the helm of the variant's class.
 
 ### 7.3 From notes and annotations to conditions
 

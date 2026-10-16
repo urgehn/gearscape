@@ -167,6 +167,21 @@ describe('equipment sets', () => {
     expect(check(doctor('dharok', { withAliases: true }))).toEqual(['set "dharok": withAliases must be false, as row 6 says']);
   });
 
+  it('equipmentSets: a piece needs a slot and one kind of names, and the Void helm one list for each class', () => {
+    // The checks of a piece that validateItemConditions made of its sets block until task 5.
+    const { sets } = equipmentSets;
+    const [gloves, top, robe, helm] = sets.void.pieces;
+    const withHelm = (piece) => check(doctor('void', { pieces: [gloves, top, robe, piece] }));
+    const byClass = 'set "void": byClass belongs to a head piece and takes a list of names for melee, ranged and magic';
+
+    expect(withHelm(helm)).toEqual([]);
+    expect(withHelm({ slot: 'head', byClass: { melee: ['Void melee helm'], ranged: ['Void ranger helm'] } })[0]).toBe(byClass);
+    expect(withHelm({ slot: 'head', byClass: { ...helm.byClass, mixed: ['Void mage helm'] } })[0]).toBe(byClass);
+    expect(check(doctor('crystal', { pieces: [{ slot: 'head' }, ...sets.crystal.pieces.slice(1)] }))[0]).toBe('set "crystal": a piece needs a slot and exactly one of anyOf and byClass');
+    expect(check(doctor('crystal', { pieces: [{ slot: 'head', anyOf: ['Crystal helm'], byClass: helm.byClass }, ...sets.crystal.pieces.slice(1)] }))[0]).toBe('set "crystal": a piece needs a slot and exactly one of anyOf and byClass');
+    expect(check(doctor('justiciar', { pieces: [] }))[0]).toBe('set "justiciar": pieces must be a list');
+  });
+
   it('equipmentSets: the shape of the table and of a set', () => {
     expect(validateEquipmentSets(null, { equipment: equipment(), aliases: aliases() })).toEqual(['the table is not an object']);
     expect(check({ ...equipmentSets, generatedAt: '16 October' })).toEqual(['generatedAt is not a date (YYYY-MM-DD)']);
@@ -201,12 +216,12 @@ describe('equipment sets', () => {
     });
     for (const name of names) expect(index().equipmentIdsOfName(name).length, name).toBeGreaterThan(0);
 
-    // The void set as the condition index of today resolves a set: by the names, their aliases (the
-    // set's row 4 says withAliases) and the copies of their item pages. ids.txt of the scout lists
-    // seven copies of each top: Elite void top 13072, (broken) 20467, (l) 24178, (or) 26469,
+    // The void set as the condition index resolves a set: by the names, their aliases (the set
+    // says withAliases, as its row 4 does) and the copies of their item pages. ids.txt of the scout
+    // lists seven copies of each top: Elite void top 13072, (broken) 20467, (l) 24178, (or) 26469,
     // (l)(or) 27003, and the page copies without a row (l) (broken) 33480 and (l) (mangled) 33482;
     // Void knight top 8839, 20465, 24177, 26463, 27000, 33476 and 33478.
-    const { sets } = buildConditionIndex({ rows: itemConditions.rows, sets: { void: equipmentSets.sets.void } }, index());
+    const { sets } = buildConditionIndex(itemConditions, index(), { ...equipmentSets, sets: { void: equipmentSets.sets.void } });
     const body = sets.void.pieces.find((piece) => piece.slot === 'body');
     expect(body.names).toEqual(['Elite void top', 'Void knight top']);
     expect(body.ids).toEqual([8839, 13072, 20465, 20467, 24177, 24178, 26463, 26469, 27000, 27003, 33476, 33478, 33480, 33482]);

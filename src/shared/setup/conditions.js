@@ -44,21 +44,34 @@ function deepFreeze(value) {
   return value;
 }
 
-// itemConditions: the curated table { rows, sets }. index: the wiki item index.
-// The item names of the table are equipment.json names. They become ids through
-// index.equipmentIdsOfName, whatever the version, and where a row says withAliases also through
-// the alias file, so that a recoloured Slayer helmet is a Slayer helmet.
+// itemConditions: the curated condition table { rows }. index: the wiki item index.
+// equipmentSets: the curated sets table { sets } (equipment-sets.json), the one source of every
+// set; without it the index holds no set. groups: the group table with the table of equivalents
+// (resolveGroups()), or null: a name of a companion or an enhancer also stands for the items that
+// table counts as it (the corrupted Bow of Faerdhinen for the Bow of Faerdhinen), and without it
+// for its own versions alone. The pieces of a set are their own names alone.
+// The item names of the tables are equipment.json names. They become ids through
+// index.equipmentIdsOfName, whatever the version, and where a row or a set says withAliases also
+// through the alias file, so that a recoloured Slayer helmet is a Slayer helmet.
 // → ConditionIndex {
 //     rowsOf(itemId)         → [{ id, rule, condition, effect, validated }], the rows that name the id;
 //                            rule is the row's own sentence about when the item applies, null for a row
 //                            without one; validated says whether that rule was read on the item's page
 //                            (only the word true does). A row that is not validated still passes an
 //                            item over, and no sentence is made from it.
-//     sets                   { [setId]: { label, pieces, withWeapon: [itemId] } }; a piece is
+//     sets                   the gate sets, whose pieces are worn with the full set only:
+//                            { [setId]: { label, pieces, withWeapon: [itemId] } }; a piece is
 //                            { slot, names: [string], ids: [itemId] }, and the helm of the Void set
-//                            { slot: 'head', names: { melee, ranged, magic }, byClass: { melee, ranged, magic } }
-//     setOf(itemId)          → the set the id is a piece of, or null
-//     setWeaponOf(itemId)    → the set the id is the weapon of (a bow of the crystal set), or null
+//                            { slot: 'head', names: { melee, ranged, magic }, byClass: { melee, ranged, magic } };
+//                            withWeapon: the ids of the companion (the bows of crystal armour), else []
+//     allSets                every set of the table, gate and bonus, in its order:
+//                            { [setId]: { id, label, tabLabel, kind, styles, pieces, companion, enhancer,
+//                            clashes, effect, enhancedEffect, sourceUrl } }; pieces as in `sets`;
+//                            companion and enhancer null or { slot, names: [string], ids: [itemId] };
+//                            sourceUrl the first source of the set
+//     setOf(itemId)          → the gate set the id is a piece of, or null
+//     setsOf(itemId)         → [setId]: every set of the table the id is a piece of, in table order
+//     setWeaponOf(itemId)    → the gate set the id is the companion of (a bow of the crystal set), or null
 //     isTaskHeadgear(itemId) → rows 1 and 2
 //     isSalve(itemId)        → row 3
 //   }
@@ -66,14 +79,23 @@ function deepFreeze(value) {
 // that has neither an equipment row nor an alias answers as the copy of its item page that has
 // one, so that a locked and broken Void top is a Void top. The index holds Maps and stays in
 // the main process; what it answers with is frozen.
-export function buildConditionIndex(itemConditions, index) {
+export function buildConditionIndex(itemConditions, index, equipmentSets = null, groups = null) {
   const tableRows = listOf(itemConditions?.rows).filter(isObject);
-  const tableSets = isObject(itemConditions?.sets) ? itemConditions.sets : {};
+  const tableSets = isObject(equipmentSets?.sets) ? equipmentSets.sets : {};
 
   function idsOfNames(names, withAliases) {
     const named = listOf(names).filter(isText).flatMap((name) => index.equipmentIdsOfName(name));
     const ids = new Set(named);
     if (withAliases) named.flatMap((id) => index.aliasesOf(id)).forEach((id) => ids.add(id));
+    return [...ids].sort(byNumber);
+  }
+
+  // The ids of a companion's or an enhancer's names, with those of the items the table of
+  // equivalents counts as one of them, and their aliases where the set counts aliases.
+  function idsWithEquivalents(names, withAliases) {
+    const also = typeof groups?.also === 'function' ? listOf(names).filter(isText).flatMap((name) => groups.also(name)) : [];
+    const ids = new Set([...idsOfNames(names, withAliases), ...also]);
+    if (withAliases) also.flatMap((id) => index.aliasesOf(id)).forEach((id) => ids.add(id));
     return [...ids].sort(byNumber);
   }
 
@@ -109,19 +131,20 @@ export function buildConditionIndex(itemConditions, index) {
     }
   }
 
-  // A set has no word on aliases of its own: its pieces are the items of the row that asks
-  // for the set, and they count as that row says.
-  const countsAliases = (setId) =>
-    tableRows.some((row) => row.withAliases === true && row.condition?.t === 'setComplete' && row.condition.set === setId);
-
+  // A set says whether its names count their aliases; for a gate set the validator holds that
+  // to the row that asks for the set.
+  const allSets = new Map();
   const sets = new Map();
   const setOfId = new Map();
+  const setsOfId = new Map();
   const weaponOfId = new Map();
   for (const [setId, set] of Object.entries(tableSets)) {
     if (!isObject(set)) continue;
-    const aliases = countsAliases(setId);
+    const aliases = set.withAliases === true;
     const group = (names) => withPageCopies(idsOfNames(names, aliases));
     const perClass = (read) => Object.fromEntries(SET_CLASSES.map((cls) => [cls, read(cls)]));
+    // A set whose kind is not known gates nothing: its pieces stay items of their own.
+    const kind = set.kind === 'gate' ? 'gate' : 'bonus';
 
     const pieces = listOf(set.pieces).filter(isObject).map((piece) => (isObject(piece.byClass)
       ? {
@@ -130,12 +153,33 @@ export function buildConditionIndex(itemConditions, index) {
         byClass: perClass((cls) => group(piece.byClass[cls])),
       }
       : { slot: piece.slot, names: listOf(piece.anyOf).filter(isText), ids: group(piece.anyOf) }));
-    const withWeapon = idsOfNames(set.withWeapon, aliases);
+    const extra = (field) => (isObject(set[field])
+      ? { slot: set[field].slot, names: listOf(set[field].anyOf).filter(isText), ids: idsWithEquivalents(set[field].anyOf, aliases) }
+      : null);
+    const companion = extra('companion');
+    const [sourceUrl = null] = [set.source].flat().filter(isText);
 
-    sets.set(setId, { label: isText(set.label) ? set.label : setId, pieces, withWeapon });
-    for (const id of pieces.flatMap((piece) => piece.ids ?? Object.values(piece.byClass).flat())) {
-      if (!setOfId.has(id)) setOfId.set(id, setId);
-    }
+    allSets.set(setId, {
+      id: setId,
+      label: isText(set.label) ? set.label : setId,
+      tabLabel: isText(set.tabLabel) ? set.tabLabel : setId,
+      kind,
+      styles: listOf(set.styles).filter((style) => SET_CLASSES.includes(style)),
+      pieces,
+      companion,
+      enhancer: extra('enhancer'),
+      clashes: listOf(set.clashes).filter(isText),
+      effect: isObject(set.effect) ? JSON.parse(JSON.stringify(set.effect)) : null,
+      enhancedEffect: isText(set.enhancedEffect) ? set.enhancedEffect : null,
+      sourceUrl,
+    });
+    const pieceIds = [...new Set(pieces.flatMap((piece) => piece.ids ?? Object.values(piece.byClass).flat()))];
+    for (const id of pieceIds) setsOfId.set(id, [...(setsOfId.get(id) ?? []), setId]);
+    if (kind !== 'gate') continue;
+
+    const withWeapon = companion?.ids ?? [];
+    sets.set(setId, { label: allSets.get(setId).label, pieces, withWeapon });
+    for (const id of pieceIds) if (!setOfId.has(id)) setOfId.set(id, setId);
     for (const id of withWeapon) if (!weaponOfId.has(id)) weaponOfId.set(id, setId);
   }
 
@@ -144,7 +188,9 @@ export function buildConditionIndex(itemConditions, index) {
   return {
     rowsOf,
     sets: deepFreeze(Object.fromEntries(sets)),
+    allSets: deepFreeze(Object.fromEntries(allSets)),
     setOf: (id) => setOfId.get(standsFor(id)) ?? null,
+    setsOf: (id) => [...(setsOfId.get(standsFor(id)) ?? [])],
     setWeaponOf: (id) => weaponOfId.get(standsFor(id)) ?? null,
     isTaskHeadgear: (id) => rowsOf(id).some((row) => TASK_HEADGEAR_ROWS.includes(row.id)),
     isSalve: (id) => rowsOf(id).some((row) => row.id === SALVE_ROW),
@@ -288,13 +334,16 @@ export function conditionsFromText(text, source, env) {
   return [{ ...readText(text, isObject(env) ? env : {}), source, text }];
 }
 
-// set: one entry of ConditionIndex.sets. ownership: from createOwnership(). combatClass: the
-// class of the variant; the helm of the Void set must be the one of that class, and any helm
-// counts for 'mixed' and null.
+// set: one entry of ConditionIndex.sets or ConditionIndex.allSets. ownership: from
+// createOwnership(). combatClass: the class of the variant; the helm of the Void set must be the
+// one of that class, and any helm counts for 'mixed' and null.
 // → { complete, missing: [string], bySlot: { [slot]: Found } }
 // A piece group is satisfied by a found copy that is neither broken nor marked as unusable; an
-// uncharged one counts. `missing` names each unsatisfied group by its first item. While the
-// bank is unknown the set is not complete, and nothing is called missing.
+// uncharged one counts. `missing` names each unsatisfied group by one item: a group of several
+// items by its last, since the sets table lists a group best first and the last is the piece the
+// others are made from (the Void knight top of the Elite void top); the Void helm by the helm of
+// the first class asked for. While the bank is unknown the set is not complete, and nothing is
+// called missing.
 export function setStatus(set, ownership, combatClass) {
   const status = { complete: false, missing: [], bySlot: {} };
   const pieces = listOf(set?.pieces);
@@ -305,13 +354,13 @@ export function setStatus(set, ownership, combatClass) {
   let satisfied = 0;
   for (const piece of pieces) {
     const ids = piece.byClass ? classes.flatMap((cls) => piece.byClass[cls]) : piece.ids;
-    const names = piece.byClass ? classes.flatMap((cls) => piece.names[cls]) : piece.names;
+    const named = piece.byClass ? classes.flatMap((cls) => piece.names[cls])[0] : piece.names.at(-1);
     const found = ownership.find({ itemIds: ids });
     if (found && !found.marked && found.cls !== 'broken') {
       status.bySlot[piece.slot] = found;
       satisfied += 1;
-    } else if (bankKnown && names.length > 0) {
-      status.missing.push(names[0]);
+    } else if (bankKnown && named !== undefined) {
+      status.missing.push(named);
     }
   }
   status.complete = bankKnown && satisfied === pieces.length;

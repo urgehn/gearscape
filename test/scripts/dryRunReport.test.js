@@ -1290,12 +1290,14 @@ describe('dry run: the check of required items', () => {
     expect(Object.keys(given)).toEqual(['table', 'classes', 'sets', 'bossKeys', 'equipment', 'aliases', 'itemRows', 'monsterRows']);
     expect(given.table).toBe(fx.tables().slayerRequiredItems);
     expect(given.classes).toBe(fx.tables().consumableClasses);
-    expect(given.sets).toBe(fx.tables().itemConditions.sets);
+    // The gate sets of the sets table, each as the table writes it.
+    expect(Object.keys(given.sets)).toEqual(['void', 'crystal', 'dharok', 'shayzien5']);
+    for (const [id, set] of Object.entries(given.sets)) expect(set, id).toBe(fx.tables().equipmentSets.sets[id]);
     for (const value of Object.values(given)) expect(value instanceof Map || typeof value === 'function').toBe(false);
 
     for (const spy of [requiredFor, buildRequiredIndex, buildWikiItemIndex, buildItemIndex]) vi.mocked(spy).mockClear();
     // One setup per kind of row: worn, set, weapon (by its ammunition), two ways, to carry.
-    const pieces = fx.tables().itemConditions.sets.shayzien5.pieces;
+    const pieces = fx.tables().equipmentSets.sets.shayzien5.pieces;
     const shayzien = { id: 'monster:lizardman-shaman', kind: 'monster', title: 'Lizardman shaman' };
     const cases = [
       [view(task('Banshees'), { slots: { head: locked(gear('Earmuffs')) } }), [gear('Earmuffs')]],
@@ -1320,5 +1322,23 @@ describe('dry run: the check of required items', () => {
     // The spies do see the app: the readiness of a boss asks what the table requires of each variant.
     fx.readinessFor('vorkath', holding([gear('Anti-dragon shield')]));
     expect(requiredFor).toHaveBeenCalled();
+  });
+
+  it('dryRunRequired: the Shayzien (5) row of the Lizardman shamans has its five pieces from the sets table', () => {
+    // Row 16 asks for the set shayzien5, which lives in equipment-sets.json since the set
+    // alternative plan's task 5; the condition table has no sets block to read it from.
+    expect(Object.hasOwn(fx.tables().itemConditions, 'sets')).toBe(false);
+    const shayzien = { id: 'monster:lizardman-shaman', kind: 'monster', title: 'Lizardman shaman' };
+    const names = ['Shayzien helm (5)', 'Shayzien body (5)', 'Shayzien greaves (5)', 'Shayzien boots (5)', 'Shayzien gloves (5)'];
+    const slots = ['head', 'body', 'legs', 'feet', 'hands'];
+    expect(data().sets.shayzien5.pieces.map((piece) => [piece.slot, piece.anyOf])).toEqual(slots.map((slot, at) => [slot, [names[at]]]));
+
+    // Each piece locked in its slot: the row is applied, nothing is missing.
+    const wearing = view(shayzien, { slots: Object.fromEntries(slots.map((slot, at) => [slot, locked(gear(names[at]))])) });
+    expect(requiredCheck({ view: wearing, account: holding(names.map((name) => gear(name))), data: data() })).toMatchObject({ applied: 1, missing: 0, notReported: 0, problems: [] });
+    // Read from a data whose sets lack the set, the row has no pieces, and the check cannot hold
+    // the locked slots to it.
+    const without = { ...data(), sets: {} };
+    expect(requiredCheck({ view: wearing, account: holding(names.map((name) => gear(name))), data: without }).problems).not.toEqual([]);
   });
 });

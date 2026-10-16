@@ -200,7 +200,7 @@ export function curatedProblems(tables, {
 }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
-    itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, pages: itemPages }),
+    itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, equipmentSets: tables.equipmentSets, pages: itemPages }),
     equipmentSets: validateEquipmentSets(tables.equipmentSets, { equipment, aliases, itemConditions: tables.itemConditions, pages: setPages }),
     itemEquivalents: validateItemEquivalents(tables.itemEquivalents, { equipment, wikiGroups: tables.wikiGroups }),
     variantRules: validateVariantRules(tables.variantRules, { questNames }),

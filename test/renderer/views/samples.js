@@ -475,7 +475,7 @@ export function setupViewFor(bossKey, { bank = 'mid', bankSource = 'exporter', v
 function withoutItemNames() {
   const tables = fx.tables();
   const index = buildWikiItemIndex({ itemRows: null, equipment: fx.equipment(), aliases: fx.aliases(), mapping: fx.mapping() });
-  const conditionIndex = buildConditionIndex(tables.itemConditions, index);
+  const conditionIndex = buildConditionIndex(tables.itemConditions, index, tables.equipmentSets, fx.groups());
   const boss = fx.entry('vorkath');
   const activity = buildActivity({
     id: boss.activity.id,

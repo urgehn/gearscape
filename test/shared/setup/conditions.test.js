@@ -37,6 +37,54 @@ import {
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const ascending = (ids) => [...ids].sort((a, b) => a - b);
+
+// The gate sets as the condition index resolved them from the sets block of
+// item-conditions.json at 18cba0a, before that block moved to equipment-sets.json (the set
+// alternative plan, task 5): the label, the ids of each piece group by its slot, in the order of
+// the pieces, and withWeapon. Pinned from that index at the start of the task.
+const GATE_SETS_BEFORE = {
+  void: {
+    label: 'Void Knight',
+    pieces: [
+      ['hands', [8842, 20475, 24182, 26467, 27002, 33492, 33494]],
+      ['body', [8839, 13072, 20465, 20467, 24177, 24178, 26463, 26469, 27000, 27003, 33476, 33478, 33480, 33482]],
+      ['legs', [8840, 13073, 20469, 20471, 24179, 24180, 26465, 26471, 27001, 27004, 33484, 33486, 33488, 33490]],
+      ['head', {
+        melee: [11665, 20481, 24185, 26477, 27007, 33464, 33466],
+        ranged: [11664, 20479, 24184, 26475, 27006, 33472, 33474],
+        magic: [11663, 20477, 24183, 26473, 27005, 33468, 33470],
+      }],
+    ],
+    withWeapon: [],
+  },
+  crystal: {
+    label: 'crystal armour',
+    pieces: [
+      ['head', [23971, 23973, 27705, 27707, 27717, 27719, 27729, 27731, 27741, 27743, 27753, 27755, 27765, 27767, 27777, 27779, 33031, 33033]],
+      ['body', [23975, 23977, 27697, 27699, 27709, 27711, 27721, 27723, 27733, 27735, 27745, 27747, 27757, 27759, 27769, 27771, 33023, 33025]],
+      ['legs', [23979, 23981, 27701, 27703, 27713, 27715, 27725, 27727, 27737, 27739, 27749, 27751, 27761, 27763, 27773, 27775, 33027, 33029]],
+    ],
+    withWeapon: [23983, 25862, 25865, 25867, 25884, 25886, 25888, 25890, 25892, 25894, 25896, 33021],
+  },
+  dharok: {
+    label: 'Dharok',
+    pieces: [
+      ['head', [4716, 4880, 4881, 4882, 4883, 4884]],
+      ['body', [4720, 4892, 4893, 4894, 4895, 4896]],
+      ['legs', [4722, 4898, 4899, 4900, 4901, 4902]],
+      ['weapon', [4718, 4886, 4887, 4888, 4889, 4890]],
+    ],
+    withWeapon: [],
+  },
+  shayzien5: {
+    label: 'tier-5 Shayzien',
+    pieces: [['head', [13379]], ['body', [13381]], ['legs', [13380]], ['feet', [13378]], ['hands', [13377]]],
+    withWeapon: [],
+  },
+};
+// The fourteen sets of equipment-sets.json, in its order.
+const SET_IDS = ['void', 'crystal', 'dharok', 'shayzien5', 'justiciar', 'obsidian', 'ahrim', 'karil', 'guthan', 'torag', 'verac', 'bloodMoon', 'blueMoon', 'eclipseMoon'];
+const KARILS_COIF = 4732;
 // Every id a wiki name stands for as a weapon, ascending.
 const weaponIds = (...names) => ascending(names.flatMap((name) => resolveName(index(), groups(), name, 'weapon').itemIds));
 
@@ -183,10 +231,11 @@ describe('conditionIndex', () => {
   });
 
   it('rows and sets are resolved by equipment name', () => {
-    const { rows, sets } = tables().itemConditions;
-    const pieceNames = Object.values(sets).flatMap((set) => [
+    const { rows } = tables().itemConditions;
+    const pieceNames = Object.values(tables().equipmentSets.sets).flatMap((set) => [
       ...set.pieces.flatMap((piece) => piece.anyOf ?? Object.values(piece.byClass).flat()),
-      ...(set.withWeapon ?? []),
+      ...(set.companion?.anyOf ?? []),
+      ...(set.enhancer?.anyOf ?? []),
     ]);
     for (const name of [...rows.flatMap((row) => row.items), ...pieceNames]) {
       expect(index().equipmentIdsOfName(name).length, name).toBeGreaterThan(0);
@@ -250,8 +299,9 @@ describe('conditionIndex', () => {
 
     expect(label).toBe('Void Knight');
     expect(gloves).toMatchObject({ slot: 'hands', names: ['Void knight gloves'] });
-    expect(top).toMatchObject({ slot: 'body', names: ['Void knight top', 'Elite void top'] });
-    expect(robe).toMatchObject({ slot: 'legs', names: ['Void knight robe', 'Elite void robe'] });
+    // In the order of the sets table: Elite before plain.
+    expect(top).toMatchObject({ slot: 'body', names: ['Elite void top', 'Void knight top'] });
+    expect(robe).toMatchObject({ slot: 'legs', names: ['Elite void robe', 'Void knight robe'] });
     expect(helm.slot).toBe('head');
     expect(helm.names).toEqual({ melee: ['Void melee helm'], ranged: ['Void ranger helm'], magic: ['Void mage helm'] });
     // Normal, broken, locked, and the two ornamented copies the alias file knows.
@@ -266,13 +316,101 @@ describe('conditionIndex', () => {
   });
 
   it('builds an empty index from a table that is none', () => {
-    for (const table of [null, undefined, {}, { rows: 'x', sets: [] }, { rows: [null, { id: 9 }], sets: { odd: null } }]) {
-      const conditions = buildConditionIndex(table, index());
+    for (const table of [null, undefined, {}, { rows: 'x' }, { rows: [null, { id: 9 }] }]) {
+      for (const sets of [null, undefined, {}, { sets: [] }, { sets: { odd: null } }]) {
+        const conditions = buildConditionIndex(table, index(), sets);
 
-      expect(conditions.rowsOf(11865)).toEqual([]);
-      expect(conditions.setOf(11664)).toBeNull();
-      expect(conditions.isTaskHeadgear(11865)).toBe(false);
+        expect(conditions.rowsOf(11865)).toEqual([]);
+        expect(conditions.setOf(11664)).toBeNull();
+        expect(conditions.setsOf(11664)).toEqual([]);
+        expect(conditions.isTaskHeadgear(11865)).toBe(false);
+        expect(conditions.sets).toEqual({});
+        expect(conditions.allSets).toEqual({});
+      }
     }
+  });
+
+  it('conditions: the gate sets resolve to the same ids, labels and withWeapon as before', () => {
+    const { sets } = conditionIndex();
+    const shapeOf = (set) => ({
+      label: set.label,
+      pieces: set.pieces.map((piece) => [piece.slot, piece.byClass ?? piece.ids]),
+      withWeapon: set.withWeapon,
+    });
+
+    expect(Object.keys(sets)).toEqual(['void', 'crystal', 'dharok', 'shayzien5']);
+    expect(Object.fromEntries(Object.entries(sets).map(([id, set]) => [id, shapeOf(set)]))).toEqual(GATE_SETS_BEFORE);
+    // The corrupted bow (25867, with the nine recolours the alias file sends to it) is no name of
+    // the sets table: it comes with the Bow of Faerdhinen through the table of equivalents (D14).
+    expect(tables().equipmentSets.sets.crystal.companion.anyOf).not.toContain('Bow of Faerdhinen (c)');
+    expect(conditionIndex().setWeaponOf(25867)).toBe('crystal');
+    // Without that table the companion is its own names alone: Crystal bow 23983, Bow of
+    // Faerdhinen 25862 (inactive) and 25865.
+    const bare = buildConditionIndex(tables().itemConditions, index(), tables().equipmentSets);
+    expect(bare.sets.crystal.withWeapon).toEqual([23983, 25862, 25865]);
+    expect(bare.setWeaponOf(25867)).toBeNull();
+    // The pieces are the same with or without it.
+    expect(bare.sets.crystal.pieces).toEqual(sets.crystal.pieces);
+  });
+
+  it('conditions: allSets holds the fourteen; setOf answers for gate pieces alone; setsOf names Karil\'s coif\'s set', () => {
+    const { allSets, sets } = conditionIndex();
+
+    expect(Object.keys(allSets)).toEqual(SET_IDS);
+    expect(SET_IDS.filter((id) => allSets[id].kind === 'gate')).toEqual(Object.keys(sets));
+    // A gate set has the pieces of `sets`, and its companion is what `sets` calls withWeapon.
+    for (const id of Object.keys(sets)) {
+      expect(allSets[id].pieces, id).toEqual(sets[id].pieces);
+      expect(allSets[id].companion?.ids ?? [], id).toEqual(sets[id].withWeapon);
+      expect(allSets[id].label, id).toBe(sets[id].label);
+    }
+
+    // Karil's, a bonus set: its pieces in every version (undamaged, 100, 75, 50, 25 and 0, the
+    // alias file sending the five worn ones to the item), the Amulet of the Damned (12851 full,
+    // 12853) as its enhancer, and the first source, the page of its first quote.
+    expect(allSets.karil).toEqual({
+      id: 'karil',
+      label: "Karil's",
+      tabLabel: "Karil's",
+      kind: 'bonus',
+      styles: ['ranged'],
+      pieces: [
+        { slot: 'head', names: ["Karil's coif"], ids: [4732, 4928, 4929, 4930, 4931, 4932] },
+        { slot: 'body', names: ["Karil's leathertop"], ids: [4736, 4940, 4941, 4942, 4943, 4944] },
+        { slot: 'legs', names: ["Karil's leatherskirt"], ids: [4738, 4946, 4947, 4948, 4949, 4950] },
+        { slot: 'weapon', names: ["Karil's crossbow"], ids: [4734, 4934, 4935, 4936, 4937, 4938] },
+      ],
+      companion: null,
+      enhancer: { slot: 'neck', names: ['Amulet of the Damned'], ids: [12851, 12853] },
+      clashes: ['taskHeadgear'],
+      effect: { any: "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." },
+      enhancedEffect: '25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.',
+      sourceUrl: `${WIKI}Barrows_equipment`,
+    });
+    // Obsidian's companions: Toktz-xil-ak 6523, Toktz-xil-ek 6525, Tzhaar-ket-em 6527 and
+    // Tzhaar-ket-om 6528, with 23235, the (t) the alias file sends to the maul.
+    expect(allSets.obsidian.companion).toEqual({
+      slot: 'weapon', names: ['Toktz-xil-ak', 'Toktz-xil-ek', 'Tzhaar-ket-em', 'Tzhaar-ket-om'], ids: [6523, 6525, 6527, 6528, 23235],
+    });
+    expect(allSets.crystal.companion).toEqual({ slot: 'weapon', names: ['Bow of Faerdhinen', 'Crystal bow'], ids: sets.crystal.withWeapon });
+    // The effect by class of Void, and the source of a set read from one page.
+    expect(Object.keys(allSets.void.effect.byClass)).toEqual(['melee', 'ranged', 'magic']);
+    expect(allSets.void.sourceUrl).toBe(`${WIKI}Void_Knight_equipment`);
+    expect(allSets.justiciar).toMatchObject({ kind: 'bonus', styles: ['melee'], companion: null, enhancer: null, enhancedEffect: null, sourceUrl: `${WIKI}Justiciar_armour` });
+
+    // setOf answers for the pieces of a gate set alone; a bonus piece stays an item of its own.
+    expect(conditionIndex().setOf(KARILS_COIF)).toBeNull();
+    expect(conditionIndex().setOf(4940)).toBeNull();
+    expect(conditionIndex().setOf(11664)).toBe('void');
+    // setsOf names every set the id is a piece of, gate or bonus.
+    expect(conditionIndex().setsOf(KARILS_COIF)).toEqual(['karil']);
+    expect(conditionIndex().setsOf(4932)).toEqual(['karil']);
+    expect(conditionIndex().setsOf(11664)).toEqual(['void']);
+    // A broken copy that stands with its page: 33480, the locked and broken Elite void top.
+    expect(conditionIndex().setsOf(33480)).toEqual(['void']);
+    // A companion, an enhancer and an item of no set are pieces of none.
+    for (const id of [25865, 6528, 12851, 4151]) expect(conditionIndex().setsOf(id), String(id)).toEqual([]);
+    expect(conditionIndex().setWeaponOf(6528)).toBeNull();
   });
 });
 

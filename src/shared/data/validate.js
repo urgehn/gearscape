@@ -27,7 +27,6 @@ const DATE = /^\d{4}-\d\d-\d\d$/;
 // A page of the wiki by its title. No query: a source is a page a person can open and read.
 const WIKI_PAGE = /^https:\/\/oldschool\.runescape\.wiki\/w\/[^\s?]+$/;
 
-const SET_IDS = ['void', 'crystal', 'dharok', 'shayzien5'];
 const ROW_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const GROUP_KINDS = ['members', 'rule', 'bySlot'];
 const GROUP_SLOTS = ['head', 'body', 'legs', 'shield'];
@@ -146,6 +145,8 @@ const CONDITION_FIELDS = {
   text: { text: isText },
 };
 
+// sets: the sets of the sets table by id (equipment-sets.json → sets). A row asks only for a
+// gate set: a bonus set's pieces are items of their own, which no condition takes out.
 function conditionProblems(condition, sets) {
   if (!isObject(condition)) return ['the condition is not an object'];
   // Whoever reads the table marks its conditions as coming from it.
@@ -161,7 +162,10 @@ function conditionProblems(condition, sets) {
 
   const missing = Object.entries(CONDITION_FIELDS[t]).filter(([field, fits]) => !fits(condition[field])).map(([field]) => field);
   if (missing.length > 0) return [`the condition ${t} needs ${missing.join(' and ')}`];
-  if (t === 'setComplete' && !Object.hasOwn(sets, condition.set)) return [`the table has no set "${condition.set}"`];
+  if (t === 'setComplete') {
+    if (!Object.hasOwn(sets, condition.set) || !isObject(sets[condition.set])) return [`the sets table has no set "${condition.set}"`];
+    if (sets[condition.set].kind !== 'gate') return [`asks for the bonus set "${condition.set}"; a condition row asks only for a gate set`];
+  }
   return [];
 }
 
@@ -239,19 +243,22 @@ function readPiece(piece) {
     : { problem: 'byClass belongs to a head piece and takes a list of names for melee, ranged and magic' };
 }
 
-// table: { generatedAt, rows, sets }. A row is { id, items, withAliases, rule, condition, effect,
+// table: { generatedAt, rows }. A row is { id, items, withAliases, rule, condition, effect,
 // validated, evidence?, source }: `validated` says whether the rule was read on the pages of the
 // row's items, and `evidence` holds, for a row that hangs on the monster or the place, a
 // sentence of each item page that states the rule ([{ page, quote }], the quote as plain text).
+// The sets live in equipment-sets.json: a setComplete names a gate set of equipmentSets, the sets
+// table, and without it no set is known. Whether a gate set's pieces are the items of the row
+// that asks for it is validateEquipmentSets()'s check.
 // pages: Map<title, wikitext> of the saved item pages, or null: then no evidence is checked.
-export function validateItemConditions(table, { equipment, aliases, pages = null }) {
+export function validateItemConditions(table, { equipment, aliases, equipmentSets = null, pages = null }) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
   if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+  if (Object.hasOwn(table, 'sets')) problems.push('sets: the sets live in equipment-sets.json, not in the condition table');
 
   const gear = rowsByName(equipment);
-  const sets = isObject(table.sets) ? table.sets : {};
-  const askedBy = new Map(SET_IDS.map((id) => [id, []])); // set id → [{ row, name }] of the rows that ask for it
+  const sets = isObject(equipmentSets?.sets) ? equipmentSets.sets : {};
 
   const ids = table.rows.map((row) => row?.id);
   if (ids.length !== ROW_IDS.length || ROW_IDS.some((id) => !ids.includes(id))) {
@@ -294,52 +301,7 @@ export function validateItemConditions(table, { equipment, aliases, pages = null
     } else if (pages instanceof Map && PROVEN_ON_PAGES.includes(row.condition?.t)) {
       evidenceProblems(row, items, pages).forEach(say);
     }
-
-    for (const id of setsAskedFor(row.condition)) askedBy.get(id)?.push(...items.map((name) => ({ row: row.id, name })));
   });
-
-  if (Object.keys(sets).length !== SET_IDS.length || SET_IDS.some((id) => !isObject(sets[id]))) {
-    problems.push(`sets: the set ids must be exactly ${SET_IDS.join(', ')}`);
-  }
-
-  for (const id of SET_IDS.filter((known) => isObject(sets[known]))) {
-    const set = sets[id];
-    const say = (problem) => problems.push(`set "${id}": ${problem}`);
-    if (!isText(set.label)) say('needs a label');
-    if (!isSource(set.source)) say(NO_SOURCE);
-
-    const pieces = Array.isArray(set.pieces) ? set.pieces : [];
-    if (pieces.length === 0) say('pieces must be a list');
-    let sound = pieces.length > 0;
-    const names = [];
-    for (const piece of pieces) {
-      const read = readPiece(piece);
-      if (read.problem) {
-        say(read.problem);
-        sound = false;
-        continue;
-      }
-      names.push(...read.names);
-      read.names.map((name) => wornProblem(gear, name, piece.slot)).filter(Boolean).forEach(say);
-    }
-
-    if (set.withWeapon !== undefined) {
-      if (!isTextList(set.withWeapon)) say('withWeapon must be a list of equipment names');
-      else set.withWeapon.map((name) => wornProblem(gear, name, 'weapon')).filter(Boolean).forEach(say);
-    }
-
-    // A piece that no row names would be worn without the set being asked for; an item of the
-    // row that is no piece could never complete it. Skipped while a piece is malformed: every
-    // name it should hold would be reported.
-    if (!sound) continue;
-    const asked = askedBy.get(id);
-    for (const name of names) {
-      if (!asked.some((entry) => entry.name === name)) say(`"${name}" is in no row with the condition setComplete ${id}`);
-    }
-    for (const entry of asked) {
-      if (!names.includes(entry.name)) problems.push(`row ${entry.row}: "${entry.name}" is no piece of the set "${id}"`);
-    }
-  }
 
   return problems;
 }
@@ -1693,7 +1655,7 @@ function entryLists(way) {
 // categories: the cleaned Slayer categories of the monster data, or null. monsterRows:
 // [MonsterRow], or null: then no monster page is checked. index: the wiki item index.
 // equipment: the rows of equipment.json. classIndex: the classes of consumables. setIds: the
-// sets of the condition table. setSlots: { [setId]: [slot] }, the slots of their pieces, or
+// gate sets of the sets table. setSlots: { [setId]: [slot] }, the slots of their pieces, or
 // null: then a set row meets only another set row. bossTaskNames: the boss-task names of the
 // boss table. questNames: the quests of the wiki, or null. complete: the categories and the
 // monster rows are whole, so a name they lack is a problem; false (a slice) → it is skipped.
@@ -1839,7 +1801,7 @@ export function validateSlayerRequired(table, {
     for (const way of ways) {
       const sayOf = (problem) => say(`the ${way.kind} way: ${problem}`);
       if (way.kind === 'set') {
-        if (!sets.includes(way.set)) say(`the condition table has no set "${way.set}"`);
+        if (!sets.includes(way.set)) say(`the sets table has no gate set "${way.set}"`);
         continue;
       }
       if (way.kind !== 'weapon' && way.kind !== 'inventory' && !WORN_WAYS.includes(way.kind)) {

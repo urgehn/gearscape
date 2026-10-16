@@ -2,6 +2,9 @@
 // slot, the one reason it was picked for, and why the items the wiki ranks above it were passed
 // over. Most rules run on gear tables written by hand, so that one test shows one rule; the
 // golden pages show the rules on real tables.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
@@ -18,6 +21,7 @@ import {
   callFor,
   conditionIndex,
   contextFor,
+  groups,
   index,
   monsterRows,
   slayerCategories,
@@ -29,6 +33,7 @@ import {
   weaponListActivity,
   weaponOrder,
 } from './data.js';
+import { PICK_BANKS, goldenPicks } from './goldenPicks.js';
 
 const ABYSSAL_WHIP = 4151;
 const GRANITE_MAUL = 4153;
@@ -112,7 +117,7 @@ const ZULRAH = [{ name: 'Zulrah', page: 'Zulrah' }];
 const conditionsWith = (changes) => buildConditionIndex({
   ...tables().itemConditions,
   rows: tables().itemConditions.rows.map((row) => ({ ...row, ...changes[row.id] })),
-}, index());
+}, index(), tables().equipmentSets, groups());
 const holdingUnder = (conditions, held, more = {}) =>
   contextFor(accountWith({ bank: held.map((id) => ({ id, qty: 1 })), ...more }), { conditionIndex: conditions });
 // A page as the wiki's general Slayer setup: a table that is written for every task.
@@ -798,6 +803,57 @@ describe('select', () => {
     expect(weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
     // A bow the list does not name fills the slot.
     expect(select(bows, holding([BOW_OF_FAERDHINEN, 12788])).slots.weapon.pick).toMatchObject({ ownedId: 12788, wikiRow: null });
+  });
+
+  it("select: Karil's leathertop is still a fill at Zulrah with the mid bank", () => {
+    // Karil's is a bonus set of the sets table (D12): its pieces stay items of their own, ranked
+    // where the wiki lists them and fills where it does not. The mid bank holds the leathertop and
+    // the leatherskirt, and no other piece of the set.
+    const zulrah = activity('Zulrah/Strategies');
+    const mid = ofBank('mid');
+    expect(conditionIndex().setsOf(KARILS_LEATHERTOP)).toEqual(['karil']);
+    expect(conditionIndex().setOf(KARILS_LEATHERTOP)).toBeNull();
+
+    // "Ranged Only" is an example without a gear table: every slot is a fill.
+    const only = variantNamed(zulrah, 'Ranged Only');
+    const fills = select(zulrah, mid, { onTask: false }, only);
+    expect(fills.usedSets).toEqual([]);
+    expect(fills.slots.body).toMatchObject({ pick: { ownedId: KARILS_LEATHERTOP, wikiRow: null }, reason: { code: 'FILL_STAT' } });
+    expect(fills.slots.legs).toMatchObject({ pick: { ownedId: KARILS_LEATHERSKIRT, wikiRow: null }, reason: { code: 'FILL_STAT' } });
+    expect([...fillCandidates(mid, callFor(zulrah, only), 'body').values()]).toContain(KARILS_LEATHERTOP);
+    // The "Ranged" table lists them, and they are worn from its list.
+    const listed = select(zulrah, mid, { onTask: false }, variantNamed(zulrah, 'Ranged'));
+    expect(listed.slots.body).toMatchObject({ pick: { ownedId: KARILS_LEATHERTOP }, reason: { code: 'WIKI_RANK' } });
+    expect(listed.slots.legs).toMatchObject({ pick: { ownedId: KARILS_LEATHERSKIRT }, reason: { code: 'WIKI_RANK' } });
+  });
+
+  it('select: every pick of the thirteen golden pages and four banks is as before', () => {
+    // test/fixtures/sets/golden-picks.json is goldenPicks() at 18cba0a, before the sets moved from
+    // item-conditions.json to equipment-sets.json (the set alternative plan, task 5): every variant
+    // of the thirteen golden pages, off task, with each of the four banks of stage 2a and the two
+    // of task 4, as "slot=ownedId:reason" for the eleven worn slots, the sets worn and the
+    // special-attack weapons carried. 91 variants, six banks.
+    const before = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/sets/golden-picks.json'), 'utf8'));
+    expect(PICK_BANKS).toEqual(['early', 'mid', 'late', 'edge', 'void', 'sets']);
+    expect(Object.keys(before)).toEqual(GOLDEN);
+    expect(Object.values(before).reduce((sum, page) => sum + Object.keys(page).length, 0)).toBe(91);
+    expect(goldenPicks()).toEqual(before);
+  });
+
+  it('select: a bonus set is free: a row that asks for it passes none of its pieces over', () => {
+    // No row of the shipped table asks for a bonus set (the validator refuses one). Planted here,
+    // a row asking for the full Karil's on the leathertop: the set is incomplete with the
+    // leathertop alone, and its piece is still worn as the item it is (the mode `free`).
+    const rows = [...tables().itemConditions.rows, {
+      id: 15, items: ["Karil's leathertop"], withAliases: true, rule: "Karil's armour only pays off in full.", condition: { t: 'setComplete', set: 'karil' }, effect: null, validated: true, source: 'https://oldschool.runescape.wiki/w/Barrows_equipment',
+    }];
+    const planted = buildConditionIndex({ ...tables().itemConditions, rows }, index(), tables().equipmentSets, groups());
+    expect(planted.rowsOf(KARILS_LEATHERTOP).map((row) => row.condition.set)).toEqual(['karil']);
+    const table = syntheticActivity({ body: ["Karil's leathertop"] });
+    const body = select(table, holdingUnder(planted, [KARILS_LEATHERTOP])).slots.body;
+    expect(body.pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, wikiRow: 1 });
+    expect(body.reason).toEqual(reason('WIKI_TOP'));
+    expect(codes(body.skipped.map((entry) => entry.reason))).toEqual([]);
   });
 
   it('a piece of a set that is off is never a fill', () => {

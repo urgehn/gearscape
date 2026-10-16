@@ -551,7 +551,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       mapping: valueOf('mapping'),
     });
     const groups = resolveGroups(curated.wikiGroups, equipment, curated.itemEquivalents);
-    const conditionIndex = buildConditionIndex(curated.itemConditions, index);
+    const conditionIndex = buildConditionIndex(curated.itemConditions, index, curated.equipmentSets, groups);
     const classIndex = buildClassIndex(curated.consumableClasses, index);
     const lookups = {
       index,

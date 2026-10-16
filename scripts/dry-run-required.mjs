@@ -60,17 +60,24 @@ function statedClass(summary) {
 // where the game says "Kourend & Kebos".
 export const diaryKey = (area) => lower(area).replace(/&/g, ' and ').replace(/\s+/g, ' ').replace(/ diary$/, '');
 
+// The gate sets of the sets table (equipment-sets.json), each as the table writes it: the sets a
+// row of required items asks for. null without the table.
+function gateSetsOf(equipmentSets) {
+  if (!isObject(equipmentSets?.sets)) return null;
+  return Object.fromEntries(Object.entries(equipmentSets.sets).filter(([, set]) => isObject(set) && set.kind === 'gate'));
+}
+
 // tables: the curated tables. values: the values of the datasets, by name.
 // → what requiredCheck() reads, and nothing the engines have built:
 //   { table, classes, sets, bossKeys, equipment, aliases, itemRows, monsterRows }
-//   table: slayer-required-items.json. classes: consumable-classes.json. sets: the sets of
-//   item-conditions.json. bossKeys: the boss table. equipment, aliases: the two files of the
+//   table: slayer-required-items.json. classes: consumable-classes.json. sets: the gate sets of
+//   equipment-sets.json. bossKeys: the boss table. equipment, aliases: the two files of the
 //   equipment data. itemRows: the rows of the item index. monsterRows: [MonsterRow].
 export function requiredCheckData(tables, values) {
   return {
     table: tables?.slayerRequiredItems ?? null,
     classes: tables?.consumableClasses ?? null,
-    sets: tables?.itemConditions?.sets ?? null,
+    sets: gateSetsOf(tables?.equipmentSets),
     bossKeys: tables?.bossKeys ?? null,
     equipment: values?.equipment ?? null,
     aliases: values?.aliases ?? null,

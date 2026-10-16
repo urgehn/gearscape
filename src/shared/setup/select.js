@@ -152,10 +152,11 @@ function fillPool(ctx, call, slot, weapon, known) {
 // → Map<equipment row, held id>: the held items that may fill the slot where the wiki's lists
 // leave it open. These are "the items … that this setup can use" of the FILL_STAT sentence:
 // a whole copy the account did not mark; no item the slot's own wiki list names (it was passed
-// over there for a stated reason); no piece of a set (a set is worn from the lists or not at
-// all); no row of the condition table against it, where task headgear needs a task that is
-// known and an item whose strength hangs on the monster (a dragon hunter weapon, a Salve
-// amulet) needs every monster of the activity to be known to have the attribute; and, in the
+// over there for a stated reason); no piece of a gate set (such a set is worn from the lists or
+// not at all; a piece of a bonus set is an item of its own); no row of the condition table
+// against it, where task headgear needs a task that is known and an item whose strength hangs
+// on the monster (a dragon hunter weapon, a Salve amulet) needs every monster of the activity
+// to be known to have the attribute; and, in the
 // weapon slot, a weapon to fight with (isUsableWeapon). Each row once, with the first id that
 // is held of it. None for a skilling activity.
 // known.riskFilter: 'wearable' or 'cheap' leaves out the held items riskOf() calls not wearable,
@@ -166,11 +167,13 @@ export function fillCandidates(ctx, call, slot, weapon = null, known = {}) {
 
 // ctx: the SetupContext. call: the SetupCall; the walk is for call.variant. required: what
 // requiredFor(ctx, call) answered.
-// → { run(modes, explain), decideSets() }. `modes` says of every set of the condition table
-// how it stands: 'on' (worn), 'incomplete', 'notUsed' (complete, tried, and the lists were
+// → { run(modes, explain), decideSets() }. `modes` says of every set of the sets table how it
+// stands. A gate set: 'on' (worn), 'incomplete', 'notUsed' (complete, tried, and the lists were
 // covered no better with it), 'noWeapon' (complete and wearable from these lists, but the
 // weapon in hand is not the one the set needs) or 'off' (complete, but not wearable from these
-// lists: they do not hold all its pieces, or a row of required items has one of its slots).
+// lists: they do not hold all its pieces, or a row of required items has one of its slots); under
+// the Wilderness rule 'risk'. A bonus set is 'free': its pieces are items of their own, and no
+// condition on the set takes one out.
 // rule: { kept, limit } of the call's risk profile where the Wilderness rule runs (W§5.6); null
 // for today's walk. Without it the walk can still say what its picks risk (withRisk()).
 function createWalk(ctx, call, required, rule = null) {
@@ -186,9 +189,14 @@ function createWalk(ctx, call, required, rule = null) {
   // a fight says nothing there, so nothing is estimated: a slot whose list holds no found
   // item stays empty.
   const noFill = call.activity?.skilling === true;
+  // The gate sets, which the walk decides; every set of the table has a status.
   const sets = conditionIndex?.sets ?? {};
-  const statuses = Object.fromEntries(Object.entries(sets).map(([setId, set]) => [setId, setStatus(set, ownership, cls)]));
+  const allSets = conditionIndex?.allSets ?? sets;
+  const statuses = Object.fromEntries(Object.entries(allSets).map(([setId, set]) => [setId, setStatus(set, ownership, cls)]));
+  // The modes of the bonus sets, the same in every walk.
+  const freeModes = Object.fromEntries(Object.keys(allSets).filter((setId) => !Object.hasOwn(sets, setId)).map((setId) => [setId, 'free']));
   const setOf = (id) => conditionIndex?.setOf(id) ?? null;
+  const setsOf = (id) => (typeof conditionIndex?.setsOf === 'function' ? conditionIndex.setsOf(id) : [setOf(id)].filter((setId) => setId !== null));
   const rowsOf = (id) => conditionIndex?.rowsOf(id) ?? [];
 
   // The pieces of a set as this variant needs them: of the Void helms the one of its class.
@@ -274,6 +282,8 @@ function createWalk(ctx, call, required, rule = null) {
     });
   }
   const requiredReason = (state) => reason('REQUIRED', { against: state.against, strength: state.row.strength });
+  // The modes of the Wilderness rule (W§5.6 step 1): no gate set is worn but the one a row locks in.
+  const riskModes = () => ({ ...freeModes, ...Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk'])) });
 
   // With the shield locked a weapon that takes both hands cannot be worn. The reason names the
   // copy that is worn in the shield slot, and what it is needed against.
@@ -345,9 +355,10 @@ function createWalk(ctx, call, required, rule = null) {
     for (const condition of conditions) {
       if (condition.t === 'onTask' || condition.t === 'text') continue;
       // A condition on a set speaks of the set decision where the item is a piece of that set.
-      const setId = setsAsked(condition).find((asked) => Object.hasOwn(state.modes, asked) && ids.some((id) => setOf(id) === asked));
+      const setId = setsAsked(condition).find((asked) => Object.hasOwn(state.modes, asked) && ids.some((id) => setsOf(id).includes(asked)));
       const mode = setId === undefined ? null : state.modes[setId];
-      if (mode === 'on') continue;
+      // A piece of a bonus set is an item of its own: nothing of the set objects to it.
+      if (mode === 'on' || mode === 'free') continue;
       // The Wilderness rule wears no set (W§5.6 step 1), complete or not.
       if (mode === 'risk') return { reason: reason('SKIP_RISK_SET', { item, set: sets[setId].label }) };
       if (mode === 'incomplete') return { reason: reason('SKIP_SET_INCOMPLETE', { item, set: sets[setId].label, missing: statuses[setId].missing }) };
@@ -1460,7 +1471,7 @@ function createWalk(ctx, call, required, rule = null) {
   // and the walk runs again, until every keeper is kept. The keepers only shrink, so it ends.
   // The weapon that gives way is worn all the same. → Selection with `risk`
   function runRule(explain) {
-    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    const modes = riskModes();
     let keepers = planRisk(modes);
     for (;;) {
       const entries = riskEntries(runRisk(modes, keepers, false).selection);
@@ -1579,7 +1590,7 @@ function createWalk(ctx, call, required, rule = null) {
   // walk finds none, or the same item.
   function cheaperWeapon(worn) {
     if (locks.has('weapon') || worn === null) return null;
-    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    const modes = riskModes();
     const found = pickWeapon({ modes, weapon: null, veto: vetoOf('cheap'), fillFilter: 'cheap' }, false).found ?? null;
     if (found === null || found.ownedId === worn.ownedId) return null;
     const { loss } = riskOfId(found.ownedId);
@@ -1675,7 +1686,7 @@ function createWalk(ctx, call, required, rule = null) {
   // ammunition's with priced.
   function candidates(slot) {
     if (!WORN_SLOTS.includes(slot)) return [];
-    const modes = Object.fromEntries(Object.keys(sets).map((setId) => [setId, setId === lockedSet ? 'on' : 'risk']));
+    const modes = riskModes();
     const state = { modes, weapon: null };
     if (slot === 'weapon') return weaponCandidates(state);
     const weapon = weaponOfRule(state, false);
@@ -1790,7 +1801,8 @@ function createWalk(ctx, call, required, rule = null) {
   // made on the way.
   function decideSets() {
     const modeOf = (setId, status) => (setId === lockedSet ? 'on' : !status.complete && status.missing.length > 0 ? 'incomplete' : 'off');
-    const modes = Object.fromEntries(Object.entries(statuses).map(([setId, status]) => [setId, modeOf(setId, status)]));
+    // The gate sets are decided; a bonus set is free.
+    const modes = { ...freeModes, ...Object.fromEntries(Object.keys(sets).map((setId) => [setId, modeOf(setId, statuses[setId])])) };
     const slotsOf = (setId) => sets[setId].pieces.map((piece) => piece.slot);
     let kept = null;
     for (const setId of Object.keys(sets)) {
@@ -1827,7 +1839,7 @@ function createWalk(ctx, call, required, rule = null) {
 //     notes: [Reason]                   LABEL_MISMATCH, when the label's weapon was not found
 //     weaponRow: int|null               the wiki row of the weapon; null for a weapon no list names and for none
 //     weaponFill: boolean               the weapon is an estimate: a FILL_STAT or a SPECIAL_MAIN pick
-//     usedSets: [setId]                 the sets that are worn, in the order of the condition table
+//     usedSets: [setId]                 the gate sets that are worn, in the order of the sets table
 //   }
 // SlotBank { pick, reason, details, warnings, skipped, switches, alternative }
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows } | null
