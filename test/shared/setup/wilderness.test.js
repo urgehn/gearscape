@@ -34,6 +34,7 @@ const CRAZY_ARCHAEOLOGIST = 'Crazy archaeologist/Strategies';
 const KING_BLACK_DRAGON = 'King Black Dragon/Strategies';
 
 const ABYSSAL_WHIP = 4151;
+const DRAGON_SCIMITAR = 4587;
 const ANTI_DRAGON_SHIELD = 1540;
 const ARDOUGNE_CLOAK_2 = 13122;
 const BARROWS_GLOVES = 7462;
@@ -475,12 +476,16 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
     const selection = wild(VETION, 'Melee', ofBank('mid'), { kept: 0 });
     expect(pickOf(selection, 'weapon').ownedId).toBe(DRAGON_DAGGER_PPP);
     expect(selection.slots.weapon.reason).toMatchObject({ code: 'FILL_STAT' });
-    // With nothing cheap to fill it, the fill among what is wearable, as before, and
-    // RISK_WEAPON_UNKEPT without a role (and without a cheaper weapon, which is none).
+    // With nothing cheap to fill it (the review of the built work, finding 1): not the strongest fill
+    // (the whip) but the one of the fills that compete that costs least to lose, the Dragon scimitar,
+    // with FILL_STAT of the basis leastLoss and RISK_WEAPON_UNKEPT of the role cheapestFill.
     const whipOnly = holding(swapped('mid', [DRAGON_DAGGER_PPP, DRAGON_DAGGER_P, RUNE_SCIMITAR, MYSTIC_AIR_STAFF]));
     const dear = wild(VETION, 'Melee', whipOnly, { kept: 0 });
-    expect(pickOf(dear, 'weapon').ownedId).toBe(ABYSSAL_WHIP);
-    expect(dear.risk.weaponUnkept).toEqual({ name: 'Abyssal whip', gp: price(ABYSSAL_WHIP) });
+    expect(pickOf(dear, 'weapon').ownedId).toBe(DRAGON_SCIMITAR);
+    expect(price(DRAGON_SCIMITAR)).toBeLessThan(price(ABYSSAL_WHIP));
+    expect(price(DRAGON_SCIMITAR)).toBeGreaterThan(25000);
+    expect(dear.slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'leastLoss', limit: 25000 }));
+    expect(dear.risk.weaponUnkept).toEqual({ name: 'Dragon scimitar', gp: price(DRAGON_SCIMITAR), role: 'cheapestFill' });
   });
 
   it('wilderness: at kept 1, 3 and 4 the weapon is today\'s', () => {

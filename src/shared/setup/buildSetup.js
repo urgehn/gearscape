@@ -439,8 +439,9 @@ function riskNotes(ctx, call, risk, selection) {
   if (weapon !== null) {
     const cheaper = isRecord(weapon.cheaper) ? { cheaper: weapon.cheaper.name, cheaperGp: weapon.cheaper.gp, limit } : {};
     // With nothing kept, the listed weapon of least loss where every one found is over the limit
-    // (the stage 3b part 1 plan, D1).
-    const role = weapon.role === 'cheapest' ? { role: 'cheapest', limit } : {};
+    // (the stage 3b part 1 plan, D1), or the fill of least loss where no listed one is found and no
+    // fill is under the limit (the review of its built work, finding 1).
+    const role = ['cheapest', 'cheapestFill'].includes(weapon.role) ? { role: weapon.role, limit } : {};
     notes.push(reason('RISK_WEAPON_UNKEPT', { item: weapon.name, gp: weapon.gp, ...cheaper, ...role }));
   }
   for (const entry of risk.requiredUnkept) notes.push(reason('RISK_WEAPON_UNKEPT', { item: entry.name, gp: entry.gp, role: 'required', limit }));
@@ -1236,13 +1237,13 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   // each named by RISK_WEAPON_UNKEPT; and that sentence only where it is true.
   const over = items.filter((item) => !(item.risk.limitValue <= limit));
   const weaponItem = items.find((item) => item.place === 'weapon') ?? null;
-  const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined || entry.params?.role === 'cheapest');
+  const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined || ['cheapest', 'cheapestFill'].includes(entry.params?.role));
   const weaponUnkept = weaponItem !== null && !isKept(weaponItem) && over.includes(weaponItem);
   if (weaponUnkept !== (weaponNotes.length === 1 && weaponNotes[0].params?.item === weaponItem?.name) || weaponNotes.length > 1) {
     line(8, weaponUnkept ? `${weaponItem.name} is worn over the limit and not kept, and RISK_WEAPON_UNKEPT does not name it` : 'RISK_WEAPON_UNKEPT names the weapon, and it is kept or under the limit');
   }
   if (kept === 0 && weaponUnkept) checkNothingKept(ctx, call, weaponItem, weaponNotes[0] ?? null, required, line);
-  if (kept !== 0 && weaponNotes.some((entry) => entry.params?.role === 'cheapest')) line(8, 'RISK_WEAPON_UNKEPT of the role cheapest stands, and something is kept');
+  if (kept !== 0 && weaponNotes.some((entry) => ['cheapest', 'cheapestFill'].includes(entry.params?.role))) line(8, `RISK_WEAPON_UNKEPT of the role ${weaponNotes.find((entry) => entry.params?.role !== undefined).params.role} stands, and something is kept`);
   const counted = over.filter((item) => !(item === weaponItem && weaponUnkept) && !excused(item));
   if (counted.length > kept) line(8, `${counted.length} items cost more than the limit of ${limit} gp to lose (${counted.map((item) => item.name).join(', ')}), and ${kept} are kept`);
   for (const name of unkeptNames) {
@@ -1293,8 +1294,10 @@ function checkStack(ctx, call, ammo, limit, required, line) {
 // Invariant 8 of checkRisk() for the weapon with nothing kept (the stage 3b part 1 plan, 5.1, D1),
 // worn over the limit: excused only as the walk wears it. Where a listed weapon is found, none of
 // them costs the limit or less, none costs less to lose, and RISK_WEAPON_UNKEPT is of the role
-// cheapest; where none is found, no fill among what is cheap exists, and RISK_WEAPON_UNKEPT has no
-// role. weaponItem: the worn weapon with its risk. note: the RISK_WEAPON_UNKEPT that names it.
+// cheapest; where none is found, no fill among what is cheap exists, and a fill is worn as the one
+// of least loss of those that compete, with RISK_WEAPON_UNKEPT of the role cheapestFill (the review
+// of the built work, finding 1). weaponItem: the worn weapon with its risk. note: the
+// RISK_WEAPON_UNKEPT that names it.
 function checkNothingKept(ctx, call, weaponItem, note, required, line) {
   const candidates = slotCandidates(ctx, call, 'weapon', { required });
   const listed = candidates.filter((candidate) => candidate.listed);
@@ -1310,6 +1313,13 @@ function checkNothingKept(ctx, call, weaponItem, note, required, line) {
     if (less.length > 0) line(8, `${worn}, and ${names(less)} of the wiki's list found ${less.length === 1 ? 'costs' : 'cost'} less to lose`);
   } else if (role === 'cheapest') {
     line(8, `RISK_WEAPON_UNKEPT says ${weaponItem.name} costs least of the wiki's list found, and none of it is found`);
+  } else if (role === 'cheapestFill') {
+    const lossOf = (id) => riskOf(ctx, id).loss;
+    const less = candidates.filter((candidate) => Number.isFinite(lossOf(candidate.ownedId)) && lossOf(candidate.ownedId) < weaponItem.risk.loss);
+    if (less.length > 0) line(8, `${worn}, and ${names(less)} found that this setup can use ${less.length === 1 ? 'costs' : 'cost'} less to lose`);
+    if (!candidates.some((candidate) => candidate.ownedId === weaponItem.ownedId)) line(8, `RISK_WEAPON_UNKEPT says ${weaponItem.name} costs least of the weapons this setup can use, and it is none of them`);
+  } else if (candidates.some((candidate) => !candidate.listed && !candidate.cheap)) {
+    line(8, `${worn} as a fill, and RISK_WEAPON_UNKEPT is not of the role cheapestFill`);
   }
 }
 

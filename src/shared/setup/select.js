@@ -42,6 +42,10 @@ const LOW_QTY = 100;
 export const AMMO_STACK = LOW_QTY;
 // The two lists the weapon is picked from; at an equal row and tier `weapon` comes first.
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
+// The roles of a weapon worn over the limit with nothing kept (the stage 3b part 1 plan, D1; the
+// review of its built work, finding 1): the listed weapon of least loss, the fill of least loss.
+const WEAPON_ROLES = ['cheapest', 'cheapestFill'];
+const listOfPool = (value) => (Array.isArray(value) ? value : []);
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // A cell without an item that says the slot is left empty on purpose. "None if using a
 // two-handed weapon" does not say that of the weapon in hand: the shield of a two-handed
@@ -663,6 +667,10 @@ function createWalk(ctx, call, required, rule = null) {
   // Steps 4 and 5 with the label hint of 8.4. → { slot, found, row, wikiRow, fill, mismatch }
   // found, row: the held copy and its equipment row, null without a weapon. mismatch: the
   // label, when no weapon it asks for was found and it was dropped.
+  // state.fillPick 'least' (the Wilderness rule with nothing kept, where no listed weapon is found
+  // and no fill costs the limit or less; the review of stage 3b part 1, finding 1): of the fills the
+  // walk would compete, the one that costs least to lose, with FILL_STAT of the basis leastLoss and
+  // `role: 'cheapestFill'`; `pool` the held copies of every fill that competed.
   function pickWeapon(state, explain) {
     let hint = labelHint(variant, listedWeaponRows(variant, index));
     let mismatch = null;
@@ -752,6 +760,22 @@ function createWalk(ctx, call, required, rule = null) {
     }
 
     const heldOf = new Map(candidates);
+    // A table without any weapon list: the sentence says that it lists none.
+    const noList = WEAPON_LISTS.every((list) => (lists[list] ?? []).length === 0);
+    if (state.fillPick === 'least') {
+      // The fills that compete, as fillWeapon() ranks them; of those, the one that costs least to lose,
+      // on a tie the better ranked.
+      const ranking = rankWeapons([...heldOf.keys()], fillEnv);
+      const lossOf = (row) => riskOfId(heldOf.get(row)).loss;
+      const priced = ranking.filter((row) => Number.isFinite(lossOf(row)));
+      if (priced.length > 0) {
+        const least = priced.reduce((best, row) => (lossOf(row) < lossOf(best) ? row : best));
+        const found = heldCopy(heldOf.get(least));
+        const primary = reason('FILL_STAT', { basis: 'leastLoss', limit, ...(noList ? { noList: true } : {}) });
+        const slot = slotOf({ found, reason: primary, passed, state, explain, alternative });
+        return { slot, found, row: least, wikiRow: null, fill: true, mismatch, role: 'cheapestFill', pool: ranking.map((row) => heldCopy(heldOf.get(row))) };
+      }
+    }
     const filled = fillWeapon([...heldOf.keys()], fillEnv);
     if (!filled) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
@@ -766,8 +790,6 @@ function createWalk(ctx, call, required, rule = null) {
     }
 
     const found = heldCopy(heldOf.get(filled.row));
-    // A table without any weapon list: the sentence says that it lists none.
-    const noList = WEAPON_LISTS.every((list) => (lists[list] ?? []).length === 0);
     // A weapon the wiki lists for its special attack is on a list of the setup. Worn as the
     // main weapon it is said to be that, with why: no listed main weapon was found, or those
     // that were found were passed over (their reasons stand under the slot).
@@ -1266,7 +1288,10 @@ function createWalk(ctx, call, required, rule = null) {
   // every copy over the limit passed over with SKIP_RISK_LIMIT, and the first left is the pick with
   // its reason of today. (b) Where every one of them costs more than the limit, the one that costs
   // least to lose, on a tie the higher wiki rank, then the order of the list (role 'cheapest'). (c)
-  // Where none is found, the fill among what is cheap, else among what is wearable, as today.
+  // Where none is found, the fill among what is cheap; where no fill is cheap, the fill the account
+  // can wear that costs least to lose (role 'cheapestFill'; the review of stage 3b part 1, finding 1:
+  // not the strongest, which brought the Scythe of Vitur to Venenatis with nothing kept); where no
+  // fill has a loss, the walk of today among what is wearable.
   function keptNothingWeapon(state, wearable, explain) {
     const { hint, mismatch } = hintOfToday(wearable);
     const cheap = { ...state, veto: vetoOf('cheap'), fillFilter: 'cheap' };
@@ -1282,7 +1307,7 @@ function createWalk(ctx, call, required, rule = null) {
       return { ...listedPick(listedWeapon(only, hint), only, explain, mismatch), role: 'cheapest' };
     }
     const filled = pickWeapon(cheap, explain);
-    return filled.found ? filled : pickWeapon(wearable, explain);
+    return filled.found ? filled : pickWeapon({ ...wearable, fillPick: 'least' }, explain);
   }
 
   // Steps 3 to 5, and the places step 10 gives: who is kept. → [Keeper] in the order the places
@@ -1487,8 +1512,9 @@ function createWalk(ctx, call, required, rule = null) {
     selection.special = selection.special.map((entry) => ({ ...entry, risk: riskView(entry.ownedId, keeperOf('special', entry.ownedId) !== null), reasons: [] }));
 
     const summary = summariseRisk(selection, ctx, call, { keepers: keepers.map((each) => each.place), leftOut });
-    // With nothing kept, every listed weapon found was over the limit, and this one costs least.
-    if (rule !== null && summary.weaponUnkept !== null && weaponRole === 'cheapest') summary.weaponUnkept = { ...summary.weaponUnkept, role: 'cheapest' };
+    // With nothing kept, every listed weapon found was over the limit, and this one costs least; or no
+    // listed weapon was found, no fill is under the limit, and this fill costs least (cheapestFill).
+    if (rule !== null && summary.weaponUnkept !== null && WEAPON_ROLES.includes(weaponRole)) summary.weaponUnkept = { ...summary.weaponUnkept, role: weaponRole };
     const keptSlots = new Set(summary.kept.filter((entry) => entry.place !== 'special').map((entry) => entry.place));
     const keptCarried = summary.kept.filter((entry) => entry.place === 'special').map((entry) => entry.ownedId);
     for (const slot of WORN_SLOTS) {
@@ -1523,9 +1549,9 @@ function createWalk(ctx, call, required, rule = null) {
       if (rule !== null) {
         // An item a row needs, worn over the limit and not kept: what of the row costs less.
         for (const { slot } of summary.requiredUnkept) selection.slots[slot].details.push(...requiredBuy(slot));
-        // The weapon worn over the limit and not kept while something is kept: the one the walk
-        // would wear under the limit. With nothing kept the walk held the weapon to the limit itself.
-        if (summary.weaponUnkept !== null && rule.kept !== 0) {
+        // The weapon worn over the limit and not kept: the one the walk would wear under the limit.
+        // With nothing kept the walk held the weapon to the limit itself, where it says so by its role.
+        if (summary.weaponUnkept !== null && (rule.kept !== 0 || !WEAPON_ROLES.includes(weaponRole))) {
           const cheaper = cheaperWeapon(selection.slots.weapon.pick);
           if (cheaper !== null) summary.weaponUnkept = { ...summary.weaponUnkept, cheaper };
         }
@@ -1534,7 +1560,9 @@ function createWalk(ctx, call, required, rule = null) {
         const ammo = selection.slots.ammo;
         if (ammo.pick !== null && fired) {
           const each = tradeOfId(ctx, ammo.pick.ownedId).price;
-          ammo.warnings.push(Number.isFinite(each) ? ammoRisk(ammo.pick, each, weapon.pick) : reason('RISK_AMMO_NO_PRICE', { item: ammo.pick.name, stack: AMMO_STACK, limit }));
+          // A fill (FILL_STAT) is no ammunition of the wiki's list (finding 1).
+          const fill = ammo.reason?.code === 'FILL_STAT';
+          ammo.warnings.push(Number.isFinite(each) ? ammoRisk(ammo.pick, each, weapon.pick, fill) : reason('RISK_AMMO_NO_PRICE', { item: ammo.pick.name, stack: AMMO_STACK, limit }));
         }
       }
     }
@@ -1563,14 +1591,15 @@ function createWalk(ctx, call, required, rule = null) {
   // ammunition of the kind the weapon fires, found or not, of which a stack costs the limit or less
   // (the first BUY_NAMED in the list's order, before a "None" row, each priced as tradeOf() prices
   // it), and `over`: the walk held the stack to the limit (D2 of the stage 3b part 1 plan, step 7)
-  // and found none within it, so the pick is the one whose stack costs least. Ammunition is no item
-  // of the figure or of the kept ones.
-  function ammoRisk(pick, each, weaponPick) {
+  // and found none within it, so the pick is the one whose stack costs least; with `fill`, of what was
+  // found that the weapon fires, none of the list being found (finding 1). Ammunition is no item of
+  // the figure or of the kept ones.
+  function ammoRisk(pick, each, weaponPick, fill = false) {
     const stackGp = each * AMMO_STACK;
     const params = { item: pick.name, gp: each, stack: AMMO_STACK, stackGp };
     const takes = weaponPick === null ? null : weaponFacts(index.equipmentFor(weaponPick.ownedId)).takes;
     if (stackGp <= limit || takes === null) return reason('RISK_AMMO', params);
-    const over = { limit, over: true };
+    const over = { limit, over: true, ...(fill ? { fill: true } : {}) };
     const cheaper = [];
     const prices = [];
     for (const entry of entriesOf('ammo', 'all')) {
@@ -1604,7 +1633,9 @@ function createWalk(ctx, call, required, rule = null) {
   // The weapon's candidates under the rule (the stage 3b part 1 plan, 5.1, invariant 8): the listed
   // weapons found that today's walk accepts, of every part of the cells, each with whether it costs
   // the limit or less to lose (listed: true); where none is found, the fill the walk would wear among
-  // what is cheap, if any (listed: false). [] for a weapon slot a row of required items locks.
+  // what is cheap, if any (listed: false), else the fills that compete among what may be worn, of
+  // which the walk wears the one of least loss with nothing kept (listed: false; the review of the
+  // built work, finding 1). [] for a weapon slot a row of required items locks.
   function weaponCandidates(state) {
     if (locks.has('weapon')) return [];
     const wearable = { ...state, veto: vetoOf('wearable'), fillFilter: 'wearable' };
@@ -1612,7 +1643,10 @@ function createWalk(ctx, call, required, rule = null) {
     const listed = listedFound(wearable, hintOfToday(wearable).hint, true);
     if (listed.length > 0) return listed.map(({ found }) => view(found, true));
     const filled = pickWeapon({ ...state, veto: vetoOf('cheap'), fillFilter: 'cheap' }, false);
-    return filled.found ? [view(filled.found, false)] : [];
+    if (filled.found) return [view(filled.found, false)];
+    // No fill among what is cheap: the fills that competed for the one of least loss (finding 1).
+    const least = pickWeapon({ ...wearable, fillPick: 'least' }, false);
+    return listOfPool(least.pool).map((found) => view(found, false));
   }
 
   // What the weapon the rule wears fires, as the walk of step 7 finds it before the stack is held to

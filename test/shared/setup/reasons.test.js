@@ -1136,6 +1136,23 @@ const SENTENCES = [
     { item: "Iban's staff (u)", gp: 85000, role: 'cheapest', limit: 25000 },
     "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Iban's staff (u). About 85K gp of the figure is the weapon.",
   ],
+  // The review of the built work of stage 3b part 1, finding 1: at kept 0, no listed weapon found and
+  // no fill under the limit, the fill of least loss.
+  [
+    'RISK_WEAPON_UNKEPT',
+    { item: 'Dragon scimitar', gp: 59000, role: 'cheapestFill', limit: 25000 },
+    "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Dragon scimitar. About 59K gp of the figure is the weapon.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'leastLoss', limit: 25000 },
+    "Not on the wiki's list for this setup. Of the weapons found in your synced bank that this setup can use, the one that costs least to lose, since none costs 25,000 gp or less.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'leastLoss', limit: 25000, noList: true },
+    'The wiki lists no weapon for this setup. Of the weapons found in your synced bank that this setup can use, the one that costs least to lose, since none costs 25,000 gp or less.',
+  ],
   [
     'RISK_NO_PRICES',
     {},
@@ -1327,6 +1344,12 @@ const SENTENCES = [
     'RISK_AMMO',
     { item: 'Ruby dragon bolts (e)', gp: 2768, stack: 100, stackGp: 276800, limit: 25000, over: true },
     "Not in the figure: Ruby dragon bolts (e) costs about 2.77K gp each, and what you carry of it is at risk: 100 of them cost about 277K gp. No ammunition of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
+  ],
+  // The review of the built work, finding 1: the pick a fill, none of the list found.
+  [
+    'RISK_AMMO',
+    { item: 'Dragon arrow', gp: 1100, stack: 100, stackGp: 110000, limit: 25000, over: true, fill: true },
+    "Not in the figure: Dragon arrow costs about 1.1K gp each, and what you carry of it is at risk: 100 of them cost about 110K gp. None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs 25,000 gp or less for 100, so GearScape picks the one that costs least.",
   ],
   [
     'RISK_AMMO',
@@ -1569,7 +1592,7 @@ describe('reasons: the catalogue', () => {
       RISK_INV_ITEM: ['gp', 'value', 'gone', 'traded'],
       // The review of the Wilderness work: findings 10 and 13, and the open wording of task 4.
       RISK_GONE_WORN: ['figure'],
-      RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over'],
+      RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over', 'fill'],
       SKIP_RISK_AMMO: ['gp'],
       RISK_KEPT_FREE: ['also'],
       // The stage 3b part 1 plan, 5.8.
@@ -2192,6 +2215,8 @@ describe('reasons: Wilderness risk', () => {
     expect(() => reason('RISK_WEAPON_UNKEPT', { item: 'Slayer helmet (i)', gp: 1, role: 'required' })).toThrow(TypeError);
     // The stage 3b part 1 plan, 5.1: the role cheapest names the limit, and no cheaper weapon.
     expect(() => reason('RISK_WEAPON_UNKEPT', { item: "Iban's staff (u)", gp: 1, role: 'cheapest' })).toThrow(TypeError);
+    // RISK_AMMO's fill only with over (the review of the built work, finding 1).
+    expect(() => reason('RISK_AMMO', { item: 'Dragon arrow', gp: 1100, stack: 100, stackGp: 110000, limit: 25000, fill: true })).toThrow(RangeError);
     expect(() => reason('RISK_WEAPON_UNKEPT', { item: "Iban's staff (u)", gp: 1, role: 'cheapest', limit: 25000, cheaper: 'Rune scimitar', cheaperGp: 1 })).toThrow(RangeError);
     // WILDERNESS_TASK says one of the two; over says the stack and the limit.
     expect(() => reason('WILDERNESS_TASK', {})).toThrow(TypeError);

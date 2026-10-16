@@ -40,6 +40,8 @@ const KING_BLACK_DRAGON = 'King Black Dragon/Strategies';
 const WILDERNESS_SOURCE = 'https://oldschool.runescape.wiki/w/Wilderness#Bosses';
 
 const ABYSSAL_WHIP = 4151;
+const RUNE_SCIMITAR = 1333;
+const DRAGON_SCIMITAR = 4587;
 const ARDOUGNE_CLOAK_2 = 13122;
 const CRYSTAL_HALBERD = 23987;
 const DRAGON_CLAWS = 13652;
@@ -245,6 +247,29 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     ]);
     expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toBe(
       "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Leaf-bladed battleaxe. About 60K gp of the figure is the weapon.",
+    );
+  });
+
+  // The review of the built work, finding 1: with nothing kept, no listed weapon found and no fill
+  // under the limit, the fill of least loss, not the strongest.
+  it('wildernessSetup: kept 0 with no listed weapon found and no fill under the limit wears the fill of least loss, with RISK_WEAPON_UNKEPT of the role cheapestFill', () => {
+    // The mid bank without its cheap weapons (the Dragon daggers, the Rune scimitar, the Mystic air
+    // staff): the whip and the Dragon scimitar compete, both over 25,000; the scimitar costs less.
+    const out = [DRAGON_DAGGER_PPP, DRAGON_DAGGER_P, RUNE_SCIMITAR, MYSTIC_AIR_STAFF];
+    const ctx = holding(bank('mid').filter((item) => !out.includes(item.id)));
+    const { result, problems } = setupOf(VETION, 'Melee', ctx, { kept: 0 });
+
+    expect(problems).toEqual([]);
+    expect(result.slots.weapon.pick.ownedId).toBe(DRAGON_SCIMITAR);
+    expect(result.slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'leastLoss', limit: LIMIT }));
+    expect(reasonSentence(result.slots.weapon.reason)).toBe(
+      "Not on the wiki's list for this setup. Of the weapons found in your synced bank that this setup can use, the one that costs least to lose, since none costs 25,000 gp or less.",
+    );
+    expect(noted(result, 'RISK_WEAPON_UNKEPT')).toEqual([
+      reason('RISK_WEAPON_UNKEPT', { item: 'Dragon scimitar', gp: price(DRAGON_SCIMITAR), role: 'cheapestFill', limit: LIMIT }),
+    ]);
+    expect(reasonSentence(noted(result, 'RISK_WEAPON_UNKEPT')[0])).toMatch(
+      /^Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs 25,000 gp or less to lose, so GearScape picks the one that costs least: Dragon scimitar\. About .* gp of the figure is the weapon\.$/,
     );
   });
 

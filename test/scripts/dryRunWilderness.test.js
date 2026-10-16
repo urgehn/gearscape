@@ -84,6 +84,12 @@ const DRAGON_MACE = 1434;
 const LEAF_BLADED_BATTLEAXE = 20727;
 const URSINE_CHAINMACE = 27660;
 const ZAMORAKIAN_HASTA = 11889;
+const ABYSSAL_WHIP = 4151;
+const DRAGON_SCIMITAR = 4587;
+const DRAGON_DAGGER_P = 1231;
+const DRAGON_DAGGER_PPP = 5698;
+const MYSTIC_AIR_STAFF = 1405;
+const RUNE_SCIMITAR = 1333;
 
 const VETION = "Vet'ion/Strategies";
 const CALLISTO = 'Callisto/Strategies';
@@ -299,6 +305,21 @@ describe('dry run: the Wilderness check', () => {
     const dearer = checked(hasta);
     expect(dearer.faults.weaponOverLimit).toBe(1);
     expect(dearer.problems).toContain('weaponOverLimit: weapon: Zamorakian hasta costs 1300514 gp to lose with nothing kept, and Leaf-bladed battleaxe of the lists found costs less');
+
+    // No weapon of the lists found and no fill under the limit (the review of the built work, finding
+    // 1): Vet'ion "Melee" at kept 0 with the mid bank without its cheap weapons wears the Dragon
+    // scimitar, the fill of least loss, with RISK_WEAPON_UNKEPT of the role cheapestFill. The whip in
+    // its place costs more for the same fighting; the scimitar without its note is unsaid.
+    const fills = () => boss(VETION, bankOf('mid', [DRAGON_DAGGER_PPP, DRAGON_DAGGER_P, RUNE_SCIMITAR, MYSTIC_AIR_STAFF]), { variant: 'Melee', kept: 0 });
+    expect(fills().view.result.slots.weapon.pick.ownedId).toBe(DRAGON_SCIMITAR);
+    expect(checked(fills()).problems).toEqual([]);
+    const whip = checked(swapWeapon(fills(), ABYSSAL_WHIP, 'cheapestFill'));
+    // (The figure is the scimitar's, so it does not hold for the whip either.)
+    expect(whip.faults.weaponOverLimit).toBe(1);
+    expect(whip.problems).toContain(`weaponOverLimit: weapon: Abyssal whip costs ${DATA.riskOf(ABYSSAL_WHIP).loss} gp to lose with nothing kept and no weapon of the lists found, and Dragon scimitar, Granite maul found for the same fighting costs less`);
+    const unsaid = fills();
+    unsaid.view.result.notes = unsaid.view.result.notes.filter((entry) => entry.code !== 'RISK_WEAPON_UNKEPT');
+    expect(checked(unsaid).problems).toContain('weaponOverLimit: weapon: Dragon scimitar is worn over the limit with nothing kept and no weapon of the lists found, and no RISK_WEAPON_UNKEPT of the role cheapestFill names it');
 
     // The King Black Dragon's crossbow table with the mid bank and Diamond dragon bolts (e) added: the
     // Diamond bolts (e) are brought (100 cost 12,700). The dragon bolts (273,400 for 100) in their

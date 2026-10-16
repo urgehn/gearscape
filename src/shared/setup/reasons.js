@@ -241,12 +241,15 @@ const riskKept = refusing(
 
 // role 'required' (review, D26): an item of a slot a row of required items locks. role
 // 'cheapest' (the stage 3b part 1 plan, D1): with nothing kept, the weapon of the wiki's list found
-// that costs least to lose, where every one found costs more than the limit. cheaper, cheaperGp
+// that costs least to lose, where every one found costs more than the limit. role 'cheapestFill'
+// (the review of its built work, finding 1): with nothing kept and no weapon of the list found, the
+// weapon found that this setup can use and that costs least to lose, where none costs the limit or
+// less. cheaper, cheaperGp
 // (with limit): the weapon the rule would wear under the limit (review of the built work, finding
 // 5), named beside a weapon that is kept by none of the places, which is not swapped for it.
 const weaponUnkept = refusing(
   (params) => {
-    if (has(params.role) && !['required', 'cheapest'].includes(params.role)) return 'role';
+    if (has(params.role) && !['required', 'cheapest', 'cheapestFill'].includes(params.role)) return 'role';
     if (has(params.cheaper) !== has(params.cheaperGp)) return has(params.cheaper) ? 'cheaper' : 'cheaperGp';
     return has(params.cheaper) && (has(params.role) || !has(params.limit)) ? 'cheaper' : null;
   },
@@ -257,6 +260,9 @@ const weaponUnkept = refusing(
     }
     if (params.role === 'cheapest') {
       return "Nothing is kept with this setting, and no weapon of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less to lose, so GearScape picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
+    }
+    if (params.role === 'cheapestFill') {
+      return "Nothing is kept with this setting, no weapon of the wiki's list for this setup was found in your synced bank, and no weapon found that this setup can use costs {limit} gp or less to lose, so GearScape picks the one that costs least: {item}. About {gp} gp of the figure is the weapon.";
     }
     const weapon = `${unkept} About {gp} gp of the figure is the weapon.`;
     return has(params.cheaper)
@@ -431,6 +437,9 @@ const CATALOGUE = {
     // Said of the items that may fill the slot, not of the whole bank: a piece of a set, task
     // headgear off task and an item of the slot's own wiki list can have more. Magic damage is
     // a percentage.
+    // The Wilderness rule with nothing kept, where no weapon found costs the limit or less (the
+    // review of stage 3b part 1, finding 1): the fill that costs least to lose, not the strongest.
+    leastLoss: (params) => `${unlisted(params)} Of the weapons found in your synced bank that this setup can use, the one that costs least to lose, since none costs {limit} gp or less.`,
     slotStat: (params) => `${NOT_ON_LIST} Highest {metric} among the items found in your synced bank that this setup can use` +
       (has(params.limit) ? ' and that cost {limit} gp or less to lose' : '') +
       ` ({value}${params.metric === 'magic damage' ? '%' : ''}).`,
@@ -836,18 +845,23 @@ const CATALOGUE = {
   // stack, stackGp: the price of a stack; cheaper (with prices and limit): the listed ammunition of
   // the kind the weapon fires of which such a stack costs the limit or less (review of the built
   // work, finding 6). over (with stack and limit; the stage 3b part 1 plan, D2): no listed copy
-  // found costs the limit or less for a stack, and the pick is the one that costs least.
-  RISK_AMMO: ['RULE', 'info', 'item gp', 'stack stackGp cheaper prices limit over', refusing(
+  // found costs the limit or less for a stack, and the pick is the one that costs least. fill (with
+  // over; the review of stage 3b part 1, finding 1): the pick is no ammunition of the wiki's list,
+  // none of which was found, and no ammunition found that the weapon fires costs the limit or less.
+  RISK_AMMO: ['RULE', 'info', 'item gp', 'stack stackGp cheaper prices limit over fill', refusing(
     (params) => {
       if (has(params.stack) !== has(params.stackGp)) return has(params.stack) ? 'stack' : 'stackGp';
       if (has(params.over) && (params.over !== true || !(has(params.stack) && has(params.limit)))) return 'over';
+      if (has(params.fill) && (params.fill !== true || params.over !== true)) return 'fill';
       return has(params.cheaper) && !(has(params.stack) && has(params.limit)) ? 'cheaper' : null;
     },
     (params) => {
       const stack = has(params.stack) ? ': {stack} of them cost about {stackGp} gp' : '';
       const base = `Not in the figure: {item} costs about {gp} gp each, and what you carry of it is at risk${stack}.`;
       const cheaper = has(params.cheaper) ? " The wiki's choices for this slot of which {stack} cost {limit} gp or less: {cheaper}." : '';
-      const over = params.over === true ? " No ammunition of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less for {stack}, so GearScape picks the one that costs least." : '';
+      const over = params.over !== true ? ''
+        : params.fill === true ? " None of the wiki's ammunition for this setup was found in your synced bank, and no ammunition found that the weapon fires costs {limit} gp or less for {stack}, so GearScape picks the one that costs least."
+          : " No ammunition of the wiki's list for this setup that was found in your synced bank costs {limit} gp or less for {stack}, so GearScape picks the one that costs least.";
       return `${base}${cheaper}${over}`;
     },
   )],
