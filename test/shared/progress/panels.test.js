@@ -163,7 +163,8 @@ describe('panels', () => {
     // transports.json.
     expect(hard.rewards[0].matters).toEqual(reason('DIARY_REWARD_TRAVEL', { item: 'Teleport crystal' }));
     expect(hard.rewards.filter((reward) => reward.matters !== null)).toHaveLength(1);
-    expect(hard.rewards).toHaveLength(10);
+    // Ten bullets, the banner's two below it in its own (the review of the built work, finding 12).
+    expect(hard.rewards).toHaveLength(8);
   });
 
   it('panels: the Combat Achievement panel lists the bosses with open tasks of its tier, with their states', () => {

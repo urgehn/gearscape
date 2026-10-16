@@ -231,26 +231,32 @@ describe('diaries', () => {
 
   it("diaries: each tier's rewards are its own section's bullets", () => {
     const tiers = read('Western Provinces Diary').area.tiers;
-    // ===Rewards=== under ==Easy==, every bullet with its level and its links.
+    // ===Rewards=== under ==Easy==, every bullet with its level and its links. The review of the built
+    // work, finding 12: a bullet that ends in a colon takes the bullets below it into its text, joined
+    // by semicolons, with their links; a clause of a price the app does not work out ("worth a total
+    // of {{NoCoins|…}} coins on the Grand Exchange") is left out with its links.
     expect(tiers.easy.rewards).toEqual([
-      { text: 'Western banner 1:', links: ['Western banner 1'], depth: 1 },
-      { text: 'Depicts a chompy bird', links: ['Chompy bird'], depth: 2 },
-      { text: 'No benefits aside from being a crush weapon', links: ['Crush weapon'], depth: 2 },
+      { text: 'Western banner 1: Depicts a chompy bird; No benefits aside from being a crush weapon', links: ['Western banner 1', 'Chompy bird', 'Crush weapon'], depth: 1, head: 'Western banner 1' },
       { text: 'Antique lamp worth 2,500 experience in any skill of at least level 30', links: ['Antique lamp (easy)'], depth: 1 },
       { text: '25% chance of two chompy birds appearing at once when chompy bird hunting', links: ['Chompy bird', 'Chompy bird hunting'], depth: 1 },
-      { text: 'Rantz offers you 25 ogre arrows for free every day, worth a total of coins on the Grand Exchange', links: ['Rantz', 'Ogre arrow', 'Coins', 'Grand Exchange'], depth: 1 },
+      { text: 'Rantz offers you 25 ogre arrows for free every day', links: ['Rantz', 'Ogre arrow'], depth: 1 },
     ]);
     // Each tier its own: Medium begins with its banner and ends with the crystal saw; Hard holds
-    // ten bullets, Elite nine, which end before {{Reflist|group=h}}.
-    expect([tiers.medium.rewards[0].text, tiers.medium.rewards.at(-1).text]).toEqual(['Western banner 2:', 'The crystal saw will now hold up to 56 charges, up from 28']);
-    expect([tiers.hard.rewards.length, tiers.elite.rewards.length]).toEqual([10, 9]);
-    expect(tiers.hard.rewards[2]).toEqual({ text: 'One daily teleport to the Piscatoris Fishing Colony', links: ['Piscatoris Fishing Colony'], depth: 2 });
-    expect(tiers.elite.rewards[0].links).toEqual(['Western banner 4']);
-    // A bullet three levels deep (Morytania Hard: the benefits of Morytania legs 2 under legs 3).
-    expect(tierOf('Morytania Diary', 'hard').rewards.slice(0, 4).map((reward) => [reward.text, reward.depth])).toEqual([
-      ['Morytania legs 3:', 1], ['Unlimited teleports to Burgh de Rott', 2], ['Plus the same benefits as Morytania legs 2:', 2],
-      ['Five daily teleports to the Pool of Slime beneath the Ectofuntus', 3],
+    // eight bullets (its banner's two below it), Elite seven, which end before {{Reflist|group=h}}.
+    expect([tiers.medium.rewards[0].text, tiers.medium.rewards.at(-1).text]).toEqual(['Western banner 2: Depicts King Awowogei', 'The crystal saw will now hold up to 56 charges, up from 28']);
+    expect([tiers.hard.rewards.length, tiers.elite.rewards.length]).toEqual([8, 7]);
+    expect(tiers.hard.rewards[0]).toEqual({ text: 'Western banner 3: Depicts a gnome child; One daily teleport to the Piscatoris Fishing Colony', links: ['Western banner 3', 'Gnome child', 'Piscatoris Fishing Colony'], depth: 1, head: 'Western banner 3' });
+    expect(tiers.elite.rewards[0].links).toEqual(['Western banner 4', 'Elf', 'Piscatoris Fishing Colony']);
+    // Bullets three levels deep (Morytania Hard: the benefits of Morytania legs 2 under legs 3), all
+    // in the one of legs 3; a bullet below one that ends in no colon stays a bullet of its own.
+    expect(tierOf('Morytania Diary', 'hard').rewards.slice(0, 3).map((reward) => [reward.text, reward.depth])).toEqual([
+      ['Morytania legs 3: Unlimited teleports to Burgh de Rott; Plus the same benefits as Morytania legs 2: Five daily teleports to the Pool of Slime beneath the Ectofuntus; Acts as a ghostspeak amulet when worn', 1],
+      ['Bonecrusher, claimable from a ghost disciple while wearing a ghostspeak amulet or Morytania legs 3+', 1],
+      ['An additional item that, when carried, causes bones dropped from killed monsters to be automatically buried, granting half the usual Prayer experience that would have been granted for burying them normally', 2],
     ]);
+    // A footnote is no part of a reward (an excerpt made for the test in the page's own markup).
+    const content = diaryPage('Western Provinces Diary').content.replace('*[[Rantz]] offers you 25', '*[[Rantz]]<ref name="test">Test footnote words.</ref> offers you 25');
+    expect(readDiaryPage('Western Provinces Diary', content, options).area.tiers.easy.rewards.at(-1).text).toBe('Rantz offers you 25 ogre arrows for free every day');
   });
 
   it('diaries: a page without the overview gives a problem and no area', () => {

@@ -61,8 +61,9 @@ describe('goalPanel', () => {
     for (const entry of others) expect(closed).not.toContain(sentence(entry.reason));
     const open = draw(detail, {}, { folds: { diaryRewards: true } });
     for (const entry of others) expect(open).toContain(sentence(entry.reason));
-    // A reward of the second level of the wiki's list stands indented.
-    expect(open).toContain('<div class="goal-reward goal-depth-2">');
+    // Each reward at its level of the wiki's list (a bullet that ends in a colon holds those below it
+    // since the review of the built work, finding 12).
+    for (const entry of panel.rewards) expect(open).toContain('<div class="goal-reward goal-depth-' + entry.depth + '">');
     // The wiki's word on a boost, under its level.
     expect(closed).toContain(sentence(reason('REQ_BOOSTABLE', { skill: 'Construction', boostable: false })));
   });

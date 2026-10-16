@@ -303,10 +303,12 @@ function questGoals(catalogue, account, ctx) {
 // The names a reward or a notable unlock may name a milestone by: its page and its name.
 const milestoneNames = (milestones) => new Map(milestones.flatMap((row) => [[lower(row.page), row], [lower(row.name), row]]));
 
-// Whether a requirement tree names a diary tier of an area (a leaf of it, in any branch).
+// Whether a requirement tree needs a diary tier of an area: a leaf of it in the tree or an `all` of
+// it, never an alternative of a choice (the review of the built work, finding 12: the Elite
+// Lumbridge & Draynor Diary only stands in for a staff at the fairy rings).
 function namesTier(req, area, tier) {
   if (!isObject(req)) return false;
-  if (req.t === 'all' || req.t === 'any') return listOf(req.of).some((part) => namesTier(part, area, tier));
+  if (req.t === 'all') return listOf(req.of).some((part) => namesTier(part, area, tier));
   return req.t === 'diary' && diaryAreaSlug(req.area) === diaryAreaSlug(area) && lower(req.tier) === tier;
 }
 
@@ -342,7 +344,8 @@ function diaryGoals(catalogue, account, ctx, transports) {
     const complete = synced ? own(findDiary(account, area.area), tier) : undefined;
     const done = synced ? (typeof complete === 'boolean' ? complete : null) : own(account?.manual?.unlocks, mark) === true ? true : null;
     const forQuest = new Set(listOf(read.forQuest));
-    const matter = listOf(read.rewards).filter((reward) => matters(reward, { area: area.area, tier }) !== null).map((reward) => reward.text).filter(isText);
+    // A reward of many lines by its head ("Explorer's ring 3"), the rest by its words.
+    const matter = listOf(read.rewards).filter((reward) => matters(reward, { area: area.area, tier }) !== null).map((reward) => (isText(reward.head) ? reward.head : reward.text)).filter(isText);
     return goalRow({
       id: diaryGoalId(area.area, tier),
       type: 'diary',

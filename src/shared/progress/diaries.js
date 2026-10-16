@@ -190,25 +190,86 @@ function taskTableOf(section, tier) {
   return { tasks, levels };
 }
 
-// The bullets of ===Rewards=== under ==<Tier>==: [{ text, links, depth }], depth the count of
-// bullet marks; null without the section.
+// A footnote, alone or around its text: none of a reward's words (the review of stage 3b part 1,
+// finding 12: "(after tax)Only one noted stack …").
+const REFERENCE = /<ref\b[^<>]*\/>|<ref\b[^<>]*>[\s\S]*?<\/ref\s*>/gi;
+// The templates a reward works a price out with, which the app does not expand: their clause goes
+// with them ("…, resellable on the Grand Exchange for a profit of {{NoCoins|…}} coins (after tax)").
+const PRICE_TEMPLATE = /\{\{\s*(?:NoCoins|Coins|GEP|GEPT|GEPrice|GETotal|#expr|#var|#vardefine)\s*[|:}]/i;
+
+// The end of the template that starts at `at` (its closing braces), or the text's end.
+function templateEnd(text, at) {
+  let depth = 0;
+  for (let i = at; i < text.length - 1; i += 1) {
+    if (text[i] === '{' && text[i + 1] === '{') {
+      depth += 1;
+      i += 1;
+    } else if (text[i] === '}' && text[i + 1] === '}') {
+      depth -= 1;
+      i += 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return text.length;
+}
+
+// A reward's wikitext without the clauses that hold a price the app does not work out: from the
+// comma before such a template (or the template itself) to the comma after it, or the end.
+function withoutPrices(source) {
+  let text = source;
+  for (let at = text.search(PRICE_TEMPLATE); at !== -1; at = text.search(PRICE_TEMPLATE)) {
+    const comma = text.lastIndexOf(',', at);
+    const after = text.indexOf(',', templateEnd(text, at));
+    const end = after === -1 ? text.length : after;
+    text = `${text.slice(0, comma === -1 ? at : comma)}${text.slice(end)}`;
+  }
+  return text;
+}
+
+// The links of a reward's wikitext, as page titles.
+function rewardLinks(source) {
+  const links = [];
+  for (const piece of topLevel(source)) {
+    const title = piece.kind === 'link' && !/^category\s*:/i.test(piece.target) ? titleOf(piece.target)
+      : piece.kind === 'template' && /^plinkt?$/i.test(piece.name) ? titleOf(piece.positional[0] ?? '')
+        : '';
+    if (title !== '' && !links.includes(title)) links.push(title);
+  }
+  return links;
+}
+
+// The bullets of ===Rewards=== under ==<Tier>==: [{ text, links, depth, head? }], depth the count of
+// bullet marks; null without the section. A footnote and a clause with a price the app does not
+// work out are left out; a bullet that ends in a colon ("[[Explorer's ring 1]]:") takes the bullets
+// below it into its own text, joined by semicolons, with their links, and keeps its own words as
+// `head` ("Explorer's ring 1"), by which a list of rewards names it (finding 12).
 function rewardsOf(section) {
   const rewards = section === null ? null : sectionOf(section, 3, 'Rewards');
   if (rewards === null) return null;
-  return rewards.split('\n').flatMap((line) => {
+  const bullets = rewards.split('\n').flatMap((line) => {
     const bullet = BULLET.exec(line);
     if (bullet === null) return [];
-    const text = plainText(bullet[2]);
-    if (text === '') return [];
-    const links = [];
-    for (const piece of topLevel(bullet[2])) {
-      const title = piece.kind === 'link' && !/^category\s*:/i.test(piece.target) ? titleOf(piece.target)
-        : piece.kind === 'template' && /^plinkt?$/i.test(piece.name) ? titleOf(piece.positional[0] ?? '')
-          : '';
-      if (title !== '' && !links.includes(title)) links.push(title);
-    }
-    return [{ text, links, depth: bullet[1].length }];
+    const source = withoutPrices(bullet[2].replace(REFERENCE, ''));
+    const text = plainText(source).replace(/\s+([,.;:])/g, '$1').trim();
+    return text === '' ? [] : [{ text, links: rewardLinks(source), depth: bullet[1].length }];
   });
+  const joined = [];
+  for (let i = 0; i < bullets.length; i += 1) {
+    const bullet = bullets[i];
+    if (!bullet.text.endsWith(':')) {
+      joined.push(bullet);
+      continue;
+    }
+    const below = [];
+    while (i + 1 < bullets.length && bullets[i + 1].depth > bullet.depth) below.push(bullets[(i += 1)]);
+    if (below.length === 0) {
+      joined.push({ ...bullet, text: bullet.text.slice(0, -1).trim() });
+      continue;
+    }
+    const text = `${bullet.text} ${below.map((each) => each.text).join('; ')}`.replace(/:;/g, ':');
+    joined.push({ text, links: [...new Set([...bullet.links, ...below.flatMap((each) => each.links)])], depth: bullet.depth, head: bullet.text.slice(0, -1).trim() });
+  }
+  return joined;
 }
 
 // Two leaves are one when they ask for the same: "All quests" and `Quest = {{Globals|quest

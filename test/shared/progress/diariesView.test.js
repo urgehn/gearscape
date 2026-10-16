@@ -145,11 +145,12 @@ describe('diariesView', () => {
 
   it('diariesView: a reward matters by a validated milestone or a transport method, and by nothing else', () => {
     const view = viewOf(goalAccount('mid', 'full'));
-    // Of the 134 reward bullets of the four fixture pages, those that name a milestone of the
-    // shipped table whose own requirement names the tier, or an item method of transports.json,
-    // read off the pages by hand.
+    // Of the 95 rewards of the four fixture pages (134 bullets, a bullet that ends in a colon with
+    // those below it one reward since the review of the built work, finding 12), those that name a
+    // milestone of the shipped table whose own requirement needs the tier (not as an alternative), or
+    // an item method of transports.json, read off the pages by hand.
     const rewards = view.areas.flatMap((area) => area.tiers.flatMap((tier) => tier.rewards));
-    expect(rewards).toHaveLength(134);
+    expect(rewards).toHaveLength(95);
     const matters = view.areas.flatMap((area) => area.tiers.flatMap((tier) => tier.rewards
       .filter((reward) => reward.matters !== null)
       .map((reward) => [`${area.area} ${tier.tier}`, reward.reason.params.text, reward.matters.code, reward.matters.params.milestone ?? reward.matters.params.item])));
@@ -158,21 +159,21 @@ describe('diariesView', () => {
       ['Kourend & Kebos easy', "Doubled chance at receiving a Xeric's talisman from lizardmen, lizardman brutes, and lizardman shamans (1/125, up from 1/250)", 'DIARY_REWARD_TRAVEL', "Xeric's talisman"],
       // Rada's blessing 1 and 2 are no method (the table's are "Rada's blessing", 3 and 4); the
       // blessing 4 is a milestone that requires Elite Kourend & Kebos.
-      ['Kourend & Kebos hard', "Rada's blessing 3:", 'DIARY_REWARD_TRAVEL', "Rada's blessing 3"],
-      ['Kourend & Kebos elite', "Rada's blessing 4:", 'DIARY_REWARD_MILESTONE', "Rada's blessing 4"],
+      ['Kourend & Kebos hard', expect.stringMatching(/^Rada's blessing 3: Unlimited teleports to the Kourend Woodland; /), 'DIARY_REWARD_TRAVEL', "Rada's blessing 3"],
+      ['Kourend & Kebos elite', expect.stringMatching(/^Rada's blessing 4: Unlimited teleports to the top of Mount Karuulm; /), 'DIARY_REWARD_MILESTONE', "Rada's blessing 4"],
       // The Explorer's ring 1 is no method; 2 is a milestone of Medium Lumbridge & Draynor; 3 and
       // 4 are links of the ring's method.
-      ['Lumbridge & Draynor medium', "Explorer's ring 2:", 'DIARY_REWARD_MILESTONE', "Explorer's ring 2"],
-      ['Lumbridge & Draynor hard', "Explorer's ring 3:", 'DIARY_REWARD_TRAVEL', "Explorer's ring 3"],
-      ['Lumbridge & Draynor elite', "Explorer's ring 4:", 'DIARY_REWARD_TRAVEL', "Explorer's ring 4"],
-      // The milestone Fairy rings is had with a staff or with Elite Lumbridge & Draynor.
-      ['Lumbridge & Draynor elite', 'Ability to use fairy rings without the need of a Dramen or Lunar staff', 'DIARY_REWARD_MILESTONE', 'Fairy rings'],
+      ['Lumbridge & Draynor medium', "Explorer's ring 2: Can restore 50% of run energy three times a day; Three daily teleports to the cabbage patch of South Falador Farm", 'DIARY_REWARD_MILESTONE', "Explorer's ring 2"],
+      ['Lumbridge & Draynor hard', "Explorer's ring 3: Can restore 50% of run energy four times a day; Unlimited teleports to the cabbage patch of South Falador Farm", 'DIARY_REWARD_TRAVEL', "Explorer's ring 3"],
+      ['Lumbridge & Draynor elite', expect.stringMatching(/^Explorer's ring 4: Can restore full run energy three times a day; /), 'DIARY_REWARD_TRAVEL', "Explorer's ring 4"],
+      // The milestone Fairy rings needs a staff or Elite Lumbridge & Draynor: the tier is an
+      // alternative there, and its reward unlocks nothing (finding 12).
       // Morytania legs 3 and the Bonecrusher require Hard Morytania; the bullet below the
       // Bonecrusher links it too.
-      ['Morytania hard', 'Morytania legs 3:', 'DIARY_REWARD_MILESTONE', 'Morytania legs 3'],
+      ['Morytania hard', expect.stringMatching(/^Morytania legs 3: Unlimited teleports to Burgh de Rott; /), 'DIARY_REWARD_MILESTONE', 'Morytania legs 3'],
       ['Morytania hard', 'Bonecrusher, claimable from a ghost disciple while wearing a ghostspeak amulet or Morytania legs 3+', 'DIARY_REWARD_MILESTONE', 'Bonecrusher'],
       ['Morytania hard', 'This item is charged with a small amount of ecto-tokens', 'DIARY_REWARD_MILESTONE', 'Bonecrusher'],
-      ['Morytania elite', 'Morytania legs 4:', 'DIARY_REWARD_TRAVEL', 'Morytania legs 4'],
+      ['Morytania elite', expect.stringMatching(/^Morytania legs 4: Prevents ghasts /), 'DIARY_REWARD_TRAVEL', 'Morytania legs 4'],
       ['Western Provinces hard', 'Teleport crystals will now hold up to 5 charges, up from 3', 'DIARY_REWARD_TRAVEL', 'Teleport crystal'],
     ]);
     // Not by a milestone a reward only names: the Elite Bonecrusher bullet improves what Hard
@@ -187,6 +188,7 @@ describe('diariesView', () => {
     }
     // The goal of a tier names the same rewards (GOAL_REWARDS).
     const goal = goalsFor(goalAccount('mid', 'full')).find((candidate) => candidate.id === 'diary:lumbridge-and-draynor:hard');
-    expect(goal.rewards).toEqual(reason('GOAL_REWARDS', { items: ["Explorer's ring 3:"] }));
+    // A reward of many lines by its head (the review of the built work, finding 12).
+    expect(goal.rewards).toEqual(reason('GOAL_REWARDS', { items: ["Explorer's ring 3"] }));
   });
 });
