@@ -119,7 +119,10 @@ describe('better: what the bank holds above a lower row', () => {
   it('better: never in the Wilderness, for a skilling boss, or in a table of its own purpose', () => {
     const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
     expect(worn(RANGED, held, { call: { wilderness: true } }).slot('neck').pick.ownedId).toBe(FURY);
-    expect(worn(RANGED, held, { activity: { skilling: true } }).slot('neck').pick.ownedId).toBe(FURY);
+    const skilling = worn(RANGED, held, { activity: { skilling: true } });
+    expect(skilling.slot('neck').pick.ownedId).toBe(FURY);
+    // A fill, too, is not asked about there.
+    expect(asksOrder(skilling.ctx, skilling.call, 'shield')).toBe(false);
     for (const label of ['Ranged Tank', 'Ranged (Prayer bonus)', 'Pure', 'Tribrid (Solo)', 'Ranged (Void)']) expect(worn(RANGED, held, { label }).slot('neck').pick.ownedId, label).toBe(FURY);
   });
 

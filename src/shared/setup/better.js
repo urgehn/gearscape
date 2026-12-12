@@ -23,9 +23,9 @@
 //   - The wiki's first choice of a row 1 stands, but in a table for modest gear ("Budget", "Low
 //     level"), whose first choice is modest too.
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
-//     as it is, and so is every setup for the Wilderness, where cheap gear is listed to be lost: by its
-//     zone, the way through it (King Black Dragon) included, by the name of the table, or because its
-//     monsters live there alone (isOfWilderness()).
+//     as it is, and so are those of a skilling boss, and every setup for the Wilderness, where cheap gear
+//     is listed to be lost: by its zone, the way through it (King Black Dragon) included, by the name of
+//     the table, or because its monsters live there alone (isOfWilderness()).
 //   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
 //     salamander in hand.
@@ -119,8 +119,8 @@ const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || we
 // ctx: the SetupContext. call: the SetupCall, with its variant. weaponRow: the weapon in hand, or null.
 // → whether the order is asked at all in a slot of the setup, of a listed pick and of a fill alike.
 export function asksOrder(ctx, call, slot, weaponRow = null) {
-  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && !isOfWilderness(ctx, call)
-    && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
+  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call.activity?.skilling !== true
+    && !isOfWilderness(ctx, call) && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
 }
 
 // Whether an item keeps off what the monsters of the activity do, by the table of required items: a
@@ -134,8 +134,8 @@ const isOfGodThere = (activity, name) => listOf(GODS_AT[activity?.id?.replace(/^
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
-  const { activity, variant } = call ?? {};
-  if (activity?.skilling === true || variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
+  const { variant } = call;
+  if (variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
   const labels = labelsOf(variant);
   if (hasWord(OWN_PURPOSE, labels)) return false;
   if (place.row === 1 && place.tier === 1 && !hasWord(MODEST, labels)) return false;
