@@ -21,6 +21,7 @@ import {
   fakeContext,
   setupView,
   setupViewFor,
+  skillingSetupViewFor,
   slayerSample,
   slayerSetupViewFor,
   wildernessCarryView,
@@ -1687,6 +1688,25 @@ describe('setupPanel (Slayer)', () => {
     expect(count(markup, 'req-mark')).toBe(1);
     expect(markup).not.toContain(HOSTILE);
     expectNoForeignTag(markup);
+  });
+});
+
+describe('setupPanel (Skilling)', () => {
+  it('a general setup is GearScape\'s own: no wiki page as its source, and no row that picks among one', () => {
+    for (const mode of ['bank', 'recommended']) {
+      const markup = draw(skillingSetupViewFor('mining', { mode }));
+      expect(markup).not.toContain('From the wiki page');
+      expect(markup).not.toContain('setup-picker');
+      // The heading names the inventory GearScape packed; it has no label of a wiki page.
+      for (const drawn of [markup, draw(skillingSetupViewFor('mining', { mode }), { details: false })]) expect(drawn).not.toContain('setup-label');
+      expect(markup).toContain(sentence(reason('SKILL_TABLE', { skill: 'Mining' })));
+    }
+  });
+
+  it('a place is a page of the wiki, with its gear tables to pick from', () => {
+    const markup = draw(skillingSetupViewFor('Volcanic Mine'));
+    expect(markup).toMatch(/>From the wiki page Volcanic Mine, tab (Group|Solo), read [^<]*<\/button>/);
+    expect([...markup.matchAll(/data-action="setup-variant"[^>]*><span class="setup-pick-label">([^<]*)</g)].map((match) => match[1])).toEqual(['Group', 'Solo']);
   });
 });
 

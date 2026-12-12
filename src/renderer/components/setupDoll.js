@@ -35,7 +35,7 @@ import { formatGp, formatNumber } from '../../shared/format.js';
 import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
-import { invPanel, packLabel, stackText } from './invPanel.js';
+import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { itemIcon } from './itemIcon.js';
@@ -395,7 +395,7 @@ function inventoryOf(inventories, state) {
           (inventory, i) =>
             html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${packLabel(inventory)}</button>`,
         )}</div>`
-      : html`<div class="setup-label">${packLabel(inventories[0])}</div>`
+      : packCaption(inventories[0])
   }${packOf(inventories[tab], state, 'inv')}`;
 }
 

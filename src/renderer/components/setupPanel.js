@@ -33,7 +33,7 @@ import { html, raw } from '../html.js';
 import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
-import { packLabel } from './invPanel.js';
+import { packCaption, packLabel } from './invPanel.js';
 import { itemIcon } from './itemIcon.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
 import { setupDoll } from './setupDoll.js';
@@ -241,12 +241,16 @@ function pickButton(variant, chosenId, place, inList = false, tabs = 0) {
   }${inList && words.length > 0 ? html`<span class="setup-pick-word">${words.join(' · ')}</span>` : ''}</button>`;
 }
 
+// Whether GearScape put the setup together, as it does the general setup of a skill: the setup has no page
+// of the wiki it was read from, and is the only one of its activity.
+const isComposed = (view) => listOf(view.activity?.pages).some((page) => page?.role === 'composed');
+
 // The one row that picks the setup: every whole gear table of the page in the order of the
 // strip, then "More setups (N)", which opens the rest as a list below the row: the set tabs, each
 // right after the table it is built on (the set alternative plan, D18), among them. The setup on
 // screen is pressed, and stands in the row also where it is one of the rest and the list is
 // closed. A table with tabs counts them quietly on its button in the row. open: whether the list
-// is open.
+// is open. Nothing for a setup that GearScape put together.
 function picker(view, open) {
   const variants = stripOrder(view.variants).filter(isRecord);
   const chosen = view.chosen?.variantId;
@@ -254,7 +258,7 @@ function picker(view, open) {
   const tabsOn = (variant) => (isTab(variant) ? 0 : variants.filter((tab) => isTab(tab) && tab.baseId === variant.id).length);
   const more = variants.filter(inMore);
   const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
-  if (variants.length === 0) return '';
+  if (variants.length === 0 || isComposed(view)) return '';
   return html`<div class="setup-picker">${
     row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant), false, tabsOn(variant)))}</div>`
   }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
@@ -278,13 +282,14 @@ function blockersOf(result, now, line = reasonLine) {
 }
 
 // "From the wiki page …": the page the chosen variant stands on, and the day it was last read. A
-// set tab is built on a table of the wiki, which it names: the tab itself is GearScape's.
+// set tab is built on a table of the wiki, which it names: the tab itself is GearScape's. Nothing for a
+// setup that stands on no page.
 function sourceLine(view) {
   const variants = listOf(view.variants);
   const chosen = variants.find((variant) => variant?.id === view.chosen?.variantId);
   const summary = isTab(chosen) ? variants.find((variant) => variant?.id === chosen.baseId) ?? null : chosen;
   const url = wikiPageUrl(summary?.page);
-  if (url === null) return '';
+  if (url === null || isComposed(view)) return '';
   const page = listOf(view.activity?.pages).find((entry) => entry?.title === summary.page);
   return html`<button type="button" class="link" data-action="open-external" data-url="${url}">From the wiki page ${summary.page}, tab ${summary.label}${
     Number.isFinite(page?.checkedAt) ? `, read ${formatDay(page.checkedAt)}` : ''
@@ -596,7 +601,7 @@ function inventoryBlock(inventories, state, show) {
           (inventory, i) =>
             html`<button type="button" class="setup-seg" id="setup-inv-${i}" data-action="setup-inventory" data-index="${i}" aria-pressed="${pressed(i === tab)}">${packLabel(inventory)}</button>`,
         )}</div>`
-      : html`<div class="setup-label">${packLabel(inventories[0])}</div>`
+      : packCaption(inventories[0])
   }${gridOf(inventories[tab], show, 'inv')}`);
 }
 

@@ -21,7 +21,9 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { parseTabId, setTabsOf } from '../../../src/shared/setup/setTabs.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
-import { SKILLS } from '../../../src/shared/skills.js';
+import { reqContext } from '../../../src/shared/setup/context.js';
+import { skillView, skillsView } from '../../../src/shared/skilling/view.js';
+import { SKILLS, xpForLevel } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
 import { bossRowsFor, goalAccount, goalCtx, goalsFor, panelCtx, progressCatalogue, transports } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
@@ -325,6 +327,7 @@ export const FRESH_INSTALL = () => ({
   slayer: { slayer: null, setup: null, setupFailed: false },
   next: { next: null, account: null, detail: null, detailFailed: false },
   quests: { tab: 'quests', view: null, account: null, detail: null, detailFailed: false },
+  skilling: { list: null, skill: null, skillFailed: false, setup: null, setupFailed: false },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -930,6 +933,131 @@ export function slayerSample(kind) {
   if (!Object.hasOwn(SLAYER_SAMPLES, kind)) throw new Error(`no Slayer sample "${kind}"; the samples are ${SLAYER_KINDS.join(', ')}`);
   return SLAYER_SAMPLES[kind]();
 }
+
+// === The Skilling view, built from the skilling fixtures ===
+
+// The bosses the skills name that the skilling fixtures have a page of, as the catalogue of the boss list
+// holds them for skillView(): the setup, and what is asked of the account.
+const SKILL_BOSS_PAGES = Object.freeze({ zalcano: 'Zalcano/Strategies', tempoross: 'Tempoross/Strategies', wintertodt: 'Wintertodt/Strategies', hespori: 'Hespori/Strategies' });
+const skillBoss = (key) => ({
+  key,
+  activity: Object.hasOwn(SKILL_BOSS_PAGES, key) ? fx.skillingActivity(SKILL_BOSS_PAGES[key]) : null,
+  hard: key === 'zalcano' ? [{ t: 'skill', skill: 'mining', level: 70 }, { t: 'quest', quest: 'Song of the Elves', state: 'completed' }] : [],
+  wilderness: null,
+});
+
+// The sample account holding one of the fixture banks, by default the one of a skiller: Mining 63 among
+// its levels, and the one quest the Abyss asks for. levels: levels of its own. bank null: never synced.
+const skillingAccount = ({ bank = 'skiller', levels = {} } = {}) => fixtureAccount({
+  ...(bank === null ? {} : { bank: fx.bank(bank) }),
+  skills: skills(Object.fromEntries(Object.entries(levels).map(([key, level]) => [key, { level, xp: xpForLevel(level), rank: null }]))),
+  quests: { 'Enter the Abyss': 'completed' },
+});
+
+// → SkillsView, as skills() of engines.js answers it.
+export function skillsViewFor(options = {}, overrides = {}) {
+  return {
+    ...once(JSON.stringify(['skills', options]), () => {
+      const account = skillingAccount(options);
+      const ctx = fx.contextFor(account);
+      const { bankKnown, bankAt, bankSource } = ctx.ownership;
+      return { accountId: account.id, bank: { known: bankKnown, at: bankAt, source: bankSource }, missing: [], ...skillsView({ catalogue: fx.skillingCatalogue(), ctx }) };
+    }),
+    ...overrides,
+  };
+}
+
+// → SkillView of one skill ('mining'), as skill() of engines.js answers it.
+export function skillViewFor(key, options = {}, overrides = {}) {
+  return {
+    ...once(JSON.stringify(['skill', key, options]), () => {
+      const account = skillingAccount(options);
+      const ctx = fx.contextFor(account);
+      const view = skillView(key, { catalogue: fx.skillingCatalogue(), ctx, reqCtx: reqContext(ctx, null), bossOf: skillBoss, pagesHeld: true });
+      return { accountId: account.id, ...view, goal: null, missing: [] };
+    }),
+    ...overrides,
+  };
+}
+
+// → SetupView of a skill's general setup, or of the place or boss whose gear page `of` names.
+//   variant: the label of a variant; null for the default.
+export function skillingSetupViewFor(of, { mode = 'bank', variant = null, ...options } = {}) {
+  return once(JSON.stringify(['skilling setup', of, mode, variant, options]), () => {
+    const activity = fx.SKILLING_GOLDEN.includes(of) ? fx.skillingActivity(of) : fx.generalActivity(of);
+    const account = skillingAccount(options);
+    return viewOf({ activity, ctx: fx.contextFor(account), account, call: fx.callFor(activity, null), variant, mode, boss: null });
+  });
+}
+
+// What the Skilling view's load() resolves to.
+const skillingData = (fields = {}) => ({ list: skillsViewFor(), skill: null, skillFailed: false, setup: null, setupFailed: false, ...fields });
+
+// A skill with HOSTILE wherever text from the wiki or the curated table reaches the view.
+function hostileSkill() {
+  const list = skillsViewFor();
+  const row = list.skills.find((each) => each.key === 'mining');
+  row.name = HOSTILE;
+  row.tool = { ...row.tool, wikiName: HOSTILE };
+  const skill = skillViewFor('mining');
+  skill.guide = HOSTILE;
+  Object.assign(skill.choices[1], { label: HOSTILE, state: 'locked', requires: [{ text: HOSTILE, status: 'unmet' }, { text: HOSTILE, status: 'unknown' }] });
+  return skillingData({ list, skill, setup: skillingSetupViewFor('mining') });
+}
+
+// A setup with a second inventory, so that the tabs of the panel are on screen.
+function withSecondInventory(view) {
+  const second = structuredClone(view.result.inventories[0]);
+  second.label = 'For two';
+  view.result.inventories.push(second);
+  return view;
+}
+
+// What the Skilling view loads, by name, and the state the skill of it is open with. The grid is on
+// screen while the state opens no skill.
+const LOW = { bank: 'skiller-low', levels: { mining: 45, attack: 30 } };
+const UNKNOWN = { bank: null };
+const SKILLING_SAMPLES = {
+  noAccount: [{}, () => skillingData({ list: null })],
+  grid: [{}, () => skillingData()],
+  // A bank never synced, one older than a day with data that has not arrived, and no equipment data.
+  gridUnknown: [{}, () => skillingData({ list: skillsViewFor(UNKNOWN) })],
+  gridOld: [{}, () => skillingData({ list: skillsViewFor({}, { bank: { known: true, source: 'exporter', at: NOW - 2 * DAY }, missing: ['item-index', 'gear-tables'] }) })],
+  gridEmpty: [{}, () => skillingData({ list: skillsViewFor({}, { skills: [], missing: ['equipment'] }) })],
+  // The general setup, with a level that completes a step and an outfit that may be in the house.
+  mining: [{ skill: 'mining' }, () => skillingData({
+    skill: skillViewFor('mining', {}, { goal: reason('GOAL_SKILL', { skill: 'Mining', level: 75, items: ['Song of the Elves', 'Hard Falador Diary'] }) }), setup: skillingSetupViewFor('mining'),
+  })],
+  miningWiki: [{ skill: 'mining' }, () => skillingData({ skill: skillViewFor('mining'), setup: skillingSetupViewFor('mining', { mode: 'recommended' }) })],
+  // Two places the account cannot go to yet, and the next pickaxe.
+  miningLow: [{ skill: 'mining' }, () => skillingData({ list: skillsViewFor(LOW), skill: skillViewFor('mining', LOW), setup: skillingSetupViewFor('mining', LOW) })],
+  miningUnknown: [{ skill: 'mining' }, () => skillingData({ list: skillsViewFor(UNKNOWN), skill: skillViewFor('mining', UNKNOWN), setup: skillingSetupViewFor('mining', UNKNOWN) })],
+  // A place, one with two gear tables, one that is locked, and a boss without a gear table.
+  stars: [{ skill: 'mining', place: 'skilling:shooting-stars' }, () => skillingData({ skill: skillViewFor('mining'), setup: withSecondInventory(skillingSetupViewFor('Shooting Stars')) })],
+  volcanic: [{ skill: 'mining', place: 'skilling:volcanic-mine' }, () => skillingData({ skill: skillViewFor('mining'), setup: skillingSetupViewFor('Volcanic Mine') })],
+  volcanicLocked: [{ skill: 'mining', place: 'skilling:volcanic-mine' }, () => skillingData({ list: skillsViewFor(LOW), skill: skillViewFor('mining', LOW), setup: skillingSetupViewFor('Volcanic Mine', LOW) })],
+  noTable: [{ skill: 'mining', place: 'skilling:blast-mine' }, () => {
+    const skill = skillViewFor('mining');
+    Object.assign(skill.choices.find((choice) => choice.activityId === 'skilling:blast-mine'), { state: 'noTable', note: reason('SKILL_NO_TABLE', { place: 'Blast mine', skill: 'Mining' }) });
+    return skillingData({ skill });
+  }],
+  // The altar in the Wilderness: its setup picked for risk, with the switch and its rules.
+  altar: [{ skill: 'prayer', place: 'skilling:chaos-temple' }, () => skillingData({ skill: skillViewFor('prayer'), setup: skillingSetupViewFor('Pay-to-play Prayer training') })],
+  skillFailed: [{ skill: 'mining' }, () => skillingData({ skillFailed: true })],
+  setupFailed: [{ skill: 'mining' }, () => skillingData({ skill: skillViewFor('mining'), setupFailed: true })],
+  hostile: [{ skill: 'mining' }, hostileSkill],
+};
+
+export const SKILLING_KINDS = Object.freeze(Object.keys(SKILLING_SAMPLES));
+const skillingSampleOf = (kind) => {
+  if (!Object.hasOwn(SKILLING_SAMPLES, kind)) throw new Error(`no Skilling sample "${kind}"; the samples are ${SKILLING_KINDS.join(', ')}`);
+  return SKILLING_SAMPLES[kind];
+};
+
+// → what the Skilling view's load() resolves to for one of SKILLING_KINDS. A new object on every call.
+export const skillingSample = (kind) => skillingSampleOf(kind)[1]();
+// → the fields of the view state that sample is shown with: { skill, place } or none.
+export const skillingState = (kind) => ({ ...skillingSampleOf(kind)[0] });
 
 // === Getting there ===
 // The TravelViews (plan 5.6) are written by hand: no one place of the travel fixtures has ways of

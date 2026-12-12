@@ -63,6 +63,10 @@ export function packLabel(inventory) {
   return html`${label}<span class="inv-switch-count">+ ${added} ${added === 1 ? 'switch' : 'switches'}</span>`;
 }
 
+// The name over an inventory that stands alone; nothing over one that GearScape packed itself (the
+// general setup of a skill), which the heading "Inventory" names already.
+export const packCaption = (inventory) => (inventory?.source === 'gearscape' && !(inventory.switches > 0) ? '' : html`<div class="setup-label">${packLabel(inventory)}</div>`);
+
 // The mark of a status, for the eye: the card of the item names the status in words.
 const mark = ([, , sign]) => html`<span class="inv-mark" aria-hidden="true">${sign}</span>`;
 
