@@ -31,6 +31,7 @@ const ELEMENTAL_AMULET = 34428;
 const DRAGONBONE_NECKLACE = 22111;
 const ARMADYL_HELMET = 11826;
 const SLAYER_HELMET_I = 11865;
+const SUPER_ANTIFIRE = 21978;
 const ECLIPSE_ATLATL = 29000;
 const BLACK_SALAMANDER = 10148;
 
@@ -236,6 +237,19 @@ describe('better: what the bank holds above a lower row', () => {
     const above = { neck: { wikiRow: null, wikiTier: null, above: { row: 2, tier: 1 } } };
     expect(coverageOf(above, ['neck', 'weapon'], false)).toEqual(coverageOf(listed, ['neck', 'weapon'], false));
     expect(coverageOf({ neck: { wikiRow: null } }, ['neck', 'weapon'], false).filled).toBe(0);
+  });
+
+  it('better: a shield that fills the slot keeps it against what it protects from', () => {
+    // The list names one of the shields the row of wyverns asks for, so the row leaves the slot to the
+    // list; the dragonfire shield fills it, and it is what keeps the player alive there.
+    const table = { ...MELEE, shield: ['Ancient wyvern shield'] };
+    const held = [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
+    const against = (category, more = []) => worn(table, [...held, ...more], { label: 'Melee', activity: { categories: [category] } }).slot('shield');
+    expect(against('Skeletal Wyverns')).toMatchObject({ pick: { ownedId: DRAGONFIRE_SHIELD }, reason: { code: 'FILL_STAT', params: { basis: 'slotStat' } } });
+    expect(against('Black Dragons').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
+    // Elsewhere the defender wins, and against dragons with a potion that gives immunity by itself.
+    expect(against('Trolls').pick.ownedId).toBe(DRAGON_DEFENDER);
+    expect(against('Black Dragons', [SUPER_ANTIFIRE]).pick.ownedId).toBe(DRAGON_DEFENDER);
   });
 
   it('better: an inventory switch follows the same order', () => {

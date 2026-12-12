@@ -11,6 +11,8 @@
 //   - The order must be clear (CLEAR): over at least five lists that name both, in nine of ten of them.
 //   - Both do the same job: the item is of the combat class of the table, and what it replaces is
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
+//   - What keeps off what the monsters of this very activity do keeps its slot, listed or not
+//     (protectsHere()). Elsewhere a dragonfire shield that only fills the slot gives way to a defender.
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
 //     alone (order-exceptions.js), nor one that is weaker in the strength or the attack of the style and
 //     stronger in neither.
@@ -30,6 +32,7 @@ import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
+import { requiredFor } from './required.js';
 import { gearClass, weaponFacts } from './weapons.js';
 
 // How clear the order must be, of { shared, aAbove, bAbove }: to set aside what the list of this very
@@ -116,6 +119,12 @@ export function asksOrder(ctx, call, slot, weaponRow = null) {
     && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
 }
 
+// Whether an item keeps off what the monsters of the activity do, by the table of required items: a
+// dragonfire shield against dragons and wyverns. Not where a potion that gives immunity by itself is held,
+// which the setup then packs.
+const protectsHere = (ctx, call, slot, id) => requiredFor(ctx, call).rows
+  .some((row) => row.slot === slot && !row.conditional && row.state !== 'immune' && row.ids.includes(id));
+
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
   const { activity, variant } = call ?? {};
@@ -156,7 +165,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const above = [...held()].filter(([row, id]) => mayReplace(row, id))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
-  if (above.length === 0) return null;
+  if (above.length === 0 || protectsHere(ctx, call, slot, pickId)) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
