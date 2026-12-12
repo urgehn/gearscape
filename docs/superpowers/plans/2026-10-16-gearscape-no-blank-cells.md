@@ -52,13 +52,25 @@ Recommended stays the wiki as written.
 
 A blank slot was one way the bank lost to the wiki's list. The other was a slot filled with the wrong item: at the Abyssal Sire the ranged necks are Necklace of rupture, Amulet of fury, Amulet of glory, so a bank with a Necklace of anguish wore the fury. On the user's own bank 45 slots were like that: Climbing boots beside Primordial boots, Barrows gloves beside Ferocious gloves, Ava's accumulator beside Dizana's quiver.
 
-`better.js` settles it by the wiki's own order, counted over the lists of a slot in all gear tables, as the order of weapons always was: an item the list does not name replaces the listed pick where at least five lists name both and nine of ten place it higher (`WIKI_ABOVE`, with the count in its sentence). It is kept narrow, because a list can leave an item out on purpose:
+`better.js` settles it by the wiki's own order, counted over the lists of a slot in all gear tables, as the order of weapons always was: an item the list does not name replaces the listed pick where at least five lists name both and nine of ten place it higher (`WIKI_ABOVE`, with the count in its sentence). It is kept narrow, because a list can leave an item out on purpose.
+
+A listed pick stays where one of these holds:
 
 - The wiki's first choice stands, but in a table for modest gear ("Budget", "Low level", "Mid level", "Entry level"), whose first choice is modest too.
-- Never in the Wilderness or on the way through it, where cheap gear is listed to be lost; never for a skilling activity; never in a table of its own purpose (a tank, prayer, a pure, a tribrid, one set).
-- Never against an item worn for an effect or a protection (Serpentine helm, dragonfire shields, Lightbearer, task headgear), and never with an item of another style.
-- Never the weapon: what is best there hangs on the monster.
+- The table has a purpose of its own (a tank, prayer, a pure, a tribrid, one set), or is for several styles at once.
+- The item is worn for an effect or a protection (Serpentine helm, dragonfire shields, Lightbearer, task headgear).
 
-A slot filled from outside the list has the same fault in small: a fill is chosen by one bonus, so the Dragonfire shield (7 strength) was worn before the Dragon defender (6) in 40 setups of that bank. There the wiki's order decides as well, and twice as many lists one way as the other are enough, since what it sets aside is an estimate (`FILL_STAT` with the basis `slotOrder`, check 9f).
+A slot filled from outside the list has the same fault in small: a fill is chosen by one bonus, so the Dragonfire shield (7 strength) was worn before the Dragon defender (6) in 40 setups of that bank. There the wiki's order decides as well. A less clear one is enough, since what it sets aside is an estimate: at least ten lists that name both, more than half of them for the one, and twice as many as for the other (`FILL_STAT` with the basis `slotOrder`, check 9f). Names side by side in one row count as lists that name both, and for neither.
+
+Listed picks, fills and the switches of the bank's best ask one function, `betterHeld()`, and these conditions hold for all three:
+
+- Not for the Wilderness, where cheap gear is listed to be lost: not done there or on the way through it, not in a table that says Wilderness, and not against monsters that live there alone. Those are the monsters that no master but Krystilia assigns, and the Revenants.
+- Not for a skilling activity, and never the weapon: what is best there hangs on the monster.
+- Not where the gear is not for the style of the table: fewer than one in four of its worn items with a style are of the table's own (the Abyssal Sire's bow for one phase, 2 of 24), or an atlatl or a salamander is in hand. One half would be too many: what every style wears counts as melee by its bonuses, and Barrows "Magic (Low level)" has 8 of 27.
+- What is worn against the monsters of the very activity stays: a dragonfire shield where the table of required items asks for one, unless a super antifire is held, and in the God Wars Dungeon an item of a god whose followers are at that boss. An Armadyl helmet stays at Kree'arra, but not at K'ril Tsutsaroth, whose followers are all of Zamorak.
+- A piece of a set that the setup would otherwise wear whole, with the weapon the set needs, stays. This is decided after the walk, when every slot has its item; a switch is one item and breaks no set.
+- What replaces is never an item for the spells of one element (Tome of Fire, Elemental amulet), nor one that is weaker in both the strength and the attack of the style, or in one of them and equal in the other. The wiki places a Bonecrusher necklace above an Amulet of glory for what it does besides the fight.
+
+The one-element items, the Revenants, and the gods with their items are facts of the game and stand in `src/shared/data/order-exceptions.js` with their wiki pages; `validate-curated.mjs` holds the names to the equipment.
 
 The table counts as covered as with the item it replaces, so which setup opens first does not change. `checkSetup` counts the order again (9e).
