@@ -26,7 +26,7 @@ function bothForms(ownership, pairs, index) {
     const held = ownership.find(ref);
     if (held !== null) return { ...held, marked: marked(held.ownedId) };
     const other = ownership.find({ itemIds: twinsOf(Array.isArray(ref?.itemIds) ? ref.itemIds : []) });
-    return other === null ? null : { ...other, ownedId: twins.get(other.ownedId), swapOf: other.ownedId };
+    return other === null ? null : { ...other, ownedId: twins.get(other.ownedId), swapOf: other.ownedId, marked: marked(other.ownedId) };
   }
   const inSlot = (slot) => [...new Set([...ownership.inSlot(slot), ...[...twins.keys()].filter((id) => qty(id) > 0 && index.equipmentFor(id)?.slot === slot)])].sort((a, b) => a - b);
   return {

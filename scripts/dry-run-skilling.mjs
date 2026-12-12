@@ -349,6 +349,13 @@ const listedNames = (slot) => listOf(slot?.rows)
   .flatMap((tier) => listOf(tier.alts))
   .flatMap((alt) => [stem(alt.ref?.wikiName), lower(alt.ref?.wikiName)]);
 
+// The other form of a tool that goes from one hand to the other, as ids: a mark on one is a mark on both.
+const OFF_HAND = ' (off-hand)';
+function otherForm(id, data) {
+  const name = data.nameOf(id) ?? '';
+  return data.resolve(name.endsWith(OFF_HAND) ? name.slice(0, -OFF_HAND.length) : `${name}${OFF_HAND}`, null);
+}
+
 // What the check knows of an account: its levels and quests (null where no sync told them), what it holds
 // whole and has not marked as of no use, and the tools of that it can use.
 function accountFacts(account, data) {
@@ -358,7 +365,7 @@ function accountFacts(account, data) {
   const has = (skill, level) => levels === null || (levels[skill]?.level ?? 1) >= level;
   const usable = (tool) => has(tool.skill, tool.level) && (tool.quest === null || quests === null || quests[tool.quest] === undefined || quests[tool.quest] === 'FINISHED');
   const wields = (id, tool) => data.gearOf(id)?.slot === 'weapon' && has('attack', tool.attack) && has('agility', tool.agility);
-  const ids = distinct(listOf(account.sections?.bank?.value?.items).map((item) => item.id)).filter((id) => held.qty(id) > 0 && !held.marked(id) && !data.isBroken(id));
+  const ids = distinct(listOf(account.sections?.bank?.value?.items).map((item) => item.id)).filter((id) => held.qty(id) > 0 && ![id, ...otherForm(id, data)].some(held.marked) && !data.isBroken(id));
   const tools = ids.flatMap((id) => (data.toolOfId.has(id) ? [{ id, tool: data.toolOfId.get(id) }] : [])).filter(({ tool }) => usable(tool));
   return { known: held.known, qty: held.qty, usable, wields, ids, tools };
 }

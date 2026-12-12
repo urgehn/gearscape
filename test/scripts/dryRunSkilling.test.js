@@ -153,6 +153,13 @@ describe('dry run, skilling: the check of a setup', () => {
     const own = { account: skiller(), kind: 'boss', skill: 'firemaking' };
     expect(faultsOf(view, own)).toEqual([]);
     expect(faultsOf(view, own, (each) => Object.assign(cellOf(each, 'Fletching knife'), { held: 0, standIn: null }))).toEqual([expect.stringMatching(/^blankTool: .*Fletching knife is blank, and the bank holds Knife$/)]);
+    // A mark on one form of a tool is a mark on the other: the one that is held is not missed.
+    const hammerless = (unusable) => {
+      const account = { ...accountOf({ 'Imcando hammer (off-hand)': 1, 'Rune axe': 1 }), manual: { unusable: unusable.map(idOf) } };
+      return faultsOf(shown(fx.skillingActivity('Wintertodt/Strategies'), account), { ...own, account }, (each) => { blank(each.result.slots.shield); Object.assign(cellOf(each, 'Hammer'), { held: 0, standIn: null }); }).filter((line) => /hammer/i.test(line));
+    };
+    expect(hammerless([])).toEqual([expect.stringMatching(/Hammer is blank, and the bank holds Imcando hammer/)]);
+    expect(hammerless(['Imcando hammer'])).toEqual([]);
   });
 
   it('dryRunSkilling: a blank slot beside a held item of the list, one worn for run energy alone, and a blank without a word', () => {

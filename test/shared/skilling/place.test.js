@@ -6,6 +6,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { TOOL_GRID, toolCellsOf } from '../../../src/shared/skilling/cells.js';
 import { skillNotes } from '../../../src/shared/skilling/notes.js';
 import { skillRulesOf } from '../../../src/shared/skilling/place.js';
+import { withSwaps } from '../../../src/shared/skilling/swaps.js';
 import { accountWith, callFor, contextFor, generalActivity, index } from '../setup/data.js';
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
@@ -63,6 +64,17 @@ describe('skillRulesOf', () => {
     expect(index().nameOf(20586)).toBe('Amulet of glory');
     expect(rulesOf('mining', [20586]).rules.hits('neck', any).hits).toEqual([]);
     expect(rulesOf('mining', [20586], { unusable: [20586] }).rules.marked('neck')).toEqual([]);
+  });
+});
+
+describe('withSwaps', () => {
+  it('a mark on one form of a tool holds for the other, whichever the bank holds', () => {
+    const [main, off] = ['Imcando hammer', 'Imcando hammer (off-hand)'].map(idOf);
+    for (const [held, marks] of [[off, [main]], [main, [off]], [off, [off]]]) {
+      const ctx = contextFor(accountWith({ bank: [{ id: held, qty: 1 }], manual: { unusable: marks } }));
+      const { ownership } = withSwaps(ctx, generalActivity('smithing'));
+      expect([main, off].map((id) => [ownership.marked(id), ownership.find({ itemIds: [id] }).marked]), `${held} ${marks}`).toEqual([[true, true], [true, true]]);
+    }
   });
 });
 
