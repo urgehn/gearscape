@@ -170,10 +170,40 @@ const switchRole = refusing(
     return `${lead}${has(params.cls) ? '{cls} ' : ''}${ROLE_SLOT_WORDS[params.slot]} switch: ${STAND_IN_WHY[params.kind] ?? TAKEOVER_WHY[params.kind]}`;
   },
 );
-// What the setup wears of the style an inventory packs gives its slot to another style's gear.
+// Why the wiki's order places a held item higher (betterSwitch.js): the lists that name both, the form it counts as
+// or hits as hard as, or the bonus that is higher where the lists do not settle it.
+const placedHigher = (params) => (has(params.metric)
+  ? `its {metric} is higher ({value}${params.metric === 'magic damage' ? '%' : ''}, against {than}${params.metric === 'magic damage' ? '%' : ''}), and nothing else that counts here is lower`
+  : `${has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : has(params.like) ? 'it hits as hard as {like}, which the wiki places higher' : 'the wiki places it higher'} in {lists} of the {shared} lists that name both`);
+// Whether the counts are whole: both counts of the lists, or the three of a bonus, and not some of each.
+const countsWhole = (params) => (has(params.metric)
+  ? has(params.value) && has(params.than) && !has(params.lists) && !has(params.shared)
+  : has(params.lists) && has(params.shared) && !has(params.value) && !has(params.than));
+// What the setup wears of the style an inventory packs gives its slot to another style's gear: what the page's
+// setup of that style wears, or a better item of the bank where that setup keeps its own for more than one
+// style at once (instead, with the counts of placedHigher()).
 const switchSwap = refusing(
-  (params) => (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) ? 'slot' : !STYLE_CLASSES.includes(params.style) ? 'style' : null),
-  (params) => `This setup wears {worn}, so the slot carries your {style} ${ROLE_SLOT_WORDS[params.slot]} instead: {chosen}, which the {variant} setup of this page wears from your synced bank.`,
+  (params) => (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) ? 'slot' : !STYLE_CLASSES.includes(params.style) ? 'style' : has(params.instead) && !countsWhole(params) ? 'instead' : null),
+  (params) => `This setup wears {worn}, so the slot carries your {style} ${ROLE_SLOT_WORDS[params.slot]} instead: {chosen}` + (has(params.instead)
+    ? `. The {variant} setup of this page wears {instead} from your synced bank; for {style} alone {chosen} goes before it: ${placedHigher(params)}.`
+    : ', which the {variant} setup of this page wears from your synced bank.'),
+);
+// A gear switch the wiki packs and the bank holds, packed as a better item of the bank (betterSwitch.js). basis:
+// 'order' or 'bonus' for a worn slot, of its style (placedHigher()); 'special' for a special-attack weapon whose
+// special attack does the same (use, of SPECIAL_USE), which the special-attack lists place higher.
+const SPECIAL_USE = Object.freeze({ drain: "lowers the monster's defence", damage: 'hits hard', heal: 'heals', prayer: 'restores prayer', freeze: 'holds the target' });
+const switchBetter = refusing(
+  // The parameter named is one that holds a value: what no sentence fits is said by it.
+  (params) => {
+    if (params.basis === 'special') return has(params.use) && !Object.hasOwn(SPECIAL_USE, params.use) ? 'use' : has(params.use) && !has(params.metric) && countsWhole(params) ? null : 'basis';
+    if (!['order', 'bonus'].includes(params.basis)) return 'basis';
+    if (has(params.slot) && (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) || ['weapon', 'ammo'].includes(params.slot))) return 'slot';
+    if (has(params.cls) && !STYLE_CLASSES.includes(params.cls)) return 'cls';
+    return has(params.slot) && has(params.cls) && !has(params.use) && (params.basis === 'bonus') === has(params.metric) && countsWhole(params) ? null : 'basis';
+  },
+  (params) => (params.basis === 'special'
+    ? `The wiki packs {wikiItem}, and your {chosen} goes in its place as the special-attack weapon: its special attack ${SPECIAL_USE[params.use]} as well, and the wiki's special-attack lists place it higher in {lists} of the {shared} that name both.`
+    : `The wiki packs {wikiItem}, and your {chosen} goes in its place as the {cls} ${ROLE_SLOT_WORDS[params.slot]} switch: ${placedHigher(params)}.`),
 );
 // The job of a gear switch is done: by what the setup wears (the wiki's own item, or another), or by
 // what is packed already.
@@ -852,7 +882,9 @@ const CATALOGUE = {
   // the slots of what the setup wears, the next food or potion of a class, and more healing in a slot
   // that has nothing of its own to hold.
   INV_COVERED: ['RULE', 'info', 'wikiItem by how', '', covered],
-  INV_SWITCH_SWAP: ['RULE', 'info', 'worn chosen slot style variant', '', switchSwap],
+  INV_SWITCH_SWAP: ['RULE', 'info', 'worn chosen slot style variant', 'instead lists shared as like metric value than', switchSwap],
+  // A gear switch the wiki packs and the bank holds, where the bank holds better for its job (betterSwitch.js).
+  INV_SWITCH_BETTER: ['RULE', 'info', 'wikiItem chosen basis', 'slot cls use lists shared as like metric value than', switchBetter],
   INV_SUB_SHORT: ['RULE', 'info', 'wikiItem chosen clsText', 'have need', subShort],
   INV_SPARE: ['RULE', 'info', 'wikiItem chosen why', 'by have need', spare],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],

@@ -121,6 +121,8 @@ const CATALOGUE = [
   // The bank takes over the cells the wiki's items leave (the no-blank-cells work).
   'INV_COVERED RULE info',
   'INV_SWITCH_SWAP RULE info',
+  // A held switch packed as a better item of the bank (the second round of the bank's best, ruling E).
+  'INV_SWITCH_BETTER RULE info',
   'INV_SUB_SHORT RULE info',
   'INV_SPARE RULE info',
   // Its task 8: a switch GearScape adds to the wiki's inventory of "Void with switches".
@@ -1054,6 +1056,46 @@ const SENTENCES = [
     'This setup wears Twisted bow, so the slot carries your magic weapon instead: Trident of the Seas, which the Magic setup of this page wears from your synced bank.',
   ],
   [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Amulet of torture', slot: 'neck', style: 'melee', variant: 'Tribrid', instead: 'Amulet of fury', lists: 40, shared: 41, as: 'Amulet of torture (or)' },
+    "This setup wears Twisted bow, so the slot carries your melee amulet instead: Amulet of torture. The Tribrid setup of this page wears Amulet of fury from your synced bank; for melee alone Amulet of torture goes before it: it counts as the wiki's Amulet of torture (or), which the wiki places higher in 40 of the 41 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Masori body', slot: 'body', style: 'ranged', variant: 'Tribrid', instead: "Karil's leathertop", lists: 9, shared: 9, like: 'Masori body (f)' },
+    "This setup wears Twisted bow, so the slot carries your ranged body instead: Masori body. The Tribrid setup of this page wears Karil's leathertop from your synced bank; for ranged alone Masori body goes before it: it hits as hard as Masori body (f), which the wiki places higher in 9 of the 9 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Occult necklace', slot: 'neck', style: 'magic', variant: 'Tribrid', instead: 'Amulet of fury', metric: 'magic damage', value: 10, than: 0 },
+    'This setup wears Twisted bow, so the slot carries your magic amulet instead: Occult necklace. The Tribrid setup of this page wears Amulet of fury from your synced bank; for magic alone Occult necklace goes before it: its magic damage is higher (10%, against 0%), and nothing else that counts here is lower.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Mystic robe bottom', chosen: 'Virtus robe bottom', basis: 'order', slot: 'legs', cls: 'magic', lists: 30, shared: 31 },
+    'The wiki packs Mystic robe bottom, and your Virtus robe bottom goes in its place as the magic legs switch: the wiki places it higher in 30 of the 31 lists that name both.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Masori body', chosen: 'Masori body', basis: 'order', slot: 'body', cls: 'ranged', lists: 20, shared: 20, as: 'Masori body (f)' },
+    "The wiki packs Masori body, and your Masori body goes in its place as the ranged body switch: it counts as the wiki's Masori body (f), which the wiki places higher in 20 of the 20 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Ancestral robe bottom', chosen: 'Virtus robe bottom', basis: 'order', slot: 'legs', cls: 'magic', lists: 5, shared: 5, like: 'Ancestral robe bottom' },
+    'The wiki packs Ancestral robe bottom, and your Virtus robe bottom goes in its place as the magic legs switch: it hits as hard as Ancestral robe bottom, which the wiki places higher in 5 of the 5 lists that name both.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Mystic robe bottom', chosen: "Ahrim's robeskirt", basis: 'bonus', slot: 'legs', cls: 'magic', metric: 'magic attack', value: 33, than: 20 },
+    "The wiki packs Mystic robe bottom, and your Ahrim's robeskirt goes in its place as the magic legs switch: its magic attack is higher (33, against 20), and nothing else that counts here is lower.",
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Dragon dagger', chosen: 'Dragon claws', basis: 'special', use: 'damage', lists: 43, shared: 43 },
+    "The wiki packs Dragon dagger, and your Dragon claws goes in its place as the special-attack weapon: its special attack hits hard as well, and the wiki's special-attack lists place it higher in 43 of the 43 that name both.",
+  ],
+  [
     'INV_SUB_SHORT',
     { wikiItem: 'Anglerfish', chosen: 'Shark', clsText: 'food', have: 2, need: 12 },
     'Only 2 of 12 Anglerfish were found in your synced bank. Shark is the best food left there.',
@@ -1927,8 +1969,9 @@ describe('reasons: the catalogue', () => {
     // WEAPON_NO_AMMO, in 9.4).
     // 1 of the Slayer activities that are in the Wilderness throughout (WILDERNESS_ONLY, in 9.5).
     // 2 of the lesser forms of a listed item (LESSER_FORM, in 9.1, and SAME_FORM, in 9.2).
-    expect(codes).toHaveLength(252);
-    expect(new Set(codes).size).toBe(252);
+    // 1 of the held switch that gives way to a better item of the bank (INV_SWITCH_BETTER, in 9.6).
+    expect(codes).toHaveLength(253);
+    expect(new Set(codes).size).toBe(253);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1973,6 +2016,10 @@ describe('reasons: the catalogue', () => {
       // What was found of the wiki's item, where a part was; what does the job already.
       INV_SUB_SHORT: ['have', 'need'],
       INV_SPARE: ['by', 'have', 'need'],
+      // A better item of the bank than the setup of the page wears, and why; the slot and style of a worn
+      // slot's switch, or the use of a special attack; the lists of the order, or the bonus that is higher.
+      INV_SWITCH_SWAP: ['instead', 'lists', 'shared', 'as', 'like', 'metric', 'value', 'than'],
+      INV_SWITCH_BETTER: ['slot', 'cls', 'use', 'lists', 'shared', 'as', 'like', 'metric', 'value', 'than'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],
       // The set's enhancer, where the line is what the wiki says of the set worn with it.
@@ -2641,6 +2688,23 @@ describe('reasons: switches from the bank', () => {
   });
 });
 
+describe('reasons: a held switch that gives way to a better item of the bank', () => {
+  it('INV_SWITCH_BETTER refuses a basis, a slot, a style or a use no sentence has, and counts that are not whole', () => {
+    const order = { wikiItem: 'A', chosen: 'B', basis: 'order', slot: 'legs', cls: 'magic', lists: 5, shared: 5 };
+    expect(reason('INV_SWITCH_BETTER', order)).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, basis: 'guess' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, slot: 'weapon' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, cls: 'hybrid' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, shared: undefined })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, metric: 'magic attack', value: 3, than: 2 })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, basis: 'bonus', lists: undefined, shared: undefined, metric: 'magic attack', value: 3 })).toThrow(RangeError);
+    const special = { wikiItem: 'Dragon dagger', chosen: 'Dragon claws', basis: 'special', use: 'damage', lists: 43, shared: 43 };
+    expect(reason('INV_SWITCH_BETTER', special)).toMatchObject({ provenance: 'RULE' });
+    expect(() => reason('INV_SWITCH_BETTER', { ...special, use: 'skill' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...special, lists: undefined })).toThrow(RangeError);
+  });
+});
+
 describe('reasons: the cells the bank takes over', () => {
   it('reasons: INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT and INV_SPARE refuse what no sentence has', () => {
     // Every form is in the sentence table above; this says what that table cannot.
@@ -2653,6 +2717,10 @@ describe('reasons: the cells the bank takes over', () => {
     const swap = { worn: 'A', chosen: 'B', slot: 'weapon', style: 'magic', variant: 'C' };
     expect(() => reason('INV_SWITCH_SWAP', { ...swap, style: 'hybrid' })).toThrow(RangeError);
     expect(() => reason('INV_SWITCH_SWAP', { ...swap, slot: 'pocket' })).toThrow(RangeError);
+    // A better item than the setup of the page wears says why, by the lists or by a bonus, whole.
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, instead: 'D' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, instead: 'D', metric: 'magic attack', value: 3 })).toThrow(RangeError);
+    expect(reason('INV_SWITCH_SWAP', { ...swap, instead: 'D', lists: 5, shared: 5 })).toMatchObject({ provenance: 'RULE' });
     // Both counts or neither.
     expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', have: 2 })).toThrow(RangeError);
     expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', need: 2 })).toThrow(RangeError);

@@ -58,7 +58,9 @@
 // Three places ask: the walk of a setup for a listed pick and for a fill (select.js), and the bank's best
 // for an inventory switch (takeover.js), all by betterHeld(). A switch asks once more, the other way round:
 // where what is worn or carried already stands no lower than what would be brought, nothing is brought
-// (doesAsWell()).
+// (doesAsWell()). A switch the wiki packs and the bank holds asks too (betterSwitch(), for betterSwitch.js):
+// it gives way by the same order and to what is better in all, with the conditions above that are not of a
+// table; and the gear of another style an inventory carries is asked for that style alone (oneStyle).
 
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../data/order-exceptions.js';
 import { onlyInWilderness } from '../slayer/onlyWilderness.js';
@@ -145,9 +147,13 @@ const isModest = (variant) => variant.modest === true || hasWord(MODEST, labelsO
 
 const isForPrayer = (variant) => hasWord(PRAYER, labelsOf(variant)) && !isModest(variant);
 
-function hasOwnPurpose(variant) {
+// The words of a table whose worn gear serves more than one style at once. oneStyle: the pick is asked for
+// one style alone, as the switch of that style an inventory carries is (betterSwitch.js).
+const SEVERAL_STYLES = ['tribrid', 'hybrid'];
+function hasOwnPurpose(variant, { oneStyle = false } = {}) {
   const labels = labelsOf(variant);
-  return hasWord(OWN_PURPOSE, labels) || labels.some((label) => DEFENCE.test(label ?? '')) || isForPrayer(variant);
+  const words = oneStyle ? OWN_PURPOSE.filter((word) => !SEVERAL_STYLES.includes(word)) : OWN_PURPOSE;
+  return hasWord(words, labels) || labels.some((label) => DEFENCE.test(label ?? '')) || isForPrayer(variant);
 }
 
 // Whether the list of a table is written for switching what is worn: its gloves and boots are then chosen
@@ -216,9 +222,10 @@ function isForThePlace(activity, name) {
 const isForBonuses = (name) => !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
-export function mayGiveWay(call, place, name) {
+// oneStyle: as of hasOwnPurpose(); a table for switching is then no reason to stay either.
+export function mayGiveWay(call, place, name, { oneStyle = false } = {}) {
   const { variant } = call;
-  if (variant?.kind !== 'table' || !COMBAT_CLASSES.includes(variant.combatClass) || isForSwitching(variant) || hasOwnPurpose(variant)) return false;
+  if (variant?.kind !== 'table' || !COMBAT_CLASSES.includes(variant.combatClass) || (!oneStyle && isForSwitching(variant)) || hasOwnPurpose(variant, { oneStyle })) return false;
   if (place.row === 1 && place.tier === 1 && !isModest(variant)) return false;
   return isForBonuses(name);
 }
@@ -378,24 +385,55 @@ export function isOfWholeSet(ctx, worn, slot) {
 // above it (asUpgraded(), with like in the answer), to what stands above a higher row of its list
 // (aboveHigher(), with through and throughRow), and to what is better in all (betterInAll(), with
 // { metric, value, than } in the place of the lists).
-export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
+// oneStyle: the pick is asked for one style alone (mayGiveWay()), as the gear of another style an inventory
+// carries in the slots of what the setup wears (betterSwitch.js).
+export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null, oneStyle = false }) {
   const name = ctx.index.nameOf(pickId);
-  if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow, weaponRow === null ? undefined : cls)) return null;
+  if ((place !== null && !mayGiveWay(call, place, name, { oneStyle })) || !asksOrder(ctx, call, slot, weaponRow, weaponRow === null ? undefined : cls)) return null;
+  if (protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
+  if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant, cls)) return null;
+  return rankAbove(ctx, call, { slot, pickId, place, held, cls, weaponRow, listed: place !== null })[0] ?? null;
+}
+
+// What betterHeld() ranks: the held items the wiki places above a pick, the best first. listed: the pick has a
+// place in the list of call.variant, which a higher row of it may stand above (aboveHigher()).
+function rankAbove(ctx, call, { slot, pickId, place, held, cls, weaponRow, listed }) {
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
   const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow) && isBetter(ctx, call, { slot, place, row, id, other: pickRow, cls, weaponRow }))
     .map(([row, id]) => ({ id, row, by: placed(id, pickId)
-      ?? (place === null ? null : asUpgraded(ctx, slot, { id, pickId, cls, weaponRow }) ?? aboveHigher(ctx, call, slot, { id, pickId, place, cls }) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
+      ?? (place === null ? null : asUpgraded(ctx, slot, { id, pickId, cls, weaponRow }) ?? (listed ? aboveHigher(ctx, call, slot, { id, pickId, place, cls }) : null) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
     .filter(({ by }) => by !== null);
-  if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
-  if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant, cls)) return null;
   // What does the job gives the class something (doesItsJob()), so each of them has a place here.
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => byBonus.indexOf(row);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
   return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b))
-    .map(({ id, row, by }) => ({ id, row, ...by }))[0];
+    .map(({ id, row, by }) => ({ id, row, ...by }));
+}
+
+// Whether a switch of an inventory may give way at all (ruling E of the second round): not for a skilling
+// activity, a table closed for what no list counts, or the Wilderness, where cheap gear is packed to be lost.
+export const switchMayGiveWay = (ctx, call) => call.activity?.skilling !== true && call.variant?.closed !== true && !isOfWilderness(ctx, call);
+
+// The place a switch the wiki packs has: none in a list, and it is no fill either. It gives way by the order
+// that sets aside a listed pick (CLEAR), and to what is better in all.
+const PACKED = Object.freeze({ row: null, tier: null });
+
+// ctx, call: the SetupContext and the call of the setup on screen. pickId: the held copy of a switch the wiki's
+// inventory packs, of a worn slot. held(): Map<equipment row, held id>, what may be packed in its place. cls:
+// the style of the switch, its own.
+// → [{ id, row, lists, shared } | { id, row, metric, value, than }], the items of held() the wiki places above
+// it, by what sets aside a listed pick of a worn slot, the best first; [] where it stays. It stays where an
+// item is packed for a job of its own (an inventory packs an Ardougne cloak or an Explorer's ring for its
+// teleport, whatever a gear table names it for), or is worn against what the monsters there do, or for the
+// place; and where switchMayGiveWay() says no.
+export function betterSwitch(ctx, call, { slot, pickId, held, cls }) {
+  const name = ctx.index.nameOf(pickId);
+  if (typeof ctx.gearOrder?.compare !== 'function' || !ORDERED_SLOTS.includes(slot) || !switchMayGiveWay(ctx, call)) return [];
+  if (jobOfItem(name) !== null || PROTECTS.test(name) || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return [];
+  return rankAbove(ctx, call, { slot, pickId, place: PACKED, held, cls, weaponRow: null, listed: false });
 }
 
 // What a switch is packed for, where an item in use could do it (takeover.js): the bank's best for the job

@@ -23,6 +23,7 @@ import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { lacksOf } from './ammunition.js';
+import { checkPackedInstead, packedInstead, swapInstead } from './betterSwitch.js';
 import { clearForFill } from './checkBetter.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
@@ -208,7 +209,8 @@ const emptySaid = (said) => notFoundSaid(said) || said.status === 'covered' || s
 const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status === 'placeholder' && !(said.have > 0));
 // Whether what is said of a gear switch is that the setup wears the wiki's own item, with every copy
 // held: it is found, though the inventory draws it nowhere (its slot holds something else).
-const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.standIn?.kind === 'swap' || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
+// A held switch that gave way to a better item of the bank (betterSwitch.js) is found as well.
+const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || ['swap', 'better'].includes(said.standIn?.kind) || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
 // Whether a cell holds the ammunition of a weapon that stands in, in a slot of something else.
 const isAmmoOf = (said) => said?.standIn?.kind === 'ammo';
 // Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
@@ -700,6 +702,10 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       if (worn !== null) return coveredSaid(name, { ref: { wikiName: name }, by: 'worn', ownedId: worn }, family);
       if (family >= need) {
         const found = bankMode ? ownership.find(ref) : null;
+        // What the bank holds better for the job is packed in its place, or does the job where the setup wears it.
+        const better = book === null || found === null ? null : packedInstead(ctx, call, { ref, ownedId: found.ownedId, need, book, use: useFor(null), named: against.named, label: grid.label });
+        if (better?.stand) return stoodIn(name, better.stand, better.because, family);
+        if (better?.covered) return coveredSaid(name, better.covered, family);
         const warning = found === null ? null : found.cls === 'uncharged' ? notCharged(found.ownedId) : noAmmo(found.ownedId);
         return said('owned', family, reason('INV_SWITCH'), warning === null ? {} : { warning });
       }
@@ -763,10 +769,13 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       return row?.slot === slot && itemClass(row) === table.combatClass;
     });
     const carry = (group, slot) => {
-      const stand = done(slot) ? null : swapFor(ctx, call, table, slot, useFor(null));
+      const worn = done(slot) ? null : swapFor(ctx, call, table, slot, useFor(null));
+      // That setup may keep an item for more than one style at once; the switch is for one (betterSwitch.js).
+      const better = swapInstead(ctx, call, { table, stand: worn, use: useFor(null), label: grid.label });
+      const stand = better?.stand ?? worn;
       if (stand === null) return null;
       const { wikiName } = group.cell.ref;
-      const because = reason('INV_SWITCH_SWAP', { worn: group.verdict.coveredBy.wikiName, chosen: stand.ref.wikiName, slot, style: table.combatClass, variant: table.label });
+      const because = reason('INV_SWITCH_SWAP', { worn: group.verdict.coveredBy.wikiName, chosen: stand.ref.wikiName, slot, style: table.combatClass, variant: table.label, ...(better?.said ?? {}) });
       group.verdict = { need: group.need, ...stoodIn(wikiName, stand, because, group.verdict.have) };
       return stand;
     };
@@ -1445,11 +1454,18 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
         const could = takeOver(ctx, call, cell.ref, role, useOf(role, book, against, stood), { weapons: against.weapons, carried: book.carried });
         if (could !== null) fault(where, `${cell.ref.wikiName} is left empty, and ${could.stand ? `${could.stand.ref.wikiName} stands in for it` : `${could.covered.ref.wikiName} covers it`}`);
       }
+      // Packed as the wiki wrote it while the bank holds better for its job (betterSwitch.js).
+      if (book !== null && switches && shown.status === 'owned' && shown.reason?.code === 'INV_SWITCH') {
+        const found = ownership.find(cell.ref);
+        const could = found === null ? null : packedInstead(ctx, call, { ref: cell.ref, ownedId: found.ownedId, need: shown.need, book, use: useOf(null, book, against, stood), named: against.named, label: grid.label });
+        if (could !== null) fault(where, `${cell.ref.wikiName} is packed, and ${could.stand ? `${could.stand.ref.wikiName} goes before it` : `${could.covered.ref.wikiName}, which the setup wears, does its job`}`);
+      }
       continue;
     }
 
     const name = index.nameOf(stand.ownedId) ?? String(stand.ownedId);
     if (mode === 'recommended') fault(where, 'a stand-in in Recommended mode');
+    for (const what of checkPackedInstead(ctx, call, { cell, shown, need: shown.need ?? 1 })) fault(where, what);
     if (isAmmoOf(shown)) {
       // The ammunition of a weapon that stands in, in the slot of something else.
       const row = index.equipmentFor(stand.ownedId);

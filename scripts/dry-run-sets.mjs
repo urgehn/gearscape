@@ -27,7 +27,7 @@ import { cheapUnder, wildernessCheckData } from './dry-run-wilderness.mjs';
 // does not read; a test holds the two equal): those the tables that name the wiki's item give (D3,
 // D4), then what else the bank puts there.
 const TABLE_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
-export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo']);
+export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo', 'better']);
 // The kinds of a stand-in of a special-attack weapon, which one the setup carries may be.
 const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
