@@ -1472,4 +1472,56 @@ describe('saved.mjs', () => {
       expect(() => loadSaved(dir)).toThrow(/requests\.json is no list of requests$/);
     });
   });
+
+  // The prayer rulings ("Sources"): the whole monster bucket with the attack fields, which the rows of
+  // stage 2a take by page_name_sub, and the pages of what to pray, one text file each.
+  const PRAYER_FILES = {
+    'review-opus2-b41c/data/mon_all.json': {
+      bucket: [
+        { page_name: 'Vorkath', page_name_sub: 'Vorkath#Post-quest', name: 'Vorkath', id: ['8061'] },
+        { page_name: 'Vorkath', page_name_sub: 'Vorkath#Dragon Slayer II', name: 'Vorkath', id: ['8058'] },
+        { page_name: 'Test imp', page_name_sub: 'Test imp', name: 'Test imp' },
+      ],
+    },
+    'stage-3b/data/prayer_monsters_0.json': {
+      bucketQuery: "bucket('infobox_monster')",
+      bucket: [
+        { page_name: 'Vorkath', page_name_sub: 'Vorkath#Post-quest', id: ['9999'], attack_style: ['Ranged'], max_hit: ['1'] },
+        { page_name: 'Vorkath', page_name_sub: 'Vorkath#Post-quest', id: ['8061'], attack_style: ['Stab', 'Dragonfire'], max_hit: ['32 (Melee)'] },
+        { page_name: 'Vorkath', page_name_sub: 'Vorkath#Dragon Slayer II', id: ['1'], attack_style: ['Magic'] },
+      ],
+    },
+    'stage-3b/prayer-text/index.json': { 'Test boss/Strategies': { file: 'Test boss_Strategies.txt', from: 'stage-3b/data/prayer_pages_0.json', chars: 27 } },
+    'stage-3b/prayer-text/Test boss_Strategies.txt': 'Pray [[Protect from Melee]].\n',
+  };
+
+  it('saved: loadSaved reads the bucket and the pages of the prayer rulings, null until saved', () => {
+    withSaved({ ...SAVED_FILES, 'review-opus2-b41c/data/mon_all.json': PRAYER_FILES['review-opus2-b41c/data/mon_all.json'] }, (dir) => {
+      const saved = loadSaved(dir);
+      expect(saved.prayerPages).toBeNull();
+      // Without the bucket the rows are as they were saved.
+      expect(saved.monsterRows).toEqual(PRAYER_FILES['review-opus2-b41c/data/mon_all.json'].bucket);
+    });
+    withSaved({ ...SAVED_FILES, ...PRAYER_FILES }, (dir) => {
+      const saved = loadSaved(dir);
+      const [postQuest, dragonSlayer, imp] = PRAYER_FILES['review-opus2-b41c/data/mon_all.json'].bucket;
+
+      expect(saved.monsterRows).toEqual([
+        // Of two rows of its page_name_sub, the one with its ids.
+        { ...postQuest, attack_style: ['Stab', 'Dragonfire'], max_hit: ['32 (Melee)'] },
+        // Of one with other ids, that one; a field the bucket left out stays out.
+        { ...dragonSlayer, attack_style: ['Magic'] },
+        // A row the bucket does not have gets no field.
+        imp,
+      ]);
+      expect(saved.prayerPages).toBeInstanceOf(Map);
+      expect([...saved.prayerPages]).toEqual([['Test boss/Strategies', { title: 'Test boss/Strategies', content: 'Pray [[Protect from Melee]].\n' }]]);
+    });
+    // An index that is no map of titles to files of the folder is an error, not "not saved".
+    for (const index of [['Test boss/Strategies'], { 'Test boss/Strategies': { file: '../escape.txt' } }, { 'Test boss/Strategies': 'Test boss_Strategies.txt' }]) {
+      withSaved({ ...SAVED_FILES, ...PRAYER_FILES, 'stage-3b/prayer-text/index.json': index }, (dir) => {
+        expect(() => loadSaved(dir), JSON.stringify(index)).toThrow(/index\.json is no map of titles to files$/);
+      });
+    }
+  });
 });
