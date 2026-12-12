@@ -1153,6 +1153,7 @@ const SENTENCES = [
   ],
   // A tool that is no weapon.
   ['TOOL_CARRY', {}, 'Carried: it cannot be wielded, and works from the inventory.'],
+  ['TOOL_CARRY', { worn: 'Steam battlestaff' }, 'Carried: the Steam battlestaff takes the weapon slot. The wiki says it also works from the inventory.'],
   ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41).'],
   ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41, price: 18650 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41). About 18.7K.'],
   ['INV_FREE', { n: 27, product: 'ore' }, '27 slots are left free for ore.'],
@@ -1907,7 +1908,7 @@ describe('reasons: the catalogue', () => {
       INV_MISSING: ['price'],
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
-      TOOL_CARRY: ['skill', 'level', 'have'],
+      TOOL_CARRY: ['skill', 'level', 'have', 'worn'],
       TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for
       // an item of none; the ammunition each side fires where it fires some.

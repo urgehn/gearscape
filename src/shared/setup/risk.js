@@ -319,7 +319,8 @@ const noFigure = (why) => ({
 //   (cheaper and role are put on by select.js: the weapon it would wear under the limit while
 //   something is kept, and with nothing kept the listed weapon of least loss, the stage 3b part 1
 //   plan's D1)
-//   RiskEntry { place, ownedId, name, loss, basis, to, keepValue, designated }
+//   RiskEntry { place, ownedId, name, loss, basis, to, keepValue, designated }; place 'tool': the tool a
+//   skilling setup carries because it cannot wield it (slots.weapon.tool), the weapon of such a setup
 // The one place the figure and the kept items are worked out. kept: the K entries keptOf()
 // keeps over everything worn and carried; lost: the rest, in the order worn, then carried;
 // total: the sum of the losses of `lost` that are known; notCounted: those of `lost` whose loss
@@ -359,6 +360,8 @@ export function summariseRisk(selection, ctx, call, { keepers = [], leftOut = []
     const pick = selection?.slots?.[slot]?.pick;
     if (isObject(pick) && isObject(pick.risk)) add(slot, pick.ownedId, pick.risk);
   }
+  const tool = selection?.slots?.weapon?.tool;
+  if (isObject(tool?.risk)) add('tool', tool.ownedId, tool.risk);
   for (const carried of listOf(selection?.special)) {
     if (isObject(carried?.risk)) add('special', carried.ownedId, carried.risk);
   }
@@ -369,7 +372,7 @@ export function summariseRisk(selection, ctx, call, { keepers = [], leftOut = []
   const lost = entries.filter((entry) => !isKept.has(entry));
   const known = (entry) => Number.isFinite(entry.loss);
   const over = (entry) => !isKept.has(entry) && known(entry) && entry.loss > limit;
-  const weapon = entries.find((entry) => entry.place === 'weapon');
+  const weapon = entries.find((entry) => entry.place === 'weapon') ?? entries.find((entry) => entry.place === 'tool');
   const required = (entry) => entry.place !== 'weapon' && entry.place !== 'special' && selection.slots[entry.place]?.reason?.code === 'REQUIRED';
   return {
     active,

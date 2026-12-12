@@ -33,8 +33,10 @@ function namesFor(table, where, slot) {
 //   K3  no worn slot is blank while the bank holds a usable item that helps the skill in it, but where
 //       the wiki says to wear none or a two-handed weapon takes the hand; not asked under a risk profile
 //       that is on, which leaves out what costs too much to lose
+//   K4  the tool of the place is worn, or something is there to pack it: an inventory, whose cells are
+//       checkToolPacked()'s to judge, the setup's own or one that stands `below` it
 //   K5  no tool is carried while one of its kind is worn
-export function checkSkilling(result, rules, ctx, call, fault) {
+export function checkSkilling(result, rules, ctx, call, fault, { below = false } = {}) {
   if (rules === null || rules === undefined) return;
   const { index, ownership, conditionIndex, skilling: { table, tools } } = ctx;
   const nameOf = (id) => index.nameOf(id) ?? String(id);
@@ -67,10 +69,23 @@ export function checkSkilling(result, rules, ctx, call, fault) {
     const tool = tools.kinds[rules.tool.kind].rows.flatMap((row) => row.itemIds).find((each) => usable(each) && canUse(each) && wields(each));
     if (tool !== undefined) fault(slot, `K3: the slot is blank, and ${nameOf(tool)} can be used`);
   }
+  const isWorn = rules.tool !== null && tools.toolOfId(pickOf('weapon'))?.kind === rules.tool.kind;
+  if (rules.tool !== null && !isWorn && !below && listOf(result.inventories).length === 0) fault('inventory', `K4: ${rules.tool.name} is neither worn nor packed`);
   if (carried === null) return;
   if (tools.toolOfId(carried.ownedId)?.kind !== carried.kind || !usable(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and it is no held ${carried.kind} that can be used`);
   else if (!canUse(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and the account cannot use it`);
   else if (wields(carried.ownedId)) fault('weapon', `K3: ${carried.name} is carried, and the account can wield it`);
+}
+
+// The tool of a skilling setup, held to every inventory of it. placed: [where, cell, shown] of the grid as
+// it is drawn. worn, fault: as below.
+//   K4  a tool of the kind the place is for is packed where the setup wears none
+export function checkToolPacked(placed, rules, ctx, { worn = [] }, fault) {
+  if (rules === null || rules === undefined || rules.tool === null) return;
+  const isTool = (id) => ctx.skilling.tools.toolOfId(id)?.kind === rules.tool.kind;
+  const packs = (shown) => [shown.standIn?.ownedId, shown.heldAs?.id, ...listOf(shown.ref === undefined ? null : [shown.ref?.id])].some(isTool);
+  if (worn.some(isTool) || placed.some(([, , shown]) => shown?.held > 0 && packs(shown))) return;
+  fault('inventory', `K4: ${rules.tool.name} is neither worn nor packed`);
 }
 
 // An inventory GearScape packs (pack.js), from the bank, held to the cells it was made from. placed: [where,

@@ -89,6 +89,64 @@ describe('the tool of a skilling setup', () => {
   });
 });
 
+describe('the order of the tools the wiki does not list', () => {
+  const weaponOf = (slots, held, id, skills = HIGH) => setup(placeOf(slots, id), holding(held, skills)).slots.weapon;
+  // The ids of the uncharged crystal tools.
+  const INACTIVE = { pickaxe: 23682, harpoon: 23764 };
+
+  it('a held tool stands where the wiki lists one of its speed, and ahead of a slower one', () => {
+    const list = { weapon: ['Crystal pickaxe / Dragon pickaxe', 'Rune pickaxe', 'Adamant pickaxe'] };
+    const infernal = weaponOf(list, ['Infernal pickaxe', 'Rune pickaxe'], 'skilling:sandstone-rocks');
+    expect(infernal).toMatchObject({ pick: { name: 'Infernal pickaxe', wikiRow: null }, reason: reason('SKILL_TOOL', { kind: 'pickaxe', skill: 'Mining', level: 61 }) });
+    // As fast as the listed one that is held: the wiki's own is worn, and a second look of it is not ahead.
+    expect(weaponOf(list, ['Infernal pickaxe', 'Dragon pickaxe'], 'skilling:sandstone-rocks').pick).toMatchObject({ name: 'Dragon pickaxe', wikiRow: 1 });
+    expect(weaponOf(list, ['Gilded pickaxe', 'Rune pickaxe'], 'skilling:sandstone-rocks').pick).toMatchObject({ name: 'Rune pickaxe', wikiRow: 2 });
+    const axes = { weapon: ['Crystal axe', 'Dragon axe', 'Bronze axe'] };
+    expect(weaponOf(axes, ['Rune axe', 'Bronze axe'], 'skilling:trouble-brewing').pick.name).toBe('Rune axe');
+  });
+
+  it('never ahead of the first row, nor against the order of the wiki: Golem crafting lists the Rune pickaxe first', () => {
+    const list = { weapon: ['Rune pickaxe', 'Crystal pickaxe / Dragon pickaxe'] };
+
+    expect(weaponOf(list, ['Infernal pickaxe', 'Rune pickaxe'], 'skilling:golem-crafting').pick.name).toBe('Rune pickaxe');
+    expect(weaponOf(list, ['Dragon pickaxe', 'Rune pickaxe'], 'skilling:golem-crafting').pick.name).toBe('Rune pickaxe');
+    expect(weaponOf({ weapon: ['Dragon axe', 'Rune axe'] }, ['Crystal axe', 'Dragon axe'], 'skilling:fishing-trawler').pick.name).toBe('Dragon axe');
+  });
+
+  it('an inactive crystal tool is the dragon tool it works as', () => {
+    const held = [INACTIVE.pickaxe, 'Dragon pickaxe', 'Rune pickaxe'];
+
+    expect(weaponOf(PICKAXES, held).pick.name).toBe('Dragon pickaxe');
+    expect(weaponOf(PICKAXES, [INACTIVE.pickaxe, 'Rune pickaxe']).pick.ownedId).toBe(INACTIVE.pickaxe);
+    // It is no reason to leave the slot empty: the dragon tool asks for less to wield.
+    const low = { ...HIGH, attack: 60 };
+    expect(weaponOf({ weapon: ['Crystal harpoon / Infernal harpoon', 'Dragon harpoon'] }, [INACTIVE.harpoon, 'Dragon harpoon'], 'boss:tempoross', low).pick.name).toBe('Dragon harpoon');
+    expect(setup(generalActivity('mining'), holding(held, HIGH)).slots.weapon.pick.name).toBe('Dragon pickaxe');
+  });
+
+  it('keeps the slot from what is no tool in a lower row', () => {
+    const rift = { weapon: ['Crystal pickaxe / Dragon pickaxe', 'Rune pickaxe', 'Adamant pickaxe', 'Twinflame staff / Steam battlestaff'] };
+    expect(weaponOf(rift, ['Infernal pickaxe', 'Steam battlestaff'], 'skilling:guardians-of-the-rift').pick.name).toBe('Infernal pickaxe');
+    expect(weaponOf(rift, ['Iron pickaxe', 'Steam battlestaff'], 'skilling:guardians-of-the-rift').pick.name).toBe('Iron pickaxe');
+    const cold = { weapon: ['Infernal axe', 'Dragon axe / Bruma torch / Imcando hammer'] };
+    expect(weaponOf(cold, ['Rune axe', 'Bruma torch', 'Imcando hammer'], 'boss:wintertodt').pick.name).toBe('Rune axe');
+    // Where the account cannot use the tool the rest of the list is worn.
+    expect(weaponOf(rift, ['Infernal pickaxe', 'Steam battlestaff'], 'skilling:guardians-of-the-rift', { ...HIGH, mining: 30 }).pick.name).toBe('Steam battlestaff');
+  });
+
+  it('is packed where the wiki puts something else in the hand first', () => {
+    const list = { weapon: ['Steam battlestaff / Infernal harpoon', 'Dragon harpoon'] };
+    const { slots, inventories } = setup(placeOf(list, 'boss:tempoross'), holding(['Steam battlestaff', 'Dragon harpoon'], HIGH));
+    expect(slots.weapon.pick).toMatchObject({ name: 'Steam battlestaff', wikiRow: 1 });
+    expect(inventories[0].cells[0]).toMatchObject({ ref: { wikiName: 'Dragon harpoon' }, held: 1, reason: reason('TOOL_CARRY', { worn: 'Steam battlestaff' }) });
+    expect(reasonSentence(inventories[0].cells[0].reason)).toBe('Carried: the Steam battlestaff takes the weapon slot. The wiki says it also works from the inventory.');
+    // Of two equals the one that is the tool is worn, and nothing is packed.
+    const both = setup(placeOf(list, 'boss:tempoross'), holding(['Steam battlestaff', 'Infernal harpoon', 'Dragon harpoon'], HIGH));
+    expect(both.slots.weapon.pick.name).toBe('Infernal harpoon');
+    expect(both.inventories).toEqual([]);
+  });
+});
+
 describe('what a skilling setup wears where the wiki list is open', () => {
   it('a piece of the outfit of the skill, alone as well, then Graceful', () => {
     const { slots } = setup(placeOf({}), holding(['Prospector jacket', 'Graceful top', 'Graceful legs'], HIGH));
@@ -506,6 +564,9 @@ describe('checkSetup() of a skilling setup', () => {
   it('K4 and K5: one tool of a kind, and never none while one can be used', () => {
     const { inventories: [{ cells }] } = setup(skillingActivity('Volcanic Mine'), holding('skiller'));
     const at = cells.findIndex((cell) => cell?.ref?.wikiName === 'Crystal pickaxe');
+    // The tool is lost: no hand holds it, and the inventory does not pack it.
+    expect(broken(placeOf({ weapon: ['Steam battlestaff / Infernal harpoon', 'Dragon harpoon'] }, 'boss:tempoross'), holding(['Steam battlestaff', 'Dragon harpoon'], HIGH), ({ inventories }) => { inventories[0].cells[0] = null; }))
+      .toContain('inventory 1, inventory: K4: Dragon harpoon is neither worn nor packed');
     const toolCell = (change) => broken(skillingActivity('Volcanic Mine'), holding('skiller'), ({ inventories }) => Object.assign(inventories[0].cells[at], change));
 
     expect(toolCell({ status: 'missing', coveredBy: null })).toEqual([`inventory 1, slot ${at + 1}: K4: Crystal pickaxe is left empty, and the bank holds a pickaxe that can be used`]);
@@ -551,6 +612,25 @@ describe('the wiki pages of the skilling places', () => {
     const { weapon } = buildSetup(held, { ...callFor(activity, activity.variants[0]), risk: { zone: 'approach', kept: 0, limit: 100_000, on: true } }, 'bank').slots;
     expect(weapon).toMatchObject({ pick: { name: 'Rune pickaxe' }, reason: { code: 'SKILL_TOOL' } });
     expect(weapon.skipped.map((skip) => [skip.ref.wikiName, skip.reason.code])).toContainEqual(['Dragon pickaxe', 'SKIP_RISK_LIMIT']);
+    // A tool that is carried is brought under the same rule, counted, and kept before anything else.
+    const risked = (names, skills, risk) => {
+      const ctx = contextFor(holding(names, { ...HIGH, ...skills }));
+      const call = { ...callFor(activity, activity.variants[0]), risk: { zone: 'approach', limit: 100_000, on: true, ...risk } };
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return result;
+    };
+    const none = risked(['Dragon pickaxe', 'Rune pickaxe'], { attack: 30 }, { kept: 0 });
+    expect(none.slots.weapon.tool.name).toBe('Rune pickaxe');
+    expect(none.risk.lost).toMatchObject([{ place: 'tool', name: 'Rune pickaxe' }]);
+    expect(none.risk.total).toBeGreaterThan(0);
+    const kept = risked(['Dragon pickaxe', 'Rune pickaxe'], { attack: 30 }, { kept: 3 });
+    expect(kept.slots.weapon.tool).toMatchObject({ name: 'Dragon pickaxe', risk: { designated: true, kept: true } });
+    expect(kept.risk.keptItems).toMatchObject([{ place: 'tool', designated: true }]);
+    // Where every one of them costs more than the limit, the one that costs least is carried, and said.
+    const dear = risked(['Dragon pickaxe', 'Rune pickaxe'], { attack: 30 }, { kept: 0, limit: 100 });
+    expect(dear.slots.weapon.tool.name).toBe('Rune pickaxe');
+    expect(dear.notes.filter((note) => note.code === 'RISK_WEAPON_UNKEPT')).toMatchObject([{ params: { item: 'Rune pickaxe' } }]);
     for (const name of ['mid', 'late', 'skiller-low']) {
       for (const limit of [10_000, 1_000_000]) {
         const ctx = contextFor(holding(name, HIGH));

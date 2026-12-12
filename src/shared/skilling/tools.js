@@ -2,8 +2,9 @@
 // account uses, and whether it wields or carries it. Everything the wiki says of a tool stands in
 // skilling.json; this module reads those rows against the item index.
 //
-// ToolRow { kind, label, skill, name, level, attack, speed, needs, wield, felling, rank, itemIds }
+// ToolRow { kind, label, skill, name, level, attack, speed, pace, needs, wield, felling, rank, itemIds }
 //   level, attack: the levels of the skill and of Attack the wiki states, null where it states none.
+//   pace: the speed it is ranked by, which a tool without a figure has too (paceOf()).
 //   needs: a condition on using it (a quest), wield: one on wielding it beside Attack, or null.
 //   rank: its place among the tools of its kind, 0 the best. itemIds: every item that is this tool,
 //   its other looks and its charged and uncharged copies included.
@@ -25,6 +26,13 @@ function idsOf(index, name, version) {
   return distinct(named.flatMap((id) => [id, ...index.family(id)]));
 }
 
+// How much a speed is ahead of another: below 0 where `a` is the faster one.
+const gainOf = (tool) => (a, b) => (tool.speed.lowerIsBetter ? a - b : b - a);
+const levelOf = (tool, row) => row.level ?? tool.rows.find((other) => other.name === row.speedOf)?.level ?? 0;
+// The speed a row is ranked by: its own, else that of the fastest tool of its level or below.
+const paceOf = (tool, row) => row.speed
+  ?? tool.rows.filter((other) => other.speed !== null && levelOf(tool, other) <= levelOf(tool, row)).map((other) => other.speed).sort(gainOf(tool))[0];
+
 // tool: one kind of skilling.json's `tools`. → its rows, the best first: by what the wiki's speed
 // column says, then the higher level, then the plain axe before the felling axe of its metal (the wiki
 // gives that one's bonus only with forester's rations), then one that can be wielded (a Barb-tail
@@ -32,13 +40,10 @@ function idsOf(index, name, version) {
 // stands with the fastest tool of its level or below, behind those that have one; a level the wiki does
 // not state is read for the order from the tool the speed is (speedOf).
 export function rankedRows(tool) {
-  const gain = (a, b) => (tool.speed.lowerIsBetter ? a - b : b - a);
-  const figures = tool.rows.filter((row) => row.speed !== null);
-  const levelOf = (row) => row.level ?? tool.rows.find((other) => other.name === row.speedOf)?.level ?? 0;
-  const speedOf = (row) => row.speed ?? figures.filter((other) => levelOf(other) <= levelOf(row)).map((other) => other.speed).sort(gain)[0];
+  const gain = gainOf(tool);
   const at = new Map(tool.rows.map((row, i) => [row, i]));
-  return [...tool.rows].sort((a, b) => gain(speedOf(a), speedOf(b))
-    || levelOf(b) - levelOf(a)
+  return [...tool.rows].sort((a, b) => gain(paceOf(tool, a), paceOf(tool, b))
+    || levelOf(tool, b) - levelOf(tool, a)
     || Number(a.felling === true) - Number(b.felling === true)
     || Number(a.attack === null) - Number(b.attack === null)
     || Number(a.speed === null) - Number(b.speed === null)
@@ -62,6 +67,7 @@ function toolRows(kind, tool, index) {
     level: row.level,
     attack: row.attack,
     speed: row.speed,
+    pace: paceOf(tool, row),
     needs: row.needs ?? null,
     wield: row.wield ?? null,
     felling: row.felling === true,
@@ -72,7 +78,8 @@ function toolRows(kind, tool, index) {
 
 // table: skilling.json. index: the wiki item index.
 // → Tools {
-//     kinds: { [kind]: { label, skill, rows: [ToolRow] } }   pickaxe, axe, harpoon
+//     kinds: { [kind]: { label, skill, rows: [ToolRow], gain(a, b) } }   pickaxe, axe, harpoon; gain: below 0
+//       where the speed a is ahead of b, 0 where they are the same
 //     toolOfId(itemId)  → ToolRow | null
 //     toolOf(name)      → ToolRow | null: the tool a wiki name names, with or without its version
 //     handKindOf(name)  → the kind of the hand tool a name is ('hammer'), or null
@@ -86,7 +93,7 @@ export function buildTools(table, index) {
   const byName = new Map();
   for (const [kind, tool] of Object.entries(table?.tools ?? {})) {
     const rows = toolRows(kind, tool, index);
-    kinds[kind] = Object.freeze({ label: tool.label, skill: tool.skill, rows });
+    kinds[kind] = Object.freeze({ label: tool.label, skill: tool.skill, rows, gain: gainOf(tool) });
     for (const row of rows) {
       row.itemIds.forEach((id) => byId.set(id, row));
       const source = tool.rows.find((each) => each.name === row.name);
@@ -173,16 +180,16 @@ export function wieldBar(row, ownedId, ctx, call = null) {
   return null;
 }
 
-// The held copy of a tool and the place it has among its kind: an inactive crystal tool stands right
-// behind the dragon tool it then works as.
+// The held copy of a tool, the place it has among its kind and the speed it works at: an inactive
+// crystal tool stands right behind the dragon tool it then works as.
 function heldTool(row, rows, ctx) {
   const found = wholeCopy(ctx.ownership, row.itemIds);
   if (found === null) return null;
   const dragon = found.cls === 'uncharged' && CRYSTAL.test(row.name) ? rows.find((other) => other.name === row.name.replace(CRYSTAL, 'Dragon ')) : undefined;
-  return { row, found, rank: dragon === undefined ? row.rank : dragon.rank + 0.5 };
+  return { row, found, rank: dragon === undefined ? row.rank : dragon.rank + 0.5, pace: (dragon ?? row).pace };
 }
 
-// Every held tool of a kind that the account may use, the best first. → [{ row, found, rank }]
+// Every held tool of a kind that the account may use, the best first. → [{ row, found, rank, pace }]
 export function usableTools(kind, ctx, call = null) {
   const rows = ctx.skilling?.tools.kinds[kind]?.rows ?? [];
   return rows

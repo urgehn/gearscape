@@ -68,9 +68,8 @@ export function toolCellsOf(rules, ctx, call, { worn = [], cells = [] } = {}) {
     if (packed.has(kind) && !ref.itemIds.includes(packed.get(kind))) return { covered: packed.get(kind), by: 'grid' };
     const isUsable = (id) => useState(tools.toolOfId(id), ctx, call) !== 'unmet';
     const held = listOf(ref.itemIds).filter((id) => tools.toolOfId(id)?.kind === kind);
-    const best = (rules.carried?.kind === kind ? rules.carried.ownedId : null)
+    const best = (rules.tool?.kind === kind ? rules.tool.ownedId : null)
       ?? wholeCopy(ownership, held.filter(isUsable))?.ownedId
-      ?? (rules.tool?.kind === kind ? rules.tool.ownedId : null)
       ?? usableTools(kind, ctx, call)[0]?.found.ownedId ?? null;
     if (best === null) {
       const [own] = held.filter((id) => ownership.qty(id) > 0);

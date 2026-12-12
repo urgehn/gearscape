@@ -321,7 +321,7 @@ export function checkOtherInventories(results, ctx, call, mode, { carried = [], 
 // inventories a stand-in from the bank: in bank mode with a known bank alone, from what the setup
 // wears and carries; null otherwise, so that nothing stands in.
 function roleBookOf(ctx, call, mode, { worn = [], carried = [] } = {}) {
-  return mode === 'bank' && ctx.ownership.bankKnown === true ? createRoleBook(ctx, call, { worn, carried, skill: skillRulesOf(ctx, call) }) : null;
+  return mode === 'bank' && ctx.ownership.bankKnown === true ? createRoleBook(ctx, call, { worn, carried, skill: skillRulesOf(ctx, call)?.beside(worn) ?? null }) : null;
 }
 
 // slots: the SlotBank of each worn slot of a setup, or nothing. → [itemId]: the ownedIds of its
@@ -1373,7 +1373,7 @@ export function checkSetup(result, ctx, call) {
   }
 
   checkTabs(result, ctx, call, fault);
-  checkSkilling(result, roles?.skill ?? null, ctx, call, fault);
+  checkSkilling(result, roles?.skill ?? null, ctx, call, fault, { below: otherGrids(call.activity, call.variant).length > 0 });
   checkRisk(result, ctx, call, { reasons, required }, problems);
   return problems;
 }
@@ -1696,6 +1696,7 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     }
     items.push({ place: slot, ownedId: pick.ownedId, shown: pick.risk ?? null, details: listOf(slots[slot].details) });
   }
+  if (isRecord(slots.weapon?.tool)) items.push({ place: 'tool', ownedId: slots.weapon.tool.ownedId, shown: slots.weapon.tool.risk ?? null, details: [] });
   listOf(result.special).filter(isRecord).forEach((entry) => items.push({ place: 'special', ownedId: entry.ownedId, shown: entry.risk ?? null, details: listOf(entry.reasons) }));
   for (const item of items) {
     item.name = index.nameOf(item.ownedId);
@@ -1764,8 +1765,8 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     if (item.risk.basis === 'gone' && !isRequired(item.place)) line(1, `${item.where}: ${item.name} is worn, and the wiki says it is lost for good`);
     // 2. Nothing of an unknown loss that the game values over the limit, or not at all.
     if (item.risk.basis !== 'gone' && !isWearable(item.risk, limit)) line(2, `${item.where}: ${item.name} has no known loss, and the game values it at ${String(item.risk.keepValue)}`);
-    // 3. Kept, or the limit or less, but the weapon and an excused required item.
-    if (item.place !== 'weapon' && !isKept(item) && !(item.risk.limitValue <= limit) && !excused(item)) {
+    // 3. Kept, or the limit or less, but the weapon, a tool carried in its stead and an excused required item.
+    if (!['weapon', 'tool'].includes(item.place) && !isKept(item) && !(item.risk.limitValue <= limit) && !excused(item)) {
       line(3, `${item.where}: ${item.name} costs ${String(item.risk.limitValue)} gp to lose, more than the limit of ${limit} gp, and is not kept`);
     }
     // 7. No piece of a set, but of a set a row of required items locks.
@@ -1782,20 +1783,20 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   // the weapon and what a row of required items locks.
   const floorOf = Math.min(...listOf(risk.keptItems).filter((entry) => entry?.designated === true).map((entry) => entry.keepValue).filter(Number.isFinite));
   for (const item of outside) {
-    if (item.place === 'weapon' || isRequired(item.place) || !Number.isFinite(item.risk.keepValue)) continue;
+    if (['weapon', 'tool'].includes(item.place) || isRequired(item.place) || !Number.isFinite(item.risk.keepValue)) continue;
     if (item.risk.keepValue * ORDER_MARGIN > floorOf) line(5, `${item.where}: ${item.name} is worth ${item.risk.keepValue}, nearly as much as the cheapest item meant to be kept (${floorOf})`);
   }
 
   // 8. At most `kept` items over the limit, the weapon and each excused required item besides,
   // each named by RISK_WEAPON_UNKEPT; and that sentence only where it is true.
   const over = items.filter((item) => !(item.risk.limitValue <= limit));
-  const weaponItem = items.find((item) => item.place === 'weapon') ?? null;
+  const weaponItem = items.find((item) => item.place === 'weapon') ?? items.find((item) => item.place === 'tool') ?? null;
   const weaponNotes = noted('RISK_WEAPON_UNKEPT').filter((entry) => entry.params?.role === undefined || ['cheapest', 'cheapestFill'].includes(entry.params?.role));
   const weaponUnkept = weaponItem !== null && !isKept(weaponItem) && over.includes(weaponItem);
   if (weaponUnkept !== (weaponNotes.length === 1 && weaponNotes[0].params?.item === weaponItem?.name) || weaponNotes.length > 1) {
     line(8, weaponUnkept ? `${weaponItem.name} is worn over the limit and not kept, and RISK_WEAPON_UNKEPT does not name it` : 'RISK_WEAPON_UNKEPT names the weapon, and it is kept or under the limit');
   }
-  if (kept === 0 && weaponUnkept) checkNothingKept(ctx, call, weaponItem, weaponNotes[0] ?? null, required, line);
+  if (kept === 0 && weaponUnkept && weaponItem.place === 'weapon') checkNothingKept(ctx, call, weaponItem, weaponNotes[0] ?? null, required, line);
   if (kept !== 0 && weaponNotes.some((entry) => ['cheapest', 'cheapestFill'].includes(entry.params?.role))) line(8, `RISK_WEAPON_UNKEPT of the role ${weaponNotes.find((entry) => entry.params?.role !== undefined).params.role} stands, and something is kept`);
   const counted = over.filter((item) => !(item === weaponItem && weaponUnkept) && !excused(item));
   if (counted.length > kept) line(8, `${counted.length} items cost more than the limit of ${limit} gp to lose (${counted.map((item) => item.name).join(', ')}), and ${kept} are kept`);

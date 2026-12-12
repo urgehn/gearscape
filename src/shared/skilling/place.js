@@ -4,6 +4,7 @@
 
 import { evaluateCondition } from '../setup/conditions.js';
 import { reason } from '../setup/reasons.js';
+import { isCheap, isWearable, riskOf } from '../setup/risk.js';
 import { skillName, toolAsks, toolWhy, usableTools, useState, wholeCopy, wieldBar } from './tools.js';
 
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
@@ -34,31 +35,66 @@ function weaponsOf(variant) {
   return all.sort((a, b) => a.order.reduce((apart, each, at) => apart || each - b.order[at], 0));
 }
 
+const topRow = (weapons) => Math.min(...weapons.map((each) => each.row));
+// The ToolRow an alternative of a list stands for, or undefined.
+const toolOfAlt = (alt, tools) => alt.ref.itemIds.map((id) => tools.toolOfId(id)).find((each) => each !== null);
+
+// The kind of tool the first row of a table's weapon lists names, or null for none.
+function topKindOf(weapons, tools) {
+  const top = topRow(weapons);
+  return weapons.filter(({ row }) => row === top).map(({ alt }) => toolOfAlt(alt, tools)).find((tool) => tool !== undefined)?.kind ?? null;
+}
+
 // The kind of tool the weapon slot of a table is for: the pickaxe, axe or harpoon its first row names,
 // else the tool of the skill; null for neither (the Magic secateurs at Tangleroot).
-export function toolKindOf(variant, where, tools) {
-  const weapons = weaponsOf(variant);
-  const top = Math.min(...weapons.map((each) => each.row));
-  for (const { alt, row } of weapons) {
-    if (row !== top) continue;
-    const tool = alt.ref.itemIds.map((id) => tools.toolOfId(id)).find((each) => each !== null);
-    if (tool !== undefined) return tool.kind;
+export const toolKindOf = (variant, where, tools) => topKindOf(weaponsOf(variant), tools) ?? where.tool;
+
+// The held tools of a kind the account may use, in the order the setup tries them: that of the wiki's
+// list. A tool the list does not name stands behind every listed one of its speed (an Infernal pickaxe
+// where the Dragon pickaxe is), else ahead of the first row that names a slower one; never ahead of the first
+// row of the list, whose items are the wiki's first choice, and behind the whole list in the Wilderness,
+// where the list is of what may be lost. An inactive crystal tool is the dragon tool it works as.
+// → [{ row, found, at, inRow }]: at: its place among the alternatives of weaponsOf(); inRow: the row of the
+//   table it stands at, Infinity for a tool behind the list
+function toolsInOrder(kind, weapons, where, tools, ctx, call) {
+  const { gain } = tools.kinds[kind];
+  const listed = weapons.flatMap(({ alt, row }, at) => {
+    const tool = toolOfAlt(alt, tools);
+    return tool?.kind === kind ? [{ pace: tool.pace, ids: alt.ref.itemIds, at, inRow: row }] : [];
+  });
+  const top = topRow(weapons);
+  function placeOf({ row, found, pace }) {
+    const own = pace === row.pace ? listed.find((each) => each.ids.includes(found.ownedId)) : undefined;
+    if (own !== undefined) return own;
+    if (call.activity?.wilderness === undefined || call.activity.wilderness === null) {
+      const same = listed.findLast((each) => gain(each.pace, pace) === 0);
+      if (same !== undefined) return { at: same.at + 0.5, inRow: same.inRow };
+      const slower = listed.find((each) => gain(pace, each.pace) < 0);
+      if (slower !== undefined) return { at: slower.at + (slower.inRow === top ? 0.5 : -0.5), inRow: slower.inRow };
+    }
+    return { at: Infinity, inRow: Infinity };
   }
-  return where.tool;
+  // usableTools() answers the best first, and the sort keeps that order where two stand at one place.
+  return usableTools(kind, ctx, call)
+    .map((held) => [held, placeOf(held)])
+    .map(([{ row, found }, { at, inRow }]) => ({ row, found, at, inRow }))
+    .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at));
 }
 
 // ctx, call: the pair of context.js; call.variant is the table that is walked.
 // → null for a setup that is fought, or that the skilling table does not know; else SkillRules {
 //     where: placeOf()'s answer, skill: the skill's name,
-//     tool: { kind, ownedId, name, row, bar } | null   the tool the account uses here: the first of
-//       the table's own list it may use, else the best of its kind (usableTools()); bar: why it is
-//       carried and not wielded (wieldBar()), null where it is wielded
+//     tool: { kind, ownedId, name, row, bar } | null   the tool the account uses here, the first of
+//       toolsInOrder(); bar: why it is carried and not wielded (wieldBar()), null where it is wielded
 //     carried: the tool as the inventory packs it, { kind, ownedId, name, reason: TOOL_CARRY }, or null
-//     weaponSkip(ownedId, item) → null, or { reason: Reason|null } for a tool that is not worn: its
-//       level is too low, it cannot be wielded, or another of its kind is carried
-//     wornTools(veto) → [{ found, reason, refused }]: the tools of the kind the weapon slot may wear where
-//       the list gives it nothing, the best first; refused: what veto(ownedId) says of it, or null. []
-//       where one is carried
+//     beside(worn) → these rules for the inventories of a setup that wears these ids: where none of them is
+//       a tool of the kind, `carried` is the tool all the same, as the weapon slot holds something else
+//     weaponSkip(ownedId, item, { tool, alt }) → null, or { reason: Reason|null } for an item the weapon slot
+//       does not wear: a tool whose level is too low, that cannot be wielded, or another than `tool`, the one
+//       toolFor() chose; and what is no tool, where it stands behind that tool on a list that is for one
+//     toolFor(veto) → { ownedId, at, inRow } of the first tool the weapon slot may wear, or null
+//     wornTools(veto) → [{ found, reason, refused }]: the tools of the kind the weapon slot may wear, in their
+//       order; refused: what veto(ownedId) says of it, or null. [] where one is carried
 //     hits(slot, allows) → { hits: [{ found, reason }], skips: [{ ownedId, reason }], vetoed }: the held
 //       items of the skill's ladder for a worn slot, the best first. allows(ownedId, name) → null, or
 //       { reason, veto? } for a copy the walk refuses
@@ -83,36 +119,49 @@ export function skillRulesOf(ctx, call) {
     return unmet === undefined ? null : { reason: cantWear(item, unmet, ctx) };
   }
 
+  const weapons = weaponsOf(call.variant);
+  const asked = topKindOf(weapons, tools);
+  const kind = asked ?? where.tool;
+  const inOrder = kind === null ? [] : toolsInOrder(kind, weapons, where, tools, ctx, call);
+  const barOf = ({ row, found }) => wieldBar(row, found.ownedId, ctx, call);
+
+  // The tool is chosen under the Wilderness rule where that runs (select.js): one that may be lost, and
+  // with nothing kept one that costs the limit or less, else the one that costs least.
   function pickTool() {
-    const kind = toolKindOf(call.variant, where, tools);
-    if (kind === null) return null;
-    const listed = weaponsOf(call.variant).map(({ alt }) => {
-      const ids = alt.ref.itemIds.filter((id) => tools.toolOfId(id)?.kind === kind && useState(tools.toolOfId(id), ctx, call) !== 'unmet');
-      return wholeCopy(ownership, ids);
-    }).find((found) => found !== null);
-    const found = listed ?? usableTools(kind, ctx, call)[0]?.found ?? null;
-    if (found === null) return null;
-    const row = tools.toolOfId(found.ownedId);
-    return { kind, ownedId: found.ownedId, name: ctx.index.nameOf(found.ownedId), row, bar: wieldBar(row, found.ownedId, ctx, call) };
+    const { on = false, kept, limit } = call.risk ?? {};
+    const ruled = on === true && Boolean(ctx.deathIndex) && Boolean(ctx.prices);
+    const lossOf = ({ found }) => riskOf(ctx, found.ownedId).limitValue;
+    const may = ruled ? inOrder.filter(({ found }) => isWearable(riskOf(ctx, found.ownedId), limit)) : inOrder;
+    const first = !ruled || kept > 0 ? may[0]
+      : may.find(({ found }) => isCheap(riskOf(ctx, found.ownedId), limit)) ?? [...may].sort((a, b) => lossOf(a) - lossOf(b))[0];
+    if (first === undefined) return null;
+    return { kind, ownedId: first.found.ownedId, name: ctx.index.nameOf(first.found.ownedId), row: first.row, bar: barOf(first) };
   }
 
   const tool = pickTool();
   const { bar = null } = tool ?? {};
-  const carried = bar === null ? null : Object.freeze({
-    kind: tool.kind,
-    ownedId: tool.ownedId,
-    name: tool.name,
-    reason: reason('TOOL_CARRY', bar.plain === true ? {} : { skill: skillName(bar.skill), level: bar.level, have: bar.have }),
-  });
+  const packed = (params) => Object.freeze({ kind: tool.kind, ownedId: tool.ownedId, name: tool.name, reason: reason('TOOL_CARRY', params) });
+  const carried = bar === null ? null : packed(bar.plain === true ? {} : { skill: skillName(bar.skill), level: bar.level, have: bar.have });
 
-  function weaponSkip(ownedId, item) {
+  function beside(worn) {
+    if (tool === null || carried !== null || worn.some((id) => tools.toolOfId(id)?.kind === kind)) return rules;
+    const inHand = worn.find((id) => ctx.index.equipmentFor(id)?.slot === 'weapon');
+    return { ...rules, carried: packed(inHand === undefined ? {} : { worn: ctx.index.nameOf(inHand) }) };
+  }
+
+  function weaponSkip(ownedId, item, { tool: chosen = null, alt = null } = {}) {
     const row = tools.toolOfId(ownedId);
-    if (row === null) return null;
+    if (row === null) {
+      if (chosen === null || asked === null) return null;
+      const at = weapons.findIndex((each) => each.alt === alt);
+      const leads = at >= 0 && weapons[at].row === topRow(weapons) && chosen.inRow !== weapons[at].row;
+      return leads ? null : { reason: null };
+    }
     const short = whyNot(item, toolAsks(row));
     if (short !== null) return short;
     if (carried !== null && row.kind === carried.kind) return { reason: null };
     const unwielded = wieldBar(row, ownedId, ctx, call);
-    if (unwielded === null) return null;
+    if (unwielded === null) return chosen !== null && row.kind === kind && chosen.ownedId !== ownedId ? { reason: null } : null;
     return { reason: unwielded.plain === true ? null : cantWear(item, { t: 'skill', skill: unwielded.skill, level: unwielded.level }, ctx) };
   }
 
@@ -124,10 +173,13 @@ export function skillRulesOf(ctx, call) {
 
   const whyTool = (row) => index.whyOf(toolWhy(row), ownership, { unknown: unknownOf(toolAsks(row)) });
   function wornTools(veto = null) {
-    if (tool === null || carried !== null) return [];
-    return usableTools(tool.kind, ctx, call)
-      .filter(({ row, found }) => wieldBar(row, found.ownedId, ctx, call) === null)
-      .map(({ row, found }) => ({ found, reason: whyTool(row), refused: veto?.(found.ownedId) ?? null }));
+    if (carried !== null) return [];
+    return inOrder.filter((each) => barOf(each) === null)
+      .map(({ row, found, at, inRow }) => ({ found, at, inRow, reason: whyTool(row), refused: veto?.(found.ownedId) ?? null }));
+  }
+  function toolFor(veto = null) {
+    const first = wornTools(veto).find((each) => each.refused === null);
+    return first === undefined ? null : { ownedId: first.found.ownedId, at: first.at, inRow: first.inRow };
   }
 
   function hits(slot, allows) {
@@ -155,11 +207,13 @@ export function skillRulesOf(ctx, call) {
     return { hits: out, skips, vetoed };
   }
 
-  return {
+  const rules = {
     where,
     skill,
     tool,
     carried,
+    beside,
+    toolFor,
     weaponSkip,
     whyTool,
     whyNot,
@@ -171,4 +225,5 @@ export function skillRulesOf(ctx, call) {
       ? { why: 'noHelp', skill }
       : { why: 'toolCarried', weapon: carried.name, ...(bar.plain === true ? {} : { requirement: `${bar.level} ${skillName(bar.skill)}`, have: bar.have }) }),
   };
+  return rules;
 }

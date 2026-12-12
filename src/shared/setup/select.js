@@ -452,7 +452,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
         ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
           ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
           : null)
-        ?? (asWeapon && skillRules !== null ? skillRules.weaponSkip(ownedId, item) : null);
+        ?? (asWeapon && skillRules !== null ? skillRules.weaponSkip(ownedId, item, { tool: state.tool ?? null, alt }) : null);
       if (!copy) {
         if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.weapon }), found };
         const vetoed = typeof state.veto === 'function' ? setSkip(ownedId, state) ?? state.veto(ownedId) : null;
@@ -855,7 +855,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // and no fill costs the limit or less; the review of stage 3b part 1, finding 1): of the fills the
   // walk would compete, the one that costs least to lose, with FILL_STAT of the basis leastLoss and
   // `role: 'cheapestFill'`; `pool` the held copies of every fill that competed.
-  function pickWeapon(state, explain) {
+  function pickWeapon(walked, explain) {
+    // The one tool of a skilling setup, chosen before its list is walked (place.js).
+    const state = skillRules === null ? walked : { ...walked, tool: skillRules.toolFor(walked.veto ?? null) };
     let hint = labelHint(variant, listedWeaponRows(variant, index));
     let mismatch = null;
     let listed = listedWeapon(state, hint);
@@ -1537,8 +1539,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     // lost (riskOf() alwaysLost) can be no keeper: the game never keeps it (review, finding 7).
     const dear = (id) => riskSkip(id, 'wearable') === null && riskOfId(id).limitValue > limit && riskOfId(id).alwaysLost !== true;
 
-    // 5.1: the weapon takes the first place.
+    // 5.1: the weapon takes the first place, and a tool that is carried in its stead.
     if (weapon.found && free() && dear(weapon.found.ownedId)) keep('weapon', weapon.found.ownedId);
+    const tool = skillRules?.carried ?? null;
+    if (tool !== null && free() && dear(tool.ownedId)) keep('tool', tool.ownedId);
     // D26: a slot a row of required items locks takes the next, in the order of the slots.
     for (const slot of RISK_SLOTS) {
       if (!locks.has(slot)) continue;
@@ -1662,8 +1666,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       if (pick === null || (slot === 'ammo' && fired)) continue;
       entries.push({ place: slot, ownedId: pick.ownedId, keepValue: riskOfId(pick.ownedId).keepValue, loss: riskOfId(pick.ownedId).loss, alwaysLost: riskOfId(pick.ownedId).alwaysLost });
     }
-    for (const entry of selection.special) {
-      entries.push({ place: 'special', ownedId: entry.ownedId, keepValue: riskOfId(entry.ownedId).keepValue, loss: riskOfId(entry.ownedId).loss, alwaysLost: riskOfId(entry.ownedId).alwaysLost });
+    const tool = selection.slots.weapon.tool ?? null;
+    for (const [place, { ownedId }] of [...(tool === null ? [] : [['tool', tool]]), ...selection.special.map((entry) => ['special', entry])]) {
+      entries.push({ place, ownedId, keepValue: riskOfId(ownedId).keepValue, loss: riskOfId(ownedId).loss, alwaysLost: riskOfId(ownedId).alwaysLost });
     }
     return entries;
   }
@@ -1722,6 +1727,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const { pick } = selection.slots[slot];
       if (pick !== null) pick.risk = slot === 'ammo' && fired ? null : riskView(pick.ownedId, keeperOf(slot) !== null);
     }
+    const { tool } = selection.slots.weapon;
+    if (tool !== undefined) selection.slots.weapon = { ...selection.slots.weapon, tool: { ...tool, risk: riskView(tool.ownedId, keeperOf('tool') !== null) } };
     selection.special = selection.special.map((entry) => ({ ...entry, risk: riskView(entry.ownedId, keeperOf('special', entry.ownedId) !== null), reasons: [] }));
 
     const summary = summariseRisk(selection, ctx, call, { keepers: keepers.map((each) => each.place), leftOut });
@@ -1729,6 +1736,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     // listed weapon was found, no fill is under the limit, and this fill costs least (cheapestFill).
     if (rule !== null && summary.weaponUnkept !== null && WEAPON_ROLES.includes(weaponRole)) summary.weaponUnkept = { ...summary.weaponUnkept, role: weaponRole };
     const keptSlots = new Set(summary.kept.filter((entry) => entry.place !== 'special').map((entry) => entry.place));
+    const toolRisk = selection.slots.weapon.tool?.risk;
+    if (toolRisk) toolRisk.kept = keptSlots.has('tool');
     const keptCarried = summary.kept.filter((entry) => entry.place === 'special').map((entry) => entry.ownedId);
     for (const slot of WORN_SLOTS) {
       const { pick } = selection.slots[slot];

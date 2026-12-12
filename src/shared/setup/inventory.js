@@ -23,7 +23,7 @@ import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { checkToolCells, toolCellsOf, withCarriedTool } from '../skilling/cells.js';
-import { checkPack } from '../skilling/check.js';
+import { checkPack, checkToolPacked } from '../skilling/check.js';
 import { isPacked, packedGrid } from '../skilling/pack.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
@@ -1815,6 +1815,7 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
     const total = ownership.total(ids);
     if (held > total) fault('held', `${held} of ${name} are drawn, and ${total} ${total === 1 ? 'is' : 'are'} held`);
   }
+  if (mode === 'bank') checkToolPacked(placed, roles?.skill ?? null, ctx, { worn: listOf(roles?.worn) }, fault);
   if (mode === 'bank' && isPacked(given)) checkPack(placed, given, ctx, call, { worn: listOf(roles?.worn) }, fault);
   checkStandIns(placed.filter(([, cell, shown]) => cell !== null && isObject(shown) && shown.raw === cell.raw), grid, ctx, call, mode, roles, fault);
   if (mode === 'bank' && isObject(call?.activity?.training)) {

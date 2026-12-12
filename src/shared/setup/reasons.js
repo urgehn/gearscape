@@ -908,12 +908,14 @@ const CATALOGUE = {
   SKILL_PACK: ['RULE', 'info', 'place', '', 'The wiki has no inventory for {place}. GearScape packs what the wiki says to bring.'],
   SKILL_NO_TABLE: ['WIKI', 'info', 'place skill', '', 'The wiki page has no gear table for {place} now. Use the general {skill} setup instead.'],
   SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],
-  // Without a level the tool is no weapon at all (a Harpoon).
-  TOOL_CARRY: ['RULE', 'info', '', 'skill level have', refusing(
+  // Without a level the tool is no weapon at all (a Harpoon). worn: what the weapon slot holds in its place.
+  TOOL_CARRY: ['RULE', 'info', '', 'skill level have worn', refusing(
     (params) => ['skill', 'level', 'have'].find((name) => has(params[name]) !== has(params.level)) ?? null,
-    (params) => (has(params.level)
-      ? 'Carried: wielding it needs {level} {skill} and you have {have}. The wiki says it also works from the inventory.'
-      : 'Carried: it cannot be wielded, and works from the inventory.'))],
+    (params) => (has(params.worn)
+      ? 'Carried: the {worn} takes the weapon slot. The wiki says it also works from the inventory.'
+      : has(params.level)
+        ? 'Carried: wielding it needs {level} {skill} and you have {have}. The wiki says it also works from the inventory.'
+        : 'Carried: it cannot be wielded, and works from the inventory.'))],
   TOOL_BETTER: ['WIKI', 'info', 'tool level', 'price',
     plus('Usable at your level and not found in your synced bank: {tool} (level {level}).', 'price', ' About {price}.')],
   INV_FREE: ['RULE', 'info', 'n product', '', (params) => `{n} ${counted(params.n, 'slot is', 'slots are')} left free for {product}.`],
