@@ -27,7 +27,7 @@ import { cheapUnder, wildernessCheckData } from './dry-run-wilderness.mjs';
 // does not read; a test holds the two equal): those the tables that name the wiki's item give (D3,
 // D4), then what else the bank puts there.
 const TABLE_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
-export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo']);
+export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo', 'tool']);
 // The kinds of a stand-in of a special-attack weapon, which one the setup carries may be.
 const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
@@ -191,7 +191,8 @@ const asksNoSlot = (slot) => slot === null || slot === undefined || slot === SPE
 //   { resolve(wikiName, slot) → [itemId], gearOf(id) → equipment row | null, nameOf(id),
 //     isBroken(id), holding(account) → { known, qty(id), marked(id) },
 //     tablesOf(view) → { tables: [OwnTable], byId, labels, roles }, cheap(id, limit) → boolean,
-//     foods: [{ page, ids }], skilling(activityId) → boolean, sets: { [setId]: Set } }
+//     foods: [{ page, ids }], skilling(activityId) → boolean, sets: { [setId]: Set },
+//     toolOf(wikiName) → { kind, skill, level, stands, replaced } | null, toolIds(kind) → [itemId] }
 // The readings it builds as it goes (names, pages, activities, accounts) are kept for the next view.
 export function switchCheckData(tables, values, { pageOf = null } = {}) {
   // The item rows: by page, by name, and the row that owns an id (the default version first, then by
@@ -440,17 +441,32 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
   };
 
   // The food of the curated class and of what may follow it, by their item pages, in that order; and the
-  // activities of the bosses the curated table calls skilling bosses.
+  // activities the curated tables call skilling: the skilling bosses and the places of skilling.json
+  // whose gear is for the skill.
   const food = listOf(tables?.consumableClasses?.classes).find((entry) => entry?.id === 'food');
   const foods = [...listOf(food?.members).flatMap((member) => listOf(member?.pages)), ...listOf(food?.also)].filter(isText)
     .map((page) => ({ page, ids: idsOf(byPage.get(lower(page))) })).filter(({ ids }) => ids.length > 0);
   const skillingBosses = new Set(listOf(tables?.bossKeys?.rows ?? tables?.bossKeys?.bosses).filter((row) => row?.skilling === true).map((row) => `boss:${row.key}`));
-  const skilling = (activityId) => skillingBosses.has(activityId);
+  const skillingPlaces = new Set(listOf(tables?.skilling?.places).filter((place) => place?.gear === 'skill').map((place) => place.id));
+  const skillingSkills = new Set(listOf(tables?.skilling?.skills).map((row) => `skilling:${row.skill}`));
+  const skilling = (activityId) => skillingBosses.has(activityId) || skillingPlaces.has(activityId) || skillingSkills.has(activityId);
+
+  // The tools of skilling.json by name: the kind ("pickaxe", "hammer"), the level of the skill one asks
+  // for, and whether it does the job of the others of its kind or another does its.
+  const toolsByName = new Map();
+  for (const [kind, tool] of Object.entries(tables?.skilling?.tools ?? {})) {
+    for (const row of listOf(tool.rows)) for (const each of [row.name, row.item?.name, ...listOf(row.looks)].filter(isText)) toolsByName.set(lower(each), { kind, skill: tool.skill, level: row.level ?? null, stands: true, replaced: true });
+  }
+  for (const [kind, tool] of Object.entries(tables?.skilling?.handTools ?? {})) {
+    for (const row of listOf(tool.rows)) for (const each of [row.name, ...listOf(row.looks)]) toolsByName.set(lower(each), { kind, skill: null, level: null, stands: row.standsIn !== false && listOf(row.with).length === 0, replaced: row.hasStandIn !== false });
+  }
+  const toolOf = (wikiName) => toolsByName.get(lower(wikiName)) ?? toolsByName.get(lower(String(wikiName ?? '').replace(/\s*\([^)]*\)\s*$/, '').split('#')[0])) ?? null;
+  const toolIds = (kind) => [...toolsByName].filter(([, tool]) => tool.kind === kind && tool.stands).flatMap(([wikiName]) => resolve(wikiName, null));
 
   // The sets of the curated table, by id, as it writes them.
   const sets = isObject(tables?.equipmentSets?.sets) ? tables.equipmentSets.sets : {};
 
-  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling, sets };
+  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling, sets, toolOf, toolIds };
 }
 
 // --- The check of one view ---------------------------------------------------------------------
@@ -559,6 +575,7 @@ const count = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
 //                         (ammunition of its kind, no blessing, fired by a weapon the setup wears or the
 //                         grid holds), and within the limit under a risk profile whose switch is on
 //   specialLeftEmpty      the same for a special-attack cell; none for a poisoned name
+//                         (the tool of a skilling activity is judged by its kind and its level alone)
 //   coveredWrong          a cell said to be covered by an item that is not held, or, where the setup is
 //                         said to wear it, that the setup does not wear
 //   standInNotDrawn       a stand-in none of whose cells holds anything, or whose group has no line of
@@ -699,6 +716,31 @@ export function switchCheck(view, own) {
 
     for (const group of judged) {
       const where = `${inventory.label}: ${group.ref.wikiName}`;
+      // The tool of a skilling activity: another of its kind that the level allows does its job.
+      const tool = data.skilling(view.activity?.id) ? data.toolOf(group.ref.wikiName) : null;
+      if (tool !== null) {
+        const allows = (each) => {
+          const level = each.level === null ? null : sectionValue(account, 'skills')?.[each.skill]?.level;
+          return !Number.isFinite(level) || level >= each.level;
+        };
+        const usable = (id) => held.qty(id) > 0 && !held.marked(id) && !data.isBroken(id) && allows(data.toolOf(name(id)) ?? tool);
+        for (const cell of group.cells.filter((each) => isObject(each.standIn))) {
+          counts.stoodIn.tool += 1;
+          const id = cell.standIn.ownedId;
+          const other = data.toolOf(name(id));
+          const wrong = (why) => fault('standInWrongRole', `${where} is stood in by ${name(id)} (${cell.standIn.kind}), and it ${why}`);
+          if (cell.standIn.kind !== 'tool') wrong('is the tool of a skilling activity');
+          else if (other?.kind !== tool.kind || !other.stands || !tool.replaced) wrong(`is no ${tool.kind} that does its job`);
+          else if (!usable(id)) wrong('cannot be used');
+          else if ((uses.get(id) ?? 0) > 1) wrong('is worn or packed already');
+          if (!(cell.held > 0)) fault('standInNotDrawn', `${where} is stood in by ${name(id)}, and its cell holds ${String(cell.held)}`);
+        }
+        const asks = group.cells.every((cell) => cell.status === 'missing') && tool.replaced ? data.toolIds(tool.kind).find(usable) : undefined;
+        if (asks !== undefined) fault('switchLeftEmpty', `${where} is left empty, and ${name(asks)} is held`);
+        const by = group.cells.map((cell) => cell.coveredBy).find(isObject) ?? null;
+        if (by !== null && (!(held.qty(by.ownedId) > 0) || (by.by === 'worn' && !worn.includes(by.ownedId)))) fault('coveredWrong', `${where} is covered by ${name(by.ownedId)}, which is not ${by.by === 'worn' ? 'worn' : 'held'}`);
+        continue;
+      }
       const { role, stand, row: wiki } = group;
       // Why a held copy may not stand in for the wiki's item at all; null where it may. loose: a piece of
       // armour of another class, which a table that lists it there lets through.

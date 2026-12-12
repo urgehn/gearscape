@@ -14,6 +14,9 @@
 import { sharedAttribute } from '../bosses/monsters.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
+import { TOOL_GRID } from '../skilling/cells.js';
+import { checkSkilling } from '../skilling/check.js';
+import { skillRulesOf } from '../skilling/place.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
@@ -314,7 +317,7 @@ export function checkOtherInventories(results, ctx, call, mode, { carried = [], 
 // inventories a stand-in from the bank: in bank mode with a known bank alone, from what the setup
 // wears and carries; null otherwise, so that nothing stands in.
 function roleBookOf(ctx, call, mode, { worn = [], carried = [] } = {}) {
-  return mode === 'bank' && ctx.ownership.bankKnown === true ? createRoleBook(ctx, call, { worn, carried }) : null;
+  return mode === 'bank' && ctx.ownership.bankKnown === true ? createRoleBook(ctx, call, { worn, carried, skill: skillRulesOf(ctx, call) }) : null;
 }
 
 // slots: the SlotBank of each worn slot of a setup, or nothing. → [itemId]: the ownedIds of its
@@ -329,6 +332,13 @@ function otherGrids(activity, variant, { own = false } = {}) {
   if (own || listOf(variant?.inventories).length > 0) return loose;
   const examples = listOf(activity?.variants).filter((entry) => entry.kind === 'example' && entry.id !== variant?.id);
   return [...loose, ...examples.flatMap((entry) => listOf(entry.inventories).map((grid) => ({ grid, from: entry.label })))];
+}
+
+// The grids a setup draws as its own (but for a switches tab): the wiki's of its variant; where the page
+// has none at all and the setup carries a tool it cannot wield, one of GearScape's own with the tool.
+function ownGrids(call, roles) {
+  const grids = listOf(call.variant?.inventories);
+  return grids.length === 0 && (roles?.skill?.carried ?? null) !== null && otherGrids(call.activity, call.variant).length === 0 ? [TOOL_GRID] : grids;
 }
 
 // Whether a setup shows GearScape's default list (amendment 10.5): the variant has no wiki
@@ -807,7 +817,8 @@ function namingTabs(ctx, call, selection, tab) {
 //            in Recommended { [gearSlot]: SlotRecommended }; {} in both for an example loadout
 //     special: [{ ref, owned, ownedId }],   the found special-attack weapons; [] in Recommended
 //     loadouts: [{ label, source, worn }],  the example loadouts of the variant, found items marked
-//     inventories: [InventoryResult],       its wiki inventories, in page order
+//     inventories: [InventoryResult],       its wiki inventories, in page order; one of GearScape's own
+//                                           where a skilling setup carries its tool and the page has none
 //     required: [RequiredLine],             what the task asks the player to carry, shown once
 //                                           above the inventories (requiredLines); [] where no
 //                                           row asks for anything to carry
@@ -876,7 +887,7 @@ export function buildSetup(ctx, call, mode) {
   // A switches tab draws the plan's grid first, with the switches GearScape adds laid out in its 28
   // (D25, D26), then the base's own other inventories.
   const grid = plan === null ? null : planGrid(activity, plan);
-  const inventories = plan === null ? listOf(variant.inventories).map(ofVariant) : [
+  const inventories = plan === null ? ownGrids(call, roles).map(ofVariant) : [
     annotateInventory(grid, ctx, call, { mode, special, roles, switches: { cells: voidSwitches(ctx, { ...call, summaries }, plan, roles, grid), worn } }),
     ...listOf(variant.inventories).filter((each) => each !== grid).map(ofVariant),
   ];
@@ -1325,13 +1336,13 @@ export function checkSetup(result, ctx, call) {
   // layout), then the variant's own other inventories.
   const worn = result.mode === 'bank' ? wornIds(result.slots) : [];
   const switchesGrid = isSwitchesResult(ctx, call, result) ? gridOfPlan(ctx, call) : null;
-  const grids = switchesGrid === null ? listOf(variant?.inventories) : [switchesGrid, ...listOf(variant?.inventories).filter((each) => each !== switchesGrid)];
-  const inventories = listOf(result.inventories);
-  if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   // The stand-ins of the inventories are held to the setup they stand below (the set alternative
   // plan, 5.1): the role book of what it wears and carries.
   const special = result.mode === 'bank' ? listOf(result.special) : [];
   const roles = roleBookOf(ctx, call, result.mode, { worn, carried: special });
+  const grids = switchesGrid === null ? ownGrids(call, roles) : [switchesGrid, ...listOf(variant?.inventories).filter((each) => each !== switchesGrid)];
+  const inventories = listOf(result.inventories);
+  if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   inventories.slice(0, grids.length).forEach((inventory, i) => {
     const laid = switchesGrid !== null && i === 0 ? { switches: { worn } } : {};
     problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles, ...laid }).map((problem) => `inventory ${i + 1}, ${problem}`));
@@ -1345,6 +1356,7 @@ export function checkSetup(result, ctx, call) {
   }
 
   checkTabs(result, ctx, call, fault);
+  checkSkilling(result, roles?.skill ?? null, ctx, call, fault);
   checkRisk(result, ctx, call, { reasons, required }, problems);
   return problems;
 }

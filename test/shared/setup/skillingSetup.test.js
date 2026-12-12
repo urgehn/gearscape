@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, checkSetup, wornIds } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkOtherInventories, checkSetup, otherInventories, wornIds } from '../../../src/shared/setup/buildSetup.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
+import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { accountWith, activityEnv, bank, callFor, contextFor, index, skillingActivity, syntheticPage } from './data.js';
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
@@ -17,6 +19,8 @@ function setup(activity, account, { label = null, mode = 'bank' } = {}) {
   const call = callFor(activity, label === null ? activity.variants[0] : activity.variants.find((variant) => variant.label === label));
   const result = buildSetup(ctx, call, mode);
   expect(checkSetup(result, ctx, call)).toEqual([]);
+  const below = { carried: result.special, worn: wornIds(result.slots) };
+  expect(checkOtherInventories(otherInventories(ctx, call, mode, below), ctx, call, mode, below)).toEqual([]);
   return result;
 }
 const worn = (result) => Object.fromEntries(Object.entries(result.slots).filter(([, slot]) => slot.pick !== null).map(([name, slot]) => [name, slot.pick.name]));
@@ -114,6 +118,147 @@ describe('what a skilling setup wears where the wiki list is open', () => {
 
     expect(slots.body.pick).toBeNull();
     expect(slots.neck).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Smithing' }) });
+  });
+});
+
+describe('the inventory of a skilling setup', () => {
+  // A skilling place with a table and the inventories of its page, as the wiki writes them.
+  const withGrids = (slots, grids, id = 'skilling:shooting-stars') => {
+    const page = syntheticPage(slots);
+    page.variants[0].inventories = grids.map((cells, i) => {
+      const [template] = findTemplates(`{{Inventory|${cells.join('|')}}}`, ['Inventory']);
+      return { label: `Inventory ${i + 1}`, headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' };
+    });
+    return buildActivity({ id, kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null, skilling: true }, activityEnv());
+  };
+  const cellsOf = (inventory) => [...inventory.cells, ...inventory.overflow].filter((cell) => cell !== null);
+  const drawn = (inventory) => cellsOf(inventory).filter((cell) => cell.held > 0).map((cell) => (cell.chosen ?? cell.heldAs ?? cell.ref).wikiName);
+  const first = (activity, account, options) => setup(activity, account, options).inventories[0];
+
+  it('gives the cell of a tool back where the setup wears one of its kind, held or not', () => {
+    const activity = withGrids(PICKAXES, [['Crystal pickaxe', 'Coins']]);
+    const worn_ = first(activity, holding(['Rune pickaxe', 'Coins'], HIGH));
+    expect(worn_.cells[0]).toMatchObject({ status: 'covered', held: 0, coveredBy: { ownedId: idOf('Rune pickaxe'), by: 'worn' } });
+    expect(worn_.notFound.map((entry) => entry.ref.wikiName)).toEqual(['Crystal pickaxe']);
+    // The wiki packs the very pickaxe that is held, and the setup wears a better one.
+    const both = first(withGrids(PICKAXES, [['Rune pickaxe']]), holding(['Rune pickaxe', 'Dragon pickaxe'], HIGH));
+    expect(both.cells[0]).toMatchObject({ status: 'covered', held: 0, coveredBy: { ownedId: idOf('Dragon pickaxe') } });
+    expect(both.notFound).toEqual([]);
+  });
+
+  it('packs the tool that is carried: in the cell of its kind, else in the first empty slot, with why', () => {
+    const low = { mining: 45, attack: 30 };
+    const why = reason('TOOL_CARRY', { skill: 'Attack', level: 40, have: 30 });
+
+    const own = first(withGrids(PICKAXES, [['Coins', 'Rune pickaxe']]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(own.cells[1]).toMatchObject({ status: 'owned', held: 1, reason: why });
+    const cell = first(withGrids(PICKAXES, [['Coins', 'Crystal pickaxe']]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(cell.cells[1]).toMatchObject({ status: 'substitute', held: 1, chosen: { wikiName: 'Rune pickaxe' }, standIn: { kind: 'tool', ownedId: idOf('Rune pickaxe') } });
+    const free = first(withGrids(PICKAXES, [['Coins', '', 'Rope']]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(free.cells[1]).toMatchObject({ status: 'owned', held: 1, ref: { wikiName: 'Rune pickaxe' }, reason: why });
+    expect(free.cells[2]).toMatchObject({ ref: { wikiName: 'Rope' }, status: 'missing' });
+    // A full grid takes it below the 28.
+    const full = first(withGrids(PICKAXES, [Array(28).fill('Coins')]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(full.overflow).toMatchObject([{ ref: { wikiName: 'Rune pickaxe' }, held: 1 }]);
+    // In Recommended the inventory is the wiki's.
+    expect(cellsOf(first(withGrids(PICKAXES, [['Coins']]), holding(['Rune pickaxe'], low), { mode: 'recommended' }))).toHaveLength(1);
+  });
+
+  it('a page without an inventory shows one of GearScape with the tool alone, and none where it is wielded', () => {
+    const activity = placeOf(PICKAXES);
+    const { inventories } = setup(activity, holding(['Rune pickaxe'], { mining: 45, attack: 30 }));
+
+    expect(inventories).toHaveLength(1);
+    expect(inventories[0]).toMatchObject({ source: 'gearscape', annotated: true, notFound: [] });
+    expect(drawn(inventories[0])).toEqual(['Rune pickaxe']);
+    expect(setup(activity, holding(['Rune pickaxe'], HIGH)).inventories).toEqual([]);
+  });
+
+  it('never packs a tool above the level, and says the level where nothing else does the job', () => {
+    const low = { mining: 45, attack: 99, woodcutting: 45 };
+    // An axe at a place for a pickaxe: it is packed where it can be used.
+    const activity = withGrids(PICKAXES, [['Dragon axe']]);
+
+    expect(first(activity, holding(['Dragon axe', 'Rune axe'], low)).cells[0]).toMatchObject({ status: 'substitute', chosen: { wikiName: 'Rune axe' }, reason: { code: 'SKILL_TOOL' } });
+    const none = first(activity, holding(['Dragon axe'], low));
+    expect(none.cells[0]).toMatchObject({ status: 'missing', held: 0, reason: reason('SKIP_CANT_WEAR', { item: 'Dragon axe', requirement: '61 Woodcutting', have: 45 }) });
+    // It is held: the list of what was not found does not name it.
+    expect(none.notFound).toEqual([]);
+  });
+
+  it('a hand tool does the job of another of its kind, and a Fletching knife does not do the job of a Knife', () => {
+    const at = (cells, held) => first(withGrids({}, [cells], 'boss:wintertodt'), holding(held, HIGH)).cells;
+
+    expect(at(['Hammer', 'Fletching knife'], ['Knife', 'Hammer'])[1]).toMatchObject({ status: 'substitute', held: 1, chosen: { wikiName: 'Knife' }, reason: reason('INV_SWITCH_JOB', { wikiItem: 'Fletching knife', chosen: 'Knife' }) });
+    expect(at(['Hammer'], ['Imcando hammer'])[0]).toMatchObject({ status: 'substitute', chosen: { wikiName: 'Imcando hammer' } });
+    expect(at(['Hallowed hammer'], ['Hammer'])[0]).toMatchObject({ status: 'substitute', chosen: { wikiName: 'Hammer' } });
+    // A Hallowed hammer works in its crypt alone, and nothing else adds to the crops.
+    expect(at(['Hammer'], ['Hallowed hammer'])[0]).toMatchObject({ status: 'missing' });
+    expect(at(['Magic secateurs'], ['Secateurs'])[0]).toMatchObject({ status: 'missing' });
+    expect(at(['Knife'], ['Fletching knife'])[0]).toMatchObject({ status: 'missing' });
+    // A Knife the grid packs already does both jobs.
+    expect(at(['Knife', 'Fletching knife'], ['Knife'])[1]).toMatchObject({ status: 'covered', held: 0, coveredBy: { by: 'grid' } });
+  });
+
+  it('Wintertodt packs a held Knife, and Zalcano a held Teleport crystal for the eternal one', () => {
+    const wintertodt = first(skillingActivity('Wintertodt/Strategies'), holding('skiller'));
+    expect(drawn(wintertodt)).toEqual(['Hammer', 'Knife']);
+
+    const crystal = index().idsOfPage('Teleport crystal')[0];
+    const zalcano = first(skillingActivity('Zalcano/Strategies'), holding([crystal, 'Dragon pickaxe'], HIGH));
+    expect(zalcano.cells[0]).toMatchObject({ ref: { wikiName: 'eternal teleport crystal' }, held: 1 });
+    expect(index().idsOfPage('Teleport crystal')).toContain((zalcano.cells[0].chosen ?? zalcano.cells[0].heldAs).id);
+  });
+
+  it('is empty of spare food', () => {
+    expect(drawn(first(withGrids(PICKAXES, [['Rope', 'Ectophial']]), holding(['Rune pickaxe', 'Shark'], HIGH)))).toEqual([]);
+  });
+});
+
+describe('checkSetup() of a skilling setup', () => {
+  // The lines of a result a test broke by hand.
+  function broken(activity, account, change) {
+    const ctx = contextFor(account);
+    const call = callFor(activity, activity.variants[0]);
+    const result = structuredClone(buildSetup(ctx, call, 'bank'));
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    change(result);
+    return checkSetup(result, ctx, call).filter((line) => /K[1-5]/.test(line));
+  }
+  const empty = { pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Mining' }) };
+  const pickOf = (name) => ({ itemId: idOf(name), name, image: null, ownedId: idOf(name), ownedVariant: 'usable', wikiRow: null, wikiTier: null, rows: null });
+
+  it('K1: nothing of a fight', () => {
+    expect(broken(placeOf(PICKAXES), holding(['Rune pickaxe', 'Prospector helmet'], HIGH), ({ slots }) => {
+      slots.head.reason = { ...slots.head.reason, code: 'FILL_STAT' };
+    })).toEqual(['head: K1: FILL_STAT stands in a skilling setup']);
+  });
+
+  it('K2: no tool above the levels, and none that cannot be wielded', () => {
+    const account = holding(['Dragon pickaxe', 'Rune pickaxe'], { mining: 45, attack: 99 });
+    expect(broken(placeOf(PICKAXES), account, ({ slots }) => Object.assign(slots.weapon, { pick: pickOf('Dragon pickaxe') }))).toEqual(['weapon: K2: Dragon pickaxe is worn, and the account cannot use it']);
+    const weak = holding(['Rune pickaxe'], { mining: 45, attack: 30 });
+    expect(broken(placeOf(PICKAXES), weak, ({ slots }) => Object.assign(slots.weapon, { pick: pickOf('Rune pickaxe'), tool: undefined }))).toContain('weapon: K2: Rune pickaxe is worn, and the account cannot wield it');
+  });
+
+  it('K3: no blank slot while the bank holds something that helps', () => {
+    const account = holding(['Rune pickaxe', 'Graceful top', 'Prospector helmet', 'Celestial ring'], HIGH);
+    for (const [slot, name] of [['body', 'Graceful top'], ['head', 'Prospector helmet'], ['weapon', 'Rune pickaxe']]) {
+      const [line] = broken(placeOf({}), account, ({ slots }) => Object.assign(slots[slot], empty));
+      expect(line).toBe(`${slot}: K3: the slot is blank, and ${name} ${slot === 'weapon' ? 'can be used' : 'helps Mining'}`);
+    }
+    // Where the wiki says to wear none it is none.
+    expect(setup(placeOf({ body: ['text: None'] }), account).slots.body.pick).toBeNull();
+  });
+
+  it('K4 and K5: one tool of a kind, and never none while one can be used', () => {
+    const { inventories: [{ cells }] } = setup(skillingActivity('Volcanic Mine'), holding('skiller'));
+    const at = cells.findIndex((cell) => cell?.ref?.wikiName === 'Crystal pickaxe');
+    const toolCell = (change) => broken(skillingActivity('Volcanic Mine'), holding('skiller'), ({ inventories }) => Object.assign(inventories[0].cells[at], change));
+
+    expect(toolCell({ status: 'missing', coveredBy: null })).toEqual([`inventory 1, slot ${at + 1}: K4: Crystal pickaxe is left empty, and the bank holds a pickaxe that can be used`]);
+    const second = toolCell({ status: 'substitute', held: 1, coveredBy: null, chosen: { wikiName: 'Rune pickaxe', kind: 'item', id: idOf('Rune pickaxe'), image: null }, standIn: { kind: 'tool', variantId: null, slot: 'weapon', cls: null, ownedId: idOf('Rune pickaxe') } });
+    expect(second).toEqual([`inventory 1, slot ${at + 1}: K5: a second pickaxe is packed, and one is worn`]);
   });
 });
 

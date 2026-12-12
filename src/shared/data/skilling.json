@@ -235,6 +235,12 @@
           "name": "Hammer",
           "says": "The tool for anvils and furniture.",
           "evidence": [{ "page": "Hammer", "quote": "A hammer is a tool used in the Smithing skill to make items at an Anvil and in the Construction skill to make furniture." }]
+        },
+        {
+          "name": "Hallowed hammer",
+          "standsIn": false,
+          "says": "Never bends a nail in the Hallowed Sepulchre, and works nowhere else.",
+          "evidence": [{ "page": "Hallowed Sepulchre", "quote": "This hammer will never break nails when repairing [[Bridge (Hallowed Sepulchre)|Broken Bridge]]s.<br/>This hammer is wieldable and cannot be used anywhere outside of the crypt." }]
         }
       ]
     },
@@ -316,6 +322,7 @@
       "rows": [
         {
           "name": "Magic secateurs",
+          "hasStandIn": false,
           "says": "Raises the chance of extra crops by 10% on herbs, allotments and several other patches, worn or carried.",
           "evidence": [
             {

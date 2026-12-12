@@ -61,6 +61,8 @@ export function toolKindOf(variant, where, tools) {
 //     hits(slot, allows) → { hits: [{ found, reason }], skips: [{ ownedId, reason }], vetoed }: the held
 //       items of the skill's ladder for a worn slot, the best first. allows(ownedId, name) → null, or
 //       { reason, veto? } for a copy the walk refuses
+//     whyTool(row) → SKILL_TOOL of a tool, as it is said of one that is worn
+//     isUnmet(condition) → whether the account is known to miss a condition
 //     whyOf(why, conditions) → the Reason of an alternative of a composed list (alt.why), with what of
 //       its conditions is not known of the account
 //     empty() → the params of KEEP_EMPTY for a slot nothing helps in
@@ -114,11 +116,12 @@ export function skillRulesOf(ctx, call) {
     return open === undefined ? null : wordsOf(open);
   }
 
+  const whyTool = (row) => index.whyOf(toolWhy(row), ownership, { unknown: unknownOf(toolAsks(row)) });
   function wornTools(veto = null) {
     if (tool === null || carried !== null) return [];
     return usableTools(tool.kind, ctx, call)
       .filter(({ row, found }) => wieldBar(row, found.ownedId, ctx, call) === null && (veto?.(found.ownedId) ?? null) === null)
-      .map(({ row, found }) => ({ found, reason: index.whyOf(toolWhy(row), ownership, { unknown: unknownOf(toolAsks(row)) }) }));
+      .map(({ row, found }) => ({ found, reason: whyTool(row) }));
   }
 
   function hits(slot, allows) {
@@ -152,6 +155,8 @@ export function skillRulesOf(ctx, call) {
     tool,
     carried,
     weaponSkip,
+    whyTool,
+    isUnmet: (condition) => answer(condition) === 'unmet',
     wornTools,
     hits,
     whyOf: (why, conditions) => index.whyOf(why, ownership, { unknown: unknownOf({ t: 'all', of: conditions }) }),

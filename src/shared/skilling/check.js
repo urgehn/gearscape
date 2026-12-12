@@ -1,0 +1,74 @@
+// The rules a skilling setup from the bank is held to (stage 3b part 2 plan, section 8): K1 to K3 and
+// what K5 says of the worn slots. K2, K4 and K5 of an inventory are checkToolCells() of cells.js. The
+// table is read here on its own, not through the ladder the walk climbs.
+
+import { evaluateCondition } from '../setup/conditions.js';
+import { WORN_SLOTS } from '../setup/gearCell.js';
+import { useState, wieldBar } from './tools.js';
+
+// The codes of a fight, which say nothing of a skill.
+const OF_A_FIGHT = ['FILL_STAT', 'SPECIAL_MAIN', 'WIKI_ABOVE'];
+const GRACEFUL = 'graceful';
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+
+// Every name the table gives a slot of these skills, but the tools, with what it asks of the account.
+function namesFor(table, where, slot) {
+  const here = (entry) => where.place === null || (entry.scope === 'everywhere' && !listOf(entry.notAt).includes(where.place));
+  return where.skills.flatMap((key) => {
+    const row = table.skills.find((each) => each.skill === key);
+    const outfits = row.outfits.map((id) => table.outfits[id]).filter(here);
+    const pieces = outfits.flatMap((outfit) => listOf(outfit.pieces[slot]).map((name) => ({ name, requires: outfit.requiresOf?.[name] ?? outfit.requires })));
+    const items = row.items.filter((item) => item.slot === slot && here(item)).flatMap((item) => item.names.map((name) => ({ name, requires: item.requires })));
+    const weight = row.moves ? listOf(table.outfits[GRACEFUL].pieces[slot]).map((name) => ({ name, requires: null })) : [];
+    return [...pieces, ...items, ...weight];
+  });
+}
+
+// result: a SetupResult of bank mode with a known bank. rules: the SkillRules of its call (place.js), or
+// null, which answers for no skilling setup. fault(where, what) records a broken rule:
+//   K1  no slot is filled or judged by what it gives in a fight
+//   K2  no tool above the levels, and none the account cannot wield, is worn; the tool the weapon slot
+//       says is carried can be used, and cannot be wielded
+//   K3  no worn slot is blank while the bank holds a usable item that helps the skill in it, but where
+//       the wiki says to wear none or a two-handed weapon takes the hand; not asked under a risk profile
+//       that is on, which leaves out what costs too much to lose
+//   K5  no tool is carried while one of its kind is worn
+export function checkSkilling(result, rules, ctx, call, fault) {
+  if (rules === null || rules === undefined) return;
+  const { index, ownership, conditionIndex, skilling: { table, tools } } = ctx;
+  const nameOf = (id) => index.nameOf(id) ?? String(id);
+  const isMet = (condition) => condition === null || condition === undefined || evaluateCondition(condition, ctx, call) !== 'unmet';
+  const usable = (id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken';
+  const canUse = (id) => useState(tools.toolOfId(id), ctx, call) !== 'unmet';
+  const wields = (id) => wieldBar(tools.toolOfId(id), id, ctx, call) === null;
+  const pickOf = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
+  const carried = result.slots?.weapon?.tool ?? null;
+
+  for (const slot of WORN_SLOTS) {
+    const shown = result.slots?.[slot];
+    if (shown === undefined) continue;
+    if (OF_A_FIGHT.includes(shown.reason?.code)) fault(slot, `K1: ${shown.reason.code} stands in a skilling setup`);
+    const id = pickOf(slot);
+    if (id !== null) {
+      if (tools.toolOfId(id) === null) continue;
+      if (!canUse(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot use it`);
+      if (!wields(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wield it`);
+      if (carried?.kind === tools.toolOfId(id).kind) fault(slot, `K5: ${nameOf(id)} is worn, and ${carried.name} is carried`);
+      continue;
+    }
+    if (result.risk?.on === true || shown.reason?.params?.why === 'wikiNone') continue;
+    if (slot === 'shield' && index.equipmentRow(pickOf('weapon'))?.isTwoHanded === true) continue;
+    const helps = namesFor(table, rules.where, slot).filter(({ requires }) => isMet(requires))
+      .flatMap(({ name }) => index.equipmentIdsOfName(name)).find((each) => index.equipmentFor(each)?.slot === slot && usable(each)
+        && listOf(conditionIndex?.rowsOf?.(each)).every((row) => isMet(row.condition)));
+    if (helps !== undefined) fault(slot, `K3: the slot is blank, and ${nameOf(helps)} helps ${rules.skill}`);
+    if (slot !== 'weapon' || rules.tool === null || carried !== null) continue;
+    const tool = tools.kinds[rules.tool.kind].rows.flatMap((row) => row.itemIds).find((each) => usable(each) && canUse(each) && wields(each));
+    if (tool !== undefined) fault(slot, `K3: the slot is blank, and ${nameOf(tool)} can be used`);
+  }
+  if (carried === null) return;
+  if (tools.toolOfId(carried.ownedId)?.kind !== carried.kind || !usable(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and it is no held ${carried.kind} that can be used`);
+  else if (!canUse(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and the account cannot use it`);
+  else if (wields(carried.ownedId)) fault('weapon', `K3: ${carried.name} is carried, and the account can wield it`);
+}

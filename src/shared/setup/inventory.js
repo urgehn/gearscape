@@ -22,6 +22,7 @@
 import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
+import { checkToolCells, toolCellsOf, withCarriedTool } from '../skilling/cells.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -205,8 +206,9 @@ const OWN_FOUND = ['owned', 'partial', 'otherDose'];
 const emptySaid = (said) => notFoundSaid(said) || said.status === 'covered' || said.status === 'spare';
 const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status === 'placeholder' && !(said.have > 0));
 // Whether what is said of a gear switch is that the setup wears the wiki's own item, with every copy
-// held: it is found, though the inventory draws it nowhere (its slot holds something else).
-const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.standIn?.kind === 'swap' || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
+// held, or that the account cannot use the tool it holds: it is found, though the inventory draws it
+// nowhere (its slot holds something else).
+const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.status === 'missing' || ['swap', 'tool'].includes(said.standIn?.kind) || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
 // Whether a cell holds the ammunition of a weapon that stands in, in a slot of something else.
 const isAmmoOf = (said) => said?.standIn?.kind === 'ammo';
 // Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
@@ -504,8 +506,17 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 //     switchesOver (the switches below it) and dropped ([{ where: 'cells'|'overflow', at, raw }],
 //     the place of each dropped cell in the wiki's grid). No other inventory has these keys.
 // Every Cell carries switchOf, null but for an added switch.
-export function annotateInventory(grid, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null } = {}) {
+//
+// A skilling setup from the bank (roles.skill, the SkillRules of skilling/place.js; the stage 3b part 2
+// plan, 4.2 and 4.3): the cells of its tools are said by skilling/cells.js before every other rule. A
+// tool the setup wears covers the cell of its kind, held or not; another held tool the levels allow
+// stands in (a standIn of the kind 'tool', whose slot and cls are null for an item that is no
+// equipment), and a hand tool for another of its kind in a plain cell too. The tool the setup carries
+// because it cannot wield it is packed with TOOL_CARRY: in the cell of its kind, else in the first empty
+// slot of the 28 (a cell whose raw is null), else below them.
+export function annotateInventory(given, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null } = {}) {
   const { index, ownership } = ctx;
+  const grid = withCarriedTool(given, mode === 'bank' ? roles?.skill : null, ctx);
   const classIndex = classesOf(ctx);
   const why = silenceOf(ctx);
   const annotated = why === null;
@@ -556,7 +567,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   let layout = { cells: grid.cells, overflow: grid.overflow };
   const result = (cells, overflow, lines, notFound, risk = null) => ({
     label: grid.label,
-    source: 'wiki',
+    source: grid.source === 'gearscape' ? 'gearscape' : 'wiki',
     orient: grid.orient === 'h' ? 'h' : 'v',
     annotated,
     why,
@@ -637,6 +648,8 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const all = [...grid.cells, ...grid.overflow].filter((cell) => cell !== null && !wornOf(cell));
   const against = book === null ? null : switchesOf([...added, ...all], ctx, book);
   const stood = [];
+  // The tools of a skilling setup, before every other rule (skilling/cells.js).
+  const toolOf = toolCellsOf(book?.skill, ctx, call, { worn: book?.worn, cells: all });
 
   // A copy without its charges is packed where the bank has no better one, and says so.
   const notCharged = (id) => reason('VARIANT_UNCHARGED', { item: index.nameOf(id), version: index.equipmentRow(id)?.version || 'uncharged' });
@@ -679,10 +692,32 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // is not packed.
   const wornCopy = (ref) => (book === null ? null : book.worn.find((id) => ref.itemIds.includes(id)) ?? null);
 
+  // The cell of a tool in a skilling setup; null for any other cell.
+  function toolSaid(ref, need) {
+    const name = ref.wikiName;
+    const answer = toolOf === null ? null : toolOf(ref);
+    if (answer === null) return null;
+    const family = ownership.total(ref.itemIds);
+    const { own = false, stand = null, covered = null } = answer;
+    if (covered !== null) return coveredSaid(name, { ref: heldView(index, covered), by: answer.by, ownedId: covered }, family);
+    if (stand !== null) {
+      const row = index.equipmentFor(stand);
+      const view = heldView(index, stand);
+      const because = answer.reason ?? reason('INV_SWITCH_JOB', { wikiItem: name, chosen: view.wikiName });
+      return stoodIn(name, { ownedId: stand, ref: view, kind: 'tool', variantId: null, slot: row?.slot ?? null, cls: itemClass(row), ammo: null, lacks: null }, because, family);
+    }
+    if (!own && answer.missing !== null) return said('missing', family, answer.missing);
+    if (!own) return said('missing', 0, isSwitch(ref, index) ? reason('INV_SWITCH_MISSING', { item: name }) : reason('INV_MISSING', { item: name, price: midPrice(ctx.prices?.[namedId(ref)]) }));
+    if (answer.reason !== null) return said('owned', family, answer.reason);
+    return family < need ? said('partial', family, reason('INV_PARTIAL', { have: family, need })) : said('owned', family, isSwitch(ref, index) ? reason('INV_SWITCH') : reason('INV_WIKI', { have: family, need }));
+  }
+
   // One group of item cells, by the first rule of amendment 10.2 and 10.3 that applies. role: the
   // role of a gear switch of which nothing is found (switches.js), null for any other.
   function item(ref, need, role = null) {
     const name = ref.wikiName;
+    const tool = toolSaid(ref, need);
+    if (tool !== null) return tool;
     // The item under the very name the wiki uses, and every version of it.
     const exact = ownership.total(ref.exactIds);
     const family = ownership.total(ref.itemIds);
@@ -1394,6 +1429,7 @@ function wrongFor(index, ref, id, activity) {
 function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
   const { index, ownership } = ctx;
   const book = mode === 'bank' ? roles : null;
+  const isToolCell = checkToolCells(placed, book?.skill, ctx, call, { worn: book?.worn }, fault);
   const against = switchesOf([...grid.cells, ...grid.overflow], ctx, book);
   // The stand-ins of the grid, once per group of cells.
   const groups = new Map();
@@ -1414,6 +1450,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
   const roleFor = (ref) => jobRole(index, ref, book.roleOf(ref));
 
   for (const [where, cell, shown] of placed) {
+    if (isToolCell(cell)) continue;
     const stand = isObject(shown.standIn) ? shown.standIn : null;
     const switches = cell.kind === 'item' && isSwitch(cell.ref, index);
     const covering = isObject(shown.coveredBy) ? shown.coveredBy : null;
@@ -1632,7 +1669,9 @@ function checkLayout(result, grid, ctx, worn, roles, fault) {
 // a gear switch is never a substitute without one; a cell said to be covered is, by an item that is
 // held and in use; and, with `roles`, no gear switch of which nothing is found is left without what
 // takeOver() of takeover.js gives it. In bank mode no slot of the 28 stands empty while food is left
-// in the bank, but for a skilling activity.
+// in the bank, but for a skilling activity. The tools of a skilling setup are held to checkToolCells()
+// of skilling/cells.js instead (K2, K4 and K5 of the stage 3b part 2 plan), in the grid with the tool it
+// carries.
 // switches: { worn: [itemId] } for the grid of a "Void with switches" tab, in bank mode (the set
 // alternative plan, rule 22 of 5.4): the result is held to the grid it lays out (laidOut()) by the
 // rules above, an added switch counted as every drawn item is, and to the layout itself
@@ -1651,7 +1690,7 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   const fault = (where, what) => problems.push(`${where}: ${what}`);
   const laying = mode === 'bank' && isObject(switches);
   if (laying) checkLayout(result, given, ctx, listOf(switches.worn), mode === 'bank' ? roles : null, fault);
-  const grid = laying ? laidOut(result, given, ctx) : given;
+  const grid = laying ? laidOut(result, given, ctx) : withCarriedTool(given, mode === 'bank' ? roles?.skill : null, ctx);
   checkInventoryRisk(result, grid, ctx, call, mode, carried, fault);
   const tooMany = (where, have, ids) => {
     const held = ownership.total(ids);

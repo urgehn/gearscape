@@ -2476,7 +2476,7 @@ const SKILLING_UNSAID = /strongest|damage|\byou (?:do not |don't )?own\b/gi;
 const SKILLING_FIELDS = {
   tool: ['label', 'skill', 'speed', 'evidence', 'rows'],
   'tool row': ['name', 'level', 'attack', 'speed', 'speedOf', 'needs', 'wield', 'item', 'looks', 'felling', 'evidence'],
-  'hand tool': ['name', 'looks', 'with', 'says', 'evidence'],
+  'hand tool': ['name', 'looks', 'with', 'standsIn', 'hasStandIn', 'says', 'evidence'],
   outfit: ['label', 'skill', 'page', 'pieces', 'says', 'scope', 'requires', 'requiresOf', 'evidence'],
   skill: ['skill', 'tool', 'outfits', 'items', 'pack', 'moves', 'product', 'bosses'],
   'worn item': ['slot', 'names', 'says', 'scope', 'requires', 'notAt', 'evidence'],
@@ -2713,7 +2713,8 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     }
   }
 
-  // The hand tools of a job, best first.
+  // The hand tools of a job, best first. standsIn: false for one that does the job of no other of its
+  // kind, hasStandIn: false for one whose job no other does.
   const handTools = isObject(table.handTools) ? table.handTools : {};
   if (Object.keys(handTools).join() !== HAND_TOOLS.join()) problems.push(`handTools must name ${HAND_TOOLS.join(', ')}`);
   for (const [job, tool] of Object.entries(handTools)) {
@@ -2726,6 +2727,7 @@ export function validateSkilling(table, { equipment = null, index = null, questN
         say('the name, looks and with are names of items');
         continue;
       }
+      if (['standsIn', 'hasStandIn'].some((field) => row[field] !== undefined && row[field] !== false)) say('standsIn and hasStandIn are false or left out');
       [...strayFields(row, 'hand tool'), ...evidenceOf(row), ...saysOf(row), ...unknownItems(names)].forEach(say);
     }
   }

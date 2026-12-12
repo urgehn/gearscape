@@ -360,6 +360,29 @@ describe('dry run: the switch check', () => {
     expect(code).not.toMatch(/\b(?:fetch|XMLHttpRequest|WebSocket|node:https?|node:net|child_process)\b/);
   });
 
+  it('dryRunSets: the tool of a skilling place is judged by its kind and its level', () => {
+    const idOf = (name) => fx.index().idsOfName(name)[0];
+    const [KNIFE, HAMMER, RUNE_AXE, DRAGON_AXE] = ['Knife', 'Hammer', 'Rune axe', 'Dragon axe'].map(idOf);
+    const wintertodt = fx.skillingActivity('Wintertodt/Strategies');
+    const account = fx.accountWith({ bank: [KNIFE, HAMMER, RUNE_AXE, DRAGON_AXE].map((id) => ({ id, qty: 1 })), skills: { woodcutting: { level: 45, xp: 0, rank: null }, attack: { level: 99, xp: 0, rank: null } } });
+    const data = dataOf(wintertodt);
+    const faultsWith = (change) => {
+      const { views: [view], own } = shown(wintertodt, account, data);
+      change(cellNamed(view, 'Fletching knife').cell);
+      const { faults, counts } = switchCheck(view, own);
+      return { tool: counts.stoodIn.tool, faults: faults.map((each) => each.problem) };
+    };
+    expect(faultsWith(() => {})).toEqual({ tool: 1, faults: [] });
+    expect(faultsWith(leaveEmpty).faults).toEqual([expect.stringMatching(/^switchLeftEmpty: .*Fletching knife is left empty, and Knife is held$/)]);
+    expect(faultsWith((cell) => { cell.standIn.ownedId = HAMMER; }).faults).toEqual([expect.stringMatching(/^standInWrongRole: .*is no knife that does its job$/)]);
+    expect(faultsWith((cell) => { cell.standIn.kind = 'job'; }).faults).toEqual([expect.stringMatching(/^standInWrongRole: .*is the tool of a skilling activity$/)]);
+    // A tool above the level does no job.
+    const { views: [view], own } = shown(wintertodt, account, data);
+    const { cell } = cellNamed(view, 'Fletching knife');
+    Object.assign(cell, { ref: { ...cell.ref, wikiName: 'Crystal axe' }, standIn: { ...cell.standIn, ownedId: DRAGON_AXE } });
+    expect(switchCheck(view, own).faults.map((each) => each.problem)).toContainEqual(expect.stringMatching(/^standInWrongRole: .*Dragon axe .*cannot be used$/));
+  });
+
   it("dryRunSets: the check's kinds are the app's", () => {
     expect(SWITCH_KINDS).toEqual(STAND_IN_KINDS);
     expect(SWITCH_FAULTS).toEqual(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended', 'setNotWorn']);
@@ -378,7 +401,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     pages: 155,
     threw: 0,
     tabs: 42,
-    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7, ammo: 21 },
+    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7, ammo: 21, tool: 3 },
     covered: 40,
     spare: 3100,
     empty: 5,
@@ -408,7 +431,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch pages built as activities of their own: 155',
       'sets switch builds that threw: 0',
       'sets switch views of a set tab: 42',
-      'sets switch cells stood in: 1365',
+      'sets switch cells stood in: 1368',
       'sets switch cells stood in cell: 206',
       'sets switch cells stood in listed: 613',
       'sets switch cells stood in row: 155',
@@ -422,6 +445,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch cells stood in anySpecial: 9',
       'sets switch cells stood in swap: 7',
       'sets switch cells stood in ammo: 21',
+      'sets switch cells stood in tool: 3',
       'sets switch slots left empty with food left: 0',
       'sets switch gear-switch cells left empty with a stand-in found: 0',
       'sets switch special-attack cells left empty with a stand-in found: 0',
@@ -440,7 +464,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     const report = dryRunReport({ ...cleanStats(), switches: cleanSwitches() });
     for (const line of report) expect(line).toMatch(LINE);
     const own = report.filter((line) => line.startsWith('sets switch'));
-    expect(own).toHaveLength(31);
+    expect(own).toHaveLength(32);
     expect(report.slice(-own.length)).toEqual(own);
     expect(dryRunReport(cleanStats()).filter((line) => line.startsWith('sets'))).toEqual([]);
   });

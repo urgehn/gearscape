@@ -76,7 +76,9 @@ function toolRows(kind, tool, index) {
 //     toolOfId(itemId)  → ToolRow | null
 //     toolOf(name)      → ToolRow | null: the tool a wiki name names, with or without its version
 //     handKindOf(name)  → the kind of the hand tool a name is ('hammer'), or null
-//     hands: { [kind]: { label, rows: [{ name, with: [string], itemIds }] } }   the best first
+//     hands: { [kind]: { label, rows: [{ name, with: [string], standsIn, hasStandIn, itemIds }] } }   the
+//       best first. standsIn: it does the job of the others of its kind (a Fletching knife only beside a
+//       Knife, a Hallowed hammer only in its crypt, so neither does). hasStandIn: another does its job
 //   }
 export function buildTools(table, index) {
   const kinds = {};
@@ -99,7 +101,7 @@ export function buildTools(table, index) {
       rows: Object.freeze(tool.rows.map((row) => {
         const names = [row.name, ...(row.looks ?? [])];
         names.forEach((name) => handByName.set(lower(name), kind));
-        return Object.freeze({ kind, name: row.name, with: Object.freeze([...(row.with ?? [])]), itemIds: Object.freeze(distinct(names.flatMap((name) => idsOf(index, name)))) });
+        return Object.freeze({ kind, name: row.name, with: Object.freeze([...(row.with ?? [])]), standsIn: row.standsIn !== false && (row.with ?? []).length === 0, hasStandIn: row.hasStandIn !== false, itemIds: Object.freeze(distinct(names.flatMap((name) => idsOf(index, name)))) });
       })),
     });
   }

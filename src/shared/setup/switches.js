@@ -33,8 +33,8 @@ const POISONED = /\(p\+{0,2}\)\s*$/i;
 const NOT_OF_THE_FORM = ['activity', 'variant', 'summaries', 'tabs', 'tab'];
 // The kinds of a stand-in (Stand.kind of takeover.js): the four of a gear switch the page's tables
 // name (D3), the two of a special-attack weapon they name (D4), then what the bank puts there where
-// they name nothing that is held.
-export const STAND_IN_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo']);
+// they name nothing that is held, and the tool of a skilling setup (skilling/cells.js).
+export const STAND_IN_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo', 'tool']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -189,13 +189,16 @@ export function heldRef(index, id) {
 //                                          call form (callKey), shared by every book of the form
 //     tablesOf(role)                       the naming tables of a role in the order of D3
 //     worn, carried                        as given
+//     skill                                the SkillRules of the setup (skilling/place.js), null for a
+//                                          setup that is fought
 //   }
-export function createRoleBook(ctx, call, { worn = [], carried = [] } = {}) {
+export function createRoleBook(ctx, call, { worn = [], carried = [], skill = null } = {}) {
   const roles = new Map();
   const tables = () => new Map(tablesOf(call?.activity).map((variant) => [variant.id, variant]));
   return {
     worn: [...listOf(worn)],
     carried: [...listOf(carried)],
+    skill,
     roleOf(ref) {
       const key = `${lower(ref?.wikiName)}\n${ref?.displayId ?? ''}`;
       if (!roles.has(key)) roles.set(key, cellRole(ctx, call?.activity, ref));
