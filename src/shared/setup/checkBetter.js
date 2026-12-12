@@ -107,6 +107,26 @@ export function lessInNothing(ctx, { slot, id, instead, cls, weaponRow, said }) 
   ].filter((what) => what !== null);
 }
 
+// id, instead, place: as gatesPassed() takes them. said: the parameters of the reason, which names an item of
+// a higher row of the list (through, throughRow). → [why that row does not settle it], as lessInNothing().
+export function throughNone(ctx, call, { slot, id, instead, place, said }) {
+  const { combatClass: cls, gear } = call.variant;
+  const isUsed = (each) => gearClass(ctx.index.equipmentFor(each)) === cls || gives(ctx.index.equipmentFor(each), cls);
+  const through = listOf(gear?.slots?.[slot]).filter((cell) => cell.row === said.throughRow).flatMap((cell) => cell.parts)
+    .flatMap((part) => (said.throughRow < place.row ? part.tiers : part.tiers.slice(0, said.throughRow === place.row ? place.tier - 1 : 0))).flatMap((tier) => tier.alts)
+    .flatMap((alt) => alt.ref.itemIds).find((each) => [ctx.index.nameOf(each), ctx.gearOrder.nameOf?.(slot, each)].includes(said.through));
+  if (through === undefined) return [`and the list names no ${said.through} above it`];
+  const name = ctx.index.nameOf(through);
+  const [{ shared, aAbove, bAbove }, direct] = [through, instead].map((each) => ctx.gearOrder.compare(slot, id, each));
+  return [
+    said.lists !== aAbove || said.shared !== shared ? `and it stands above ${said.through} in ${aAbove} of ${shared} lists, not in ${said.lists} of ${said.shared}` : null,
+    aAbove + bAbove < 5 || aAbove / (aAbove + bAbove) < 0.9 || aAbove / shared <= 0.5 ? `and it stands above ${said.through} in ${aAbove} of ${shared} lists alone` : null,
+    hasOtherJob(ctx, through, name) || listOf(WORN_AT[call.activity?.id?.slice('boss:'.length)]).includes(name) ? `and ${said.through} is there for more than its bonuses` : null,
+    isUsed(through) ? null : `and ${said.through} gives the style nothing`,
+    isUsed(instead) && direct.aAbove / 2 < direct.bAbove ? `and of the lists that name both ${direct.bAbove} place the second higher, and ${direct.aAbove} the first` : null,
+  ].filter((what) => what !== null);
+}
+
 // Whether the items of a setup, before the order was asked, make a set that is worn whole with the one of
 // this slot in it: every slot of the set then holds one of its pieces, and its companion weapon is in hand.
 function breaksSet({ index, conditionIndex }, before, slot) {

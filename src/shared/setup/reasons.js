@@ -580,10 +580,12 @@ const CATALOGUE = {
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
   // A held item the list does not name, worn in the place of one it names further down (better.js).
-  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape.
-  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as', (params) =>
+  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape. through,
+  // throughRow: the item of a higher row of the list, and that row, where the lists were counted for that one.
+  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as through throughRow', (params) =>
     "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: " +
     (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : 'the wiki places it higher') +
+    (has(params.through) ? ' than its choice {throughRow} here, {through},' : '') +
     ' in {lists} of the {shared} lists that name both.'],
   // The same where the wiki's lists do not settle it, and the bonuses do. metric: the bonus that is higher,
   // as slotMetric() of fill.js names it; value, than: of the item worn, and of the one it replaces.

@@ -5,8 +5,9 @@
 // to wear the fury, because nobody wrote the anguish down. The wiki says elsewhere which of the two is
 // better: over all its gear tables it places the anguish above the fury in 66 lists and below it in 2.
 // "From my bank" is there to use the best the bank holds, so such an item takes the slot, with that
-// count as its reason. Where too few lists name the two, an item that is better in some bonus and worse in
-// none takes it as well, with that bonus as its reason (betterInAll()). Nothing here looks at damage.
+// count as its reason. So does one the wiki places above what a higher row of the list names (aboveHigher()).
+// Where too few lists name the two, an item that is better in some bonus and worse in none takes the slot as
+// well, with that bonus as its reason (betterInAll()). Nothing here looks at damage.
 //
 // The rule is kept narrow, because a list can leave an item out on purpose:
 //   - The order must be clear (CLEAR): at least five lists place the one above the other or below it, nine
@@ -208,12 +209,15 @@ function isForThePlace(activity, name) {
   return listOf(WORN_AT[key]).includes(name) || listOf(GODS_AT[key]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
 }
 
+// Whether an item is worn for its bonuses, by its name.
+const isForBonuses = (name) => !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
+
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
   const { variant } = call;
   if (variant?.kind !== 'table' || !COMBAT_CLASSES.includes(variant.combatClass) || isForSwitching(variant) || hasOwnPurpose(variant)) return false;
   if (place.row === 1 && place.tier === 1 && !isModest(variant)) return false;
-  return !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
+  return isForBonuses(name);
 }
 
 // row, other: the equipment rows of two items of a slot. cls: the combat class of the setup. weaponRow: the
@@ -275,6 +279,33 @@ function betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow) {
   return hits.find(({ value, than }) => value > than) ?? null;
 }
 
+// What the list itself says of an item it does not name: the wiki places it clearly above one that stands
+// higher in this list than the pick does, so it stands above the pick as well. At Sarachnis the list has a
+// Fire cape, a Mythical cape and the imbued god capes, and the wiki places the Infernal cape above the Fire
+// cape in 128 of 140 lists. The lists that name the Infernal cape and a god cape are mostly lists for magic,
+// and say nothing of that.
+//   - The higher one must be there for its bonuses in this style: not for an effect, not for the place, and
+//     it must give the style something.
+//   - What lists say of the two themselves must not speak against it: at least twice as many place the item
+//     above the pick as below it. A pick that gives the style nothing is named beside the item in the lists
+//     of its own style, and those are not asked.
+// place: { row, tier } of the pick in its list. → { lists, shared, through, throughRow }: as placedAbove()
+// counts them for the item and the higher one, the name the lists have for that one, and its row; null where
+// the list says nothing. Of several the first the list names.
+function aboveHigher(ctx, { activity, variant }, slot, { id, pickId, place, cls }) {
+  const isOfUse = (row) => gearClass(row) === cls || gives(row, cls);
+  const { aAbove, bAbove } = ctx.gearOrder.compare(slot, id, pickId);
+  if (aAbove < bAbove * 2 && isOfUse(ctx.index.equipmentFor(pickId))) return null;
+  const higher = listOf(variant.gear?.slots?.[slot]).flatMap(({ row, parts }) => parts.flatMap(({ tiers }) => tiers.flatMap(({ alts }, at) => (
+    row < place.row || (row === place.row && at + 1 < place.tier) ? alts.flatMap(({ ref }) => listOf(ref.itemIds)).map((each) => ({ each, row })) : []))));
+  for (const { each, row } of higher) {
+    const name = ctx.index.nameOf(each);
+    const counted = isForBonuses(name) && !isForThePlace(activity, name) && isOfUse(ctx.index.equipmentFor(each)) ? placedAbove(ctx.gearOrder, slot, id, each) : null;
+    if (counted !== null) return { ...counted, through: listNameOf(ctx, slot, each) ?? name, throughRow: row };
+  }
+  return null;
+}
+
 // ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
 // slot: one of its slots. → whether the item there is a piece of a set that is worn whole, with the
 // companion weapon of a set that needs one: the walk then gives none of its pieces away.
@@ -296,9 +327,9 @@ export function isOfWholeSet(ctx, worn, slot) {
 // where the rule applies. cls: the combat class of the setup.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
-// best by its bonuses. Where the lists leave a listed pick and an item open, the item is one of them if it is
-// better in all (betterInAll()), and its bonus is answered in the place of the lists: { id, row, metric,
-// value, than }.
+// best by its bonuses. A listed pick gives way to two more: to what stands above a higher row of its list
+// (aboveHigher(), with through and throughRow in the answer), and to what is better in all (betterInAll(),
+// with { metric, value, than } in the place of the lists).
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   const name = ctx.index.nameOf(pickId);
   if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow)) return null;
@@ -306,7 +337,8 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
   const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow) && isBetter(ctx, call, { slot, place, row, id, other: pickRow, cls, weaponRow }))
-    .map(([row, id]) => ({ id, row, by: placed(id, pickId) ?? (place === null ? null : betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
+    .map(([row, id]) => ({ id, row, by: placed(id, pickId)
+      ?? (place === null ? null : aboveHigher(ctx, call, slot, { id, pickId, place, cls }) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
     .filter(({ by }) => by !== null);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
   if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant)) return null;

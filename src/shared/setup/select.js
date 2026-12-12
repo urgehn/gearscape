@@ -1073,8 +1073,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // The slot of a held item the list does not name that is better than the one the list gave: the wiki's own
-  // order places it clearly above, or says nothing and the item loses in no bonus (better.js); null where
-  // there is none.
+  // order places it clearly above that one or above a higher row, or says nothing and the item loses in no
+  // bonus (better.js); null where there is none.
   function betterPick(slot, hit, state, explain) {
     const { entry, found, passed } = hit;
     const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass, weaponRow: state.weapon?.row ?? null });
@@ -1088,9 +1088,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // What a sentence says of an item the order chose: the lists, and the name they know it by.
-  function countsOf(slot, { id, lists, shared }) {
+  function countsOf(slot, { id, lists, shared, through, throughRow }) {
     const as = listNameOf(ctx, slot, id);
-    return { lists, shared, ...(as === null ? {} : { as }) };
+    return { lists, shared, ...(as === null ? {} : { as }), ...(through === undefined ? {} : { through, throughRow }) };
   }
 
   // Step 8: any slot but the weapon and the ammunition. byOrder: false leaves the wiki's own order of the

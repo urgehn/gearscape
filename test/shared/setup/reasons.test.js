@@ -320,6 +320,12 @@ const SENTENCES = [
     { other: 'Fire cape', row: 2, of: 3, lists: 128, shared: 140, as: 'Infernal cape' },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Fire cape: it counts as the wiki's Infernal cape, which the wiki places higher in 128 of the 140 lists that name both.",
   ],
+  // What was counted is the item of a higher row of the same list.
+  [
+    'WIKI_ABOVE',
+    { other: 'Imbued god cape', row: 3, of: 4, lists: 128, shared: 140, through: 'Fire cape', throughRow: 1 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Imbued god cape: the wiki places it higher than its choice 1 here, Fire cape, in 128 of the 140 lists that name both.",
+  ],
   // Where the lists do not settle it, the bonuses do.
   [
     'HELD_BETTER',
@@ -1898,7 +1904,7 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      WIKI_ABOVE: ['as'],
+      WIKI_ABOVE: ['as', 'through', 'throughRow'],
       FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon', 'higher'],

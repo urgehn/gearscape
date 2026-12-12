@@ -25,6 +25,8 @@ const PRIMORDIAL_BOOTS = 13239;
 const PEGASIAN_BOOTS = 13237;
 const ETERNAL_BOOTS = 13235;
 const RANGER_BOOTS = 2577;
+const GUARDIAN_BOOTS = 21733;
+const DRAGON_CHAINBODY = 3140;
 const [TREADS, TREADS_PR, TREADS_MAX] = [31088, 31091, 31097];
 const BARROWS_GLOVES = 7462;
 const FEROCIOUS_GLOVES = 22981;
@@ -215,8 +217,57 @@ describe('better: what the bank holds above a lower row', () => {
     expect(feet(named, undefined, { ...table, feet: ['Climbing boots'] }).pick.ownedId).toBe(CLIMBING_BOOTS);
   });
 
+  it('better: what stands above a higher row of the list stands above what the list places below that row', () => {
+    const table = { ...MELEE, cape: ['Fire cape', 'Imbued god cape'] };
+    const order = (...more) => buildGearOrder([...lists(20, 'cape', 'Infernal cape', 'Fire cape'), ...lists(1, 'cape', 'Imbued god cape'), ...more], (name, slot) => listIdsOfName(index(), groups(), name, slot));
+    const held = [ABYSSAL_WHIP, INFERNAL_CAPE, IMBUED_SARADOMIN_CAPE];
+    const through = { through: 'Fire cape', throughRow: 1 };
+    const cape = (tables, changes = {}, slots = table) => {
+      const { ctx, call } = worn(slots, held, { label: 'Melee', order: order(...tables), ...changes });
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return result.slots.cape;
+    };
+    // The lists for magic place the god cape higher, and are no lists for melee: it gives melee nothing.
+    for (const magic of [[], lists(7, 'cape', 'Imbued god cape', 'Infernal cape')]) {
+      expect(cape(magic).pick).toMatchObject({ ownedId: INFERNAL_CAPE, above: { ownedId: IMBUED_SARADOMIN_CAPE, row: 2 } });
+      expect(cape(magic).reason).toEqual(reason('WIKI_ABOVE', { other: 'Imbued god cape', row: 2, of: 2, lists: 20, shared: 20, ...through }));
+    }
+    // What the list names beside it or below it says nothing of it.
+    expect(cape([], {}, { ...MELEE, cape: ['Mythical cape', 'Imbued god cape', 'Fire cape'] }).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
+    expect(cape([], {}, { ...MELEE, cape: ['Mythical cape', 'Imbued god cape / Fire cape'] }).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
+    expect(cape([], {}, { ...MELEE, cape: ['Fire cape > Imbued god cape'] }).reason).toEqual(reason('WIKI_ABOVE', { other: 'Imbued god cape', row: 1, of: 1, lists: 20, shared: 20, ...through }));
+    // The order must be as clear as for the item itself.
+    expect(cape(lists(3, 'cape', 'Fire cape', 'Infernal cape')).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
+  });
+
+  it('better: a higher row speaks only where it is there for its bonuses, and the lists of the two do not disagree', () => {
+    const order = (...more) => ordered([
+      ...lists(20, 'feet', 'Primordial boots', 'Dragon boots'), ...lists(20, 'feet', 'Primordial boots', 'Boots of brimstone'),
+      ...lists(20, 'body', 'Oathplate chest', 'Bandos chestplate'), ...lists(20, 'body', 'Bandos chestplate', "Karil's leathertop"), ...more.flat(),
+    ]);
+    const feet = (list, ...more) => worn({ ...MELEE, feet: list }, [ABYSSAL_WHIP, GUARDIAN_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee', order: order(...more) }).slot('feet').pick.ownedId;
+    const primordial = (n) => lists(n, 'feet', 'Primordial boots', 'Guardian boots');
+    const guardian = (n) => lists(n, 'feet', 'Guardian boots', 'Primordial boots');
+    const boots = ['Avernic treads (max)', 'Dragon boots', 'Guardian boots'];
+    expect(feet(boots)).toBe(PRIMORDIAL_BOOTS);
+    // Twice as many lists for it as against it are enough beside the higher row, and fewer are not.
+    expect(feet(boots, primordial(8), guardian(4))).toBe(PRIMORDIAL_BOOTS);
+    expect(feet(boots, primordial(7), guardian(4))).toBe(GUARDIAN_BOOTS);
+    // Boots that keep off a lava floor stand in the list for that.
+    expect(feet(['Boots of brimstone', 'Guardian boots'])).toBe(GUARDIAN_BOOTS);
+
+    // Bandos armour leaves its wearer alone at General Graardor, and is no measure there.
+    const body = (key, list, held) => worn({ ...MELEE, body: list }, [ABYSSAL_WHIP, ...held], { label: 'Melee', order: order(), activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
+    const chests = ['Bandos chestplate', 'Dragon chainbody'];
+    expect(body('kalphite-queen', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY])).toBe(OATHPLATE_CHEST);
+    expect(body('general-graardor', chests, [OATHPLATE_CHEST, DRAGON_CHAINBODY])).toBe(DRAGON_CHAINBODY);
+    // Nor is armour of another style: it gives melee nothing, and is there for its magic defence.
+    expect(body('kalphite-queen', ["Karil's leathertop", 'Dragon chainbody'], [BANDOS_CHESTPLATE, DRAGON_CHAINBODY])).toBe(DRAGON_CHAINBODY);
+  });
+
   it('better: an item that is worse in one bonus is not better in all', () => {
-    const order = ordered([...lists(9, 'head', 'Virtus mask', 'Neitiznot faceguard', 'Torva full helm'), ...lists(9, 'body', 'Oathplate chest', 'Bandos chestplate')]);
+    const order = ordered([...lists(9, 'head', 'Virtus mask', 'Torva full helm', 'Neitiznot faceguard'), ...lists(9, 'body', 'Oathplate chest', 'Bandos chestplate')]);
     const pick = (slots, held, slot, label) => worn(slots, held, { label, order }).slot(slot);
     // The Virtus mask has the magic, and a Rune full helm keeps off more.
     const magic = { weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], head: ["Ahrim's hood", 'Rune full helm'] };
