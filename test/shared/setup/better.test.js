@@ -52,6 +52,12 @@ const ARMADYL_CHESTPLATE = 11828;
 const TORVA_PLATEBODY = 26384;
 const TORVA_PLATELEGS = 26386;
 const ECLIPSE_TASSETS = 29007;
+const KARILS_LEATHERSKIRT = 4738;
+const INQUISITORS_HAUBERK = 24420;
+const INQUISITORS_MACE = 24417;
+const BANDOS_CHESTPLATE = 11832;
+const SARADOMIN_CAPE = 2412;
+const IMBUED_SARADOMIN_CAPE = 21791;
 const BLACK_SALAMANDER = 10148;
 const FIRE_CAPE = 6570;
 const ARDOUGNE_CLOAK_4 = 13124;
@@ -361,6 +367,36 @@ describe('better: what the bank holds above a lower row', () => {
     const onTask = { taskCtx: { onTask: true, taskName: 'Abyssal demons', category: null } };
     const heads = { ...RANGED, head: ['Masori mask (f)', 'Armadyl helmet'] };
     expect(worn(heads, [TOXIC_BLOWPIPE, ARMADYL_HELMET, SLAYER_HELMET_I], { order, call: onTask }).slot('head').pick.ownedId).toBe(SLAYER_HELMET_I);
+  });
+
+  it('better: what hits no harder and no more often must keep off as much', () => {
+    // Eclipse Moon tassets have the ranged attack of Karil's leatherskirt, and 107 defence to its 142: the
+    // lists place them higher for their set. Inquisitor's armour is better with a weapon that crushes.
+    const order = ordered([...lists(20, 'legs', 'Eclipse moon tassets', "Karil's leatherskirt"), ...lists(20, 'body', "Inquisitor's hauberk", 'Bandos chestplate')]);
+    const legs = (listed) => worn({ ...RANGED, legs: ['Masori chaps (f)', ...listed] }, [TOXIC_BLOWPIPE, KARILS_LEATHERSKIRT, ECLIPSE_TASSETS], { order }).slot('legs').pick.ownedId;
+    expect(legs(["Karil's leatherskirt"])).toBe(KARILS_LEATHERSKIRT);
+    expect(legs([])).toBe(KARILS_LEATHERSKIRT);
+    const body = (weapon, id) => worn({ ...MELEE, weapon: [weapon], body: ['Torva platebody', 'Bandos chestplate'] }, [id, BANDOS_CHESTPLATE, INQUISITORS_HAUBERK], { label: 'Melee', order }).slot('body').pick.ownedId;
+    expect(body('Abyssal whip', ABYSSAL_WHIP)).toBe(BANDOS_CHESTPLATE);
+    expect(body("Inquisitor's mace", INQUISITORS_MACE)).toBe(INQUISITORS_HAUBERK);
+  });
+
+  it('better: a cape that saves prayer gives way to one that hits harder alone', () => {
+    const order = buildGearOrder([...lists(20, 'cape', 'God capes#Imbuing', 'God capes', 'Ardougne cloak 4')], (name, slot) => listIdsOfName(index(), groups(), name, slot));
+    const cape = (...held) => worn({ weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], cape: ['Soul cape', 'Ardougne cloak 4'] }, [TRIDENT_OF_THE_SWAMP, ARDOUGNE_CLOAK_4, ...held], { label: 'Magic', order }).slot('cape').pick.ownedId;
+    // The god cape has 10 magic attack to the cloak's 6, and none of its 6 prayer.
+    expect(cape(SARADOMIN_CAPE)).toBe(ARDOUGNE_CLOAK_4);
+    expect(cape(SARADOMIN_CAPE, IMBUED_SARADOMIN_CAPE)).toBe(IMBUED_SARADOMIN_CAPE);
+  });
+
+  it('better: in a table for prayer a fill gives way to nothing that saves less', () => {
+    const order = ordered(lists(20, 'body', 'Oathplate chest', 'Bandos chestplate'));
+    // With a weapon that crushes the two hit alike, and the Bandos chestplate saves 1 prayer.
+    const body = (label) => worn({ ...MELEE, weapon: ["Inquisitor's mace"], body: ['Torva platebody'] }, [INQUISITORS_MACE, BANDOS_CHESTPLATE, OATHPLATE_CHEST], { label, order }).slot('body').pick.ownedId;
+    expect(body('Melee')).toBe(OATHPLATE_CHEST);
+    expect(body('Melee (Prayer bonus)')).toBe(BANDOS_CHESTPLATE);
+    // Modest gear that also saves prayer is judged as modest.
+    expect(body('Melee & Prayer Budget')).toBe(OATHPLATE_CHEST);
   });
 
   it('better: a max cape counts as the cape it is made from, for a listed name and for the order', () => {

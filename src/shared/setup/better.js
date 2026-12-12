@@ -19,7 +19,8 @@
 //     none of them gives way (isOfWholeSet(), asked when every slot of the walk has its item).
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
 //     alone (order-exceptions.js), nor one that is weaker in the strength or the attack of the style and
-//     stronger in neither.
+//     stronger in neither. Where the two hit alike it keeps off no less, in a table for prayer a fill saves
+//     no less, and a cape that saves more prayer gives way to one that hits harder alone (isBetter()).
 //   - The wiki's first choice of a row 1 stands, but in a table for modest gear, whose first choice is
 //     modest too: one that says so ("Budget", "Low level"), or one variant-rules.json names for what it
 //     lists (the Mimic's "Melee").
@@ -126,9 +127,11 @@ const labelsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style
 
 const isModest = (variant) => variant.modest === true || hasWord(MODEST, labelsOf(variant));
 
+const isForPrayer = (variant) => hasWord(PRAYER, labelsOf(variant)) && !isModest(variant);
+
 function hasOwnPurpose(variant) {
   const labels = labelsOf(variant);
-  return hasWord(OWN_PURPOSE, labels) || labels.some((label) => DEFENCE.test(label ?? '')) || (hasWord(PRAYER, labels) && !isModest(variant));
+  return hasWord(OWN_PURPOSE, labels) || labels.some((label) => DEFENCE.test(label ?? '')) || isForPrayer(variant);
 }
 
 // Whether the list of a table is written for switching what is worn: its gloves and boots are then chosen
@@ -208,12 +211,14 @@ export function mayGiveWay(call, place, name) {
 }
 
 // row, other: the equipment rows of two items of a slot. cls: the combat class of the setup. weaponRow: the
-// weapon in hand, or null. → whether the first is weaker in the strength or the attack of the class and
-// stronger in neither. The wiki places a Bonecrusher necklace above an Amulet of glory for what it does
-// besides the fight.
+// weapon in hand, or null. → by how much the first is ahead, in the strength of the class and in its attack.
+const leadOf = (row, other, cls, weaponRow) => comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
+
+// Whether the first is weaker in the strength or the attack of the class and stronger in neither. The wiki
+// places a Bonecrusher necklace above an Amulet of glory for what it does besides the fight.
 function isWeaker(row, other, cls, weaponRow) {
-  const [strength, attack] = comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
-  return Math.min(strength, attack) < 0 && Math.max(strength, attack) <= 0;
+  const lead = leadOf(row, other, cls, weaponRow);
+  return Math.min(...lead) < 0 && Math.max(...lead) <= 0;
 }
 
 // Whether an item can be worn for the job of another of its slot: it is of the class the job is of, and
@@ -222,6 +227,23 @@ function isWeaker(row, other, cls, weaponRow) {
 function doesItsJob(ctx, { row, id }, other, cls, weaponRow) {
   return gearClass(row) === cls && !ONE_ELEMENT_ITEMS.includes(row.name)
     && (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0 || !isWeaker(row, other, cls, weaponRow));
+}
+
+// Whether an item that can do the job is worth the change, where its lists place it higher for something that
+// is of no use here.
+//   - The pieces of a set stand where the set does: Eclipse Moon tassets have the ranged attack of Karil's
+//     leatherskirt and less of every defence but one, and Inquisitor's armour is no better than Bandos with a
+//     weapon that does not crush. Where the two hit alike the defence decides.
+//   - A cape that gives accuracy alone (a plain god cape) takes no place from one that saves prayer: where a
+//     list names the Ardougne cloak, "a good combination of both magic and prayer bonuses" (wiki, Dagannoth
+//     Kings/Strategies), prayer is what it is worn for.
+//   - A table for prayer gives no listed pick away, and a fill to nothing that saves less.
+function isBetter(ctx, call, { slot, place, row, id, other, cls, weaponRow }) {
+  if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return true;
+  const [defence, prayer] = ['total defence bonus', 'prayer bonus'].map((metric) => slotMetric(metric)).map((read) => read(row) - read(other));
+  const [strength, attack] = leadOf(row, other, cls, weaponRow);
+  if (strength === 0 && attack === 0 && defence < 0) return false;
+  return prayer >= 0 || !((slot === 'cape' && strength <= 0) || (place === null && isForPrayer(call.variant)));
 }
 
 // ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
@@ -252,7 +274,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
-  const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow))
+  const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow) && isBetter(ctx, call, { slot, place, row, id, other: pickRow, cls, weaponRow }))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;

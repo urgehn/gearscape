@@ -23,6 +23,12 @@ const MASORI_MASK_F = 27235;
 const TORVA_FULL_HELM = 26382;
 const BOOTS_OF_BRIMSTONE = 22951;
 const PRIMORDIAL_BOOTS = 13239;
+const CLIMBING_BOOTS = 3105;
+const DRAGON_BOOTS = 11840;
+const [ECLIPSE_LEGS, KARILS_LEGS] = [29007, 4738];
+const [SARADOMIN_CAPE, IMBUED_CAPE, ARDOUGNE_CLOAK] = [2412, 21791, 13124];
+const BANDOS_BODY = 11832;
+const INQUISITORS_MACE = 24417;
 const ARANEA_BOOTS = 29806;
 const LIGHTBEARER = 25975;
 const BERSERKER_RING_I = 11773;
@@ -116,7 +122,24 @@ describe('checkBetter: what took the place of an item may have', () => {
     // A fill is of the style of the weapon in hand, where the table has none of its own.
     expect(faultsOf({ ...fill, id: TORTURE, weapon: ABYSSAL_WHIP })).toEqual([]);
     const magic = { label: 'Magic', slots: { weapon: ['Trident of the Swamp'] }, weapon: 12899 };
-    expect(faultsOf({ ...magic, slot: 'shield', id: TOME_OF_FIRE, instead: MALEDICTION_WARD })).toEqual(['and helps the spells of one element alone']);
+    expect(faultsOf({ ...magic, slot: 'shield', id: TOME_OF_FIRE, instead: MALEDICTION_WARD })).toContain('and helps the spells of one element alone');
+  });
+
+  it('checkBetter: what replaces it is no weaker, keeps off as much where it is level, and takes no prayer for accuracy', () => {
+    const melee = { label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP };
+    for (const how of [{}, fill]) {
+      expect(faultsOf({ ...melee, ...how, slot: 'feet', id: CLIMBING_BOOTS, instead: DRAGON_BOOTS })).toEqual(['and is weaker than it']);
+      expect(faultsOf({ ...how, slot: 'legs', id: ECLIPSE_LEGS, instead: KARILS_LEGS })).toEqual(['and hits like it and keeps off less']);
+      const cape = { ...how, label: 'Magic', slots: { weapon: ['Trident of the Swamp'] }, weapon: 12899, slot: 'cape', instead: ARDOUGNE_CLOAK };
+      expect(faultsOf({ ...cape, id: SARADOMIN_CAPE })).toEqual(['and takes prayer away for accuracy alone']);
+      expect(faultsOf({ ...cape, id: IMBUED_CAPE })).toEqual([]);
+    }
+    // What a Slayer helmet does on a task is not in its bonuses.
+    expect(faultsOf({ slot: 'head', id: SLAYER_HELMET_I, instead: MASORI_MASK_F })).toEqual([]);
+    // A table for prayer holds a fill to it.
+    const body = { ...fill, label: 'Melee (Prayer bonus)', slots: { weapon: ["Inquisitor's mace"] }, weapon: INQUISITORS_MACE, slot: 'body', id: OATHPLATE_CHEST, instead: BANDOS_BODY };
+    expect(faultsOf(body)).toEqual(['and saves less prayer in a table for it']);
+    expect(faultsOf({ ...body, label: 'Melee' })).toEqual([]);
   });
 
   it('checkBetter: what the monsters of the activity ask for stays, listed or not', () => {

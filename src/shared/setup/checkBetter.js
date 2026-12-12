@@ -3,10 +3,11 @@
 // functions that decided it. A condition that is lost there, or a walk that forgets to ask, is then found in
 // every setup that is checked. The words below are written out again for the same reason.
 //
-// Not read again here: whether an item is of a god of the dungeon, and whether it is weaker in the fight.
+// Not read again here: whether an item is of a god of the dungeon.
 
 import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
+import { slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
 import { gearClass, weaponFacts } from './weapons.js';
@@ -18,12 +19,14 @@ const WORN = ['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet',
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const altsOf = (part) => part.tiers.flatMap((tier) => tier.alts);
+const textsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style].filter((text) => typeof text === 'string');
+const isModest = (variant) => variant?.modest === true || textsOf(variant).some((text) => MODEST.test(text));
 
 // Where the order is asked for nothing at all. → what is wrong, in words that follow the two items; null
 // where the setup is open to it.
 function closedSetup(ctx, call, weaponRow) {
   const { activity, variant } = call;
-  const texts = [variant?.label, variant?.tabLabel, variant?.style];
+  const texts = textsOf(variant);
   const masters = ctx.monstersOf(activity).flatMap((row) => listOf(row.assignedBy));
   if (call.wilderness === true || (call.zone ?? null) !== null || texts.some(namesWilderness)
     || listOf(activity?.categories).some((category) => WILDERNESS_CATEGORIES.includes(category))
@@ -40,8 +43,8 @@ function closedSetup(ctx, call, weaponRow) {
 
 // Why a table gives no listed pick away. place: { row, tier } of the pick in its list. → as closedSetup().
 function closedTable(variant, place) {
-  const texts = [variant?.label, variant?.tabLabel, variant?.style].filter((text) => typeof text === 'string');
-  const modest = variant?.modest === true || texts.some((text) => MODEST.test(text));
+  const texts = textsOf(variant);
+  const modest = isModest(variant);
   if (variant?.kind !== 'table' || !['melee', 'ranged', 'magic'].includes(variant.combatClass)) return 'in what is no table of one style';
   if (texts.some((text) => PURPOSE.test(text)) || (!modest && texts.some((text) => /\bprayer\b/i.test(text)))) return 'in a table with a purpose of its own';
   if (variant.multiStyle === true && WORN.some((slot) => listOf(variant.gear?.slots?.[slot]).some((cell) => cell.parts.length > 1))) return 'in a table for switching between styles';
@@ -66,6 +69,21 @@ const hasOtherJob = (ctx, id, name) => AGAINST_VENOM.test(name) || ctx.condition
   || (jobOfItem(name) !== null && !/^ardougne cloak/i.test(name))
   || listOf(ctx.requiredIndex?.rows).some((row) => row.ways.some((way) => WORN.includes(way.kind) && way.anyOf.some((entry) => entry.ids.includes(id))));
 
+// By their bonuses, why an item is no better than the one it took the slot from, with a weapon in hand. An item
+// with a condition of its own (a Slayer helmet on a task) does more than they say. → as closedSetup().
+const FIGHTS_WITH = { melee: ['strength bonus', 'attack bonus'], ranged: ['ranged strength', 'ranged attack'], magic: ['magic damage', 'magic attack'] };
+function noBetter(ctx, variant, { slot, id, instead, cls, place, weaponRow }) {
+  if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return null;
+  const [row, other] = [id, instead].map((each) => ctx.index.equipmentFor(each));
+  const more = (metric) => slotMetric(metric, weaponRow)(row) - slotMetric(metric, weaponRow)(other);
+  const [strength, attack] = FIGHTS_WITH[cls].map(more);
+  if (strength <= 0 && attack <= 0 && strength + attack < 0) return 'and is weaker than it';
+  if (strength === 0 && attack === 0 && more('total defence bonus') < 0) return 'and hits like it and keeps off less';
+  if (more('prayer bonus') >= 0) return null;
+  if (slot === 'cape' && strength <= 0) return 'and takes prayer away for accuracy alone';
+  return place === null && !isModest(variant) && textsOf(variant).some((text) => /\bprayer\b/i.test(text)) ? 'and saves less prayer in a table for it' : null;
+}
+
 // Whether the items of a setup, before the order was asked, make a set that is worn whole with the one of
 // this slot in it: every slot of the set then holds one of its pieces, and its companion weapon is in hand.
 function breaksSet({ index, conditionIndex }, before, slot) {
@@ -85,13 +103,14 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
   // A fill is worn for the style of the weapon in hand, where that is not the table's.
   const styles = (place === null && weaponRow ? [combatClass, weaponFacts(weaponRow).cls] : [combatClass]).filter((cls) => cls !== null);
   const asked = requiredFor(ctx, call).rows.filter((each) => each.slot === slot && each.conditional !== true && each.state !== 'immune');
+  const wrong = styles.map((cls) => (gearClass(row) === cls ? noBetter(ctx, call.variant, { slot, id, instead, cls, place, weaponRow }) : 'and is of another style'));
   return [
     WORN.includes(slot) ? null : 'in a slot the order is not asked for',
     closedSetup(ctx, call, weaponRow),
     place === null ? null : closedTable(call.variant, place),
     place === null ? null : closedArmour(ctx, call.variant, slot),
     place !== null && hasOtherJob(ctx, instead, name) ? 'which is worn for more than its bonuses' : null,
-    styles.includes(gearClass(row)) ? null : 'and is of another style',
+    wrong.includes(null) ? null : wrong.find((what) => !what.endsWith('style')) ?? 'and is of another style',
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
     asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
     Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn for something the boss does' : null,
