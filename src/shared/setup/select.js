@@ -202,20 +202,24 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   const setsOf = (id) => (typeof conditionIndex?.setsOf === 'function' ? conditionIndex.setsOf(id) : [setOf(id)].filter((setId) => setId !== null));
   const rowsOf = (id) => conditionIndex?.rowsOf(id) ?? [];
 
-  // The pieces of a set as this variant needs them: of the Void helms the one of its class.
-  // names: the group's names in the sets table's order (Elite before plain), which a forced walk
-  // goes by within one tier of a list.
+  // The pieces of a set as this variant needs them: of the Void helms the one of its class, on a
+  // table of no one class the one of the weapon in hand (weaponCls), and any while that is not
+  // known. names: the group's names in the sets table's order (Elite before plain), which a forced
+  // walk goes by within one tier of a list.
+  const piecesOf = (setId) => (allSets[setId] ?? sets[setId]).pieces;
   const groups = new Map();
-  function groupsOf(setId) {
-    if (!groups.has(setId)) {
-      const classes = cls === null ? COMBAT_CLASSES : [cls];
-      groups.set(setId, (allSets[setId] ?? sets[setId]).pieces.map((piece) => ({
+  function groupsOf(setId, weaponCls = null) {
+    const wanted = cls ?? weaponCls;
+    const key = `${setId} ${wanted}`;
+    if (!groups.has(key)) {
+      const classes = wanted === null ? COMBAT_CLASSES : [wanted];
+      groups.set(key, piecesOf(setId).map((piece) => ({
         slot: piece.slot,
         ids: new Set(piece.byClass ? classes.flatMap((each) => piece.byClass[each]) : piece.ids),
         names: piece.byClass ? classes.flatMap((each) => listOf(piece.names?.[each])) : listOf(piece.names),
       })));
     }
-    return groups.get(setId);
+    return groups.get(key);
   }
   const labelOf = (setId) => (allSets[setId] ?? sets[setId]).label;
 
@@ -1812,15 +1816,17 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // One walk over all slots. → { selection, coverage, valid, wrongWeapon }; valid: every set
-  // that is on is worn whole, from the lists, with the weapon it needs. wrongWeapon: the sets
+  // that is on is worn whole, from the lists, with the weapon it needs, and a set whose helm goes
+  // by the class of the weapon (Void) with the helm of the weapon in hand. wrongWeapon: the sets
   // that are on and worn whole, but not with their weapon.
   function run(modes, explain) {
     const state = { modes, weapon: null };
     // The gate sets that are on, and a bonus set a tab forces on, in the order of the sets table.
     const on = Object.keys(allSets).filter((setId) => modes[setId] === 'on');
     // The slots of a set that a row of required items locks in are among the locked slots.
-    const forced = new Map(on.filter((setId) => setId !== lockedSet)
-      .flatMap((setId) => groupsOf(setId).map((group) => [group.slot, { setId, group }])));
+    const forcedFor = (weaponCls) => new Map(on.filter((setId) => setId !== lockedSet)
+      .flatMap((setId) => groupsOf(setId, weaponCls).map((group) => [group.slot, { setId, group }])));
+    let forced = forcedFor(null);
     const locked = (slot) => lockedSlot(slot, state, explain);
     let valid = true;
     const pieceMissing = new Set();
@@ -1865,7 +1871,13 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
     // A set that only pays off with its own weapon (crystal armour with the crystal bow). A
     // set that a row locks in is worn for what it protects from, with any weapon.
+    // The helm of the Void set counts with a weapon of its own class alone: on a table of no one
+    // class it is the helm of the weapon in hand, and on any other a weapon of another class, or
+    // none, gives no set.
+    const weaponCls = weapon.found ? weaponFacts(weapon.row).cls : null;
+    forced = forcedFor(weaponCls);
     for (const setId of on.filter((each) => each !== lockedSet)) {
+      if (piecesOf(setId).some((piece) => piece.byClass) && (weaponCls === null || (cls !== null && cls !== weaponCls))) valid = false;
       const needs = sets[setId]?.withWeapon ?? listOf(allSets[setId]?.companion?.ids);
       const inHand = weapon.found ? index.family(weapon.found.ownedId) : [];
       if (needs.length > 0 && !inHand.some((id) => needs.includes(id))) {

@@ -9,7 +9,7 @@ import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { panelState as bossesPanelState } from '../../../src/renderer/views/bosses.js';
 import slayer from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
-import { reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { HOSTILE, HOSTILE_ESCAPED, NOW, bossList, count, fakeContext, seenIn, setupView, setupViewFor, slayerSample, slayerSetupViewFor, slayerViewFor } from './samples.js';
 
 // The id of the sample account, which every sample is built for.
@@ -328,11 +328,14 @@ describe('slayer view', () => {
       expect(data.setup.taskSwitch).toBe(true);
     });
 
-    it('slayer view: a boss chosen for the task draws its set tabs as the Bosses view does, with SET_TASK_HELM above the panel', () => {
+    it('slayer view: a boss chosen for the task draws its set tabs as the Bosses view does, with a warning of the tab above the panel', () => {
       // The set alternative plan, 5.6: the Slayer view draws the one setup panel. With the void bank on
       // the Blue dragons task, Vorkath's Melee table is offered "Melee · Justiciar" (engines.test.js):
-      // on the task its default wears the Slayer helmet (i), and the tab says the helmet is left out.
+      // on the task its default wears the Slayer helmet (i). The tab wears the Salve amulet(ei), so it
+      // leaves out no bonus of the helmet; the warning of a tab that does is put in here.
       const data = slayerSample('blueDragonsVorkathTab');
+      expect(data.setup.result.notes.some((note) => note.code === 'SET_TASK_HELM')).toBe(false);
+      data.setup.result.notes.push(reason('SET_TASK_HELM', { set: 'Justiciar armour', helmet: 'Slayer helmet (i)', task: 'Blue Dragons' }));
       const state = { shared: { folds: { setups: true } } };
       const markup = render(data, state);
       const picker = markup.slice(markup.indexOf('<div class="setup-picker">'), markup.indexOf('<div class="setup-notes">', markup.indexOf('<div class="setup-picker">')));

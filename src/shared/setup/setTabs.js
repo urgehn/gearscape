@@ -68,6 +68,17 @@ export function parseTabId(id) {
   return { kind, setId, baseId };
 }
 
+// tabs: the tabs a call offers (setTabsOf()). id: a tab id. → the tab of that id; for the id of a
+// switches tab on another base, the switches tab offered now: an activity has one, and its base
+// moves with the bank and the task, so a stored choice of it is the choice of the one there is. null
+// where none is offered.
+export function offeredTabOf(tabs, id) {
+  const asked = parseTabId(id);
+  if (asked === null) return null;
+  const offered = listOf(tabs).filter(isRecord);
+  return offered.find((tab) => tab.id === id) ?? (asked.kind === 'switches' ? offered.find((tab) => tab.kind === 'switches') : null) ?? null;
+}
+
 // The ids a piece group of a set stands for: the Void helm of the class asked for, any helm for a
 // class that is mixed or none (as setStatus() and namesSet() read it).
 function groupIds(piece, combatClass) {
@@ -109,14 +120,18 @@ function lockedSlots(required) {
 }
 
 // ctx: the SetupContext. slots: the SlotBank of each worn slot of a walk, { [slot]: { pick } }.
-// set: an entry of ConditionIndex.allSets. combatClass: the class of the table (the Void helm of
-// that class; any helm for one that is mixed or none). noted: a note of the table asks for the
-// set's enhancer (enhancerNoteOf()).
+// set: an entry of ConditionIndex.allSets. combatClass: the class of the table. noted: a note of the
+// table asks for the set's enhancer (enhancerNoteOf()).
 // → [string]: what of the set the walk does not wear, [] where it wears it whole (D15 (j), rule 21):
-//   'piece <slot>'  a piece group whose slot holds no piece of the set
+//   'weapon'        no weapon is worn: the bank holds none for the setup, and a set alone is no setup
+//   'piece <slot>'  a piece group whose slot holds no piece of the set; of the Void helms the one
+//                   of the class of the weapon worn, whatever the class of the table: its bonus
+//                   counts for that class alone (without a weapon the table's, any for none)
 //   'companion'     the weapon slot holds none of the set's companion
 //   'enhancer'      a noted enhancer is not in its slot
-//   'ammunition'    the weapon fires ammunition and the ammunition slot holds none it fires
+//   'ammunition'    the set's own weapon (a piece, or its companion) fires ammunition, and the
+//                   ammunition slot holds none it fires. Any other weapon is the walk's choice, and
+//                   its empty ammunition slot says so itself, as on the table
 export function setWornGaps(ctx, slots, set, combatClass, { noted = false } = {}) {
   const { index } = ctx;
   const pickOf = (slot) => slots?.[slot]?.pick ?? null;
@@ -124,14 +139,16 @@ export function setWornGaps(ctx, slots, set, combatClass, { noted = false } = {}
     const pick = pickOf(slot);
     return pick !== null && (ids.includes(pick.ownedId) || listOf(index.family(pick.ownedId)).some((id) => ids.includes(id)));
   };
-  const gaps = listOf(set?.pieces).filter((piece) => !holds(piece.slot, groupIds(piece, combatClass))).map((piece) => `piece ${piece.slot}`);
-  if (isRecord(set?.companion) && !holds(set.companion.slot, listOf(set.companion.ids))) gaps.push('companion');
-  if (noted && isRecord(set?.enhancer) && !holds(set.enhancer.slot, listOf(set.enhancer.ids))) gaps.push('enhancer');
-  // The ammunition the weapon worn fires (D14): of its kind, never a blessing, fit for the weapon.
   const weapon = pickOf('weapon');
   const weaponRow = weapon === null ? null : index.equipmentFor(weapon.ownedId);
-  const takes = isRecord(weaponRow) ? weaponFacts(weaponRow).takes : null;
-  if (takes !== null) {
+  const facts = isRecord(weaponRow) ? weaponFacts(weaponRow) : null;
+  const gaps = weapon === null ? ['weapon'] : [];
+  gaps.push(...listOf(set?.pieces).filter((piece) => !holds(piece.slot, groupIds(piece, facts?.cls ?? combatClass))).map((piece) => `piece ${piece.slot}`));
+  if (isRecord(set?.companion) && !holds(set.companion.slot, listOf(set.companion.ids))) gaps.push('companion');
+  if (noted && isRecord(set?.enhancer) && !holds(set.enhancer.slot, listOf(set.enhancer.ids))) gaps.push('enhancer');
+  // The ammunition the set's weapon fires (D14): of its kind, never a blessing, fit for the weapon.
+  const takes = facts?.takes ?? null;
+  if (takes !== null && isRecord(set) && slotsOfSet(set, false).includes('weapon')) {
     const ammo = pickOf('ammo');
     const ammoRow = ammo === null ? null : index.equipmentFor(ammo.ownedId);
     if (!isRecord(ammoRow) || ammoKindOf(ammoRow) !== takes || !ammoFits(ammoRow, weaponRow)) gaps.push('ammunition');
@@ -154,8 +171,8 @@ const wearsTaskHeadgear = (ctx, selection) => WORN_SLOTS.some((slot) => {
 });
 
 // The tab of one set on one table, or null where D15 does not offer it. summary: the table's
-// VariantSummary; variant: the table.
-function offerOf(ctx, call, summary, variant, set, book) {
+// VariantSummary; label: the table's name in the tab's; variant: the table.
+function offerOf(ctx, call, summary, label, variant, set, book) {
   const cls = variant.combatClass ?? null;
   // (c) A table of a class the set serves, or of a class that is mixed or none.
   if (SET_CLASSES.includes(cls) && !listOf(set.styles).includes(cls)) return null;
@@ -176,15 +193,15 @@ function offerOf(ctx, call, summary, variant, set, book) {
   const walked = book.selectionOf(variant);
   const worn = set.kind === 'gate'
     ? listOf(walked?.usedSets).includes(set.id)
-    : setWornGaps(ctx, walked?.slots, set, cls, { noted }).filter((gap) => gap !== 'ammunition').length === 0;
+    : setWornGaps(ctx, walked?.slots, set, cls, { noted }).filter((gap) => gap !== 'ammunition' && gap !== 'weapon').length === 0;
   if (worn) return null;
   // (i) No crystal tab on a known task where the default wears task headgear.
   if (set.id === CRYSTAL && call?.taskCtx?.onTask === true && wearsTaskHeadgear(ctx, walked)) return null;
-  // (j) The forced walk wears the set whole, with its companion, a noted enhancer and the
-  // ammunition its weapon fires. One that does not is no tab (the dry run reports such a walk).
+  // (j) The forced walk wears the set whole, with a weapon (the helm of its class), its companion,
+  // a noted enhancer and the ammunition the set's own weapon fires. One that does not is no tab.
   const forced = selectSlots(ctx, forVariant, { explain: false, required, force: { setId: set.id, pieceFallback: true } });
   if (!listOf(forced.usedSets).includes(set.id) || setWornGaps(ctx, forced.slots, set, cls, { noted }).length > 0) return null;
-  return tabSummary('set', set.id, `${summary.label}${LABEL_JOIN}${set.tabLabel}`, summary, variant, forced);
+  return tabSummary('set', set.id, `${label}${LABEL_JOIN}${set.tabLabel}`, summary, variant, forced);
 }
 
 // The TabSummary of a tab of kind and set on a table: the base's special, partial, avoid,
@@ -228,7 +245,7 @@ function tabSummary(kind, setId, label, summary, variant, forced) {
 //   first) and grid: the label of the wiki's grid it draws.
 //   special, partial, avoid, requires, missingRequired, page, tabLabel and style are the base's;
 //   coverage, filled, listed and weapon come from the forced walk. label: "{base label} · {set
-//   tabLabel}" of a set tab, "Void with switches" of the switches tab. The base of the switches
+//   tabLabel}" of a set tab (with the base's style behind its label where two tables share it), "Void with switches" of the switches tab. The base of the switches
 //   tab has no Void set tab of its own (D15 (h)): that tab would be the switches tab without its
 //   switches. Every other table keeps its Void tab.
 // [] in Recommended, for an unknown bank, with any risk profile (D19) and without a book. Plain
@@ -239,7 +256,14 @@ export function setTabsOf(ctx, call, summaries, book, { mode = 'bank' } = {}) {
   const variants = new Map(listOf(call?.activity?.variants).map((variant) => [variant?.id, variant]));
   const switches = switchesOffer(ctx, call, summaries);
   const tabs = [];
-  for (const summary of stripOrder(listOf(summaries).filter((entry) => isRecord(entry) && !isTab(entry)))) {
+  const own = listOf(summaries).filter((entry) => isRecord(entry) && !isTab(entry));
+  // A table is told from another of its name by its style ("Best in slot" of two fights at the
+  // Corporeal Beast), which a tab does not show beside its name: it goes into the name.
+  const nameKey = (summary) => String(summary.label).toLowerCase();
+  const nameOf = (summary) => (isText(summary.style) && summary.style.toLowerCase() !== nameKey(summary) && own.some((other) => other !== summary && nameKey(other) === nameKey(summary))
+    ? `${summary.label} (${summary.style})`
+    : summary.label);
+  for (const summary of stripOrder(own)) {
     const variant = variants.get(summary.id);
     // (b) A gear table of the wiki that lists a whole setup.
     if (variant?.kind !== 'table' || summary.partial === true || isPartialTable(Object.keys(variant.gear?.slots ?? {}))) continue;
@@ -248,7 +272,7 @@ export function setTabsOf(ctx, call, summaries, book, { mode = 'bank' } = {}) {
     for (const set of sets) {
       // (h) No Void tab on the base of "Void with switches".
       if (isBase && set.id === VOID) continue;
-      const tab = offerOf(ctx, call, summary, variant, set, book);
+      const tab = offerOf(ctx, call, summary, nameOf(summary), variant, set, book);
       if (tab !== null) tabs.push(tab);
     }
   }

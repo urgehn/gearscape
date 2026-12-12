@@ -1725,6 +1725,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
 // setTabsOf(), as the engines will hand them in (call.tabs); buildSetup never asks for them.
 describe('buildSetup: set tabs', () => {
   const VOID_KNIGHT = 'https://oldschool.runescape.wiki/w/Void_Knight_equipment';
+  const ELITE_VOID_KNIGHT = 'https://oldschool.runescape.wiki/w/Elite_Void_Knight_equipment';
   const CRYSTAL = 'https://oldschool.runescape.wiki/w/Crystal_equipment';
   const vorkath = () => activity('Vorkath/Strategies');
   const zulrah = () => activity('Zulrah/Strategies');
@@ -1753,12 +1754,16 @@ describe('buildSetup: set tabs', () => {
     const ranged = variantNamed(vorkath(), 'Ranged');
     // Void and crystal on Ranged (setTabs.test.js works them out).
     expect(tabs.map((tab) => tab.id)).toEqual([idOf(vorkath(), 'Ranged', 'void'), idOf(vorkath(), 'Ranged', 'crystal')]);
+    // The late bank holds both Elite pieces, so the Void tab also says what the wiki says they add.
     const effects = {
-      void: reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.' }, VOID_KNIGHT),
-      crystal: reason('SET_EFFECT', {
+      void: [
+        reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy.' }, VOID_KNIGHT),
+        reason('SET_EFFECT', { set: 'Elite Void Knight', effect: 'An additional damage boost of 2.5% to the Ranged set.' }, ELITE_VOID_KNIGHT),
+      ],
+      crystal: [reason('SET_EFFECT', {
         set: 'crystal armour',
         effect: 'Each crystal armour piece has a bonus effect when equipped to give a damage and accuracy increase to the crystal bow and bow of Faerdhinen, adding up to a total 15% damage and 30% accuracy bonus when the full set is equipped.',
-      }, CRYSTAL),
+      }, CRYSTAL)],
     };
     for (const tab of tabs) {
       const result = build(ranged, { tab });
@@ -1770,11 +1775,12 @@ describe('buildSetup: set tabs', () => {
       // Right after the notes of the rows of required items, in the order of 5.4.
       const at = result.notes.findIndex((entry) => entry.code === 'SET_TAB');
       expect(result.notes.slice(0, at).every((entry) => entry.code === 'REQUIRED_NOTE'), tab.id).toBe(true);
-      expect(result.notes.slice(at, at + 3)).toEqual([
+      expect(result.notes.slice(at, at + 2 + effects[tab.setId].length)).toEqual([
         reason('SET_TAB', { set, base: 'Ranged' }),
         reason('SET_NO_COMPARE', { set }),
-        effects[tab.setId],
+        ...effects[tab.setId],
       ]);
+      expect(codes(result.notes)).not.toContain('SET_CHARGE_FIRST');
       expect(codes(result.notes)).not.toContain('SET_TASK_HELM');
       expect(codes(result.notes)).not.toContain('SET_OFFERED');
       // The base's inventories, and every piece worn with SET_PIECE.
@@ -1831,7 +1837,7 @@ describe('buildSetup: set tabs', () => {
     const ranged = variantNamed(vorkath(), 'Ranged');
     const offered = reason('SET_OFFERED', { sets: ['Void Knight', 'crystal armour'], tabs: ['Ranged · Void Knight', 'Ranged · Crystal armour'] });
     expect(notesOf(build(ranged), 'SET_OFFERED')).toEqual([offered]);
-    expect(reasonSentence(offered)).toBe('The full Void Knight and crystal armour sets, which the wiki lists for this setup, were found in your synced bank. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.');
+    expect(reasonSentence(offered)).toBe('The full Void Knight and crystal armour sets were found in your synced bank, and the wiki lists their pieces for this setup. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.');
     // Melee has no tab, and the example none either.
     for (const label of ['Melee', 'Ranged (blowpipe)']) expect(notesOf(build(variantNamed(vorkath(), label)), 'SET_OFFERED'), label).toEqual([]);
     // Without call.tabs nothing speaks of a tab, and Recommended never does.
@@ -1857,6 +1863,42 @@ describe('buildSetup: set tabs', () => {
     // Off task the default wears no task headgear, and nothing is said.
     const offTask = tabsOf(zulrah(), ofBank('void'));
     expect(notesOf(offTask.build(ranged, { tab: offTask.tab(idOf(zulrah(), 'Ranged', 'void')) }), 'SET_TASK_HELM')).toEqual([]);
+  });
+
+  it('buildSetup: no SET_TASK_HELM where the tab wears a Salve amulet, beside which the helmet adds nothing', () => {
+    // Vorkath is undead: on a task its Melee default wears the void bank's Slayer helmet (i) and the
+    // Salve amulet(ei), the Justiciar tab the faceguard and the same amulet.
+    const onTask = tabsOf(vorkath(), ofBank('void'), ON_TASK);
+    const melee = variantNamed(vorkath(), 'Melee');
+    const tab = onTask.tab(idOf(vorkath(), 'Melee', 'justiciar'));
+    expect(onTask.build(melee).slots.head.pick.name).toBe('Slayer helmet (i)');
+    const result = onTask.build(melee, { tab });
+    expect(result.slots.neck.pick.name).toBe('Salve amulet(ei)');
+    expect(notesOf(result, 'SET_TASK_HELM')).toEqual([]);
+  });
+
+  it("buildSetup: a tab with the Amulet of the Damned says what the Karil set does, then what it does with the amulet, each with its page", () => {
+    const ranged = variantNamed(zulrah(), 'Ranged');
+    const { build, tab } = tabsOf(zulrah(), accountWith({ bank: [...bank('sets'), { id: 12851, qty: 1 }] }));
+    expect(notesOf(build(ranged, { tab: tab(idOf(zulrah(), 'Ranged', 'karil')) }), 'SET_EFFECT')).toEqual([
+      reason('SET_EFFECT', { set: 'Karil', effect: "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." }, 'https://oldschool.runescape.wiki/w/Barrows_equipment'),
+      reason('SET_EFFECT', { set: 'Karil', item: 'Amulet of the Damned', effect: '25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.' }, 'https://oldschool.runescape.wiki/w/Amulet_of_the_Damned'),
+    ]);
+  });
+
+  it('buildSetup: the plain Void pieces say nothing of the Elite ones, and inactive crystal says to charge it first', () => {
+    // The void bank holds the plain top and robe alone.
+    const ranged = variantNamed(zulrah(), 'Ranged');
+    const plain = tabsOf(zulrah(), ofBank('void'));
+    expect(notesOf(plain.build(ranged, { tab: plain.tab(idOf(zulrah(), 'Ranged', 'void')) }), 'SET_EFFECT')).toEqual([
+      reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy.' }, VOID_KNIGHT),
+    ]);
+    // The sets bank's crystal bow and armour are inactive.
+    const sets = tabsOf(vorkath(), ofBank('sets'));
+    const result = sets.build(variantNamed(vorkath(), 'Ranged'), { tab: sets.tab(idOf(vorkath(), 'Ranged', 'crystal')) });
+    const uncharged = ['head', 'body', 'legs', 'weapon'].filter((slot) => codes(result.slots[slot].warnings).includes('VARIANT_UNCHARGED')).map((slot) => result.slots[slot].pick.name);
+    expect(uncharged.length).toBeGreaterThan(0);
+    expect(notesOf(result, 'SET_CHARGE_FIRST')).toEqual([reason('SET_CHARGE_FIRST', { set: 'crystal armour', items: uncharged })]);
   });
 
   it('buildSetup: VOID_NOT_LISTED at CoX with the sets bank', () => {
@@ -1908,11 +1950,13 @@ describe('buildSetup: set tabs', () => {
     const at = result.notes.findIndex((entry) => entry.code === 'SWITCHES_TAB');
     expect(result.notes.slice(0, at).every((entry) => entry.code === 'REQUIRED_NOTE')).toBe(true);
     const tabNote = reason('SWITCHES_TAB', { helm: 'Void mage helm', styles: ['ranged'], grid: 'Zulrah (hybrid)' });
-    expect(result.notes.slice(at, at + 4)).toEqual([
+    expect(result.notes.slice(at, at + 6)).toEqual([
       tabNote,
       reason('SET_NO_COMPARE', { set: 'Void Knight' }),
-      reason('SET_EFFECT', { set: 'Void Knight', effect: '+45% to magic accuracy; elite void provides an additional damage boost of 5% to the Magic set.' }, VOID_KNIGHT),
-      reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.' }, VOID_KNIGHT),
+      reason('SET_EFFECT', { set: 'Void Knight', effect: '+45% to magic accuracy.' }, VOID_KNIGHT),
+      reason('SET_EFFECT', { set: 'Void Knight', effect: '+10% to ranged damage and accuracy.' }, VOID_KNIGHT),
+      reason('SET_EFFECT', { set: 'Elite Void Knight', effect: 'An additional damage boost of 5% to the Magic set.' }, ELITE_VOID_KNIGHT),
+      reason('SET_EFFECT', { set: 'Elite Void Knight', effect: 'An additional damage boost of 2.5% to the Ranged set.' }, ELITE_VOID_KNIGHT),
     ]);
     expect(reasonSentence(tabNote)).toBe("This setup wears the Void Knight top, robe and gloves found in your synced bank with the Void mage helm, and carries the switches for ranged of the wiki's inventory “Zulrah (hybrid)” on this page.");
     // Everything fits, and a weapon of the class carried is in the grid (the Toxic blowpipe).

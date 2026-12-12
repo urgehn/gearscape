@@ -1197,13 +1197,12 @@ describe('setupPanel (set tabs)', () => {
     // Where each note of the tabs stands, for the setups that carry it: the tab of a set, the
     // switches tab of Zulrah and the one that adds switches and pushes three sharks below its grid
     // (SWITCHES_OVERFLOW), the base of the set tabs (SET_OFFERED) and of the switches tab
-    // (SWITCHES_OFFERED), the Sire (VOID_NOT_LISTED, D21), Vorkath's Justiciar tab on a task
-    // (SET_TASK_HELM).
+    // (SWITCHES_OFFERED), the Sire (VOID_NOT_LISTED, D21), Vorkath's Justiciar tab on a task.
     const placesIn = (view) => {
       const markup = draw(view, { folds: { why: true } });
       const fold = markup.indexOf('<div class="fold setup-why">');
       const slots = markup.indexOf('<div class="setup-slots">');
-      const codes = ['SET_TAB', 'SWITCHES_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'SWITCHES_OFFERED', 'SWITCHES_OVERFLOW', 'SWITCH_MISSING', 'VOID_NOT_LISTED'];
+      const codes = ['SET_TAB', 'SWITCHES_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_CHARGE_FIRST', 'SET_TASK_HELM', 'SET_OFFERED', 'SWITCHES_OFFERED', 'SWITCHES_OVERFLOW', 'SWITCH_MISSING', 'VOID_NOT_LISTED'];
       return Object.fromEntries(view.result.notes.filter((note) => codes.includes(note.code)).map((note) => {
         const at = markup.indexOf(sentence(note));
         expect(at, note.code).not.toBe(-1);
@@ -1216,7 +1215,11 @@ describe('setupPanel (set tabs)', () => {
     expect(placesIn(setupViewFor('vorkath', { bank: 'late', variant: 'Ranged' }))).toEqual({ SET_OFFERED: 'above' });
     expect(placesIn(setupViewFor('zulrah', { bank: 'late' }))).toEqual({ SWITCHES_OFFERED: 'above' });
     expect(placesIn(setupView('standIns'))).toEqual({ VOID_NOT_LISTED: 'why' });
-    expect(placesIn(slayerSample('blueDragonsVorkathTab').setup)).toMatchObject({ SET_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why', SET_TASK_HELM: 'above' });
+    expect(placesIn(slayerSample('blueDragonsVorkathTab').setup)).toEqual({ SET_TAB: 'why', SET_NO_COMPARE: 'above', SET_EFFECT: 'why' });
+    // The two warnings of a tab, which no sample carries, stand above the panel.
+    const warned = setupView('setTab');
+    warned.result.notes.push(reason('SET_TASK_HELM', { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Blue Dragons' }), reason('SET_CHARGE_FIRST', { set: 'Void Knight', items: ['Crystal helm'] }));
+    expect(placesIn(warned)).toMatchObject({ SET_TASK_HELM: 'above', SET_CHARGE_FIRST: 'above' });
     // SWITCH_MISSING, which no sample carries, is folded too.
     const missing = setupView('switchesTab');
     const note = reason('SWITCH_MISSING', { style: 'melee', variant: 'Melee' });

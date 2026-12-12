@@ -42,6 +42,7 @@ const STEEL_PICKAXE = 1269;
 const TOXIC_BLOWPIPE = 12926;
 const TRIDENT_OF_THE_SEAS = 11907;
 const TWISTED_BOW = 20997;
+const VOID_KNIGHT_ROBE = 8840;
 
 const holding = (held, more = {}) => accountWith({ bank: held.map((entry) => (Array.isArray(entry) ? { id: entry[0], qty: entry[1] } : { id: entry, qty: 1 })), ...more });
 
@@ -86,10 +87,27 @@ describe('takeover: what stands in for a wiki item', () => {
     // The highest tier held, above the wiki's too: a higher one does what a lower one does.
     expect(stood(answered('Ardougne cloak 4', [ARDOUGNE_CLOAK_2, ARDOUGNE_CLOAK_3]))).toEqual(['version', 'Ardougne cloak 3', null]);
     expect(stood(answered('Ardougne cloak 1', [ARDOUGNE_CLOAK_2, ARDOUGNE_CLOAK_3]))).toEqual(['version', 'Ardougne cloak 3', null]);
+    // The plain Void robe for the Elite one, whose name is no mark behind the plain one's.
+    expect(stood(answered('Elite void robe', [VOID_KNIGHT_ROBE]))).toEqual(['version', 'Void knight robe', null]);
     // In use, the version does the job.
     expect(answered('Masori body (f)', [MASORI_BODY], { use: { [MASORI_BODY]: 'worn' } })).toMatchObject({ covered: { ownedId: MASORI_BODY, by: 'worn' } });
     // A copy the user marked as unusable is none.
     expect(answered('Masori body (f)', [MASORI_BODY], { account: { manual: { owned: [], unusable: [MASORI_BODY] } } })).toBeNull();
+  });
+
+  it('takeover: a staff that casts spells is stood in for by a staff with an attack of its own only where the setup of a table that names it wears that staff', () => {
+    // No table names the Kodai wand: it is packed to cast with, and the Trident cannot.
+    expect(answered('Kodai wand', [TRIDENT_OF_THE_SEAS])).toBeNull();
+    // A table names the Twinflame staff, and from the bank its setup fights with the Trident.
+    const activity = syntheticTables([
+      { label: 'Melee', slots: { ...MELEE, weapon: ['Abyssal whip'] } },
+      { label: 'Magic', slots: { ...MAGIC, weapon: ['Twinflame staff'] } },
+    ], ['{{Inventory|Twinflame staff}}']);
+    const ctx = contextFor(holding([TRIDENT_OF_THE_SEAS]));
+    const call = callFor(activity, activity.variants[0]);
+    const [cell] = activity.extras[0].cells;
+    const role = createRoleBook(ctx, call, { worn: [], carried: [] }).roleOf(cell.ref);
+    expect(stood(takeOver(ctx, call, cell.ref, role, () => null))).toEqual(['fill', 'Trident of the Seas', 'Magic']);
   });
 
   it('takeover: the tables that name the item come before the bank\'s own best', () => {

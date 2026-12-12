@@ -28,7 +28,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
-import { parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
+import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
 
@@ -184,7 +184,8 @@ export function summariseVariants(ctx, call) {
 // orderVariants(). null for an activity without variants.
 // A stored set tab (the set alternative plan, D32; its id of setTabs.js): in bank mode the tab
 // itself, { variantId: <tab id>, by: 'user' }, while it is among `tabs`, the tabs the call offers
-// (setTabsOf()); in Recommended, which shows no tab, its base while the wiki still has it. Without
+// (setTabsOf(); "Void with switches" on whichever base it stands now, offeredTabOf()); in
+// Recommended, which shows no tab, its base while the wiki still has it. Without
 // `tabs` (readiness hands in none), or where the tab is no longer offered, it is no choice and the
 // order decides, so a stored tab never makes the boss list judge by its base. mode: 'bank' or
 // 'recommended'; any other throws a RangeError.
@@ -195,7 +196,8 @@ export function defaultVariantId(activity, summaries, account, { mode = 'bank', 
   const stored = storedChoice(account, activity);
   if (variants.some((variant) => variant.id === stored)) return { variantId: stored, by: 'user' };
   const tab = parseTabId(stored);
-  if (tab !== null && mode === 'bank' && listOf(tabs).some((each) => isRecord(each) && each.id === stored)) return { variantId: stored, by: 'user' };
+  const offered = mode === 'bank' ? offeredTabOf(tabs, stored) : null;
+  if (offered !== null) return { variantId: offered.id, by: 'user' };
   if (tab !== null && mode === 'recommended' && variants.some((variant) => variant.id === tab.baseId)) return { variantId: tab.baseId, by: 'user' };
   const [first] = orderVariants(summaries);
   return { variantId: (first ?? variants[0]).id, by: 'default' };
@@ -654,35 +656,55 @@ function stylesWorn(set, variant, selection) {
   return SET_CLASSES.includes(variant?.combatClass) ? [variant.combatClass] : [];
 }
 
-// SET_EFFECT, with the set's page: the line of the sets table for the set worn with its enhancer
-// where the tab wears it and the table has one; else the line for every style, or one per style.
-function effectNotes(set, styles, enhanced) {
-  const line = (effect) => reason('SET_EFFECT', { set: set.label, effect }, isText(set.sourceUrl) ? set.sourceUrl : undefined);
-  if (enhanced && isText(set.enhancedEffect)) return [line(set.enhancedEffect)];
-  if (isText(set.effect?.any)) return [line(set.effect.any)];
-  return styles.filter((cls) => isText(set.effect?.byClass?.[cls])).map((cls) => line(set.effect.byClass[cls]));
+// SET_EFFECT, each with the page it is quoted from: the line of the sets table for every style, or
+// one per style; where every piece of the set's upgrade is worn (both Elite Void pieces), what the
+// wiki says the upgrade adds for those styles; and where the tab wears the set's enhancer, what the
+// wiki says of the set with it, naming the enhancer.
+function effectNotes(set, styles, selection) {
+  const line = (label, effect, url, more = {}) => reason('SET_EFFECT', { set: label, effect, ...more }, isText(url) ? url : undefined);
+  const linesOf = (label, effect, url) => (isText(effect?.any)
+    ? [line(label, effect.any, url)]
+    : styles.filter((cls) => isText(effect?.byClass?.[cls])).map((cls) => line(label, effect.byClass[cls], url)));
+  const notes = linesOf(set.label, set.effect, set.sourceUrl);
+  const { upgrade } = set;
+  const worn = (piece) => listOf(piece.ids).includes(selection?.slots?.[piece.slot]?.pick?.ownedId);
+  if (isRecord(upgrade) && upgrade.pieces.every(worn)) notes.push(...linesOf(upgrade.label, upgrade.effect, upgrade.sourceUrl));
+  const enhancer = Number.isInteger(selection?.enhancer) ? set.enhancer?.names?.[0] : undefined;
+  if (isText(enhancer) && isText(set.enhancedEffect)) notes.push(line(set.label, set.enhancedEffect, set.enhancer.sourceUrl, { item: enhancer }));
+  return notes;
+}
+
+// SET_CHARGE_FIRST: the pieces of the set, and its companion, that the tab wears uncharged (crystal
+// armour that is inactive has no bonus). [] where every one is ready.
+function chargeNotes(set, selection) {
+  const slots = [...listOf(set.pieces).map((piece) => piece.slot), ...(isRecord(set.companion) ? [set.companion.slot] : [])];
+  const items = slots.map((slot) => selection?.slots?.[slot])
+    .filter((slot) => listOf(slot?.warnings).some((entry) => entry?.code === 'VARIANT_UNCHARGED'))
+    .map((slot) => slot.pick.name);
+  return items.length === 0 ? [] : [reason('SET_CHARGE_FIRST', { set: set.label, items })];
 }
 
 // SET_TASK_HELM (D27): on a task, where the base table's default walk wears task headgear that the
-// tab does not, because the set takes the head slot. null otherwise. roles: the role book of the
-// call, which holds the default walk.
+// tab does not, because the set takes the head slot. null otherwise, and where the tab wears a Salve
+// amulet, beside which the headgear adds nothing (DOES_NOT_STACK). roles: the role book of the call,
+// which holds the default walk.
 function taskHelmNote(ctx, call, set, selection, roles) {
   const task = call.taskCtx ?? {};
   if (task.onTask !== true || !listOf(set.clashes).includes(TASK_HEADGEAR_CLASH) || roles === null) return null;
   const base = roles.selectionOf(call.variant);
   const picks = (walk) => WORN_SLOTS.map((slot) => walk?.slots?.[slot]?.pick ?? null).filter((pick) => pick !== null);
   const headgear = picks(base).find((pick) => ctx.conditionIndex?.isTaskHeadgear(pick.ownedId) === true) ?? null;
-  if (headgear === null || picks(selection).some((pick) => pick.ownedId === headgear.ownedId)) return null;
+  if (headgear === null || picks(selection).some((pick) => pick.ownedId === headgear.ownedId || ctx.conditionIndex.isSalve(pick.ownedId))) return null;
   const taskName = [task.taskName, task.category, call.activity?.title].find(isText);
   return taskName === undefined ? null : reason('SET_TASK_HELM', { set: set.label, helmet: headgear.name, task: taskName });
 }
 
 // The notes of a set tab, in the order of 5.4: SET_TAB, SET_NO_COMPARE, SET_EFFECT (one per style
-// it wears), SET_TASK_HELM.
+// it wears, then what its upgrade and its enhancer add), SET_CHARGE_FIRST, SET_TASK_HELM.
 function tabNotes(ctx, call, tab, selection, roles) {
   const set = ctx.conditionIndex.allSets[tab.setId];
   const notes = [reason('SET_TAB', { set: set.label, base: call.variant.label }), reason('SET_NO_COMPARE', { set: set.label })];
-  notes.push(...effectNotes(set, stylesWorn(set, call.variant, selection), Number.isInteger(selection?.enhancer)));
+  notes.push(...effectNotes(set, stylesWorn(set, call.variant, selection), selection), ...chargeNotes(set, selection));
   const helm = taskHelmNote(ctx, call, set, selection, roles);
   return helm === null ? notes : [...notes, helm];
 }
@@ -698,7 +720,7 @@ function switchesNotes(ctx, call, plan, selection, roles, grid, special) {
   const notes = [
     ...(helm === null ? [] : [reason('SWITCHES_TAB', { helm, styles: plan.carried, grid: plan.grid.label })]),
     reason('SET_NO_COMPARE', { set: set.label }),
-    ...effectNotes(set, [plan.worn, ...plan.carried], false),
+    ...effectNotes(set, [plan.worn, ...plan.carried], selection),
   ];
   const task = taskHelmNote(ctx, call, set, selection, roles);
   if (task !== null) notes.push(task);
@@ -1306,6 +1328,7 @@ function gridOfPlan(ctx, call) {
 
 // What rule 21 says of each gap setWornGaps() finds in a set tab: the slot and the words.
 const GAP_WORDS = {
+  weapon: ['weapon', (set) => `no weapon is worn with the ${set.label} set`],
   companion: ['weapon', (set) => `the weapon is no companion of the ${set.label} set`],
   enhancer: [null, (set) => `the enhancer of the ${set.label} set that a note of the table asks for is not worn`],
   ammunition: ['ammo', (set) => `the ammunition slot holds nothing the weapon of the ${set.label} set fires`],
@@ -1317,9 +1340,10 @@ const GAP_WORDS = {
 //       bank; its variantId is its tab's id, its base the call's variant, and the tab is among
 //       setTabsOf() of the call. A call that asks for a tab there gets one. A tab is never given
 //       VARIANT_DEFAULT.
-//   21  A set tab wears a found piece of every group of its set (the helm of the base's class),
-//       each with SET_PIECE; the companion in the weapon slot; a noted enhancer in its slot; and in
-//       the ammunition slot what its weapon fires.
+//   21  A set tab wears a weapon, and a found piece of every group of its set (the helm of the
+//       weapon's class), each with SET_PIECE; the companion in the weapon slot; a noted enhancer in
+//       its slot; and in the ammunition slot what the set's own weapon fires. No setup wears a Void
+//       helm of another class than its weapon's.
 //   22  A switches tab: checkSwitchesTab(), and the layout of its first inventory (rule 10).
 //   23  Where call.tabs is given, a base table's setup in bank mode carries one SET_OFFERED naming
 //       exactly its set tabs of call.tabs, and a SKIP_SET_NOT_USED names only one of those; the
@@ -1363,7 +1387,15 @@ function checkTabs(result, ctx, call, fault) {
     }
   }
 
-  // 21.
+  // 21. The helm of the Void set against the weapon beside it, read here from the sets table and the
+  // weapon alone, whatever decided them: on a tab, and on any setup whose default wears the set.
+  const helms = listOf(allSets[VOID_SET]?.pieces).find((piece) => isRecord(piece?.byClass))?.byClass ?? {};
+  const helmOf = SET_CLASSES.find((cls) => listOf(helms[cls]).includes(slots.head?.pick?.ownedId));
+  if (helmOf !== undefined) {
+    const inHand = slots.weapon?.pick ?? null;
+    const inHandCls = inHand === null ? null : weaponFacts(ctx.index.equipmentFor(inHand.ownedId)).cls;
+    if (inHandCls !== helmOf) fault('head', `rule 21: the helm is for ${helmOf}, and the weapon is ${inHand === null ? 'none' : `${inHand.name}, for ${inHandCls}`}`);
+  }
   const set = tab?.kind === 'set' && result.mode === 'bank' ? allSets[tab.setId] ?? null : null;
   if (set !== null) {
     const cls = variant?.combatClass ?? null;

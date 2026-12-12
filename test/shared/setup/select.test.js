@@ -2271,14 +2271,14 @@ describe('select: the forced walk', () => {
     // The four pieces: row 4 of head, body, legs and weapon.
     for (const [slot, id] of [['head', KARILS_COIF], ['body', KARILS_LEATHERTOP], ['legs', KARILS_LEATHERSKIRT], ['weapon', KARILS_CROSSBOW]]) {
       expect(tab.slots[slot].pick, slot).toMatchObject({ ownedId: id, wikiRow: 4 });
-      expect(tab.slots[slot].reason, slot).toEqual(reason('SET_PIECE', { set: "Karil's" }));
+      expect(tab.slots[slot].reason, slot).toEqual(reason('SET_PIECE', { set: 'Karil' }));
     }
     // The amulet stands in neck row 3 ("Amulet of fury / Amulet of glory / Amulet of the Damned"),
     // with the two necklaces of rows 1 and 2 not found ahead of it.
     const { neck } = tab.slots;
     expect(neck.pick).toMatchObject({ ownedId: AMULET_OF_THE_DAMNED, wikiRow: 3 });
     expect(neck.reason).toEqual(reason('WIKI_RANK', { row: 3, of: 4, tier: 1, betterNotFound: ['Necklace of rupture', 'Necklace of anguish'] }));
-    expect(detail(neck, 'SET_COMPANION')).toEqual(reason('SET_COMPANION', { set: "Karil's", need: 'noted', item: "Karil's crossbow" }));
+    expect(detail(neck, 'SET_COMPANION')).toEqual(reason('SET_COMPANION', { set: 'Karil', need: 'noted', item: "Karil's crossbow" }));
     // The crossbow fires bolt racks: ammunition row 4 of 4.
     expect(tab.slots.ammo.pick).toMatchObject({ ownedId: BOLT_RACK, wikiRow: 4 });
     expect(tab.slots.ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: "Karil's crossbow", row: 4, of: 4 }));

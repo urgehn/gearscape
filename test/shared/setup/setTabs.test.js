@@ -11,7 +11,7 @@ import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
 import { parseInvCell } from '../../../src/shared/setup/invTemplates.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
-import { TAB_KINDS, parseTabId, planGrid, setTabsOf, switchEvidence, switchesPlanOf, tabId } from '../../../src/shared/setup/setTabs.js';
+import { TAB_KINDS, offeredTabOf, parseTabId, planGrid, setTabsOf, switchEvidence, switchesPlanOf, tabId } from '../../../src/shared/setup/setTabs.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import {
   accountWith,
@@ -21,9 +21,11 @@ import {
   callFor,
   conditionIndex,
   contextFor,
+  index,
   syntheticActivity,
   syntheticLoadouts,
   syntheticPage,
+  syntheticTables,
   variantNamed,
   wildernessActivity,
 } from './data.js';
@@ -133,6 +135,67 @@ describe('setTabs', () => {
     expect(voidOf(ofBank('late', { manual: { unusable: [ELITE_VOID_TOP] } }))).toBe(false);
     // Without the ranger helm the bank holds the melee and the mage helm, of other classes.
     expect(voidOf(holding(without('late', [VOID_RANGER_HELM])))).toBe(false);
+  });
+
+  it('setTabs: on a table of no one class the Void helm is the one of the weapon in hand', () => {
+    // The shape of The Whisperer's table: a staff and a ranged weapon as equals, and the helms of two
+    // classes. A bonus counts for the weapon's class alone.
+    const TRIDENT = 11905;
+    const BLOWPIPE = 12926;
+    const [GLOVES, TOP, ROBE, MAGE_HELM, RANGER_HELM] = [8842, ELITE_VOID_TOP, 13073, 11663, VOID_RANGER_HELM];
+    const mixed = syntheticActivity({
+      ...TIED,
+      weapon: ['Trident of the Seas / Toxic blowpipe'],
+      head: ['Masori mask (f) / Void ranger helm / Void mage helm'],
+    });
+    expect(['melee', 'ranged', 'magic']).not.toContain(mixed.variants[0].combatClass);
+    const masori = [27235, 27238, 27241];
+    const helmWith = (items) => {
+      const { tabs, ctx, call } = offer(mixed, holding([GLOVES, TOP, ROBE, 26235, ...masori, ...items]));
+      if (tabs.length === 0) return null;
+      return selectSlots(ctx, { ...call, variant: mixed.variants[0] }, { explain: false, force: { setId: 'void', pieceFallback: true } }).slots.head.pick.name;
+    };
+    expect(helmWith([TRIDENT, MAGE_HELM, RANGER_HELM])).toBe('Void mage helm');
+    expect(helmWith([BLOWPIPE, MAGE_HELM, RANGER_HELM])).toBe('Void ranger helm');
+    // Only the helm of another class: no tab, and the default never wears the set either.
+    expect(helmWith([BLOWPIPE, MAGE_HELM])).toBeNull();
+    expect(helmWith([TRIDENT, RANGER_HELM])).toBeNull();
+    const ctx = contextFor(holding([GLOVES, TOP, ROBE, BLOWPIPE, MAGE_HELM]));
+    const walked = selectSlots(ctx, callFor(mixed, mixed.variants[0]), { explain: false });
+    expect(walked.usedSets).toEqual([]);
+    expect(walked.slots.head.pick).toBeNull();
+  });
+
+  it('setTabs: none without a weapon to wear, and one with a bow the bank holds no arrow for', () => {
+    const tied = syntheticActivity(TIED);
+    const offered = (items) => offer(tied, holding(items)).tabs;
+    // Every Void piece, with the Masori set that ties with it, and no weapon.
+    const late = without('late', bank('late').filter((item) => index().equipmentFor(item.id)?.slot === 'weapon').map((item) => item.id));
+    expect(offered(late)).toEqual([]);
+    // The Twisted bow without an arrow: the bow is none of the set's, and the empty slot says so.
+    const noArrows = late.filter((item) => !/arrow/i.test(index().nameOf(item.id) ?? ''));
+    const tabs = offered([...noArrows, TWISTED_BOW]);
+    expect(idsOf(tabs)).toEqual([tabId({ kind: 'set', setId: 'void', baseId: tied.variants[0].id })]);
+    expect(tabs[0].weapon.name).toBe('Twisted bow');
+  });
+
+  it('setTabs: the tabs of two tables of one name are told apart by their style', () => {
+    const twice = syntheticTables([
+      { label: 'Best in slot', slots: TIED },
+      { label: 'Best in slot', slots: TIED },
+    ]);
+    const [first, second] = twice.variants;
+    const named = { ...twice, variants: [{ ...first, label: 'Best in slot', style: 'Team' }, { ...second, label: 'Best in slot', style: 'Masses' }] };
+    expect(offer(named, ofBank('late')).tabs.map((tab) => tab.label)).toEqual(['Best in slot (Team) · Void Knight', 'Best in slot (Masses) · Void Knight']);
+  });
+
+  it('setTabs: offeredTabOf finds a tab by its id, and the switches tab on whichever base it stands', () => {
+    const tabs = [{ id: 'set:void@P#g1', kind: 'set' }, { id: 'switches:void@P#g0', kind: 'switches' }];
+    expect(offeredTabOf(tabs, 'set:void@P#g1')).toBe(tabs[0]);
+    expect(offeredTabOf(tabs, 'switches:void@P#g1')).toBe(tabs[1]);
+    expect(offeredTabOf(tabs, 'set:void@P#g0')).toBeNull();
+    for (const none of ['P#g0', null, 'switches:crystal@P#g0']) expect(offeredTabOf(tabs, none)).toBeNull();
+    expect(offeredTabOf([], 'switches:void@P#g0')).toBeNull();
   });
 
   it('setTabs: none where the table names no robe', () => {

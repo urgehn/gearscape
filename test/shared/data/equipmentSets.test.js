@@ -36,7 +36,7 @@ describe('equipment sets', () => {
 
     // The labels of today for the gate sets (sentences say "the full {label} set"), and a tab label each.
     expect(IDS.map((id) => equipmentSets.sets[id].label)).toEqual([
-      'Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien', 'Justiciar armour', 'obsidian armour', "Ahrim's", "Karil's", "Guthan's", "Torag's", "Verac's",
+      'Void Knight', 'crystal armour', 'Dharok', 'tier-5 Shayzien', 'Justiciar armour', 'obsidian armour', 'Ahrim', 'Karil', 'Guthan', 'Torag', 'Verac',
       'Blood Moon armour', 'Blue Moon armour', 'Eclipse Moon armour',
     ]);
     expect(IDS.map((id) => equipmentSets.sets[id].tabLabel)).toEqual([
@@ -88,7 +88,15 @@ describe('equipment sets', () => {
 
   it('equipmentSets: the effect lines are the wiki\'s words, with the page of each quote among the sources', () => {
     const { sets } = equipmentSets;
-    expect(sets.void.effect.byClass.ranged).toBe('+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.');
+    expect(sets.void.effect.byClass.ranged).toBe('+10% to ranged damage and accuracy.');
+    // What the Elite pieces add is a line of its own, for the two classes the wiki names.
+    expect(sets.void.upgrade).toEqual({
+      label: 'Elite Void Knight',
+      pieces: [{ slot: 'body', anyOf: ['Elite void top'] }, { slot: 'legs', anyOf: ['Elite void robe'] }],
+      effect: { byClass: { ranged: 'An additional damage boost of 2.5% to the Ranged set.', magic: 'An additional damage boost of 5% to the Magic set.' } },
+      page: 'Elite Void Knight equipment',
+    });
+    expect(IDS.filter((id) => sets[id].upgrade)).toEqual(['void']);
     expect(sets.obsidian.effect).toEqual({ any: 'When the full set of obsidian armour is worn, a 10% damage and accuracy bonus is applied to obsidian melee weapons.' });
     expect(sets.karil.enhancedEffect).toBe('25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.');
     for (const id of IDS) {
@@ -130,6 +138,15 @@ describe('equipment sets', () => {
       'set "justiciar": enhancedEffect belongs to a set with an enhancer',
     ]);
     expect(check(doctor('karil', { enhancedEffect: null }))).toEqual(['set "karil": a set with an enhancer needs the wiki\'s line for it as enhancedEffect']);
+    // The upgrade of Void: a piece that is none of the set's, a figure of no quote, a page not quoted.
+    const { upgrade } = sets.void;
+    const upgraded = (change) => check(doctor('void', { upgrade: { ...upgrade, ...change } }));
+    expect(upgraded({ pieces: [{ slot: 'body', anyOf: ['Elite void robe'] }, upgrade.pieces[1]] })).toEqual(['set "void": upgrade: the body piece is no piece of the set']);
+    expect(upgraded({ pieces: [] })).toEqual(['set "void": upgrade: pieces must be a list']);
+    expect(upgraded({ label: '' })).toEqual(['set "void": upgrade: needs a label']);
+    expect(upgraded({ page: 'Void' })).toEqual(['set "void": upgrade: its page is not among the pages quoted']);
+    expect(upgraded({ effect: { any: 'More.' } })).toEqual(['set "void": upgrade: the effect must hold byClass with a sentence for a class it adds to']);
+    expect(upgraded({ effect: { byClass: { ranged: 'An additional damage boost of 3% to the Ranged set.' } } })[0]).toBe('set "void": the figure "3%" of an effect line is in no quote');
     // A figure the wiki does not give: 12% where the page says 10%.
     expect(check(doctor('obsidian', { effect: { any: 'When the full set of obsidian armour is worn, a 12% damage and accuracy bonus is applied to obsidian melee weapons.' } }))).toEqual([
       'set "obsidian": the figure "12%" of an effect line is in no quote',

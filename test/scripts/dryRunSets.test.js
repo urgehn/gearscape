@@ -317,6 +317,30 @@ describe('dry run: the switch check', () => {
     ]);
   });
 
+  it('dryRunSets: setNotWorn, for a Void helm beside a weapon of another class or none, and a tab without a piece', () => {
+    const VOID_MAGE_HELM = 11663;
+    const VOID_RANGER_HELM = 11664;
+    const faultsWith = (change, tab = null) => {
+      const made = sire();
+      const view = made.views.find((each) => each.result.variantId === `${SIRE}#g2`);
+      if (tab !== null) view.result.tab = tab;
+      change(view.result.slots);
+      const checked = switchCheck(view, made.own);
+      return { tabs: checked.counts.tabs, problems: checked.faults.filter((entry) => entry.fault === 'setNotWorn').map((entry) => entry.problem) };
+    };
+    const wear = (slots, slot, ownedId) => { slots[slot] = { ...slots[slot], pick: { ...(slots[slot]?.pick ?? {}), ownedId } }; };
+    // The Sire's Ranged table wears the Toxic blowpipe.
+    expect(faultsWith((slots) => wear(slots, 'head', VOID_RANGER_HELM))).toEqual({ tabs: 0, problems: [] });
+    expect(faultsWith((slots) => wear(slots, 'head', VOID_MAGE_HELM)).problems).toEqual(['setNotWorn: Void mage helm is worn, whose bonus is for magic, with Toxic blowpipe']);
+    expect(faultsWith((slots) => { wear(slots, 'head', VOID_RANGER_HELM); slots.weapon = { ...slots.weapon, pick: null }; }).problems)
+      .toEqual(['setNotWorn: Void ranger helm is worn, whose bonus is for ranged, with no weapon']);
+    // A tab of the Void set that wears the helm alone: the gloves, the top and the robe are missing.
+    const alone = faultsWith((slots) => wear(slots, 'head', VOID_RANGER_HELM), { kind: 'set', setId: 'void', label: 'Ranged · Void Knight' });
+    expect(alone.tabs).toBe(1);
+    expect(alone.problems).toHaveLength(3);
+    expect(alone.problems[0]).toMatch(/^setNotWorn: the hands slot of the tab Ranged · Void Knight holds .+, which is no piece of Void Knight$/);
+  });
+
   it('dryRunSets: the check imports nothing of setTabs.js, switches.js or select.js', () => {
     const imports = readFileSync(SCRIPT, 'utf8').replaceAll('\r\n', '\n').split('\n').filter((line) => /^\s*import\b|\bfrom\s+'/.test(line) || /import\(/.test(line));
     expect(imports.length).toBeGreaterThan(0);
@@ -338,7 +362,7 @@ describe('dry run: the switch check', () => {
 
   it("dryRunSets: the check's kinds are the app's", () => {
     expect(SWITCH_KINDS).toEqual(STAND_IN_KINDS);
-    expect(SWITCH_FAULTS).toEqual(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
+    expect(SWITCH_FAULTS).toEqual(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended', 'setNotWorn']);
   });
 });
 
@@ -353,6 +377,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     views: 9500,
     pages: 155,
     threw: 0,
+    tabs: 42,
     stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7, ammo: 21 },
     covered: 40,
     spare: 3100,
@@ -382,6 +407,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch views checked: 9500',
       'sets switch pages built as activities of their own: 155',
       'sets switch builds that threw: 0',
+      'sets switch views of a set tab: 42',
       'sets switch cells stood in: 1365',
       'sets switch cells stood in cell: 206',
       'sets switch cells stood in listed: 613',
@@ -403,6 +429,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch stand-ins not drawn: 0',
       'sets switch stand-ins of another role: 0',
       'sets switch stand-ins in Recommended: 0',
+      'sets switch sets not whole or with another weapon: 0',
       'sets switch cells covered by an item in use: 40',
       'sets switch slots with more to heal with: 3100',
       'sets switch slots that hold nothing: 5',
@@ -413,7 +440,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     const report = dryRunReport({ ...cleanStats(), switches: cleanSwitches() });
     for (const line of report) expect(line).toMatch(LINE);
     const own = report.filter((line) => line.startsWith('sets switch'));
-    expect(own).toHaveLength(29);
+    expect(own).toHaveLength(31);
     expect(report.slice(-own.length)).toEqual(own);
     expect(dryRunReport(cleanStats()).filter((line) => line.startsWith('sets'))).toEqual([]);
   });
@@ -433,6 +460,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     expect(failing((stats) => { stats.faults.slotLeftEmpty = 4; })).toEqual(['the switch check: 4 slots are left empty while food is left in the bank']);
     expect(failing((stats) => { stats.faults.coveredWrong = 1; })).toEqual(['the switch check: 1 covered cell names nothing that does its job']);
     expect(failing((stats) => { stats.faults.standInInRecommended = 1; })).toEqual(['the switch check: 1 stand-in stands in Recommended']);
+    expect(failing((stats) => { stats.faults.setNotWorn = 2; })).toEqual(['the switch check: 2 sets are worn without a piece, or without a weapon they count for']);
     expect(failing((stats) => { stats.threw = 1; })).toEqual(['the switch check: 1 build threw']);
     expect(failing((stats) => { stats.views = 0; })).toEqual(['the switch check: no view was checked']);
     // What is counted and makes nothing fail: the stand-ins, the free slots, the times.

@@ -81,6 +81,7 @@ const CATALOGUE = [
   'SET_TAB RULE info',
   'SET_NO_COMPARE RULE info',
   'SET_EFFECT WIKI info',
+  'SET_CHARGE_FIRST ACCOUNT warn',
   'SET_TASK_HELM RULE warn',
   'SET_OFFERED ACCOUNT info',
   'VOID_NOT_LISTED WIKI info',
@@ -440,8 +441,8 @@ const SENTENCES = [
   ['SET_COMPANION', { set: 'crystal armour', need: 'weapon' }, 'Worn for the crystal armour set, whose bonus the wiki gives only with this weapon.'],
   [
     'SET_COMPANION',
-    { set: "Karil's", need: 'noted', item: "Karil's crossbow" },
-    "Worn with the Karil's set, as the wiki's note on Karil's crossbow for this setup asks.",
+    { set: 'Karil', need: 'noted', item: "Karil's crossbow" },
+    "Worn with the Karil set, as the wiki's note on Karil's crossbow for this setup asks.",
   ],
   [
     'SET_PIECE_FOR',
@@ -757,7 +758,7 @@ const SENTENCES = [
   [
     'SET_TAB',
     { set: 'Void Knight', base: 'Ranged' },
-    'This setup wears the full Void Knight set found in your synced bank, which the wiki lists for the Ranged setup.',
+    'This setup wears the full Void Knight set found in your synced bank. The wiki lists its pieces for the Ranged setup.',
   ],
   [
     'SET_NO_COMPARE',
@@ -770,6 +771,16 @@ const SENTENCES = [
     'The wiki on the Void Knight set: +10% to melee damage and accuracy.',
   ],
   [
+    'SET_EFFECT',
+    { set: 'Karil', item: 'Amulet of the Damned', effect: '25% chance of hitting twice with one attack.' },
+    'The wiki on the Karil set with the Amulet of the Damned: 25% chance of hitting twice with one attack.',
+  ],
+  [
+    'SET_CHARGE_FIRST',
+    { set: 'crystal armour', items: ['Crystal helm', 'Crystal body'] },
+    'The crystal armour set gives its bonus only once these are made ready for use: Crystal helm, Crystal body.',
+  ],
+  [
     'SET_TASK_HELM',
     { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Zulrah' },
     'On your Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
@@ -777,12 +788,12 @@ const SENTENCES = [
   [
     'SET_OFFERED',
     { sets: ['Void Knight'], tabs: ['Ranged · Void Knight'] },
-    'The full Void Knight set, which the wiki lists for this setup, was found in your synced bank. The setup “Ranged · Void Knight” under More setups wears it.',
+    'The full Void Knight set was found in your synced bank, and the wiki lists its pieces for this setup. The setup “Ranged · Void Knight” under More setups wears it.',
   ],
   [
     'SET_OFFERED',
     { sets: ['Void Knight', 'crystal armour'], tabs: ['Ranged · Void Knight', 'Ranged · Crystal armour'] },
-    'The full Void Knight and crystal armour sets, which the wiki lists for this setup, were found in your synced bank. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.',
+    'The full Void Knight and crystal armour sets were found in your synced bank, and the wiki lists their pieces for this setup. The setups “Ranged · Void Knight” and “Ranged · Crystal armour” under More setups wear them.',
   ],
   [
     'VOID_NOT_LISTED',
@@ -1805,8 +1816,9 @@ describe('reasons: the catalogue', () => {
     // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5. And
     // 8 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
-    expect(codes).toHaveLength(243);
-    expect(new Set(codes).size).toBe(243);
+    // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
+    expect(codes).toHaveLength(244);
+    expect(new Set(codes).size).toBe(244);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1850,6 +1862,8 @@ describe('reasons: the catalogue', () => {
       INV_SPARE: ['by', 'have', 'need'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],
+      // The set's enhancer, where the line is what the wiki says of the set worn with it.
+      SET_EFFECT: ['item'],
       // Task 7: the set tab of the table, where one is offered.
       SKIP_SET_NOT_USED: ['tab'],
       // Task 8: the weapon of an ammunition or a shield switch; the switches that do not fit.
@@ -2535,7 +2549,7 @@ describe('reasons: the forced walk', () => {
   it('reasons: SET_COMPANION and SET_PIECE_FOR read as written', () => {
     // The words of 5.7, word for word.
     expect(sentenceOf('SET_COMPANION', { set: 'obsidian armour', need: 'weapon' })).toBe('Worn for the obsidian armour set, whose bonus the wiki gives only with this weapon.');
-    expect(sentenceOf('SET_COMPANION', { set: "Ahrim's", need: 'noted', item: "Ahrim's staff" })).toBe("Worn with the Ahrim's set, as the wiki's note on Ahrim's staff for this setup asks.");
+    expect(sentenceOf('SET_COMPANION', { set: 'Ahrim', need: 'noted', item: "Ahrim's staff" })).toBe("Worn with the Ahrim set, as the wiki's note on Ahrim's staff for this setup asks.");
     expect(sentenceOf('SET_PIECE_FOR', { ownedName: 'Void knight robe', wikiName: 'Elite void robe', set: 'Void Knight' }))
       .toBe("Your Void knight robe counts for the Void Knight set in the place of the wiki's Elite void robe.");
     expect(reason('SET_COMPANION', { set: 'crystal armour', need: 'weapon' })).toMatchObject({ provenance: 'WIKI', severity: 'info' });
@@ -2557,7 +2571,7 @@ describe('reasons: set tabs', () => {
   // The codes of 5.7 of the set alternative plan (tasks 2, 6, 7 and 8), and SKIP_SET_NOT_USED,
   // which task 7 rewords.
   const SET_CODES = [
-    'INV_SWITCH_ROLE', 'INV_SWITCH_AMMO', 'SET_COMPANION', 'SET_PIECE_FOR', 'SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM', 'SET_OFFERED', 'VOID_NOT_LISTED',
+    'INV_SWITCH_ROLE', 'INV_SWITCH_AMMO', 'SET_COMPANION', 'SET_PIECE_FOR', 'SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_CHARGE_FIRST', 'SET_TASK_HELM', 'SET_OFFERED', 'VOID_NOT_LISTED',
     'SKIP_SET_NOT_USED', 'SWITCHES_TAB', 'SWITCHES_OFFERED', 'INV_SWITCH_STYLE', 'SWITCHES_OVERFLOW', 'SWITCH_MISSING',
   ];
 
@@ -2570,16 +2584,16 @@ describe('reasons: set tabs', () => {
     expect(reason('VOID_NOT_LISTED', { activity: 'A' })).toMatchObject({ provenance: 'WIKI', severity: 'info' });
     // The effect is the wiki's line, with the set's page; a line that ends a sentence of its own
     // ends this one.
-    const effect = reason('SET_EFFECT', { set: "Karil's", effect: 'Tainted Shot: a 25% chance.' }, 'https://oldschool.runescape.wiki/w/Barrows_equipment');
+    const effect = reason('SET_EFFECT', { set: 'Karil', effect: 'Tainted Shot: a 25% chance.' }, 'https://oldschool.runescape.wiki/w/Barrows_equipment');
     expect(effect).toMatchObject({ provenance: 'WIKI', severity: 'info', sourceUrl: 'https://oldschool.runescape.wiki/w/Barrows_equipment' });
-    expect(reasonSentence(effect)).toBe("The wiki on the Karil's set: Tainted Shot: a 25% chance.");
+    expect(reasonSentence(effect)).toBe("The wiki on the Karil set: Tainted Shot: a 25% chance.");
     // Three sets, joined as a list is: commas, then "and"; each tab label in quotation marks.
     expect(sentenceOf('SET_OFFERED', { sets: ['A', 'B', 'C'], tabs: ['X · A', 'X · B', 'X · C'] })).toBe(
-      'The full A, B and C sets, which the wiki lists for this setup, were found in your synced bank. The setups “X · A”, “X · B” and “X · C” under More setups wear them.',
+      'The full A, B and C sets were found in your synced bank, and the wiki lists their pieces for this setup. The setups “X · A”, “X · B” and “X · C” under More setups wear them.',
     );
     // One set as a plain value, not a list, reads as a list of one.
     expect(sentenceOf('SET_OFFERED', { sets: 'A', tabs: 'X · A' })).toBe(
-      'The full A set, which the wiki lists for this setup, was found in your synced bank. The setup “X · A” under More setups wears it.',
+      'The full A set was found in your synced bank, and the wiki lists its pieces for this setup. The setup “X · A” under More setups wears it.',
     );
     // A set for each tab: lists of two lengths are refused, and so is an empty one.
     expect(() => reason('SET_OFFERED', { sets: ['A'], tabs: ['X · A', 'X · B'] })).toThrow(RangeError);

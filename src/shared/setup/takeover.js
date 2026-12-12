@@ -49,9 +49,11 @@ const listsOf = (slot) => (slot === 'weapon' ? WEAPON_LISTS : [slot]);
 // front, an upgrade, a colour or its charges in brackets behind, the tier of a diary reward.
 const VERSION_MARK = /\s*\((f|i|e|ei|r|ri|c|or|l|u|t|\d+)\)$/i;
 const DIARY_TIER = /\s([1-4])$/;
+// The Elite pieces of Void, and their recolour, go by a name of their own.
+const ELITE_VOID = /^(?:superior )?elite void (top|robe)$/;
 // → { base, tier }: the name without those marks, and the diary tier (0 for none).
 function versionOf(name) {
-  let base = lower(name).replace(/^blessed\s+/, '').trim();
+  let base = lower(name).replace(/^blessed\s+/, '').trim().replace(ELITE_VOID, 'void knight $1');
   const tier = Number(DIARY_TIER.exec(base)?.[1] ?? 0);
   if (tier > 0) base = base.replace(DIARY_TIER, '');
   for (;;) {
@@ -133,7 +135,9 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   const inGateSet = (id) => (conditionIndex?.setOf?.(id) ?? null) !== null;
   const usable = (id) => Number.isInteger(id) && ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken';
   const cheap = (id) => profile === null || isCheap(riskOf(ctx, id), profile.limit);
-  // A staff the wiki packs to cast spells with, which a staff with an attack of its own cannot.
+  // A staff the wiki packs to cast spells with, which a staff with an attack of its own cannot. It is
+  // no reason to pack none where the setup of a table that names the wiki's staff wears such a staff
+  // from the bank: the inventory carries what that setup fights with.
   const casts = isWeapon && cls === 'magic' && !isPoweredStaff(wikiRow);
   const reaches = isWeapon && cls === 'melee' && needsHalberd(call?.activity?.id) ? jobOfItem('halberd').does : () => true;
 
@@ -149,8 +153,9 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   // Whether a held copy can do the job at all, in use or not. named: the variant whose table names it
   // for the job, or null. beside: it stands in a cell that names the wiki's item. listed: the wiki
   // lists it there. judged: a bank walk has held it to the conditions of the item already. plain: a
-  // piece that gives the style nothing (a Lightbearer, a Serpentine helm) will do.
-  function fits(id, { named = null, beside = false, listed = false, judged = false, plain = false } = {}) {
+  // piece that gives the style nothing (a Lightbearer, a Serpentine helm) will do. wields: the setup of
+  // a table that names the wiki's item wears it.
+  function fits(id, { named = null, beside = false, listed = false, judged = false, plain = false, wields = false } = {}) {
     if (!usable(id)) return false;
     const row = index.equipmentFor(id);
     if (!isObject(row) || row.slot !== slot) return false;
@@ -167,7 +172,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     if (isWeapon) {
       if (!reaches(index.nameOf(id))) return false;
       // What the wiki does not list there is no tool, and casts where the wiki's staff does.
-      if (!listed && (jobOfItem(index.nameOf(id))?.tool === true || (casts && isPoweredStaff(row)))) return false;
+      if (!listed && (jobOfItem(index.nameOf(id))?.tool === true || (casts && !wields && isPoweredStaff(row)))) return false;
     }
     if (!judged) {
       if (inGateSet(id)) return false;
@@ -277,7 +282,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     const picks = naming.map((variant) => ({ variant, pick: pickOf(variant) })).filter(({ pick }) => pick !== null);
     // What fills the slot of a setup does nothing of what an item of no class is worn for.
     const ofPicks = (kind) => (kind === 'fill' && cls === null ? [] : picks).filter(({ pick }) => Number.isInteger(pick.wikiRow) === (kind === 'listed'))
-      .map(({ variant, pick }) => ({ id: pick.ownedId, kind, variant, named: variant, listed: kind === 'listed', judged: true }));
+      .map(({ variant, pick }) => ({ id: pick.ownedId, kind, variant, named: variant, listed: kind === 'listed', judged: true, wields: true }));
     // A weapon that fills the slot of such a table comes before the other rows of its list only where
     // it is of the category of the wiki's weapon (an axe for an axe).
     const sameKind = ({ id }) => !isWeapon || index.equipmentFor(id)?.category === wikiRow.category;

@@ -46,7 +46,7 @@ import { parsePage } from '../shared/setup/page.js';
 import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
-import { parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
+import { offeredTabOf, parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
 import { createRoleBook } from '../shared/setup/switches.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
@@ -140,7 +140,8 @@ function offeredTabs(ctx, call, summaries, mode, profile) {
 }
 
 // The setup an id names among those of an activity (D22, D32): a variant of the activity is
-// itself; a tab of `tabs` (the tabs offered, in bank mode) is that tab on its base; in Recommended,
+// itself; a tab of `tabs` (the tabs offered, in bank mode) is that tab on its base, "Void with
+// switches" whichever base it stands on now (offeredTabOf()); in Recommended,
 // which shows no tab, a tab id names its base while the activity has it. → { variant, tab: TabSummary
 // | null }, or null for any other id, which is no request: a tab that is not offered, a base the wiki
 // dropped, the id of nothing.
@@ -150,7 +151,7 @@ function setupNamed(activity, tabs, mode, id) {
   if (own) return { variant: own, tab: null };
   const parsed = parseTabId(id);
   if (parsed === null) return null;
-  const tab = mode === 'bank' ? listOf(tabs).find((each) => each.id === id) : undefined;
+  const tab = (mode === 'bank' ? offeredTabOf(tabs, id) : null) ?? undefined;
   const base = variants.find((variant) => variant.id === (tab?.baseId ?? parsed.baseId));
   if (base === undefined) return null;
   if (tab !== undefined) return { variant: base, tab };

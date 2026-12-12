@@ -1651,9 +1651,17 @@ describe('invariants: set tabs', () => {
     const zulrah = tabsOf(activity('Zulrah/Strategies'), accountWith({ bank: [...bank('sets'), { id: AMULET_OF_THE_DAMNED, qty: 1 }] }));
     const karil = zulrah.from('Ranged', { setId: 'karil' });
     expect(karil((result) => { result.slots.neck.pick = pickOf(NECKLACE_OF_ANGUISH, 'Necklace of anguish'); }))
-      .toEqual(some(/^neck: rule 21: the enhancer of the Karil's set that a note of the table asks for is not worn/));
+      .toEqual(some(/^neck: rule 21: the enhancer of the Karil set that a note of the table asks for is not worn/));
     expect(karil((result) => { result.slots.ammo = { ...result.slots.ammo, pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }), warnings: [], details: [] }; }))
-      .toEqual(some(/^ammo: rule 21: the ammunition slot holds nothing the weapon of the Karil's set fires/));
+      .toEqual(some(/^ammo: rule 21: the ammunition slot holds nothing the weapon of the Karil set fires/));
+    // The helm of another class than the weapon's, on a tab and on any other setup, and no weapon.
+    const VOID_MAGE_HELM = 11663;
+    expect(voidTab((result) => { result.slots.head.pick = { ...result.slots.head.pick, ownedId: VOID_MAGE_HELM, itemId: VOID_MAGE_HELM, name: 'Void mage helm' }; }))
+      .toEqual(some(/^head: rule 21: the helm is for magic, and the weapon is [^,]+, for ranged/));
+    expect(vorkath.from('Ranged')((result) => { result.slots.head.pick = { ...result.slots.head.pick, ownedId: VOID_MAGE_HELM, itemId: VOID_MAGE_HELM, name: 'Void mage helm' }; }))
+      .toEqual(some(/^head: rule 21: the helm is for magic, and the weapon is [^,]+, for ranged/));
+    expect(voidTab((result) => { result.slots.weapon = { ...result.slots.weapon, pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }), warnings: [], details: [] }; }))
+      .toEqual(some(/^weapon: rule 21: no weapon is worn with the Void Knight set/));
 
     // 23. The base's SET_OFFERED taken away, naming another tab, standing without call.tabs; a
     // SKIP_SET_NOT_USED naming a tab the table does not have.

@@ -42,7 +42,7 @@ Two reviewers read the first version against the rules and the wiki. What they f
 ## How it is checked
 
 - `checkInventory()` fails on a slot left empty while food is left in the bank, on a covered cell whose item is not in use, on a spare slot that holds nothing to heal with, and on counts above what the bank holds.
-- The dry run (`scripts/dry-run-sets.mjs`) reads every inventory of every activity with a reading of its own: `slotLeftEmpty`, `switchLeftEmpty`, `specialLeftEmpty`, `coveredWrong`, `standInNotDrawn`, `standInWrongRole`, `standInInRecommended`. All are 0 for the four invented banks.
+- The dry run (`scripts/dry-run-sets.mjs`) reads every inventory of every activity with a reading of its own: `slotLeftEmpty`, `switchLeftEmpty`, `specialLeftEmpty`, `coveredWrong`, `standInNotDrawn`, `standInWrongRole`, `standInInRecommended`, `setNotWorn`. All are 0 for the six invented banks (`void` and `sets` since the review of the set tabs).
 - `standIns.test.js` walks every inventory of the golden pages with six banks, two of them with three copies of everything: nothing is packed twice or beside the one worn, and a job is done only by what its own hand-written list allows.
 - With the user's own bank 6 cells are still blank: the knife at Wintertodt and the teleport crystal at Zalcano (skilling), and the second Divine rune pouch the wiki writes in four inventories of the Phantom Muspah, of which a player has one.
 

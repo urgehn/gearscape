@@ -157,7 +157,19 @@ export function buildConditionIndex(itemConditions, index, equipmentSets = null,
       ? { slot: set[field].slot, names: listOf(set[field].anyOf).filter(isText), ids: idsWithEquivalents(set[field].anyOf, aliases) }
       : null);
     const companion = extra('companion');
-    const [sourceUrl = null] = [set.source].flat().filter(isText);
+    const sources = [set.source].flat().filter(isText);
+    const [sourceUrl = null] = sources;
+    // The page of a title, where it is among the pages the set was read from.
+    const urlOf = (title) => (isText(title) ? sources.find((url) => url.endsWith(`/${title.replaceAll(' ', '_')}`)) ?? null : null);
+    const enhancer = extra('enhancer');
+    const upgrade = isObject(set.upgrade)
+      ? {
+        label: isText(set.upgrade.label) ? set.upgrade.label : setId,
+        pieces: listOf(set.upgrade.pieces).filter(isObject).map((piece) => ({ slot: piece.slot, names: listOf(piece.anyOf).filter(isText), ids: group(piece.anyOf) })),
+        effect: isObject(set.upgrade.effect) ? JSON.parse(JSON.stringify(set.upgrade.effect)) : null,
+        sourceUrl: urlOf(set.upgrade.page),
+      }
+      : null;
 
     allSets.set(setId, {
       id: setId,
@@ -167,10 +179,11 @@ export function buildConditionIndex(itemConditions, index, equipmentSets = null,
       styles: listOf(set.styles).filter((style) => SET_CLASSES.includes(style)),
       pieces,
       companion,
-      enhancer: extra('enhancer'),
+      enhancer: enhancer === null ? null : { ...enhancer, sourceUrl: urlOf(enhancer.names[0]) },
       clashes: listOf(set.clashes).filter(isText),
       effect: isObject(set.effect) ? JSON.parse(JSON.stringify(set.effect)) : null,
       enhancedEffect: isText(set.enhancedEffect) ? set.enhancedEffect : null,
+      upgrade,
       sourceUrl,
     });
     const pieceIds = [...new Set(pieces.flatMap((piece) => piece.ids ?? Object.values(piece.byClass).flat()))];

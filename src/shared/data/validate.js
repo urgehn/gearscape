@@ -336,6 +336,33 @@ function effectLines(effect) {
   return sound ? COMBAT_CLASSES.map((cls) => effect.byClass[cls]) : null;
 }
 
+// The upgrade of a set (the Elite pieces of Void), null or missing for a set without one:
+// { label, pieces: [{ slot, anyOf }], effect: { byClass: { [class]: sentence } }, page }. Its pieces are
+// pieces of the set in the same slots, worn together; its effect is what the wiki says they add, for
+// the classes they add to; its page is one of the pages quoted. → { problems, texts }
+function upgradeProblems(set, gear) {
+  const { upgrade } = set;
+  if (upgrade === undefined || upgrade === null) return { problems: [], texts: [] };
+  const problems = [];
+  const texts = isObject(upgrade.effect?.byClass) ? Object.values(upgrade.effect.byClass) : [];
+  const classes = isObject(upgrade.effect?.byClass) ? Object.keys(upgrade.effect.byClass) : [];
+  if (!isText(upgrade.label)) problems.push('upgrade: needs a label');
+  const pieces = Array.isArray(upgrade.pieces) ? upgrade.pieces : [];
+  const nameOfSet = (slot, name) => Array.isArray(set.pieces) && set.pieces.some((piece) => piece?.slot === slot && Array.isArray(piece.anyOf) && piece.anyOf.includes(name));
+  if (pieces.length === 0) problems.push('upgrade: pieces must be a list');
+  for (const piece of pieces) {
+    if (!isObject(piece) || !isText(piece.slot) || !isTextList(piece.anyOf)) problems.push('upgrade: a piece needs a slot and anyOf');
+    else if (!piece.anyOf.every((name) => nameOfSet(piece.slot, name))) problems.push(`upgrade: the ${piece.slot} piece is no piece of the set`);
+    else piece.anyOf.map((name) => wornProblem(gear, name, piece.slot)).filter(Boolean).forEach((problem) => problems.push(`upgrade: ${problem}`));
+  }
+  if (classes.length === 0 || !classes.every((cls) => COMBAT_CLASSES.includes(cls)) || !texts.every(isText)) {
+    problems.push('upgrade: the effect must hold byClass with a sentence for a class it adds to');
+  }
+  const quoted = (Array.isArray(set.evidence) ? set.evidence : []).some((entry) => entry?.page === upgrade.page);
+  if (!quoted) problems.push('upgrade: its page is not among the pages quoted');
+  return { problems, texts: texts.filter(isText) };
+}
+
 // table: { generatedAt, sets: { [setId]: Set } } (the set alternative plan 5.2). equipment,
 // aliases: the item data its names must exist in. itemConditions: the condition table, or nothing:
 // given, a gate set's pieces must be exactly the items of the one row that asks for it, and every
@@ -428,7 +455,9 @@ export function validateEquipmentSets(table, { equipment, aliases, itemCondition
     } else if (withEnhancer) {
       say("a set with an enhancer needs the wiki's line for it as enhancedEffect");
     }
-    const effectTexts = [...(lines ?? []), ...(withEnhancer && isText(set.enhancedEffect) ? [set.enhancedEffect] : [])];
+    const upgrade = upgradeProblems(set, gear);
+    upgrade.problems.forEach(say);
+    const effectTexts = [...(lines ?? []), ...(withEnhancer && isText(set.enhancedEffect) ? [set.enhancedEffect] : []), ...upgrade.texts];
     if (effectTexts.some((text) => !isSentence(text))) say('an effect line must be a sentence that ends with a full stop');
 
     // The evidence: each quote on its page, each figure of an effect line in a quote.

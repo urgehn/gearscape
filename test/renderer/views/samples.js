@@ -873,8 +873,8 @@ const SLAYER_SAMPLES = {
   blueDragons: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons' }), slayerSetupViewFor('Blue Dragons')),
   blueDragonsVorkath: () => slayerData(slayerViewFor('Blue Dragons', { name: 'Blue dragons', shown: 'boss:vorkath' }), chosenBossSetup('vorkath', 'Blue Dragons')),
   // The same with the void bank, on the tab "Melee · Justiciar": on the task the default of Vorkath's
-  // Melee table wears the Slayer helmet (i), so the Justiciar set it names is a tab of its own, with
-  // SET_TASK_HELM (the set alternative plan, task 9).
+  // Melee table wears the Slayer helmet (i), so the Justiciar set it names is a tab of its own (the
+  // set alternative plan, task 9).
   blueDragonsVorkathTab: () => slayerData(
     slayerViewFor('Blue Dragons', { name: 'Blue dragons', shown: 'boss:vorkath' }),
     chosenBossSetup('vorkath', 'Blue Dragons', { bank: 'void', variant: 'set:justiciar@Vorkath/Strategies#g1' }),

@@ -374,7 +374,7 @@ describe('conditionIndex', () => {
     // 12853) as its enhancer, and the first source, the page of its first quote.
     expect(allSets.karil).toEqual({
       id: 'karil',
-      label: "Karil's",
+      label: 'Karil',
       tabLabel: "Karil's",
       kind: 'bonus',
       styles: ['ranged'],
@@ -385,12 +385,20 @@ describe('conditionIndex', () => {
         { slot: 'weapon', names: ["Karil's crossbow"], ids: [4734, 4934, 4935, 4936, 4937, 4938] },
       ],
       companion: null,
-      enhancer: { slot: 'neck', names: ['Amulet of the Damned'], ids: [12851, 12853] },
+      enhancer: { slot: 'neck', names: ['Amulet of the Damned'], ids: [12851, 12853], sourceUrl: `${WIKI}Amulet_of_the_Damned` },
       clashes: ['taskHeadgear'],
       effect: { any: "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." },
       enhancedEffect: '25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.',
+      upgrade: null,
       sourceUrl: `${WIKI}Barrows_equipment`,
     });
+    // The Elite pieces of Void, the upgrade of two of its pieces, with the page their line is on.
+    const { upgrade } = allSets.void;
+    expect(upgrade).toMatchObject({ label: 'Elite Void Knight', sourceUrl: `${WIKI}Elite_Void_Knight_equipment` });
+    expect(upgrade.pieces.map(({ slot, names }) => [slot, names])).toEqual([['body', ['Elite void top']], ['legs', ['Elite void robe']]]);
+    expect(upgrade.pieces[0].ids).toContain(13072);
+    expect(upgrade.pieces[0].ids).not.toContain(8839);
+    expect(Object.keys(upgrade.effect.byClass)).toEqual(['ranged', 'magic']);
     // Obsidian's companions: Toktz-xil-ak 6523, Toktz-xil-ek 6525, Tzhaar-ket-em 6527 and
     // Tzhaar-ket-om 6528, with 23235, the (t) the alias file sends to the maul.
     expect(allSets.obsidian.companion).toEqual({

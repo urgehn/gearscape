@@ -32,7 +32,7 @@ export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'spe
 const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
 // The faults of the check (5.1), in the order the report and the verdict name them.
-export const SWITCH_FAULTS = Object.freeze(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
+export const SWITCH_FAULTS = Object.freeze(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended', 'setNotWorn']);
 const FAULT_LABELS = Object.freeze({
   slotLeftEmpty: ['slot is left empty while food is left in the bank', 'slots are left empty while food is left in the bank'],
   switchLeftEmpty: ['gear-switch cell is left empty where a stand-in is found', 'gear-switch cells are left empty where a stand-in is found'],
@@ -41,6 +41,7 @@ const FAULT_LABELS = Object.freeze({
   standInNotDrawn: ['stand-in is not drawn', 'stand-ins are not drawn'],
   standInWrongRole: ['stand-in is none for its item', 'stand-ins are none for their items'],
   standInInRecommended: ['stand-in stands in Recommended', 'stand-ins stand in Recommended'],
+  setNotWorn: ['set is worn without a piece, or without a weapon it counts for', 'sets are worn without a piece, or without a weapon they count for'],
 });
 const REPORT_LABELS = Object.freeze({
   slotLeftEmpty: 'slots left empty with food left',
@@ -50,7 +51,12 @@ const REPORT_LABELS = Object.freeze({
   standInNotDrawn: 'stand-ins not drawn',
   standInWrongRole: 'stand-ins of another role',
   standInInRecommended: 'stand-ins in Recommended',
+  setNotWorn: 'sets not whole or with another weapon',
 });
+
+// The three Void helms, each with the class of weapon its bonus counts for.
+const VOID_HELMS = Object.freeze({ melee: 'melee', ranger: 'ranged', mage: 'magic' });
+const VOID_HELM = /^void (melee|ranger|mage) helm/i;
 
 // The slots an item is worn in, in the order of the setup (WORN_SLOTS of gearCell.js).
 const WORN = Object.freeze(['weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs', 'hands', 'feet', 'ring']);
@@ -185,7 +191,7 @@ const asksNoSlot = (slot) => slot === null || slot === undefined || slot === SPE
 //   { resolve(wikiName, slot) → [itemId], gearOf(id) → equipment row | null, nameOf(id),
 //     isBroken(id), holding(account) → { known, qty(id), marked(id) },
 //     tablesOf(view) → { tables: [OwnTable], byId, labels, roles }, cheap(id, limit) → boolean,
-//     foods: [{ page, ids }], skilling(activityId) → boolean }
+//     foods: [{ page, ids }], skilling(activityId) → boolean, sets: { [setId]: Set } }
 // The readings it builds as it goes (names, pages, activities, accounts) are kept for the next view.
 export function switchCheckData(tables, values, { pageOf = null } = {}) {
   // The item rows: by page, by name, and the row that owns an id (the default version first, then by
@@ -432,7 +438,10 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
   const skillingBosses = new Set(listOf(tables?.bossKeys?.rows ?? tables?.bossKeys?.bosses).filter((row) => row?.skilling === true).map((row) => `boss:${row.key}`));
   const skilling = (activityId) => skillingBosses.has(activityId);
 
-  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling };
+  // The sets of the curated table, by id, as it writes them.
+  const sets = isObject(tables?.equipmentSets?.sets) ? tables.equipmentSets.sets : {};
+
+  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling, sets };
 }
 
 // --- The check of one view ---------------------------------------------------------------------
@@ -551,13 +560,17 @@ const count = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
 //                         stack it wears with every copy), carried by it (for a gear switch), named by a
 //                         cell, the stand-in of another group; or one said to come from a table that names
 //                         the wiki's item and is no candidate of that kind of it
+//   setNotWorn            a setup that wears a Void helm of another class than its weapon's, or no weapon
+//                         with it; a set tab or a switches tab with a slot of the sets table that holds
+//                         no piece of the set, or (for a set tied to its own weapon) another weapon
+//   counts.tabs: 1 for a setup that is a set tab or a switches tab.
 //   In Recommended:
 //   standInInRecommended  a cell with a stand-in, one said to be covered, or one that holds food instead
 //   counts.stoodIn: the cells with a stand-in, by kind; covered: the cells whose job an item in use does;
 //   spare: the slots that hold more to heal with; empty: the cells of the 28 that hold nothing.
 export function switchCheck(view, own) {
   const faults = [];
-  const counts = { stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])), covered: 0, spare: 0, empty: 0 };
+  const counts = { stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])), covered: 0, spare: 0, empty: 0, tabs: 0 };
   const fault = (name, problem) => faults.push({ fault: name, problem: `${name}: ${problem}` });
   const result = isObject(view?.result) ? view.result : null;
   if (result === null) return { faults, counts };
@@ -591,6 +604,27 @@ export function switchCheck(view, own) {
     return row?.slot === 'weapon' ? row : null;
   };
   const total = (ids) => ids.reduce((sum, id) => sum + held.qty(id), 0);
+
+  // A set the setup wears, against the sets table and the weapon in hand.
+  const inSlot = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
+  const helm = VOID_HELM.exec(inSlot('head') === null ? '' : name(inSlot('head')));
+  if (helm !== null) {
+    const wants = VOID_HELMS[helm[1].toLowerCase()];
+    const has = classOf(data.gearOf(inSlot('weapon')));
+    if (has !== wants) fault('setNotWorn', `${helm[0]} is worn, whose bonus is for ${wants}, with ${inSlot('weapon') === null ? 'no weapon' : name(inSlot('weapon'))}`);
+  }
+  if (isObject(result.tab)) {
+    counts.tabs = 1;
+    const set = data.sets[result.tab.setId] ?? null;
+    if (set === null) fault('setNotWorn', `the tab names the set ${result.tab.setId}, which the sets table does not hold`);
+    for (const piece of [...listOf(set?.pieces), ...(isObject(set?.companion) ? [set.companion] : [])]) {
+      const names = isObject(piece.byClass) ? Object.values(piece.byClass).flat() : listOf(piece.anyOf);
+      const id = inSlot(piece.slot);
+      if (id === null || !names.some((each) => data.resolve(each, piece.slot).includes(id))) {
+        fault('setNotWorn', `the ${piece.slot} slot of the tab ${result.tab.label} holds ${id === null ? 'nothing' : name(id)}, which is no piece of ${set.label}`);
+      }
+    }
+  }
 
   for (const inventory of inventories) {
     if (inventory.annotated !== true) continue;
@@ -728,16 +762,17 @@ export function switchCheck(view, own) {
 
 // → SwitchTally { stats, problems, add(checked, where), threw(where, error), page(), time(key, ms) }:
 // what the switch check counted over the views of the switch pass (measureSwitchPass of dry-run.mjs).
-//   stats { views, pages, threw, stoodIn: { [kind]: n }, covered, spare, empty, faults: { [fault]: n },
+//   stats { views, pages, threw, tabs, stoodIn: { [kind]: n }, covered, spare, empty, faults: { [fault]: n },
 //           ms: { check, pass } }
 //   views: the views checked, in both modes; pages: the pages of the gear-tables dataset built as
-//   activities of their own; threw: the calls and builds that threw; ms.check: the time the checks
+//   activities of their own; tabs: the set tabs and switches tabs among the views; threw: the calls and builds that threw; ms.check: the time the checks
 //   took, ms.pass: the time the whole pass took with its builds.
 export function switchTally() {
   const stats = {
     views: 0,
     pages: 0,
     threw: 0,
+    tabs: 0,
     stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])),
     covered: 0,
     spare: 0,
@@ -752,7 +787,7 @@ export function switchTally() {
     add({ faults, counts }, where) {
       stats.views += 1;
       for (const kind of SWITCH_KINDS) stats.stoodIn[kind] += counts.stoodIn[kind];
-      for (const key of ['covered', 'spare', 'empty']) stats[key] += counts[key];
+      for (const key of ['covered', 'spare', 'empty', 'tabs']) stats[key] += counts[key];
       for (const { fault, problem } of faults) {
         stats.faults[fault] += 1;
         problems.push(`${where}: ${problem}`);
@@ -779,6 +814,7 @@ export function switchReportLines(switches, line) {
   line('sets switch views checked', switches.views);
   line('sets switch pages built as activities of their own', switches.pages);
   line('sets switch builds that threw', switches.threw);
+  line('sets switch views of a set tab', switches.tabs);
   line('sets switch cells stood in', SWITCH_KINDS.reduce((sum, kind) => sum + (switches.stoodIn?.[kind] ?? 0), 0));
   for (const kind of SWITCH_KINDS) line(`sets switch cells stood in ${kind}`, switches.stoodIn?.[kind]);
   for (const fault of SWITCH_FAULTS) line(`sets switch ${REPORT_LABELS[fault]}`, switches.faults?.[fault]);

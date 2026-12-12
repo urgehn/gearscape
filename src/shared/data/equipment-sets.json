@@ -20,9 +20,23 @@
       "effect": {
         "byClass": {
           "melee": "+10% to melee damage and accuracy.",
-          "ranged": "+10% to ranged damage and accuracy; elite void provides an additional damage boost of 2.5% to the Ranged set.",
-          "magic": "+45% to magic accuracy; elite void provides an additional damage boost of 5% to the Magic set."
+          "ranged": "+10% to ranged damage and accuracy.",
+          "magic": "+45% to magic accuracy."
         }
+      },
+      "upgrade": {
+        "label": "Elite Void Knight",
+        "pieces": [
+          { "slot": "body", "anyOf": ["Elite void top"] },
+          { "slot": "legs", "anyOf": ["Elite void robe"] }
+        ],
+        "effect": {
+          "byClass": {
+            "ranged": "An additional damage boost of 2.5% to the Ranged set.",
+            "magic": "An additional damage boost of 5% to the Magic set."
+          }
+        },
+        "page": "Elite Void Knight equipment"
       },
       "enhancedEffect": null,
       "evidence": [
@@ -30,6 +44,7 @@
         { "page": "Void Knight equipment", "quote": "+10% to ranged damage and accuracy" },
         { "page": "Void Knight equipment", "quote": "+45% to magic accuracy" },
         { "page": "Void Knight equipment", "quote": "In addition to one of the three helmets, the player also needs to wear all of the items below" },
+        { "page": "Elite Void Knight equipment", "quote": "The set has two pieces, the elite void top and elite void robe" },
         { "page": "Elite Void Knight equipment", "quote": "counts as Void Knight gear for the purpose of Void Knight equipment's set effects" },
         { "page": "Elite Void Knight equipment", "quote": "provides an additional damage boost of 2.5% to the Ranged set and 5% to the Magic set" }
       ],
@@ -165,7 +180,7 @@
       "source": ["https://oldschool.runescape.wiki/w/Obsidian_armour"]
     },
     "ahrim": {
-      "label": "Ahrim's",
+      "label": "Ahrim",
       "tabLabel": "Ahrim's",
       "kind": "bonus",
       "styles": ["magic"],
@@ -191,7 +206,7 @@
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
     },
     "karil": {
-      "label": "Karil's",
+      "label": "Karil",
       "tabLabel": "Karil's",
       "kind": "bonus",
       "styles": ["ranged"],
@@ -217,7 +232,7 @@
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
     },
     "guthan": {
-      "label": "Guthan's",
+      "label": "Guthan",
       "tabLabel": "Guthan's",
       "kind": "bonus",
       "styles": ["melee"],
@@ -243,7 +258,7 @@
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
     },
     "torag": {
-      "label": "Torag's",
+      "label": "Torag",
       "tabLabel": "Torag's",
       "kind": "bonus",
       "styles": ["melee"],
@@ -269,7 +284,7 @@
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
     },
     "verac": {
-      "label": "Verac's",
+      "label": "Verac",
       "tabLabel": "Verac's",
       "kind": "bonus",
       "styles": ["melee"],

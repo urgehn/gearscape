@@ -230,8 +230,8 @@ const switchNoAmmo = refusing(
 const setOffered = refusing(
   (params) => ([params.sets].flat().length === [params.tabs].flat().length ? null : 'tabs'),
   (params) => ([params.tabs].flat().length === 1
-    ? 'The full {sets} set, which the wiki lists for this setup, was found in your synced bank. The setup {tabs} under More setups wears it.'
-    : 'The full {sets} sets, which the wiki lists for this setup, were found in your synced bank. The setups {tabs} under More setups wear them.'),
+    ? 'The full {sets} set was found in your synced bank, and the wiki lists its pieces for this setup. The setup {tabs} under More setups wears it.'
+    : 'The full {sets} sets were found in your synced bank, and the wiki lists their pieces for this setup. The setups {tabs} under More setups wear them.'),
 );
 
 // --- Void with switches (the set alternative plan, 5.7, task 8; the amendment's 9.12) ----------
@@ -752,11 +752,13 @@ const CATALOGUE = {
   })],
   // A set tab, and the table it is built on (the set alternative plan, 5.7, task 7; §9.12). A tab
   // wears a complete set the wiki lists for its table; no sentence says the set is worth more.
-  SET_TAB: ['RULE', 'info', 'set base', '', 'This setup wears the full {set} set found in your synced bank, which the wiki lists for the {base} setup.'],
+  SET_TAB: ['RULE', 'info', 'set base', '', 'This setup wears the full {set} set found in your synced bank. The wiki lists its pieces for the {base} setup.'],
   SET_NO_COMPARE: ['RULE', 'info', 'set', '',
     'GearScape does not calculate damage, so it cannot compare the bonus of the {set} set with the items the set replaces, and does not say which is better.'],
   // The effect line of the sets table, as the wiki states it, with the set's page as its source.
-  SET_EFFECT: ['WIKI', 'info', 'set effect', '', 'The wiki on the {set} set: {effect}'],
+  // With `item`, the set's enhancer, what the wiki says of the set worn with it.
+  SET_EFFECT: ['WIKI', 'info', 'set effect', 'item', (params) => (has(params.item) ? 'The wiki on the {set} set with the {item}: {effect}' : 'The wiki on the {set} set: {effect}')],
+  SET_CHARGE_FIRST: ['ACCOUNT', 'warn', 'set items', '', 'The {set} set gives its bonus only once these are made ready for use: {items}.'],
   SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '',
     'On your {task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.'],
   // `sets` and `tabs`: one set for each tab, in the order the tabs stand.

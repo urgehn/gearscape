@@ -1907,3 +1907,23 @@ The plan was written while stage 3b part 1 was still being built: its scout read
   - **Settled in task 4**: the folder of the brief, `SAVED\set-alternative\` (its README by hand, the answers and the log in `data\`, as `stage-3b` holds them). Rule 3, 2.3, 4.4 and task 4 now say so.
 - **P3. The profile of the screenshots** (tasks 10 and 11). `scripts/dev-profile.mjs` builds its profile from `test/fixtures/exporter-logged-in.json` and takes no bank; `scripts/smoke-profile.mjs <dir>` seeds the mid bank. Both carry the gear pages of the fixtures alone, so Theatre of Blood (task 11) is on neither, and no task lists a script that builds a profile with the `sets` bank or over the saved data. The stage 3b part 1 plan took screenshots of static renders instead. The lead says how the screenshots are made before task 10.
   - **Task 10** (no ruling had been recorded): the four screenshots are static renders of the Bosses view from the samples of the view tests with the `sets` bank, captured offscreen at 1,400 × 900, as stage 3b part 1 did. A dev profile with the `sets` bank, and Theatre of Blood for task 11, still need the lead's word.
+
+## 13. As built: the review of the set tabs (2026-12-12)
+
+A second reviewer read the set tabs against the wiki pages and five invented banks. What it found, and what stands now:
+
+1. **The Void helm follows the weapon in hand.** A table of no one class (The Whisperer's) could offer a Void tab with the mage helm beside a ranged weapon. The bonus counts for the weapon's class alone, so the helm is read by the class of the table, else by the weapon's, and where the two differ no tab is offered. The same holds for the sets the default decides on.
+2. **A stand-in weapon brings its ammunition** on a Void switches tab as everywhere else (the ammunition step of the no-blank-cells work).
+3. **No weapon, no tab.** A set's bonus needs something to fight with.
+4. **A bow without arrows keeps the Void tab.** Only a weapon that belongs to the set (the crystal bow, Karil's crossbow) makes missing ammunition a gap of the set. The empty slot says what it lacks, as on any setup.
+5. **A stored "Void with switches" follows its base.** The base can change with the bank (Zulrah's Magic or Ranged table); the stored choice opens the switches tab offered now (`offeredTabOf`).
+6. **The sentences claim what the wiki says.** The wiki lists the pieces for a setup, not the set (`SET_TAB`, `SET_OFFERED`).
+7. **No `SET_TASK_HELM` beside a Salve amulet**, with which the Slayer helmet's bonus does not add up.
+8. **Elite Void is a line of its own**, said only where both Elite pieces are worn, with its own page (`upgrade` in `equipment-sets.json`).
+9. **The Amulet of the Damned has its own line and page** (`SET_EFFECT` with `item`).
+10. **The class of the helm is checked twice more**: rule 21 of `checkTabs` on every setup, and `setNotWorn` of the dry run, which reads the sets table and the weapon's row on its own.
+11. **Two tables of one name** put their style in the tab's name: "Best in slot (Team melee) · Void Knight".
+12. **Inactive crystal says to charge it first** (`SET_CHARGE_FIRST`).
+13. The Barrows sets are called by the brother's name ("the Karil set").
+
+The dry run with the banks `void` and `sets` then showed two cells that stayed blank though the bank had an answer, both fixed in `takeover.js`: the plain Void top and robe stand in for the Elite ones, and a staff with an attack of its own (a Trident) takes the cell of a staff to cast with where the page's setup that names that staff wears the Trident from the bank.

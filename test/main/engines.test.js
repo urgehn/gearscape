@@ -1960,10 +1960,12 @@ describe('engines', () => {
   //         kril-tsutsaroth 2, tzkal-zuk 1, vorkath 2, yama 1, zulrah 4 (the switches tab among them)
   //         = 1 + 3 + 1 + 2 + 1 + 2 + 1 + 4 = 15
   //   void  doom-of-mokhaiotl 1, kril-tsutsaroth 1, zulrah 2 = 4
-  //   sets  chambers-of-xeric 1, the three Dagannoth Kings 1 each, kril-tsutsaroth 1, tzkal-zuk 1,
-  //         vorkath 1, yama 1, zulrah 2 (the switches tab among them) = 1 + 3 + 1 + 1 + 1 + 1 + 2 = 10
+  //   sets  chambers-of-xeric 1, the three Dagannoth Kings 1 each, doom-of-mokhaiotl 1,
+  //         kril-tsutsaroth 2, tzkal-zuk 1, vorkath 1, yama 1, zulrah 3 (the switches tab among them;
+  //         its Ranged, Doom's and K'ril's with the Twisted bow, for which the bank holds no arrow: the
+  //         weapon is none of the Void set's, and its empty slot says so) = 1 + 3 + 1 + 2 + 1 + 1 + 1 + 3 = 13
   //   early, mid and edge none: no complete set a table names.
-  const TABS_OF_BANK = { early: 0, mid: 0, late: 15, edge: 0, void: 4, sets: 10 };
+  const TABS_OF_BANK = { early: 0, mid: 0, late: 15, edge: 0, void: 4, sets: 13 };
   it.each(Object.keys(TABS_OF_BANK))('selfCheck reports nothing for the six banks: %s', async (bankName) => {
     const { engines, id } = world({ account: holding(bankName) });
 
@@ -2243,7 +2245,7 @@ describe('engines: set tabs', () => {
     expect(store.get(id)).toBe(before);
   });
 
-  it('engines: Vorkath on a Blue Dragons task with the void bank offers "Melee · Justiciar" with SET_TASK_HELM naming the Slayer helmet (i), and the Salve amulet(ei) stays in the neck', async () => {
+  it('engines: Vorkath on a Blue Dragons task with the void bank offers "Melee · Justiciar", and the Salve amulet(ei) stays in the neck, so nothing is said of the Slayer helmet (i)', async () => {
     // The plan named "Ranged · Void Knight" here; on the fixtures it is not offered. Vorkath's
     // Ranged table lists no task headgear, so on the task its default still wears the void bank's
     // Void set whole. Its Melee table lists the Slayer helmet (i) first: on the task the default
@@ -2259,14 +2261,30 @@ describe('engines: set tabs', () => {
     expect(tab.result.context).toMatchObject({ onTask: true, taskName: 'Blue Dragons' });
     expect(tab.result.slots.head.pick.name).toBe('Justiciar faceguard');
     expect(tab.result.slots.neck.pick.name).toBe('Salve amulet(ei)');
-    expect(tab.result.notes.filter((entry) => entry.code === 'SET_TASK_HELM')).toEqual([
-      reason('SET_TASK_HELM', { set: 'Justiciar armour', helmet: 'Slayer helmet (i)', task: 'Blue Dragons' }),
-    ]);
+    // Beside the Salve amulet the helmet adds nothing, so the tab leaves out no bonus of it.
+    expect(tab.result.notes.filter((entry) => entry.code === 'SET_TASK_HELM')).toEqual([]);
     // The Slayer view offers Vorkath for the task; its setup is this one.
     expect((await engines.slayer(id)).task.choices.map((choice) => choice.activityId)).toContain(VORKATH);
     // Off the task the default wears the set whole, and no tab is offered.
     const off = world({ account: holding('void') });
     expect(tabsIn(await off.engines.setup(off.id, ask(VORKATH)))).toEqual([]);
+  });
+
+  it('engines: a stored "Void with switches" opens on the base it stands on now', async () => {
+    // The account chose it while the bank put it on Zulrah's Ranged table; with the late bank it
+    // stands on Magic. Asked for by the old id, and opened by the stored one, it is the same tab.
+    const now = 'switches:void@Zulrah/Strategies#g0';
+    const then = 'switches:void@Zulrah/Strategies#g1';
+    const { engines, id } = world({ account: holding('late', { manual: { variantChoice: { [ZULRAH]: then } } }) });
+    const view = await engines.setup(id, ask(ZULRAH));
+    expect(tabsIn(view).map((tab) => tab.id)).toContain(now);
+    expect(view.chosen).toEqual({ variantId: now, by: 'user' });
+    expect(view.result).toMatchObject({ variantId: now, tab: { kind: 'switches' } });
+    expect(view.result.variantReason).toEqual(reason('VARIANT_USER'));
+    expect((await engines.setup(id, ask(ZULRAH, then))).chosen.variantId).toBe(now);
+    // Where none is offered the stored id is no choice.
+    const none = world({ account: holding('mid', { manual: { variantChoice: { [ZULRAH]: then } } }) });
+    expect((await none.engines.setup(none.id, ask(ZULRAH))).chosen.by).toBe('default');
   });
 
   it('engines: selfCheck reports a doctored tab result, and a tab\'s extras held to checkInventory', async () => {
