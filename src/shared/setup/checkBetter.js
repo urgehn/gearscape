@@ -22,6 +22,15 @@ const altsOf = (part) => part.tiers.flatMap((tier) => tier.alts);
 const textsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style].filter((text) => typeof text === 'string');
 const isModest = (variant) => variant?.modest === true || textsOf(variant).some((text) => MODEST.test(text));
 
+// Whether a count of the lists is clear enough for a fill: more than half of those that name both place the one
+// above the other, and either ten name both and twice as many place it above as below, or five place the two
+// and nine of ten of them above.
+export function clearForFill({ shared = 0, aAbove = 0, bAbove = 0 }) {
+  if (aAbove <= shared / 2) return false;
+  const placing = aAbove + bAbove;
+  return (shared >= 10 && bAbove <= aAbove / 2) || (placing >= 5 && aAbove / placing >= 0.9);
+}
+
 // The style a setup is worn for: that of the weapon in hand, where it is of one, and else that of the table or
 // of its label. A staff that gives magic damage is for casting in a table for magic. null where none says.
 export function styleWorn(variant, weaponRow) {

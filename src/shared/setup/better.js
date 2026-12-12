@@ -66,12 +66,12 @@ import { gearClass, gives, isOfNoOneStyle } from './weapons.js';
 // How clear the order must be, of { shared, aAbove, bAbove }. The lists that name both and place neither
 // higher name them side by side, and speak for neither: 14 of 65 name the Oathplate chest beside the Bandos
 // chestplate, 50 place it higher and one lower. To set aside what the list of this very setup names, nine of
-// ten of at least five lists that place the two, and more than half of all that name both; to set aside a
-// fill, which is an estimate by one bonus, more than half of at least ten lists, and twice as many as say
-// the opposite.
+// ten of at least five lists that place the two, and more than half of all that name both. To set aside a
+// fill, which is an estimate by one bonus, that is enough as well, and so is less: more than half of at least
+// ten lists, and twice as many as say the opposite.
 const MIN_SHARED = 5;
 export const CLEAR = ({ shared, aAbove, bAbove }) => aAbove + bAbove >= MIN_SHARED && aAbove * 10 >= (aAbove + bAbove) * 9 && aAbove * 2 > shared;
-export const MOSTLY = ({ shared, aAbove, bAbove }) => shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
+export const MOSTLY = (counted) => CLEAR(counted) || (counted.shared >= 10 && counted.aAbove * 2 > counted.shared && counted.aAbove >= 2 * counted.bAbove);
 // The worn slots the rule is asked for: all but the weapon and the ammunition.
 export const ORDERED_SLOTS = Object.freeze(['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']);
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];

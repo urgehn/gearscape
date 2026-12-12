@@ -18,7 +18,7 @@ import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { listNameOf } from './better.js';
-import { gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
+import { clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -1164,10 +1164,11 @@ export function checkSetup(result, ctx, call) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotOrder') continue;
     const other = fillsOf(name, params).find(([, id]) => (listNameOf(ctx, name, id) ?? index.nameOf(id)) === params.other)?.[1] ?? null;
-    const { shared = 0, aAbove = 0, bAbove = 0 } = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
+    const counted = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
+    const { shared = 0, aAbove = 0 } = counted;
     if (other === null) fault(name, `${pick.name} is said to stand above ${params.other}, which this setup cannot use`);
     else if (params.lists !== aAbove || params.shared !== shared) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
-    else if (shared < 10 || aAbove * 2 <= shared || aAbove < 2 * bAbove) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
+    else if (!clearForFill(counted)) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (other !== null) replaced[name] = other;
   }
 

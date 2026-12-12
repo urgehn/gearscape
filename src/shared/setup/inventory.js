@@ -22,6 +22,7 @@
 import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
+import { clearForFill } from './checkBetter.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -1472,10 +1473,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
     const wiki = itemClass(wikiRow);
     const isSwap = stand.kind === 'swap';
     if (stand.slot !== row?.slot || (wikiRow !== null && row?.slot !== wikiRow.slot && !(isSwap && row?.slot === 'shield'))) fault(where, `the stand-in ${name} is of the slot ${row?.slot}, and ${cell.ref?.wikiName} of ${wikiRow?.slot}`);
-    const isAbove = (id) => {
-      const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(stand.slot, stand.ownedId, id) ?? {};
-      return itemClass(index.equipmentFor(id)) === wiki && shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
-    };
+    const isAbove = (id) => itemClass(index.equipmentFor(id)) === wiki && clearForFill(ctx.gearOrder?.compare(stand.slot, stand.ownedId, id) ?? {});
     const anyClass = isSwap || ['version', 'job'].includes(stand.kind) || (!['weapon', 'ammo'].includes(stand.slot) && (stand.kind !== 'bank' || ownership.inSlot(stand.slot).some(isAbove)));
     if (own !== wiki && !anyClass) fault(where, `the stand-in ${name} is ${said(own)}, and ${cell.ref?.wikiName} is ${said(wiki)}`);
     const wrong = isSwap || !switches ? null : wrongFor(index, cell.ref, stand.ownedId, call?.activity);

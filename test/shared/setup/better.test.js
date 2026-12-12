@@ -566,6 +566,27 @@ describe('better: what the bank holds above a lower row', () => {
     expect(worn(table, held, { label: 'Melee', call: { wilderness: true } }).slot('shield').reason.params.basis).toBe('slotStat');
   });
 
+  it('better: a fill gives way to an order of fewer lists that is clear enough for a listed pick', () => {
+    const table = { weapon: ['Abyssal whip'], shield: ['Avernic defender'] };
+    const held = [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
+    const above = (n) => lists(n, 'shield', 'Dragon defender', 'Dragonfire shield');
+    const below = (n) => lists(n, 'shield', 'Dragonfire shield', 'Dragon defender');
+    const beside = (n) => lists(n, 'shield', ['Dragon defender', 'Dragonfire shield']);
+    const shield = (order) => worn(table, held, { label: 'Melee', order }).slot('shield').pick.ownedId;
+    expect(shield(ordered(above(5)))).toBe(DRAGON_DEFENDER);
+    expect(shield(ordered(above(4)))).toBe(DRAGONFIRE_SHIELD);
+    expect(shield(ordered([...above(5), ...beside(4)]))).toBe(DRAGON_DEFENDER);
+    expect(shield(ordered([...above(8), ...below(1)]))).toBe(DRAGONFIRE_SHIELD);
+    // checkSetup holds it to the same.
+    const { ctx, call } = worn(table, held, { label: 'Melee', order: ordered(above(5)) });
+    const result = buildSetup(ctx, call, 'bank');
+    expect(result.slots.shield.reason.params).toMatchObject({ lists: 5, shared: 5 });
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    const four = structuredClone(result);
+    Object.assign(four.slots.shield.reason.params, { lists: 4, shared: 4 });
+    expect(checkSetup(four, { ...ctx, gearOrder: ordered(above(4)) }, call)).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 4 of 4 lists alone']);
+  });
+
   it('better: a fill gives way to what most of at least ten lists place above it, and twice as many as below', () => {
     const table = { weapon: ['Abyssal whip'], shield: ['Avernic defender'] };
     const held = [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
@@ -574,7 +595,6 @@ describe('better: what the bank holds above a lower row', () => {
     const below = (n) => lists(n, 'shield', 'Dragonfire shield', 'Dragon defender');
     const beside = (n) => lists(n, 'shield', ['Dragon defender', 'Dragonfire shield']);
     expect(shield(ordered(above(10)))).toBe(DRAGON_DEFENDER);
-    expect(shield(ordered(above(9)))).toBe(DRAGONFIRE_SHIELD);
     expect(shield(ordered([...above(9), ...beside(8)]))).toBe(DRAGON_DEFENDER);
     expect(shield(ordered([...above(8), ...beside(8)]))).toBe(DRAGONFIRE_SHIELD);
     expect(shield(ordered([...above(12), ...below(6)]))).toBe(DRAGON_DEFENDER);
@@ -953,7 +973,7 @@ describe('better: what the bank holds above a lower row', () => {
     // Worn, they do the job where they are.
     expect(switchOf(melee, 'Zaryte vambraces', { ...bracers, worn: BARROWS_GLOVES, held: [ZAMORAK_BRACERS] })).toEqual(['covered', BARROWS_GLOVES, 'worn']);
     // Where the order does not say it, the best of the style is brought.
-    for (const none of [null, ordered(lists(9, 'hands', 'Barrows gloves', 'Zamorak bracers'))]) expect(switchOf(melee, 'Zaryte vambraces', { ...bracers, order: none })).toEqual(['bank', ZAMORAK_BRACERS]);
+    for (const none of [null, ordered(lists(4, 'hands', 'Barrows gloves', 'Zamorak bracers'))]) expect(switchOf(melee, 'Zaryte vambraces', { ...bracers, order: none })).toEqual(['bank', ZAMORAK_BRACERS]);
     // checkSetup passes it by the order alone.
     const activity = syntheticTables(melee, ['{{Inventory|Zaryte vambraces}}']);
     const ctx = contextFor(holding(ABYSSAL_WHIP, FEROCIOUS_GLOVES, ZAMORAK_BRACERS, BARROWS_GLOVES), { gearOrder: order });
@@ -965,7 +985,7 @@ describe('better: what the bank holds above a lower row', () => {
     expect(faultsBy(order)).toEqual([]);
     const higher = (n) => lists(n, 'hands', 'Barrows gloves', 'Zamorak bracers');
     const unclear = [
-      higher(9), [...higher(10), ...lists(10, 'hands', ['Barrows gloves', 'Zamorak bracers'])], [...higher(11), ...lists(6, 'hands', 'Zamorak bracers', 'Barrows gloves')],
+      higher(4), [...higher(8), ...lists(1, 'hands', 'Zamorak bracers', 'Barrows gloves')], [...higher(10), ...lists(10, 'hands', ['Barrows gloves', 'Zamorak bracers'])], [...higher(11), ...lists(6, 'hands', 'Zamorak bracers', 'Barrows gloves')],
       // What it stands above must be of the style of the switch.
       lists(20, 'hands', 'Barrows gloves', 'Ferocious gloves'),
     ];
@@ -1100,7 +1120,8 @@ describe('better: what the bank holds above a lower row', () => {
     };
     const [above, below] = [['Dragon defender', 'Dragonfire shield'], ['Dragonfire shield', 'Dragon defender']].map((names) => (n) => lists(n, 'shield', ...names));
     expect(fill({ other: 'Rune defender' })).toEqual(['shield: Dragon defender is said to stand above Rune defender, which this setup cannot use']);
-    expect(fill({ lists: 9, shared: 9 }, above(9))).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 9 of 9 lists alone']);
+    expect(fill({ lists: 8, shared: 9 }, [...above(8), ...below(1)])).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 8 of 9 lists alone']);
+    expect(fill({ lists: 9, shared: 9 }, above(9))).toEqual([]);
     expect(fill({ lists: 11, shared: 17 }, [...above(11), ...below(6)])).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 11 of 17 lists alone']);
     expect(fill({ lists: 12, shared: 18 }, [...above(12), ...below(6)])).toEqual([]);
   });
