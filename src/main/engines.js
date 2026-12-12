@@ -1254,10 +1254,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return placesOf(bosses, slayer);
   }
 
-  // The list of an account: built when it is first asked for, and kept on the build of the account (so
-  // until the bank, the levels or the marks change) under the fetch of the prices, the account's mode and
-  // the settings of the Wilderness rule (ruling 10). Calls that ask while it is built wait for that build;
-  // one that fails is not kept. It yields to the event loop after every boss.
+  // The list of an account: built when it is first asked for, and kept on the build of the account under
+  // the fetch of the prices, the account's mode and the settings of the Wilderness rule (ruling 10). The
+  // build of the account is made again when accountDataKey() changes: the levels, the quests and quest
+  // points, the diaries, the Combat Achievements, the Slayer task, the activities, the kill counts and
+  // personal bests, the bank (and when and whence it was read), the inventory, what is worn, the storage
+  // and the marks. A sync that changes no more than the inventory builds the list again too: what is
+  // carried or worn is held like what is in the bank, and is offered nothing. Next steps orders the items to
+  // earn when the list is asked for (inSteps()). Calls that ask while it is built wait for that build; one
+  // that fails is not kept. It yields to the event loop after every boss.
   async function upgradesView(account, data, built, current) {
     const { bankKnown, bankAt, bankSource } = built.ctx.ownership;
     const kept = setupsOf(built, data.prices);
