@@ -40,6 +40,7 @@ const FIGHTER_TORSO = 10551;
 const BLOOD_MOON = [29028, 29022, 29025];
 const DUAL_MACUAHUITL = 28997;
 const TORVA_FULL_HELM = 26382;
+const MASORI_MASK_F = 27235;
 const ECLIPSE_ATLATL = 29000;
 const BLACK_SALAMANDER = 10148;
 
@@ -287,6 +288,19 @@ describe('better: what the bank holds above a lower row', () => {
     expect(slot('body').reason.code).toBe('WIKI_RANK');
     expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
     expect(body(moon('Abyssal whip'), [ABYSSAL_WHIP, ...held])).toBe(OATHPLATE_CHEST);
+  });
+
+  it('better: in the God Wars Dungeon an item of a god whose followers are there stays', () => {
+    const order = ordered([...lists(20, 'head', 'Masori mask (f)', 'Armadyl helmet'), ...lists(20, 'body', 'Oathplate chest', 'Justiciar chestguard')]);
+    const head = { ...RANGED, head: ["Karil's coif", 'Armadyl helmet'] };
+    const helmetAt = (key) => worn(head, [TOXIC_BLOWPIPE, ARMADYL_HELMET, MASORI_MASK_F], { order, activity: { id: `boss:${key}` } }).slot('head').pick.ownedId;
+    expect(helmetAt('kreearra')).toBe(ARMADYL_HELMET);
+    for (const key of ['nex', 'kril-tsutsaroth', 'vorkath']) expect(helmetAt(key), key).toBe(MASORI_MASK_F);
+    // The Justiciar armour counts as Saradomin's, though its name does not say so.
+    const body = { ...MELEE, body: ['Torva platebody', 'Justiciar chestguard'] };
+    const bodyAt = (key) => worn(body, [ABYSSAL_WHIP, JUSTICIAR[1], OATHPLATE_CHEST], { label: 'Melee', order, activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
+    expect(bodyAt('commander-zilyana')).toBe(JUSTICIAR[1]);
+    expect(bodyAt('general-graardor')).toBe(OATHPLATE_CHEST);
   });
 
   it('better: an inventory switch follows the same order', () => {

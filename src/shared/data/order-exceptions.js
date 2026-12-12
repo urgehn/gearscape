@@ -15,3 +15,34 @@ export const ONE_ELEMENT_ITEMS = Object.freeze([
 // assign them (revenants count as ghosts). Wiki, Slayer task/Ghosts, of the Revenants: "Only found in the
 // Wilderness". The categories that Krystilia alone assigns are read from the monsters.
 export const WILDERNESS_CATEGORIES = Object.freeze(['Revenants']);
+
+// The God Wars Dungeon, where the followers of a god leave a player alone who wears an item of that god
+// (wiki, God Wars Dungeon, God equipment). 'Ancient' stands for Zaros, as it does in the names of his items.
+// The gods whose followers are at each boss, by its key of boss-keys.json: the table "Protection required"
+// of that section.
+export const GODS_AT = Object.freeze({
+  kreearra: ['Armadyl', 'Zamorak'],
+  'general-graardor': ['Bandos', 'Zamorak'],
+  'commander-zilyana': ['Saradomin', 'Zamorak'],
+  'kril-tsutsaroth': ['Zamorak'],
+  nex: ['Ancient'],
+});
+// The worn items of each god that do not carry its name, from the table of items of the same section. One
+// that does (Armadyl helmet, Rune kiteshield (Bandos)) is its god's by the name.
+export const GOD_ITEMS = Object.freeze({
+  Armadyl: ['Book of Law'],
+  Bandos: ['Book of War', 'Guardian boots', 'Echo boots'],
+  Saradomin: [
+    'Holy book', 'Hallowed focus', 'Justiciar faceguard', 'Justiciar chestguard', 'Justiciar legguards', "Monk's robe top", "Monk's robe",
+    'Holy wraps', 'Holy sandals', 'Holy moleys', 'Devout boots', 'Holy symbol', 'Hallowed symbol', 'Hallowed ring', 'Ring of endurance',
+  ],
+  Zamorak: [
+    'Unholy book', 'Unholy symbol', 'Elder chaos hood', 'Elder chaos top', 'Elder chaos robe', "Inquisitor's great helm", "Inquisitor's hauberk",
+    "Inquisitor's plateskirt", 'Oathplate helm', 'Oathplate chest', 'Oathplate legs', "Dagon'hai hat", "Dagon'hai robe top", "Dagon'hai robe bottom",
+    'Elite black full helm', 'Elite black platebody', 'Elite black platelegs', 'Dark squall hood', 'Dark squall robe top', 'Dark squall robe bottom',
+  ],
+  Ancient: [
+    'Book of Darkness', 'Torva full helm', 'Torva platebody', 'Torva platelegs', 'Virtus mask', 'Virtus robe top', 'Virtus robe bottom',
+    'Hood of darkness', 'Robe top of darkness', 'Robe bottom of darkness', 'Gloves of darkness', 'Boots of darkness', 'Zaryte vambraces',
+  ],
+});

@@ -43,7 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
-import { ONE_ELEMENT_ITEMS } from '../../src/shared/data/order-exceptions.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
   validateConsumableClasses,
@@ -230,10 +230,15 @@ export function curatedProblems(tables, {
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
 
-// → the names of order-exceptions.js that are no equipment name, each as a problem.
-export function orderExceptionProblems(equipment) {
+// equipment: the rows of the equipment. bossKeys: the boss table. → the item names of order-exceptions.js
+// that are no equipment name and its bosses that are no boss key, each as a problem.
+export function orderExceptionProblems(equipment, bossKeys) {
   const names = new Set(equipment.map((row) => row.name));
-  return ONE_ELEMENT_ITEMS.filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`);
+  const keys = new Set(bossKeys.rows.map((row) => row.key));
+  return [
+    ...[...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat()].filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`),
+    ...Object.keys(GODS_AT).filter((key) => !keys.has(key)).map((key) => `order-exceptions.js: "${key}" is no boss key`),
+  ];
 }
 
 // → the line that says the death table was not held to its pages, or null when it was.
@@ -280,7 +285,7 @@ export function notValidatedLine(itemConditions, itemPages) {
 function main(argv) {
   const tables = readTables();
   const data = savedData(loadSaved(savedRoot(argv)));
-  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment)];
+  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment, data.bossKeys)];
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);

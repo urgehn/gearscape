@@ -11,8 +11,10 @@
 //   - The order must be clear (CLEAR): over at least five lists that name both, in nine of ten of them.
 //   - Both do the same job: the item is of the combat class of the table, and what it replaces is
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
-//   - What keeps off what the monsters of this very activity do keeps its slot, listed or not
-//     (protectsHere()). Elsewhere a dragonfire shield that only fills the slot gives way to a defender.
+//   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
+//     shield against dragons and wyverns (protectsHere(); elsewhere one that only fills the slot gives way
+//     to a defender), and in the God Wars Dungeon an item of a god whose followers are there
+//     (isOfGodThere()).
 //   - A set works only whole: where the setup would wear one with every piece, and the weapon it needs,
 //     none of them gives way (isOfWholeSet(), asked when every slot of the walk has its item).
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
@@ -29,7 +31,7 @@
 //     salamander in hand.
 //   - The weapon is not judged: what is best there hangs on the monster.
 
-import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
@@ -127,6 +129,9 @@ export function asksOrder(ctx, call, slot, weaponRow = null) {
 const protectsHere = (ctx, call, slot, id) => requiredFor(ctx, call).rows
   .some((row) => row.slot === slot && !row.conditional && row.state !== 'immune' && row.ids.includes(id));
 
+// Whether an item is of a god whose followers are at the boss of the activity, and leave its wearer alone.
+const isOfGodThere = (activity, name) => listOf(GODS_AT[activity?.id?.replace(/^boss:/, '')]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
+
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
   const { activity, variant } = call ?? {};
@@ -160,17 +165,18 @@ export function isOfWholeSet(ctx, worn, slot) {
   });
 }
 
-// ctx, call, weaponRow: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:
-// { row, tier } of a listed pick in its list; null for a fill, which gives way to a less clear order
-// (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield has 7
-// strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row, held
-// id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only where
-// the rule applies. cls: the combat class of the setup.
+// ctx, call, weaponRow: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot.
+// place: { row, tier } of a listed pick in its list; null for a fill, which gives way to a less clear
+// order (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield
+// has 7 strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row,
+// held id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only
+// where the rule applies. cls: the combat class of the setup.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
 // best by its bonuses.
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
-  if (!asksOrder(ctx, call, slot, weaponRow) || (place !== null && !mayGiveWay(call, place, ctx.index.nameOf(pickId)))) return null;
+  const name = ctx.index.nameOf(pickId);
+  if (!asksOrder(ctx, call, slot, weaponRow) || (place !== null && !mayGiveWay(call, place, name))) return null;
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
@@ -180,7 +186,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const above = [...held()].filter(([row, id]) => mayReplace(row, id))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
-  if (above.length === 0 || protectsHere(ctx, call, slot, pickId)) return null;
+  if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isOfGodThere(call.activity, name)) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
