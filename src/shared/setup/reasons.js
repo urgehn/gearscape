@@ -310,10 +310,12 @@ const wildernessBoss = refusing(
   },
   (params) => {
     const attack = ', where other players can attack you.';
+    const what = params.place === true ? 'this' : 'this boss';
+    if (params.zone === 'approach' && params.place === true) return `The wiki says the way there leads through level {minLevel} Wilderness${attack}`;
     if (params.zone === 'approach') return `The wiki says this boss's lair is outside the Wilderness and is reached only through level {minLevel} Wilderness${attack}`;
-    if (!has(params.maxLevel)) return `The wiki places this boss in level {minLevel} Wilderness or deeper${attack}`;
-    if (params.maxLevel === params.minLevel) return `The wiki places this boss in level {minLevel} Wilderness${attack}`;
-    return `The wiki places this boss in level {minLevel} to {maxLevel} Wilderness${attack}`;
+    if (!has(params.maxLevel)) return `The wiki places ${what} in level {minLevel} Wilderness or deeper${attack}`;
+    if (params.maxLevel === params.minLevel) return `The wiki places ${what} in level {minLevel} Wilderness${attack}`;
+    return `The wiki places ${what} in level {minLevel} to {maxLevel} Wilderness${attack}`;
   },
 );
 
@@ -891,8 +893,13 @@ const CATALOGUE = {
     `Part of the {set}, which the wiki lists for {skill}. {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
   SKILL_ITEM: ['WIKI', 'info', 'skill says', '', 'The wiki lists it for {skill}: {says}'],
   SKILL_WEIGHT: ['RULE', 'info', 'skill', '', 'Nothing found in your synced bank helps {skill} in this slot. Worn to save run energy.'],
+  SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
   SKILL_TABLE: ['RULE', 'info', 'skill', '',
     "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],
+  SKILL_NONE: ['WIKI', 'info', 'skill', '', "The wiki's list of skilling equipment has nothing for {skill}."],
+  // A place whose page has a gear table and no inventory, and one whose page has lost its table.
+  SKILL_PACK: ['RULE', 'info', 'place', '', 'The wiki has no inventory for {place}. GearScape packs what the wiki says to bring.'],
+  SKILL_NO_TABLE: ['WIKI', 'info', 'place skill', '', 'The wiki page has no gear table for {place} now. Use the general {skill} setup instead.'],
   SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   // Without a level the tool is no weapon at all (a Harpoon).
   TOOL_CARRY: ['RULE', 'info', '', 'skill level have', refusing(
@@ -978,7 +985,8 @@ const CATALOGUE = {
   // plan's 5.4 gives them (the forms of its review among them). A limit and a game value are
   // written in full, a price or a loss through formatGp ("about 7.4K gp").
   // 6.1 Setup-level notes. maxLevel: none for a boss fought "and deeper".
-  WILDERNESS_BOSS: ['WIKI', 'warn', 'zone minLevel', 'maxLevel', wildernessBoss],
+  // place: a skilling place, where nothing is fought.
+  WILDERNESS_BOSS: ['WIKI', 'warn', 'zone minLevel', 'maxLevel place', wildernessBoss],
   RISK_MODE: ['RULE', 'info', 'kept limit', 'required', riskMode],
   RISK_MODE_OFF: ['RULE', 'info', '', '', 'Wilderness risk mode is off, so this setup is picked as GearScape picks it anywhere else.'],
   RISK_KEPT_RULE: ['WIKI', 'info', 'setting', '', by('setting', [
@@ -1000,9 +1008,10 @@ const CATALOGUE = {
   RISK_PROTECT_ITEM: ['WIKI', 'warn', '', '',
     'One of these items is kept only while the Protect Item prayer is active when you die. The wiki says the prayer cannot be used on High Risk worlds.'],
   // approach (review, finding 12): G13 and G16 of the King Black Dragon's strategy page.
-  RISK_PVM_DEATH: ['WIKI', 'info', 'zone', '', by('zone', {
-    in: 'If the boss kills you: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
-    approach: 'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.',
+  // place: a skilling place, where nothing is fought; the way to one has no instance.
+  RISK_PVM_DEATH: ['WIKI', 'info', 'zone', 'place', by('zone', {
+    in: (params) => `${params.place === true ? 'If anything but a player kills you there' : 'If the boss kills you'}: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.`,
+    approach: (params) => (params.place === true ? null : 'If the boss kills you in an instance: the wiki says the instance collapses and what you do not keep goes to a gravestone outside the lever, which stands in the Wilderness. The wiki also warns that a player killer can use a bug to take the items in your gravestone.'),
   })],
   // A Krystilia task of revenants (review of the built work, finding 4): the evidence D8 of the
   // Wilderness spec, Revenant Caves (rev 15274504), saved line 26. In the place of RISK_PVM_DEATH.

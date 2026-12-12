@@ -153,7 +153,11 @@ const CATALOGUE = [
   'SKILL_OUTFIT WIKI info',
   'SKILL_ITEM WIKI info',
   'SKILL_WEIGHT RULE info',
+  'SKILL_ENERGY RULE info',
   'SKILL_TABLE RULE info',
+  'SKILL_NONE WIKI info',
+  'SKILL_PACK RULE info',
+  'SKILL_NO_TABLE WIKI info',
   'SKILL_HOUSE RULE info',
   'TOOL_CARRY RULE info',
   'TOOL_BETTER WIKI info',
@@ -1121,6 +1125,10 @@ const SENTENCES = [
   ],
   ['SKILL_ITEM', { skill: 'Cooking', says: 'Food never burns while you wear it.' }, 'The wiki lists it for Cooking: Food never burns while you wear it.'],
   ['SKILL_WEIGHT', { skill: 'Mining' }, 'Nothing found in your synced bank helps Mining in this slot. Worn to save run energy.'],
+  ['SKILL_ENERGY', {}, 'Carried to restore run energy.'],
+  ['SKILL_NONE', { skill: 'Sailing' }, "The wiki's list of skilling equipment has nothing for Sailing."],
+  ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. GearScape packs what the wiki says to bring.'],
+  ['SKILL_NO_TABLE', { place: 'Blast mine', skill: 'Mining' }, 'The wiki page has no gear table for Blast mine now. Use the general Mining setup instead.'],
   [
     'SKILL_TABLE',
     { skill: 'Mining' },
@@ -1239,6 +1247,10 @@ const SENTENCES = [
     { zone: 'approach', minLevel: 42, maxLevel: 42 },
     "The wiki says this boss's lair is outside the Wilderness and is reached only through level 42 Wilderness, where other players can attack you.",
   ],
+  // A skilling place (the stage 3b part 2 plan): nothing is fought there.
+  ['WILDERNESS_BOSS', { zone: 'in', minLevel: 38, maxLevel: 38, place: true }, 'The wiki places this in level 38 Wilderness, where other players can attack you.'],
+  ['WILDERNESS_BOSS', { zone: 'in', minLevel: 52, maxLevel: 56, place: true }, 'The wiki places this in level 52 to 56 Wilderness, where other players can attack you.'],
+  ['WILDERNESS_BOSS', { zone: 'approach', minLevel: 5, maxLevel: 5, place: true }, 'The wiki says the way there leads through level 5 Wilderness, where other players can attack you.'],
   [
     'RISK_MODE',
     { kept: 3, limit: 25000 },
@@ -1356,6 +1368,11 @@ const SENTENCES = [
     'RISK_PVM_DEATH',
     { zone: 'in' },
     'If the boss kills you: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
+  ],
+  [
+    'RISK_PVM_DEATH',
+    { zone: 'in', place: true },
+    'If anything but a player kills you there: the wiki says a death counts as a kill by a player only when a player fought you in the 30 seconds before. Otherwise what you do not keep goes to a gravestone where you died, and food and potions are deleted.',
   ],
   // (review, finding 12) G13 and G16 of the King Black Dragon's strategy page.
   [
@@ -1839,9 +1856,10 @@ describe('reasons: the catalogue', () => {
     // 1 of the rule that better held gear replaces a lower row (WIKI_ABOVE, in 9.1).
     // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
-    // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5.
-    expect(codes).toHaveLength(249);
-    expect(new Set(codes).size).toBe(249);
+    // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
+    // for a list or a table the wiki does not have.
+    expect(codes).toHaveLength(253);
+    expect(new Set(codes).size).toBe(253);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1903,7 +1921,8 @@ describe('reasons: the catalogue', () => {
       WILDERNESS_TASK: ['master', 'location'],
       ROUTE_SUGGESTED: ['unread'],
       // The Wilderness plan's 5.4.
-      WILDERNESS_BOSS: ['maxLevel'],
+      WILDERNESS_BOSS: ['maxLevel', 'place'],
+      RISK_PVM_DEATH: ['place'],
       RISK_MODE: ['required'],
       RISK_SPECIAL_LEFT: ['limit'],
       RISK_WEAPON_UNKEPT: ['role', 'limit', 'cheaper', 'cheaperGp'],
@@ -2706,6 +2725,8 @@ describe('reasons: Wilderness risk', () => {
     expect(() => reason('RISK_KEPT', { kept: 3, metric: 'strength bonus' })).toThrow(RangeError);
     expect(() => reason('RISK_KEPT', { kept: 3, over: 'Unholy book' })).toThrow(RangeError);
     expect(() => reason('RISK_PVM_DEATH', { zone: 'task' })).toThrow(RangeError);
+    // The way to a skilling place has no instance to die in.
+    expect(() => reason('RISK_PVM_DEATH', { zone: 'approach', place: true })).toThrow(RangeError);
     expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'price' })).toThrow(RangeError);
     // The forms limit and unknown name the limit; the others need none.
     expect(() => reason('RISK_SPECIAL_LEFT', { items: ['Voidwaker'], cause: 'limit' })).toThrow(TypeError);
