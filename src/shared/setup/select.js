@@ -473,8 +473,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // Adds an alternative to the few passed over that are named. In a skilling setup one that is held takes the
-  // place of one that was only not found, and one the user marked stands first.
+  // place of one that was only not found, and one the user marked stands first, once for all its colours.
   function passOver(passed, skip) {
+    if (skillRules !== null && isMarked(skip) && passed.some((each) => isSameMark(each, skip))) return;
     if (skillRules !== null && passed.length >= SKIPPED_SHOWN && skip.reason.code !== 'NOT_FOUND') {
       const notFound = passed.findLastIndex((each) => each.reason.code === 'NOT_FOUND');
       if (notFound >= 0) passed.splice(notFound, 1);
@@ -484,6 +485,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     else passed.push(skip);
   }
   const isMarked = (skip) => skip.reason.code === 'SKIP_MARKED_UNUSABLE';
+  const isSameMark = (a, b) => isMarked(a) && a.reason.params.item === b.reason.params.item;
 
   // Walks the entries of one list. `veto` may pass an alternative over before it is judged.
   // → { entry, found, passed } for the first that is accepted; { none: true, passed } when a
@@ -686,7 +688,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (hit !== undefined) return { slot: slotOf({ found: hit.found, reason: hit.reason, passed: all, state, explain }), vetoed: false };
     // Empty because of what the user marked, where something is marked that would help.
     const marks = [...all.filter(isMarked), ...skillRules.marked(slot).map((ownedId) => ({ ownedId })).filter(unsaid)
-      .map(({ ownedId }) => ({ view: heldView(ownedId), reason: reason('SKIP_MARKED_UNUSABLE', { item: index.nameOf(ownedId) }) }))];
+      .map(({ ownedId }) => ({ view: heldView(ownedId), reason: reason('SKIP_MARKED_UNUSABLE', { item: index.nameOf(ownedId) }) }))]
+      .filter((skip, at, list) => list.findIndex((each) => isSameMark(each, skip)) === at);
     const why = marks.length === 0 ? skillRules.empty() : { why: 'marked', weapon: marks[0].reason.params.item };
     return { slot: slotOf({ reason: reason('KEEP_EMPTY', why), passed: [...marks, ...all.filter((skip) => !isMarked(skip))].slice(0, SKIPPED_SHOWN), state, explain }), vetoed };
   }

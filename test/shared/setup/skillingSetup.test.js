@@ -915,6 +915,21 @@ describe('a place that is no boss', () => {
     expect(checkSetup(result, ctx, call)).toEqual([]);
   });
 
+  it('names a marked item once, whichever of its colours are held', () => {
+    // The hoods of Varlamore, of Kourend and of the Hallowed Sepulchre are all a Graceful hood by name.
+    const hoods = [30047, 13668, 24745];
+    expect(hoods.map((id) => index().nameOf(id))).toEqual(Array(3).fill('Graceful hood'));
+    for (const held of [hoods.slice(0, 1), hoods]) {
+      const account = accountWith({ bank: [...held, idOf('Lumberjack hat')].map((id) => ({ id, qty: 1 })), skills: levels({ ...HIGH, woodcutting: 5 }), manual: { unusable: held } });
+      for (const activity of [skillingActivity('Forestry/Strategies'), generalActivity('woodcutting')]) {
+        const { head } = setup(activity, account).slots;
+        expect([head.pick, head.reason], activity.id).toEqual([null, reason('KEEP_EMPTY', { why: 'marked', weapon: 'Graceful hood' })]);
+        expect(head.skipped.filter((skip) => skip.reason.code === 'SKIP_MARKED_UNUSABLE'), activity.id).toHaveLength(1);
+        expect(head.skipped.map((skip) => reasonSentence(skip.reason)), activity.id).toContain('Lumberjack hat: needs 44 Woodcutting. You have 5.');
+      }
+    }
+  });
+
   it('an empty slot under the limit says what keeps it empty', () => {
     const at = (page, held, limit) => {
       const activity = skillingActivity(page);
