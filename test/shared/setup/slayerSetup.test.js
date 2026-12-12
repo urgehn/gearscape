@@ -269,6 +269,34 @@ describe('slayer setup', () => {
       }
     });
 
+    it('of every row, several helmets beside the plain item, and none of them', () => {
+      for (const [category, plain, plainName] of ROWS) {
+        const activity = task(category);
+        const neither = contextFor(accountWith({ bank: noHelmet('mid').filter((item) => item.id !== plain), ...QUEST }));
+        for (const variant of tablesOf(activity)) {
+          for (const build of [setupOf, onAnother]) {
+            const where = `${category}, ${variant.label}, ${build === setupOf ? 'on' : 'off'}`;
+            // Two plain helmets and an imbued one: the imbued one, in its own look.
+            const several = build(held(plain, SLAYER_HELMET, HYDRA_SLAYER_HELMET, HYDRA_SLAYER_HELMET_I), activity, variant.label).slots.head;
+            expect(several.pick, where).toMatchObject({ ownedId: HYDRA_SLAYER_HELMET_I, name: 'Hydra slayer helmet (i)' });
+            // Two plain ones: one of them, and not the item it does the work of.
+            const plainOnes = build(held(plain, SLAYER_HELMET, HYDRA_SLAYER_HELMET), activity, variant.label).slots.head;
+            expect([SLAYER_HELMET, HYDRA_SLAYER_HELMET], where).toContain(plainOnes.pick.ownedId);
+            // No helmet: the plain item, for what it protects, and nothing of a helmet.
+            const alone = build(held(plain), activity, variant.label).slots.head;
+            expect(alone.pick, where).toMatchObject({ ownedId: plain, name: plainName });
+            expect(alone.reason, where).toEqual(required(category));
+            expect(codes(alone.details), where).not.toContain('HELMET_PROTECTS');
+            expect(effects(alone), where).toEqual([]);
+            // Neither: the slot is filled for its stats, and the setup says what it lacks.
+            const lacking = build(neither, activity, variant.label);
+            expect(lacking.slots.head.pick?.ownedId, where).not.toBe(plain);
+            expect(codes(lacking.blockers), where).toContain('MISSING_REQUIRED');
+          }
+        }
+      }
+    });
+
     it('where another item is required the helmet does not stand in for it', () => {
       for (const category of ['Basilisks', 'Cockatrice']) {
         const ctx = held(HYDRA_SLAYER_HELMET, MIRROR_SHIELD);
