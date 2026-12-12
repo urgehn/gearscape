@@ -23,7 +23,8 @@ import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { checkToolCells, toolCellsOf, withCarriedTool } from '../skilling/cells.js';
-import { checkPack, checkToolPacked } from '../skilling/check.js';
+import { checkPack, checkPlaceGrid, checkToolPacked } from '../skilling/check.js';
+import { placeGrid } from '../skilling/grids.js';
 import { isPacked, packedGrid } from '../skilling/pack.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
@@ -161,12 +162,15 @@ function silenceOf(ctx) {
   return ctx.index.partial === true ? 'noItemIndex' : null;
 }
 
-// The grid an inventory draws: the wiki's, or one GearScape packs as the bank fills it (skilling/pack.js),
-// with the tool a skilling setup carries because it cannot wield it.
+// The grid an inventory draws: the wiki's, at a skilling place as the account can use it (skilling/grids.js),
+// or one GearScape packs as the bank fills it (skilling/pack.js), with the tool a skilling setup carries
+// because it cannot wield it.
 function gridOf(given, ctx, call, mode, roles) {
   const rules = mode === 'bank' ? roles?.skill ?? null : null;
   const bank = mode === 'bank' && silenceOf(ctx) === null;
-  return withCarriedTool(packedGrid(given, ctx, call, { bank, worn: listOf(roles?.worn), carried: (rules?.carried ?? null) !== null }), rules, ctx);
+  const worn = listOf(roles?.worn);
+  const grid = packedGrid(given, ctx, call, { bank, worn, carried: (rules?.carried ?? null) !== null });
+  return withCarriedTool(bank ? placeGrid(grid, ctx, call, { worn }) : grid, rules, ctx);
 }
 
 // The words a class placeholder is named with: the text of its class; for {{MinPrice}}, which
@@ -1824,7 +1828,7 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
     if (held > total) fault('held', `${held} of ${name} are drawn, and ${total} ${total === 1 ? 'is' : 'are'} held`);
   }
   if (mode === 'bank') checkToolPacked(placed, roles?.skill ?? null, ctx, { worn: listOf(roles?.worn) }, fault);
-  if (mode === 'bank' && isPacked(given)) checkPack(placed, given, ctx, call, { worn: listOf(roles?.worn) }, fault);
+  if (mode === 'bank') (isPacked(given) ? checkPack : checkPlaceGrid)(placed, given, ctx, call, { worn: listOf(roles?.worn) }, fault);
   checkStandIns(placed.filter(([, cell, shown]) => cell !== null && isObject(shown) && shown.raw === cell.raw), grid, ctx, call, mode, roles, fault);
   if (mode === 'bank' && isObject(call?.activity?.training)) {
     // Nor does one for the goods of the skill, while the bank holds any of them.

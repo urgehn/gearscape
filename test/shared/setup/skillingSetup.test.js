@@ -26,6 +26,17 @@ function setup(activity, account, { label = null, mode = 'bank' } = {}) {
   expect(checkOtherInventories(otherInventories(ctx, call, mode, below), ctx, call, mode, below)).toEqual([]);
   return result;
 }
+// The first inventory of a place whose page packs none for its table, as it stands below the setup, held to
+// the check; `change` is made to its cells before that, and what the check says is the answer then.
+function below(activity, account, { mode = 'bank', change = null } = {}) {
+  const { slots, special } = setup(activity, account, { mode });
+  const ctx = contextFor(account);
+  const call = callFor(activity, activity.variants[0]);
+  const shown = { carried: special, worn: wornIds(slots) };
+  const inventories = structuredClone(otherInventories(ctx, call, mode, shown));
+  change?.(inventories[0].cells);
+  return change === null ? { inventories } : checkOtherInventories(inventories, ctx, call, mode, shown);
+}
 // The setup of an activity with its packed cells changed, as checkSetup() judges it.
 function doctored(activity, account, change) {
   const ctx = contextFor(account);
@@ -357,9 +368,9 @@ describe('the inventory of a skilling setup', () => {
     expect(at(['Knife', 'Fletching knife'], ['Knife'])[1]).toMatchObject({ status: 'covered', held: 0, coveredBy: { by: 'grid' } });
   });
 
-  it('Wintertodt packs a held Knife, and Zalcano a held Teleport crystal for the eternal one', () => {
+  it('Wintertodt packs a held Knife and Tinderbox, and Zalcano a held Teleport crystal for the eternal one', () => {
     const wintertodt = first(skillingActivity('Wintertodt/Strategies'), holding('skiller'));
-    expect(drawn(wintertodt)).toEqual(['Hammer', 'Knife']);
+    expect(drawn(wintertodt)).toEqual(['Hammer', 'Knife', 'Tinderbox']);
 
     const crystal = index().idsOfPage('Teleport crystal')[0];
     const zalcano = first(skillingActivity('Zalcano/Strategies'), holding([crystal, 'Dragon pickaxe'], HIGH));
@@ -477,6 +488,77 @@ describe('the general setup of a skill', () => {
     const plain = setup(generalActivity('smithing'), holding(['Hammer'], HIGH));
     expect(packed(plain)).toEqual(['Hammer']);
     expect(plain.slots.weapon).toMatchObject({ pick: null, reason: { params: { why: 'noHelp' } } });
+  });
+});
+
+describe('what the skilling table says of an inventory of the wiki', () => {
+  const abyss = () => skillingActivity('Abyss/Strategies');
+  const guardians = () => skillingActivity('Guardians of the Rift/Strategies');
+  const POUCHES = ['Small pouch', 'Medium pouch', 'Large pouch', 'Giant pouch'];
+  const times = (cells, name) => cells.filter((cell) => cell === name).length;
+  const missing = (result) => result.inventories[0].notFound.map((entry) => entry.ref.wikiName);
+  const reasonOf = (result, name) => said(result.inventories[0].cells.find((cell) => cell?.ref.wikiName === name));
+
+  it('a Colossal pouch takes the slot of the pouches it replaces, and essence the others', () => {
+    const held = ['Colossal pouch', ['Pure essence', 500], 'Rune pickaxe'];
+    const result = below(abyss(), holding(held, { ...HIGH, runecraft: 90 }));
+    const wiki = packed(below(abyss(), holding(held, { ...HIGH, runecraft: 90 }), { mode: 'recommended' }));
+
+    expect([times(packed(result), 'Colossal pouch'), POUCHES.filter((pouch) => packed(result).includes(pouch) || missing(result).includes(pouch))]).toEqual([1, []]);
+    expect(times(packed(result), 'Pure essence')).toBe(times(wiki, 'Pure essence') + 3);
+    expect(reasonOf(result, 'Colossal pouch')).toBe('The wiki lists it for Runecraft: Holds 8 more essence, and up to 40 from level 85.');
+    // The wiki's list is left as it is.
+    expect(POUCHES.every((pouch) => wiki.includes(pouch)) && !wiki.includes('Colossal pouch')).toBe(true);
+    // One the account is below the level of replaces nothing.
+    const low = packed(below(abyss(), holding(['Colossal pouch', 'Small pouch', ['Pure essence', 500]], { ...HIGH, runecraft: 10 })));
+    expect([times(low, 'Colossal pouch'), times(low, 'Small pouch')]).toEqual([0, 1]);
+  });
+
+  it('a pouch above the level is not packed, and nothing is said of it', () => {
+    const held = [...POUCHES, ['Pure essence', 500], 'Rune pickaxe'];
+    const result = below(guardians(), holding(held, { ...HIGH, runecraft: 30 }));
+    expect(POUCHES.filter((pouch) => packed(result).includes(pouch))).toEqual(['Small pouch', 'Medium pouch']);
+    expect(missing(result).filter((name) => POUCHES.includes(name))).toEqual([]);
+    expect(POUCHES.filter((pouch) => packed(below(guardians(), holding(held, { ...HIGH, runecraft: 75 }))).includes(pouch))).toEqual(POUCHES);
+    // A level that is not known keeps nothing out.
+    expect(POUCHES.filter((pouch) => packed(below(guardians(), holding(held))).includes(pouch))).toEqual(POUCHES);
+    const essence = (level) => times(packed(below(abyss(), holding(held, { ...HIGH, runecraft: level }))), 'Pure essence');
+    expect(essence(30)).toBe(essence(75) + 2);
+  });
+
+  it('what the inventories of the page leave out is packed in a free slot, where it is held and not worn', () => {
+    const golems = (held) => setup(skillingActivity('Golem crafting'), holding(['Chisel', 'Rune pickaxe', ...held], { ...HIGH, crafting: 99 }));
+    const hammer = golems(['Hammer']);
+    expect(packed(hammer)).toContain('Hammer');
+    expect(reasonOf(hammer, 'Hammer')).toBe('The wiki lists it for Golem crafting: Starts each golem, with a chisel and four sunstones.');
+    expect(packed(golems([])).filter((name) => /hammer/i.test(name))).toEqual([]);
+    const off = golems(['Hammer', 'Imcando hammer (off-hand)']);
+    expect([worn(off).shield, packed(off).filter((name) => /hammer/i.test(name))]).toEqual(['Imcando hammer (off-hand)', []]);
+
+    const wintertodt = (held) => setup(skillingActivity('Wintertodt/Strategies'), holding(['Dragon axe', 'Knife', 'Hammer', ...held], HIGH));
+    const lit = wintertodt(['Tinderbox']);
+    expect(packed(lit)).toEqual(['Hammer', 'Fletching knife', 'Tinderbox']);
+    expect(reasonOf(lit, 'Tinderbox')).toBe('The wiki lists it for Wintertodt: Lights the braziers.');
+    const torch = wintertodt(['Tinderbox', 'Bruma torch (off-hand)']);
+    expect([worn(torch).shield, packed(torch)]).toEqual(['Bruma torch (off-hand)', ['Hammer', 'Fletching knife']]);
+    // The wiki's list is left as it is.
+    expect(packed(setup(skillingActivity('Wintertodt/Strategies'), holding(['Tinderbox'], HIGH), { mode: 'recommended' }))).not.toContain('Tinderbox');
+  });
+
+  it('the check knows each of the three', () => {
+    const drop = (name) => (cells) => cells.forEach((cell, i) => {
+      if (cell?.ref.wikiName === name) cells[i] = null;
+    });
+    const at = (activity, held, skills, change) => (activity.variants[0].inventories.length > 0 ? doctored(activity, holding(held, { ...HIGH, ...skills }), change)
+      : below(activity, holding(held, { ...HIGH, ...skills }), { change })).join('\n');
+    expect(at(skillingActivity('Golem crafting'), ['Hammer', 'Chisel', 'Rune pickaxe'], { crafting: 99 }, drop('Hammer'))).toMatch(/K4: Hammer is left out/);
+    expect(at(skillingActivity('Wintertodt/Strategies'), ['Tinderbox', 'Dragon axe'], {}, drop('Tinderbox'))).toMatch(/K4: Tinderbox is left out/);
+    expect(at(abyss(), ['Colossal pouch', ['Pure essence', 500]], { runecraft: 90 }, drop('Colossal pouch'))).toMatch(/K4: Colossal pouch is left out/);
+    const giant = (cells) => {
+      const small = cells.find((cell) => cell?.ref.wikiName === 'Small pouch');
+      Object.assign(small, { ref: { ...small.ref, wikiName: 'Giant pouch', id: idOf('Giant pouch') } });
+    };
+    expect(at(guardians(), [...POUCHES, 'Rune pickaxe'], { runecraft: 30 }, giant)).toMatch(/K2: Giant pouch is packed, and the account cannot use it/);
   });
 });
 

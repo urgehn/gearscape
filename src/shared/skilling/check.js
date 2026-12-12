@@ -91,6 +91,38 @@ export function checkToolPacked(placed, rules, ctx, { worn = [] }, fault) {
   fault('inventory', `K4: ${rules.tool.name} is neither worn nor packed`);
 }
 
+// An inventory of the wiki at a skilling place (grids.js), from the bank, held to what the table says of the
+// skill and of the place. placed, worn, fault: as above.
+//   K2  nothing the skill packs is in it that asks for more than the account is known to have
+//   K4  what the place needs beside it, and what makes one of its items needless, is worn or packed where the
+//       bank holds one that can be used
+export function checkPlaceGrid(placed, given, ctx, call, { worn = [] }, fault) {
+  const { index, ownership, skilling } = ctx;
+  const where = skilling?.placeOf(call?.activity) ?? null;
+  if (where === null || given.source === 'gearscape') return;
+  const { table } = skilling;
+  const idsOf = (names) => names.flatMap((name) => [...index.equipmentIdsOfName(name), ...index.idsOfName(name)]).flatMap((id) => [id, ...index.family(id)]);
+  const isMet = (condition) => condition === undefined || condition === null || evaluateCondition(condition, ctx, call) !== 'unmet';
+  const drawn = placed.filter(([, , shown]) => shown?.held > 0).map(([at, , shown]) => ({ at, ids: [shown.standIn?.ownedId ?? shown.heldAs?.id ?? shown.ref?.id], name: shown.ref?.wikiName }));
+  const inUse = (ids) => ids.some((id) => worn.includes(id) || drawn.some((cell) => cell.ids.includes(id)));
+  const leftOut = (ids) => {
+    const left = inUse(ids) ? undefined : ids.find((id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken');
+    if (left !== undefined) fault('inventory', `K4: ${index.nameOf(left)} is left out`);
+  };
+  const entries = where.skills.flatMap((key) => table.skills.find((row) => row.skill === key).pack).filter((entry) => entry.names !== undefined);
+  for (const entry of entries) {
+    const ids = idsOf(entry.names);
+    const [packed] = drawn.filter((cell) => cell.ids.some((id) => ids.includes(id)));
+    if (packed !== undefined && !isMet(entry.requires)) fault(packed.at, `K2: ${packed.name} is packed, and the account cannot use it`);
+    const needless = entries.filter((other) => listOf(other.notWith).some((name) => entry.names.includes(name))).flatMap((other) => idsOf(other.names));
+    const asked = listOf(given.cells).some((cell) => listOf(cell?.ref?.itemIds).some((id) => needless.includes(id)));
+    if (asked && isMet(entry.requires)) leftOut(ids);
+  }
+  for (const entry of skilling.bringsOf(where).adds) {
+    leftOut(idsOf(entry.names ?? table.handTools[entry.job].rows.filter((row) => row.standsIn !== false && listOf(row.with).length === 0).flatMap((row) => [row.name, ...listOf(row.looks)])));
+  }
+}
+
 // An inventory GearScape packs (pack.js), from the bank, held to the cells it was made from. placed: [where,
 // cell, shown] of the grid as it is drawn. given: the grid with its kits. worn: [itemId]. fault: as above.
 //   K2  what is packed does the job of a cell, is held whole, and asks nothing the account is known to miss;
