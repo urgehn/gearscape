@@ -23,7 +23,7 @@
 // to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
-import { betterHeld, isOfWholeSet } from './better.js';
+import { betterHeld, isOfWholeSet, listNameOf } from './better.js';
 import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
@@ -1080,8 +1080,14 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
     const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
-    const primary = reason('WIKI_ABOVE', { other: name, row: entry.row, of: entry.rows, lists: better.lists, shared: better.shared });
+    const primary = reason('WIKI_ABOVE', { other: listNameOf(ctx, slot, found.ownedId) ?? name, row: entry.row, of: entry.rows, ...countsOf(slot, better) });
     return slotOf({ found: heldCopy(better.id), reason: primary, passed, state, explain, above });
+  }
+
+  // What a sentence says of an item the order chose: the lists, and the name they know it by.
+  function countsOf(slot, { id, lists, shared }) {
+    const as = listNameOf(ctx, slot, id);
+    return { lists, shared, ...(as === null ? {} : { as }) };
   }
 
   // Step 8: any slot but the weapon and the ammunition. byOrder: false leaves the wiki's own order of the
@@ -1099,7 +1105,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const better = !byOrder ? null : betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon), weaponRow: weapon.row });
     const primary = better === null
       ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
-      : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });
+      : reason('FILL_STAT', { basis: 'slotOrder', other: listNameOf(ctx, slot, held.get(filled.row)) ?? index.nameOf(held.get(filled.row)), ...countsOf(slot, better) });
     return slotOf({ found: heldCopy(better?.id ?? held.get(filled.row)), reason: primary, passed: hit.passed, state, explain });
   }
 
@@ -1113,7 +1119,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const used = (id) => [...Object.values(picks), ...special].filter((entry) => entry?.ownedId === id).length;
     for (const { alt } of entriesOf('special', 'all').filter((entry) => !entry.none)) {
       if (alt.ref.kind === 'text' || special.some((entry) => entry.ref.wikiName === alt.ref.wikiName)) continue;
-      const found = ownership.find({ itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > used(id)) });
+      const found = ownership.find({ ...alt.ref, itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > used(id)) });
       if (!found || found.marked || found.cls === 'broken') continue;
       special.push({ ref: refView(alt.ref), owned: true, ownedId: found.ownedId });
     }

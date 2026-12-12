@@ -215,7 +215,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   const copiesOf = (alt) => {
     if (alt?.ref?.kind === 'text') return [];
     const ids = listOf(alt?.ref?.itemIds).filter((id) => ownership.qty(id) > 0);
-    const best = ownership.find({ itemIds: ids })?.ownedId;
+    const best = ownership.find({ ...alt?.ref, itemIds: ids })?.ownedId;
     return best === undefined ? ids : [best, ...ids.filter((id) => id !== best)];
   };
   const ofCells = (cells, kind, variant) => cells.flatMap(altsOfCell).flatMap(({ alt }) => copiesOf(alt)).map((id) => ({ id, kind, variant, named: variant, beside: kind === 'cell', listed: true }));

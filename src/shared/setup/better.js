@@ -74,8 +74,8 @@ const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts).flatMap((p
 
 // tables: [{ slots: { [slot]: [cellHtml] } }], every gear table of the wiki as the bucket holds it.
 // resolveIds: (wikiName, slot) → what buildWeaponOrder() takes.
-// → GearOrder { build(slot), compare(slot, aId, bId) → { shared, aAbove, bAbove } }: buildWeaponOrder()
-// of the lists of one worn slot. A slot's order is made by build(), or when it is first asked for: the
+// → GearOrder { build(slot), compare(slot, aId, bId) → { shared, aAbove, bAbove }, nameOf(slot, id) }:
+// buildWeaponOrder() of the lists of one worn slot. A slot's order is made by build(), or when it is first asked for: the
 // engines build the slots of ORDERED_SLOTS one at a time, so that none is made in the middle of a
 // setup. It stays in the main process.
 export function buildGearOrder(tables, resolveIds) {
@@ -87,6 +87,7 @@ export function buildGearOrder(tables, resolveIds) {
   return {
     build: (slot) => void orderOf(slot),
     compare: (slot, aId, bId) => orderOf(slot).compare(aId, bId),
+    nameOf: (slot, id) => orderOf(slot).nameOf(id),
   };
 }
 
@@ -96,6 +97,13 @@ export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
   if (typeof gearOrder?.compare !== 'function') return null;
   const counted = gearOrder.compare(slot, aId, bId);
   return clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
+}
+
+// By which name the wiki's lists know a held item, where that is not its own: an Infernal max cape is their
+// Infernal cape, a trimmed defender their Dragon defender. null where it is its own name, or none.
+export function listNameOf(ctx, slot, id) {
+  const name = typeof ctx.gearOrder?.nameOf === 'function' ? ctx.gearOrder.nameOf(slot, id) : null;
+  return name === null || name.toLowerCase() === ctx.index.nameOf(id).toLowerCase() ? null : name;
 }
 
 const labelsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style];

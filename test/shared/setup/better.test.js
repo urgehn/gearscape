@@ -2,6 +2,7 @@
 // wiki's other lists clearly place the held item higher (src/shared/setup/better.js). The order is
 // counted over lists written by hand; the items are those of the slices, the banks invented.
 import { describe, expect, it } from 'vitest';
+import { listIdsOfName } from '../../../src/shared/items/wikiIndex.js';
 import { CLEAR, MOSTLY, asksOrder, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
 import { buildSetup, checkSetup } from '../../../src/shared/setup/buildSetup.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
@@ -9,7 +10,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { takeOver } from '../../../src/shared/setup/takeover.js';
-import { accountWith, callFor, contextFor, index, slayerEntry, syntheticTables } from './data.js';
+import { accountWith, callFor, contextFor, groups, index, slayerEntry, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
 const TOXIC_BLOWPIPE = 12926;
@@ -24,6 +25,7 @@ const BARROWS_GLOVES = 7462;
 const FEROCIOUS_GLOVES = 22981;
 const DRAGONFIRE_SHIELD = 11283;
 const DRAGON_DEFENDER = 12954;
+const DRAGON_DEFENDER_T = 19722;
 const TRIDENT_OF_THE_SWAMP = 12899;
 const MALEDICTION_WARD = 11924;
 const TOME_OF_FIRE = 20714;
@@ -43,6 +45,15 @@ const TORVA_FULL_HELM = 26382;
 const MASORI_MASK_F = 27235;
 const ECLIPSE_ATLATL = 29000;
 const BLACK_SALAMANDER = 10148;
+const FIRE_CAPE = 6570;
+const ARDOUGNE_CLOAK_4 = 13124;
+const INFERNAL_MAX_CAPE = 21285;
+const IMBUED_ZAMORAK_MAX_CAPE = 21780;
+const ACCUMULATOR_MAX_CAPE = 13337;
+const ASSEMBLER_MAX_CAPE = 21898;
+const AVAS_ASSEMBLER = 22109;
+const DIZANAS_MAX_CAPE = 28902;
+const MYTHICAL_MAX_CAPE = 24855;
 
 const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
 // n lists of one slot with these names, the best first; names in an array stand side by side.
@@ -280,6 +291,60 @@ describe('better: what the bank holds above a lower row', () => {
     const onTask = { taskCtx: { onTask: true, taskName: 'Abyssal demons', category: null } };
     const heads = { ...RANGED, head: ['Masori mask (f)', 'Armadyl helmet'] };
     expect(worn(heads, [TOXIC_BLOWPIPE, ARMADYL_HELMET, SLAYER_HELMET_I], { order, call: onTask }).slot('head').pick.ownedId).toBe(SLAYER_HELMET_I);
+  });
+
+  it('better: a max cape counts as the cape it is made from, for a listed name and for the order', () => {
+    // The order as the engines count it, with the tables of what counts as what.
+    const order = buildGearOrder([
+      ...lists(20, 'cape', 'Infernal cape', 'Fire cape'),
+      ...lists(20, 'cape', 'Infernal cape', 'Mythical cape'),
+      ...lists(20, 'cape', "Ava's assembler", "Ava's accumulator"),
+      // One list names the max cape itself.
+      ...lists(1, 'cape', 'Assembler max cape', "Ava's accumulator"),
+      ...lists(20, 'cape', "Dizana's quiver", "Ava's assembler"),
+      ...lists(20, 'cape', 'God capes#Imbuing', 'Ardougne cloak 4'),
+    ], (name, slot) => listIdsOfName(index(), groups(), name, slot));
+    const cape = (weapon, weaponId, names, held, label) => {
+      const { ctx, call, slot } = worn({ weapon: [weapon], cape: names }, [weaponId, ...held], { label, order });
+      expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call), names.join()).toEqual([]);
+      return slot('cape');
+    };
+    const melee = (names, ...held) => cape('Abyssal whip', ABYSSAL_WHIP, names, held, 'Melee');
+    const ranged = (names, ...held) => cape('Toxic blowpipe', TOXIC_BLOWPIPE, names, held, 'Ranged');
+    const magic = (names, ...held) => cape('Trident of the Swamp', TRIDENT_OF_THE_SWAMP, names, held, 'Magic');
+
+    // Where the list names the cape, the max cape is the wiki's choice, and the slot says so.
+    const listed = melee(['Infernal cape', 'Fire cape'], FIRE_CAPE, INFERNAL_MAX_CAPE);
+    expect(listed).toMatchObject({ pick: { ownedId: INFERNAL_MAX_CAPE, wikiRow: 1 }, reason: { code: 'WIKI_TOP' } });
+    expect(listed.details).toContainEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Infernal max cape', wikiName: 'Infernal cape' }));
+    expect(magic(['God capes#Imbuing', 'God capes'], IMBUED_ZAMORAK_MAX_CAPE)).toMatchObject({ pick: { ownedId: IMBUED_ZAMORAK_MAX_CAPE, wikiRow: 1 } });
+
+    // Where it does not, the order places the max cape as the cape, and the sentence names the cape.
+    const other = melee(['Max cape', 'Fire cape'], FIRE_CAPE, INFERNAL_MAX_CAPE);
+    expect(other.pick.ownedId).toBe(INFERNAL_MAX_CAPE);
+    expect(other.reason).toEqual(reason('WIKI_ABOVE', { other: 'Fire cape', row: 2, of: 2, lists: 20, shared: 20, as: 'Infernal cape' }));
+    const assembler = ranged(['Ranging cape', "Ava's accumulator"], ACCUMULATOR_MAX_CAPE, ASSEMBLER_MAX_CAPE);
+    expect(assembler.pick).toMatchObject({ ownedId: ASSEMBLER_MAX_CAPE, above: { ownedId: ACCUMULATOR_MAX_CAPE, name: 'Accumulator max cape' } });
+    expect(assembler.reason).toEqual(reason('WIKI_ABOVE', { other: "Ava's accumulator", row: 2, of: 2, lists: 21, shared: 21, as: "Ava's assembler" }));
+    expect(ranged(['Ranging cape', "Ava's assembler"], AVAS_ASSEMBLER, DIZANAS_MAX_CAPE).pick.ownedId).toBe(DIZANAS_MAX_CAPE);
+    expect(magic(['Magic cape', 'Ardougne cloak 4', 'God capes'], ARDOUGNE_CLOAK_4, IMBUED_ZAMORAK_MAX_CAPE).reason.params.as).toBe('Imbued god cape');
+    // Its own name needs no word about another.
+    expect(ranged(['Ranging cape', "Ava's accumulator"], ACCUMULATOR_MAX_CAPE, AVAS_ASSEMBLER).reason.params.as).toBeUndefined();
+
+    // What is carried for a teleport stays as a max cape too.
+    expect(melee(['Max cape', 'Mythical cape'], MYTHICAL_MAX_CAPE, INFERNAL_MAX_CAPE).pick.ownedId).toBe(MYTHICAL_MAX_CAPE);
+  });
+
+  it('better: a fill the order chose says by which name the wiki places it', () => {
+    // The trimmed defender is in no list: it is the Dragon defender in other colours.
+    const order = buildGearOrder(lists(20, 'shield', 'Dragon defender', 'Dragonfire shield'), (name, slot) => listIdsOfName(index(), groups(), name, slot));
+    const { ctx, call, slot } = worn({ weapon: ['Abyssal whip'], shield: ['Avernic defender'] }, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER_T], { label: 'Melee', order });
+    expect(slot('shield').pick.ownedId).toBe(DRAGON_DEFENDER_T);
+    expect(slot('shield').reason).toEqual(reason('FILL_STAT', { basis: 'slotOrder', other: 'Dragonfire shield', lists: 20, shared: 20, as: 'Dragon defender' }));
+    const result = buildSetup(ctx, call, 'bank');
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    delete result.slots.shield.reason.params.as;
+    expect(checkSetup(result, ctx, call)).toEqual(['shield: the lists know Dragon defender (t) as Dragon defender, and the reason does not say so']);
   });
 
   it('better: the list is covered as well with it as with the item it replaces', () => {

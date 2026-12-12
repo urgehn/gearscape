@@ -313,6 +313,12 @@ const SENTENCES = [
     { other: 'Amulet of fury', row: 2, of: 3, lists: 66, shared: 68 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Amulet of fury: the wiki places it higher in 66 of the 68 lists that name both.",
   ],
+  // A max cape is in no list of the wiki: the cape it counts as is.
+  [
+    'WIKI_ABOVE',
+    { other: 'Fire cape', row: 2, of: 3, lists: 128, shared: 140, as: 'Infernal cape' },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Fire cape: it counts as the wiki's Infernal cape, which the wiki places higher in 128 of the 140 lists that name both.",
+  ],
   ['WIKI_RANK', { row: 1, of: 4, tier: 3 }, 'Wiki choice 1 of 4 for this slot. It is preference 3 within that row.'],
   [
     'FILL_STAT',
@@ -348,6 +354,11 @@ const SENTENCES = [
     'FILL_STAT',
     { basis: 'slotOrder', other: 'Dragonfire shield', lists: 34, shared: 49 },
     "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragonfire shield in 34 of the 49 lists that name both.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotOrder', other: 'Fire cape', lists: 128, shared: 140, as: 'Infernal cape' },
+    "Not on the wiki's list for this setup. Chosen because it counts as the wiki's Infernal cape, which the wiki places above Fire cape in 128 of the 140 lists that name both.",
   ],
   [
     'FILL_STAT',
@@ -1854,7 +1865,8 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      FILL_STAT: ['other', 'lists', 'shared', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
+      WIKI_ABOVE: ['as'],
+      FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon'],
       CLASS_CANNOT_HARM: ['except'],
