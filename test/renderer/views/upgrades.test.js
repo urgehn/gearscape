@@ -377,12 +377,20 @@ describe('upgrades view', () => {
       const at = entry.at.find((place) => place.activityId.startsWith('boss:'));
       const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
 
+      ctx.focus.mockReturnValue(true);
+
       await upgrades.actions['upgrade-setup'](ctx, { item: String(entry.id), place: at.activityId });
 
-      expect(ctx.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, at.activityId.slice('boss:'.length), at.variantId)]]);
-      expect(ctx.navigate.mock.calls[0][1].asked).toEqual({ boss: at.activityId.slice('boss:'.length), variantId: at.variantId });
-      // The boss page opens at the top; the focus goes to its setup, which brings that into sight.
-      expect(ctx.focus.mock.calls).toEqual([[`[id="${BOSS_SETUP_ID}"]`]]);
+      // With the slot of the item open, which says what is worn there and why.
+      expect(ctx.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, at.activityId.slice('boss:'.length), at.variantId, entry.slot)]]);
+      expect(ctx.navigate.mock.calls[0][1]).toMatchObject({ asked: { boss: at.activityId.slice('boss:'.length), variantId: at.variantId }, expanded: { [entry.slot]: true } });
+      // The boss page opens at the top; the focus goes to that slot of its setup, which brings it into sight.
+      expect(ctx.focus.mock.calls).toEqual([[`[id="doll-${entry.slot}"]`]]);
+      // Where the setup draws no such slot, to the setup.
+      const bare = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
+      bare.focus.mockReturnValue(false);
+      await upgrades.actions['upgrade-setup'](bare, { item: String(entry.id), place: at.activityId });
+      expect(bare.focus.mock.calls).toEqual([[`[id="doll-${entry.slot}"]`], [`[id="${BOSS_SETUP_ID}"]`]]);
     });
 
     it('upgrades view: "Setup" of a place not on screen, of the Slayer setup or of a closed row goes nowhere', async () => {

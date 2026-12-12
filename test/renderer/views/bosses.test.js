@@ -415,7 +415,9 @@ describe('bosses view', () => {
     // need not be the one the account chose. It is asked for while that boss stays open, and never stored.
     it('bosses view: opens the boss on the setup a navigation names, until another is picked', async () => {
       const ZULRAH_RANGED = 'Zulrah/Strategies#g1';
-      expect(openBossPatch('a1', 'zulrah', ZULRAH_RANGED)).toMatchObject({ accountId: 'a1', open: 'zulrah', asked: { boss: 'zulrah', variantId: ZULRAH_RANGED } });
+      expect(openBossPatch('a1', 'zulrah', ZULRAH_RANGED)).toMatchObject({ accountId: 'a1', open: 'zulrah', asked: { boss: 'zulrah', variantId: ZULRAH_RANGED }, expanded: undefined });
+      // With the slot of the item open, where the navigation names one.
+      expect(openBossPatch('a1', 'zulrah', ZULRAH_RANGED, 'head')).toMatchObject({ asked: { boss: 'zulrah', variantId: ZULRAH_RANGED }, expanded: { head: true } });
       const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
       const state = Object.assign({ accountId: 'a1', open: 'vorkath' }, openBossPatch('a1', 'zulrah', ZULRAH_RANGED));
 

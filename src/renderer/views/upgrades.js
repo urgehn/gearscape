@@ -281,8 +281,11 @@ const view = {
       ctx.focus(`[id="upgrade-${entries[before].id}"]`);
     },
 
-    // "Setup" of a place of an opened row: that boss in the Bosses view, on the setup the item is worn in.
-    // The page of the boss opens at its top; the keyboard focus goes to the setup, which brings it into sight.
+    // "Setup" of a place of an opened row: that boss in the Bosses view, on the setup the item is worn in,
+    // with the slot of the item open, which says what is worn there now and why. The page of the boss opens
+    // at its top; the keyboard focus goes to that slot, which brings it into sight, or to the setup where the
+    // setup draws no such slot. ("From my bank" names what the bank holds; the item itself stands in the
+    // wiki's list of the slot, which "Recommended (wiki)" shows.)
     async 'upgrade-setup'(ctx, dataset) {
       const upgrades = ctx.data?.upgrades;
       const entry = entryOf(upgrades, ctx.state, dataset.item);
@@ -290,8 +293,8 @@ const view = {
       const at = placesOf(ctx.state, entry).find((place) => place.activityId === dataset.place);
       const key = bossKeyOf(at?.activityId);
       if (key === null || !isText(at.variantId)) return;
-      await ctx.navigate('bosses', openBossPatch(upgrades.accountId, key, at.variantId));
-      ctx.focus(`[id="${BOSS_SETUP_ID}"]`);
+      await ctx.navigate('bosses', openBossPatch(upgrades.accountId, key, at.variantId, entry.slot));
+      if (ctx.focus(`[id="doll-${entry.slot}"]`) !== true) ctx.focus(`[id="${BOSS_SETUP_ID}"]`);
     },
 
     // The goal an entry to earn is given by, on its page in Next steps.

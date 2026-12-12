@@ -101,15 +101,17 @@ export const BOSS_SETUP_ID = 'boss-setup';
 
 // accountId: the account of the list a boss was chosen from; key: that boss. variantId: the setup to
 // open it on, where the navigation names one (the Upgrades page: the table where an item would be
-// worn), else null for the one the account chose. → the patch a navigation to this view merges into
+// worn), else null for the one the account chose. slot: a slot of that setup to open (the Upgrades
+// page: the slot of the item), else null. → the patch a navigation to this view merges into
 // its state to open the boss (renderer/index.js, navigate). It names the account, so that load()
 // keeps the boss open when the list it gets is that account's and drops it when another one has
 // become active since; and it holds every field load() ties to an account, so that nothing of
-// another account or of the boss that was open before is kept: no switch, no row expanded, no
-// inventory tab, no setup asked for before.
-export function openBossPatch(accountId, key, variantId = null) {
+// another account or of the boss that was open before is kept: no switch, no row expanded but the
+// slot it names, no inventory tab, no setup asked for before.
+export function openBossPatch(accountId, key, variantId = null, slot = null) {
   const asked = isText(variantId) ? { boss: key, variantId } : undefined;
-  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key, asked };
+  const expanded = GEAR_SLOTS.includes(slot) ? { [slot]: true } : undefined;
+  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key, asked, expanded };
 }
 
 // accountId: the account of the list the Dashboard showed. → the patch a navigation to this view
