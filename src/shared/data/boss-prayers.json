@@ -1,0 +1,51 @@
+{
+  "generatedAt": "2026-12-12",
+  "rows": [
+    {
+      "key": "dagannoth-rex",
+      "parts": [
+        {
+          "name": null,
+          "pray": ["melee"],
+          "text": "He uses melee alone; keep it up while he walks to the wall where he gets stuck and cannot reach you.",
+          "quote": "As Rex approaches the eastern wall, pray [[Protect from Melee]] and move north or south until they are stuck on a wall and unable to reach the player.",
+          "source": "Dagannoth Kings/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "kraken",
+      "parts": [
+        {
+          "name": null,
+          "pray": [],
+          "text": "The Kraken's and the tentacles' magic goes through Protect from Magic: no protection prayer lowers it.",
+          "quote": "Both the Kraken and Enormous Tentacles use [[typeless]] Magic, and as such [[Protect from Magic]] does '''not''' provide any degree of damage reduction.",
+          "source": "Kraken"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "scurrius",
+      "parts": [
+        {
+          "name": "Phases one and two",
+          "pray": ["melee"],
+          "text": "Keep it up until he drops below 30% health: his tail swipe is his fastest, most accurate attack.",
+          "quote": "Until Scurrius reaches 30% of his health, the player should use [[Protect from Melee]], as it is Scurrius' fastest and most accurate attack",
+          "source": "Scurrius/Strategies"
+        },
+        {
+          "name": "Phase three",
+          "pray": ["magic", "missiles"],
+          "text": "He stops using melee: switch to Magic for his lightning and to Missiles for his fur balls.",
+          "quote": "He will no longer use melee attacks, instead throwing ranged and magic attacks until slain.",
+          "source": "Scurrius/Strategies"
+        }
+      ],
+      "note": null
+    }
+  ]
+}

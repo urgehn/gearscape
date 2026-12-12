@@ -27,7 +27,11 @@
 // validate-curated.mjs. skilling is what the skilling setups are made of (stage 3b part 2 plan, 3.4):
 // the tools with their levels, the outfits, what each of the seventeen skills wears and packs, and
 // the nineteen skilling places, every fact with a quote of a saved wiki page, held to it the same way.
+// bossPrayers says what to pray against each boss of the boss table (the prayer rulings, P2): by phase,
+// form, room or monster, the protection prayers with a sentence of the table's own and a quote of the
+// wiki page it was read from, held to the saved pages by validate-curated.mjs; bosses/prayers.js reads it.
 import bossKeys from './boss-keys.json';
+import bossPrayers from './boss-prayers.json';
 import consumableClasses from './consumable-classes.json';
 import deathItems from './death-items.json';
 import equipmentSets from './equipment-sets.json';
@@ -65,4 +69,5 @@ export const tables = {
   questNames,
   milestones,
   skilling,
+  bossPrayers,
 };
