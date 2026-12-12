@@ -362,7 +362,10 @@ function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
     gp,
     order: reason('UPGRADE_ORDER'),
     groups,
-    hidden: Object.values(hidden).some((count) => count > 0) ? reason('UPGRADE_HIDDEN', Object.fromEntries(Object.entries(hidden).filter(([, count]) => count > 0))) : null,
+    // An ironman reads no word of trading (ruling 5).
+    hidden: Object.values(hidden).some((count) => count > 0)
+      ? reason('UPGRADE_HIDDEN', { ...Object.fromEntries(Object.entries(hidden).filter(([, count]) => count > 0)), ...(ironman ? { ironman } : {}) })
+      : null,
     none: groups.length === 0 ? reason('UPGRADE_NONE') : null,
   };
 }

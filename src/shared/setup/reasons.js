@@ -152,6 +152,8 @@ const HIDDEN_WHY = [
   ['unknown', 'the sync does not tell whether you can wear it', 'the sync does not tell whether you can wear them'],
   ['noGoal', 'it cannot be traded and GearScape has no goal that leads to it', 'they cannot be traded and GearScape has no goal that leads to them'],
 ];
+// For an ironman, who trades nothing (ruling 5): no word of trading.
+const HIDDEN_WHY_IRON = { noGoal: ['GearScape has no goal that leads to it', 'GearScape has no goal that leads to them'] };
 const upgradeHidden = refusing(
   (params) => {
     const given = HIDDEN_WHY.map(([name]) => name).filter((name) => has(params[name]));
@@ -159,7 +161,8 @@ const upgradeHidden = refusing(
   },
   (params) => {
     const parts = HIDDEN_WHY.filter(([name]) => isCountOf(params[name]));
-    return `${(parts.length > 0 ? parts : HIDDEN_WHY.slice(0, 1))
+    const wordsOf = ([name, one, more]) => (params.ironman === true && Object.hasOwn(HIDDEN_WHY_IRON, name) ? [name, ...HIDDEN_WHY_IRON[name]] : [name, one, more]);
+    return `${(parts.length > 0 ? parts : HIDDEN_WHY.slice(0, 1)).map(wordsOf)
       .map(([name, one, more], i) => `{${name}} ${i > 0 ? '' : counted(params[name], 'item is left out ', 'items are left out ')}because ${counted(params[name], one, more)}`)
       .join(', ')}.`;
   },
@@ -1351,7 +1354,8 @@ const CATALOGUE = {
     nothing: plus("The item's wiki page names no requirement to wear it.", 'note', ' The wiki adds: {note}'),
     none: plus("The item's wiki page says that nothing is needed to wear it.", 'note', ' The wiki adds: {note}'),
   })],
-  UPGRADE_HIDDEN: ['ACCOUNT', 'info', '', 'unmet unread unknown noGoal', upgradeHidden],
+  // ironman: true for an ironman's list, which speaks of no trading.
+  UPGRADE_HIDDEN: ['ACCOUNT', 'info', '', 'unmet unread unknown noGoal ironman', upgradeHidden],
   UPGRADE_NONE: ['ACCOUNT', 'info', '', '', 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
 
   // The review of the Upgrades page. step: the group of Next steps the goal of an item to earn stands in,

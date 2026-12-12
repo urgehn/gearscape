@@ -1971,6 +1971,9 @@ const SENTENCES = [
     { noGoal: 46 },
     '46 items are left out because they cannot be traded and GearScape has no goal that leads to them.',
   ],
+  // An ironman's: no word of trading.
+  ['UPGRADE_HIDDEN', { noGoal: 3, ironman: true }, '3 items are left out because GearScape has no goal that leads to them.'],
+  ['UPGRADE_HIDDEN', { unmet: 2, noGoal: 1, ironman: true }, '2 items are left out because you cannot wear them yet, 1 because GearScape has no goal that leads to it.'],
   ['UPGRADE_NONE', {}, 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
   // The groups of Next steps under their headings there.
   ['UPGRADE_EARN_STEP', { step: 'now' }, 'Its goal stands in Next steps under Do now.'],
@@ -2114,7 +2117,7 @@ describe('reasons: the catalogue', () => {
       UPGRADE_AT: ['current', 'was'],
       UPGRADE_WEAR: ['note'],
       UPGRADE_WEAR_NONE: ['note'],
-      UPGRADE_HIDDEN: ['unmet', 'unread', 'unknown', 'noGoal'],
+      UPGRADE_HIDDEN: ['unmet', 'unread', 'unknown', 'noGoal', 'ironman'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {

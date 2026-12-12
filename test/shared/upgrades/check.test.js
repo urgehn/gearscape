@@ -155,6 +155,8 @@ describe('upgrades: each check finds its fault', () => {
     expect(await marksOf((model) => { model.gp = 100; }, iron)).toContain('U4');
     expect(await marksOf((model) => { model.groups[0].heading = 'You can buy now'; }, iron)).toContain('U4');
     expect(await marksOf((model) => { model.ironman = false; }, iron)).toContain('U4');
+    // Trading is no way of his either.
+    expect(await faultsOf((model) => { model.hidden = reason('UPGRADE_HIDDEN', { noGoal: 2 }); }, iron)).toContainEqual(expect.stringMatching(/^U4: ".*cannot be traded.*" speaks of buying$/));
   }, 60_000);
 
   it('U5: an item the account cannot wear, or of which nobody read what it asks', async () => {

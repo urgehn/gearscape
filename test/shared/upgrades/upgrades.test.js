@@ -610,6 +610,9 @@ describe('upgrades: to earn', () => {
     const model = await upgradesOf(account, bosses, { milestones: MILESTONES });
     expect(keysOf(model)).toEqual(['earn']);
     expect(JSON.stringify(model)).not.toMatch(/\bbuy|bought|"price":\d/i);
+    // What it leaves out it leaves out for want of a goal: no word of trading, which is no way of his (ruling 5).
+    expect(model.hidden.params).toEqual({ noGoal: 3, ironman: true });
+    expect(reasonSentence(model.hidden)).toBe('3 items are left out because GearScape has no goal that leads to them.');
   });
 
   it('one goal stands once, with the better of the items it gives', async () => {

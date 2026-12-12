@@ -23,7 +23,8 @@ const SLAYER = /^slayer:/;
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
 // The groups of Next steps, in their order.
 const STEPS = ['now', 'almost', 'later', 'unknown'];
-const OF_BUYING = /\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp)\b/i;
+// Trading is no way of an ironman's either.
+const OF_BUYING = /\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp|trade|trades|traded|trading|tradeable)\b/i;
 // What no sentence of the page may say. Its one sentence about the order says that damage is no part of it.
 const FORBIDDEN = /\b(damage|dps|strongest|you (do not )?own)\b/i;
 
