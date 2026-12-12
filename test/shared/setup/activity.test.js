@@ -578,6 +578,11 @@ describe('activity', () => {
     expect(modest('Melee (Ranged)')).toBe(false);
     expect(modest('Melee', { ...variantRules, modest: [{ ...variantRules.modest[0], page: 'Vorkath/Strategies' }] })).toBe(false);
     expect(modest('Melee', null)).toBe(false);
+    // A table the rules close is marked in the same way.
+    const closed = (tabLabel) => syntheticActivity({ head: ['Rune full helm'] }, { tabLabel }, { ...activityEnv(), variantRules: { ...variantRules, modest: [], closed: variantRules.modest } }).variants[0];
+    expect(closed('Melee')).toMatchObject({ closed: true, modest: false });
+    expect(closed('Melee (POH)').closed).toBe(false);
+    expect(modest('Melee')).toBe(true);
   });
 
   it('a disabled rule adds nothing', () => {

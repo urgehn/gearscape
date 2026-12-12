@@ -633,19 +633,24 @@ export function validateVariantRules(table, { questNames }) {
     }
   }
 
-  // The tables that are for modest gear by what they list and do not say so (better.js).
-  if (!Array.isArray(table.modest)) {
-    problems.push('modest must be a list of tables');
-  } else {
-    table.modest.forEach((modest, at) => {
-      const say = (problem) => problems.push(`modest table ${at + 1}: ${problem}`);
-      if (!isObject(modest)) {
+  // The tables that are for modest gear, and those whose items are chosen for something else than their
+  // bonuses, by what they list and without saying so (better.js).
+  for (const list of ['modest', 'closed']) {
+    if (!Array.isArray(table[list])) {
+      problems.push(`${list} must be a list of tables`);
+      continue;
+    }
+    const isIn = (rows, row) => Array.isArray(rows) && rows.some((other) => other?.page === row.page && other.label === row.label);
+    table[list].forEach((row, at) => {
+      const say = (problem) => problems.push(`${list} table ${at + 1}: ${problem}`);
+      if (!isObject(row)) {
         say('is not an object');
         return;
       }
-      if (!isText(modest.page) || !isText(modest.label) || !isText(modest.reason) || !modest.reason.trim().endsWith('.')) say('needs a page, a label and a reason that ends with a full stop');
-      else if (table.modest.slice(0, at).some((other) => other?.page === modest.page && other.label === modest.label)) say(`"${modest.label}" of ${modest.page} stands twice`);
-      if (!isSource(modest.source)) say(NO_SOURCE);
+      if (!isText(row.page) || !isText(row.label) || !isText(row.reason) || !row.reason.trim().endsWith('.')) say('needs a page, a label and a reason that ends with a full stop');
+      else if (isIn(table[list].slice(0, at), row)) say(`"${row.label}" of ${row.page} stands twice`);
+      else if (list === 'closed' && isIn(table.modest, row)) say(`"${row.label}" of ${row.page} is called modest too`);
+      if (!isSource(row.source)) say(NO_SOURCE);
     });
   }
 

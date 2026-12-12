@@ -77,6 +77,10 @@ describe('checkBetter: what took the place of an item may have', () => {
     }
   });
 
+  it('checkBetter: nothing gives way in a table the curated rules close', () => {
+    for (const how of [{}, fill]) expect(faultsOf({ ...how, variant: { closed: true } })).toEqual(['in a table whose items are chosen for something else']);
+  });
+
   it('checkBetter: a listed pick stays in a table with a purpose of its own, for several styles, or of no one style', () => {
     for (const label of ['Ranged Tank', 'Pure', 'Ranged (Void)', 'Defence', 'Ranged (Prayer bonus)']) expect(faultsOf({ label }), label).toEqual(['in a table with a purpose of its own']);
     for (const label of ['Ranged & Prayer Budget', 'Ranged - Defence reduction']) expect(faultsOf({ label }), label).toEqual([]);

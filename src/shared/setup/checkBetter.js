@@ -29,6 +29,7 @@ function closedSetup(ctx, call, weaponRow) {
     || listOf(activity?.categories).some((category) => WILDERNESS_CATEGORIES.includes(category))
     || (masters.length > 0 && masters.every(isWildernessMaster))) return 'in a setup for the Wilderness';
   if (activity?.skilling === true) return 'in a setup for a skilling activity';
+  if (variant?.closed === true) return 'in a table whose items are chosen for something else';
   if (weaponRow?.category === 'Salamander' || (weaponRow && weaponFacts(weaponRow).takes === 'atlatlDart')) return `beside ${weaponRow.name}, which is of no one style`;
   const classes = WORN.flatMap((slot) => listOf(variant?.gear?.slots?.[slot])).flatMap((cell) => cell.parts).flatMap(altsOf)
     .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);

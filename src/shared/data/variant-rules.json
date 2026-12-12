@@ -12,6 +12,14 @@
       "source": "https://oldschool.runescape.wiki/w/The_Mimic/Strategies"
     }
   ],
+  "closed": [
+    {
+      "page": "Shellbane gryphon/Strategies",
+      "label": "Melee",
+      "reason": "The gryphon throws back a player whose worn items weigh less than 40 kg, and this table ranks items for their weight too: of the Granite body it says that it is heavy enough to wear any other item beside it. The table Melee (POH) ranks nothing for its weight, and is open.",
+      "source": ["https://oldschool.runescape.wiki/w/Shellbane_gryphon", "https://oldschool.runescape.wiki/w/Shellbane_gryphon/Strategies"]
+    }
+  ],
   "requires": [
     {
       "words": ["barrage", "burst", "ancient"],

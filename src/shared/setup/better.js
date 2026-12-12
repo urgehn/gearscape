@@ -26,6 +26,8 @@
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
 //     as it is. Modest gear that also saves prayer stays open, and so does a table that speaks of the
 //     monster's defence.
+//   - A table whose items are chosen for something no list counts is closed for fills and switches as well:
+//     the one at the Shellbane gryphon, which throws back who wears less than 40 kg (variant-rules.json).
 //   - A table for switching between styles is left as it is too: its Barrows gloves are chosen for all of
 //     them at once. Such a table has a cell of two parts in a worn slot ("Torva full helm + Masori mask");
 //     two weapons, or the ammunition of two, are no switch of what is worn (isForSwitching()).
@@ -180,7 +182,7 @@ const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || we
 // → whether the order is asked at all in a slot of the setup, of a listed pick and of a fill alike.
 export function asksOrder(ctx, call, slot, weaponRow = null) {
   return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call.activity?.skilling !== true
-    && !isOfWilderness(ctx, call) && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
+    && call.variant?.closed !== true && !isOfWilderness(ctx, call) && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
 }
 
 // Whether an item keeps off what the monsters of the activity do, by the table of required items: a

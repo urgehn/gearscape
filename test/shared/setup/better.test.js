@@ -175,6 +175,15 @@ describe('better: what the bank holds above a lower row', () => {
     expect(hands(true)).toBe(FEROCIOUS_GLOVES);
   });
 
+  it('better: a table the curated rules close keeps what it lists, and a fill stays', () => {
+    const table = { ...MELEE, feet: ['Avernic treads (max)', 'Climbing boots'], shield: ['Avernic defender'] };
+    const held = [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
+    const { ctx, call } = worn(table, held, { label: 'Melee' });
+    const picks = (closed) => ['feet', 'shield'].map((name) => selectSlots(ctx, { ...call, variant: { ...call.variant, closed } }).slots[name].pick.ownedId);
+    expect(picks(false)).toEqual([PRIMORDIAL_BOOTS, DRAGON_DEFENDER]);
+    expect(picks(true)).toEqual([CLIMBING_BOOTS, DRAGONFIRE_SHIELD]);
+  });
+
   it("better: what stands beside the wiki's first choice, or after it in its row, is no first choice", () => {
     const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
     const neck = (first) => worn({ ...RANGED, neck: [first, 'Amulet of glory'] }, held).slot('neck').pick;

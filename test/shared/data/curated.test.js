@@ -7,8 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
-  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, modestTableProblems, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
-  questNamesLine, questPagesOf, readTables, setPagesLine, setQuotePages,
+  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
+  questNamesLine, questPagesOf, readTables, ruledTableProblems, setPagesLine, setQuotePages,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../../src/shared/data/order-exceptions.js';
@@ -767,6 +767,7 @@ describe('validators', () => {
       'generatedAt is not a date (YYYY-MM-DD)',
       'specialWords must be a list of words',
       'modest must be a list of tables',
+      'closed must be a list of tables',
       'requires must be a list of rules',
     ]);
     expect(check.staves({})).toEqual([
@@ -1168,6 +1169,10 @@ describe('validateVariantRules', () => {
     expect(check.rules({ ...variantRules, modest: [null] })).toEqual(['modest table 1: is not an object']);
     expect(check.rules({ ...variantRules, modest: [table, table] })).toEqual([`modest table 2: "${table.label}" of ${table.page} stands twice`]);
     expect(check.rules({ ...variantRules, modest: undefined })).toEqual(['modest must be a list of tables']);
+    // The tables it closes are held to the same, and no table is both.
+    expect(check.rules({ ...variantRules, closed: undefined })).toEqual(['closed must be a list of tables']);
+    expect(check.rules({ ...variantRules, closed: [{ ...table, page: 'Vorkath/Strategies', source: 'the wiki' }] })).toEqual(['closed table 1: the source is not a page of oldschool.runescape.wiki']);
+    expect(check.rules({ ...variantRules, closed: [table] })).toEqual([`closed table 1: "${table.label}" of ${table.page} is called modest too`]);
   });
 
   it('wants a requirement and a source on every rule', () => {
@@ -1342,13 +1347,14 @@ describe('validate-curated', () => {
     ]);
   });
 
-  it('holds the tables the rules call modest to the saved pages', () => {
-    const [{ page, label }] = variantRules.modest;
+  it.each(['modest', 'closed'])('holds the tables the rules call %s to the saved pages', (list) => {
+    const [{ page, label }] = variantRules[list];
+    const rules = { [list]: [{ page, label }] };
     const pageWith = (...labels) => (title) => (title === page ? { variants: labels.map((each) => ({ kind: 'table', label: each })) } : null);
-    expect(modestTableProblems(variantRules, pageWith('Ranged', label))).toEqual([]);
+    expect(ruledTableProblems(rules, pageWith('Ranged', label))).toEqual([]);
     // The wiki gave the table another name, or the page is not among the saved ones.
-    expect(modestTableProblems(variantRules, pageWith('Ranged'))).toEqual([`variant-rules.json: no gear table of "${page}" is called "${label}"`]);
-    expect(modestTableProblems(variantRules, () => null)).toEqual([`variant-rules.json: no gear table of "${page}" is called "${label}"`]);
+    expect(ruledTableProblems(rules, pageWith('Ranged'))).toEqual([`variant-rules.json: no gear table of "${page}" is called "${label}"`]);
+    expect(ruledTableProblems(rules, () => null)).toEqual([`variant-rules.json: no gear table of "${page}" is called "${label}"`]);
   });
 
   it('asks for every set to resolve unless told otherwise', () => {

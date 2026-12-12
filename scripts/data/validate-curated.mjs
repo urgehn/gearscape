@@ -29,7 +29,7 @@
 // effect lines are held to its quotes.
 //
 // The names the rule of the wiki's order sets apart (order-exceptions.js) are held to the equipment, and
-// the tables variant-rules.json calls modest to the saved gear pages.
+// the tables variant-rules.json calls modest, or closes, to the saved gear pages.
 //
 // The milestones (milestones.json, stage 3b part 1 plan 5.5) are held to the saved pages their
 // quotes stand on (the lead sections of R5 and R6, the notable quest unlocks of R1, the page
@@ -244,10 +244,10 @@ export function orderExceptionProblems(equipment, bossKeys) {
 }
 
 // variantRules: the curated label rules. pageOf: (title) → a parsed gear page (parsePage()), or null. → the
-// tables the rules call modest that the page does not have under that label, each as a problem: a table
-// the wiki renamed would lose its mark without a word.
-export function modestTableProblems(variantRules, pageOf) {
-  return (Array.isArray(variantRules?.modest) ? variantRules.modest : [])
+// tables the rules call modest, or close, that the page does not have under that label, each as a problem: a
+// table the wiki renamed would lose its mark without a word.
+export function ruledTableProblems(variantRules, pageOf) {
+  return [variantRules?.modest, variantRules?.closed].flatMap((rows) => (Array.isArray(rows) ? rows : []))
     .filter(({ page, label }) => !(pageOf(page)?.variants ?? []).some((variant) => variant.kind === 'table' && variant.label === label))
     .map(({ page, label }) => `variant-rules.json: no gear table of "${page}" is called "${label}"`);
 }
@@ -299,7 +299,7 @@ function main(argv) {
   const data = savedData(saved);
   const { byPage } = normaliseGearBucketRows(saved.bucketRows);
   const pageOf = (title) => (saved.pages.has(title) && byPage[title] ? parsePage({ ...saved.pages.get(title), tables: byPage[title] }) : null);
-  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment, data.bossKeys), ...modestTableProblems(tables.variantRules, pageOf)];
+  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment, data.bossKeys), ...ruledTableProblems(tables.variantRules, pageOf)];
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);
