@@ -15,6 +15,7 @@ import { sharedAttribute } from '../bosses/monsters.js';
 import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
+import { onlyInWilderness, onlyThere } from '../slayer/onlyWilderness.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { isOnlyTipped } from './ammunition.js';
@@ -111,14 +112,15 @@ function harmlessClass(ctx, variant, activity) {
 //   there, or whose location names it. No other word of a place prefers it: the "Slayer" of
 //   the Slayer Tower is also a word of the wiki's "Wilderness slayer cave" table.
 //   All of it is about the task: a boss fought in the Wilderness on another master's task, or
-//   on none, asks nothing of the Wilderness table (call.wildernessTask, not call.wilderness).
+//   on none, asks nothing of the Wilderness table (call.wildernessTask, not call.wilderness). A
+//   Slayer activity whose monsters are fought there alone asks for it whatever the task.
 function taskFlags(ctx, variant, call) {
   const labels = [variant.tabLabel, variant.style];
   const forWilderness = hasWord(WILDERNESS_WORDS, labels);
   const general = variant.source === GENERIC_SOURCE && forWilderness;
   const place = call?.task?.location;
   const placeWords = isText(place) ? place.split(/[^\p{L}]+/u).filter((word) => word.length >= PLACE_WORD_LETTERS) : [];
-  const wilderness = call?.wildernessTask === true;
+  const wilderness = call?.wildernessTask === true || onlyThere(call?.activity) !== null;
   return {
     forced: wilderness && (general || (variant.kind === 'example' && forWilderness)),
     avoid: (general && !wilderness) || harmlessClass(ctx, variant, call?.activity) !== null,
@@ -527,7 +529,8 @@ function riskNotes(ctx, call, risk, selection) {
 //   that the task must be done in the Wilderness (WILDERNESS_TASK), by call.wildernessTask: of the
 //     form master for a task of Krystilia's, of the form location for one whose location names the
 //     Wilderness and whose master is not hers or not known (the stage 3b part 1 plan, D3); a
-//     boss's zone says nothing of the task;
+//     boss's zone says nothing of the task. Without it, why the monsters are fought in the
+//     Wilderness alone, where they are (WILDERNESS_ONLY);
 //   that the monsters cannot be harmed with the combat class of the table, where it is a general
 //     table (CLASS_CANNOT_HARM);
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
@@ -545,6 +548,12 @@ function wildernessTaskNote(call) {
   return namesWilderness(location) ? reason('WILDERNESS_TASK', { location }) : null;
 }
 
+// Why an activity that is no Wilderness task is in the Wilderness all the same (WILDERNESS_ONLY), or null.
+function wildernessOnlyNote(activity) {
+  const why = onlyThere(activity);
+  return why === null ? null : reason('WILDERNESS_ONLY', { why });
+}
+
 function taskNotes(ctx, call, risk, selection) {
   const { activity, variant } = call;
   const notes = [];
@@ -553,7 +562,7 @@ function taskNotes(ctx, call, risk, selection) {
   } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
-  const taskSaid = wildernessTaskNote(call);
+  const taskSaid = wildernessTaskNote(call) ?? wildernessOnlyNote(activity);
   if (taskSaid !== null) notes.push(taskSaid);
   if (risk !== null) {
     const boss = taskSaid !== null ? null : bossZoneNote(activity, risk.zone);
@@ -1646,6 +1655,12 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     if (master === undefined && !namesWilderness(location)) line('zone', `WILDERNESS_TASK says the task is for ${String(location)}, which names no Wilderness`);
     if (master === undefined && isWildernessMaster(call?.task?.master)) line('zone', "WILDERNESS_TASK of the form location stands on a task of Krystilia's");
   }
+  // Monsters that are fought there alone say so, where the task does not.
+  const only = onlyInWilderness(ctx.monstersOf(call?.activity), call?.activity?.categories);
+  if (call?.activity?.kind !== 'boss' && only !== null) {
+    if (zone !== 'task') line('zone', 'the monsters are fought in the Wilderness alone, and the call is not in it');
+    if (!has('WILDERNESS_TASK') && !noted('WILDERNESS_ONLY').some((entry) => entry.params?.why === only)) line('zone', 'the monsters are fought in the Wilderness alone, and no note says so');
+  } else if (has('WILDERNESS_ONLY')) line('zone', 'WILDERNESS_ONLY stands, and the monsters are fought elsewhere too');
   if (profile !== null && (!CALL_ZONES.includes(zone) || profile.zone !== zone)) line('zone', `the profile is for the zone ${String(profile.zone)}, and the call is in ${String(zone)}`);
   if (risk === null || profile === null) {
     if (risk === null && profile !== null) line('zone', 'the call has a risk profile, and the setup says nothing of what it risks');

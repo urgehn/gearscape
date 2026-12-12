@@ -767,6 +767,11 @@ const CATALOGUE = {
   // master: Krystilia, as the exporter names her; location (the stage 3b part 1 plan, D3): a place
   // that names the Wilderness, for a task whose master is not known. One of the two stands.
   WILDERNESS_TASK: ['ACCOUNT', 'warn', '', 'master location', wildernessTask],
+  // Of a Slayer activity that is in the Wilderness whatever the task (onlyWilderness.js).
+  WILDERNESS_ONLY: ['WIKI', 'warn', 'why', '', by('why', {
+    master: 'No Slayer master but Krystilia assigns these monsters, and her tasks must be done in the Wilderness.',
+    place: 'These monsters are found only in the Wilderness.',
+  })],
   // A general table of a combat class the monsters of the task cannot be harmed with
   // (slayer-combat-classes.json). `except` names what the task page excepts.
   CLASS_CANNOT_HARM: ['WIKI', 'warn', 'cls', 'except', by('cls', Object.fromEntries(Object.entries(HARM_WORDS).map(([cls, words]) => [

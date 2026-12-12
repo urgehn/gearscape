@@ -55,8 +55,9 @@
 // where what is worn or carried already stands no lower than what would be brought, nothing is brought
 // (doesAsWell()).
 
-import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
-import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../data/order-exceptions.js';
+import { onlyInWilderness } from '../slayer/onlyWilderness.js';
+import { namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
@@ -148,14 +149,10 @@ const isForSwitching = (variant) => variant.multiStyle === true
   && ORDERED_SLOTS.some((slot) => listOf(variant.gear?.slots?.[slot]).some((cell) => cell.parts.length > 1));
 
 // Whether a setup is for the Wilderness, where the cheap is worn: done there, or reached through it, by its
-// zone; in a table that says so; or against monsters that live there alone. Those are the monsters that no
-// master but Krystilia assigns, whose tasks are all done in the Wilderness, and the categories of
-// WILDERNESS_CATEGORIES.
+// zone; in a table that says so; or against monsters that are fought there alone (onlyWilderness.js).
 function isOfWilderness(ctx, { activity, variant, zone = null, wilderness }) {
   if (wilderness === true || zone !== null || labelsOf(variant).some(namesWilderness)) return true;
-  if (listOf(activity?.categories).some((category) => WILDERNESS_CATEGORIES.includes(category))) return true;
-  const masters = ctx.monstersOf(activity).flatMap((row) => listOf(row.assignedBy));
-  return masters.length > 0 && masters.every(isWildernessMaster);
+  return onlyInWilderness(ctx.monstersOf(activity), activity?.categories) !== null;
 }
 
 // How many of the items a table lists in some slots are of a class, and how many are of any.

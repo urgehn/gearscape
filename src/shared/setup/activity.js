@@ -102,9 +102,11 @@ function tellApart(variants) {
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
 //                              an activity: selection fills no slot of it
 //     wilderness: { zone: 'in'|'approach', minLevel, maxLevel, source }|null
-//                              a copy of the spec's, for a boss's activity; null for every other
-//                              activity (a Slayer task is in the Wilderness by its master, which
-//                              the call says: callZone() of context.js)
+//                              a copy of the spec's, for a boss's activity; of a Slayer activity
+//                              whose monsters are fought in the Wilderness alone { zone: 'task',
+//                              only: 'place'|'master' } (onlyWilderness.js); null for every other
+//                              (any other Slayer task is in the Wilderness by its master, which the
+//                              call says: callZone() of context.js)
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
 //     categories: [string],    the spec's, copied; [] for a spec without them
 //     slayer: { category: string|null, taskNames: [string], tier: string|null, ownTable: boolean }|null,
@@ -326,7 +328,7 @@ export function buildActivity(spec, env) {
     kind: spec.kind,
     title: spec.title,
     skilling: spec.skilling === true,
-    wilderness: spec.kind === 'boss' && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
+    wilderness: isObject(spec.wilderness) && (spec.kind === 'boss' || spec.wilderness.zone === 'task') ? { ...spec.wilderness } : null,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,
       role: role ?? 'strategy',

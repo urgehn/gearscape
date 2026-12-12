@@ -3573,6 +3573,22 @@ describe('engines: the Wilderness rule', () => {
     }
   });
 
+  it('engines: a Slayer activity whose monsters Krystilia alone assigns has the profile of zone task without any task, and its switch turns the rule off', async () => {
+    const LAVA = 'slayer:lava dragons';
+    const { engines, id, settings } = world({ account: holding('late') });
+    const view = await engines.setup(id, ask(LAVA));
+    expect(lastBuilt()[1]).toMatchObject({ zone: 'task', wilderness: true, wildernessTask: false, task: null, risk: { zone: 'task', kept: 3, limit: 25000, on: true } });
+    expect(view.variants.find((variant) => variant.isDefault)).toMatchObject({ label: 'Ranged (Wilderness Slayer)', forced: true });
+    expect(view.result.risk).toMatchObject({ zone: 'task', on: true, active: true });
+    expect(view.result.notes).toContainEqual(reason('WILDERNESS_ONLY', { why: 'master' }));
+    expect(codesOf(view.result.notes)).toContain('RISK_TOTAL');
+
+    settings.more = { wildernessRiskOff: [LAVA] };
+    const off = await engines.setup(id, ask(LAVA));
+    expect(off.result.risk).toMatchObject({ zone: 'task', on: false, active: false });
+    expect(codesOf(off.result.notes)).toEqual(expect.arrayContaining(['WILDERNESS_ONLY', 'RISK_MODE_OFF']));
+  });
+
   it('engines: a task from RuneLite\'s config with the location "Wilderness" and no master gets the profile of zone task; the location "Taverley Dungeon" none; a Krystilia task from the exporter as before', async () => {
     // The ruling on Q1 (the stage 3b part 1 plan, D3): a task whose master is Krystilia, or whose
     // location names the Wilderness, is a Wilderness task. The RuneLite config stores a location and

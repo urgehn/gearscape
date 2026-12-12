@@ -1636,8 +1636,9 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
 
   it('orderVariants: Krystilia\'s task opens on "Ranged (Wilderness Slayer)" and the setup says why', () => {
     const dragons = task('Lava Dragons');
-    // Any other master: the table the bank fits best, and the Wilderness table is not it.
-    const plain = strip(ofBank('mid'), dragons, { master: 'Duradel' });
+    // Any other master, and dragons that live elsewhere too: the table the bank fits best, and the Wilderness
+    // table is not it. She alone assigns Lava dragons (onlyWilderness.test.js).
+    const plain = strip(ofBank('mid'), task('Blue Dragons'), { master: 'Duradel' });
     expect(plain.variant.label).not.toBe(WILDERNESS);
     expect(plain.result.variantReason).toMatchObject({ code: 'VARIANT_DEFAULT' });
     expect(codes(plain.result.notes)).not.toContain('WILDERNESS_TASK');

@@ -17,6 +17,7 @@
 import { monsterVersion, sharedAttribute } from '../bosses/monsters.js';
 import { buildActivity } from '../setup/activity.js';
 import { findTemplates, plainText, stripInert } from '../setup/wikitext.js';
+import { placeOfSlayer } from './onlyWilderness.js';
 
 // The wiki page whose gear tables are the general Slayer setup.
 export const GENERIC_PAGE = 'Slayer training';
@@ -295,6 +296,7 @@ export function createSlayerCatalogue(input) {
         monsters: named(onTask),
         categories: [category],
         slayer: { category, taskNames: [], tier, ownTable },
+        wilderness: placeOfSlayer(onTask, [category]),
       }, env)
       : null;
 
@@ -369,14 +371,16 @@ export function createSlayerCatalogue(input) {
     const page = pageOf(title);
     if (!hasSetup(page)) return null;
     const ofSubject = ofMonster ? ofPage : rows.filter((row) => carries(row.categories, namedAfter.toLowerCase()));
+    const ofCategories = [...new Set([...(ofMonster ? [] : [namedAfter]), ...categoriesOf(ofSubject)])];
     return buildActivity({
       id,
       kind: 'monster',
       title: subject,
       pages: [{ page, role: 'strategy' }],
       monsters: named(ofSubject),
-      categories: [...new Set([...(ofMonster ? [] : [namedAfter]), ...categoriesOf(ofSubject)])],
+      categories: ofCategories,
       slayer: null,
+      wilderness: placeOfSlayer(ofSubject, ofCategories),
     }, env);
   }
 

@@ -76,6 +76,7 @@ const CATALOGUE = [
   'DOES_NOT_STACK RULE info',
   'TASK_ATTRIBUTE WIKI info',
   'WILDERNESS_TASK ACCOUNT warn',
+  'WILDERNESS_ONLY WIKI warn',
   'CLASS_CANNOT_HARM WIKI warn',
   'SLAYER_UNKNOWN_TASK RULE warn',
   'CROSSCHECK_MISMATCH RULE warn',
@@ -797,6 +798,8 @@ const SENTENCES = [
   ],
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  ['WILDERNESS_ONLY', { why: 'master' }, 'No Slayer master but Krystilia assigns these monsters, and her tasks must be done in the Wilderness.'],
+  ['WILDERNESS_ONLY', { why: 'place' }, 'These monsters are found only in the Wilderness.'],
   // The stage 3b part 1 plan, 5.1 (D3): a task whose location names the Wilderness, master not known.
   ['WILDERNESS_TASK', { location: 'Wilderness' }, 'This task is for Wilderness, so it must be done in the Wilderness.'],
   ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
@@ -1898,8 +1901,9 @@ describe('reasons: the catalogue', () => {
     // 2 of the rule that better held gear replaces a lower row (WIKI_ABOVE and HELD_BETTER, in 9.1).
     // 3 of the weapon that is worn with what it fires (AMMO_ABOVE, in 9.1, SKIP_NOT_READY, in 9.3, and
     // WEAPON_NO_AMMO, in 9.4).
-    expect(codes).toHaveLength(249);
-    expect(new Set(codes).size).toBe(249);
+    // 1 of the Slayer activities that are in the Wilderness throughout (WILDERNESS_ONLY, in 9.5).
+    expect(codes).toHaveLength(250);
+    expect(new Set(codes).size).toBe(250);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
