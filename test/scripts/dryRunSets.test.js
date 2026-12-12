@@ -234,12 +234,17 @@ describe('dry run: the switch check', () => {
     const melee = viewOf(notDrawn, 3);
     const { inventory, cell } = cellNamed(melee, 'Scorching bow');
     cell.held = 0;
-    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), slotLeftEmpty: 1, standInNotDrawn: 1 });
+    // The full trip (trip.js) packs every Anglerfish of the bank in the slots the wiki leaves free: the slot
+    // is empty with no food left, and only the stand-in is wrong.
+    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), standInNotDrawn: 1 });
     expect(foundOnly(inventory).cells[inventory.cells.indexOf(cell)]).toBeNull();
     expect(switchCheck(melee, notDrawn.own).faults.map((entry) => entry.problem)).toEqual([
-      'slotLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Anglerfish is left in the bank',
       'standInNotDrawn: Inventory recommendations › Melee and ranged: Scorching bow is stood in by Toxic blowpipe, and its cells hold 0',
     ]);
+    // With one Anglerfish taken out of its slot, one is left in the bank.
+    const fish = inventory.cells.findIndex((each) => each?.status === 'trip' && each.chosen.wikiName === 'Anglerfish');
+    inventory.cells[fish] = null;
+    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), slotLeftEmpty: 1, standInNotDrawn: 1 });
     // And one whose line is gone from the full list.
     const noLine = fresh();
     const lined = viewOf(noLine, 3);

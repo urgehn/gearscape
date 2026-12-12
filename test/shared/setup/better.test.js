@@ -961,7 +961,7 @@ describe('better: what the bank holds above a lower row', () => {
     const roles = createRoleBook(ctx, call, { worn: [ABYSSAL_WHIP, FEROCIOUS_GLOVES], carried: [] });
     const [below] = otherInventories(ctx, call, 'bank', { worn: [ABYSSAL_WHIP, FEROCIOUS_GLOVES], carried: [] });
     expect(below.cells[0].standIn).toMatchObject({ ownedId: BARROWS_GLOVES, kind: 'bank', cls: 'melee' });
-    const faultsBy = (gearOrder) => checkInventory(below, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles });
+    const faultsBy = (gearOrder) => checkInventory(below, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles, trip: true });
     expect(faultsBy(order)).toEqual([]);
     const higher = (n) => lists(n, 'hands', 'Barrows gloves', 'Zamorak bracers');
     const unclear = [

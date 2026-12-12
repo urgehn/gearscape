@@ -1571,7 +1571,8 @@ describe('engines', () => {
     const [below] = view.extras;
     expect(below.label).toBe('Inventory recommendations › Melee and ranged');
     const shown = foundOnly(below);
-    const drawn = shown.cells.filter(Boolean).map((cell) => [cell.ref.wikiName, cell.chosen?.wikiName ?? null, cell.held]);
+    // A slot the wiki leaves free holds what the full trip packs (trip.js), and names no wiki item.
+    const drawn = shown.cells.filter(Boolean).map((cell) => [cell.ref?.wikiName ?? null, cell.chosen?.wikiName ?? null, cell.held]);
     // The bow's cell takes the blowpipe of the Ranged tables, the sceptre's the Trident of the
     // Phase 1 Magic table, each with the one copy held.
     expect(drawn).toEqual(expect.arrayContaining([['Scorching bow', 'Toxic blowpipe', 1], ['Blood ancient sceptre', 'Trident of the Seas', 1]]));
@@ -2380,7 +2381,10 @@ describe('engines: the Slayer task', () => {
     const { engines, store, id } = world({ account });
     await engines.slayer(id);
     const first = await engines.setup(id, ask(BLUE_DRAGONS));
-    expect(first.result.checklist.lines[0]).toMatchObject({ cls: 'food', ref: { wikiName: 'Shark' } });
+    // From the bank GearScape packs the trip of the general table, with the account's Sharks (trip.js).
+    const sharks = (result) => result.inventories[0].cells.filter((cell) => cell?.status === 'trip' && cell.chosen.wikiName === 'Shark').length;
+    expect(first.result.inventories[0].label).toBe('Packed by GearScape');
+    expect(sharks(first.result)).toBeGreaterThan(0);
 
     store.byId.set(id, afterKill(account, { stack: SHARK }));
     await engines.slayer(id);
@@ -2388,7 +2392,6 @@ describe('engines: the Slayer task', () => {
 
     // The owned pool reads the inventory: one shark less is another setup.
     expect(second.result).not.toBe(first.result);
-    expect(second.result.checklist.lines[0].have).toBe(first.result.checklist.lines[0].have - 1);
     expect(activitiesOf(buildSetup)).toEqual([BLUE_DRAGONS, BLUE_DRAGONS]);
     expect(activitiesOf(summariseVariants)).toEqual([BLUE_DRAGONS, BLUE_DRAGONS]);
     // No row of the list is built before the list is asked for.

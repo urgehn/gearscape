@@ -662,7 +662,7 @@ export function wildernessCheck(view, settings, data, { zone = null, account = n
       const priced = new Set();
       for (const cell of [...listOf(inventory.cells), ...listOf(inventory.overflow)]) {
         if (!(cell?.held > 0)) continue;
-        const as = ['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref;
+        const as = ['substitute', 'placeholder', 'spare', 'trip'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref;
         if (!Number.isInteger(as?.id)) continue;
         if (cell.status !== 'spare' && (carried.has(as.id) || [cell.ref?.wikiName, as.wikiName].some((name) => isText(name) && carriedNames.includes(lower(name))))) continue;
         const price = data.priceOf(as.id);

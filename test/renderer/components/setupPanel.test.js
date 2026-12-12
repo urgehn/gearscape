@@ -1579,7 +1579,8 @@ describe('setupPanel (Slayer)', () => {
   });
 
   it('setupPanel: the checklist is a list under its heading and never a grid', () => {
-    const view = slayerSetupViewFor('Blue Dragons');
+    // In Recommended: from the bank GearScape packs the trip in the list's place (below).
+    const view = slayerSetupViewFor('Blue Dragons', { mode: 'recommended' });
     const markup = draw(view);
     const block = checklistOf(markup);
     const { checklist } = view.result;
@@ -1604,7 +1605,7 @@ describe('setupPanel (Slayer)', () => {
     expect(block).not.toContain('inv-grid');
 
     // A class of which nothing was found: no item, and the sentence that says so.
-    const edge = checklistOf(draw(slayerSetupViewFor('Banshees', { bank: 'edge' })));
+    const edge = checklistOf(draw(slayerSetupViewFor('Banshees', { bank: 'edge', mode: 'recommended' })));
     expect(edge).toContain('<li class="checklist-line"><span class="checklist-class">Melee boost</span><div class="reason reason-warn"><span class="reason-text">No melee boost was found in your synced bank.</span>');
 
     // Not annotated: the classes alone.
@@ -1648,9 +1649,9 @@ describe('setupPanel (Slayer)', () => {
     // The wiki has an inventory: no default list in either presentation.
     expect(withDoll).not.toContain('<ul class="checklist">');
 
-    // Blue dragons on its general table: the wiki has no inventory, so GearScape's default list
-    // stands after the doll, which draws no inventory column, and says what the full list says.
-    const general = slayerSetupViewFor('Blue Dragons');
+    // Blue dragons on its general table in Recommended: the wiki has no inventory, so GearScape's default
+    // list stands after the doll, which draws no inventory column, and says what the full list says.
+    const general = slayerSetupViewFor('Blue Dragons', { mode: 'recommended' });
     const generalDoll = doll(general);
     expect(general.result.inventories).toEqual([]);
     expect(generalDoll).not.toContain('doll-pack');
@@ -1671,9 +1672,34 @@ describe('setupPanel (Slayer)', () => {
     expect(requiredLines(doll(lizards)).map(loud)).toEqual(requiredLines(draw(lizards)));
     const recommendedLizards = slayerSetupViewFor('Lizards', { monster: 'Desert Lizard', mode: 'recommended' });
     expect(requiredLines(doll(recommendedLizards))[0]).toMatch(/^ req-missing">/);
-    const banshees = slayerSetupViewFor('Banshees', { bank: 'edge' });
+    const banshees = slayerSetupViewFor('Banshees', { bank: 'edge', mode: 'recommended' });
     expect(listOfLines(doll(banshees))).toContain('No melee boost was found in your synced bank.');
     expect(loud(listOfLines(doll(banshees)))).toBe(listOfLines(draw(banshees)));
+  });
+
+  it('setupPanel: from the bank GearScape packs the trip where the wiki gives no inventory, with one line above the grid', () => {
+    // Blue dragons on its general table (trip.js, the rulings of part B, 6 and 9).
+    const view = slayerSetupViewFor('Blue Dragons');
+    const [inventory] = view.result.inventories;
+    expect(view.result.checklist).toBeNull();
+    expect([inventory.label, inventory.source]).toEqual(['Packed by GearScape', 'gearscape']);
+    const trip = inventory.cells.filter((cell) => cell?.status === 'trip');
+    expect(trip.length).toBeGreaterThan(20);
+    const filled = inventory.trip.lines.find((line) => line.code === 'TRIP_FILLED');
+
+    for (const [markup, line, grid] of [[draw(view), reasonLine, '<div class="inv-grid'], [draw(view, { details: false }), quietReasonLine, '<div class="inv-pack']]) {
+      // Under its own name, its lines once above the grid, each slot with the mark of a spare one.
+      expect(markup).toContain('<div class="setup-label">Packed by GearScape</div>');
+      expect(count(markup, '<div class="inv-trip">')).toBe(1);
+      expect(markup).toContain(toString(line(filled, NOW)));
+      expect(markup).toContain(toString(line(reason('TRIP_NO_WIKI'), NOW)));
+      expect(markup.indexOf('<div class="inv-trip">')).toBeLessThan(markup.indexOf(grid));
+      expect(count(markup, ' inv-substitute')).toBeGreaterThanOrEqual(trip.length);
+      expect(markup).not.toContain('<ul class="checklist">');
+    }
+    // The full list says how many slots each item takes.
+    const food = inventory.trip.added.find((each) => each.what === 'food');
+    expect(draw(view)).toContain(`<span class="inv-name">${food.ref.wikiName}</span><span class="inv-count">\u00d7 ${food.n}</span>`);
   });
 
   it('setupPanel: a missing required item is a line among the blockers', () => {
@@ -1704,7 +1730,7 @@ describe('setupPanel (Slayer)', () => {
   });
 
   it('escapes hostile text in the required lines and the checklist', () => {
-    const view = slayerSetupViewFor('Blue Dragons');
+    const view = slayerSetupViewFor('Blue Dragons', { mode: 'recommended' });
     view.result.required[0].ref = { ...view.result.required[0].ref, wikiName: HOSTILE, image: HOSTILE };
     view.result.required.push({ ...view.result.required[0], ref: null, text: HOSTILE, have: null, status: HOSTILE, conditional: true });
     view.result.checklist.lines[0] = { ...view.result.checklist.lines[0], clsText: HOSTILE, ref: { ...view.result.checklist.lines[0].ref, wikiName: HOSTILE } };

@@ -32,7 +32,7 @@ import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
 import { COPY_LABEL, copyBody } from './copySetup.js';
 import { fold, foldToggle } from './fold.js';
-import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
+import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
 import { itemIcon } from './itemIcon.js';
@@ -589,8 +589,9 @@ function loadoutBlock(loadout) {
 function gridOf(inventory, { now, bank, notFound }, key) {
   if (!bank) return inventoryGrid(inventory, now);
   const shown = foundOnly(inventory);
-  // In a Wilderness setup what the inventory risks stands under it, and under its folded line.
-  return html`${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}${riskNotes(inventory, now, reasonLine)}`;
+  // In a Wilderness setup what the inventory risks stands under it, and under its folded line. What the
+  // full trip packed is said once above it.
+  return html`${tripLines(inventory, now, reasonLine)}${drawsAnything(shown) ? inventoryGrid(shown, now) : ''}${notFoundFold(inventory, { open: notFound, key, now })}${riskNotes(inventory, now, reasonLine)}`;
 }
 
 // The wiki inventories of the variant: the first, with a tab for each when it has several. Each is

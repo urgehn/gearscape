@@ -527,7 +527,9 @@ describe('seededRunProblems', () => {
       mode,
       slots: mode === 'bank' ? { shield: { pick: { name: 'Anti-dragon shield' }, reason: { code: 'REQUIRED' } } } : { shield: { rows: [] } },
       required: mode === 'bank' ? [{ entry: 'Extended antifire', reasons: [{ code: 'REQUIRED_NOTE' }] }] : [],
-      checklist: { heading: { code: 'INV_GENERIC' }, lines: [] },
+      // From the bank GearScape packs the trip where the general table has no inventory (trip.js).
+      checklist: mode === 'bank' ? null : { heading: { code: 'INV_GENERIC' }, lines: [] },
+      inventories: mode === 'bank' ? [{ label: 'Packed by GearScape', trip: { lines: [{ code: 'TRIP_NO_WIKI' }], added: [] } }] : [],
     },
   });
 
@@ -791,12 +793,12 @@ describe('seededRunProblems', () => {
     expect(await seededRunProblems(noDefault)).toEqual(['the Slayer setup does not open on a general table in recommended mode']);
   });
 
-  it('seededRunProblems: says that the setup has no required line, has no checklist, or wears no required shield', async () => {
+  it('seededRunProblems: says that the setup has no required line, has no checklist, packs no trip, or wears no required shield', async () => {
     const withResult = (change) => (view) => ({ ...view, result: { ...view.result, ...change(view.result) } });
 
     expect(await seededRunProblems(doctored('bank', withResult(() => ({ required: [] }))))).toEqual(['the Slayer setup has no required line in bank mode']);
     expect(await seededRunProblems(doctored('recommended', withResult(() => ({ checklist: null }))))).toEqual(['the Slayer setup has no checklist in recommended mode']);
-    expect(await seededRunProblems(doctored('bank', withResult(() => ({ checklist: null }))))).toEqual(['the Slayer setup has no checklist in bank mode']);
+    expect(await seededRunProblems(doctored('bank', withResult(() => ({ inventories: [] }))))).toEqual(['the Slayer setup packs no trip in bank mode']);
     const unlocked = withResult((result) => ({ slots: { ...result.slots, shield: { ...result.slots.shield, reason: { code: 'WIKI_RANK' } } } }));
     expect(await seededRunProblems(doctored('bank', unlocked))).toEqual(['the Slayer setup wears no required shield in bank mode']);
     expect(await seededRunProblems(doctored('bank', withResult(() => ({ slots: {} }))))).toEqual(['the Slayer setup wears no required shield in bank mode']);

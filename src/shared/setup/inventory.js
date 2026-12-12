@@ -1142,6 +1142,11 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     const packedNames = packed.packed.map((id) => lower(index.nameOf(id)));
     const special = lines.filter((line) => line.reason?.code === 'INV_SWITCH' && packed.packed.some((id) => lower(line.ref?.wikiName) === lower(index.nameOf(id)) || packedNames.includes(lower(line.ref?.wikiName))));
     for (const line of special) lines.splice(lines.indexOf(line), 1);
+    // One line per item the trip adds, with how many slots it takes.
+    for (const { ref, n } of listOf(packed.trip?.added)) {
+      const first = packed.cells.find((cell) => cell?.status === 'trip' && lower(cell.chosen.wikiName) === lower(ref.wikiName));
+      lines.push({ ref, clsText: null, need: null, have: null, status: 'trip', reason: first.reason, heldAs: null, fills: true, n });
+    }
     const freed = new Set(packed.freed);
     const listed = new Set(notFound.map((entry) => lower(entry.raw)));
     for (const { cell, need } of groups.values()) {
@@ -2002,9 +2007,11 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
     const total = ownership.total([...index.idsOfPage(page), ...ids].filter((id, i, all) => all.indexOf(id) === i));
     if (n > total) fault('held', `the setup holds ${n} of ${page}, and ${total} ${total === 1 ? 'is' : 'are'} in the bank`);
   }
+  // Left in the bank: more of a page than the setup holds, which the Wilderness lets the player take.
+  const cheap = (id) => !carriesRisk(ctx, call, 'bank') || isCheap(riskOf(ctx, id), call.risk.limit);
   const leftOf = (ids) => ids.some((id) => {
     const page = pageOfId(id);
-    return ownership.total(index.idsOfPage(page)) > (held.get(page)?.n ?? 0);
+    return ownership.total(index.idsOfPage(page)) > (held.get(page)?.n ?? 0) && index.idsOfPage(page).some((each) => ownership.qty(each) > 0 && cheap(each));
   });
   const foodIds = [...classIndex.standIns(FOOD).flatMap((member) => member.ids), ...index.idsOfPage(BREW)];
   const restoreIds = classIndex.members('prayerRestore').flatMap((member) => member.ids);

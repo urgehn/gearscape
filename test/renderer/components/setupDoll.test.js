@@ -766,7 +766,7 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   // The slots of an inventory panel, each from its opening tag on.
   const slotsOfPack = (pack) => pack.split('<div class="inv-slot').slice(1);
   const packsIn = (markup) => markup.split('<div class="inv-pack ').slice(1);
-  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute', 'spare'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
+  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute', 'spare', 'trip'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
   // Whether the synced bank fills a cell (`held`, shared/setup/inventory.js).
   const filledCell = (cell) => foundStatus(cell) && cell.held > 0;
   // The bank setups of the fixtures, of a boss and of a Slayer task: own inventories, none of
@@ -1131,6 +1131,8 @@ function reasonsOf(view) {
     found.push(inventory.runePouch?.reason);
     // What an inventory risks in the Wilderness (the Wilderness plan's 5.7).
     found.push(...(inventory.risk?.notes ?? []));
+    // What the full trip packed, above the grid (trip.js).
+    found.push(...(inventory.trip?.lines ?? []));
   }
   // What a Wilderness setup's carried weapons and the rows of its tables cost to lose.
   for (const entry of result.special ?? []) found.push(...(entry.reasons ?? []));

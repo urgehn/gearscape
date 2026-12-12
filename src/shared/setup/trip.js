@@ -153,7 +153,10 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     const { ref } = group[0];
     const ids = listOf(ref.itemIds);
     if (group.length < METHOD_REPEATS || ownership.total(ids) > 0 || ids.some((id) => classes.classOf(id) !== null)) continue;
-    const job = ids.map(jobOf).find((each) => each !== null) ?? null;
+    // A blighted item does the job of the item it is a version of (a Blighted manta ray heals).
+    const plain = classes.unblighted(pageOf(ref.displayId) ?? ref.wikiName);
+    const job = [...ids, ...(plain === null ? [] : index.idsOfPage(plain))].map(jobOf).find((each) => each !== null) ?? null;
+    if (plain !== null && job !== null) continue;
     if (job === FOOD || job === RESTORE || ids.some(isBrew) || ids.some((id) => isObject(index.equipmentFor(id)))) continue;
     // Named by its page: "Zamorak brew", of whatever dose the wiki packs.
     const item = pageOf(ref.displayId) ?? ref.wikiName;

@@ -1182,7 +1182,21 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     const banshees = task('Banshees');
     expect(banshees.variants.map((variant) => [variant.label, variant.inventories.length])).toEqual(GENERIC_LABELS.map((label) => [label, label === WILDERNESS ? 1 : 0]));
 
-    for (const mode of ['bank', 'recommended']) {
+    // From the bank the trip takes the list's place (trip.js, the rulings of part B, 6): GearScape packs the
+    // whole inventory where the page has none, and a table of a style the page packs for borrows its grid.
+    const packedMelee = of(ofBank('mid'), banshees, 'Melee');
+    expect(packedMelee.checklist).toBeNull();
+    expect(packedMelee.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    // Of 25 slots of supplies half are restores (12.5, so 13): the mid bank's 10 Super restores, then 3 Prayer potions.
+    expect(packedMelee.inventories[0].trip.added.map((each) => [each.ref.wikiName, each.n, each.what])).toEqual([
+      ['Dragon dagger', 1, 'special'], ['Super combat potion', 1, 'boost'], ['Super restore', 10, 'restore'], ['Prayer potion', 3, 'restore'], ['Shark', 12, 'food'],
+      ['Teleport to house (tablet)', 1, 'out'],
+    ]);
+    const borrowed = of(ofBank('mid'), banshees, 'Ranged');
+    expect(borrowed.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([[WILDERNESS, 'wiki', reason('TRIP_NO_WIKI', { borrowed: true })]]);
+    expect(borrowed.checklist).toBeNull();
+
+    for (const mode of ['recommended']) {
       const melee = of(ofBank('mid'), banshees, 'Melee', { mode });
       expect(melee.inventories, mode).toEqual([]);
       expect(melee.checklist, mode).toMatchObject({ heading: reason('INV_GENERIC'), annotated: true });
@@ -1209,7 +1223,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       ['food', null, null, null], ['prayer restore', null, null, null], ['melee boost', null, null, null],
     ]);
     // A task page of its own without an inventory gets the list as well: Kurask's three tables.
-    for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label).checklist, variant.label).not.toBeNull();
+    for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label, { mode: 'recommended' }).checklist, variant.label).not.toBeNull();
   });
 
   it('buildSetup: the inventories of a setup take their stand-ins from what it wears and carries, in bank mode alone', () => {
@@ -1296,11 +1310,17 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(variantNamed(yama, 'Mage').inventories).toEqual([]);
     expect(buildSetup(ctx, callFor(yama, variantNamed(yama, 'Mage')), 'bank').checklist).toBeNull();
 
-    // A boss whose page packs no inventory anywhere gets the list, like a task.
+    // A boss whose page packs no inventory anywhere gets the list in Recommended, like a task. From the
+    // bank GearScape packs the whole trip instead (trip.js, the rulings of part B, 6), and no list.
     const bare = syntheticActivity({ weapon: ['Abyssal whip'], body: ['Fighter torso'] });
-    const listed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
+    const listed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'recommended');
     expect(listed.checklist.lines.map((line) => line.cls)).toEqual(['food', 'prayerRestore', 'meleeBoost']);
     expect(checkSetup(listed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
+    const packed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
+    expect(packed.checklist).toBeNull();
+    expect(packed.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    expect(packed.inventories[0].trip.lines[0]).toEqual(reason('TRIP_NO_WIKI', {}));
+    expect(checkSetup(packed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
     // A skilling boss does not: food and a boost for a fight say nothing of catching fish.
     const skilling = buildActivity({
       id: 'boss:tempoross',
@@ -1405,7 +1425,9 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     // Nothing is known of its monsters, and nothing is asked of it.
     expect(codes(melee.notes)).not.toContain('TASK_ATTRIBUTE');
     expect(melee.required).toEqual([]);
-    expect(melee.checklist).not.toBeNull();
+    // From the bank GearScape packs the trip where the list would stand (trip.js).
+    expect(melee.checklist).toBeNull();
+    expect(melee.inventories.map((each) => each.label)).toEqual(['Packed by GearScape']);
 
     // Asked for without a task there is no name to say it with: neither sentence stands.
     const nameless = of(ofBank('mid'), unknown, 'Melee', { onTask: false });

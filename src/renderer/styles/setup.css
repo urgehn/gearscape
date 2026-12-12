@@ -517,3 +517,12 @@
 
 /* What the inventory of a Wilderness setup risks, under its grid (foundOnly.js, riskNotes). */
 .inv-risk { gap: 4px; }
+
+/* What GearScape packed from the bank in the slots the wiki leaves free, once above the grid
+   (foundOnly.js, tripLines): quiet, a line and not a sentence a slot. */
+.inv-trip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}

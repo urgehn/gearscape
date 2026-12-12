@@ -23,7 +23,7 @@ import { reasonText } from './reasonLine.js';
 // member of its class was. A switch GearScape adds to the wiki's grid of "Void with switches" is a
 // copy the bank holds (the set alternative plan, D28): drawn as a found item, with its own mark. The
 // main process lists the rest in `notFound` (shared/setup/inventory.js).
-const FOUND = ['owned', 'partial', 'otherDose', 'substitute', 'spare', 'switch'];
+const FOUND = ['owned', 'partial', 'otherDose', 'substitute', 'spare', 'switch', 'trip'];
 // Holds the place of an icon where what was not found is no item: a placeholder of the wiki.
 const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
 
@@ -56,7 +56,7 @@ export function foundOnly(inventory) {
   // as what the bank holds (`heldAs`), and so is its line; its mark still says what the wiki asked.
   const chosenFor = (line) => cells.find((cell) => cell?.status === 'substitute' && isRecord(cell.chosen) && sameItem(cell.ref, line.ref))?.chosen ?? null;
   const shownCell = (cell) => {
-    if (cell.status === 'substitute' || cell.status === 'spare') return { ...cell, have: null, need: null };
+    if (['substitute', 'spare', 'trip'].includes(cell.status)) return { ...cell, have: null, need: null };
     return isRecord(cell.heldAs) ? { ...cell, chosen: cell.heldAs } : cell;
   };
   const shownLine = (line) => {
@@ -134,6 +134,15 @@ export function riskNotes(inventory, now, line) {
   const notes = isRecord(inventory?.risk) ? listOf(inventory.risk.notes) : [];
   const lines = notes.map((note) => line(note, now)).filter((drawn) => drawn !== '');
   return lines.length === 0 ? '' : html`<div class="inv-risk">${lines}</div>`;
+}
+
+// inventory: an InventoryResult as the main process sent it. now: epoch milliseconds. line: how a
+// sentence is drawn (reasonLine in the full list, quietReasonLine in the panel). → markup: the quiet lines
+// above the grid of what the full trip packed (trip.lines: what was added, a method the bank lacks, that
+// the bank ran out, that the wiki gives no inventory); nothing for an inventory without a trip.
+export function tripLines(inventory, now, line) {
+  const lines = isRecord(inventory?.trip) ? listOf(inventory.trip.lines).map((each) => line(each, now)).filter((drawn) => drawn !== '') : [];
+  return lines.length === 0 ? '' : html`<div class="inv-trip">${lines}</div>`;
 }
 
 // inventory: an InventoryResult as the main process sent it. open: whether the fold `notFound`
