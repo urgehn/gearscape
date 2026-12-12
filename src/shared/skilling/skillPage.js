@@ -48,12 +48,12 @@ function gearList(rungs) {
 const packedCell = (kit) => ({ raw: kit.options[0].name, kind: 'item', wikiName: kit.options[0].name, anchor: null, noted: false, qty: null, cls: null, clsNames: [], kit });
 
 // What one entry of a `pack` list puts in the inventory: an item, or the hand tools of a job, of which
-// the one that only helps beside another has a cell of its own.
+// the one that only helps beside another has a cell of its own. A place says itself what the job is there.
 function kitsOf(entry, table, label) {
   const whyOf = (each) => ({ code: 'SKILL_ITEM', params: { skill: label, says: each.says }, sourceUrl: wikiUrl(each.evidence[0].page) });
   const kit = (options, more = {}) => ({ options, requires: more.requires ?? null, beside: [...listOf(more.with)], notWith: [...listOf(more.notWith)] });
   if (entry.job === undefined) return [kit(entry.names.map((name) => ({ name, why: whyOf(entry) })), entry)];
-  const optionsOf = (row) => [row.name, ...listOf(row.looks)].map((name) => ({ name, why: whyOf(row) }));
+  const optionsOf = (row) => [row.name, ...listOf(row.looks)].map((name) => ({ name, why: whyOf(entry.says === undefined ? row : entry) }));
   const { rows } = table.handTools[entry.job];
   const alone = rows.filter((row) => row.standsIn !== false && listOf(row.with).length === 0);
   return [...rows.filter((row) => listOf(row.with).length > 0).map((row) => kit(optionsOf(row), row)), kit(alone.flatMap(optionsOf))];

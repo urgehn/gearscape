@@ -324,6 +324,7 @@ const METRICS = new Map([
   ['magic attack', () => (row) => num(row.offensive?.magic)],
   ['prayer bonus', () => (row) => num(row.bonuses?.prayer)],
   ['total defence bonus', () => (row) => sum(row.defensive)],
+  ['magic defence bonus', () => (row) => num(row.defensive?.magic)],
 ]);
 
 // What the items of a slot are compared by for a combat class, in order (amendment 8.5).
@@ -332,6 +333,8 @@ const COMPARED = {
   ranged: ['ranged strength', 'ranged attack', 'prayer bonus', 'total defence bonus'],
   magic: ['magic damage', 'magic attack', 'prayer bonus', 'total defence bonus'],
   none: ['prayer bonus', 'total defence bonus'],
+  // No class: what a place where a skill is trained among players who attack is dressed for.
+  defence: ['magic defence bonus', 'total defence bonus', 'prayer bonus'],
 };
 
 // metric: a name fillSlot() gives a bonus. weaponRow: the row of the picked weapon, or null.

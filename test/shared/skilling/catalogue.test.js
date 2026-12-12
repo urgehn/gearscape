@@ -96,13 +96,14 @@ describe('buildSkilling', () => {
     const catalogue = build();
     const gridsOf = (id) => catalogue.activity(id).activity.variants.flatMap((variant) => variant.inventories);
 
-    for (const id of ['black-chinchompas', 'blast-mine', 'sandstone-rocks', 'blast-furnace', 'sorceresss-garden', 'forestry']) {
+    for (const id of ['black-chinchompas', 'blast-mine', 'sandstone-rocks', 'blast-furnace', 'sorceresss-garden', 'forestry', 'boat-combat']) {
       const grids = gridsOf(`skilling:${id}`);
       expect(grids.length, id).toBeGreaterThan(0);
       expect(grids.every((grid) => grid.source === 'gearscape' && grid.cells[0].ref.kind === 'item'), id).toBe(true);
     }
     expect(gridsOf('skilling:shooting-stars').map((grid) => grid.source)).toEqual(['Inventory']);
-    expect(gridsOf('skilling:boat-combat')).toEqual([]);
+    // The wiki says nothing of what to bring: the place shows its gear alone.
+    expect(gridsOf('skilling:trouble-brewing')).toEqual([]);
   });
 
   it('a place whose page is not held or has lost its gear table has no activity, and says so', () => {

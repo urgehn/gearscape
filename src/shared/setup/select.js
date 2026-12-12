@@ -196,6 +196,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // empty.
   const noFill = call.activity?.skilling === true;
   const skillRules = noFill ? skillRulesOf(ctx, call) : null;
+  // A skill trained in the gear of a fight (activity.training): nothing is fought, so the open slots,
+  // the weapon's among them, are filled for what the wiki wears that gear for. The weapon and the shield
+  // add nothing to a cannon; there they are worn for the prayer points.
+  const wears = call.activity?.training?.wears ?? null;
+  const wornFor = (slot) => (wears === 'ranged' && !['weapon', 'shield'].includes(slot) ? 'ranged' : wears === 'defence' ? 'defence' : null);
   // The gate sets, which the walk decides; every set of the table has a status.
   const sets = conditionIndex?.sets ?? {};
   const allSets = conditionIndex?.allSets ?? sets;
@@ -870,11 +875,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
           .filter(([, id]) => state.fillFilter !== 'cheap' || isCheap(riskOfId(id), call.risk.limit));
       } else {
         const pool = fillPoolOf('weapon', state);
-        const ofClass = ([row]) => cls === null || weaponFacts(row).cls === cls;
+        const ofClass = ([row]) => cls === null || wears !== null || weaponFacts(row).cls === cls;
         const ofNamedClass = ([row]) => weaponFacts(row).cls === namedClass;
         candidates = [...pool.held].filter(ofClass);
         keptOut = [...pool.keptOut].filter(ofClass);
-        const ofLabel = namedClass === null ? [] : candidates.filter(ofNamedClass);
+        const ofLabel = namedClass === null || wears !== null ? [] : candidates.filter(ofNamedClass);
         if (ofLabel.length > 0) {
           candidates = ofLabel;
           keptOut = keptOut.filter(ofNamedClass);
@@ -956,7 +961,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
         return { slot, found, row: least, wikiRow: null, fill: true, mismatch, role: 'cheapestFill', pool: ranking.map((row) => heldCopy(heldOf.get(row))) };
       }
     }
-    const filled = fillWeapon([...heldOf.keys()], fillEnv);
+    const worn = wears === null ? null : fillSlot('weapon', [...heldOf.keys()], { cls: wornFor('weapon'), weaponRow: null });
+    const filled = wears === null ? fillWeapon([...heldOf.keys()], fillEnv) : worn === null ? null : { row: worn.row, basis: 'slotStat', params: { metric: worn.metric, value: worn.value }, others: [] };
     if (!filled) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
       // is held that is no weapon here (a greegree, a weapon of another class), nothing found
@@ -987,8 +993,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // The class the open slots are filled for: the setup's, else the one its label names, else
   // that of the weapon in hand. Where the weapon in hand is one the wiki lists as a switch (a
   // blowpipe behind "Scythe of Vitur +"), the setup is worn in that weapon's style, and the
-  // open slots follow it, as the parts of a table written for switching do.
-  const fillClass = (weapon) => {
+  // open slots follow it, as the parts of a table written for switching do. Where a skill is trained in
+  // the gear of a fight it is what that gear is worn for in the slot (wornFor()).
+  const fillClass = (weapon, slot = null) => {
+    if (wears !== null) return wornFor(slot);
     const inHand = weapon.row ? weaponFacts(weapon.row).cls : null;
     return weapon.switched === true ? inHand : cls ?? namedClass ?? inHand;
   };
@@ -1148,9 +1156,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (noFill) return ladderSlot(slot, hit.passed, state, explain).slot;
 
     const held = fillRows(slot, state);
-    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
+    const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon, slot), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
-    const better = mayOutrankFill(call, slot) ? betterHeld(ctx.gearOrder, fillClass(weapon), slot, held.get(filled.row), held, MOSTLY) : null;
+    const better = wears === null && mayOutrankFill(call, slot) ? betterHeld(ctx.gearOrder, fillClass(weapon), slot, held.get(filled.row), held, MOSTLY) : null;
     const primary = better === null
       ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
       : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });
@@ -1266,7 +1274,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   const cheapFillOk = (row, env) => lowersCompared(row, env) === null;
   // Why such a fill is passed over, named among the fills ranked above the pick.
   const lowersSkip = (id, env) => reason('SKIP_RISK_LOWERS', { item: index.nameOf(id), ...lowersCompared(index.equipmentFor(id), env) });
-  const fillClassParam = (env) => (COMBAT_CLASSES.includes(env.cls) ? { cls: env.cls } : {});
+  const fillClassParam = (env) => (COMBAT_CLASSES.includes(env.cls) || env.cls === 'defence' ? { cls: env.cls } : {});
 
   // The candidates of a worn slot under the rule (W§5.6 step 4, D12): every entry of its list the
   // walk accepts, judged as walkList() judges it (the part of a multi-style cell for the weapon in

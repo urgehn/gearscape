@@ -591,7 +591,7 @@ function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], invent
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed, ...skillNotes(ctx, call, inventories)];
+  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed, ...skillNotes(ctx, call, inventories, mode === 'bank' ? selection : null)];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));

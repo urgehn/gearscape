@@ -65,6 +65,10 @@ function slayerOf(given) {
   };
 }
 
+// The wiki draws a stack of coins by the name of its picture: "Coins 10000".
+const COINS = 'Coins';
+const COIN_STACK = /^coins \d+$/i;
+
 // spec: { id, kind: 'boss'|'slayerTask'|'monster'|'skilling', title,
 //         pages: [{ page: ParsedPage, role: 'strategy'|'taskPage'|'generic'|'composed' }],
 //         monsters: [{ name, version, page? }],
@@ -75,6 +79,7 @@ function slayerOf(given) {
 //         wilderness?: { zone, minLevel, maxLevel, source }|null }   a boss's or a skilling place's
 //                             place in or by the Wilderness, as its row of boss-keys.json or
 //                             skilling.json has it
+//         training?: Training }   what a skilling place of which the gear is for a fight is dressed for
 // A page of the role 'generic' is the wiki's general Slayer setup, used for a task that has no
 // table of its own; a 'taskPage' is the task's own page, and what it holds is the wiki's word
 // on that task like the tables of a strategy page. One of the role 'composed' is the general setup of a
@@ -109,6 +114,8 @@ function tellApart(variants) {
 //                              a copy of the spec's, for a boss's activity and a skilling place; null for
 //                              every other activity (a Slayer task is in the Wilderness by its master, which
 //                              the call says: callZone() of context.js)
+//     training: Training|null, a copy of the spec's, for a skilling place whose gear is for a fight: a skill
+//                              is trained there, so its slots are filled for what the wiki wears the gear for
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
 //     categories: [string],    the spec's, copied; [] for a spec without them
 //     slayer: { category: string|null, taskNames: [string], tier: string|null, ownTable: boolean }|null,
@@ -117,6 +124,9 @@ function tellApart(variants) {
 //     extras: [InventoryGrid], inventories that fit no gear table
 //     unresolved: [string]     the wiki names of the gear tables that are no item and no group
 //   }
+// Training { wears: 'prayer'|'defence'|'ranged', goods: { noun, items: [string] }|null }: what the open
+// slots are filled for, and the goods the skill is trained with, of which one does the job of another, the
+// best first (skilling.json).
 // Variant: the parsed variant, with source: 'wiki'|'wikiGeneric'|'gearscape', combatClass, multiStyle,
 // special, requires: [Condition] and crossCheck. Each alternative of a gear cell has
 // ref: ItemRef and conditions: [Condition]; one of a composed page has why besides, what it is there
@@ -208,6 +218,7 @@ export function buildActivity(spec, env) {
     const built = { ...cell, clsNames: [...cell.clsNames], ref: null, clsMembers: [] };
     if (cell.kind === 'item') {
       built.ref = resolve(cell.wikiName, null);
+      if (built.ref.kind === 'text' && COIN_STACK.test(cell.wikiName)) Object.assign(built, { wikiName: COINS, ref: resolve(COINS, null) });
       if (built.ref.kind === 'text') built.kind = 'unresolved';
     } else if (cell.kind === 'class' && cell.cls === null) {
       built.clsMembers = [...new Set(cell.clsNames.flatMap((name) => resolve(name, null).itemIds))].sort(byNumber);
@@ -328,6 +339,7 @@ export function buildActivity(spec, env) {
     title: spec.title,
     skilling: spec.skilling === true,
     wilderness: ['boss', 'skilling'].includes(spec.kind) && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
+    training: spec.kind === 'skilling' && isObject(spec.training) ? structuredClone(spec.training) : null,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,
       role: role ?? 'strategy',

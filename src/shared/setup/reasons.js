@@ -207,6 +207,11 @@ const subShort = refusing(
   (params) => (has(params.have) === has(params.need) ? null : has(params.have) ? 'have' : 'need'),
   (params) => `${has(params.have) ? 'Only {have} of {need} {wikiItem} were found in your synced bank.' : '{wikiItem} was not found in your synced bank.'} {chosen} is the best {clsText} left there.`,
 );
+// Other goods of the skill for those the wiki packs: of what is found, else of what the cells before it left.
+const skillGoods = refusing(
+  (params) => (has(params.have) === has(params.need) ? null : has(params.have) ? 'have' : 'need'),
+  (params) => `${has(params.have) ? 'Only {have} of {need} {wikiItem} were found in your synced bank.' : '{wikiItem} was not found in your synced bank.'} Of the {noun} ${params.left === true ? 'left' : 'found'} there, {chosen} give the most experience.`,
+);
 // What each side fires, of which at least one is given and the two differ. With neither the
 // sentence keeps the placeholder {fires}, which has no value, and reason() refuses it.
 const switchAmmo = refusing(
@@ -608,7 +613,7 @@ const CATALOGUE = {
     // The Wilderness rule with nothing kept, where no weapon found costs the limit or less (the
     // review of stage 3b part 1, finding 1): the fill that costs least to lose, not the strongest.
     leastLoss: (params) => `${unlisted(params)} Of the weapons found in your synced bank that this setup can use, the one that costs least to lose, since none costs {limit} gp or less.`,
-    slotStat: (params) => `${NOT_ON_LIST} Highest {metric} among the items found in your synced bank that this setup can use` +
+    slotStat: (params) => `${unlisted(params)} Highest {metric} among the items found in your synced bank that this setup can use` +
       (has(params.limit) ? ' and that cost {limit} gp or less to lose' : '') +
       ` ({value}${params.metric === 'magic damage' ? '%' : ''}).`,
     // The best by its bonus gave way to one the wiki places higher (better.js).
@@ -898,6 +903,8 @@ const CATALOGUE = {
     "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],
   SKILL_NONE: ['WIKI', 'info', 'skill', '', "The wiki's list of skilling equipment has nothing for {skill}."],
   // A place whose page has a gear table and no inventory, and one whose page has lost its table.
+  // Other goods of the skill in the place of those the wiki packs (skilling.json, the goods of a place).
+  SKILL_GOODS: ['WIKI', 'info', 'wikiItem chosen noun', 'left have need', skillGoods],
   SKILL_PACK: ['RULE', 'info', 'place', '', 'The wiki has no inventory for {place}. GearScape packs what the wiki says to bring.'],
   SKILL_NO_TABLE: ['WIKI', 'info', 'place skill', '', 'The wiki page has no gear table for {place} now. Use the general {skill} setup instead.'],
   SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],

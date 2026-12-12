@@ -278,6 +278,9 @@ describe('the general setup of a skill', () => {
 
     expect(worn(result)).toEqual({});
     for (const slot of Object.values(result.slots)) expect(slot.reason).toEqual(reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Cooking' }));
+    // Nothing is shown, so nothing is said of "these items"; the wiki's list says it.
+    expect(codes(result.notes)).not.toContain('SKILL_TABLE');
+    expect(codes(setup(generalActivity('cooking'), holding('mid'), { mode: 'recommended' }).notes)).toContain('SKILL_TABLE');
   });
 
   it('says what the order is and what the free slots are for, and never "The wiki\'s first choice"', () => {
@@ -340,11 +343,15 @@ describe('a place that is no boss', () => {
   it('packs what the wiki says to bring where the page has no inventory, and says so', () => {
     const mine = setup(skillingActivity('Blast mine/Strategies'), holding(['Dragon pickaxe', 'Chisel', 'Tinderbox', 'Stamina potion(2)', 'Dynamite'], HIGH));
     expect(mine.inventories[0].cells.slice(0, 5).map((cell) => cell?.ref.wikiName ?? null)).toEqual(['Chisel', 'Tinderbox', 'Dynamite', 'Stamina potion(2)', null]);
+    // What a chisel is for there, and not what it is for in Crafting.
+    expect(reasonSentence(mine.inventories[0].cells[0].reason)).toBe('The wiki lists it for Blast mine: Excavates the rock for the dynamite.');
     expect(mine.notes).toContainEqual(reason('SKILL_PACK', { place: 'Blast mine' }));
     expect(codes(mine.notes)).not.toContain('INV_FREE');
     // Gear for a fight, and still no list of food and potions beside it.
     const chins = setup(skillingActivity('Hunter training'), holding(['Box trap'], HIGH));
     expect([chins.checklist, chins.inventories[0].cells[0].ref.wikiName]).toEqual([null, 'Box trap']);
+    const boat = setup(skillingActivity('Boat combat'), holding(['Iron cannonball', 'Steel cannonball', 'Oak repair kit'], HIGH));
+    expect(boat.inventories[0].cells.slice(0, 3).map((cell) => cell?.ref.wikiName ?? null)).toEqual(['Steel cannonball', 'Oak repair kit', null]);
     expect(codes(setup(skillingActivity('Shooting Stars'), holding('skiller')).notes)).not.toContain('SKILL_PACK');
   });
 
@@ -365,6 +372,53 @@ describe('a place that is no boss', () => {
     expect(codes(abyss)).toContain('WILDERNESS_BOSS');
     expect(codes(abyss)).not.toContain('RISK_PVM_DEATH');
     expect(abyss.map((note) => reasonSentence(note)).join(' ')).not.toMatch(/\bboss\b/);
+  });
+
+  it('fills the slots its list leaves open by what the wiki dresses for there, and not by what hits hardest', () => {
+    const at = (page, held, options) => {
+      const activity = skillingActivity(page);
+      return setup(activity, holding(held), options).slots;
+    };
+    const fill = (metric, value) => reason('FILL_STAT', { basis: 'slotStat', metric, value });
+
+    // Bones at the altar of the Chaos Temple: magic defence, as the tables of the page say.
+    const altar = at('Pay-to-play Prayer training', ['Dragon defender', 'Unholy book', 'Berserker ring', "Explorer's ring 2", 'Toxic blowpipe', 'Abyssal whip', "Ahrim's staff"]);
+    expect(altar.shield).toMatchObject({ pick: { name: 'Unholy book' }, reason: fill('prayer bonus', 5) });
+    expect(altar.weapon).toMatchObject({ pick: { name: "Ahrim's staff" }, reason: { code: 'FILL_STAT', params: { metric: 'magic defence bonus' } } });
+    // The chests of the Rogues' Castle: prayer points, for Protect from Melee.
+    const chests = at("Chest (Rogues' Castle)/Strategies", ['Toxic blowpipe', 'Dragon mace', "Karil's leathertop", 'Proselyte hauberk']);
+    expect(chests.weapon).toMatchObject({ pick: { name: 'Dragon mace' }, reason: fill('prayer bonus', 5) });
+    expect(chests.body.pick.name).toBe('Proselyte hauberk');
+    // The cannon of a boat uses the Ranged of everything but the hands that hold a weapon and a shield.
+    const cannon = at('Boat combat', ['Toxic blowpipe', 'Rune mace', 'Archers ring', 'Berserker ring', 'Unholy book']);
+    expect(cannon.weapon).toMatchObject({ pick: { name: 'Rune mace' }, reason: fill('prayer bonus', 4) });
+    expect(cannon.shield).toMatchObject({ pick: { name: 'Unholy book' }, reason: fill('prayer bonus', 5) });
+    expect(cannon.ring).toMatchObject({ pick: { name: 'Archers ring' } });
+    // Nothing that helps there: the slot stays empty, whatever hits hard.
+    expect(at("Chest (Rogues' Castle)/Strategies", ['Toxic blowpipe']).weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
+  });
+
+  it('packs food where the wiki packs something to heal with, and other bones for the bones it has not', () => {
+    const altar = skillingActivity('Pay-to-play Prayer training');
+    const grid = (held) => {
+      const { inventories: [inventory] } = setup(altar, accountWith({ bank: held.map(([name, qty]) => ({ id: idOf(name), qty })) }), { label: 'High Magic defence' });
+      return inventory.cells.filter((cell) => cell !== null);
+    };
+    const filled = (cells) => cells.filter((cell) => cell.held > 0).map((cell) => [cell.ref.wikiName, (cell.chosen ?? cell.heldAs ?? cell.ref).wikiName, cell.held]);
+
+    const food = grid([['Shark', 100]]);
+    expect(new Set(filled(food).map(([wiki]) => wiki))).toEqual(new Set(['Blighted manta ray', 'Saradomin brew(4)']));
+    const bones = grid([['Bones', 900], ['Dragon bones', 510], ['Shark', 100]]).filter((cell) => cell.ref.wikiName === 'Superior dragon bones');
+    expect(bones[0]).toMatchObject({ status: 'substitute', held: 500, chosen: { wikiName: 'Dragon bones' }, reason: reason('SKILL_GOODS', { wikiItem: 'Superior dragon bones', chosen: 'Dragon bones', noun: 'bones' }) });
+    expect(filled(bones).map(([, name]) => name)).toEqual([...Array(11).fill('Dragon bones'), ...Array(7).fill('Bones')]);
+    expect(reasonSentence(bones[0].reason)).toBe('Superior dragon bones was not found in your synced bank. Of the bones found there, Dragon bones give the most experience.');
+    // The wiki's own, few as they are, come before any other, and where one kind runs out the next fills the rest.
+    const few = filled(grid([['Superior dragon bones', 3], ['Dragon bones', 2], ['Bones', 900]]));
+    expect(few.slice(0, 5)).toEqual([
+      ['Superior dragon bones', 'Superior dragon bones', 3], ['Superior dragon bones', 'Dragon bones', 1], ['Superior dragon bones', 'Dragon bones', 1],
+      ['Superior dragon bones', 'Bones', 1], ['Superior dragon bones', 'Bones', 1],
+    ]);
+    expect(few).toHaveLength(18);
   });
 
   it('has the set tabs of a fight where its gear is for one, and none where it is not', () => {
@@ -444,7 +498,9 @@ describe('the wiki pages of the skilling places', () => {
     expect(worn(setup(skillingActivity('Forestry/Strategies'), skiller()))).toEqual({
       weapon: 'Dragon axe', head: 'Graceful hood', body: 'Graceful top', legs: 'Graceful legs', hands: 'Graceful gloves', feet: 'Graceful boots', cape: 'Graceful cape',
     });
-    expect(worn(setup(skillingActivity('Guardians of the Rift/Strategies'), skiller()))).toMatchObject({ weapon: 'Rune pickaxe', legs: 'Graceful legs', feet: 'Graceful boots' });
+    expect(worn(setup(skillingActivity('Guardians of the Rift/Strategies'), skiller()))).toMatchObject({
+      weapon: 'Rune pickaxe', head: 'Prospector helmet', body: 'Varrock armour 2', cape: 'Graceful cape', hands: 'Graceful gloves', legs: 'Graceful legs', feet: 'Graceful boots',
+    });
   });
 
   it('the Volcanic Mine wears the pickaxe its inventory packs', () => {

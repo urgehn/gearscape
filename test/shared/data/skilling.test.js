@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { tables } from '../../../src/shared/data/index.js';
-import { SKILLING_SKILLS, axeSpeeds, toolRows, validateSkilling } from '../../../src/shared/data/validate.js';
+import { SKILLING_SKILLS, axeSpeeds, goodsRows, toolRows, validateSkilling } from '../../../src/shared/data/validate.js';
 import { SKILL_KEYS } from '../../../src/shared/skills.js';
 import { SKILLING_GOLDEN, equipment, index, toolPages } from '../setup/data.js';
 
@@ -23,6 +23,8 @@ function quotesOf(value) {
   if (!Array.isArray(value) && typeof value.page === 'string' && typeof value.quote === 'string') return [value];
   return Object.values(value).flatMap(quotesOf);
 }
+// The table of the goods of a place as the wiki writes it, the figures falling in the order given.
+const goodsTable = (items) => ['{| class="wikitable"', '|+', '!colspan=2|Item', '!XP/h (Gilded)', '!XP/h (Chaos)', ...items.flatMap((name, i) => ['|-', `|{{plinkt|${name}}}`, `|1||${1000 - i},000||N/A`]), '|}', ''].join('\n');
 // A page for every page the table names: its quotes, one to a line; the two tool pages whole.
 function quotePages() {
   const pages = new Map();
@@ -30,6 +32,7 @@ function quotePages() {
   for (const place of shipped.places) if (!pages.has(place.page)) pages.set(place.page, '');
   for (const outfit of Object.values(shipped.outfits)) if (!pages.has(outfit.page)) pages.set(outfit.page, '');
   for (const [title, text] of toolPages()) pages.set(title, text);
+  for (const { goods } of shipped.places) if (goods !== undefined) pages.set(goods.page, `${pages.get(goods.page) ?? ''}${goodsTable(goods.items)}`);
   return pages;
 }
 // The quests the table names, as the quest bucket and the quest list would give them.
@@ -140,6 +143,7 @@ describe('skilling.json', () => {
       'black-chinchompas': ['Box trap', 'Royal seed pod', 'Anti-venom+(4)'],
       'blast-mine': ['chisel', 'Tinderbox', 'Dynamite', 'Stamina potion(4)'],
       'sandstone-rocks': ['Waterskin(4)', 'Stamina potion(4)'],
+      'boat-combat': ['Dragon cannonball', 'Rosewood repair kit'],
       'blast-furnace': ['Coal bag', 'Stamina potion(4)'],
       'sorceresss-garden': ['Pestle and mortar', 'Beer glass', 'Stamina potion(4)'],
       forestry: ['Forestry basket', 'Log basket'],
@@ -342,6 +346,25 @@ describe('validateSkilling', () => {
     expect(problemsOf((table) => { skillRow(table, 'mining').method = 'iron'; })).toEqual(['skill "mining": method is no field of a skill']);
   });
 
+  it('skilling: what a place of a fight is dressed for, and the goods its skill is trained with', () => {
+    expect(shipped.places.filter((row) => row.gear === 'combat').map((row) => [row.id, row.wears])).toEqual([
+      ['skilling:black-chinchompas', 'defence'], ['skilling:chaos-temple', 'defence'], ['skilling:boat-combat', 'ranged'], ['skilling:rogues-castle', 'prayer'],
+    ]);
+    expect(problemsOf((table) => { delete placeRow(table, 'rogues-castle').wears; })).toEqual(['place "skilling:rogues-castle": wears is one of prayer, defence, ranged']);
+    expect(problemsOf((table) => { placeRow(table, 'rogues-castle').wears = 'defence'; })).toEqual(['place "skilling:rogues-castle": no quote says that it is dressed for "magic defence"']);
+    expect(problemsOf((table) => { placeRow(table, 'abyss').wears = 'prayer'; })).toEqual(['place "skilling:abyss": wears and goods belong to a place whose gear is for a fight']);
+
+    const goodsOf = (change) => problemsOf((table) => change(placeRow(table, 'chaos-temple').goods));
+    const place = 'place "skilling:chaos-temple": ';
+    expect(goodsOf((goods) => { goods.items = ['Dragon bones']; })).toEqual([`${place}goods must be { noun, page, column, items } with two items or more, each once`]);
+    expect(goodsOf((goods) => { goods.items.push('Coal'); })).toEqual([`${place}goods: the table of the page does not list Coal`]);
+    expect(goodsOf((goods) => { goods.items.pop(); })).toEqual([`${place}goods: the table of the page lists Burnt bones as well`]);
+    expect(goodsOf((goods) => { goods.items.reverse(); })).toEqual([`${place}goods: Wolf bones stands below an item with a lower figure`]);
+    expect(goodsOf((goods) => { goods.column = 'XP/h (Ectofuntus)'; })).toEqual([`${place}goods: the page "Pay-to-play Prayer training" has no table with the column "XP/h (Ectofuntus)"`]);
+    expect(goodsRows(goodsTable(['Dragon bones', 'Bones']), 'XP/h (Chaos)')).toEqual([{ name: 'Dragon bones', figure: 1_000_000 }, { name: 'Bones', figure: 999_000 }]);
+    expect(goodsRows(null, 'XP/h (Chaos)')).toEqual([]);
+  });
+
   it('skilling: the fields of a place', () => {
     expect(problemsOf((table) => { table.places.pop(); })).toEqual(['places: the table has 18 places, not 19']);
     expect(problemsOf((table) => { placeRow(table, 'abyss').id = 'abyss'; })).toEqual(['place "abyss": the id is "skilling:" and lower-case words joined by hyphens']);
@@ -358,6 +381,8 @@ describe('validateSkilling', () => {
     // What it packs is held as what a skill packs is.
     const packOf = (table) => placeRow(table, 'blast-mine').pack;
     expect(problemsOf((table) => { packOf(table)[0].job = 'anvil'; })).toEqual(['place "skilling:blast-mine": there is no hand tool "anvil"']);
+    expect(problemsOf((table) => { packOf(table)[0].requires = null; })).toEqual(['place "skilling:blast-mine": requires is no field of a job']);
+    expect(problemsOf((table) => { delete packOf(table)[0].evidence; })).toEqual(['place "skilling:blast-mine": evidence must be a list of { page, quote } with at least one']);
     expect(problemsOf((table) => { packOf(table)[1].names = ['Tinder']; })).toEqual(['place "skilling:blast-mine": no item of the item index is called "Tinder"']);
     expect(problemsOf((table) => { packOf(table)[2].says = 'Frees 5 ores'; })).toEqual(['place "skilling:blast-mine": says must be words that end with a full stop']);
     expect(problemsOf((table) => { packOf(table)[2].evidence = []; })).toEqual(['place "skilling:blast-mine": evidence must be a list of { page, quote } with at least one']);

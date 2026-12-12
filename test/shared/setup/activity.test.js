@@ -611,7 +611,7 @@ describe('activity', () => {
       headingPath: [],
       orient: 'v',
       cells: [...cells, ...Array.from({ length: 23 }, () => null)],
-      overflow: [parseInvCell('Coins 10000\\25000')],
+      overflow: [parseInvCell('Coins 10000\\25000'), parseInvCell('Coin pouch 28')],
       runePouch: null,
       source: 'Inventory',
     });
@@ -633,9 +633,11 @@ describe('activity', () => {
     expect(potion.ref.itemIds).toEqual(expect.arrayContaining([2434, 139, 141, 143]));
     expect(template).toMatchObject({ kind: 'unresolved', wikiName: null, ref: null, clsMembers: [] });
     expect(inventory.cells.slice(5)).toEqual(Array.from({ length: 23 }, () => null));
-    // The picture name of a stack of coins is no item name.
-    expect(inventory.overflow).toHaveLength(1);
-    expect(inventory.overflow[0]).toMatchObject({ kind: 'unresolved', wikiName: 'Coins 10000', qty: 25000 });
+    // The picture name of a stack of coins stands for the coins; no other picture name does for its item.
+    expect(inventory.overflow).toHaveLength(2);
+    expect(inventory.overflow[0]).toMatchObject({ raw: 'Coins 10000\\25000', kind: 'item', wikiName: 'Coins', qty: 25000, ref: { wikiName: 'Coins' } });
+    expect(inventory.overflow[0].ref.itemIds).toContain(995);
+    expect(inventory.overflow[1]).toMatchObject({ kind: 'unresolved', wikiName: 'Coin pouch 28' });
   });
 
   it('example loadouts are resolved, and share their inventory with the variant', () => {
@@ -701,7 +703,7 @@ describe('activity', () => {
 
   it('carries the mark of a skilling activity, and none without one', () => {
     const pages = [parsedPage('Vorkath/Strategies')];
-    const keys = ['id', 'kind', 'title', 'skilling', 'wilderness', 'wikiPages', 'categories', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
+    const keys = ['id', 'kind', 'title', 'skilling', 'wilderness', 'training', 'wikiPages', 'categories', 'slayer', 'monsters', 'variants', 'extras', 'unresolved'];
 
     const plain = buildActivity(specOf(pages), activityEnv());
     expect(Object.keys(plain)).toEqual(keys);
@@ -715,6 +717,16 @@ describe('activity', () => {
     expect(marked.skilling).toBe(true);
     // The mark changes nothing else of the activity.
     expect({ ...marked, skilling: false }).toEqual(plain);
+  });
+
+  it('carries what a skilling place is dressed for as a copy, and nothing of any other activity', () => {
+    const training = { wears: 'defence', goods: { noun: 'bones', items: ['Dragon bones', 'Bones'] } };
+    const place = buildActivity(specOf([parsedPage('Vorkath/Strategies')], { kind: 'skilling', training }), activityEnv());
+
+    expect(place.training).toEqual(training);
+    expect(place.training.goods.items).not.toBe(training.goods.items);
+    for (const kind of ['boss', 'slayerTask', 'monster']) expect(buildActivity(specOf([], { kind, training }), activityEnv()).training, kind).toBeNull();
+    expect(buildActivity(specOf([], { kind: 'skilling' }), activityEnv()).training).toBeNull();
   });
 
   it("activity: a boss's activity carries its place in the Wilderness, every other activity null", () => {
@@ -820,6 +832,7 @@ describe('activity', () => {
       title: 'None',
       skilling: false,
       wilderness: null,
+      training: null,
       wikiPages: [],
       categories: [],
       slayer: null,

@@ -157,6 +157,7 @@ const CATALOGUE = [
   'SKILL_TABLE RULE info',
   'SKILL_NONE WIKI info',
   'SKILL_PACK RULE info',
+  'SKILL_GOODS WIKI info',
   'SKILL_NO_TABLE WIKI info',
   'SKILL_HOUSE RULE info',
   'TOOL_CARRY RULE info',
@@ -1128,6 +1129,16 @@ const SENTENCES = [
   ['SKILL_ENERGY', {}, 'Carried to restore run energy.'],
   ['SKILL_NONE', { skill: 'Sailing' }, "The wiki's list of skilling equipment has nothing for Sailing."],
   ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. GearScape packs what the wiki says to bring.'],
+  [
+    'SKILL_GOODS',
+    { wikiItem: 'Superior dragon bones', chosen: 'Dragon bones', noun: 'bones' },
+    'Superior dragon bones was not found in your synced bank. Of the bones found there, Dragon bones give the most experience.',
+  ],
+  [
+    'SKILL_GOODS',
+    { wikiItem: 'Superior dragon bones', chosen: 'Dragon bones', noun: 'bones', left: true, have: 3, need: 517 },
+    'Only 3 of 517 Superior dragon bones were found in your synced bank. Of the bones left there, Dragon bones give the most experience.',
+  ],
   ['SKILL_NO_TABLE', { place: 'Blast mine', skill: 'Mining' }, 'The wiki page has no gear table for Blast mine now. Use the general Mining setup instead.'],
   [
     'SKILL_TABLE',
@@ -1857,9 +1868,9 @@ describe('reasons: the catalogue', () => {
     // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
     // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
-    // for a list or a table the wiki does not have.
-    expect(codes).toHaveLength(253);
-    expect(new Set(codes).size).toBe(253);
+    // for a list or a table the wiki does not have, and one for other goods of the skill.
+    expect(codes).toHaveLength(254);
+    expect(new Set(codes).size).toBe(254);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1904,6 +1915,7 @@ describe('reasons: the catalogue', () => {
       INV_SWITCH_AMMO: ['fires', 'wikiFires'],
       // What was found of the wiki's item, where a part was; what does the job already.
       INV_SUB_SHORT: ['have', 'need'],
+      SKILL_GOODS: ['left', 'have', 'need'],
       INV_SPARE: ['by', 'have', 'need'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],

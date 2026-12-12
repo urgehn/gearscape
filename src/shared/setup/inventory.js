@@ -251,6 +251,21 @@ function healsByBrew(cells, ctx) {
   return own.some((cell) => cell.kind === 'item' && isPage(cell.ref, ctx.index, BREW)) && !own.some((cell) => jobOfCell(cell, ctx) === FOOD);
 }
 
+// Whether a slot the bank has nothing for holds more to heal with. Never in a skilling setup; where a skill
+// is trained in the gear of a fight (activity.training) only the slot of something that heals: food does
+// the job of no Locator orb there, and not that of the bones.
+function takesSpare(call, cell, ctx) {
+  if (call?.activity?.skilling === true) return false;
+  if (!isObject(call?.activity?.training)) return true;
+  return jobOfCell(cell, ctx) === FOOD || (cell.kind === 'item' && isPage(cell.ref, ctx.index, BREW));
+}
+// The goods of the skill a place trains, where an item is one of them: { noun, items }, the best first; else
+// null. The wiki's page packs one of them, and any other does the job.
+function goodsOf(call, name) {
+  const goods = call?.activity?.training?.goods ?? null;
+  return goods !== null && goods.items.some((item) => lower(item) === lower(name)) ? goods : null;
+}
+
 // The ids a cell may count as held: every version of its item, for a pouch also the other
 // pouch, and for a placeholder everything that may fill a cell of its class.
 function countedIds(cell, ctx) {
@@ -772,6 +787,11 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     }
     if (family > 0) return said('partial', family, reason('INV_PARTIAL', { have: family, need }));
 
+    // Other goods of the skill that is trained: bones for the bones the wiki packs.
+    const goods = bankMode ? goodsOf(call, name) : null;
+    const other = goods === null ? null : firstListed(goods.items);
+    if (other !== null) return said('substitute', 0, reason('SKILL_GOODS', { wikiItem: name, chosen: other.name, noun: goods.noun }), { chosen: memberView(other), source: other.source });
+
     // Another item of its class; else one of a class the table lets stand in for it.
     const job = bankMode ? jobOfCell({ kind: 'item', ref }, ctx) : null;
     const stand = job === null ? null : nextOf(job, ownership.qty, need);
@@ -921,10 +941,19 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
   const ownSaid = { cells: new Map(), overflow: new Map() };
   const isEmpty = ([where, i, cell]) => !isAdded(cell) && !((filled[where].get(i)?.n ?? 0) > 0);
   for (const [where, i, cell] of bankMode ? placed.filter(isEmpty) : []) {
+    const { need, have, warning } = groups.get(groupKey(cell)).verdict;
+    // Of the goods of the skill a place trains the best that is left, in the order of the table.
+    const goods = cell.kind === 'item' ? goodsOf(call, cell.ref.wikiName) : null;
+    const other = goods?.items.map((item) => ({ item, ids: index.idsOfPage(item) })).find(({ ids }) => leftIn(ids) > 0) ?? null;
+    if (other !== null) {
+      filled[where].set(i, fill(sourceOf(other.ids), cell.qty ?? 1));
+      const why = reason('SKILL_GOODS', { wikiItem: cell.ref.wikiName, chosen: other.item, noun: goods.noun, left: true, ...(have > 0 ? { have, need } : {}) });
+      ownSaid[where].set(i, { need, ...said('substitute', have ?? 0, why, { chosen: memberRef(index, { page: other.item, id: other.ids[0] }) }) });
+      continue;
+    }
     const job = jobOfCell(cell, ctx);
     const next = job === null ? null : nextOf(job, leftOf);
     if (next === null || !isText(next.clsText)) continue;
-    const { need, have, warning } = groups.get(groupKey(cell)).verdict;
     const got = fill(next.source, cell.qty ?? 1);
     filled[where].set(i, got);
     const clsText = cell.kind === 'class' ? placeholderText(cell, classIndex) : null;
@@ -990,11 +1019,11 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     say(null);
   }
   // What is still empty holds more to heal with: the job of the cell is done by an item in use, or the
-  // bank has nothing for it. Only in the 28; past them nothing is added. A skilling activity leaves
-  // such a slot free.
+  // bank has nothing for it. Only in the 28; past them nothing is added. takesSpare() says which
+  // activities leave such a slot free.
   const brews = healsByBrew(all, ctx) ? index.idsOfPage(BREW) : [];
   const spareOf = () => (leftIn(brews) > 0 ? { name: BREW, page: BREW, id: brews[0], have: leftIn(brews), source: sourceOf(brews) } : nextOf(FOOD, leftOf));
-  for (const [where, i, cell] of bankMode && call?.activity?.skilling !== true ? placed.filter(isEmpty) : []) {
+  for (const [where, i, cell] of bankMode ? placed.filter((entry) => isEmpty(entry) && takesSpare(call, entry[2], ctx)) : []) {
     const next = where === 'cells' ? spareOf() : null;
     if (next === null) continue;
     const { status, need, have, ...rest } = groups.get(groupKey(cell)).verdict;
@@ -1686,7 +1715,7 @@ function checkLayout(result, grid, ctx, worn, roles, fault) {
 // a gear switch is never a substitute without one; a cell said to be covered is, by an item that is
 // held and in use; and, with `roles`, no gear switch of which nothing is found is left without what
 // takeOver() of takeover.js gives it. In bank mode no slot of the 28 stands empty while food is left
-// in the bank, but for a skilling activity. The tools of a skilling setup are held to checkToolCells()
+// in the bank, but for what takesSpare() leaves free. The tools of a skilling setup are held to checkToolCells()
 // of skilling/cells.js instead (K2, K4 and K5 of the stage 3b part 2 plan), in the grid with the tool it
 // carries.
 // switches: { worn: [itemId] } for the grid of a "Void with switches" tab, in bank mode (the set
@@ -1788,12 +1817,20 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   }
   if (mode === 'bank' && isPacked(given)) checkPack(placed, given, ctx, call, { worn: listOf(roles?.worn) }, fault);
   checkStandIns(placed.filter(([, cell, shown]) => cell !== null && isObject(shown) && shown.raw === cell.raw), grid, ctx, call, mode, roles, fault);
-  if (mode === 'bank' && call?.activity?.skilling !== true) {
-    // No slot of the 28 stands empty while food is left in the bank.
+  if (mode === 'bank' && isObject(call?.activity?.training)) {
+    // Nor does one for the goods of the skill, while the bank holds any of them.
+    const goods = call.activity.training.goods?.items ?? [];
+    const held = goods.find((item) => ownership.total(ctx.index.idsOfPage(item)) > 0);
+    for (const [where, cell, shown] of held === undefined ? [] : placed) {
+      if (cell?.kind === 'item' && shown?.status === 'missing' && goodsOf(call, cell.ref.wikiName) !== null) fault(where, `K4: ${cell.ref.wikiName} is left empty, and the bank holds ${held}`);
+    }
+  }
+  if (mode === 'bank') {
+    // No slot of the 28 stands empty while food is left in the bank, where it may hold some.
     const spare = classIndex.standIns(FOOD).find(({ ids }) => ownership.total(ids)
       > [...drawn.values()].filter((each) => each.ids.some((id) => ids.includes(id))).reduce((sum, each) => sum + each.held, 0));
     for (const [where, cell, shown] of spare === undefined ? [] : placed.slice(0, SLOTS)) {
-      if (cell !== null && isObject(shown) && shown.held === 0) fault(where, `the slot is left empty, and ${spare.pages[0]} is left in the bank`);
+      if (cell !== null && isObject(shown) && shown.held === 0 && takesSpare(call, cell, ctx)) fault(where, `the slot is left empty, and ${spare.pages[0]} is left in the bank`);
     }
   }
 

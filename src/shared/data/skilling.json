@@ -1625,8 +1625,13 @@
           "page": "Hunter training",
           "quote": "Requires partial completion of the Eagles' Peak quest to be able to set box traps. Hunting black chinchompas offers the fastest Hunter experience from level 73 onwards"
         },
-        { "page": "Hunter training", "quote": "They can only be found in the Wilderness Hunter area in level 32–36 Wilderness" }
+        { "page": "Hunter training", "quote": "They can only be found in the Wilderness Hunter area in level 32–36 Wilderness" },
+        {
+          "page": "Hunter training",
+          "quote": "It is generally best to use equipment that prioritises magic defence while having good defences against melee and ranged attacks."
+        }
       ],
+      "wears": "defence",
       "pack": [
         {
           "names": ["Box trap"],
@@ -1682,7 +1687,11 @@
       "wilderness": null,
       "evidence": [{ "page": "Blast mine/Strategies", "quote": "* {{SCP|Mining|43|link=yes}}" }],
       "pack": [
-        { "job": "chisel" },
+        {
+          "job": "chisel",
+          "says": "Excavates the rock for the dynamite.",
+          "evidence": [{ "page": "Blast mine/Strategies", "quote": "* [[Chisel]]" }, { "page": "Blast mine/Strategies", "quote": "Excavate, place, and light dynamite on rock 1" }]
+        },
         {
           "names": ["Tinderbox"],
           "says": "Lights the dynamite.",
@@ -1734,8 +1743,44 @@
         {
           "page": "Pay-to-play Prayer training",
           "quote": "Offering bones at the altar within the Wilderness' Chaos Temple is a slightly slower but much cheaper alternative to the gilded altar in a POH. As the temple is located in a multi-combat area within level 38 Wilderness"
+        },
+        {
+          "page": "Pay-to-play Prayer training",
+          "quote": "It is generally best prioritise Magic defence while having decent defensive bonuses against Melee and Ranged attacks."
         }
-      ]
+      ],
+      "wears": "defence",
+      "goods": {
+        "noun": "bones",
+        "page": "Pay-to-play Prayer training",
+        "column": "XP/h (Chaos)",
+        "items": [
+          "Superior dragon bones",
+          "Ourg bones",
+          "Dagannoth bones",
+          "Hydra bones",
+          "Frost dragon bones",
+          "Raurg bones",
+          "Lava dragon bones",
+          "Fayrg bones",
+          "Drake bones",
+          "Wyvern bones",
+          "Dragon bones",
+          "Strykewyrm bones",
+          "Wyrm bones",
+          "Babydragon bones",
+          "Shaikahan bones",
+          "Zogre bones",
+          "Wyrmling bones",
+          "Big bones",
+          "Jogre bones",
+          "Bat bones",
+          "Monkey bones",
+          "Bones",
+          "Wolf bones",
+          "Burnt bones"
+        ]
+      }
     },
     {
       "id": "skilling:guardians-of-the-rift",
@@ -1768,7 +1813,27 @@
       "gear": "combat",
       "requires": { "t": "skill", "skill": "sailing", "level": 28 },
       "wilderness": null,
-      "evidence": [{ "page": "Boat combat", "quote": "Proper ship combat is unlocked once the player has reached level 28 Sailing" }]
+      "evidence": [
+        { "page": "Boat combat", "quote": "Proper ship combat is unlocked once the player has reached level 28 Sailing" },
+        { "page": "Boat combat", "quote": "When fired by a player, the player's visible Ranged level is used instead of their Sailing level" },
+        { "page": "Boat combat", "quote": "Maximise prayer bonus as the cannon does not use the accuracy or strength bonus from this slot." }
+      ],
+      "wears": "ranged",
+      "pack": [
+        {
+          "names": ["Dragon cannonball", "Rune cannonball", "Adamant cannonball", "Mithril cannonball", "Steel cannonball", "Iron cannonball", "Bronze cannonball"],
+          "says": "Fired by the cannon, which takes those of its own tier and below.",
+          "evidence": [
+            { "page": "Boat combat", "quote": "After a cannon is built, the player must have cannonballs in their inventory or storage." },
+            { "page": "Boat combat", "quote": "can fire all types of cannonballs at or below its own tier" }
+          ]
+        },
+        {
+          "names": ["Rosewood repair kit", "Ironwood repair kit", "Camphor repair kit", "Mahogany repair kit", "Teak repair kit", "Oak repair kit", "Repair kit"],
+          "says": "Repairs the boat in a fight.",
+          "evidence": [{ "page": "Boat combat", "quote": "Players can repair their ship from damage incurred by monsters via repair kits" }]
+        }
+      ]
     },
     {
       "id": "skilling:blast-furnace",
@@ -1829,8 +1894,10 @@
       "wilderness": { "zone": "in", "minLevel": 52, "maxLevel": 56, "source": "https://oldschool.runescape.wiki/w/Rogues'_Castle" },
       "evidence": [
         { "page": "Chest (Rogues' Castle)/Strategies", "quote": "* {{SCP|Thieving|84|link=yes}}" },
-        { "page": "Rogues' Castle", "quote": "The Rogues' Castle is a building located in the deep Wilderness, specifically in levels 52-56." }
-      ]
+        { "page": "Rogues' Castle", "quote": "The Rogues' Castle is a building located in the deep Wilderness, specifically in levels 52-56." },
+        { "page": "Chest (Rogues' Castle)/Strategies", "quote": "* Gear with high {{SCP|Prayer}}[[Prayer bonus]]" }
+      ],
+      "wears": "prayer"
     },
     {
       "id": "skilling:forestry",

@@ -938,6 +938,8 @@ describe('rankSlot and comparedMetrics', () => {
     expect(comparedMetrics('magic')).toEqual(['magic damage', 'magic attack', 'prayer bonus', 'total defence bonus']);
     // No class, or one that is none to compare by: prayer, then the defences.
     for (const cls of [null, undefined, 'mixed']) expect(comparedMetrics(cls), String(cls)).toEqual(['prayer bonus', 'total defence bonus']);
+    // Where a skill is trained among players who attack, the wiki asks for magic defence first.
+    expect(comparedMetrics('defence')).toEqual(['magic defence bonus', 'total defence bonus', 'prayer bonus']);
     // Each a bonus slotMetric() reads, and a new array each time.
     for (const cls of ['melee', 'ranged', 'magic', null]) {
       for (const metric of comparedMetrics(cls)) expect(slotMetric(metric), metric).not.toBeNull();

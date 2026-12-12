@@ -2480,10 +2480,14 @@ const SKILLING_FIELDS = {
   outfit: ['label', 'skill', 'page', 'pieces', 'says', 'scope', 'requires', 'requiresOf', 'evidence'],
   skill: ['skill', 'tool', 'outfits', 'items', 'pack', 'moves', 'product', 'bosses'],
   'worn item': ['slot', 'names', 'says', 'scope', 'requires', 'notAt', 'evidence'],
+  job: ['job', 'says', 'evidence'],
   'packed item': ['names', 'says', 'requires', 'notWith', 'evidence'],
   boss: ['key', 'evidence'],
-  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack'],
+  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack', 'wears', 'goods'],
+  goods: ['noun', 'page', 'column', 'items'],
 };
+// What a place whose gear is for a fight is dressed for, and the words a quote of it says so with.
+const SKILLING_WEARS = { prayer: 'prayer bonus', defence: 'magic defence', ranged: 'ranged' };
 
 // The number a cell of a wiki table holds, without its footnotes, or null when it holds none.
 function cellNumber(cell) {
@@ -2526,6 +2530,24 @@ export function axeSpeeds(wikitext) {
     if (at === 0) return [[name, PLAIN_SPEED]];
     return shares[at] === undefined ? [] : [[name, Number(shares[at])]];
   }));
+}
+
+// The rows of the table of a page that has a column of this name, "XP/h (Chaos)", each with the figure in
+// that column. The first cell of a row names the item, the others stand behind one another on its lines.
+// → [{ name, figure }] in page order, without the rows that hold no figure there.
+export function goodsRows(wikitext, column) {
+  if (typeof wikitext !== 'string' || typeof column !== 'string') return [];
+  return [...wikitext.matchAll(/^\{\|[\s\S]*?^\|\}/gm)].flatMap(([table]) => {
+    const [head, ...rows] = table.split(/^\|-.*$/m);
+    const at = head.split('\n').filter((line) => line.startsWith('!')).findIndex((line) => line.slice(1).split('|').at(-1).trim() === column);
+    if (at < 1) return [];
+    return rows.flatMap((row) => {
+      const name = /\{\{\s*plinkt\s*\|([^|}]+)/i.exec(row)?.[1]?.trim();
+      const cells = row.split('\n').filter((line) => line.startsWith('|') && !/\{\{\s*plinkt/i.test(line)).flatMap((line) => line.slice(1).split('||'));
+      const figure = Number((cells[at - 1] ?? '').trim().replaceAll(',', '') || NaN);
+      return name && Number.isFinite(figure) ? [{ name, figure }] : [];
+    });
+  });
 }
 
 // Whether one quote holds every one of `words`, for one of `ways` (lists of words). A word that is a
@@ -2612,6 +2634,26 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     : []);
   const pageSaved = (page) => (pages instanceof Map && isText(page) && typeof pages.get(page) !== 'string' ? [`its page "${page}" is not saved`] : []);
   const objectsOf = (list) => (Array.isArray(list) ? list.filter(isObject) : []);
+  // The goods of a place: the items of a column of a table of the wiki, the highest figure first.
+  const goodsProblems = (goods) => {
+    if (!isObject(goods) || ![goods.noun, goods.page, goods.column].every(isText) || !isTextList(goods.items) || goods.items.length < 2 || new Set(goods.items).size !== goods.items.length) {
+      return ['goods must be { noun, page, column, items } with two items or more, each once'];
+    }
+    const found = [...strayFields(goods, 'goods'), ...unknownItems(goods.items), ...pageSaved(goods.page)];
+    if (!(pages instanceof Map) || typeof pages.get(goods.page) !== 'string') return found;
+    const rows = goodsRows(pages.get(goods.page), goods.column);
+    if (rows.length === 0) return [...found, `goods: the page "${goods.page}" has no table with the column "${goods.column}"`];
+    const figureOf = new Map(rows.map(({ name, figure }) => [name, figure]));
+    const off = goods.items.filter((name) => !figureOf.has(name));
+    const left = rows.map(({ name }) => name).filter((name) => !goods.items.includes(name));
+    const turned = goods.items.find((name, i) => i > 0 && figureOf.get(name) > figureOf.get(goods.items[i - 1]));
+    return [
+      ...found,
+      ...(off.length > 0 ? [`goods: the table of the page does not list ${off.join(', ')}`] : []),
+      ...(left.length > 0 ? [`goods: the table of the page lists ${left.join(', ')} as well`] : []),
+      ...(turned === undefined ? [] : [`goods: ${turned} stands below an item with a lower figure`]),
+    ];
+  };
 
   // The tools of mining, woodcutting and fishing.
   const tools = isObject(table.tools) ? table.tools : {};
@@ -2759,7 +2801,11 @@ export function validateSkilling(table, { equipment = null, index = null, questN
 
   // What the entries of a skill and of a place share: what a hand tool of a job is called, and what is
   // said of an item.
-  const jobsOf = (pack) => pack.filter((entry) => entry?.job !== undefined && (!Object.hasOwn(handTools, entry.job) || Object.keys(entry).length !== 1)).map((entry) => `there is no hand tool "${entry.job}"`);
+  const jobsOf = (pack) => pack.filter((entry) => entry?.job !== undefined).flatMap((entry) => {
+    if (!Object.hasOwn(handTools, entry.job)) return [`there is no hand tool "${entry.job}"`];
+    // The hand tools say what they are for; where it is another thing there, the entry says it.
+    return [...strayFields(entry, 'job'), ...(entry.says === undefined && entry.evidence === undefined ? [] : [...evidenceOf(entry), ...saysOf(entry)])];
+  });
   const heldTo = (entry, kind) => [
     ...strayFields(entry, kind), ...evidenceOf(entry), ...saysOf(entry), ...requirementOf(entry.requires, 'requires', quotesOf(entry)), ...unknownItems(entry.names),
   ];
@@ -2839,6 +2885,11 @@ export function validateSkilling(table, { equipment = null, index = null, questN
         if (level !== null && !namedInOne(quotes, [['wilderness', String(level)]])) say(`no quote names level ${level} Wilderness`);
       }
     }
+    // What the gear of a fight is worn for where a skill is trained in it, and the goods of that skill.
+    if (place.gear === 'combat' && !Object.hasOwn(SKILLING_WEARS, place.wears ?? '')) say(`wears is one of ${Object.keys(SKILLING_WEARS).join(', ')}`);
+    else if (place.gear === 'combat' && quotes.length > 0 && !namedInOne(quotes, [[SKILLING_WEARS[place.wears]]])) say(`no quote says that it is dressed for "${SKILLING_WEARS[place.wears]}"`);
+    if (place.gear === 'skill' && (place.wears !== undefined || place.goods !== undefined)) say('wears and goods belong to a place whose gear is for a fight');
+    if (place.goods !== undefined) goodsProblems(place.goods).forEach(say);
     // What is packed at a place whose page has a gear table and no inventory.
     if (place.pack === undefined) continue;
     if (!Array.isArray(place.pack) || place.pack.length === 0) {

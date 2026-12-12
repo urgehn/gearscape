@@ -22,6 +22,9 @@ function partOf(page) {
   return { ...page, variants: page.variants.filter((variant) => isTable(variant) || near(variant)), extras: page.extras.filter(near) };
 }
 
+// What a place whose gear is for a fight is dressed for, and the goods its skill is trained with.
+const trainingOf = ({ wears, goods }) => (wears === undefined ? null : { wears, goods: goods === undefined ? null : { noun: goods.noun, items: [...goods.items] } });
+
 // A page without any inventory with the one GearScape packs, on each of its gear tables.
 function packed(page, place, table) {
   if (place.pack === undefined || page.extras.length > 0 || page.variants.some((variant) => variant.inventories.length > 0)) return page;
@@ -64,7 +67,7 @@ export function buildSkilling({ table, skillIndex, pages, bossName, env }) {
     const page = pages?.(place.page) ?? null;
     const held = env !== null && page !== null && page.variants.some(isTable);
     const activity = held
-      ? buildActivity(spec(id, place.label, packed(partOf(page), place, table), 'strategy', { skilling: place.gear === 'skill', wilderness: place.wilderness }), env)
+      ? buildActivity(spec(id, place.label, packed(partOf(page), place, table), 'strategy', { skilling: place.gear === 'skill', wilderness: place.wilderness, training: trainingOf(place) }), env)
       : null;
     return { id, title: place.label, skill: place.skills[0], activity };
   }
