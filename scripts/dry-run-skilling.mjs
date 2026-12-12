@@ -16,7 +16,8 @@
 // rows its picture leads to, the gear of a place from the template on its page, and the bones of an altar
 // from the table of its page. Names are matched to items by the reading of the switch check
 // (scripts/dry-run-sets.mjs). What GearScape judges and no page says (which skills are trained on the
-// move, what a place is dressed for) it reads from src/shared/data/skilling.json.
+// move, what saves weight, what a place is dressed for) and what stands for a skill on another page than
+// "Skilling equipment" it reads from src/shared/data/skilling.json, whose quotes it holds to the pages.
 //
 // It prints counts and times, and one line per fault with the bank, the setup and the item. Every bank is
 // synthetic; an account file is not read. It is offline: the network it hands the engines fails every
@@ -41,9 +42,9 @@ const USAGE = 'usage: node scripts/dry-run-skilling.mjs --saved <dir> [--cache <
 export const SKILLING_BANKS = Object.freeze(['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low']);
 const DEFAULT_CACHE = path.join(os.tmpdir(), 'gearscape-dry-run-skilling-cache');
 const MODES = ['bank', 'recommended'];
-// The accounts a bank is run for: its own levels, those of a new account, and one whose levels and
-// quests no sync has told.
-export const SKILLING_FORMS = Object.freeze(['own', 'new', 'unknown']);
+// The accounts a bank is run for: its own levels, those of a new account, one whose levels and quests no
+// sync has told, and its own levels with everything in the bank that the skilling table names.
+export const SKILLING_FORMS = Object.freeze(['own', 'new', 'unknown', 'table']);
 // The most a build may take, in milliseconds: the budget of a setup of the boss pass, and the same for
 // the page of a skill.
 export const SKILLING_BUDGETS_MS = Object.freeze({ slowestSetup: 100, slowestPage: 100 });
@@ -126,6 +127,13 @@ export function readTools(pages) {
   }
   return tools;
 }
+
+// Every item name anywhere in the skilling table: its outfits, items, tools, kits and pouches.
+const ITEM_KEYS = new Set(['name', 'names', 'looks', 'offHand']);
+const namesIn = (value) => (isObject(value) ? Object.entries(value).flatMap(([key, inner]) => {
+  if (key === 'pieces') return Object.values(inner).flat();
+  return ITEM_KEYS.has(key) ? listOf(inner).concat(isText(inner) ? inner : []) : namesIn(inner);
+}) : []);
 
 // The first cell of a table row after its headers: up to the next cell or the end of the row.
 const firstCell = (row) => {
@@ -291,14 +299,22 @@ export function skillingCheckData({ tables, values, pages }) {
     const open = `${stem(pic).split(' ').slice(0, -1).join(' ')} `;
     return everyId(gear.filter((row) => PIECES.includes(row.slot) && (close === null ? lower(row.name).startsWith(open) : stem(row.name).endsWith(close))));
   };
-  const graceful = new Set(everyId(gear.filter((row) => lower(row.name).startsWith('graceful '))));
+  const table = tables.skilling ?? { skills: [], places: [] };
+  const idsOfNames = (wanted) => everyId(wanted.flatMap((name) => gear.filter((row) => stem(row.name) === stem(name))));
+  // What saves weight where nothing helps the skill: the Graceful outfit in every colour with the cape that
+  // counts as its own, and the light pieces of no outfit.
+  const pieceNames = (outfit) => Object.values(outfit?.pieces ?? {}).flat();
+  const light = new Set([...everyId(gear.filter((row) => lower(row.name).startsWith('graceful '))), ...idsOfNames([...pieceNames(table.outfits?.graceful), ...pieceNames(table.light)])]);
+  const pageIds = new Map();
+  for (const row of listOf(values['item-index']?.rows)) pageIds.set(lower(row.page), [...(pageIds.get(lower(row.page)) ?? []), ...row.ids]);
   const listed = new Map([...lists].map(([skill, own]) => {
     // An infernal tool stands under the skill it trains on the side; it is the tool of another.
     const items = own.items.filter((name) => (tools.get(lower(name))?.skill ?? skill) === skill);
     return [skill, { names: new Set(own.items.map(stem)), ids: new Set([...items.flatMap((name) => names.resolve(name, null)), ...own.outfits.flatMap(piecesOf)]) }];
   }));
+  // What the table gives a skill beside that page: a kit, a trap that is held.
+  const inTable = new Map(table.skills.map((row) => [row.skill, new Set(idsOfNames(listOf(row.items).flatMap((item) => item.names)))]));
 
-  const table = tables.skilling ?? { skills: [], places: [] };
   const gearTables = new Map();
   const tablesOfPage = (title) => {
     if (!gearTables.has(title)) gearTables.set(title, readGearTables(pages.get(title) ?? ''));
@@ -310,7 +326,10 @@ export function skillingCheckData({ tables, values, pages }) {
     tools,
     toolOfId,
     listed,
-    graceful,
+    tableIds: distinct(namesIn(table).flatMap((name) => names.resolve(name, null))),
+    inTable,
+    light,
+    idsOfPage: (name) => pageIds.get(lower(name)) ?? [],
     places: new Map(table.places.map((place) => [place.id, place])),
     skills: new Map(table.skills.map((row) => [row.skill, row])),
     tablesOfPage,
@@ -436,15 +455,16 @@ function checkSlots({ fault, data, facts, worn, slots, own, composed, skill, ski
     if (composed && pick !== null) {
       const id = pick.ownedId;
       const known = onList.ids.has(id) || onList.names.has(stem(data.nameOf(id))) || data.toolOfId.get(id)?.skill === skill
-        || (moves && data.graceful.has(id)) || data.jobs.some((job) => job.ids.has(id));
+        || data.inTable.get(skill)?.has(id) || (moves && data.light.has(id)) || data.jobs.some((job) => job.ids.has(id));
       if (!known) fault('notOnList', `${slot}: ${pick.name}`);
     }
-    if ((pick !== null && reason?.code !== 'SKILL_ENERGY') || (slot === 'shield' && twoHanded)) continue;
+    if ((pick !== null && reason?.code !== 'SKILL_WEIGHT') || (slot === 'shield' && twoHanded)) continue;
     const list = composed ? onList.ids : new Set(listOf(own?.slots[slot]).flatMap((name) => data.resolve(name, slot)));
     const said = new Set(listOf(skipped).filter((each) => each.reason?.code !== 'NOT_FOUND').flatMap((each) => [lower(each.ref?.wikiName), lower(each.reason?.params?.item)]));
+    // One word on an item speaks for its other version: an uncharged ring asks what the charged one does.
     const could = facts.ids
-      .filter((id) => data.gearOf(id)?.slot === slot && !data.toolOfId.has(id) && (list.has(id) || (moves && pick === null && data.graceful.has(id))))
-      .find((id) => !said.has(lower(data.nameOf(id))));
+      .filter((id) => data.gearOf(id)?.slot === slot && !data.toolOfId.has(id) && (list.has(id) || (moves && pick === null && data.light.has(id))))
+      .find((id) => !said.has(lower(data.nameOf(id))) && !said.has(stem(data.nameOf(id))));
     if (could !== undefined) fault('blankSlot', `${slot}: ${pick === null ? 'blank' : `${pick.name} is worn for run energy`}, and the bank holds ${data.nameOf(could)}`);
     // The tool of the skill is worn, or carried with why.
     if (slot !== 'weapon' || pick !== null || isObject(carried)) continue;
@@ -457,7 +477,8 @@ function checkSlots({ fault, data, facts, worn, slots, own, composed, skill, ski
 // The bones of an altar: none of their cells is blank while the bank holds bones of that table which the
 // inventory does not pack yet. goods: their names, [] for a place without any.
 function checkGoods({ fault, data, facts, goods, inventories }) {
-  const stockOf = (name) => data.resolve(name, null).reduce((sum, id) => sum + (facts.ids.includes(id) ? facts.qty(id) : 0), 0);
+  // By its page: blessed bones share the name of bones the table of the altar lists, and it lists them not.
+  const stockOf = (name) => data.idsOfPage(name).reduce((sum, id) => sum + (facts.ids.includes(id) ? facts.qty(id) : 0), 0);
   for (const [k, inventory] of goods.length > 0 ? inventories.entries() : []) {
     const cells = listOf(inventory.cells).filter(isObject);
     // One cell may be a stack of bank notes: what a cell holds is counted, not the cells.
@@ -522,12 +543,18 @@ export function goldenProblems(bankName, views, data) {
 
 // --- The pass ------------------------------------------------------------------------------------
 
-// The account of a bank in one of SKILLING_FORMS.
-export function skillingAccount(bankName, form, at) {
+// The account of a bank in one of SKILLING_FORMS. tableIds: the items the form 'table' holds beside it.
+export function skillingAccount(bankName, form, at, tableIds = []) {
   const account = syntheticAccount(bankName, at);
   if (form === 'own') return account;
   const { skills, quests, ...sections } = account.sections;
   const own = { ...account, id: `${account.id} ${form}` };
+  if (form === 'table') {
+    const { bank } = sections;
+    const held = new Set(bank.value.items.map(({ id }) => id));
+    const more = tableIds.filter((id) => !held.has(id)).map((id) => ({ id, qty: 40 }));
+    return { ...own, sections: { ...account.sections, bank: { ...bank, value: { ...bank.value, items: [...bank.value.items, ...more] } } } };
+  }
   if (form === 'unknown') return { ...own, sections: { ...sections, skills: null, quests: null } };
   const levels = Object.fromEntries(Object.keys(skills.value).map((skill) => [skill, skill === 'hitpoints' ? { level: 10, xp: 1154, rank: null } : { level: 1, xp: 0, rank: null }]));
   const open = Object.fromEntries(Object.keys(quests.value).map((quest) => [quest, 'NOT_STARTED']));
@@ -610,7 +637,7 @@ export async function measureSkilling(world, { banks = SKILLING_BANKS, forms = S
 
   for (const bankName of banks) {
     for (const form of forms) {
-      const account = skillingAccount(bankName, form, now);
+      const account = skillingAccount(bankName, form, now, data.tableIds);
       const label = `${bankName} (${form})`;
       held.clear();
       held.set(account.id, account);

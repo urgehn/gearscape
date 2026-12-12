@@ -157,7 +157,7 @@ describe('dry run, skilling: the check of a setup', () => {
 
   it('dryRunSkilling: a blank slot beside a held item of the list, one worn for run energy alone, and a blank without a word', () => {
     expect(faultsOf(...general(), (view) => blank(view.result.slots.hands))).toEqual([expect.stringMatching(/^blankSlot: hands: blank, and the bank holds (?:Mining|Graceful) gloves$/)]);
-    expect(faultsOf(...general(), (view) => Object.assign(view.result.slots.hands, { pick: { ownedId: idOf('Graceful gloves'), name: 'Graceful gloves' }, reason: reason('SKILL_ENERGY'), skipped: [] })))
+    expect(faultsOf(...general(), (view) => Object.assign(view.result.slots.hands, { pick: { ownedId: idOf('Graceful gloves'), name: 'Graceful gloves' }, reason: reason('SKILL_WEIGHT', { skill: 'Mining' }), skipped: [] })))
       .toEqual(['blankSlot: hands: Graceful gloves is worn for run energy, and the bank holds Mining gloves']);
     expect(faultsOf(...general(), (view) => blank(view.result.slots.legs))).toEqual(['blankSlot: legs: blank, and the bank holds Graceful legs']);
     expect(faultsOf(...stars(), (view) => blank(view.result.slots.cape))).toEqual([expect.stringMatching(/^blankSlot: cape: blank, and the bank holds (?:Ardougne cloak 2|Graceful cape)$/)]);
@@ -174,6 +174,19 @@ describe('dry run, skilling: the check of a setup', () => {
     expect(faultsOf(...stars(), (view) => { view.variants.push({ label: 'Void', tab: { kind: 'set' } }); })).toEqual(['tabOffered: Void']);
   });
 
+  it('dryRunSkilling: what the table gives a skill and "Skilling equipment" does not list is known: a skill cape that saves weight, a kit, light pieces', () => {
+    const account = accountOf({ 'Agility cape': 1, 'Forestry kit': 1, 'Boots of lightness': 1, 'Rune pickaxe': 1, 'Rune axe': 1 });
+    const mining = shown(fx.generalActivity('mining'), account);
+    expect([mining.result.slots.cape, mining.result.slots.feet].map((slot) => slot.pick?.name)).toEqual(['Agility cape', 'Boots of lightness']);
+    expect(faultsOf(mining, { account, kind: 'general', skill: 'mining' })).toEqual([]);
+    const woodcutting = shown(fx.generalActivity('woodcutting'), account);
+    expect(woodcutting.result.slots.cape.pick?.name).toBe('Forestry kit');
+    expect(faultsOf(woodcutting, { account, kind: 'general', skill: 'woodcutting' })).toEqual([]);
+    // A light piece saves nothing where the player stands still, and is missed where the skill moves.
+    expect(faultsOf(shown(fx.generalActivity('smithing'), account), { account, kind: 'general', skill: 'smithing' }, (view) => wear(view.result.slots.feet, 'Boots of lightness'))).toEqual(['notOnList: feet: Boots of lightness']);
+    expect(faultsOf(mining, { account, kind: 'general', skill: 'mining' }, (view) => blank(view.result.slots.feet))).toEqual(['blankSlot: feet: blank, and the bank holds Boots of lightness']);
+  });
+
   it('dryRunSkilling: an item of the wiki\'s table that Recommended does not show', () => {
     expect(faultsOf(...stars(skiller(), { mode: 'recommended' }), (view) => { view.result.slots.ring.rows.splice(0, 1); })).toEqual(['listLost: ring: Celestial ring']);
   });
@@ -182,7 +195,8 @@ describe('dry run, skilling: the check of a setup', () => {
     const account = accountOf({ 'Dragon bones': 900, 'Unholy book': 1, "Ahrim's staff": 1, Shark: 50 });
     const view = shown(fx.skillingActivity('Pay-to-play Prayer training'), account, { label: 'High Magic defence', risk: true });
     const own = { account, kind: 'place', skill: 'prayer' };
-    const altar = skillingCheckData({ tables: fx.tables(), values: VALUES, pages: pages().set('Pay-to-play Prayer training', `${fx.skillingRawPage('Pay-to-play Prayer training').content}\n{| class="wikitable"\n! XP/h (Chaos)\n|-\n| {{plinkt|Superior dragon bones}}\n| 1\n|-\n| {{plinkt|Dragon bones}}\n| 2\n|}`) });
+    const altarOf = (name) => skillingCheckData({ tables: fx.tables(), values: VALUES, pages: pages().set('Pay-to-play Prayer training', `${fx.skillingRawPage('Pay-to-play Prayer training').content}\n{| class="wikitable"\n! XP/h (Chaos)\n|-\n| {{plinkt|Superior dragon bones}}\n| 1\n|-\n| {{plinkt|${name}}}\n| 2\n|}`) });
+    const altar = altarOf('Dragon bones');
     const check = (change = () => {}) => {
       const doctored = structuredClone(view);
       change(doctored);
@@ -199,6 +213,11 @@ describe('dry run, skilling: the check of a setup', () => {
     const short = shown(fx.skillingActivity('Pay-to-play Prayer training'), few, { label: 'High Magic defence', risk: true });
     expect(bonesOf(short).map((cell) => cell.held).slice(0, 2)).toEqual([5, 0]);
     expect(skillingCheck(short, { data: altar, ...own, account: few })).toEqual([]);
+    // The blessed bones of the same name are another item, which the table of the altar does not name.
+    const blessed = fx.accountWith({ bank: [{ id: 29376, qty: 3 }], skills: few.sections.skills.value });
+    expect(skillingCheck(shown(fx.skillingActivity('Pay-to-play Prayer training'), blessed, { label: 'High Magic defence', risk: true }), { data: altarOf('Dagannoth bones'), ...own, account: blessed })).toEqual([]);
+    const plainBones = accountOf({ 'Dagannoth bones': 3 });
+    expect(skillingCheck(short, { data: altarOf('Dagannoth bones'), ...own, account: plainBones })).toContainEqual({ fault: 'blankGoods', problem: 'blankGoods: inventory 1: Superior dragon bones is blank, and the bank holds Dagannoth bones' });
   });
 
   it('dryRunSkilling: imports nothing of the skilling modules or the app\'s process, and reaches no network', () => {
@@ -241,6 +260,12 @@ describe('dry run, skilling: the arguments, the report and the verdict', () => {
     expect(fresh.sections.bank).toEqual(own.sections.bank);
     expect([unknown.sections.skills, unknown.sections.quests]).toEqual([null, null]);
     expect(new Set([own.id, fresh.id, unknown.id]).size).toBe(3);
+    // The fourth holds what the skilling table names beside its bank: kits, traps and light pieces are in no other.
+    const kit = idOf('Forestry kit');
+    expect(data().tableIds).toEqual(expect.arrayContaining(['Forestry kit', 'Agility cape', 'Boots of lightness', 'Box trap', 'Graceful hood', 'Rune pickaxe', 'Imcando hammer (off-hand)'].map(idOf)));
+    const table = skillingAccount('skiller-low', 'table', fx.FIXTURE_NOW, [kit, 11920]);
+    expect(table.sections.skills).toEqual(own.sections.skills);
+    expect(table.sections.bank.value.items).toEqual([...own.sections.bank.value.items, { id: kit, qty: 40 }]);
   });
 });
 
@@ -260,7 +285,8 @@ describe('dry run, skilling: the pass over the fixtures', () => {
   });
 
   it('dryRunSkilling: builds every skill and place in both modes, meets the golden pages, and finds no fault but quotes the fixtures do not hold', async () => {
-    const { stats, problems } = await measureSkilling(world, { banks: ['skiller', 'skiller-low', 'mid'], now: fx.FIXTURE_NOW });
+    // The short "Skilling equipment" above names four outfits, so the form that holds every one is left to the saved pages.
+    const { stats, problems } = await measureSkilling(world, { banks: ['skiller', 'skiller-low', 'mid'], forms: ['own', 'new', 'unknown'], now: fx.FIXTURE_NOW });
     expect(problems.filter((problem) => !problem.startsWith('quote: '))).toEqual([]);
     expect(stats).toMatchObject({ accounts: 9, skills: 9 * 17, activities: 9 * 40 });
     expect(stats.views).toBeGreaterThan(stats.activities * 2);
