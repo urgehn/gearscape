@@ -18,7 +18,7 @@ import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
-import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks } from '../components/goalPanel.js';
+import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
 import { quietReasonLine, reasonList } from '../components/reasonLine.js';
@@ -27,6 +27,7 @@ import { SETUP_MODES, fullListOf, toggleFullList, toggleRiskMode } from '../comp
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { openBossPatch } from './bosses.js';
+import { openSkillPatch } from './skilling.js';
 
 // The groups of steps in the order the view lists them, and their headings.
 const STEP_GROUPS = [['now', 'Do now'], ['almost', 'Almost there'], ['later', 'Longer term']];
@@ -435,6 +436,13 @@ const view = {
       const detail = shownDetail(ctx.data, ctx.state);
       if (detail === null || !isText(dataset.boss) || !panelBosses(detail).includes(dataset.boss)) return undefined;
       return ctx.navigate('bosses', openBossPatch(detail.accountId, dataset.boss));
+    },
+
+    // The skill of a page: its page in the Skilling view, on its general setup.
+    'goal-skill'(ctx, dataset) {
+      const detail = shownDetail(ctx.data, ctx.state);
+      if (!isText(dataset.skill) || panelSkill(detail) !== dataset.skill) return undefined;
+      return ctx.navigate('skilling', openSkillPatch(detail.accountId, dataset.skill));
     },
 
     // The controls of the setup of a page, as the Bosses and the Slayer view have them. The mode is a

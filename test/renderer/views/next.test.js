@@ -11,6 +11,7 @@ import { pageTitle } from '../../../src/renderer/frame.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { openBossPatch } from '../../../src/renderer/views/bosses.js';
 import next, { GROUP_SHOWN, SMOKE_PAGE_SIGHTS, isGoalId, nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
+import { openSkillPatch } from '../../../src/renderer/views/skilling.js';
 import { PROVENANCE_LABELS, reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
   DAY,
@@ -80,7 +81,7 @@ describe('next view', () => {
     expect(next.title).toBe('Next steps');
     expect(next.reloadOn).toEqual(['data-status']);
     expect(Object.keys(next.actions)).toEqual([
-      'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss',
+      'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss', 'goal-skill',
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk',
       'travel-place', 'travel-have',
     ]);
@@ -157,7 +158,7 @@ describe('next view', () => {
         ...Object.values(GOAL_TYPE_LABELS), ...Object.values(PROVENANCE_LABELS),
         'Slayer task', 'Do now', 'Almost there', 'Longer term', 'Show more', 'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards',
         'Bosses with open tasks of this tier', 'Bosses', 'Items', 'What this level completes', 'Advice, not required', 'Missing', 'Unknown', 'Watch out', 'In your favour',
-        'I have this', 'Undo', 'Setup', 'Wiki', 'Open in Bosses', 'Open in Slayer', 'Not set', 'Not started', 'In progress', 'Finished', 'Ready', 'Caution', 'Locked', 'Not known',
+        'I have this', 'Undo', 'Setup', 'Agility setup', 'Wiki', 'Open in Bosses', 'Open in Slayer', 'Not set', 'Not started', 'In progress', 'Finished', 'Ready', 'Caution', 'Locked', 'Not known',
       ]);
       const text = markup.replace(/<span class="reason-text">[^<]*<\/span>/g, '');
       const left = [...text.matchAll(/>([^<]+)</g)].map((match) => match[1].trim()).filter((piece) => piece !== '')
@@ -470,6 +471,18 @@ describe('next view', () => {
     expect(render(nextSample('boss'), { goal: NEXT_GOALS.boss })).toContain('<button type="button" class="btn btn-sm" data-action="goal-boss" data-boss="vorkath">Open in Bosses</button>');
     // The Slayer task's page leads to the Slayer view.
     expect(render(nextSample('slayer'), { goal: NEXT_GOALS.slayer })).toContain('<button type="button" class="btn btn-sm" data-action="open-slayer">Open in Slayer</button>');
+  });
+
+  it('the skill of a step opens in the Skilling view, for the account of the steps, and no other skill does', async () => {
+    const ctx = fakeContext(vi, { data: nextSample('skill'), state: { goal: NEXT_GOALS.skill } });
+    await next.actions['goal-skill'](ctx, { skill: 'agility' });
+    expect(ctx.navigate.mock.calls).toEqual([['skilling', openSkillPatch(ACCOUNT, 'agility')]]);
+    for (const skill of ['mining', '', undefined]) await next.actions['goal-skill'](ctx, { skill });
+    const quest = fakeContext(vi, { data: nextSample('quest'), state: { goal: NEXT_GOALS.quest } });
+    await next.actions['goal-skill'](quest, { skill: undefined });
+    expect(ctx.navigate).toHaveBeenCalledTimes(1);
+    expect(quest.navigate).not.toHaveBeenCalled();
+    expect(render(nextSample('skill'), { goal: NEXT_GOALS.skill })).toContain('data-action="goal-skill" data-skill="agility">Agility setup</button>');
   });
 
   it('gives the patches the Dashboard opens it with', () => {

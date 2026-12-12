@@ -2,7 +2,7 @@
 // panel, drawn from the GoalDetails of the sample account (test/renderer/views/samples.js), and the
 // marks, steps and bosses a page offers.
 import { describe, expect, it } from 'vitest';
-import { NEED_TITLE, goalPanel, panelBosses, panelGoals, panelMarks } from '../../../src/renderer/components/goalPanel.js';
+import { NEED_TITLE, goalPanel, panelBosses, panelGoals, panelMarks, panelSkill } from '../../../src/renderer/components/goalPanel.js';
 import { gettingThere } from '../../../src/renderer/components/gettingThere.js';
 import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
@@ -119,6 +119,23 @@ describe('goalPanel', () => {
     const confirm = step.leaves.find((leaf) => leaf.mark !== null);
     expect(markup).toContain(`id="goal-step-0-mark-${step.leaves.filter((leaf) => leaf !== agility).indexOf(confirm)}" data-action="progress-mark" data-mark="${confirm.mark.id}"`);
     expect(panelMarks(detail)).toContain(confirm.mark.id);
+  });
+
+  it('a skill: the way to its setup, for a skill that is not trained by fighting', () => {
+    const detail = goalDetail(NEXT_GOALS.skill);
+    expect(panelSkill(detail)).toBe('agility');
+    const button = '<button type="button" class="btn btn-sm" data-action="goal-skill" data-skill="agility">Agility setup</button>';
+    expect(count(draw(detail), button)).toBe(1);
+    expect(draw(detail).indexOf(button)).toBeLessThan(draw(detail).indexOf(sub('What this level completes')));
+
+    // Slayer and the combat skills have their gear in the Slayer and the Bosses view.
+    for (const skill of ['slayer', 'attack', 'nothing', undefined]) {
+      const fighting = { ...detail, panel: { ...detail.panel, skill } };
+      expect(panelSkill(fighting)).toBeNull();
+      expect(draw(fighting)).not.toContain('goal-skill');
+    }
+    expect(panelSkill(goalDetail(NEXT_GOALS.quest))).toBeNull();
+    expect(panelSkill(null)).toBeNull();
   });
 
   it('a boss: the readiness lists of its row, then Getting there and the setup, as the Bosses view draws them; a setup or a way that failed leaves the other', () => {

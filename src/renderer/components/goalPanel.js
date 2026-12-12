@@ -5,8 +5,8 @@
 // ironmen. A diary tier: its requirements, the earlier tiers of the area not done, and its rewards,
 // those that matter first and the rest behind a fold. The Combat Achievement tier: the points held and
 // needed and the bosses with open tasks of it. A milestone: how the account has it, its requirements,
-// its bosses and its items with their price. A skill: the steps the level completes, each with what it
-// needs besides. A boss and the Slayer task: the readiness lists of the boss's row, then the card of
+// its bosses and its items with their price. A skill: the way to its setup, and the steps the level
+// completes, each with what it needs besides. A boss and the Slayer task: the readiness lists of the boss's row, then the card of
 // Getting there and the setup, drawn by the components the Bosses and the Slayer view draw them with,
 // so every action of those is the Next steps view's as it is theirs.
 //
@@ -14,6 +14,7 @@
 import '../styles/progress.css';
 import { formatGp } from '../../shared/format.js';
 import { reason } from '../../shared/setup/reasons.js';
+import { SKILLING_SKILLS, SKILLS } from '../../shared/skills.js';
 import { html } from '../html.js';
 import { fold } from './fold.js';
 import { GOAL_TYPE_LABELS } from './goalRow.js';
@@ -61,6 +62,8 @@ const depthClass = (depth) => DEPTH_CLASSES[Math.min(Math.max(Number.isInteger(d
 
 // The way to the page of a boss in the Bosses view, with its setup (the action goal-boss of the view).
 const bossButton = (key, label = 'Setup') => html`<button type="button" class="btn btn-sm" data-action="goal-boss" data-boss="${key}">${label}</button>`;
+// The same of a skill, whose page is in the Skilling view (the action goal-skill of the view).
+const skillButton = (key) => html`<div><button type="button" class="btn btn-sm" data-action="goal-skill" data-skill="${key}">${SKILLS.find((skill) => skill.key === key).name} setup</button></div>`;
 // The state of a boss as its badge: the word in the colour of the state (a state of no other form
 // reads "Not known").
 export function stateBadge(state) {
@@ -178,13 +181,17 @@ function unlockBody(panel, now) {
 
 // --- A skill ------------------------------------------------------------------------------------
 
-// The steps a level completes, each with its title (which opens it) and what it needs besides the level.
+// The way to the setup of the skill, then the steps a level completes, each with its title (which opens
+// it) and what it needs besides the level.
 function skillBody(panel, now) {
   const own = (leaf) => leaf?.req?.t === 'skill' && leaf.req.skill === panel.skill;
   const steps = records(panel.completes).map((goal, i) => html`<div class="goal-complete"><div class="goal-head"><button type="button" class="goal-name" data-action="open-goal" data-goal="${goal.id}">${goal.title}</button>${
     Object.hasOwn(GOAL_TYPE_LABELS, goal.type) ? html`<span class="goal-type">${GOAL_TYPE_LABELS[goal.type]}</span>` : ''
   }</div>${reqLines(records(goal.leaves).filter((leaf) => !own(leaf)), now, { prefix: `goal-step-${i}` })}</div>`);
-  return [steps.length === 0 ? '' : part(TITLES.completes, html`<div class="goal-completes">${steps}</div>`)];
+  return [
+    SKILLING_SKILLS.includes(panel.skill) ? skillButton(panel.skill) : '',
+    steps.length === 0 ? '' : part(TITLES.completes, html`<div class="goal-completes">${steps}</div>`),
+  ];
 }
 
 // --- A boss and the Slayer task -------------------------------------------------------------------
@@ -279,6 +286,13 @@ export function panelMarks(detail) {
 
 // detail: a GoalDetail. → the ids of the steps its page opens (the steps a skill level completes).
 export const panelGoals = (detail) => records(detail?.panel?.completes).map((goal) => goal.id).filter(isText);
+
+// detail: a GoalDetail. → the key of the skill its page opens in the Skilling view; null for a step that
+// is no skill, and for a skill trained by fighting, which has no page there.
+export function panelSkill(detail) {
+  const panel = isRecord(detail?.panel) ? detail.panel : {};
+  return panel.kind === 'skill' && SKILLING_SKILLS.includes(panel.skill) ? panel.skill : null;
+}
 
 // detail: a GoalDetail. → the keys of the bosses its page opens in the Bosses view: the boss of a
 // boss's step, a quest's enemies, the Combat Achievement tier's bosses and a milestone's.
