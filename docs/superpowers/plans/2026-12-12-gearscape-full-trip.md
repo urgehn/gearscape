@@ -16,7 +16,7 @@ Written up beside the rule it changes, in `2026-10-16-gearscape-no-blank-cells.m
 
 **Which setups.** Bosses and Slayer tasks (`tripKind()`). Never a skilling boss, a skilling place or the Gauntlet. A switches layout ("Void with switches") is laid out by rule 22 and is not filled.
 
-**What is added**, each only when the bank holds it and the bag has nothing of its kind. Cells the wiki leaves free are filled first, then cells whose item the bank cannot give:
+**What is added**, each only when the bank holds it and the bag has nothing of its kind. Cells the wiki leaves free are filled first, then cells whose item the bank cannot give. In a fight that packs the trip, the older spare-slot rule (`INV_SPARE`, more food in such a cell) no longer runs first, so these cells follow the trip's order too. On the mid bank, Vorkath's "Ranged (crossbow)" had a Shark in each of the three Guthix rest cells the bank cannot give. They now hold two Super restores and a house tablet in the last cell, since the rune pouch's law runes are not in the bank either. The spare slot stays at skilling places, in a switches layout and wherever no trip is packed:
 
 1. **Required.** A carried item the Slayer row requires (bag of salt, rock hammer and the like). Where no cell is free it takes the last food cell.
 2. **Special attack.** The setup's special-attack weapon, when none is packed.
@@ -27,18 +27,18 @@ Written up beside the rule it changes, in `2026-10-16-gearscape-no-blank-cells.m
 
 The added cells are packed in that order, as a player packs: the wiki's cells keep their places.
 
-**Stand-ins and methods.** A boost, stamina, antifire or antipoison that stands in for another item takes at most two cells. The cells beyond that are filled as free cells. Where the wiki's grid repeats an item five times or more, and the bank holds none of it and nothing that does its job, the setup is packed as a plain trip with one line: "This method needs Zamorak brew, which was not found in your synced bank." A Blighted item is not counted as a method, because its plain item does the job.
+**Stand-ins and methods.** A boost, stamina, antifire or antipoison that stands in for another item takes at most two cells. The cells beyond that are filled as free cells. Where the wiki's grid repeats an item five times or more, and the bank holds none of it and nothing that does its job, the setup is packed as a plain trip with one line: "This method needs Zamorak brew, which was not found in your synced bank." A Blighted item is not counted as a method, because its plain item does the job. Neither is a raw food whose cooked page does the job: the Moons of Peril grid repeats Raw moss lizard, which is caught and cooked inside, as the page says.
 
 **No inventory of its own.** A setup borrows the inventory of another setup of its style on the same page. Failing that, it takes the inventories that setups of two styles share, as a raid's rooms do. The line then says "The wiki gives no inventory for this setup. This one is from the same page." Otherwise GearScape packs all 28 cells, under "Packed by GearScape" with "The wiki gives no inventory for this setup." A setup that GearScape packs also gets "Bring the runes for your spell." when it is a Barrage setup or wields a staff, wand or sceptre that is not powered. The default list of what to bring stays in Recommended.
 
 **Wilderness.** What would go over the risk limit stays in the bank. One line says so, once (`TRIP_LIMIT`).
 
-**On screen.** One quiet line above the grid: "18 free slots filled from your bank: 3 Super restore, 15 Dark crab." A bank that runs out of food and restores before the bag is full says so in one line. A packed cell carries the spare mark, and its card says "The wiki leaves this slot free. Food from your synced bank." The full list has one line per added item, with its count ("Shark × 12"). Copy to RuneLite carries every added cell.
+**On screen.** One quiet line above the grid: "18 free slots filled from your bank: 3 Super restore, 15 Dark crab." A bank that runs out of food and restores before the bag is full says so in one line. A packed cell carries the spare mark, and its card says why the cell was free and what it holds: "The wiki leaves this slot free. Food from your synced bank.", "Ring of dueling was not found in your synced bank. A way out from your synced bank.", "This setup wears Twisted bow, which does the job of Toxic blowpipe. …", or "Your synced bank holds no more …". The full list has one line per added item, with its count ("Shark × 12"). Copy to RuneLite carries every added cell.
 
 **Checks.** `checkInventory(…, { trip })` checks the following independently of trip.js:
 
 - no free cell while the bank has food or restores left;
-- no more of an item than the bank holds, counting what is worn and packed;
+- no more of an item than the bank holds, counting what is worn and packed, and counting a wiki cell by every id its name stands for (the late bank holds its coins as item 617);
 - at most two stand-ins of a job;
 - the share of restores;
 - the required item is packed;
@@ -60,7 +60,9 @@ The added cells are packed in that order, as a player packs: the wiki's cells ke
 - **A rune pouch is never packed.** No data says which runes a composed Barrage setup needs, so only the line is given.
 - **Recommended items are not packed.** Only items the Slayer table marks as required are packed (a Rope is recommended, not required).
 
-The ruling's shares hold against the wiki's own grids. Among those with six or more supplies, the median share of restores is 0.33 at a boss (173 grids) and 0.50 on a task (123 grids). On a task it is 0.67 when the grid every general table shares is left out (22 grids). On a light task (Cows) the composed bag is still half restores.
+The ruling's shares hold against the wiki's own grids. Among those with six or more supplies, the median share of restores is 0.33 at a boss (173 grids) and 0.50 on a task (123 grids). On a task it is 0.67 when the grid every general table shares is left out (22 grids). On a light task (Cows) the composed bag is still half restores (see Still open).
+
+Each method line was checked against its page. The Zamorak brews of the Thermonuclear smoke devil's redemption setups, the 15 Surge potions of the Shellbane gryphon's "Melee (POH)" and the 8 Guthix rests of Yama's "Bloodied Blows" are what those methods are built on. The Moons of Peril's Raw moss lizard was not: it is caught and cooked inside, and is no longer read as a method.
 
 ## Measured
 
@@ -73,10 +75,14 @@ The survey covers every boss, every Slayer category and the four combat skilling
 | Early, mid, edge (each) | before | 888 | 678 | 661 | 452 |
 | Early, mid, edge (each) | after | 888 | 1,208 | 0 | 0 |
 
-The six free cells left in the late bank belong to the Barrows' "Void with switches", which is not filled (see the first point below). The slowest view took 16 ms.
+The six free cells left in the late bank belong to the Barrows' "Void with switches", which is not filled (see the first point below). The slowest view took 17 ms.
+
+Since the trip packs the cells of what the bank cannot give, no slot of a fight holds spare food, except 7 in the two switches layouts of the late bank (the Barrows' and Zulrah's "Void with switches"). In the late dry run, the cards of a spare slot (`INV_SPARE`) fell from 2,251 to 14, and the trip's slot cards (`TRIP_SLOT`) rose from 776 to 2,356. Zulrah's "Magic Only" now ends in 2 Super restores and a house tablet, where it had 2 more Manta rays and no way out.
+
+**Time.** The slowest setup took 9.8–20.5 ms in the dry runs, run alone (late 13.6 ms, against 10.8 ms on part A's code; the budget is 100). The self check, which builds and checks every variant in both modes between two yields, keeps the event loop for at most 20–32 ms at a time. The dry runs' budget of 50 ms between two yields still fails on some banks, run alone (late 45.3, early 53.9, mid 49.8, edge 43.1, void 46.7, skiller 59.9, skiller-low 65.7 ms). Timed one stretch at a time, the longest ones are all in `warm()`'s shared build: the weapon and gear orders and the catalogue's rows (70–86 ms on late, early and skiller-low). The trip does not run there, and part A's code measured the same on late (44.9 ms against 45.3, run in turn). The Slayer view's budget of 50 ms fails the same way, on part A's code too, and that view builds no inventory.
 
 ## Still open
 
 - **"Void with switches" at the Barrows** keeps 6 free cells in the late bank. Rule 22 lays out a switches tab, and its check does not yet know trip cells.
 - **The Theatre of Blood.** Maiden and the other melee rooms borrow the "Entry Mode" inventory, the first melee setup of the page.
-- **The Moons of Peril.** Raw moss lizards are caught inside, but the grid repeats them, so they read as a method item. The line is true of the bank, but a player knows where the lizards come from.
+- **Light Slayer tasks.** Every T2 and T3 category without a page of its own gets the same composed bag, Birds and Cows as much as Black demons. On the early bank that is a Dragon dagger, 6 Prayer potions and 21 Swordfish; on the late bank Dragon claws, a Divine super combat potion, 13 Super restores and 13 Manta rays. Rule 3 asks for half restores on a task, and no light task has a wiki grid to weigh against: the task grids that exist (aquanite, cave horrors, gargoyles, nechryael, trolls and others) are all for monsters that hit back. The monster data has a combat level but no max hit, so a lighter bag needs a ruling. One line the game itself draws is aggression: most monsters ignore a player of more than twice their combat level. A task whose monsters all stand below that line could be packed with less food and no restores. For an account of combat 126, that would be 20 of the 118 categories in the monster data, from Icefiends (18) and Cows (30) up to Mogres (60).

@@ -17,7 +17,7 @@
 3. **The job may be done already.** Where the best item for it is worn by the setup or packed in the same inventory, or an item that is worn or packed stands as high in the wiki's lists as the best that is free (the last section), the cell is *covered* and takes no weaker second item, however many copies are held. The one exception: where the wiki packs a second kind of weapon beside the one in use (a crossbow beside a bow) and its table lists one of that kind the bank has free and can load, that one is packed too.
 4. **An inventory written for another style.** Where the setup on screen wears the gear the inventory packs as switches, its cells carry the gear of another style the page has a whole table of, the first the inventory does not pack and the bank holds a weapon of (`INV_SWITCH_SWAP`).
 5. **Food and potions go on to the next of their class** when the wiki's runs out (`INV_SUB_SHORT`). The classes gained `also` (offered after every member) and `counts` (packed by the wiki for the job, never offered: what a raid or one boss gives out).
-6. **A slot nothing fills holds more to heal with** (`INV_SPARE`), in every fight. A skilling activity keeps its free slots.
+6. **A slot nothing fills holds more to heal with** (`INV_SPARE`), in every fight. A skilling activity keeps its free slots. Since the full trip (`2026-12-12-gearscape-full-trip.md`), a fight in "From my bank" leaves such a slot to the trip, which packs it in its own order; the spare slot stays in a switches layout and wherever no trip is packed.
 
 ## The rules the review added
 
