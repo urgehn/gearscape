@@ -146,13 +146,18 @@ const CATALOGUE = [
   'SLAYER_TASK_CHANGED ACCOUNT info',
   'SLAYER_TASK_DONE ACCOUNT info',
   'SLAYER_LAG RULE info',
-  'KIT_TOOL_BEST ACCOUNT info',
   'KIT_TOOL_NEXT WIKI info',
-  'KIT_TOOL_NONE ACCOUNT warn',
-  'KIT_OUTFIT ACCOUNT info',
   'KIT_ITEM ACCOUNT info',
-  'GUIDE_COVERAGE WIKI info',
-  'GUIDE_NONE WIKI info',
+  // The stage 3b part 2 plan, section 7: a skilling setup.
+  'SKILL_TOOL RULE info',
+  'SKILL_OUTFIT WIKI info',
+  'SKILL_ITEM WIKI info',
+  'SKILL_WEIGHT RULE info',
+  'SKILL_TABLE RULE info',
+  'SKILL_HOUSE RULE info',
+  'TOOL_CARRY RULE info',
+  'TOOL_BETTER WIKI info',
+  'INV_FREE RULE info',
   'UPGRADE_IMPROVES WIKI info',
   // 9.9 Getting there
   'ROUTE_SUGGESTED RULE info',
@@ -399,6 +404,13 @@ const SENTENCES = [
   ['KEEP_EMPTY', { why: 'wikiNone' }, 'Empty: the wiki leaves this slot empty for this setup.'],
   // W§6.4: a Wilderness setup leaves a slot empty that nothing found may fill under the limit.
   ['KEEP_EMPTY', { why: 'riskLimit', limit: 25000 }, 'Empty: nothing found for this slot in your synced bank may be worn under your limit of 25,000 gp.'],
+  ['KEEP_EMPTY', { why: 'noHelp', skill: 'Cooking' }, 'Empty: nothing found in your synced bank helps Cooking in this slot.'],
+  [
+    'KEEP_EMPTY',
+    { why: 'toolCarried', weapon: 'Rune pickaxe', requirement: '40 Attack', have: 30 },
+    'Empty: wielding the Rune pickaxe needs 40 Attack and you have 30, so it is carried.',
+  ],
+  ['KEEP_EMPTY', { why: 'toolCarried', weapon: 'Harpoon' }, 'Empty: the Harpoon cannot be wielded, so it is carried.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],
   // 9.2
@@ -1094,42 +1106,38 @@ const SENTENCES = [
   ['SLAYER_TASK_CHANGED', { task: 'Abyssal demons' }, 'New Slayer task: Abyssal demons.'],
   ['SLAYER_TASK_DONE', { task: 'Abyssal demons' }, 'Slayer task finished: Abyssal demons.'],
   ['SLAYER_LAG', {}, 'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],
-  [
-    'KIT_TOOL_BEST',
-    { kind: 'pickaxe', tool: 'Rune pickaxe', level: 41 },
-    'Best pickaxe found in your synced bank that you can use: Rune pickaxe (level 41).',
-  ],
   ['KIT_TOOL_NEXT', { tool: 'Dragon pickaxe', level: 61, have: 55 }, 'Next: Dragon pickaxe at level 61. You have 55.'],
-  ['KIT_TOOL_NONE', { kind: 'pickaxe' }, 'No pickaxe was found in your synced bank.'],
-  [
-    'KIT_OUTFIT',
-    { set: 'Prospector kit', found: 2, total: 4 },
-    'Prospector kit: 2 of 4 pieces found in your synced bank.',
-  ],
-  ['KIT_OUTFIT', { set: 'Lucky charm', found: 1, total: 1 }, 'Lucky charm: 1 of 1 piece found in your synced bank.'],
   ['KIT_ITEM', { item: 'Varrock armour 4', found: true }, 'Varrock armour 4: found in your synced bank.'],
   ['KIT_ITEM', { item: 'Varrock armour 4', found: false }, 'Varrock armour 4: not found in your synced bank.'],
+  // The stage 3b part 2 plan, section 7.
+  ['SKILL_TOOL', { kind: 'pickaxe', skill: 'Mining', level: 41 }, 'The fastest pickaxe found in your synced bank that your Mining level allows (level 41).'],
+  ['SKILL_TOOL', { kind: 'harpoon', skill: 'Fishing', level: 61, best: true }, 'The best harpoon found in your synced bank that your Fishing level allows (level 61).'],
+  ['SKILL_TOOL', { kind: 'harpoon', skill: 'Fishing', best: true }, 'The best harpoon found in your synced bank for Fishing.'],
+  ['SKILL_TOOL', { kind: 'axe', skill: 'Woodcutting', level: 61, unknown: 'Woodcutting 61' }, 'The fastest axe found in your synced bank. It needs Woodcutting 61, and whether you have that is not known.'],
   [
-    'GUIDE_COVERAGE',
-    { page: 'Mining training', withSetups: 3, methods: 12 },
-    'The wiki guide Mining training describes 12 methods and gives a setup for 3 of them.',
+    'SKILL_OUTFIT',
+    { set: 'Prospector kit', skill: 'Mining', found: 2, total: 4 },
+    'Part of the Prospector kit, which the wiki lists for Mining. 2 of 4 pieces found in your synced bank.',
   ],
+  ['SKILL_ITEM', { skill: 'Cooking', says: 'Food never burns while you wear it.' }, 'The wiki lists it for Cooking: Food never burns while you wear it.'],
+  ['SKILL_WEIGHT', { skill: 'Mining' }, 'Nothing found in your synced bank helps Mining in this slot. Worn to save run energy.'],
   [
-    'GUIDE_COVERAGE',
-    { page: 'Mining training', withSetups: 1, methods: 12 },
-    'The wiki guide Mining training describes 12 methods and gives a setup for 1 of them.',
+    'SKILL_TABLE',
+    { skill: 'Mining' },
+    "The wiki lists these items for Mining but does not rank them. GearScape's order: tool, outfit, single items, then Graceful.",
   ],
+  ['SKILL_HOUSE', {}, 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   [
-    'GUIDE_COVERAGE',
-    { page: 'Mining training', withSetups: 1, methods: 1 },
-    'The wiki guide Mining training describes 1 method and gives a setup for it.',
+    'TOOL_CARRY',
+    { skill: 'Attack', level: 40, have: 30 },
+    'Carried: wielding it needs 40 Attack and you have 30. The wiki says it also works from the inventory.',
   ],
-  [
-    'GUIDE_COVERAGE',
-    { page: 'Mining training', withSetups: 0, methods: 1 },
-    'The wiki guide Mining training describes 1 method and gives no setup for it.',
-  ],
-  ['GUIDE_NONE', { page: 'Firemaking training' }, 'The wiki guide Firemaking training gives no gear or inventory setups.'],
+  // A tool that is no weapon.
+  ['TOOL_CARRY', {}, 'Carried: it cannot be wielded, and works from the inventory.'],
+  ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41).'],
+  ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41, price: 18650 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41). About 18.7K.'],
+  ['INV_FREE', { n: 27, product: 'ore' }, '27 slots are left free for ore.'],
+  ['INV_FREE', { n: 1, product: 'fish' }, '1 slot is left free for fish.'],
   [
     'UPGRADE_IMPROVES',
     { n: 7, examples: ['Vorkath', 'Zulrah'] },
@@ -1829,8 +1837,11 @@ describe('reasons: the catalogue', () => {
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
     // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
     // 1 of the rule that better held gear replaces a lower row (WIKI_ABOVE, in 9.1).
-    expect(codes).toHaveLength(245);
-    expect(new Set(codes).size).toBe(245);
+    // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
+    // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
+    // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5.
+    expect(codes).toHaveLength(249);
+    expect(new Set(codes).size).toBe(249);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1855,7 +1866,7 @@ describe('reasons: the catalogue', () => {
     const optional = {
       WIKI_RANK: ['betterNotFound'],
       FILL_STAT: ['other', 'lists', 'shared', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
-      KEEP_EMPTY: ['weapon', 'limit'],
+      KEEP_EMPTY: ['weapon', 'limit', 'skill', 'requirement', 'have'],
       VARIANT_DEFAULT: ['weapon'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
@@ -1865,6 +1876,10 @@ describe('reasons: the catalogue', () => {
       SKIP_NOT_ON_TASK: ['task'],
       SLAYER_TASK_CHANGED: ['amount'],
       INV_MISSING: ['price'],
+      // The stage 3b part 2 plan, section 7.
+      SKILL_TOOL: ['level', 'best', 'unknown'],
+      TOOL_CARRY: ['skill', 'level', 'have'],
+      TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for
       // an item of none; the ammunition each side fires where it fires some.
       INV_SWITCH_ROLE: ['slot', 'cls', 'variant'],

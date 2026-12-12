@@ -124,6 +124,15 @@ const missingRequired = refusing(
   },
 );
 
+// The tool of a skill (the stage 3b part 2 plan, 4.3): the fastest found, or with `best` the best,
+// where the wiki gives no speed two of them differ by. `unknown`: what it needs that is not known of the
+// account, which the sentence then says in the place of the level. Without a level the wiki states none.
+function skillTool(params) {
+  const found = `The ${params.best === true ? 'best' : 'fastest'} {kind} found in your synced bank`;
+  if (has(params.unknown)) return `${found}. It needs {unknown}, and whether you have that is not known.`;
+  return has(params.level) ? `${found} that your {skill} level allows (level {level}).` : `${found} for {skill}.`;
+}
+
 // --- Switches from the bank (the set alternative plan, 5.7, task 2; the amendment's 9.12) ------
 
 // The word a slot is named with in "stands in as the {cls} {slot} switch".
@@ -610,7 +619,7 @@ const CATALOGUE = {
   })],
   SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
   AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
-  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit', by('why', {
+  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit skill requirement have', by('why', {
     twoHanded: 'Empty: {weapon} is two-handed.',
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
@@ -620,6 +629,12 @@ const CATALOGUE = {
     wikiNone: 'Empty: the wiki leaves this slot empty for this setup.',
     // A Wilderness setup (W§6.4): nothing found may be worn here under the limit.
     riskLimit: 'Empty: nothing found for this slot in your synced bank may be worn under your limit of {limit} gp.',
+    // A skilling setup (the stage 3b part 2 plan, section 7): nothing of the skill was found for the
+    // slot, or its tool is carried.
+    noHelp: 'Empty: nothing found in your synced bank helps {skill} in this slot.',
+    toolCarried: (params) => (has(params.requirement)
+      ? 'Empty: wielding the {weapon} needs {requirement} and you have {have}, so it is carried.'
+      : 'Empty: the {weapon} cannot be wielded, so it is carried.'),
   })],
   // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
   // the setup, so FILL_STAT ("not on the wiki's list") would be false of it. Which of the found
@@ -864,21 +879,30 @@ const CATALOGUE = {
   SLAYER_TASK_DONE: ['ACCOUNT', 'info', 'task', '', 'Slayer task finished: {task}.'],
   SLAYER_LAG: ['RULE', 'info', '', '',
     'Without the Account Data Exporter plugin a new task can show up to five minutes late.'],
-  KIT_TOOL_BEST: ['ACCOUNT', 'info', 'kind tool level', '',
-    'Best {kind} found in your synced bank that you can use: {tool} (level {level}).'],
   KIT_TOOL_NEXT: ['WIKI', 'info', 'tool level have', '', 'Next: {tool} at level {level}. You have {have}.'],
-  KIT_TOOL_NONE: ['ACCOUNT', 'warn', 'kind', '', 'No {kind} was found in your synced bank.'],
-  KIT_OUTFIT: ['ACCOUNT', 'info', 'set found total', '', (params) =>
-    `{set}: {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
   KIT_ITEM: ['ACCOUNT', 'info', 'item found', '', by('found', [
     [true, '{item}: found in your synced bank.'],
     [false, '{item}: not found in your synced bank.'],
   ])],
-  GUIDE_COVERAGE: ['WIKI', 'info', 'page withSetups methods', '', (params) => {
-    if (params.methods !== 1) return 'The wiki guide {page} describes {methods} methods and gives a setup for {withSetups} of them.';
-    return `The wiki guide {page} describes {methods} method and gives ${params.withSetups === 1 ? 'a' : 'no'} setup for it.`;
-  }],
-  GUIDE_NONE: ['WIKI', 'info', 'page', '', 'The wiki guide {page} gives no gear or inventory setups.'],
+  // A skilling setup (the stage 3b part 2 plan, section 7). Why an item is worn where the wiki's own
+  // list leaves the slot open, and what a tool that cannot be wielded is carried for.
+  SKILL_TOOL: ['RULE', 'info', 'kind skill', 'level best unknown', skillTool],
+  SKILL_OUTFIT: ['WIKI', 'info', 'set skill found total', '', (params) =>
+    `Part of the {set}, which the wiki lists for {skill}. {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
+  SKILL_ITEM: ['WIKI', 'info', 'skill says', '', 'The wiki lists it for {skill}: {says}'],
+  SKILL_WEIGHT: ['RULE', 'info', 'skill', '', 'Nothing found in your synced bank helps {skill} in this slot. Worn to save run energy.'],
+  SKILL_TABLE: ['RULE', 'info', 'skill', '',
+    "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],
+  SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],
+  // Without a level the tool is no weapon at all (a Harpoon).
+  TOOL_CARRY: ['RULE', 'info', '', 'skill level have', refusing(
+    (params) => ['skill', 'level', 'have'].find((name) => has(params[name]) !== has(params.level)) ?? null,
+    (params) => (has(params.level)
+      ? 'Carried: wielding it needs {level} {skill} and you have {have}. The wiki says it also works from the inventory.'
+      : 'Carried: it cannot be wielded, and works from the inventory.'))],
+  TOOL_BETTER: ['WIKI', 'info', 'tool level', 'price',
+    plus('Usable at your level and not found in your synced bank: {tool} (level {level}).', 'price', ' About {price}.')],
+  INV_FREE: ['RULE', 'info', 'n product', '', (params) => `{n} ${counted(params.n, 'slot is', 'slots are')} left free for {product}.`],
   UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '', (params) => (params.n === 1
     ? "Higher on the wiki's list than your current pick at {n} activity: {examples}."
     : "Higher on the wiki's list than your current pick at {n} activities, for example {examples}.")],
@@ -1243,6 +1267,7 @@ const NUMBER_FORMATS = {
   PAGE_STALE: { at: formatDay },
   INV_MISSING: { price: formatGp },
   INV_CLASS_FOUND: { have: formatNumber },
+  TOOL_BETTER: { price: formatGp },
   INV_SUB_SHORT: { have: formatNumber, need: formatNumber },
   INV_SPARE: { have: formatNumber, need: formatNumber },
   GP_GUIDE: { gp: formatGp },
