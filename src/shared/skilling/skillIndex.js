@@ -16,6 +16,7 @@ const PREFIX = 'skilling:';
 //       works with ('pickaxe').
 //     bringsOf(where) → { pack, adds, warm }: what skilling.json packs for placeOf()'s answer, what it adds to
 //       the inventories of the page, and how many warm items a boss is fought in, or null
+//     swaps: [[itemId, itemId]], the main-hand and the off-hand form of each tool that has both (swaps.js)
 //     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
 //     wearsOf(id) → a Condition on wearing an item of the outfits and the single items, or null for none
 //     idsOf(name) → [id], every item a wiki name of the table stands for, in every version
@@ -97,5 +98,8 @@ export function buildSkillIndex(table, index) {
     return reason(why.code, params, why.sourceUrl);
   }
 
-  return Object.freeze({ table, tools, placeOf, bringsOf, ladder, wearsOf, idsOf, outfitFound, whyOf });
+  const formOf = (name, slot) => index.equipmentIdsOfName(name).find((id) => index.equipmentFor(id)?.slot === slot);
+  const swaps = Object.freeze(table.swaps.map((row) => [formOf(row.name, 'weapon'), formOf(row.offHand, 'shield')]).filter((pair) => !pair.includes(undefined)));
+
+  return Object.freeze({ table, tools, swaps, placeOf, bringsOf, ladder, wearsOf, idsOf, outfitFound, whyOf });
 }

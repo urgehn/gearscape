@@ -4,6 +4,7 @@
 
 import { evaluateCondition } from '../setup/conditions.js';
 import { WORN_SLOTS } from '../setup/gearCell.js';
+import { isOneCopy } from './swaps.js';
 import { useState, wieldBar } from './tools.js';
 
 // The codes of a fight, which say nothing of a skill.
@@ -37,7 +38,7 @@ function namesFor(table, where, slot) {
 //       checkToolPacked()'s to judge, the setup's own or one that stands `below` it
 //       nor is any worn slot of a boss that asks for warm items without one while too few are worn and
 //       the bank holds one for it
-//   K5  no tool is carried while one of its kind is worn
+//   K5  no tool is carried while one of its kind is worn, and no one copy is worn in both hands
 export function checkSkilling(result, rules, ctx, call, fault, { below = false } = {}) {
   if (rules === null || rules === undefined) return;
   const { index, ownership, conditionIndex, skilling: { table, tools } } = ctx;
@@ -74,6 +75,7 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
     const tool = tools.kinds[rules.tool.kind].rows.flatMap((row) => row.itemIds).find((each) => usable(each) && canUse(each) && wields(each));
     if (tool !== undefined) fault(slot, `K3: the slot is blank, and ${nameOf(tool)} can be used`);
   }
+  if (isOneCopy(ctx, pickOf('weapon'), pickOf('shield'))) fault('shield', `K5: ${nameOf(pickOf('shield'))} is worn in both hands, and one is held`);
   if (rules.warm !== null && rules.warm !== undefined) {
     const { count, idsIn } = rules.warm;
     const isWarm = (slot) => idsIn(slot).includes(pickOf(slot));

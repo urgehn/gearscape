@@ -17,6 +17,7 @@ import { describeReq } from '../requirements/evaluate.js';
 import { TOOL_GRID } from '../skilling/cells.js';
 import { checkSkilling } from '../skilling/check.js';
 import { isComposed, skillNotes } from '../skilling/notes.js';
+import { withSwaps } from '../skilling/swaps.js';
 import { skillRulesOf } from '../skilling/place.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
@@ -145,7 +146,8 @@ function taskFlags(ctx, variant, call) {
 // coverage, filled, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
 // list does not name. isDefault marks the one variant orderVariants() puts first.
-export function summariseVariants(ctx, call) {
+export function summariseVariants(given, call) {
+  const ctx = withSwaps(given, call?.activity);
   const bankKnown = ctx.ownership.bankKnown === true;
   const summaries = listOf(call?.activity?.variants).map((variant) => {
     const forVariant = { ...call, variant };
@@ -296,7 +298,8 @@ export function listsTaskOnly(ctx, variant) {
 // A "Void with switches" tab (call.tab of the kind switches, in bank mode with a known bank) draws
 // a wiki grid as its own first inventory, so below it stand the inventories of the page that fit
 // no gear table and belong to no loadout alone, as below a variant with an inventory of its own.
-export function otherInventories(ctx, call, mode, { carried = [], worn = [] } = {}) {
+export function otherInventories(given, call, mode, { carried = [], worn = [] } = {}) {
+  const ctx = withSwaps(given, call.activity);
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
   return otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) }).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles }), from }));
@@ -309,7 +312,8 @@ const switchesCall = (ctx, call, mode) => mode === 'bank' && ctx.ownership.bankK
 // results: what otherInventories() answered for ctx, call, mode and the same options.
 // → [string]: one line per broken rule of checkInventory() ("inventory <n>, …"), and one where
 // the results are not those of the grids below the setup; [] for sound results.
-export function checkOtherInventories(results, ctx, call, mode, { carried = [], worn = [] } = {}) {
+export function checkOtherInventories(results, given, call, mode, { carried = [], worn = [] } = {}) {
+  const ctx = withSwaps(given, call.activity);
   const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
   if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
   const forNone = { ...call, variant: null };
@@ -878,8 +882,9 @@ function namingTabs(ctx, call, selection, tab) {
 // base's own other inventories follow. Its notes: SWITCHES_TAB, SET_NO_COMPARE, one SET_EFFECT per
 // class it wears or carries, SET_TASK_HELM, SWITCHES_OVERFLOW, SWITCH_MISSING. With call.tabs, its
 // base and every table a switch of a carried class could be built on carry SWITCHES_OFFERED.
-export function buildSetup(ctx, call, mode) {
+export function buildSetup(given, call, mode) {
   if (!MODES.includes(mode)) throw new RangeError(`buildSetup: there is no mode ${JSON.stringify(mode)}`);
+  const ctx = withSwaps(given, call.activity);
   const { activity, variant } = call;
   const { ownership } = ctx;
   const task = call.taskCtx ?? {};
@@ -995,7 +1000,8 @@ function checkRecommended(result, ctx, variant, fault) {
 // → [string]: one line per broken rule of 8.3 step 10 and 18.3, each beginning with the place
 // it is about; [] for a sound setup. A line here is a bug in the selection, never something to
 // show the user.
-export function checkSetup(result, ctx, call) {
+export function checkSetup(result, given, call) {
+  const ctx = withSwaps(given, call.activity);
   const { index, ownership, conditionIndex } = ctx;
   const { variant } = call;
   const problems = [];

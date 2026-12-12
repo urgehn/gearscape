@@ -562,6 +562,46 @@ describe('what the skilling table says of an inventory of the wiki', () => {
   });
 });
 
+describe('a tool that goes from one hand to the other', () => {
+  const swapped = (slot) => slot.warnings.map((each) => reasonSentence(each));
+  const hammers = (result) => packed(result).filter((name) => /hammer|saw/i.test(name));
+
+  it('is worn in the hand the skill has for it, and says that it has to be swapped', () => {
+    const golems = setup(skillingActivity('Golem crafting'), holding(['Imcando hammer', 'Chisel', 'Rune pickaxe'], { ...HIGH, crafting: 99 }));
+    expect([worn(golems), hammers(golems)]).toEqual([{ weapon: 'Rune pickaxe', shield: 'Imcando hammer (off-hand)' }, []]);
+    expect(swapped(golems.slots.shield)).toEqual(['Use "Swap" on your Imcando hammer to turn it into the Imcando hammer (off-hand).']);
+
+    const building = (held) => setup(generalActivity('construction'), holding(held, HIGH));
+    for (const held of [["Amy's saw", 'Imcando hammer'], ["Amy's saw", 'Imcando hammer (off-hand)'], ["Amy's saw (off-hand)", 'Imcando hammer (off-hand)']]) {
+      const result = building(held);
+      expect([worn(result), hammers(result)], held.join()).toEqual([{ weapon: 'Imcando hammer', shield: "Amy's saw (off-hand)" }, []]);
+      expect([swapped(result.slots.weapon).length, swapped(result.slots.shield).length]).toEqual([held[1] === 'Imcando hammer' ? 0 : 1, held[0] === "Amy's saw" ? 1 : 0]);
+    }
+    // One that is not worn is packed as the one that is held.
+    expect(hammers(setup(generalActivity('crafting'), holding(['Imcando hammer (off-hand)'], HIGH)))).toEqual([]);
+    const torch = setup(skillingActivity('Wintertodt/Strategies'), holding(['Dragon axe', 'Bruma torch', 'Tinderbox'], HIGH));
+    expect([worn(torch), packed(torch).includes('Tinderbox')]).toEqual([{ weapon: 'Dragon axe', shield: 'Bruma torch (off-hand)' }, false]);
+  });
+
+  it('one copy is in one hand', () => {
+    const wintertodt = (held) => worn(setup(skillingActivity('Wintertodt/Strategies'), holding(held, HIGH)));
+    expect(wintertodt(['Bruma torch'])).toEqual({ weapon: 'Bruma torch' });
+    expect(wintertodt(['Bruma torch', 'Bruma torch (off-hand)'])).toEqual({ weapon: 'Bruma torch', shield: 'Bruma torch (off-hand)' });
+    const problems = doctored(skillingActivity('Wintertodt/Strategies'), holding(['Bruma torch'], HIGH), (_, { slots }) => {
+      const id = idOf('Bruma torch (off-hand)');
+      Object.assign(slots.shield, { pick: { ...slots.weapon.pick, ownedId: id, itemId: id, name: 'Bruma torch (off-hand)' }, reason: slots.weapon.reason });
+    });
+    expect(problems.join('\n')).toMatch(/K5: Bruma torch \(off-hand\) is worn in both hands, and one is held/);
+  });
+
+  it('is marked in both forms, and a boss that is fought has the one that is held', () => {
+    const account = holding(['Bruma torch', 'Dragon axe'], HIGH, { manual: { unusable: [idOf('Bruma torch')] } });
+    expect(worn(setup(skillingActivity('Wintertodt/Strategies'), account))).toEqual({ weapon: 'Dragon axe' });
+    const ctx = contextFor(holding(['Bruma torch'], HIGH));
+    expect(ctx.ownership.qty(idOf('Bruma torch (off-hand)'))).toBe(0);
+  });
+});
+
 describe('the warm items of the Wintertodt', () => {
   const GRACEFUL = ['Graceful hood', 'Graceful top', 'Graceful legs', 'Graceful gloves', 'Graceful boots', 'Graceful cape'];
   const PYROMANCER = ['Pyromancer hood', 'Pyromancer garb', 'Pyromancer robe', 'Pyromancer boots'];

@@ -30,6 +30,7 @@ import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { skillRulesOf } from '../skilling/place.js';
+import { isOneCopy } from '../skilling/swaps.js';
 import { warmSwaps } from '../skilling/warm.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -451,6 +452,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       // What a copy's own row says is true of the copy, not of every item of the wiki's name.
       const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state)
         ?? skillRules?.wearSkip(ownedId, item)
+        ?? (skillRules !== null && state.weapon && isOneCopy(ctx, state.weapon.id, ownedId) ? { reason: null } : null)
         ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
           ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
           : null)
@@ -614,6 +616,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
   function copyWarnings(found) {
     const params = { item: index.nameOf(found.ownedId), version: isText(found.version) ? found.version : found.cls };
+    if (found.swapOf !== undefined) return [reason('SKILL_SWAP', { item: params.item, held: index.nameOf(found.swapOf) })];
     if (found.cls === 'uncharged') return [reason('VARIANT_UNCHARGED', params)];
     return found.cls === 'degraded' ? [reason('VARIANT_DEGRADED', params)] : [];
   }
@@ -666,6 +669,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   const ladderAllows = (state, veto) => (ownedId, name) => {
     const own = failing(rowsOf(ownedId).map((row) => row.condition), [ownedId], name, state);
     if (own !== null) return { reason: own.reason };
+    if (state.weapon && isOneCopy(ctx, state.weapon.id, ownedId)) return { reason: null };
     const why = veto?.(ownedId) ?? null;
     return why === null ? null : { reason: why, veto: true };
   };

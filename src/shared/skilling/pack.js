@@ -42,11 +42,13 @@ export function countOf({ count }, ctx) {
   return count.steps.findLast(([from]) => from <= level)?.[1] ?? count.steps[0][1];
 }
 
-// The held copy that does the job of a cell, and why it is packed: { found, why }, or null.
+// The held copy that does the job of a cell, and why it is packed: { found, why }, or null. A tool that is
+// carried works in the form that is held (swaps.js).
 export function heldFor({ options }, ctx) {
+  const ownership = ctx.ownership.asHeld ?? ctx.ownership;
   for (const { name, why } of options) {
     for (const ids of idsFor(name, options, ctx)) {
-      const found = wholeCopy(ctx.ownership, ids);
+      const found = wholeCopy(ownership, ids);
       if (found !== null) return { found, why };
     }
   }

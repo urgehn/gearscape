@@ -903,6 +903,8 @@ const CATALOGUE = {
   // gave the slot.
   SKILL_WARM: ['WIKI', 'info', 'count', 'set other', (params) =>
     `The wiki says to wear {count} warm items here${params.set === undefined ? '' : ', and prefers the {set}'}.${params.other === undefined ? '' : ' This one takes the place of the {other}.'}`],
+  // A tool that is held as the form for the other hand (skilling.json, `swaps`).
+  SKILL_SWAP: ['WIKI', 'info', 'item held', '', 'Use "Swap" on your {held} to turn it into the {item}.'],
   SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
   SKILL_TABLE: ['RULE', 'info', 'skill', '',
     "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],

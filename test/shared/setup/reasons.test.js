@@ -154,6 +154,7 @@ const CATALOGUE = [
   'SKILL_ITEM WIKI info',
   'SKILL_WEIGHT RULE info',
   'SKILL_WARM WIKI info',
+  'SKILL_SWAP WIKI info',
   'SKILL_ENERGY RULE info',
   'SKILL_TABLE RULE info',
   'SKILL_NONE WIKI info',
@@ -1131,6 +1132,7 @@ const SENTENCES = [
   ['SKILL_WARM', { count: 4 }, 'The wiki says to wear 4 warm items here.'],
   ['SKILL_WARM', { count: 4, other: 'Graceful hood' }, 'The wiki says to wear 4 warm items here. This one takes the place of the Graceful hood.'],
   ['SKILL_WARM', { count: 4, set: 'Pyromancer outfit' }, 'The wiki says to wear 4 warm items here, and prefers the Pyromancer outfit.'],
+  ['SKILL_SWAP', { item: "Amy's saw (off-hand)", held: "Amy's saw" }, 'Use "Swap" on your Amy\'s saw to turn it into the Amy\'s saw (off-hand).'],
   ['SKILL_ENERGY', {}, 'Carried to restore run energy.'],
   ['SKILL_NONE', { skill: 'Sailing' }, "The wiki's list of skilling equipment has nothing for Sailing."],
   ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. GearScape packs what the wiki says to bring.'],
@@ -1875,8 +1877,8 @@ describe('reasons: the catalogue', () => {
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
     // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
     // for a list or a table the wiki does not have, and one for other goods of the skill.
-    expect(codes).toHaveLength(255);
-    expect(new Set(codes).size).toBe(255);
+    expect(codes).toHaveLength(256);
+    expect(new Set(codes).size).toBe(256);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
