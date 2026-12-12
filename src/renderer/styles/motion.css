@@ -23,6 +23,7 @@
 .nav-link,
 .sidebar-profile,
 .btn,
+.skill-tile,
 .setup-seg {
   transition:
     color var(--dur-1) var(--ease-out),
@@ -46,7 +47,8 @@
 }
 
 .nav-link:active,
-.sidebar-profile:active { transform: scale(0.985); }
+.sidebar-profile:active,
+.skill-tile:active { transform: scale(0.985); }
 
 .btn:active,
 .setup-seg:active { transform: translateY(1px) scale(0.975); }
@@ -125,6 +127,7 @@
 /* The tiles of a grid and the rows of a setup come with the card they stand in: a short
    ripple that is over before the card below them is in, so a view arrives from its top down. */
 #content[data-enter] .skill-grid-full > *,
+#content[data-enter] .skilling-grid > *,
 #content[data-enter] .stats-grid > *,
 #content[data-enter] .gear-layout > *,
 #content[data-enter] .account-choices > *,
@@ -209,6 +212,7 @@
   .nav-link,
   .sidebar-profile,
   .btn,
+  .skill-tile,
   .setup-seg,
   .input-full {
     transition:

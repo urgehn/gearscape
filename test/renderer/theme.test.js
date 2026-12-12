@@ -370,8 +370,8 @@ describe('the rail of a narrow window', () => {
 });
 
 describe('the navigation', () => {
-  // Ten items today, twelve with Skilling and Upgrades, and four more as headroom (the stage 3b
-  // part 1 plan, D22): the bar of the active entry stands so many items down the list.
+  // Eleven items today, twelve with Upgrades, and four more as headroom (the stage 3b part 1 plan,
+  // D22): the bar of the active entry stands so many items down the list.
   it("theme: the bar's slide is written up to the sixteenth item", () => {
     expect(styleOf('.nav-links:has(> li:nth-child(2) > .active)::before', 'transform')).toBe('translateY(var(--nav-item-h))');
     for (let item = 3; item <= 16; item += 1) {

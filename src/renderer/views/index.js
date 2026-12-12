@@ -7,6 +7,7 @@ import dashboard from './dashboard.js';
 import next from './next.js';
 import quests from './quests.js';
 import settings from './settings.js';
+import skilling from './skilling.js';
 import slayer from './slayer.js';
 
-export const VIEWS = [dashboard, account, bank, bosses, slayer, next, quests, settings];
+export const VIEWS = [dashboard, account, bank, bosses, slayer, next, quests, skilling, settings];

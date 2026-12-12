@@ -32,6 +32,7 @@ export const FOLDS = Object.freeze([
   'goalGroup', // the steps whose state the sync cannot give, "State not known" (views/next.js)
   'diaryRewards', // the rewards of a diary tier that matter to none of what GearScape follows (goalPanel.js, diaryList.js)
   'diaryArea', // an area of the Achievement Diaries with its four tiers, each area by its own key (diaryList.js)
+  'skillPlaces', // the places of a skill the account cannot go to yet, and those without a setup (views/skilling.js)
   'caGroup', // the Combat Achievement tasks of one boss, each boss by its own key (caList.js)
 ]);
 

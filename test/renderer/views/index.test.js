@@ -21,6 +21,7 @@ import {
   QUESTS_KINDS,
   QUEST_PAGES,
   SETUP_KINDS,
+  SKILLING_KINDS,
   accountAnswer,
   accountData,
   appSettings,
@@ -38,6 +39,7 @@ import {
   settingsData,
   setupView,
   setupViewFor,
+  skillingSample,
   slayerSample,
   slots,
   syncState,
@@ -75,7 +77,7 @@ const GLOBAL_ACTIONS = [
 const EVENTS = ['account-changed', 'sync-status', 'data-status'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
-  'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'boss-sort', 'boss-state', 'bank-sort',
+  'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',
   'travel-place', 'travel-have', 'quests-tab', 'quests-order', 'quests-filter',
 ];
 
@@ -172,6 +174,9 @@ const SAMPLES = {
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample)],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
+  // The grid in each of its states, and the page of a skill (the states below open it) on its general
+  // setup, on places and on a place without one. Not `hostile`, for the reason given above.
+  skilling: SKILLING_KINDS.filter((kind) => kind !== 'hostile').map(skillingSample),
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),
@@ -225,6 +230,13 @@ const STATES = [
   { quest: QUEST_PAGES.hand, order: 'state', filter: 'all' },
   { order: 'name', caShown: 20 },
   { shared: { folds: { diaryArea: { morytania: true, 'kourend-and-kebos': true }, caGroup: { 'aberrant-spectre': true, 'abyssal-sire': true }, diaryRewards: true } } },
+  // Skilling: a skill on its general setup; a place with a slot and its second inventory open, beside one
+  // with two gear tables, one without any and one in the Wilderness; the places the account cannot go to.
+  { skill: 'mining' },
+  { skill: 'mining', place: 'skilling:shooting-stars', expanded: { weapon: true }, inventoryTab: 1 },
+  { skill: 'mining', place: 'skilling:volcanic-mine', shared: { folds: { skillPlaces: true } } },
+  { skill: 'mining', place: 'skilling:blast-mine' },
+  { skill: 'prayer', place: 'skilling:chaos-temple' },
   // Every fold open, as the state every view shares holds it (components/fold.js).
   { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
 ];
@@ -260,6 +272,7 @@ describe('view registry', () => {
       ['slayer', 'Slayer'],
       ['next', 'Next steps'],
       ['quests', 'Quests & Diaries'],
+      ['skilling', 'Skilling'],
       ['settings', 'Settings'],
     ]);
     const railed = NAV_GROUPS.flatMap((group) => group.views).filter((id) => VIEWS.some((view) => view.id === id));
@@ -428,8 +441,8 @@ describe('the keyboard focus after a fold', () => {
   it('stays on the control of the fold', () => {
     // The list, and the page of a boss with a setup and of one that is ready (its "In your favour").
     const ready = bossList().rows.find((row) => row.state === 'ready' && row.positives.length > 0);
-    // And the page of a diary tier of Next steps, whose rewards that do not matter fold.
-    const BASES = [{}, { open: 'vorkath' }, { open: 'zulrah' }, { open: ready.key }, { goal: NEXT_GOALS.diary }];
+    // And the page of a diary tier of Next steps, whose rewards that do not matter fold, and of a skill.
+    const BASES = [{}, { open: 'vorkath' }, { open: 'zulrah' }, { open: ready.key }, { goal: NEXT_GOALS.diary }, { skill: 'mining' }];
     const seen = new Set();
     for (const view of VIEWS) {
       for (const data of SAMPLES[view.id]) {

@@ -934,7 +934,7 @@ describe('styles/motion.css', () => {
   it('fades the colours of a control, so a pointer or a focus that changes them does not snap', () => {
     const effective = effectiveTransitions();
 
-    for (const selector of ['.btn', '.nav-link', '.setup-seg']) {
+    for (const selector of ['.btn', '.nav-link', '.setup-seg', '.skill-tile']) {
       expect(effective.get(selector).sheet, selector).toBe('motion.css');
       for (const property of ['color', 'background-color', 'border-color', 'box-shadow', 'transform']) expect(effective.get(selector).properties, selector).toContain(property);
     }
@@ -948,9 +948,10 @@ describe('styles/motion.css', () => {
     }
   });
 
-  // A row that rises under the pointer says "click me". Only what can be clicked may say so.
+  // A row that rises under the pointer says "click me". Only what can be clicked may say so; a tile of the
+  // skilling grid is one button.
   it('lets only a control answer the pointer or a press', () => {
-    const CONTROLS = ['.btn', '.nav-link', '.sidebar-profile', '.link', '.input-full', '.setup-seg', '.setup-variant', 'input[type="checkbox"]', 'input[type="radio"]', '::-webkit-scrollbar-thumb'];
+    const CONTROLS = ['.btn', '.nav-link', '.sidebar-profile', '.link', '.input-full', '.setup-seg', '.skill-tile', '.setup-variant', 'input[type="checkbox"]', 'input[type="radio"]', '::-webkit-scrollbar-thumb'];
     // A track holds positions of a switch.
     const subject = (selector) => selector.replace(/^\.(?:setup-modes|setup-tabs|setup-display|setup-picks|boss-states|boss-sort-track|slayer-choices|slayer-monsters|progress-tabs) > /, '');
     const isControl = (selector) => CONTROLS.some((control) => subject(selector).startsWith(control));
