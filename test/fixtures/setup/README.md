@@ -27,7 +27,7 @@ cuts those quests and refuses to cut while the list differs from them. The items
 (`src/shared/data/skilling.json`) and the groups (`src/shared/data/wiki-groups.json`) name stand in
 no list: the cutter reads them off the tables.
 
-As cut, with LF line ends, the folder holds 3.55 MB. `test/shared/setup/fixtures.test.js` keeps
+As cut, with LF line ends, the folder holds 3.57 MB. `test/shared/setup/fixtures.test.js` keeps
 it under 3.6 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
@@ -67,7 +67,7 @@ the revision that was fetched.
 | `item-rows.json` | 3607 raw `infobox_item` bucket rows (fetched 2026-10-13): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, the six Wilderness pages and the twenty-three skilling pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those thirty-four, the extra list or the skilling table gives, and every page with an id that a bank holds or that an equipment row of the extra list or the skilling table has. Pages are whole. 3543 of the rows carry the field `value`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched 2026-10-13); a row without such an id has no field, as the bucket leaves it out. |
 | `equipment.json`, `aliases.json` | 2180 rows of the DPS calculator's `equipment.json` and 756 entries of `equipment_aliases.json` (fetched 2026-10-12): the rows of the ids in `item-rows.json`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | `mapping.json`, `latest.json` | The real-time prices API's `mapping` (1440 rows) and `latest` (1432 prices) for the ids in `item-rows.json` and `equipment.json`, in the API's shapes (fetched 2026-10-12). |
-| `monster-rows.json` | 289 raw `infobox_monster` bucket rows (fetched 2026-10-13), in the order of the bucket: the rows of 28 monster pages, and every row of the bucket that carries one of 21 Slayer categories (Trolls, Kurask, Turoth, Banshees, Lizards, Cave Horrors, Basilisks, Hydras, Gargoyles, Blue Dragons, Rockslugs, Kalphite, Greater Demons, Lizardmen, Gryphons, Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants). See the note below. |
+| `monster-rows.json` | 289 raw `infobox_monster` bucket rows (fetched 2026-10-13), in the order of the bucket: the rows of 28 monster pages, and every row of the bucket that carries one of 21 Slayer categories (Trolls, Kurask, Turoth, Banshees, Lizards, Cave Horrors, Basilisks, Hydras, Gargoyles, Blue Dragons, Rockslugs, Kalphite, Greater Demons, Lizardmen, Gryphons, Frost Dragons, Lava Dragons, Skeletal Wyverns, Venators, Metal Dragons, Revenants). See the notes below. |
 | `boss.wiki.txt`, `ladder.wiki.txt` | The wikitext of the pages `Boss` and `Guide:Bossing Ladder`, whole (fetched 2026-10-12). |
 | `money-making.json` | All 642 rows of the `money_making_guide` bucket, reduced to `{ page_name, value }` (fetched 2026-10-12). |
 | `combat-achievements.json` | All 655 rows of the `combat_achievement` bucket, reduced to `{ name, tier, monster, id }` (fetched 2026-10-12). |
@@ -95,6 +95,15 @@ same name and version, else of the first monster with the same name; an empty li
 calculator lists the monster without any. A row whose monster the calculator does not have gets
 no `attribute` field at all. The field is therefore not what the bucket answered, only what it
 is expected to answer.
+
+## Monster attacks
+
+The rows also carry the fields `attack_style` and `max_hit` where the infobox_monster bucket of
+the prayer rulings (fetched 2026-12-12, with those fields) has them: the cutter takes
+them from that bucket's row of the same `page_name_sub` (of two, the one with the same ids), through
+`loadSaved()`. A row that bucket lacks, or whose monster has no attack style there, has no field,
+as the bucket leaves an empty field out. The app reads them into a row's `attacks`
+(`src/shared/bosses/attacks.js`).
 
 Read with the app's `normaliseMonsterRows()`, a row without the field is a monster without
 attributes, as in a bucket answer that carries the field. `test/fixtures/slayer/calc-monsters.json`

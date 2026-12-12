@@ -154,7 +154,8 @@ export const PROBE_USER_AGENT = 'GearScape/2.0 (OSRS account helper; dev)';
 const PROBE_MAX_REQUESTS = 3;
 const PROBE_TITLES = 50;
 // The fields the loader of the monsters dataset selects, with the one that was never asked for
-// in a full request. A test holds this query against the loader's own.
+// in a full request, and without the attack fields of the prayer rulings: the loader's query after
+// a refusal of its first. A test holds this query against the loader's own.
 const MONSTER_FIELDS = [
   'page_name', 'page_name_sub', 'name', 'slayer_category', 'slayer_level', 'slayer_experience', 'assigned_by', 'default_version', 'id', 'combat_level',
   'attribute',

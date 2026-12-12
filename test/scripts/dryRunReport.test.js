@@ -665,11 +665,12 @@ describe('dry run probe', () => {
     await runProbe({ titles: TITLES, fetchImpl: network(wiki), log: () => {} });
     const probed = wiki.bucketQueries()[0];
 
-    // The loader's first request, taken from a load that then fails for want of rows.
-    const loaderWiki = fakeWiki({ buckets: { infobox_monster: [] }, others: Object.fromEntries(MONSTERS_URLS.map((url) => [url, new Error('none')])) });
+    // The loader's request with the attribute and without the attack fields of the prayer rulings:
+    // its second, after a refusal of the first, taken from a load that then fails for want of rows.
+    const loaderWiki = fakeWiki({ buckets: { infobox_monster: [] }, refuse: ['attack_style'], others: Object.fromEntries(MONSTERS_URLS.map((url) => [url, new Error('none')])) });
     await loadMonsters(loaderWiki.http, {}).catch(() => {});
 
-    expect(probed).toBe(loaderWiki.bucketQueries()[0]);
+    expect(probed).toBe(loaderWiki.bucketQueries()[1]);
   });
 
   it('says so when the wiki answers the monster request with an error, and sends nothing in its place', async () => {

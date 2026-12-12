@@ -1,12 +1,13 @@
 // Loader of the monsters dataset (amendment 3.5 and 11.1): the wiki's infobox_monster bucket
-// in one request, with each monster's Slayer fields and attributes (undead, dragon, demon …).
+// in one request, with each monster's Slayer fields, attributes (undead, dragon, demon …) and
+// what it attacks with (the prayer rulings, P1).
 //
 // The request with the field `attribute` was never run in full (amendment 20.2). When the
 // wiki refuses it, or delivers the field on no row at all, the attributes are taken from the
 // DPS calculator's monsters.json instead, by monster name and version. When that file cannot
 // be had either, the attributes stay unknown and the rest of the dataset is still stored.
 
-import { mergeAttributes, normaliseMonsterRows } from '../../shared/bosses/monsters.js';
+import { isCurrentMonsters, mergeAttributes, normaliseMonsterRows } from '../../shared/bosses/monsters.js';
 import { WIKI_HOST, WikiError, bucketAll, bucketSelect, loadFirstValid } from './api.js';
 
 // The calculator's file, at its CDN and in its repository. Tried in order.
@@ -22,18 +23,32 @@ export const DEFAULT_LIMITS = Object.freeze({ pageSize: 5000, minRows: 3000, min
 const FIELDS = [
   'page_name', 'page_name_sub', 'name', 'slayer_category', 'slayer_level', 'slayer_experience', 'assigned_by', 'default_version', 'id', 'combat_level',
 ];
-const SELECT = bucketSelect('infobox_monster', FIELDS);
-const SELECT_WITH_ATTRIBUTES = bucketSelect('infobox_monster', [...FIELDS, 'attribute']);
+// What a monster attacks with (the prayer rulings, P1). Saved whole on 12 Dec 2026 with these two
+// fields; a wiki that refuses them still gives the rest, and every row then says nothing of attacks.
+const ATTACK_FIELDS = ['attack_style', 'max_hit'];
+// The queries, in the order they are tried: each one after a refusal of the one before. A refusal
+// does not say which field it is about, so the attributes, which the app cannot do without as
+// well, are asked for again without the attack fields before the other way round.
+const SELECTS = [
+  bucketSelect('infobox_monster', [...FIELDS, ...ATTACK_FIELDS, 'attribute']),
+  bucketSelect('infobox_monster', [...FIELDS, 'attribute']),
+  bucketSelect('infobox_monster', [...FIELDS, ...ATTACK_FIELDS]),
+  bucketSelect('infobox_monster', FIELDS),
+];
 
-// → the raw rows, with the attribute field where the wiki delivers it. Only a refused query
-// is asked again without the field; any other failure is a failed load.
+// → the raw rows, with the attribute and the attack fields where the wiki delivers them. Only a
+// refused query is asked again with fewer fields; any other failure is a failed load.
 async function bucketRows(http, pageSize) {
-  try {
-    return await bucketAll(http, SELECT_WITH_ATTRIBUTES, { pageSize });
-  } catch (err) {
-    if (!(err instanceof WikiError) || err.kind !== 'refused') throw err;
-    return bucketAll(http, SELECT, { pageSize });
+  let refusal = null;
+  for (const select of SELECTS) {
+    try {
+      return await bucketAll(http, select, { pageSize });
+    } catch (err) {
+      if (!(err instanceof WikiError) || err.kind !== 'refused') throw err;
+      refusal = err;
+    }
   }
+  throw refusal;
 }
 
 // → the calculator's monsters, or null when the file cannot be had from either place.
@@ -48,6 +63,9 @@ async function calculatorMonsters(http, limits) {
     return null;
   }
 }
+
+// The test of a cached copy the registry holds the dataset to (src/main/wiki/index.js).
+export { isCurrentMonsters };
 
 // → { rows: [MonsterRow], categories: [string], attributesFrom: 'bucket'|'dpsCalc'|null }
 // attributesFrom null: no source had them, and every row has `attributes: null`.

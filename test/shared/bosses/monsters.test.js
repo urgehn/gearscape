@@ -92,6 +92,8 @@ describe('monsters', () => {
       categories: ['Blue Dragons'],
       assignedBy: ['duradel'],
       attributes: null,
+      // The row has no attack_style: the wiki says nothing of what it attacks with.
+      attacks: null,
       isDefault: true,
     });
   });
@@ -140,6 +142,13 @@ describe('monsters', () => {
   });
 
   it('normalises the fixture rows without changing them', () => {
+    // Vorkath's four attacks in the order of its infobox, with the max hits of the version.
+    const vorkath = (melee, ranged, dragonfire) => [
+      { kind: 'melee', label: 'Slash', max: melee, through: false },
+      { kind: 'magic', label: 'Magic', max: 30, through: false },
+      { kind: 'ranged', label: 'Ranged', max: ranged, through: false },
+      { kind: 'dragonfire', label: 'Dragonfire', max: dragonfire, through: false },
+    ];
     // The fixture is frozen: a normaliser that wrote into a row would throw here.
     const { rows, categories } = normaliseMonsterRows(rawMonsterRows());
 
@@ -154,13 +163,13 @@ describe('monsters', () => {
         page: 'Vorkath', sub: 'Vorkath#Dragon Slayer II', name: 'Vorkath', ids: [8058, 8060], combatLevel: 392, slayerLevel: null, slayerXp: 460,
         categories: ['Blue Dragons', 'Zombies', 'Bosses'],
         assignedBy: ['turael', 'spria', 'mazchna', 'vannaka', 'chaeldar', 'konar', 'nieve', 'duradel'],
-        attributes: ['dragon', 'undead', 'fiery'], isDefault: false,
+        attributes: ['dragon', 'undead', 'fiery'], attacks: vorkath(32, 28, 72), isDefault: false,
       },
       {
         page: 'Vorkath', sub: 'Vorkath#Post-quest', name: 'Vorkath', ids: [8059, 8061], combatLevel: 732, slayerLevel: null, slayerXp: 750,
         categories: ['Blue Dragons', 'Zombies', 'Bosses'],
         assignedBy: ['turael', 'spria', 'mazchna', 'vannaka', 'chaeldar', 'konar', 'nieve', 'duradel'],
-        attributes: ['dragon', 'undead', 'fiery'], isDefault: true,
+        attributes: ['dragon', 'undead', 'fiery'], attacks: vorkath(32, 32, 80), isDefault: true,
       },
     ]);
     // The bucket writes "Mortimer" with a capital on this row; a master is kept in lower case.

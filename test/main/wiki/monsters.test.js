@@ -1,6 +1,6 @@
 // The loader of the monsters dataset: the infobox_monster bucket in one request with the
-// monsters' attributes, and the way round a wiki that will not deliver that field: the same
-// request without it, and the attributes from the DPS calculator's monsters.json instead.
+// monsters' attributes and attacks, and the way round a wiki that will not deliver those fields:
+// the same request without them, and the attributes from the DPS calculator's monsters.json instead.
 import { describe, expect, it } from 'vitest';
 import { bucketUrl } from '../../../src/main/wiki/api.js';
 import { DEFAULT_LIMITS, MONSTERS_URLS, loadMonsters } from '../../../src/main/wiki/monsters.js';
@@ -9,9 +9,13 @@ import { rawMonsterRows } from '../../shared/setup/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
 const FIELDS = "'page_name','page_name_sub','name','slayer_category','slayer_level','slayer_experience','assigned_by','default_version','id','combat_level'";
-// Amendment 3.5, word for word, and the same request without the field.
+const ATTACKS = "'attack_style','max_hit'";
+// Amendment 3.5 with the attack fields of the prayer rulings (P1), then the same request without
+// the attack fields, without the attribute, and without both.
+const WITH_ALL = bucketUrl(`bucket('infobox_monster').select(${FIELDS},${ATTACKS},'attribute').limit(5000).run()`);
 const WITH_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS},'attribute').limit(5000).run()`);
-const WITHOUT_ATTRIBUTE = bucketUrl(`bucket('infobox_monster').select(${FIELDS}).limit(5000).run()`);
+const WITH_ATTACKS = bucketUrl(`bucket('infobox_monster').select(${FIELDS},${ATTACKS}).limit(5000).run()`);
+const WITHOUT_BOTH = bucketUrl(`bucket('infobox_monster').select(${FIELDS}).limit(5000).run()`);
 const [CDN, MIRROR] = MONSTERS_URLS;
 
 // The fixture: 281 rows with 32 Slayer categories. 74 rows are those of 22 chosen monster pages
@@ -48,7 +52,7 @@ describe('monsters', () => {
 
     const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
 
-    expect(wiki.urls).toEqual([WITH_ATTRIBUTE]);
+    expect(wiki.urls).toEqual([WITH_ALL]);
     expect(value.attributesFrom).toBe('bucket');
     expect(vorkath(value)).toEqual([
       ['Vorkath#Dragon Slayer II', ['dragon', 'undead', 'fiery']],
@@ -62,6 +66,19 @@ describe('monsters', () => {
     expect(value.categories).toHaveLength(35);
     // A row the bucket delivers without the field is a monster without attributes.
     expect(attributesOf(value, 'Kraken#Whirlpool')).toEqual([]);
+    expect(value.rows.find((row) => row.sub === 'Kraken#Kraken').attacks).toEqual([{ kind: 'magic', label: 'Magic', max: 28, through: true }]);
+  });
+
+  it('reads the rest when the bucket refuses the attack fields, and says nothing of attacks', async () => {
+    const wiki = wikiWith({ refuse: ['max_hit'] });
+
+    const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
+
+    expect(wiki.urls).toEqual([WITH_ALL, WITH_ATTRIBUTE]);
+    expect(value.attributesFrom).toBe('bucket');
+    expect(value.rows).toHaveLength(289);
+    expect(value.rows.every((row) => row.attacks === null)).toBe(true);
+    expect(value.rows.map(({ attacks, ...row }) => row)).toEqual(normaliseMonsterRows(rawMonsterRows()).rows.map(({ attacks, ...row }) => row));
   });
 
   it('falls back to the calculator file when the bucket refuses the field', async () => {
@@ -69,7 +86,7 @@ describe('monsters', () => {
 
     const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
 
-    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN]);
+    expect(wiki.urls).toEqual([WITH_ALL, WITH_ATTRIBUTE, WITH_ATTACKS, CDN]);
     expect(value.attributesFrom).toBe('dpsCalc');
     expect(vorkath(value)).toEqual([
       ['Vorkath#Dragon Slayer II', ['dragon', 'undead']],
@@ -89,7 +106,7 @@ describe('monsters', () => {
 
     const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
 
-    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
+    expect(wiki.urls).toEqual([WITH_ALL, WITH_ATTRIBUTE, WITH_ATTACKS, CDN, MIRROR]);
     expect(value.attributesFrom).toBe('dpsCalc');
     expect(attributesOf(value, 'Vorkath#Post-quest')).toEqual(['dragon', 'undead', 'fiery']);
   });
@@ -103,7 +120,7 @@ describe('monsters', () => {
       const wiki = wikiWith({ refuse: ['attribute'], others });
       const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
 
-      expect(wiki.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE, CDN, MIRROR]);
+      expect(wiki.urls).toEqual([WITH_ALL, WITH_ATTRIBUTE, WITH_ATTACKS, CDN, MIRROR]);
       expect(value.attributesFrom).toBeNull();
       expect(value.rows).toHaveLength(289);
       expect(value.rows.every((row) => row.attributes === null)).toBe(true);
@@ -118,7 +135,7 @@ describe('monsters', () => {
 
     const value = await loadMonsters(wiki.http, { previous: null }, SMALL);
 
-    expect(wiki.urls).toEqual([WITH_ATTRIBUTE, CDN]);
+    expect(wiki.urls).toEqual([WITH_ALL, CDN]);
     expect(value.attributesFrom).toBe('dpsCalc');
     expect(attributesOf(value, 'Vorkath#Post-quest')).toEqual(['dragon', 'undead', 'fiery']);
     expect(attributesOf(value, 'Kraken#Whirlpool')).toBeNull();
@@ -135,12 +152,12 @@ describe('monsters', () => {
     };
 
     expect(await failure(loadMonsters(http, { previous: null }, SMALL))).toBe(unreachable);
-    expect(asked).toEqual([WITH_ATTRIBUTE]);
+    expect(asked).toEqual([WITH_ALL]);
 
-    // A bucket that refuses the request without the field as well is a failed load.
+    // A bucket that refuses the request without the fields as well is a failed load.
     const broken = fakeWiki();
     expect((await failure(loadMonsters(broken.http, { previous: null }, SMALL))).message).toBe('oldschool.runescape.wiki refused the bucket query');
-    expect(broken.urls).toEqual([WITH_ATTRIBUTE, WITHOUT_ATTRIBUTE]);
+    expect(broken.urls).toEqual([WITH_ALL, WITH_ATTRIBUTE, WITH_ATTACKS, WITHOUT_BOTH]);
   });
 
   it('fails with too few rows or too few categories', async () => {

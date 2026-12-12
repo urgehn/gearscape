@@ -9,7 +9,7 @@ import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
 import { DATASETS, QUEST_LIST_TTL_MS, createDatasets, datasetDefinitions } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
-import { DEFAULT_LIMITS as MONSTER_LIMITS, loadMonsters } from '../../../src/main/wiki/monsters.js';
+import { DEFAULT_LIMITS as MONSTER_LIMITS, isCurrentMonsters, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
 import { loadProgressPages, loadQuests } from '../../../src/main/wiki/progressSources.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../../src/main/wiki/slayerTasks.js';
@@ -918,6 +918,7 @@ describe('registry', () => {
     expect(DATASETS['item-index'].current(values['item-index'])).toBe(true);
     expect(datasets.status().find((entry) => entry.name === 'item-index').stale).toBe(false);
     expect(values.monsters.attributesFrom).toBe('bucket');
+    expect(DATASETS.monsters.current(values.monsters)).toBe(true);
     expect(Object.keys(values['boss-pages'])).toEqual(['boss', 'ladder']);
     expect(Object.keys(values['money-making'])).toHaveLength(642);
     expect(values['combat-achievements'].tasks).toHaveLength(655);
@@ -980,10 +981,12 @@ describe('registry', () => {
     ]);
     expect(Object.keys(DATASETS).filter((name) => DATASETS[name].client === 'wiki')).toEqual([...WIKI_NAMES, 'quests', 'progress-pages']);
     for (const def of Object.values(DATASETS)) expect(def.load).toBeTypeOf('function');
-    // The item index says which copies are current, one without values is not (D9), and the
-    // Combat Achievements, one without the tasks' ids, types and words is not (stage 3b part 1).
-    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index', 'combat-achievements']);
+    // The item index says which copies are current, one without values is not (D9), the
+    // Combat Achievements, one without the tasks' ids, types and words is not (stage 3b part 1),
+    // and the monsters, one whose rows lack what they attack with is not (the prayer rulings, P1).
+    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index', 'monsters', 'combat-achievements']);
     expect(DATASETS['item-index'].current).toBeTypeOf('function');
+    expect(DATASETS.monsters).toEqual({ ttlMs: DAY, client: 'wiki', load: loadMonsters, current: isCurrentMonsters });
   });
 
   it('wiki index: datasetDefinitions holds every dataset of DATASETS, quest-list and travel-pages, fresh for seven days', async () => {

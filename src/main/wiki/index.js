@@ -15,7 +15,7 @@ import { isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loa
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
 import { loadGearTables } from './gearTables.js';
 import { isCurrentItemIndex, loadItemIndex } from './itemIndex.js';
-import { loadMonsters } from './monsters.js';
+import { isCurrentMonsters, loadMonsters } from './monsters.js';
 import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
 import { loadProgressPages, loadQuestList, loadQuests } from './progressSources.js';
 import { loadSlayerTasks } from './slayerTasks.js';
@@ -79,7 +79,8 @@ export const DATASETS = {
   // The whole infobox_item bucket: four requests, and item names change rarely. A copy without
   // the wiki's values (cached by a build before them) is fetched again.
   'item-index': { ttlMs: 7 * DAY_MS, client: 'wiki', load: loadItemIndex, current: isCurrentItemIndex },
-  monsters: { ttlMs: DAY_MS, client: 'wiki', load: loadMonsters },
+  // A copy without what the monsters attack with (cached before the prayer rulings) is fetched again.
+  monsters: { ttlMs: DAY_MS, client: 'wiki', load: loadMonsters, current: isCurrentMonsters },
   'boss-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadBossPages },
   'money-making': { ttlMs: DAY_MS, client: 'wiki', load: loadMoneyMaking },
   // A copy without the tasks' ids, types and words (cached before stage 3b) is fetched again.

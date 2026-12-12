@@ -47,8 +47,9 @@ export const TITLES = Object.freeze([
   'Artio', "Calvar'ion",
 ]);
 
-// The fields the loader of the monsters dataset selects, with `attribute`. A test holds this
-// query against the loader's own.
+// The fields the loader of the monsters dataset selects, with `attribute` (and, since the prayer
+// rulings, without the attack fields: the loader's query after a refusal of its first). A test
+// holds this query against the loader's own.
 const MONSTER_FIELDS = [
   'page_name', 'page_name_sub', 'name', 'slayer_category', 'slayer_level', 'slayer_experience', 'assigned_by', 'default_version', 'id', 'combat_level',
   'attribute',
