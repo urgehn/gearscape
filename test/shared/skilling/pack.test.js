@@ -67,6 +67,23 @@ describe('packedGrid from the bank', () => {
     expect(names(packed('woodcutting', logs))).toEqual(['Log basket']);
   });
 
+  it('of a place, what the bank has nothing for stands past the 28: not what only helps beside another', () => {
+    const place = (pack) => ({ label: 'Place', cells: packGrid(pack, tables().skilling, { label: 'Place' }) });
+    const lacking = (pack, ...held) => packedGrid(place(pack).cells, ctxWith(held), { activity: null, variant: null }, { bank: true }).overflow.map((cell) => cell.wikiName);
+    const forestry = tables().skilling.places.find((row) => row.id === 'skilling:forestry').pack;
+
+    expect(lacking([{ job: 'knife' }])).toEqual(['Knife']);
+    expect(lacking([{ job: 'knife' }], 'Knife')).toEqual([]);
+    // The Forestry basket holds the logs: the basket it is made of is not missed as well.
+    expect(lacking(forestry)).toEqual(['Forestry basket']);
+    expect(lacking(forestry, 'Forestry kit')).toEqual(['Log basket']);
+    expect(lacking(forestry, 'Forestry basket')).toEqual([]);
+    expect(names(packedGrid(place(forestry).cells, ctxWith(['Forestry kit', 'Log basket']), { activity: null, variant: null }, { bank: true }).cells)).toEqual(['Forestry kit', 'Log basket']);
+    expect(names(packedGrid(place(forestry).cells, ctxWith(['Forestry basket', 'Log basket']), { activity: null, variant: null }, { bank: true }).cells)).toEqual(['Forestry basket']);
+    // A general setup names nothing as missing.
+    expect(packedGrid(gridOf('smithing'), ctxWith([]), { activity: null, variant: { source: 'gearscape' } }, { bank: true }).overflow).toEqual([]);
+  });
+
   it('one rod, with the bait it takes, and what else the level is enough for', () => {
     const fishing = (level, ...held) => names(packed('fishing', ctxWith(held, { levels: { fishing: level } })));
 

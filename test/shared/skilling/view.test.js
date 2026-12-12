@@ -45,6 +45,17 @@ describe('skillView', () => {
     });
   });
 
+  it('says of no other choice that its page has no table', () => {
+    const notes = (more) => view('mining', holding('skiller'), more).choices.map(({ note }) => note).filter((note) => note !== null);
+    const broken = (id) => { throw new Error(id); };
+
+    expect(notes()).toEqual([]);
+    // A boss without a setup is in the words of the page; a page that cannot be read is no page without one.
+    expect(notes({ bossOf: (key) => ({ ...boss(key), activity: null }) })).toEqual([]);
+    const shown = view('mining', holding('skiller'), { catalogue: { ...skillingCatalogue(), activity: broken } });
+    expect(shown.choices.filter(({ kind }) => kind === 'place').map(({ state, note }) => [state === 'noTable', note])).toEqual(Array(4).fill([false, null]));
+  });
+
   it('names the wiki page of a place and of a boss', () => {
     const { choices } = view('mining', holding('skiller'), { bossOf: (key) => ({ ...boss(key), wikiPage: 'Zalcano' }) });
     expect(Object.fromEntries(choices.map(({ activityId, page }) => [activityId, page]))).toEqual({

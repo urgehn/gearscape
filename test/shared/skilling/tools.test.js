@@ -33,6 +33,17 @@ describe('buildTools', () => {
     expect(names('harpoon')).toEqual(['Crystal harpoon', 'Dragon harpoon', 'Infernal harpoon', 'Barb-tail harpoon', 'Harpoon']);
   });
 
+  it('puts the plain axe, the one that can be wielded and the one with a figure first, wherever the table has them', () => {
+    const row = (name, more = {}) => ({ name, level: 41, attack: 40, speed: 3, ...more });
+    const order = (...rows) => rankedRows({ speed: { lowerIsBetter: true }, rows }).map(({ name }) => name);
+
+    expect(order(row('felling', { felling: true }), row('plain'))).toEqual(['plain', 'felling']);
+    expect(order(row('carried', { attack: null }), row('wielded'))).toEqual(['wielded', 'carried']);
+    expect(order(row('no figure', { speed: null }), row('figure'))).toEqual(['figure', 'no figure']);
+    expect(order(row('lower', { level: 31 }), row('higher'))).toEqual(['higher', 'lower']);
+    expect(order(row('slow', { speed: 4, level: 61 }), row('fast'))).toEqual(['fast', 'slow']);
+  });
+
   it('knows a tool by its id and its name, in every look and state', () => {
     expect(toolOf('Dragon axe (or)', tools())).toMatchObject({ kind: 'axe', row: { name: 'Dragon axe', level: 61 } });
     expect(tools().toolOfId(idOf('Dragon axe (or)')).name).toBe('Dragon axe');

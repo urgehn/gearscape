@@ -3873,7 +3873,14 @@ describe('engines: the skills', () => {
     expect(goals.length).toBeGreaterThan(0);
     // The first copy of a progress dataset that never arrives holds nothing up.
     const waiting = skilling({ account, values: skillingValues(), loads: { quests: () => new Promise(() => {}) } });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await waiting.engines.skill(waiting.id, 'mining')).goal).toBeNull();
+    // Nor is one that has not arrived a fault.
+    const some = skilling({ account, values, loads: { quests: () => new Promise(() => {}) } });
+    logged.mockClear();
+    expect((await some.engines.skill(some.id, 'mining')).goal).toBeNull();
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 });
 

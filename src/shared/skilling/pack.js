@@ -48,14 +48,14 @@ export function countOf({ count }, ctx) {
   return count.steps.findLast(([from]) => from <= level)?.[1] ?? count.steps[0][1];
 }
 
-// The held copy that does the job of a cell, and why it is packed: { found, why }, or null. A tool that is
+// The held copy that does the job of a cell, why it is packed, and the option it is: { found, why, name }, or null. A tool that is
 // carried works in the form that is held, and one that is marked is marked in both (swaps.js).
 export function heldFor({ options }, ctx) {
   const ownership = ctx.ownership.asHeld ?? ctx.ownership;
   for (const { name, why } of options) {
     for (const ids of idsFor(name, options, ctx)) {
       const found = wholeCopy(ownership, ids.filter((id) => !ctx.ownership.marked(id)));
-      if (found !== null) return { found, why };
+      if (found !== null) return { found, why, name };
     }
   }
   return null;
@@ -106,7 +106,7 @@ export function packedGrid(grid, ctx, call, { bank, worn = [], carried = false }
   const idsOf = (name) => ctx.skilling?.idsOf(name) ?? index.idsOfName(name);
   const top = bank ? [] : topNames(call?.variant);
   const isWorn = (name) => (bank ? idsOf(name).some((id) => worn.includes(id)) : top.includes(name));
-  // What a packed cell does is done: every name of it counts.
+  // What is packed, by the name of the option it is: of a list of the wiki, every name of the cell.
   const taken = [];
   const inUse = (name) => isWorn(name) || taken.includes(name);
   const packed = [];
@@ -117,6 +117,7 @@ export function packedGrid(grid, ctx, call, { bank, worn = [], carried = false }
     const [first] = options;
     if (!bank) {
       packed.push({ cell: { ...cell, why: first.why }, count: countOf(cell.kit, ctx), most: SLOTS });
+      taken.push(...options.map(({ name }) => name));
     } else {
       if (requires !== null && evaluateCondition(requires, ctx, call) === 'unmet') continue;
       if (!beside.every((name) => wholeCopy(ctx.ownership, idsOf(name)) !== null)) continue;
@@ -129,8 +130,8 @@ export function packedGrid(grid, ctx, call, { bank, worn = [], carried = false }
       }
       const ref = heldRef(index, held.found.ownedId);
       packed.push({ cell: { ...cell, raw: ref.wikiName, wikiName: ref.wikiName, ref, why: held.why }, count: countOf(cell.kit, ctx), most: ctx.ownership.qty(held.found.ownedId) });
+      taken.push(held.name);
     }
-    taken.push(...options.map(({ name }) => name));
   }
   // What fills the free slots takes those no other cell asks for.
   const free = SLOTS - Number(carried && bank) - packed.reduce((sum, { count, most }) => sum + (count === null ? 0 : Math.min(count, most)), 0);
