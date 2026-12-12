@@ -1166,6 +1166,9 @@ const SENTENCES = [
   ['TRIP_SLOT', { what: 'required', why: 'packed', against: 'gargoyles' }, 'The wiki gives no inventory for this setup. Needed for gargoyles.'],
   ['TRIP_SLOT', { what: 'special', why: 'free' }, 'The wiki leaves this slot free. The special-attack weapon of this setup, from your synced bank.'],
   ['TRIP_SLOT', { what: 'protection', why: 'free' }, 'The wiki leaves this slot free. Protection from your synced bank.'],
+  // The line of the full list for an item the trip packs in several slots: what they hold.
+  ['TRIP_SLOT', { what: 'food' }, 'Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'required', against: 'Gargoyles' }, 'Needed for Gargoyles.'],
   ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, which does the job of Toxic blowpipe. Food from your synced bank.'],
   ['TRIP_SLOT', { what: 'restore', why: 'done', item: 'Ferocious gloves', by: 'Ferocious gloves', how: 'worn' }, 'This setup wears Ferocious gloves. A prayer restore from your synced bank.'],
   ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Rune pouch', by: 'Divine rune pouch', how: 'grid' }, 'Divine rune pouch is packed already and does the job of Rune pouch. Food from your synced bank.'],
@@ -2043,12 +2046,13 @@ describe('reasons: the catalogue', () => {
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
       INV_NOT_FOUND: ['bring'],
-      // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against;
+      // The full trip: a borrowed inventory, why a slot was free (not said on the line of several), the item it
+      // was free of, the monster a slot is packed against;
       // slots that were not free, and a bank that has restores but no food, or never had any.
       TRIP_NO_WIKI: ['borrowed'],
       TRIP_FILLED: ['replaced'],
       TRIP_EMPTY: ['food', 'none'],
-      TRIP_SLOT: ['item', 'against', 'by', 'how'],
+      TRIP_SLOT: ['why', 'item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],
       SKILL_TABLE: ['steps'],

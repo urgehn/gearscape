@@ -1145,10 +1145,13 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     const packedNames = listOf(special).filter((entry) => packed.packed.includes(entry.ownedId)).map((entry) => lower(entry.ref?.wikiName));
     const twice = lines.filter((line) => line.reason?.code === 'INV_SWITCH' && packedNames.includes(lower(line.ref?.wikiName)));
     for (const line of twice) lines.splice(lines.indexOf(line), 1);
-    // One line per item the trip adds, with how many slots it takes.
+    // One line per item the trip adds, with how many slots it takes: why its slot was free where it takes
+    // one, what they hold where it takes several, whose slots were free for reasons of their own.
     for (const { ref, n } of listOf(packed.trip?.added)) {
       const first = packed.cells.find((cell) => cell?.status === 'trip' && lower(cell.chosen.wikiName) === lower(ref.wikiName));
-      lines.push({ ref, clsText: null, need: null, have: null, status: 'trip', reason: first.reason, heldAs: null, fills: true, n });
+      const { what, against } = first.reason.params;
+      const said = n > 1 ? reason('TRIP_SLOT', { what, ...(against === undefined ? {} : { against }) }) : first.reason;
+      lines.push({ ref, clsText: null, need: null, have: null, status: 'trip', reason: said, heldAs: null, fills: true, n });
     }
     const freed = new Set(packed.freed);
     const listed = new Set(notFound.map((entry) => lower(entry.raw)));

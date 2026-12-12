@@ -98,6 +98,12 @@ describe('packTrip: the free slots', () => {
       warning: null, held: 1, heldAs: null, standIn: null, coveredBy: null, switchOf: null,
     });
     expect(result.cells[27].reason).toEqual(reason('TRIP_SLOT', { what: 'out', why: 'free' }));
+    // The full list has one line per item added: one of several slots says what they hold, not why each was free.
+    expect(result.lines.filter((line) => line.status === 'trip').map((line) => [line.ref.wikiName, line.n, line.reason])).toEqual([
+      ['Super restore', 9, reason('TRIP_SLOT', { what: 'restore' })],
+      ['Manta ray', 14, reason('TRIP_SLOT', { what: 'food' })],
+      ['Teleport to house (tablet)', 1, reason('TRIP_SLOT', { what: 'out', why: 'free' })],
+    ]);
     expect(result.trip).toEqual({
       lines: [reason('TRIP_FILLED', { n: 24, items: ['9 Super restore', '14 Manta ray', '1 Teleport to house (tablet)'] })],
       added: [

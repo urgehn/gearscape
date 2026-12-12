@@ -217,10 +217,11 @@ const TRIP_WHAT = {
   special: 'The special-attack weapon of this setup, from your synced bank.',
   required: 'Needed for {against}.',
 };
+// Without why, what several slots hold (the line of the full list for an item packed in more than one).
 const tripSlot = refusing(
-  (params) => (!Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what'
+  (params) => (has(params.why) && !Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what'
     : has(params.by) && !['worn', 'grid'].includes(params.how) ? 'how' : null),
-  (params) => `${params.why === 'done' && has(params.by) ? coveredLead({ ...params, wikiItem: params.item }).replaceAll('{wikiItem}', '{item}') : TRIP_WHY[params.why]} ${TRIP_WHAT[params.what]}`,
+  (params) => `${!has(params.why) ? '' : params.why === 'done' && has(params.by) ? `${coveredLead({ ...params, wikiItem: params.item }).replaceAll('{wikiItem}', '{item}')} ` : `${TRIP_WHY[params.why]} `}${TRIP_WHAT[params.what]}`,
 );
 const spare = refusing(
   (params) => {
@@ -935,7 +936,7 @@ const CATALOGUE = {
   TRIP_LIMIT: ['RULE', 'info', 'item limit', '', '{item} costs more than {limit} to lose, so it stays in the bank.'],
   TRIP_NO_WIKI: ['RULE', 'info', '', 'borrowed', plus('The wiki gives no inventory for this setup.', 'borrowed', ' This one is from the same page.')],
   TRIP_RUNES: ['RULE', 'info', '', '', 'Bring the runes for your spell.'],
-  TRIP_SLOT: ['RULE', 'info', 'what why', 'item against by how', tripSlot],
+  TRIP_SLOT: ['RULE', 'info', 'what', 'why item against by how', tripSlot],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],

@@ -903,10 +903,11 @@ describe('setupPanel', () => {
     expect(count(block, '<li class="inv-line')).toBe(inventory.lines.filter(found).length);
     expect(block).not.toMatch(/inv-missing|inv-unresolved|Runes the wiki puts/);
     expect(block).not.toContain('<span class="inv-name">Guthix rest</span>');
-    // What the full trip packs in the slots of the Guthix rests has a line of its own, with why and how
-    // many slots it takes.
-    const extra = block.split('<li class="inv-line').slice(1).find((entry) => entry.includes(sentence(inventory.cells[25].reason)));
+    // What the full trip packs in the slots of the Guthix rests has a line of its own, with what it is and
+    // how many slots it takes; the card of each slot says why that slot was free.
+    const extra = block.split('<li class="inv-line').slice(1).find((entry) => entry.includes(sentence(reason('TRIP_SLOT', { what: 'restore' }))));
     expect(extra).toContain('<span class="inv-name">Super restore</span><span class="inv-count">\u00d7 2</span><div class="reason');
+    expect(extra).not.toContain(sentence(inventory.cells[25].reason));
     // The line of a substitute is named by the item that stands in, with its sentence and no
     // count: "0 / 1" was what is held of the wiki's item.
     const swapped = inventory.cells.find((cell) => cell?.status === 'substitute');
