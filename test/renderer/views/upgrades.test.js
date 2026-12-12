@@ -179,6 +179,13 @@ describe('upgrades view', () => {
       expect(markup).toContain(`<div class="empty-title">No upgrades found</div><div class="empty-desc">${sentence(reason('UPGRADE_NONE'))}</div>`);
       expect(markup).not.toMatch(/card-title|upgrade-head/);
       expect(markup).not.toContain(sentence(reason('UPGRADE_ORDER')));
+
+      // What was left out is said under it too: nothing found is not all there is.
+      const left = sample('nothing');
+      left.upgrades.hidden = reason('UPGRADE_HIDDEN', { unread: 3, noGoal: 7 });
+      const said = render(left);
+      expect(said).toContain(sentence(left.upgrades.hidden));
+      expect(said.indexOf(sentence(left.upgrades.hidden))).toBeGreaterThan(said.indexOf('No upgrades found'));
     });
 
     it('upgrades view: without the gear tables it says what has not arrived, not that nothing was found', () => {

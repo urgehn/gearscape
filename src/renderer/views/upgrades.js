@@ -185,6 +185,8 @@ function noneOf(view, now) {
   return text === '' ? '' : emptyState(NONE_TITLE, text);
 }
 
+// What was left out is said under the list, and under "No upgrades found" too: nothing found is then not
+// all there is.
 function listView(view, state) {
   const listed = groupsOf(view).some((group) => entriesOf(group).length > 0);
   return html`<div class="stack upgrades">
@@ -194,7 +196,7 @@ function listView(view, state) {
     ${listed ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
     ${cards(view, state)}
     ${noneOf(view, state.now)}
-    ${listed ? html`<div class="upgrades-hidden">${quietReasonLine(view.hidden, state.now)}</div>` : ''}
+    ${isRecord(view.hidden) ? html`<div class="upgrades-hidden">${quietReasonLine(view.hidden, state.now)}</div>` : ''}
   </div>`;
 }
 
