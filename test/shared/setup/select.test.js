@@ -1993,9 +1993,10 @@ describe('select: the rows of required items', () => {
     expect(weapon.reason).toEqual(reason('WIKI_TOP'));
 
     // Of two found items of the row, the one the wiki's list places best; where the list names
-    // neither, the first in the row's order.
+    // neither, the first in the row's order. But a Slayer helmet before the plain item (the rulings of
+    // the full trip, A3), with the place the list gives it.
     const both = holding([EARMUFFS, SLAYER_HELMET_I]);
-    expect(select(tableFor('Banshees', { head: ['Earmuffs', 'Slayer helmet (i)'] }), both).slots.head.pick).toMatchObject({ ownedId: EARMUFFS, wikiRow: 1 });
+    expect(select(tableFor('Banshees', { head: ['Earmuffs', 'Slayer helmet (i)'] }), both).slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 2 });
     expect(select(tableFor('Banshees', { head: ['Helm of Neitiznot'] }), both).slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: null, rows: null });
     // In any part of a cell, and in a tier below the first.
     const later = select(tableFor('Banshees', { head: ['Helm of Neitiznot > Torva full helm + Earmuffs'] }), holding([HELM_OF_NEITIZNOT, EARMUFFS])).slots.head;

@@ -283,16 +283,14 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // The copy a locked slot wears (amendment 8.3 step 3): of the found items of the row, the
   // one the slot's wiki list places best, read over every part of its cells, with its row and
   // tier; where the list names none of them, the first in the row's order, as an item no list
-  // names. What the list ranks above it is not passed over for a reason: the row has the slot.
+  // names; but a Slayer helmet before either (lockedOrder()). What the list ranks above it is not
+  // passed over for a reason: the row has the slot.
   // founds: [Found], not empty. → { entry, found }; entry is null for an item no list names.
   function lockedPick(slot, founds) {
-    const entries = slot === 'weapon' ? weaponEntries('all') : entriesOf(slot, 'all').filter((entry) => !entry.none);
-    for (const entry of entries) {
-      if (!isCandidate(entry.alt.ref)) continue;
-      const found = founds.find((each) => entry.alt.ref.itemIds.includes(each.ownedId));
-      if (found) return { entry, found };
-    }
-    return { entry: null, found: founds[0] };
+    return lockedOrder(slot, founds)[0];
+  }
+  function isTaskHelmet(id) {
+    return conditionIndex?.isTaskHeadgear(id) === true;
   }
 
   // What the rows of required items decide before anything is picked.
@@ -1256,7 +1254,14 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function lockedSlot(slot, state, explain) {
     const lock = locks.get(slot);
     const { entry, found } = lockedPick(slot, lock.founds);
-    return { slot: slotOf({ found, entry, reason: requiredReason(lock.state), state, explain }), found, entry };
+    return { slot: slotOf({ found, entry, reason: requiredReason(lock.state), state, explain, details: protects(lock.state, found) }), found, entry };
+  }
+
+  // What is said of a Slayer helmet in a locked slot: that it protects, where the row also names a plain
+  // item that does (the rulings of the full trip, A3). Its bonus is another line, and on a task alone.
+  function protects(state, found) {
+    const plain = isTaskHelmet(found.ownedId) ? listOf(state.row.ways[0]?.anyOf).find((entry) => !entry.ids.some(isTaskHelmet)) : undefined;
+    return plain === undefined ? [] : [reason('HELMET_PROTECTS', { helmet: index.nameOf(found.ownedId), against: state.against, item: plain.name })];
   }
 
   // --- The Wilderness rule (W§5.6; the Wilderness plan's 5.6 with D12, D13, D19, D20, D26) ------
@@ -1315,8 +1320,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // The found entries of the row that locks a slot (D26), in the order lockedPick() places them:
-  // those the slot's list names, as it ranks them, then the others in the row's order.
-  // → [{ entry, found }]; the first is lockedPick()'s answer.
+  // those the slot's list names, as it ranks them, then the others in the row's order. A Slayer helmet
+  // stands before the plain item it does the work of, whichever of them the list names, for it has
+  // defences and the plain one none; of two helmets the imbued one is first (the rulings of the full
+  // trip, A3). → [{ entry, found }]; the first is lockedPick()'s answer.
   function lockedOrder(slot, founds) {
     const entries = slot === 'weapon' ? weaponEntries('all') : entriesOf(slot, 'all').filter((entry) => !entry.none);
     const order = [];
@@ -1334,7 +1341,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     for (const found of founds) {
       if (!placed.has(found.ownedId)) place(null, found);
     }
-    return order;
+    const helmetRank = ({ found }) => (!isTaskHelmet(found.ownedId) ? 2 : index.nameOf(found.ownedId).includes('(i)') ? 0 : 1);
+    return order.sort((a, b) => helmetRank(a) - helmetRank(b));
   }
 
   const fillEnvOf = (weapon) => ({ cls: fillClass(weapon), weaponRow: weapon.row });
@@ -1513,7 +1521,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function lockedRisk(slot, state, keeper, unkept, explain) {
     const lock = locks.get(slot);
     const order = lockedOrder(slot, lock.founds);
-    const wear = ({ entry, found }, passed = []) => slotOf({ found, entry, reason: requiredReason(lock.state), passed, state, explain });
+    const wear = ({ entry, found }, passed = []) => slotOf({ found, entry, reason: requiredReason(lock.state), passed, state, explain, details: protects(lock.state, found) });
     if (keeper) return wear(order[0]);
     const ahead = [];
     for (const each of order) {
@@ -2177,7 +2185,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 // asked for here otherwise. The walk takes from it the slots it locks and what a weapon row
 // leaves in the weapon slot (amendment 8.3 step 3):
 //   - A slot a row locks has the primary reason REQUIRED. Its pick has its wiki row and tier
-//     where the item stands in the slot's list, and null where no list names it.
+//     where the item stands in the slot's list, and null where no list names it. Of several items of
+//     the row a Slayer helmet comes first, with HELMET_PROTECTS among its details.
 //   - With the shield locked a two-handed weapon is passed over with SKIP_TWO_HANDED.
 //   - Under a weapon row a listed weapon that is none of the row's is passed over without a
 //     word, and one that is keeps its wiki reason. Where none is worn, a weapon the row names

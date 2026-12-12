@@ -1308,6 +1308,15 @@ export function checkSetup(result, given, call) {
         if (state.lock && !(holdsOne(state.slot, state.ids) && isRequired(state.slot))) {
           fault(state.slot, `${row} locks the slot, and it does not hold an item of the row with the reason REQUIRED`);
         }
+        // 12a. Of the items of the row that were found, a Slayer helmet comes before a plain one and an
+        // imbued helmet before another (the rulings of the full trip, A3). Not under the Wilderness
+        // rule, which may wear the one that costs less to lose.
+        if (state.lock && !(isRecord(result.risk) && result.risk.active === true)) {
+          const rankOf = (id) => (conditionIndex?.isTaskHeadgear(id) !== true ? 0 : index.nameOf(id).endsWith('(i)') ? 2 : 1);
+          const pick = slots[state.slot]?.pick ?? null;
+          const best = Math.max(0, ...state.found.map((found) => rankOf(found.ownedId)));
+          if (pick !== null && rankOf(pick.ownedId) < best) fault(state.slot, `a Slayer helmet${best === 2 ? ' (i)' : ''} was found, and the slot holds ${index.nameOf(pick.ownedId)}`);
+        }
         // A row that leaves the slot to the wiki's order says what it recommends when the pick is another item.
         if (state.kind === 'worn' && !state.lock && state.note !== null) noted = !holdsOne(state.slot, state.ids);
       } else if (state.kind === 'set') {

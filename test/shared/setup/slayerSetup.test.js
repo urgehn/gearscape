@@ -40,14 +40,21 @@ const BROAD_BOLTS = 11875;
 const DRAGON_DEFENDER = 12954;
 const EARMUFFS = 4166;
 const EXTENDED_ANTIFIRE_4 = 11951;
+const FACEMASK = 4164;
+const HYDRA_SLAYER_HELMET = 23073;
+const HYDRA_SLAYER_HELMET_I = 23075;
 const INFERNAL_CAPE = 21295;
 const LEAF_BLADED_BATTLEAXE = 20727;
 const LEAF_BLADED_SWORD = 11902;
 const MAGIC_SHORTBOW_I = 12788;
 const MIRROR_SHIELD = 4156;
+const NOSE_PEG = 4168;
+const REINFORCED_GOGGLES = 24942;
 const RUNE_CROSSBOW = 9185;
+const SLAYER_HELMET = 11864;
 // The Slayer helmet (i) of the mid and late banks is the copy imbued at Emir's Arena.
 const SLAYER_HELMET_I = 26674;
+const SPINY_HELMET = 4551;
 const TORTUGAN_SHIELD = 31398;
 const TOXIC_BLOWPIPE = 12926;
 // The five pieces of tier-5 Shayzien armour, by slot.
@@ -193,13 +200,111 @@ describe('slayer setup', () => {
     expect(offTask.slots.head.pick).toMatchObject({ ownedId: SLAYER_HELMET_I, wikiRow: 1 });
     expect(offTask.slots.head.reason).toEqual(required('Banshees'));
     expect(effects(offTask.slots.head)).toEqual([]);
-    // The wiki's own words stay next to the item.
-    expect(said(offTask.slots.head.details)).toEqual(['Wiki note: if on a Slayer task']);
+    // The wiki's own words stay next to the item, and what it protects from.
+    expect(said(offTask.slots.head.details)).toEqual([
+      'The Slayer helmet (i) protects against Banshees, so this setup needs no Earmuffs.',
+      'Wiki note: if on a Slayer task',
+    ]);
 
     // On the task: the same pick, with the bonus.
     const onTask = setupOf(ofBank('mid'), banshees, 'Setup 1');
     expect(onTask.slots.head.reason).toEqual(required('Banshees'));
     expect(effects(onTask.slots.head)).toEqual([HELMET_EFFECT]);
+  });
+
+  // The rulings of the full trip, A3 and A4: the helmet before the plain item, in every look, on and off
+  // a task, for every class; of several the imbued one; and what is shown is the item the bank holds.
+  describe('a Slayer helmet comes before the plain item that protects', () => {
+    const ROWS = [
+      ['Banshees', EARMUFFS, 'Earmuffs'], ['Aberrant Spectres', NOSE_PEG, 'Nose peg'], ['Dust Devils', FACEMASK, 'Facemask'],
+      ['Smoke Devils', FACEMASK, 'Facemask'], ['Wall Beasts', SPINY_HELMET, 'Spiny helmet'], ['Sourhogs', REINFORCED_GOGGLES, 'Reinforced goggles'],
+    ];
+    const HELMETS = [
+      [SLAYER_HELMET, 'Slayer helmet'], [HYDRA_SLAYER_HELMET, 'Hydra slayer helmet'],
+      [SLAYER_HELMET_I, 'Slayer helmet (i)'], [HYDRA_SLAYER_HELMET_I, 'Hydra slayer helmet (i)'],
+    ];
+    const QUEST = { quests: { 'A Porcine of Interest': 'FINISHED' } };
+    const noHelmet = (name) => without(name, SLAYER_HELMET_I, SLAYER_HELMET, 11865, 25177);
+    const held = (...ids) => contextFor(accountWith({ bank: [...noHelmet('mid').filter((item) => !ids.includes(item.id)), ...ids.map((id) => ({ id, qty: 1 }))], ...QUEST }));
+    const tablesOf = (activity) => activity.variants.filter((variant) => variant.kind === 'table');
+
+    it('of every row, for every class, on and off the task', () => {
+      for (const [category, plain, plainName] of ROWS) {
+        const activity = task(category);
+        for (const [helmet, name] of HELMETS) {
+          const ctx = held(helmet, plain);
+          for (const variant of tablesOf(activity)) {
+            for (const build of [setupOf, onAnother]) {
+              const { head } = build(ctx, activity, variant.label).slots;
+              const where = `${category}, ${variant.label}, ${name}, ${build === setupOf ? 'on' : 'off'}`;
+              expect(head.pick, where).toMatchObject({ ownedId: helmet, name, image: `${name}.png` });
+              expect(head.reason, where).toEqual(required(category));
+              expect(said(head.details), where).toContain(`The ${name} protects against ${category}, so this setup needs no ${plainName}.`);
+              // Its bonus is a sentence of its own: on the task alone, and of a plain one in melee alone.
+              const gives = build === setupOf && (variant.combatClass === 'melee' || (variant.combatClass !== null && name.endsWith('(i)')));
+              expect(effects(head).length, where).toBe(gives ? 1 : 0);
+            }
+          }
+        }
+      }
+    });
+
+    it('whatever the wiki names first, with the place of the item in its list where it has one', () => {
+      const listed = ownTable('Dust Devils', { head: ['Facemask', 'Slayer helmet (i)'], weapon: ['Abyssal whip'] });
+      expect(setupOf(held(FACEMASK, HYDRA_SLAYER_HELMET_I), listed, 'Setup 1').slots.head.pick).toMatchObject({ ownedId: HYDRA_SLAYER_HELMET_I, wikiRow: 2 });
+      expect(setupOf(held(FACEMASK, HYDRA_SLAYER_HELMET), listed, 'Setup 1').slots.head.pick).toMatchObject({ ownedId: HYDRA_SLAYER_HELMET, wikiRow: null });
+      // Without a helmet it is the item the wiki names, as before.
+      const { head } = setupOf(held(FACEMASK), listed, 'Setup 1').slots;
+      expect(head.pick).toMatchObject({ ownedId: FACEMASK, wikiRow: 1 });
+      expect(codes(head.details)).not.toContain('HELMET_PROTECTS');
+    });
+
+    it('of several helmets the imbued one, whatever their looks and what the list names', () => {
+      for (const several of [[SLAYER_HELMET, HYDRA_SLAYER_HELMET_I], [HYDRA_SLAYER_HELMET, SLAYER_HELMET_I], [HYDRA_SLAYER_HELMET, HYDRA_SLAYER_HELMET_I, SLAYER_HELMET]]) {
+        const imbued = several.find((id) => [SLAYER_HELMET_I, HYDRA_SLAYER_HELMET_I].includes(id));
+        for (const head of [['Slayer helmet', 'Facemask'], ['Facemask'], ['Slayer helmet (i)'], []]) {
+          const table = ownTable('Dust Devils', { ...(head.length === 0 ? {} : { head }), weapon: ['Abyssal whip'] });
+          expect(setupOf(held(FACEMASK, ...several), table, 'Setup 1').slots.head.pick.ownedId, `${several} ${head}`).toBe(imbued);
+        }
+      }
+    });
+
+    it('where another item is required the helmet does not stand in for it', () => {
+      for (const category of ['Basilisks', 'Cockatrice']) {
+        const ctx = held(HYDRA_SLAYER_HELMET, MIRROR_SHIELD);
+        const result = setupOf(ctx, task(category), 'Melee');
+        expect(result.slots.shield.pick.ownedId).toBe(MIRROR_SHIELD);
+        expect(codes(everyReason(result))).toContain('REQUIRED');
+        expect(codes(result.slots.head.details)).not.toContain('HELMET_PROTECTS');
+        // Without the shield it is missing, whatever is on the head.
+        const unshielded = contextFor(accountWith({ bank: [...without('mid', MIRROR_SHIELD, SLAYER_HELMET_I), { id: HYDRA_SLAYER_HELMET, qty: 1 }] }));
+        expect(codes(setupOf(unshielded, task(category), 'Melee').blockers)).toEqual(['MISSING_REQUIRED']);
+      }
+    });
+
+    it('two items of a row that names no helmet are worn as the list and the row place them', () => {
+      const [, shield] = requiredFor(held(MIRROR_SHIELD), taskCall(task('Basilisks'), variantNamed(task('Basilisks'), 'Melee'))).rows[0].row.ways[0].anyOf;
+      const result = setupOf(held(HYDRA_SLAYER_HELMET, MIRROR_SHIELD, shield.ids[0]), task('Basilisks'), 'Melee');
+      expect(result.slots.shield.pick).toMatchObject({ ownedId: MIRROR_SHIELD });
+    });
+
+    it('a marked helmet leaves the slot to the plain item', () => {
+      const marked = contextFor(accountWith({
+        bank: [...noHelmet('mid'), { id: FACEMASK, qty: 1 }, { id: HYDRA_SLAYER_HELMET, qty: 1 }], manual: { unusable: [HYDRA_SLAYER_HELMET] },
+      }));
+      expect(setupOf(marked, task('Dust Devils'), 'Melee').slots.head.pick.ownedId).toBe(FACEMASK);
+    });
+
+    it('checkSetup finds a plain item worn before a helmet, and a plain helmet before an imbued one', () => {
+      const activity = task('Dust Devils');
+      const ctx = held(FACEMASK, HYDRA_SLAYER_HELMET, SLAYER_HELMET_I);
+      const call = taskCall(activity, variantNamed(activity, 'Melee'));
+      const result = buildSetup(ctx, call, 'bank');
+      const wearing = (ownedId) => checkSetup({ ...result, slots: { ...result.slots, head: { ...result.slots.head, pick: { ...result.slots.head.pick, ownedId }, details: [] } } }, ctx, call);
+      expect(wearing(SLAYER_HELMET_I)).toEqual([]);
+      expect(wearing(HYDRA_SLAYER_HELMET)).toEqual(['head: a Slayer helmet (i) was found, and the slot holds Hydra slayer helmet']);
+      expect(wearing(FACEMASK)).toEqual(['head: a Slayer helmet (i) was found, and the slot holds Facemask']);
+    });
   });
 
   it('slayer setup: a Basilisks task locks the Mirror shield and passes over two-handed weapons', () => {
