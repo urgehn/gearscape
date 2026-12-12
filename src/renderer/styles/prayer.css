@@ -15,17 +15,18 @@
 
 .doll-layout > .doll-prayer { grid-area: prayer; }
 
-/* Where the panel is narrow the column would crowd the doll and the inventory, so it drops to a
-   row of its own across the foot of the layout, below the gear and the inventory, never pushing
-   them down and never overflowing. */
+/* Where the panel is narrow the column would crowd the doll and the inventory, so the prayer
+   drops under the gear in the same left column, beside the inventory (P5: beside or above, never
+   below the fold of what was there). The opened-slot details (side) follow under it, still beside
+   the inventory; nothing is pushed down and nothing overflows. */
 @container (max-width: 940px) {
   .doll-layout.has-prayer {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto 1fr;
     grid-template-areas:
       "gear pack"
-      "side pack"
-      "prayer prayer";
+      "prayer pack"
+      "side pack";
   }
 }
 
