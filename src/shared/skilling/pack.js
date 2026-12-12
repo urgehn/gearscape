@@ -48,8 +48,9 @@ export function countOf({ count }, ctx) {
   return count.steps.findLast(([from]) => from <= level)?.[1] ?? count.steps[0][1];
 }
 
-// The held copy that does the job of a cell, why it is packed, and the option it is: { found, why, name }, or null. A tool that is
-// carried works in the form that is held, and one that is marked is marked in both (swaps.js).
+// The held copy that does the job of a cell, why it is packed, and the option it is: { found, why, name }, or
+// null. A tool that is carried works in the form that is held, and one that is marked is marked in both
+// (swaps.js).
 export function heldFor({ options }, ctx) {
   const ownership = ctx.ownership.asHeld ?? ctx.ownership;
   for (const { name, why } of options) {
@@ -121,16 +122,17 @@ export function packedGrid(grid, ctx, call, { bank, worn = [], carried = false }
     } else {
       if (requires !== null && evaluateCondition(requires, ctx, call) === 'unmet') continue;
       if (!beside.every((name) => wholeCopy(ctx.ownership, idsOf(name)) !== null)) continue;
-      const held = heldFor(cell.kit, ctx);
-      if (held === null) {
-        const needless = beside.length > 0 || isHeld(cell.kit, ctx) || notWith.some((name) => lacking.some(({ kit }) => kit.options.some((option) => option.name === name)));
-        if (standsIn(cell.kit, ctx)) packed.push({ cell: { ...cell, why: first.why }, count: 1, most: 1 });
+      const best = heldFor(cell.kit, ctx);
+      if (best === null) {
+        const held = isHeld(cell.kit, ctx);
+        const needless = beside.length > 0 || held || notWith.some((name) => lacking.some(({ kit }) => kit.options.some((option) => option.name === name)));
+        if (!held && standsIn(cell.kit, ctx)) packed.push({ cell: { ...cell, why: first.why }, count: 1, most: 1 });
         else if (!isComposed(call) && !needless) lacking.push(...Array(countOf(cell.kit, ctx) ?? 1).fill(lackingCell(cell, ctx)));
         continue;
       }
-      const ref = heldRef(index, held.found.ownedId);
-      packed.push({ cell: { ...cell, raw: ref.wikiName, wikiName: ref.wikiName, ref, why: held.why }, count: countOf(cell.kit, ctx), most: ctx.ownership.qty(held.found.ownedId) });
-      taken.push(held.name);
+      const ref = heldRef(index, best.found.ownedId);
+      packed.push({ cell: { ...cell, raw: ref.wikiName, wikiName: ref.wikiName, ref, why: best.why }, count: countOf(cell.kit, ctx), most: ctx.ownership.qty(best.found.ownedId) });
+      taken.push(best.name);
     }
   }
   // What fills the free slots takes those no other cell asks for.

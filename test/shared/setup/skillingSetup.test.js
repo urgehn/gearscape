@@ -856,6 +856,10 @@ describe('a place that is no boss', () => {
 
     expect(cell).toMatchObject({ status: 'substitute', held: 1, chosen: { wikiName: 'Superantipoison' }, warning: { code: 'INV_VENOM_TO_POISON' } });
     expect([inventory.overflow, inventory.notFound]).toEqual([[], []]);
+    // One the user marked is found all the same: its cell holds neither it nor what is less good.
+    const account = holding([['Box trap', 9], 'Royal seed pod', 'Anti-venom+(2)', 'Superantipoison(4)'], HIGH);
+    const marked = { ...account, manual: { ...account.manual, unusable: [idOf('Anti-venom+(2)')] } };
+    expect(setup(skillingActivity('Hunter training'), marked).inventories[0].cells.filter((each) => /venom/i.test(each?.ref.wikiName ?? ''))).toEqual([]);
   });
 
   it('in the Wilderness speaks of the place and not of a boss', () => {
