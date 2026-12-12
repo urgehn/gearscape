@@ -182,9 +182,17 @@ describe('the inventory of a skilling setup', () => {
     const free = first(withGrids(PICKAXES, [['Coins', '', 'Rope']]), holding(['Rune pickaxe', 'Coins'], low));
     expect(free.cells[1]).toMatchObject({ status: 'owned', held: 1, ref: { wikiName: 'Rune pickaxe' }, reason: why });
     expect(free.cells[2]).toMatchObject({ ref: { wikiName: 'Rope' }, status: 'missing' });
-    // A full grid takes it below the 28.
-    const full = first(withGrids(PICKAXES, [Array(28).fill('Coins')]), holding(['Rune pickaxe', 'Coins'], low));
-    expect(full.overflow).toMatchObject([{ ref: { wikiName: 'Rune pickaxe' }, held: 1 }]);
+    // In a full grid it takes the last slot of what is packed the most of: one essence fewer.
+    const load = ['Knife', 'Knife', ...Array(20).fill('Rope'), 'Coins', ...Array(5).fill('Knife')];
+    const full = first(withGrids(PICKAXES, [load]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(full.overflow).toEqual([]);
+    expect(full.cells[21]).toMatchObject({ ref: { wikiName: 'Rune pickaxe' }, held: 1, reason: why });
+    expect(full.cells.filter((each) => each.ref.wikiName === 'Rope')).toHaveLength(19);
+    // Where nothing is packed twice it stands below the 28.
+    const names = ['Coins', 'Rope', 'Knife', 'Chisel', 'Hammer', 'Tinderbox', 'Spade', 'Rake', 'Bones', 'Dragon bones', 'Shark', 'Coal bag', 'Dynamite', 'Box trap', 'Harpoon', 'Iron knife', 'Rune dart', 'Monkfish', 'Anchovies',
+      'Lobster', 'Dragon dagger', 'Dragon scimitar', 'Graceful hood', 'Graceful top', 'Graceful legs', 'Graceful cape', 'Graceful boots', 'Graceful gloves'];
+    const crowded = first(withGrids(PICKAXES, [names]), holding(['Rune pickaxe', 'Coins'], low));
+    expect(crowded.overflow).toMatchObject([{ ref: { wikiName: 'Rune pickaxe' }, held: 1 }]);
     // In Recommended the inventory is the wiki's.
     expect(cellsOf(first(withGrids(PICKAXES, [['Coins']]), holding(['Rune pickaxe'], low), { mode: 'recommended' }))).toHaveLength(1);
   });
@@ -351,6 +359,12 @@ describe('a place that is no boss', () => {
     const chins = setup(skillingActivity('Hunter training'), holding(['Box trap'], HIGH));
     expect([chins.checklist, chins.inventories[0].cells[0].ref.wikiName]).toEqual([null, 'Box trap']);
     const boat = setup(skillingActivity('Boat combat'), holding(['Iron cannonball', 'Steel cannonball', 'Oak repair kit'], HIGH));
+    expect(codes(boat.notes)).toContain('SKILL_PACK');
+    // Nothing of it is held: then nothing is said of what GearScape packs.
+    const empty = setup(skillingActivity('Boat combat'), holding(['Archers ring'], HIGH));
+    expect(empty.inventories[0].cells.every((cell) => cell === null)).toBe(true);
+    expect(codes(empty.notes)).not.toContain('SKILL_PACK');
+    expect(codes(setup(skillingActivity('Boat combat'), holding(['Archers ring'], HIGH), { mode: 'recommended' }).notes)).toContain('SKILL_PACK');
     expect(boat.inventories[0].cells.slice(0, 3).map((cell) => cell?.ref.wikiName ?? null)).toEqual(['Steel cannonball', 'Oak repair kit', null]);
     expect(codes(setup(skillingActivity('Shooting Stars'), holding('skiller')).notes)).not.toContain('SKILL_PACK');
   });
@@ -395,7 +409,8 @@ describe('a place that is no boss', () => {
     expect(cannon.shield).toMatchObject({ pick: { name: 'Unholy book' }, reason: fill('prayer bonus', 5) });
     expect(cannon.ring).toMatchObject({ pick: { name: 'Archers ring' } });
     // Nothing that helps there: the slot stays empty, whatever hits hard.
-    expect(at("Chest (Rogues' Castle)/Strategies", ['Toxic blowpipe']).weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
+    // So does that of a weapon which gives a little defence and no prayer points: nothing is fought with it.
+    expect(at("Chest (Rogues' Castle)/Strategies", ['Toxic blowpipe', 'Trident of the Seas (full)', 'Rune pickaxe']).weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
   });
 
   it('packs food where the wiki packs something to heal with, and other bones for the bones it has not', () => {

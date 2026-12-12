@@ -23,16 +23,25 @@ const handsFor = (tools, kind, ref) => {
 // An inventory of GearScape's own, for a setup that carries its tool and has no grid of the wiki.
 export const TOOL_GRID = Object.freeze({ label: 'Inventory', headingPath: Object.freeze([]), source: 'gearscape', orient: 'v', cells: Object.freeze(Array(28).fill(null)), overflow: Object.freeze([]), runePouch: null });
 
+// cells: [GridCell]. → the place of the last cell of the item that takes the most slots, -1 where none
+// takes two.
+function lastOfTheMost(cells) {
+  const groups = [...Map.groupBy(cells.keys().filter((at) => cells[at]?.kind === 'item' && cells[at].ref), (at) => cells[at].ref.wikiName).values()];
+  return groups.reduce((most, group) => (group.length > Math.max(1, most.length) ? group : most), []).at(-1) ?? -1;
+}
+
 // grid: an InventoryGrid. rules: the SkillRules of the setup on screen (place.js), or null.
-// → the grid with the tool the setup carries, in its first empty slot, else below the 28; the grid as it
-// is where no tool is carried or a cell packs one of the kind.
+// → the grid with the tool the setup carries, in its first empty slot; in a full grid, in the last slot
+// of the item it packs most of (one essence fewer), else below the 28. The grid as it is where no tool
+// is carried or a cell packs one of the kind.
 export function withCarriedTool(grid, rules, ctx) {
   const carried = rules?.carried ?? null;
   if (carried === null) return grid;
   const { tools } = ctx.skilling;
   if ([...grid.cells, ...grid.overflow].some((cell) => cell?.kind === 'item' && rowOf(tools, cell.ref)?.kind === carried.kind)) return grid;
   const cell = { raw: null, kind: 'item', ref: heldRef(ctx.index, carried.ownedId), qty: 1, noted: false, origin: 'tool' };
-  const at = grid.cells.indexOf(null);
+  const empty = grid.cells.indexOf(null);
+  const at = empty < 0 ? lastOfTheMost(grid.cells) : empty;
   return at < 0 ? { ...grid, overflow: [...grid.overflow, cell] } : { ...grid, cells: grid.cells.map((each, i) => (i === at ? cell : each)) };
 }
 

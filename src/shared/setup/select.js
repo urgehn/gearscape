@@ -961,7 +961,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
         return { slot, found, row: least, wikiRow: null, fill: true, mismatch, role: 'cheapestFill', pool: ranking.map((row) => heldCopy(heldOf.get(row))) };
       }
     }
-    const worn = wears === null ? null : fillSlot('weapon', [...heldOf.keys()], { cls: wornFor('weapon'), weaponRow: null });
+    // Nothing is fought with it where a skill is trained: there a weapon gives the bonus the place is
+    // dressed for, and one that gives a little defence instead is no reason to bring one.
+    const best = wears === null ? null : fillSlot('weapon', [...heldOf.keys()], { cls: wornFor('weapon'), weaponRow: null });
+    const worn = best?.metric === comparedMetrics(wornFor('weapon'))[0] ? best : null;
     const filled = wears === null ? fillWeapon([...heldOf.keys()], fillEnv) : worn === null ? null : { row: worn.row, basis: 'slotStat', params: { metric: worn.metric, value: worn.value }, others: [] };
     if (!filled) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one

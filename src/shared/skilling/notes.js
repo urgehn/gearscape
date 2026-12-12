@@ -17,11 +17,14 @@ export const isComposed = (call) => call?.variant?.source === 'gearscape';
 // Selection from the bank, or null where the wiki's lists are shown. → [Reason]
 //   of a general setup: SKILL_TABLE where an item is shown, or SKILL_NONE for a skill the wiki lists
 //   nothing for; and INV_FREE where the skill has something to fill the free slots with
-//   of a place with an inventory GearScape packs: SKILL_PACK
+//   of a place with an inventory GearScape packs: SKILL_PACK, where something stands in it
 //   of every other setup: none
 export function skillNotes(ctx, call, inventories, selection = null) {
   const { activity, variant } = call;
-  if (!isComposed(call)) return listOf(variant?.inventories).some(isPacked) ? [reason('SKILL_PACK', { place: activity.title })] : [];
+  if (!isComposed(call)) {
+    const packs = listOf(variant?.inventories).some(isPacked) && inventories.some((inventory) => listOf(inventory?.cells).some((cell) => cell !== null));
+    return packs ? [reason('SKILL_PACK', { place: activity.title })] : [];
+  }
   const row = ctx.skilling?.table.skills.find((each) => each.skill === ctx.skilling.placeOf(activity)?.skills[0]);
   const skill = activity.title;
   const lists = Object.values(variant.gear?.slots ?? {}).some((rows) => rows.length > 0) || listOf(row?.pack).length > 0;
