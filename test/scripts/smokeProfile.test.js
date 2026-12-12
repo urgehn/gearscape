@@ -348,11 +348,11 @@ describe('testAccount', () => {
     expect(partial.sections.slayer.value).toMatchObject({ task: null, bossName: null });
   });
 
-  it('knows the six banks and no other', () => {
+  it('knows the eight banks and no other', () => {
     expect(testAccount('early', 1).sections.skills.value.slayer.level).toBe(30);
     expect(testAccount('late', 1).sections.skills.value.slayer.level).toBe(99);
     expect(testAccount('edge', 1).sections.bank.value.items).toEqual(fx.bank('edge'));
-    expect(() => testAccount('rich', 1)).toThrow('no bank "rich"; the banks are early, mid, late, edge, void, sets');
+    expect(() => testAccount('rich', 1)).toThrow('no bank "rich"; the banks are early, mid, late, edge, void, sets, skiller, skiller-low');
   });
 
   it('smokeProfile: testAccount builds the banks void and sets', () => {
@@ -369,6 +369,21 @@ describe('testAccount', () => {
     }
     expect(testAccount('void', 1).sections.skills.value.magic.level).toBe(99);
     expect(testAccount('sets', 1).sections.skills.value.ranged.level).toBe(85);
+  });
+
+  it('smokeProfile: testAccount builds the banks skiller and skiller-low', () => {
+    // Both hold the mid bank and more, at its levels and its progress; skiller-low has the Mining and
+    // the Attack level that its Dragon pickaxe asks more than (the stage 3b part 2 plan, section 8).
+    const mid = testAccount('mid', FETCHED_AT, { progress: 'full' });
+    for (const bank of ['skiller', 'skiller-low']) {
+      const partial = testAccount(bank, FETCHED_AT, { progress: 'full' });
+      expect(partial.sections.bank.value.items, bank).toEqual(fx.bank(bank));
+      expect(partial.sections.bank.value.items.slice(0, fx.bank('mid').length), bank).toEqual(fx.bank('mid'));
+      expect({ ...partial.sections, bank: null, skills: null }, bank).toEqual({ ...mid.sections, bank: null, skills: null });
+    }
+    expect(testAccount('skiller', FETCHED_AT).sections.skills.value).toEqual(testAccount('mid', FETCHED_AT).sections.skills.value);
+    const low = testAccount('skiller-low', FETCHED_AT).sections.skills.value;
+    expect([low.mining.level, low.attack.level, low.woodcutting.level, low.strength.level]).toEqual([45, 30, 70, 80]);
   });
 
   it('smoke profile: testAccount takes a Slayer section, its source, a diaries section and quests to leave open; without them it answers as before', () => {

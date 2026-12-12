@@ -119,8 +119,8 @@ export {
 } from './dry-run-progress.mjs';
 export { SWITCH_FAULTS, SWITCH_KINDS, switchCheck, switchCheckData, switchReportLines, switchTally, switchVerdict } from './dry-run-sets.mjs';
 
-const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge|void|sets] [--account <file>] [--probe]';
-const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets'];
+const USAGE = 'usage: node scripts/dry-run.mjs --saved <dir> [--cache <dir>] [--bank early|mid|late|edge|void|sets|skiller|skiller-low] [--account <file>] [--probe]';
+const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low'];
 const DEFAULT_BANK = 'mid';
 const DEFAULT_CACHE = path.join(os.tmpdir(), 'gearscape-dry-run-cache');
 

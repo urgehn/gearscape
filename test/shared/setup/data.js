@@ -897,7 +897,7 @@ export function readinessFor(key, account, more = {}) {
   return buildReadiness(boss, ctx, call, boss.activity ? summariseVariants(ctx, call) : null);
 }
 
-// → [{ id, qty }] of the bank 'early', 'mid', 'late', 'edge', 'void' or 'sets'.
+// → [{ id, qty }] of the bank 'early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller' or 'skiller-low'.
 export function bank(name) {
   const banks = fixture('banks.json');
   if (!Object.hasOwn(banks, name)) throw new Error(`no bank "${name}"; the banks are ${Object.keys(banks).join(', ')}`);

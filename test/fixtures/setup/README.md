@@ -19,13 +19,14 @@ the name an item row gives it. The list `names` holds every name of the death ta
 (`src/shared/data/death-items.json`), so that the table resolves in the slices, and the list
 `equipment` every name of a piece, a companion and an enhancer of the sets table
 (`src/shared/data/equipment-sets.json`): the cutter refuses to cut while one is missing. Its map
-`extraBanks` holds the banks `void` and `sets`, which the cutter writes behind the four of before.
+`extraBanks` holds the banks `void`, `sets`, `skiller` and `skiller-low`, which the cutter writes
+behind the four of before; one that says `like` holds the items of the bank it names before its own.
 Its list `questItems` holds the items the quests of `test/fixtures/progress` need (the item links of their
 `items_required` that the saved item rows carry): `scripts/fixtures/cut-progress-fixtures.mjs`
 cuts those quests and refuses to cut while the list differs from them. The items the skilling table
 (`src/shared/data/skilling.json`) names stand in no list: the cutter reads them off the table.
 
-As cut, with LF line ends, the folder holds 3.41 MB. `test/shared/setup/fixtures.test.js` keeps
+As cut, with LF line ends, the folder holds 3.42 MB. `test/shared/setup/fixtures.test.js` keeps
 it under 3.5 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
@@ -70,7 +71,7 @@ the revision that was fetched.
 | `money-making.json` | All 642 rows of the `money_making_guide` bucket, reduced to `{ page_name, value }` (fetched 2026-10-12). |
 | `combat-achievements.json` | All 655 rows of the `combat_achievement` bucket, reduced to `{ name, tier, monster, id }` (fetched 2026-10-12). |
 | `quests.json` | The 232 quest names of the wiki's quest bucket (fetched 2026-10-12). |
-| `banks.json` | Six invented banks, no real account: `early`, `mid` and `late` (amendment section 18.2), `edge`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's `bankItems`), and `void` and `sets` of the set alternative plan (5.2), banks of sets at the levels of `late` and `mid` (the extra list's `extraBanks`). Each is `{ describe, items: [{ id, qty, name }] }`. |
+| `banks.json` | Eight invented banks, no real account: `early`, `mid` and `late` (amendment section 18.2), `edge`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's `bankItems`), and `void` and `sets` of the set alternative plan (5.2), banks of sets at the levels of `late` and `mid`, and `skiller` and `skiller-low` of the stage 3b part 2 plan (section 8), the mid bank with skilling gear, the second at Mining 45 and Attack 30 (the extra list's `extraBanks`). Each is `{ describe, items: [{ id, qty, name }] }`. |
 | `set-pages.json` | The 12 pages the sets table `src/shared/data/equipment-sets.json` quotes, whole, as `[{ title, revid, timestamp, content }]` in the order of their first quote (the set alternative plan, 5.2): Void Knight equipment, Elite Void Knight equipment, Crystal equipment, Barrows equipment, Amulet of the Damned, Lizardman shaman/Strategies, Slayer equipment, Justiciar armour, Obsidian armour, Blood Moon armour, Blue Moon armour, Eclipse Moon armour. The pages of its R1 were fetched by its scout on 2026-10-15, the three set pages of the Wilderness design's folder before, all with their revision ids; Slayer equipment and Lizardman shaman/Strategies are a docs page of stage 3a and a gear page, fetched without them (`revid` is `null`). |
 
 ## Reduced weapon cells

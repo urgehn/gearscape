@@ -1260,6 +1260,40 @@
         {"id":385,"qty":100,"name":"Shark"},
         {"id":2434,"qty":20,"name":"Prayer potion(4)"}
       ]
+    },
+    "skiller": {
+      "describe": "Invented, for skilling, at the levels of the mid bank: the mid bank with a Rune pickaxe, a Dragon axe, the whole Graceful outfit, the Prospector helmet and jacket, the Angler hat and top, Varrock armour 2, Mining gloves, an Amulet of glory(4), a Coal bag, a Harpoon, a Hammer, a Knife, a Chisel and a Tinderbox.",
+      "like": "mid",
+      "items": [
+        {"id":1275,"qty":1,"name":"Rune pickaxe"},
+        {"id":6739,"qty":1,"name":"Dragon axe"},
+        {"id":11850,"qty":1,"name":"Graceful hood"},
+        {"id":11852,"qty":1,"name":"Graceful cape"},
+        {"id":11854,"qty":1,"name":"Graceful top"},
+        {"id":11856,"qty":1,"name":"Graceful legs"},
+        {"id":11858,"qty":1,"name":"Graceful gloves"},
+        {"id":11860,"qty":1,"name":"Graceful boots"},
+        {"id":12013,"qty":1,"name":"Prospector helmet"},
+        {"id":12014,"qty":1,"name":"Prospector jacket"},
+        {"id":13258,"qty":1,"name":"Angler hat"},
+        {"id":13259,"qty":1,"name":"Angler top"},
+        {"id":13105,"qty":1,"name":"Varrock armour 2"},
+        {"id":21343,"qty":1,"name":"Mining gloves"},
+        {"id":1712,"qty":1,"name":"Amulet of glory(4)"},
+        {"id":12019,"qty":1,"name":"Coal bag"},
+        {"id":311,"qty":1,"name":"Harpoon"},
+        {"id":2347,"qty":1,"name":"Hammer"},
+        {"id":946,"qty":1,"name":"Knife"},
+        {"id":1755,"qty":1,"name":"Chisel"},
+        {"id":590,"qty":1,"name":"Tinderbox"}
+      ]
+    },
+    "skiller-low": {
+      "describe": "Invented, for skilling, at the levels of the mid bank but Mining 45 and Attack 30: the bank skiller with a Dragon pickaxe, which asks for more of both.",
+      "like": "skiller",
+      "items": [
+        {"id":11920,"qty":1,"name":"Dragon pickaxe"}
+      ]
     }
   }
 }

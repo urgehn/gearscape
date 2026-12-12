@@ -221,7 +221,7 @@ describe('progress fixtures', () => {
     expect(figures['0']).toBe(69.9);
   });
 
-  it('fixtures: sections.json has the six banks, twelve areas each, and task ids of the rows', () => {
+  it('fixtures: sections.json has the eight banks, twelve areas each, and task ids of the rows', () => {
     expect(PROGRESS_BANKS).toEqual(Object.keys(BANK_PROGRESS));
     const tierIds = (tier) => caRows().filter((row) => row.tier === tier).map((row) => row.id);
     const doneTiers = (bank, tier) => Object.entries(progressSections(bank).diaries).filter(([, tiers]) => tiers[tier]).map(([area]) => area);
@@ -256,6 +256,8 @@ describe('progress fixtures', () => {
     // bank at whose levels each stands, late and mid.
     expect(progressSections('void')).toEqual(progressSections('late'));
     expect(progressSections('sets')).toEqual(progressSections('mid'));
+    // The banks of the stage 3b part 2 plan stand at the progress of the mid bank.
+    for (const bank of ['skiller', 'skiller-low']) expect(progressSections(bank), bank).toEqual(progressSections('mid'));
     // The cutter's rule over the fixture rows gives the file.
     expect(bankSections(caRows())).toEqual(Object.fromEntries(PROGRESS_BANKS.map((bank) => [bank, progressSections(bank)])));
     expect(() => progressSections('main')).toThrow(/no bank/);

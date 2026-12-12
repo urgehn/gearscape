@@ -19,12 +19,13 @@
 //
 // The set alternative plan (task 4) adds the pages the sets table (src/shared/data/equipment-sets.json)
 // quotes, whole, as set-pages.json; the items of every piece, companion and enhancer of that table,
-// whose names the list `equipment` of setup-extra-names.json must hold; and the two banks of its
+// whose names the list `equipment` of setup-extra-names.json must hold; and two banks of its
 // map `extraBanks`, behind the four of before. It refuses a bank item whose id the slices lack.
 //
 // Stage 3b part 2 (task 1) adds the items of every tool, outfit and item the skilling table
 // (src/shared/data/skilling.json) names: skillingNames() reads them off the table itself, so the
-// list of extra names does not repeat them.
+// list of extra names does not repeat them. It also adds the banks `skiller` and `skiller-low` to
+// `extraBanks`.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -293,7 +294,7 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 // a test, against the slices cut from it). A name or id the data does not know is a typing
 // mistake: it would add nothing, and the test that asked for it would fail far from here.
 // extra: { equipment?: [string], names: [string], questItems?: [string], ids: [int], bankItems?: { [bank]: [{ id, qty, name }] },
-//         extraBanks?: { [bank]: { describe, items: [{ id, qty, name }] } } }
+//         extraBanks?: { [bank]: { describe, like?: bank, items: [{ id, qty, name }] } } }
 //   equipment: names of equipment.json rows, compared exactly. The curated tables resolve worn
 //     items and weapons by that name, and the file spells some names unlike the wiki ("Boots of
 //     Brimstone", "Staff of the Dead"), which a comparison in lower case would not notice.
@@ -303,7 +304,9 @@ const numericIds = (row) => (row.item_id ?? []).filter((id) => /^\d+$/.test(id))
 //   bankItems: items the cutter appends to a bank of banks.json, each an id with the name an
 //     item row gives it, and a whole positive quantity.
 //   extraBanks: banks the cutter writes behind the four of before (the set alternative plan, task
-//     4), each with a sentence that describes it and items as those of bankItems, no id twice.
+//     4), each with a sentence that describes it and items as those of bankItems, no id twice. like
+//     names a bank written before it whose items stand before its own (stage 3b part 2 plan, section
+//     8: the skiller bank is the mid bank and more); allBanks() puts them together.
 export function extraProblems(extra, { itemRows, equipment }) {
   const equipmentNames = new Set(equipment.map((row) => row.name));
   const knownNames = new Set(itemRows.flatMap((row) => [nameKey(row.item_name ?? ''), nameKey(row.page_name)]));
@@ -321,6 +324,7 @@ export function extraProblems(extra, { itemRows, equipment }) {
     }
     const ids = value.items.map((item) => item?.id);
     return [
+      ...(value.like === undefined || (typeof value.like === 'string' && value.like !== '') ? [] : [`extraBanks.${bank}: like is the name of a bank`]),
       ...value.items.map((item) => bankItemProblem([bank, item])).filter((problem) => problem !== null).map((problem) => problem.replace(/^bankItems\./, 'extraBanks.')),
       ...(new Set(ids).size === ids.length ? [] : [`extraBanks.${bank}: an id stands twice`]),
     ];
@@ -332,6 +336,30 @@ export function extraProblems(extra, { itemRows, equipment }) {
     ...bankItems.map(bankItemProblem).filter((problem) => problem !== null),
     ...extraBankProblems,
   ];
+}
+
+// written: the banks of before, { [bank]: { describe, items } }; extra: the extra list, whose bankItems
+// stand behind the items of the bank they name and whose extraBanks come after the banks of before.
+// → { [bank]: { describe, items: [{ id, qty, name }] } }. Throws for an extra bank that exists already,
+// one that is like a bank not written before it, an item a bank holds twice by that, and bankItems
+// of no bank.
+export function allBanks(written, extra) {
+  const itemsOf = (items) => items.map(({ id, qty, name }) => ({ id, qty, name }));
+  const clash = Object.keys(extra.extraBanks ?? {}).filter((name) => Object.hasOwn(written, name));
+  if (clash.length > 0) throw new Error(`setup-extra-names.json: extraBanks names a bank that exists already: "${clash.join('", "')}"`);
+  const banks = {};
+  // The items of a bank of before stay as its file writes them.
+  const extraBanks = Object.entries(extra.extraBanks ?? {}).map(([name, bank]) => [name, { ...bank, items: itemsOf(bank.items) }]);
+  for (const [name, { describe, like, items }] of [...Object.entries(written), ...extraBanks]) {
+    if (like !== undefined && !Object.hasOwn(banks, like)) throw new Error(`setup-extra-names.json: the bank "${name}" is like "${like}", which is no bank before it`);
+    const held = [...(like === undefined ? [] : banks[like].items), ...items, ...itemsOf(extra.bankItems?.[name] ?? [])];
+    const twice = held.map((item) => item.id).filter((id, at, ids) => ids.indexOf(id) !== at);
+    if (like !== undefined && twice.length > 0) throw new Error(`setup-extra-names.json: the bank "${name}" holds ${twice.join(', ')} twice, its own and those of "${like}"`);
+    banks[name] = { describe, items: held };
+  }
+  const unknown = Object.keys(extra.bankItems ?? {}).filter((name) => !Object.hasOwn(banks, name));
+  if (unknown.length > 0) throw new Error(`setup-extra-names.json: bankItems names no bank "${unknown.join('", "')}"`);
+  return banks;
 }
 
 // sets: the sets table. → every name of its pieces, companions and enhancers, each once, in the
@@ -499,15 +527,8 @@ function cut(saved, extra, sets, skillingTable) {
   // Banks, each with the bankItems of the extra list behind its own items: the three of the saved
   // file, the cutter's own edge bank, then the extraBanks of the extra list.
   const edge = EDGE_BANK.lines.map((line) => edgeItem(line, saved));
-  const clash = Object.keys(extra.extraBanks ?? {}).filter((name) => Object.hasOwn(saved.banks, name) || name === 'edge');
-  if (clash.length > 0) throw new Error(`setup-extra-names.json: extraBanks names a bank that exists already: "${clash.join('", "')}"`);
-  const extraBanks = Object.fromEntries(Object.entries(extra.extraBanks ?? {}).map(([name, { describe, items }]) => [name, { describe, items: items.map(({ id, qty, name: itemName }) => ({ id, qty, name: itemName })) }]));
-  const banks = Object.fromEntries(Object.entries({ ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge }, ...extraBanks }).map(([name, bank]) => [
-    name,
-    { ...bank, items: [...bank.items, ...(extra.bankItems?.[name] ?? []).map(({ id, qty, name: itemName }) => ({ id, qty, name: itemName }))] },
-  ]));
-  const unknownBanks = Object.keys(extra.bankItems ?? {}).filter((name) => !Object.hasOwn(banks, name));
-  if (unknownBanks.length > 0) throw new Error(`setup-extra-names.json: bankItems names no bank "${unknownBanks.join('", "')}"`);
+  if (Object.hasOwn(saved.banks, 'edge')) throw new Error('the saved banks hold a bank "edge" of their own');
+  const banks = allBanks({ ...saved.banks, edge: { describe: EDGE_BANK.describe, items: edge } }, extra);
   const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
   // An equipment name is kept by the ids of its rows as well, whatever the item rows call the item.
   const equipmentNames = new Set(saved.equipment.map((row) => row.name));
@@ -629,7 +650,8 @@ the name an item row gives it. The list \`names\` holds every name of the death 
 (\`src/shared/data/death-items.json\`), so that the table resolves in the slices, and the list
 \`equipment\` every name of a piece, a companion and an enhancer of the sets table
 (\`src/shared/data/equipment-sets.json\`): the cutter refuses to cut while one is missing. Its map
-\`extraBanks\` holds the banks \`void\` and \`sets\`, which the cutter writes behind the four of before.
+\`extraBanks\` holds the banks \`void\`, \`sets\`, \`skiller\` and \`skiller-low\`, which the cutter writes
+behind the four of before; one that says \`like\` holds the items of the bank it names before its own.
 Its list \`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
 \`items_required\` that the saved item rows carry): \`scripts/fixtures/cut-progress-fixtures.mjs\`
 cuts those quests and refuses to cut while the list differs from them. The items the skilling table
@@ -668,7 +690,7 @@ ${pageLines.join('\n')}
 | \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
 | \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
 | \`quests.json\` | The ${data.quests.length} quest names of the wiki's quest bucket (fetched ${FETCHED.rest}). |
-| \`banks.json\` | Six invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2), \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's \`bankItems\`), and \`void\` and \`sets\` of the set alternative plan (5.2), banks of sets at the levels of \`late\` and \`mid\` (the extra list's \`extraBanks\`). Each is \`{ describe, items: [{ id, qty, name }] }\`. |
+| \`banks.json\` | Eight invented banks, no real account: \`early\`, \`mid\` and \`late\` (amendment section 18.2), \`edge\`, a handful of items for the rules about task headgear, incomplete sets and broken copies, and a Fighter torso (or), an ornamented copy on a page of its own (the extra list's \`bankItems\`), and \`void\` and \`sets\` of the set alternative plan (5.2), banks of sets at the levels of \`late\` and \`mid\`, and \`skiller\` and \`skiller-low\` of the stage 3b part 2 plan (section 8), the mid bank with skilling gear, the second at Mining 45 and Attack 30 (the extra list's \`extraBanks\`). Each is \`{ describe, items: [{ id, qty, name }] }\`. |
 | \`set-pages.json\` | The ${data.setPages.length} pages the sets table \`src/shared/data/equipment-sets.json\` quotes, whole, as \`[{ title, revid, timestamp, content }]\` in the order of their first quote (the set alternative plan, 5.2): ${data.setPages.map((page) => page.title).join(', ')}. The pages of its R1 were fetched by its scout on ${FETCHED.setPages}, the three set pages of the Wilderness design's folder before, all with their revision ids; Slayer equipment and Lizardman shaman/Strategies are a docs page of stage 3a and a gear page, fetched without them (\`revid\` is \`null\`). |
 
 ## Reduced weapon cells

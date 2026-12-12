@@ -28,7 +28,9 @@ import { datasetValues, readQuestNames, writeDatasetCache } from './data/seed-ca
 // The levels each bank was put together for, as its description in banks.json states them.
 // `base` is every skill the description does not name. The bank `edge` is a set of edge cases
 // and no account; it gets the levels of the mid bank. The banks `void` and `sets` of the set
-// alternative plan (5.2) stand at the levels of the late and the mid bank.
+// alternative plan (5.2) stand at the levels of the late and the mid bank, and `skiller` of the stage
+// 3b part 2 plan (section 8) at those of the mid bank; `skiller-low` is it with a Mining and an
+// Attack level its Dragon pickaxe asks more than.
 const MID_LEVELS = { base: 70, attack: 80, strength: 80, defence: 80, hitpoints: 80, ranged: 85, magic: 80, prayer: 70, slayer: 80 };
 const LATE_LEVELS = { base: 99 };
 const LEVELS = {
@@ -38,6 +40,8 @@ const LEVELS = {
   edge: MID_LEVELS,
   void: LATE_LEVELS,
   sets: MID_LEVELS,
+  skiller: MID_LEVELS,
+  'skiller-low': { ...MID_LEVELS, attack: 30, mining: 45 },
 };
 
 // One quest is left open, so that the boss list has rows a requirement locks.
@@ -125,8 +129,8 @@ export function fixtureRaw() {
 }
 
 // → what one sync of the Account Data Exporter would hand the account store for the account
-// "Test Main": the bank 'early', 'mid', 'late', 'edge', 'void' or 'sets', the levels that bank stands for,
-// every quest of the fixtures finished but one, and a Slayer section without a task. Every
+// "Test Main": the bank 'early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller' or 'skiller-low',
+// the levels that bank stands for, every quest of the fixtures finished but one, and a Slayer section without a task. Every
 // section is dated `at`.
 // The third argument is what a run of the dry run varies (scripts/dry-run.mjs); without it the
 // account is the one above.

@@ -419,7 +419,7 @@ describe('dry run', () => {
     expect(dryRunArgs(['--bank', 'late', '--saved', 'D:\\saved', '--cache', 'D:\\cache', '--probe'])).toEqual({
       saved: 'D:\\saved', cache: 'D:\\cache', bank: 'late', account: null, probe: true,
     });
-    for (const bank of ['early', 'mid', 'late', 'edge', 'void', 'sets']) expect(dryRunArgs(['--saved', 'x', '--bank', bank]).bank).toBe(bank);
+    for (const bank of ['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low']) expect(dryRunArgs(['--saved', 'x', '--bank', bank]).bank).toBe(bank);
 
     expect(() => dryRunArgs([])).toThrow(/--saved/);
     expect(() => dryRunArgs(['--saved'])).toThrow(/--saved/);

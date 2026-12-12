@@ -17,8 +17,8 @@ const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fi
 
 // The four diary pages of the fixtures, in the order of the cutter.
 export const DIARY_FIXTURES = Object.freeze(['Western Provinces Diary', 'Morytania Diary', 'Lumbridge & Draynor Diary', 'Kourend & Kebos Diary']);
-// The six synthetic banks of test/fixtures/setup/banks.json.
-export const PROGRESS_BANKS = Object.freeze(['early', 'mid', 'late', 'edge', 'void', 'sets']);
+// The eight synthetic banks of test/fixtures/setup/banks.json.
+export const PROGRESS_BANKS = Object.freeze(['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low']);
 // A page file's first line: "<!-- <title> rev <revid> <timestamp> -->".
 const HEADER = /^<!-- (.+) rev (\d+) (\S+) -->$/;
 

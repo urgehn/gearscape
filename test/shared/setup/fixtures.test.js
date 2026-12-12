@@ -10,6 +10,7 @@ import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
 import {
   SKILLING_GOLDEN as SKILLING_GOLDEN_OF_THE_CUTTER,
   WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER,
+  allBanks,
   extraProblems,
   pageSlug,
   reduceCell,
@@ -63,7 +64,7 @@ const FIXTURE_DIR = path.resolve(HERE, '../../fixtures/setup');
 // The names the slices must hold besides those the pages name, as the cutter reads them.
 const EXTRA = JSON.parse(readFileSync(path.resolve(HERE, '../../../scripts/fixtures/setup-extra-names.json'), 'utf8'));
 const HOUR = 60 * 60 * 1000;
-const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets'];
+const BANKS = ['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low'];
 
 // The link targets of a bucket cell's item tokens, in the order they stand in the cell.
 const linkTargets = (cell) => [...cell.matchAll(/\|link=([^\]|]*)/g)].map((match) => match[1]);
@@ -395,12 +396,12 @@ describe('fixtures', () => {
     expect(banks.edge.items.at(-1)).toEqual({ id: 28067, qty: 1, name: 'Fighter torso (or)' });
   });
 
-  it('fixtures: banks.json holds early, mid, late, edge, void and sets, and every item of a bank has a row', () => {
+  it('fixtures: banks.json holds early, mid, late, edge, void, sets, skiller and skiller-low, and every item of a bank has a row', () => {
     const banks = JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'banks.json'), 'utf8'));
-    // The three of the saved file, the cutter's own edge bank, then the two of the extra file
-    // (set alternative plan, task 4), in that order.
+    // The three of the saved file, the cutter's own edge bank, then the four of the extra file
+    // (set alternative plan, task 4; stage 3b part 2 plan, task 1), in that order.
     expect(Object.keys(banks)).toEqual(BANKS);
-    expect(Object.keys(EXTRA.extraBanks)).toEqual(['void', 'sets']);
+    expect(Object.keys(EXTRA.extraBanks)).toEqual(['void', 'sets', 'skiller', 'skiller-low']);
     for (const name of ['void', 'sets']) {
       expect(banks[name], name).toEqual(EXTRA.extraBanks[name]);
       expect(bank(name), name).toEqual(EXTRA.extraBanks[name].items.map(({ id, qty }) => ({ id, qty })));
@@ -454,6 +455,46 @@ describe('fixtures', () => {
     // At the levels of the late and the mid bank (scripts/smoke-profile.mjs, LEVELS).
     expect(banks.void.describe).toMatch(/^Invented, Void-centred, at the levels of the late bank/);
     expect(banks.sets.describe).toMatch(/^Invented, many kinds of sets, at the levels of the mid bank/);
+  });
+
+  it('fixtures: the banks skiller and skiller-low are the mid bank with skilling gear', () => {
+    const banks = JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'banks.json'), 'utf8'));
+    const { skiller, 'skiller-low': low } = banks;
+    const own = skiller.items.slice(banks.mid.items.length);
+    expect(skiller.items.slice(0, banks.mid.items.length)).toEqual(banks.mid.items);
+    // Section 8 of the stage 3b part 2 plan, in its order.
+    expect(own.map((item) => item.name)).toEqual([
+      'Rune pickaxe', 'Dragon axe', 'Graceful hood', 'Graceful cape', 'Graceful top', 'Graceful legs', 'Graceful gloves', 'Graceful boots',
+      'Prospector helmet', 'Prospector jacket', 'Angler hat', 'Angler top', 'Varrock armour 2', 'Mining gloves', 'Amulet of glory(4)', 'Coal bag',
+      'Harpoon', 'Hammer', 'Knife', 'Chisel', 'Tinderbox',
+    ]);
+    expect(own.every((item) => item.qty === 1)).toBe(true);
+    expect(low.items).toEqual([...skiller.items, { id: 11920, qty: 1, name: 'Dragon pickaxe' }]);
+    for (const { id, name } of low.items.slice(banks.mid.items.length)) expect(itemRowsOf(id).map((row) => row.item_name), name).toContain(name);
+    // Graceful lies in a bank under the id of its inventory version; equipment.json has the worn one.
+    expect(itemRowsOf(11850)).toEqual([expect.objectContaining({ page_name_sub: 'Graceful hood#Inventory' })]);
+    expect(equipmentRowOf(11850)).toBeNull();
+    expect(equipmentRowOf(11851)).toMatchObject({ name: 'Graceful hood', version: 'Worn', slot: 'head' });
+    expect(skiller.describe).toMatch(/^Invented, for skilling, at the levels of the mid bank: /);
+    expect(low.describe).toMatch(/^Invented, for skilling, at the levels of the mid bank but Mining 45 and Attack 30: /);
+  });
+
+  it('fixtures: an extra bank that is like another holds its items first, and is refused where that cannot be', () => {
+    const shark = { id: 385, qty: 5, name: 'Shark' };
+    const coins = { id: 995, qty: 100, name: 'Coins' };
+    const knife = { id: 946, qty: 1, name: 'Knife' };
+    const written = { small: { describe: 'One.', items: [shark] } };
+    expect(allBanks(written, { bankItems: { small: [coins] }, extraBanks: { more: { describe: 'Two.', like: 'small', items: [knife] } } })).toEqual({
+      small: { describe: 'One.', items: [shark, coins] },
+      more: { describe: 'Two.', items: [shark, coins, knife] },
+    });
+    expect(allBanks(written, {})).toEqual(written);
+    expect(() => allBanks(written, { extraBanks: { small: { describe: 'Two.', items: [knife] } } })).toThrow('extraBanks names a bank that exists already: "small"');
+    expect(() => allBanks(written, { extraBanks: { more: { describe: 'Two.', like: 'large', items: [knife] } } })).toThrow('the bank "more" is like "large", which is no bank before it');
+    expect(() => allBanks(written, { extraBanks: { more: { describe: 'Two.', like: 'small', items: [shark] } } })).toThrow('the bank "more" holds 385 twice, its own and those of "small"');
+    expect(() => allBanks(written, { bankItems: { large: [knife] } })).toThrow('bankItems names no bank "large"');
+    const slices = { itemRows: rawItemRows(), equipment: equipment() };
+    expect(extraProblems({ names: [], ids: [], extraBanks: { more: { describe: 'Two.', like: 7, items: [knife] } } }, slices)).toEqual(['extraBanks.more: like is the name of a bank']);
   });
 
   it('fixtures: the extra list names every piece, companion and enhancer of the sets table', () => {
