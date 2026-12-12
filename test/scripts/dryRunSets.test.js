@@ -128,14 +128,22 @@ describe('dry run: the switch check', () => {
     expect(views).toHaveLength(8);
     const total = kinds();
     let spare = 0;
+    let done = 0;
     for (const view of views) {
       const checked = switchCheck(view, own);
       expect(checked.faults, view.result.variantId).toEqual([]);
       for (const kind of SWITCH_KINDS) total[kind] += checked.counts.stoodIn[kind];
-      // No slot of the page's one inventory stands empty while there is food: the twelve Anglerfish fill
-      // the four cells of the wiki and what is left of the slots.
-      expect(checked.counts, view.result.variantId).toMatchObject({ covered: 0, empty: 0 });
+      // No slot of the page's one inventory stands empty while there is food or a prayer restore: the
+      // full trip packs the four slots the wiki leaves free and the six of what this bank has nothing for
+      // (the combat potion, the Bracelet of slaughter, the rune pouch, the Ash sanctifier, the Sailors'
+      // amulet and the house teleport) with what is left of the twelve Anglerfish and the ten Super
+      // restore(4), until there is none; the slots left empty are those its line counts.
+      const [inventory] = view.extras;
+      const packed = (why) => inventory.cells.filter((cell) => cell?.status === 'trip' && cell.reason.params.why === why).length;
+      const empty = inventory.trip.lines.find((line) => line.code === 'TRIP_EMPTY')?.params.n ?? 0;
+      expect([checked.counts.covered, packed('free'), packed('none') + checked.counts.empty, empty], view.result.variantId).toEqual([0, 4, 6, checked.counts.empty]);
       spare += checked.counts.spare;
+      done += packed('done');
     }
     // The stands of task 1 on the eight tables, worked out there by hand: the Scorching bow takes the
     // blowpipe (listed) on the five tables that do not wear it; the Blood ancient sceptre the Trident
@@ -143,15 +151,15 @@ describe('dry run: the switch check', () => {
     // on the two that carry them; the Ava's assembler the accumulator (a fill) on the six that do not
     // wear it.
     expect(total).toEqual({ ...kinds(), listed: 5 + 6, fill: 6, special: 6, carried: 2 });
-    // The cells that hold food instead. Covered by what the setup wears: the bow on the three tables that
-    // wear the blowpipe, the sceptre on the two that wear the Trident, the assembler on the two that wear the
-    // accumulator. On all eight tables, what this bank has nothing for: the combat potion, the Bracelet of
-    // slaughter, the rune pouch, the Ash sanctifier, the Sailors' amulet and the house teleport.
-    expect(spare).toBe(3 + 2 + 2 + 6 * 8);
+    // In a fight the full trip packs the cells the older rule gave more food (INV_SPARE). Those covered by
+    // what the setup wears: the bow on the three tables that wear the blowpipe, the sceptre on the two that
+    // wear the Trident, the assembler on the two that wear the accumulator.
+    expect(spare).toBe(0);
+    expect(done).toBe(3 + 2 + 2);
 
-    // On the setups that wear the blowpipe the bow cell holds food, and rightly: the one copy is worn.
+    // On the setups that wear the blowpipe the trip packs the bow cell, and rightly: the one copy is worn.
     const ranged = views.find((view) => view.result.variantId === `${SIRE}#g2`);
-    expect(cellNamed(ranged, 'Scorching bow').cell).toMatchObject({ status: 'spare', coveredBy: { ownedId: TOXIC_BLOWPIPE, by: 'worn' } });
+    expect(cellNamed(ranged, 'Scorching bow').cell).toMatchObject({ status: 'trip', coveredBy: { ownedId: TOXIC_BLOWPIPE, by: 'worn' } });
     expect(wornIds(ranged.result.slots)).toContain(TOXIC_BLOWPIPE);
   });
 
@@ -241,10 +249,11 @@ describe('dry run: the switch check', () => {
     expect(switchCheck(melee, notDrawn.own).faults.map((entry) => entry.problem)).toEqual([
       'standInNotDrawn: Inventory recommendations › Melee and ranged: Scorching bow is stood in by Toxic blowpipe, and its cells hold 0',
     ]);
-    // With one Anglerfish taken out of its slot, one is left in the bank.
+    // With one Anglerfish taken out of its slot, one is left in the bank: the bow's slot is empty with
+    // food left, and so is the one the trip had nothing left for.
     const fish = inventory.cells.findIndex((each) => each?.status === 'trip' && each.chosen.wikiName === 'Anglerfish');
     inventory.cells[fish] = null;
-    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), slotLeftEmpty: 1, standInNotDrawn: 1 });
+    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), slotLeftEmpty: 2, standInNotDrawn: 1 });
     // And one whose line is gone from the full list.
     const noLine = fresh();
     const lined = viewOf(noLine, 3);
@@ -294,8 +303,10 @@ describe('dry run: the switch check', () => {
       const { cell: blowpipe } = cellNamed(view, 'Scorching bow');
       Object.assign(own2, { status: 'substitute', held: 1, chosen: blowpipe.chosen, standIn: blowpipe.standIn });
     });
-    // The bracelet has no line of a stand-in, is of another slot, and takes the one blowpipe of the bow.
-    expect(bracelet.faults.map((entry) => entry.fault)).toEqual(['standInNotDrawn', 'standInWrongRole', 'standInWrongRole']);
+    // The bracelet has no line of a stand-in, is of another slot, and takes the one blowpipe of the bow;
+    // the Anglerfish the full trip packed in its slot is left in the bank, and a slot the trip had none
+    // left for is empty.
+    expect(bracelet.faults.map((entry) => entry.fault)).toEqual(['slotLeftEmpty', 'standInNotDrawn', 'standInWrongRole', 'standInWrongRole']);
 
     // coveredWrong: the bow of the Ranged table covered by the worn blowpipe; by the whip, which the setup
     // does not wear; by a weapon the bank does not hold.
@@ -433,7 +444,9 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     leaveEmpty(cellNamed(views[3], 'Scorching bow').cell);
     tally.add(switchCheck(views[3], own), 'doctored');
     tally.threw('a page', new Error('planted'));
-    expect(tally.stats).toMatchObject({ views: 9, threw: 1, covered: 0, empty: 0, faults: { ...none(), switchLeftEmpty: 1 } });
+    // Empty: the slots the full trip had no food or restore left for, 15 on the eight tables and one more
+    // on the doctored one.
+    expect(tally.stats).toMatchObject({ views: 9, threw: 1, covered: 0, empty: 15 + 1, faults: { ...none(), switchLeftEmpty: 1 } });
     expect(tally.problems).toEqual([
       'doctored: switchLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Toxic blowpipe (fill, Recommended) is held',
       'a page: threw: planted',

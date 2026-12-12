@@ -2180,7 +2180,7 @@ describe('engines: set tabs', () => {
     // Zulrah's tables have no inventory: below each stand the five inventories of the page's
     // example loadouts, whose stand-ins come from what the setup on screen wears. With the sets bank
     // "Ranged" wears the Twisted bow, which does the job of the Toxic blowpipe in "Ranged Only" and
-    // leaves its slot to food; "Max Magic & Ranged" packs the Ranged gear that setup wears, so the slot of
+    // leaves its slot to the full trip; "Max Magic & Ranged" packs the Ranged gear that setup wears, so the slot of
     // the bow carries the weapon of the Magic setup. "Ranged · Crystal armour" wears the Bow of
     // Faerdhinen, which covers the blowpipe in its turn: the Twisted bow is carried where the wiki packs it, and the Masori takes the Karil's pieces
     // that Ranged wears and the tab does not.
@@ -2188,7 +2188,7 @@ describe('engines: set tabs', () => {
     const standsOf = (view, from) => view.extras.find((extra) => extra.from === from).cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName]);
     const blowpipeOf = (view, from) => {
       const cell = view.extras.find((extra) => extra.from === from).cells.find((each) => each?.ref?.wikiName === 'Toxic blowpipe');
-      return [cell.status, cell.chosen?.wikiName ?? null, cell.coveredBy?.wikiName ?? null];
+      return [cell.status, cell.chosen?.wikiName ?? null, cell.coveredBy?.wikiName ?? cell.reason?.params?.by ?? null];
     };
 
     const base = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED));
@@ -2198,14 +2198,14 @@ describe('engines: set tabs', () => {
     expect(base.result.slots.weapon.pick.name).toBe('Twisted bow');
     expect(tab.result.slots.weapon.pick.name).toBe('Bow of Faerdhinen (inactive)');
     expect(standsOf(base, 'Ranged Only')).toEqual([]);
-    expect(blowpipeOf(base, 'Ranged Only')).toEqual(['spare', 'Shark', 'Twisted bow']);
+    expect(blowpipeOf(base, 'Ranged Only')).toEqual(['trip', 'Prayer potion', 'Twisted bow']);
     expect(standsOf(tab, 'Ranged Only')).toEqual([]);
-    expect(blowpipeOf(tab, 'Ranged Only')).toEqual(['spare', 'Shark', 'Bow of Faerdhinen (inactive)']);
+    expect(blowpipeOf(tab, 'Ranged Only')).toEqual(['trip', 'Prayer potion', 'Bow of Faerdhinen (inactive)']);
     expect(standsOf(base, 'Max Magic & Ranged')).toEqual([['Twisted bow', 'Sanguinesti staff']]);
     expect(standsOf(tab, 'Max Magic & Ranged')).toEqual([
       ['Masori body (f)', "Karil's leathertop"], ['Masori chaps (f)', "Karil's leatherskirt"], ['Masori mask (f)', "Karil's coif"],
     ]);
-    expect(blowpipeOf(tab, 'Max Magic & Ranged')).toEqual(['spare', 'Shark', 'Twisted bow']);
+    expect(blowpipeOf(tab, 'Max Magic & Ranged')).toEqual(['trip', 'Prayer potion', 'Twisted bow']);
     // The tab's extras are those of what the tab wears and carries.
     const [ctx, call] = vi.mocked(buildSetup).mock.calls.find(([, each]) => each.tab?.id === ZULRAH_RANGED_CRYSTAL);
     expect(tab.extras).toEqual(realSetups.otherInventories(ctx, call, 'bank', { carried: tab.result.special, worn: realSetups.wornIds(tab.result.slots) }));

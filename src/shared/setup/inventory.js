@@ -32,7 +32,7 @@ import { requiredFor } from './required.js';
 import { isCheap, riskOf } from './risk.js';
 import { STAND_IN_KINDS, altsOfCell, cellsIn, heldRef, heldView, itemClass, layoutSwitches, tablesOf, wornStack } from './switches.js';
 import { ammoFor, jobRole, otherStyle, swapFor, takeOver } from './takeover.js';
-import { packTrip } from './trip.js';
+import { packTrip, tripKind } from './trip.js';
 import { ammoFits, weaponFacts } from './weapons.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
@@ -223,7 +223,7 @@ const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status =
 // Whether what is said of a gear switch is that the setup wears the wiki's own item, with every copy
 // held, or that the account cannot use the tool it holds: it is found, though the inventory draws it
 // nowhere (its slot holds something else).
-const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.status === 'missing' || ['swap', 'tool'].includes(said.standIn?.kind) || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
+const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.status === 'missing' || ['swap', 'tool'].includes(said.standIn?.kind) || ((['spare', 'trip'].includes(said.status) || isAmmoOf(said)) && isObject(said.coveredBy)));
 // Whether a cell holds the ammunition of a weapon that stands in, in a slot of something else.
 const isAmmoOf = (said) => said?.standIn?.kind === 'ammo';
 // Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
@@ -1036,10 +1036,11 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
   }
   // What is still empty holds more to heal with: the job of the cell is done by an item in use, or the
   // bank has nothing for it. Only in the 28; past them nothing is added. takesSpare() says which
-  // activities leave such a slot free.
+  // activities leave such a slot free, and a fight that packs the full trip leaves it to the trip.
   const brews = healsByBrew(all, ctx) ? index.idsOfPage(BREW) : [];
   const spareOf = () => (leftIn(brews) > 0 ? { name: BREW, page: BREW, id: brews[0], have: leftIn(brews), source: sourceOf(brews) } : nextOf(FOOD, leftOf));
-  for (const [where, i, cell] of bankMode ? placed.filter((entry) => isEmpty(entry) && takesSpare(call, entry[2], ctx)) : []) {
+  const tripTakes = trip !== false && !laying && tripKind(call) !== null;
+  for (const [where, i, cell] of bankMode && !tripTakes ? placed.filter((entry) => isEmpty(entry) && takesSpare(call, entry[2], ctx)) : []) {
     const next = where === 'cells' ? spareOf() : null;
     if (next === null) continue;
     const { status, need, have, ...rest } = groups.get(groupKey(cell)).verdict;
@@ -1552,7 +1553,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
     if (covering !== null && stand === null) {
       // The job is done: by a held item the setup wears, or that is packed or carried already.
       const doing = index.nameOf(covering.ownedId) ?? String(covering.ownedId);
-      if (!['covered', 'spare'].includes(shown.status) || !switches) fault(where, `${doing} covers a cell that is ${shown.status}${switches ? '' : ' and no gear switch'}`);
+      if (!['covered', 'spare', 'trip'].includes(shown.status) || !switches) fault(where, `${doing} covers a cell that is ${shown.status}${switches ? '' : ' and no gear switch'}`);
       const wrong = switches && !cell.ref.itemIds.includes(covering.ownedId) ? wrongFor(index, cell.ref, covering.ownedId, call?.activity) : null;
       if (wrong !== null) fault(where, `${doing} covers ${cell.ref.wikiName}, and ${wrong}`);
       if (book === null) fault(where, 'a covered cell without the setup on screen');

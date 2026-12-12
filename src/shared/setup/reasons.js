@@ -194,13 +194,17 @@ const coveredLead = (params) => (params.how === 'worn' || params.why === 'worn'
 const covered = refusing((params) => (['worn', 'grid'].includes(params.how) ? null : 'how'), coveredLead);
 // A slot with nothing of its own to hold takes more to heal with, and says why it was free.
 // A slot of the full trip: why it was free, then what it holds. An item that stands in fills two slots at
-// most; a method's item the bank lacks gives up all of its slots.
+// most; a method's item the bank lacks gives up all of its slots. A slot the bank could not fill for the
+// wiki's item says why, as a spare slot does: what does its job (by, worn or packed: how), or that the bank
+// holds no more.
 const TRIP_WHY = {
   free: 'The wiki leaves this slot free.',
   none: '{item} was not found in your synced bank.',
   stand: 'A stand-in for {item} fills two slots at most.',
   method: 'This method needs {item}, which was not found in your synced bank.',
   done: 'The job of {item} is done already.',
+  short: 'Your synced bank holds no more {item}.',
+  unmatched: 'The wiki lists \u201c{item}\u201d, which GearScape could not match to an item.',
   room: 'The wiki packs food in this slot.',
   packed: 'The wiki gives no inventory for this setup.',
 };
@@ -214,8 +218,9 @@ const TRIP_WHAT = {
   required: 'Needed for {against}.',
 };
 const tripSlot = refusing(
-  (params) => (!Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what' : null),
-  (params) => `${TRIP_WHY[params.why]} ${TRIP_WHAT[params.what]}`,
+  (params) => (!Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what'
+    : has(params.by) && !['worn', 'grid'].includes(params.how) ? 'how' : null),
+  (params) => `${params.why === 'done' && has(params.by) ? coveredLead({ ...params, wikiItem: params.item }).replaceAll('{wikiItem}', '{item}') : TRIP_WHY[params.why]} ${TRIP_WHAT[params.what]}`,
 );
 const spare = refusing(
   (params) => {
@@ -927,7 +932,7 @@ const CATALOGUE = {
   TRIP_LIMIT: ['RULE', 'info', 'item limit', '', '{item} costs more than {limit} to lose, so it stays in the bank.'],
   TRIP_NO_WIKI: ['RULE', 'info', '', 'borrowed', plus('The wiki gives no inventory for this setup.', 'borrowed', ' This one is from the same page.')],
   TRIP_RUNES: ['RULE', 'info', '', '', 'Bring the runes for your spell.'],
-  TRIP_SLOT: ['RULE', 'info', 'what why', 'item against', tripSlot],
+  TRIP_SLOT: ['RULE', 'info', 'what why', 'item against by how', tripSlot],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],

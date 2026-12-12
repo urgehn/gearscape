@@ -291,9 +291,11 @@ describe('invariants', () => {
     // Trolls 2, K'ril Tsutsaroth 5, Yama 13); none of the Abyssal Sire's eight tables has one of
     // its own, the page's one inventory belongs to no variant. Four banks, two modes.
     expect(inventories).toBe(49 * 4 * 2);
-    expect(counted).toBeGreaterThan(10000);
-    // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot.
-    expect(unmatched).toBe(4 * 2);
+    // A slot the full trip packs counts nothing of the wiki's item.
+    expect(counted).toBeGreaterThan(8500);
+    // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot;
+    // in "From my bank" the full trip packs it.
+    expect(unmatched).toBe(4);
   });
 
   it('Recommended rows equal the parsed table and show no total', () => {

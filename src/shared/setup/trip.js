@@ -2,7 +2,9 @@
 // slot free while the bank holds something a player would take. annotateInventory() of inventory.js
 // hands over its 28 cells as they stand, and what the bank has left once the wiki's cells took theirs;
 // packTrip() fills, in reading order:
-//   - the slots the wiki leaves free, and those of an item the bank cannot give (nothing was drawn there);
+//   - the slots the wiki leaves free, and those of an item the bank cannot give (drawn empty: in a fight
+//     that packs the trip, inventory.js gives them no spare food, so the trip packs them in its order, a
+//     way out where the wiki's teleport is lacking);
 //   - every slot of a method item the bank lacks: an item the wiki packs five times or more, of which
 //     nothing is held and for whose job nothing stands in (Zamorak brew for the redemption method). The
 //     setup is then packed as a plain trip, and one line says what the method needs;
@@ -78,6 +80,16 @@ function cookedOf(index, page) {
   return [`Cooked ${rest}`, rest.charAt(0).toUpperCase() + rest.slice(1)].find((each) => index.idsOfPage(each).length > 0) ?? null;
 }
 
+// view: a cell as annotated, which holds nothing. item: the wiki's item; raw: the cell's text. → why the
+// slot is the trip's: { why, item, by?, how?, done? }; by and how: what does the job of the wiki's item,
+// worn or packed (coveredBy), and done the cell that says so.
+function whyOf(view, item, raw) {
+  const { by: how = null, wikiName: by = null } = view.coveredBy ?? {};
+  if (view.status === 'covered' || isObject(view.coveredBy)) return { why: 'done', item, ...(by !== null && how !== null ? { by, how, done: view } : {}) };
+  if (view.status === 'unresolved') return { why: 'unmatched', item: raw ?? item };
+  return { why: view.have > 0 ? 'short' : 'none', item };
+}
+
 // ctx: the SetupContext. kind: of tripKind(). → the share of prayer restores among the supplies.
 export function restoreShare(ctx, kind) {
   const level = sectionValue(ctx.account, 'skills')?.prayer?.level;
@@ -150,9 +162,12 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     return { i, view, cell: wiki[i] ?? null, id, why: null, item: null };
   });
   const nameOf = (slot) => slot.cell?.ref?.wikiName ?? slot.view?.clsText ?? slot.cell?.raw ?? '';
+  // A slot the bank has nothing for is the trip's, and says why: what does the job of the wiki's item
+  // (by), the bank holding no more of it, or none at all. inventory.js leaves it empty for the trip
+  // (no spare food, INV_SPARE, where a trip is packed).
   for (const slot of slots) {
     if (slot.view === null) slot.why = composed ? 'packed' : 'free';
-    else if (!(slot.view.held > 0)) Object.assign(slot, slot.view.status === 'covered' ? { why: 'done', item: nameOf(slot) } : { why: 'none', item: nameOf(slot) });
+    else if (!(slot.view.held > 0)) Object.assign(slot, whyOf(slot.view, nameOf(slot), slot.cell?.raw));
   }
 
   // A method item the bank lacks: every slot of it is the trip's.
@@ -172,9 +187,9 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     // Named by its page: "Zamorak brew", of whatever dose the wiki packs.
     const item = pageOf(ref.displayId) ?? ref.wikiName;
     methods.push(item);
-    for (const slot of slots.filter((each) => each.cell !== null && lower(each.cell.ref?.wikiName) === lower(ref.wikiName) && each.why === null)) {
-      giveBack(takenOf(slot.i));
-      Object.assign(slot, { why: 'method', item, id: null });
+    for (const slot of slots.filter((each) => each.cell !== null && lower(each.cell.ref?.wikiName) === lower(ref.wikiName) && each.why !== 'free')) {
+      if (slot.why === null) giveBack(takenOf(slot.i));
+      Object.assign(slot, { why: 'method', item, id: null, by: null, how: null, done: null });
     }
   }
   // A boost (or a stamina, antifire or antipoison potion) that stands in for the wiki's own: two slots at most.
@@ -210,10 +225,10 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   for (const row of rows.filter((each) => !holdsAny(each.ids))) {
     const ids = [row.item.id, ...index.idsOfPage(pageOf(row.item.id) ?? '')];
     if (adds.length >= free.length) {
-      const room = [...slots].reverse().find((slot) => slot.why === null && (slot.view?.status === 'spare' || healsWith(slot.id)));
+      const room = [...slots].reverse().find((slot) => slot.why === null && healsWith(slot.id));
       if (room === undefined) continue;
       giveBack(takenOf(room.i));
-      Object.assign(room, { why: room.view.status === 'spare' ? 'free' : 'room', item: nameOf(room), id: null });
+      Object.assign(room, { why: 'room', item: nameOf(room), id: null });
       free.push(room);
       free.sort((a, b) => a.i - b.i);
     }
@@ -294,16 +309,17 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     clsText: slot.view?.clsText ?? null,
     qty: null,
     noted: false,
-    need: null,
-    have: null,
+    need: slot.by ? slot.done.need ?? null : null,
+    have: slot.by ? slot.done.have ?? null : null,
     status: 'trip',
     chosen: refOf(entry.id),
-    reason: reason('TRIP_SLOT', { what: entry.what, why: slot.why, ...(slot.item ? { item: slot.item } : {}), ...(entry.against ? { against: entry.against } : {}) }),
+    reason: reason('TRIP_SLOT', { what: entry.what, why: slot.why, ...(slot.item ? { item: slot.item } : {}), ...(slot.by ? { by: slot.by, how: slot.how } : {}), ...(entry.against ? { against: entry.against } : {}) }),
     warning: null,
     held: 1,
     heldAs: null,
     standIn: null,
-    coveredBy: null,
+    // A slot whose item is worn or packed already says so, and what of it was found, as a covered cell does.
+    coveredBy: slot.by ? slot.done.coveredBy : null,
     switchOf: null,
   });
   // A slot the trip took and could not fill is drawn empty: a free slot as it was, a cell of the wiki's

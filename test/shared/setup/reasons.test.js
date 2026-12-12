@@ -1162,6 +1162,12 @@ const SENTENCES = [
   ['TRIP_SLOT', { what: 'required', why: 'packed', against: 'gargoyles' }, 'The wiki gives no inventory for this setup. Needed for gargoyles.'],
   ['TRIP_SLOT', { what: 'special', why: 'free' }, 'The wiki leaves this slot free. The special-attack weapon of this setup, from your synced bank.'],
   ['TRIP_SLOT', { what: 'protection', why: 'free' }, 'The wiki leaves this slot free. Protection from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, which does the job of Toxic blowpipe. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'done', item: 'Ferocious gloves', by: 'Ferocious gloves', how: 'worn' }, 'This setup wears Ferocious gloves. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Rune pouch', by: 'Divine rune pouch', how: 'grid' }, 'Divine rune pouch is packed already and does the job of Rune pouch. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe' }, 'The job of Toxic blowpipe is done already. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'short', item: 'Saradomin brew' }, 'Your synced bank holds no more Saradomin brew. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'unmatched', item: 'Dwarven rock cake (cool)' }, 'The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. Food from your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -2035,7 +2041,7 @@ describe('reasons: the catalogue', () => {
       INV_NOT_FOUND: ['bring'],
       // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against.
       TRIP_NO_WIKI: ['borrowed'],
-      TRIP_SLOT: ['item', 'against'],
+      TRIP_SLOT: ['item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],
       SKILL_TABLE: ['steps'],

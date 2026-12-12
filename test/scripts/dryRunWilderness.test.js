@@ -293,13 +293,13 @@ describe('dry run: the Wilderness check', () => {
     expect(checked(unknown).problems).toContain('figureLeavesOut: hands: Ferocious gloves has no known loss, and RISK_NOT_COUNTED does not name it');
 
     // An inventory total that leaves out what stands in for a cell (review, finding 1): Vet'ion's
-    // first inventory draws a Super combat potion and four Super restore(4), 54,427 in all, and a Shark
-    // in each of its other 23 slots (953 each).
+    // first inventory draws a Super combat potion and eight Super restore(4) (four the full trip packs),
+    // 96,327 in all, and a Shark in each of its other 19 slots (953 each).
     const potions = vetion();
     const [first] = potions.view.result.inventories;
-    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 54427 + 23 * 953 }));
+    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 96327 + 19 * 953 }));
     first.risk.notes[0] = reason('RISK_INV_TOTAL', { gp: 0 });
-    expect(checked(potions).problems).toContain('figureLeavesOut: the inventory "Inventory" draws items worth 76346, and RISK_INV_TOTAL says 0');
+    expect(checked(potions).problems).toContain('figureLeavesOut: the inventory "Inventory" draws items worth 114434, and RISK_INV_TOTAL says 0');
     // And a total said of an inventory that draws nothing with a price.
     const empty = vetion();
     for (const cell of empty.view.result.inventories[0].cells) if (cell) cell.held = 0;

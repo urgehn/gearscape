@@ -109,6 +109,28 @@ describe('packTrip: the free slots', () => {
     expect(check()).toEqual([]);
   });
 
+  it('fills a cell whose item the bank cannot give as a free one: a teleport it lacks makes room for the way out', () => {
+    const bank = holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [TELEPORT_TO_HOUSE, 5]]);
+    const { result, check } = packed(inventoryOf([...times(26, 'Shark'), 'Zul-andra teleport', 'Ring of dueling(8)']), bank);
+
+    // 26 Shark and 2 slots the bank has nothing for: the way out in the last, a restore before it.
+    expect(drawn(result)).toEqual([...times(26, 'Shark'), 'Super restore', 'Teleport to house (tablet)']);
+    expect(result.cells[26]).toMatchObject({ raw: 'Zul-andra teleport', status: 'trip', reason: reason('TRIP_SLOT', { what: 'restore', why: 'none', item: 'Zul-andra teleport' }) });
+    expect(result.cells[27]).toMatchObject({ status: 'trip', reason: { params: { what: 'out', why: 'none' } } });
+    expect(result.notFound.map((entry) => entry.raw)).toEqual(expect.arrayContaining(['Zul-andra teleport', 'Ring of dueling(8)']));
+    expect(check()).toEqual([]);
+  });
+
+  it('says of a slot the bank ran out for that it holds no more of the wiki’s item', () => {
+    const ZUL_ANDRA_TELEPORT = 12938;
+    const bank = holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [ZUL_ANDRA_TELEPORT, 1]]);
+    const { result, check } = packed(inventoryOf([...times(26, 'Shark'), 'Zul-andra teleport', 'Zul-andra teleport']), bank);
+
+    expect(drawn(result)[26]).toBe('Zul-andra teleport');
+    expect(result.cells[27]).toMatchObject({ status: 'trip', reason: reason('TRIP_SLOT', { what: 'restore', why: 'short', item: 'Zul-andra teleport' }) });
+    expect(check()).toEqual([]);
+  });
+
   it('takes the restore the class puts first, Super restore, before the one the wiki names', () => {
     const bank = holding([[SHARK, 50], [PRAYER_POTION_4, 20], [SUPER_RESTORE_4, 20]]);
     const { result, check } = packed(inventoryOf(['Prayer potion(4)', 'Prayer potion(4)', ...times(10, 'Shark')]), bank);
