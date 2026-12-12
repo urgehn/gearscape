@@ -301,12 +301,14 @@ describe('curated', () => {
     for (const row of itemEquivalents.rows) expect(row.note, row.name).toMatch(/\.$/);
   });
 
-  it('the max capes are the cape they are made from, and the god capes one cape in three colours', () => {
+  it('the max capes are the cape they are made from, the god capes one cape in three colours, and blessed armour one in six', () => {
     // What the order of the wiki's lists takes for one item: a row or a group that says so.
     expect(itemEquivalents.rows.filter((row) => row.same === true).map((row) => row.name)).toEqual([
       'Fire cape', 'Infernal cape', "Ava's accumulator", "Ava's assembler", 'Ardougne cloak 4', 'Mythical cape', "Dizana's quiver",
     ]);
-    expect(wikiGroups.groups.filter((group) => group.same === true).map((group) => group.names[0])).toEqual(['God capes#Imbuing', 'God capes']);
+    expect(wikiGroups.groups.filter((group) => group.same === true).map((group) => group.names[0])).toEqual([
+      'Blessed chaps', 'Blessed body', 'Blessed boots', 'Blessed coif', 'Blessed vambraces', 'Blessed shield', 'God capes#Imbuing', 'God capes',
+    ]);
     for (const name of ['God capes#Imbuing', 'God capes']) {
       const { members } = groupNamed(name);
       expect(members.filter((member) => / max cape$/.test(member)), name).toEqual(members.filter((member) => !/ max cape$/.test(member)).map((member) => member.replace(/ cape$/, ' max cape')));
