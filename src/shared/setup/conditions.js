@@ -522,6 +522,7 @@ export function evaluateCondition(cond, ctx, call, state) {
     case 'location': return location(cond, ctx, call, state);
     case 'quest':
     case 'skill':
+    case 'combat':
     case 'diary':
     case 'unlock': return evaluateReq(cond, reqContext(ctx, call)).status;
     case 'all': return firstOf(['unmet', 'unknown'], listOf(cond.of).map((part) => evaluateCondition(part, ctx, call, state)), 'met');
