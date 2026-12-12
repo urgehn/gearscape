@@ -168,7 +168,6 @@ const CATALOGUE = [
   'TOOL_CARRY RULE info',
   'TOOL_BETTER WIKI info',
   'INV_FREE RULE info',
-  'UPGRADE_IMPROVES WIKI info',
   // 9.9 Getting there
   'ROUTE_SUGGESTED RULE info',
   'ROUTE_NONE_OPEN ACCOUNT warn',
@@ -300,10 +299,21 @@ const CATALOGUE = [
   'CA_ORDER RULE info',
   'CA_NO_SETUP RULE info',
   'MILESTONE_HAVE ACCOUNT info',
+  // 9.13 Upgrades (the stage 3b part 2 plan, section 7, with the rulings of 2026-12-12).
+  'UPGRADE_IMPROVES WIKI info',
+  'UPGRADE_AT WIKI info',
+  'UPGRADE_ORDER RULE info',
+  'UPGRADE_WEAR ACCOUNT info',
+  'UPGRADE_WEAR_NONE WIKI info',
+  'UPGRADE_HIDDEN ACCOUNT info',
+  'UPGRADE_NONE ACCOUNT info',
 ].map((line) => line.split(' '));
 
 // The codes of the progress sentences (the plan's 5.8).
-const PROGRESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'GOAL_MET')).map(([code]) => code);
+const PROGRESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'GOAL_MET'), CATALOGUE.findIndex(([code]) => code === 'UPGRADE_IMPROVES')).map(([code]) => code);
+
+// The codes of the Upgrades page (the stage 3b part 2 plan, section 7).
+const UPGRADE_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'UPGRADE_IMPROVES')).map(([code]) => code);
 
 // The codes the Wilderness plan adds (its 5.4).
 const WILDERNESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'WILDERNESS_BOSS'), CATALOGUE.findIndex(([code]) => code === 'GOAL_MET')).map(([code]) => code);
@@ -1229,12 +1239,6 @@ const SENTENCES = [
   ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41, price: 18650 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41). About 18.7K.'],
   ['INV_FREE', { n: 27, product: 'ore' }, '27 slots are left free for ore.'],
   ['INV_FREE', { n: 1, product: 'fish' }, '1 slot is left free for fish.'],
-  [
-    'UPGRADE_IMPROVES',
-    { n: 7, examples: ['Vorkath', 'Zulrah'] },
-    "Higher on the wiki's list than your current pick at 7 activities, for example Vorkath, Zulrah.",
-  ],
-  ['UPGRADE_IMPROVES', { n: 1, examples: ['Vorkath'] }, "Higher on the wiki's list than your current pick at 1 activity: Vorkath."],
   // 9.9 Getting there: the sentences of section 5.3 of the Getting there plan, typed from it.
   ['ROUTE_SUGGESTED', { before: 0 }, 'The wiki lists this way first, and your account can use it.'],
   [
@@ -1913,6 +1917,59 @@ const SENTENCES = [
   ['MILESTONE_HAVE', { how: 'quest' }, 'Your account has done what gives it.'],
   ['MILESTONE_HAVE', { how: 'slayer' }, 'The Slayer reward shop shows it bought.'],
   ['MILESTONE_HAVE', { how: 'marked' }, 'You marked this as done.'],
+  // 9.13 Upgrades: the sentences of section 7 of the stage 3b part 2 plan, UPGRADE_IMPROVES by ruling 8
+  // and the silent page by ruling 4.
+  ['UPGRADE_IMPROVES', { n: 23 }, 'Better than what you have at 23 bosses.'],
+  ['UPGRADE_IMPROVES', { n: 1 }, 'Better than what you have at 1 boss.'],
+  ['UPGRADE_IMPROVES', { n: 23, slayer: true }, 'Better than what you have at 23 bosses and for Slayer.'],
+  ['UPGRADE_IMPROVES', { slayer: true }, 'Better than what you have for Slayer.'],
+  [
+    'UPGRADE_AT',
+    { boss: 'Vorkath', setup: 'Ranged', row: 1, current: 'Amulet of fury', from: 3 },
+    'Vorkath, Ranged: wiki choice 1. You have Amulet of fury, choice 3.',
+  ],
+  [
+    'UPGRADE_AT',
+    { boss: 'Vorkath', setup: 'Ranged', row: 2, current: 'Amulet of strength' },
+    'Vorkath, Ranged: wiki choice 2. You have Amulet of strength, which is not on that list.',
+  ],
+  ['UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2 }, 'Vorkath, Ranged: wiki choice 2. Nothing you have fills that slot.'],
+  [
+    'UPGRADE_ORDER',
+    {},
+    'Ordered by how much higher the wiki lists an item than what you have, over the bosses open to you. A weapon counts three times. This says nothing about damage.',
+  ],
+  ['UPGRADE_WEAR', { requirement: 'Attack 60 and Monkey Madness I' }, 'To wear it: Attack 60 and Monkey Madness I. Met.'],
+  [
+    'UPGRADE_WEAR',
+    { requirement: 'Ranged 75', note: 'Players must also accept the training.' },
+    'To wear it: Ranged 75. Met. The wiki adds: Players must also accept the training.',
+  ],
+  ['UPGRADE_WEAR_NONE', { says: 'nothing' }, "The item's wiki page names no requirement to wear it."],
+  ['UPGRADE_WEAR_NONE', { says: 'none' }, "The item's wiki page says that nothing is needed to wear it."],
+  [
+    'UPGRADE_WEAR_NONE',
+    { says: 'nothing', note: 'Group Ironmen need one kill first.' },
+    "The item's wiki page names no requirement to wear it. The wiki adds: Group Ironmen need one kill first.",
+  ],
+  [
+    'UPGRADE_HIDDEN',
+    { unmet: 12, unread: 3 },
+    '12 items are left out because you cannot wear them yet, 3 because GearScape has not read what they need.',
+  ],
+  ['UPGRADE_HIDDEN', { unmet: 1 }, '1 item is left out because you cannot wear it yet.'],
+  ['UPGRADE_HIDDEN', { unread: 1 }, '1 item is left out because GearScape has not read what it needs.'],
+  [
+    'UPGRADE_HIDDEN',
+    { unmet: 2, unread: 1, unknown: 4, noGoal: 1 },
+    '2 items are left out because you cannot wear them yet, 1 because GearScape has not read what it needs, 4 because the sync does not tell whether you can wear them, 1 because it cannot be traded and GearScape has no goal that leads to it.',
+  ],
+  [
+    'UPGRADE_HIDDEN',
+    { noGoal: 46 },
+    '46 items are left out because they cannot be traded and GearScape has no goal that leads to them.',
+  ],
+  ['UPGRADE_NONE', {}, 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -1942,9 +1999,9 @@ describe('reasons: the catalogue', () => {
     // GUIDE_COVERAGE, GUIDE_NONE): 246 + 9 - 5. Its task 3 adds four for what GearScape packs and
     // for a list or a table the wiki does not have, and one for other goods of the skill. And two of
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
-    // line (SKILL_NOT_FOUND, SKILL_GOAL).
-    expect(codes).toHaveLength(259);
-    expect(new Set(codes).size).toBe(259);
+    // line (SKILL_NOT_FOUND, SKILL_GOAL). Upgrades (its task 6) adds the six of 9.13 that were not there.
+    expect(codes).toHaveLength(265);
+    expect(new Set(codes).size).toBe(265);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2043,6 +2100,13 @@ describe('reasons: the catalogue', () => {
       DIARY_GAP: ['xp'],
       CA_TASK: ['task'],
       CA_TASK_DONE: ['done'],
+      // Upgrades: bosses, Slayer or both; the item worn now and its choice where there is one; a note of the
+      // wiki; and of what is left out only what there is.
+      UPGRADE_IMPROVES: ['n', 'slayer'],
+      UPGRADE_AT: ['current', 'from'],
+      UPGRADE_WEAR: ['note'],
+      UPGRADE_WEAR_NONE: ['note'],
+      UPGRADE_HIDDEN: ['unmet', 'unread', 'unknown', 'noGoal'],
     };
 
     for (const [code, entry] of Object.entries(REASON_CODES)) {
@@ -3086,6 +3150,39 @@ describe('reasons: progress', () => {
     expect(sentenceOf('REQ_BOOSTABLE', { skill: 'Ranged', boostable: false })).toBe('The wiki says Ranged cannot be boosted for this.');
     expect(() => reason('REQ_BOOSTABLE', { skill: 'Ranged', boostable: 'no' })).toThrow(RangeError);
     expect(() => reason('REQ_BOOSTABLE', { skill: 'Ranged' })).toThrow(TypeError);
+  });
+});
+
+describe('reasons: upgrades', () => {
+  it('reasons: UPGRADE_IMPROVES counts bosses, and is refused where it would claim none', () => {
+    for (const params of [{ n: 0 }, { n: -1 }, { n: 2.5 }, { n: 0, slayer: true }, { slayer: false }]) {
+      expect(() => reason('UPGRADE_IMPROVES', params), JSON.stringify(params)).toThrow(RangeError);
+    }
+    expect(() => reason('UPGRADE_IMPROVES')).toThrow('placeholder {n} has no value');
+  });
+
+  it('reasons: UPGRADE_AT is refused for a choice that is no higher than what the account has, and for a place without its item', () => {
+    const at = { boss: 'Vorkath', setup: 'Ranged', row: 2, current: 'Amulet of fury' };
+    for (const from of [2, 1]) expect(() => reason('UPGRADE_AT', { ...at, from }), String(from)).toThrow(RangeError);
+    expect(() => reason('UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2, from: 3 })).toThrow(RangeError);
+  });
+
+  it('reasons: UPGRADE_HIDDEN leaves out what it has none of, and is refused where nothing is left out', () => {
+    expect(sentenceOf('UPGRADE_HIDDEN', { unmet: 0, unread: 2, unknown: 0, noGoal: 0 })).toBe('2 items are left out because GearScape has not read what they need.');
+    for (const params of [{ unmet: 0 }, { unmet: 0, unread: 0, unknown: 0, noGoal: 0 }, { unmet: -1 }, { unread: 1.5 }]) {
+      expect(() => reason('UPGRADE_HIDDEN', params), JSON.stringify(params)).toThrow(RangeError);
+    }
+    expect(() => reason('UPGRADE_HIDDEN')).toThrow('placeholder {unmet} has no value');
+    expect(() => reason('UPGRADE_WEAR_NONE', { says: 'requirement' })).toThrow(RangeError);
+  });
+
+  // Section 8 of the plan, and ruling 5: an ironman reads the same sentences and buys nothing.
+  it('reasons: no sentence of Upgrades speaks of damage, of buying or of what is owned, and only UPGRADE_ORDER names damage', () => {
+    for (const [code, params] of SENTENCES.filter(([each]) => UPGRADE_CODES.includes(each))) {
+      const sentence = sentenceOf(code, params);
+      expect(sentence, code).not.toMatch(/strongest|you own|you do not own|\bbuy|\bbought|\bgp\b/i);
+      if (code !== 'UPGRADE_ORDER') expect(sentence, code).not.toMatch(/damage/i);
+    }
   });
 });
 
