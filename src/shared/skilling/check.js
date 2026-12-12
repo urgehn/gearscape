@@ -20,7 +20,7 @@ function namesFor(table, where, slot) {
     const outfits = row.outfits.map((id) => table.outfits[id]).filter(here);
     const pieces = outfits.flatMap((outfit) => listOf(outfit.pieces[slot]).map((name) => ({ name, requires: outfit.requiresOf?.[name] ?? outfit.requires })));
     const items = row.items.filter((item) => item.slot === slot && here(item)).flatMap((item) => item.names.map((name) => ({ name, requires: item.requires })));
-    const weight = row.moves ? listOf(table.outfits[GRACEFUL].pieces[slot]).map((name) => ({ name, requires: null })) : [];
+    const weight = row.moves ? [...listOf(table.outfits[GRACEFUL].pieces[slot]), ...listOf(table.light.pieces[slot])].map((name) => ({ name, requires: null })) : [];
     return [...pieces, ...items, ...weight];
   });
 }

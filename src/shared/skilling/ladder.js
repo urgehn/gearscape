@@ -1,7 +1,7 @@
 // What helps a skill in one worn slot where the wiki's own list leaves it open (stage 3b part 2 plan,
 // 4.3): the tool of the skill, a piece of its outfit, the single items the wiki lists for it, and as
-// the last rung Graceful, for a skill that is trained on the move. Read from skilling.json alone; what
-// of it the account holds and may use is the walk's to ask (select.js).
+// the last rungs Graceful and the light pieces of no outfit, for a skill that is trained on the move.
+// Read from skilling.json alone; what of it the account holds and may use is the walk's to ask (select.js).
 //
 // Rung { kind: 'tool'|'outfit'|'item'|'weight', names: [wiki name], requires, requiresOf, why }
 //   names: the items of the rung, the best first. requires: a Condition on wearing them, or null;
@@ -61,9 +61,9 @@ export function ladderOf(table, skill, slot, { place = null } = {}) {
     });
   }
 
-  const graceful = table.outfits[WEIGHT_OUTFIT]?.pieces[slot];
-  if (entry.moves && graceful !== undefined && !entry.outfits.includes(WEIGHT_OUTFIT)) {
-    rungs.push({ kind: 'weight', names: [...graceful], requires: null, requiresOf: {}, why: { code: 'SKILL_WEIGHT', params: { skill: label } } });
+  const graceful = entry.outfits.includes(WEIGHT_OUTFIT) ? undefined : table.outfits[WEIGHT_OUTFIT]?.pieces[slot];
+  for (const names of entry.moves ? [graceful, table.light?.pieces[slot]] : []) {
+    if (names !== undefined) rungs.push({ kind: 'weight', names: [...names], requires: null, requiresOf: {}, why: { code: 'SKILL_WEIGHT', params: { skill: label } } });
   }
   return rungs.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }

@@ -35,6 +35,9 @@ describe('ladderOf', () => {
     expect(at('smithing', 'body', 'skilling:blast-furnace')).toEqual([]);
     expect(at('thieving', 'head', 'skilling:sorceresss-garden')).toEqual(['weight: Graceful hood']);
     expect(kindsOf('thieving', 'head')).toEqual(['outfit: Rogue mask', 'weight: Graceful hood']);
+    // Behind Graceful what weighs less than nothing and is of no outfit.
+    expect(kindsOf('agility', 'feet')).toEqual(['outfit: Graceful boots', 'weight: Boots of lightness']);
+    expect(kindsOf('crafting', 'feet')).toEqual([]);
     expect(at('fishing', 'ammo', 'skilling:fishing-trawler')).toHaveLength(4);
     expect(at('fishing', 'ammo', 'boss:tempoross')).toEqual([]);
   });

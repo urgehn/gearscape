@@ -14,6 +14,8 @@ const PREFIX = 'skilling:';
 //       skills a setup is for and its place, null for the general setup of a skill; null for an
 //       activity that is fought or that the table does not know. tool: what the first of the skills
 //       works with ('pickaxe').
+//     bringsOf(where) → { pack, adds, warm }: what skilling.json packs for placeOf()'s answer, what it adds to
+//       the inventories of the page, and how many warm items a boss is fought in, or null
 //     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
 //     wearsOf(id) → a Condition on wearing an item of the outfits and the single items, or null for none
 //     idsOf(name) → [id], every item a wiki name of the table stands for, in every version
@@ -27,8 +29,16 @@ export function buildSkillIndex(table, index) {
   const tools = buildTools(table, index);
   const bySkill = new Map(table.skills.map((row) => [row.skill, row]));
   const places = new Map(table.places.map((place) => [place.id, place.skills]));
+  const rowOfPlace = new Map(table.places.map((place) => [place.id, place]));
   for (const row of table.skills) {
-    for (const boss of row.bosses) places.set(`boss:${boss.key}`, [...(places.get(`boss:${boss.key}`) ?? []), row.skill]);
+    for (const boss of row.bosses) {
+      places.set(`boss:${boss.key}`, [...(places.get(`boss:${boss.key}`) ?? []), row.skill]);
+      rowOfPlace.set(`boss:${boss.key}`, boss);
+    }
+  }
+  function bringsOf(where) {
+    const { pack = [], adds = [], warm = null } = (where.place === null ? bySkill.get(where.skills[0]) : rowOfPlace.get(where.place)) ?? {};
+    return { pack, adds, warm };
   }
   const answers = new Map();
   function placeOf(activity) {
@@ -87,5 +97,5 @@ export function buildSkillIndex(table, index) {
     return reason(why.code, params, why.sourceUrl);
   }
 
-  return Object.freeze({ table, tools, placeOf, ladder, wearsOf, idsOf, outfitFound, whyOf });
+  return Object.freeze({ table, tools, placeOf, bringsOf, ladder, wearsOf, idsOf, outfitFound, whyOf });
 }

@@ -480,6 +480,52 @@ describe('the general setup of a skill', () => {
   });
 });
 
+describe('the Max cape, the light pieces and the rations', () => {
+  it('a Max cape does the work of the skill capes the wiki lists it beside, and saves run energy where a skill moves', () => {
+    const cape = (skill, held) => setup(generalActivity(skill), holding(held, HIGH)).slots.cape;
+    const sixth = ['Graceful hood', 'Graceful top', 'Graceful legs', 'Graceful gloves', 'Graceful boots', 'Max cape'];
+
+    expect(said(cape('mining', ['Max cape']))).toBe('The wiki lists it for Mining: Has a 5% chance of an extra ore, on ore up to adamantite.');
+    expect(said(cape('runecraft', ['Max cape']))).toBe('The wiki lists it for Runecraft: Keeps essence pouches from wearing out.');
+    expect(said(cape('smithing', ['Max cape']))).toBe('The wiki lists it for Smithing: Works as goldsmith gauntlets.');
+    expect(cape('agility', sixth)).toMatchObject({ pick: { name: 'Max cape' }, reason: { code: 'SKILL_WEIGHT' } });
+    expect(cape('agility', [...sixth, 'Graceful cape'])).toMatchObject({ pick: { name: 'Graceful cape' } });
+    // The wiki says nothing of it for a skill that is not trained on the move.
+    expect(cape('cooking', ['Max cape']).pick).toBeNull();
+  });
+
+  it('what weighs less than nothing is worn behind Graceful', () => {
+    const light = ['Boots of lightness', 'Penance gloves', 'Spottier cape'];
+    expect(worn(setup(generalActivity('agility'), holding(light, HIGH)))).toEqual({ cape: 'Spottier cape', hands: 'Penance gloves', feet: 'Boots of lightness' });
+    expect(worn(setup(generalActivity('thieving'), holding([...light, 'Graceful boots', 'Rogue gloves'], HIGH)))).toEqual({ cape: 'Spottier cape', hands: 'Rogue gloves', feet: 'Graceful boots' });
+    expect(worn(setup(generalActivity('crafting'), holding(light, HIGH)))).toEqual({});
+  });
+
+  it('a felling axe is the axe where the bank holds the rations it is fed with, and they are packed', () => {
+    const at = (activity, held) => setup(activity, holding(held, HIGH));
+    const forestry = skillingActivity('Forestry/Strategies');
+    const axes = ['Rune felling axe', 'Rune axe'];
+
+    const fed = at(forestry, [...axes, ["Forester's ration", 100]]);
+    expect([worn(fed).weapon, packed(fed)]).toEqual(['Rune felling axe', ["Forester's ration"]]);
+    const plain = at(forestry, axes);
+    expect([worn(plain).weapon, packed(plain)]).toEqual(['Rune axe', []]);
+    // Any of one row of the wiki's is as good as the others; a better row is still better.
+    expect(worn(at(forestry, ['Dragon felling axe', 'Crystal axe', ["Forester's ration", 100]])).weapon).toBe('Dragon felling axe');
+    expect(worn(at(forestry, ['Rune felling axe', 'Dragon axe', ["Forester's ration", 100]])).weapon).toBe('Dragon axe');
+    const general = at(generalActivity('woodcutting'), [...axes, ["Forester's ration", 100]]);
+    expect([worn(general).weapon, packed(general)]).toEqual(['Rune felling axe', ["Forester's ration"]]);
+    expect(worn(at(generalActivity('woodcutting'), axes)).weapon).toBe('Rune axe');
+    // Where the rations are not packed the axe is not fed.
+    expect(worn(at(skillingActivity('Sulliuscep/Strategies'), [...axes, ["Forester's ration", 100]])).weapon).toBe('Rune axe');
+  });
+
+  it('a Forestry basket is worn where the wiki names the kit', () => {
+    const basket = setup(skillingActivity('Forestry/Strategies'), holding(['Forestry basket', 'Woodcutting cape', 'Rune axe'], HIGH));
+    expect([worn(basket).cape, packed(basket)]).toEqual(['Forestry basket', []]);
+  });
+});
+
 describe('the tools of Fishing, Hunter and Farming that are no harpoon', () => {
   it('are shown where the bank holds them', () => {
     const fishing = setup(generalActivity('fishing'), holding(['Small fishing net', 'Fly fishing rod', ['Feather', 900], 'Fishing rod', ['Fishing bait', 300], 'Harpoon'], { fishing: 20 }));

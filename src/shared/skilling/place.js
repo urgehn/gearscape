@@ -53,7 +53,8 @@ export const toolKindOf = (variant, where, tools) => topKindOf(weaponsOf(variant
 // list. A tool the list does not name stands behind every listed one of its speed (an Infernal pickaxe
 // where the Dragon pickaxe is), else ahead of the first row that names a slower one; never ahead of the first
 // row of the list, whose items are the wiki's first choice, and behind the whole list in the Wilderness,
-// where the list is of what may be lost. An inactive crystal tool is the dragon tool it works as.
+// where the list is of what may be lost. An inactive crystal tool is the dragon tool it works as. A felling
+// axe whose rations are held stands just ahead of the row of the plain axe it is made from.
 // → [{ row, found, at, inRow }]: at: its place among the alternatives of weaponsOf(); inRow: the row of the
 //   table it stands at, Infinity for a tool behind the list
 function toolsInOrder(kind, weapons, where, tools, ctx, call) {
@@ -63,7 +64,17 @@ function toolsInOrder(kind, weapons, where, tools, ctx, call) {
     return tool?.kind === kind ? [{ pace: tool.pace, ids: alt.ref.itemIds, at, inRow: row }] : [];
   });
   const top = topRow(weapons);
-  function placeOf({ row, found, pace }) {
+  // Whether the setup packs what the wiki gives the bonus of a felling axe with (the `onlyWith` of a pack).
+  const isFed = (row) => row.felling && ctx.skilling.bringsOf(where).pack.some((entry) => entry.onlyWith?.includes(row.name) === true && wholeCopy(ctx.ownership, entry.names.flatMap(ctx.skilling.idsOf)) !== null);
+  function placeOf(held) {
+    const own = placeInList(held);
+    if (!isFed(held.row)) return own;
+    const plain = tools.kinds[kind].rows.find((each) => !each.felling && each.level === held.row.level && each.pace === held.pace);
+    const { inRow } = listed.find((each) => plain?.itemIds.some((id) => each.ids.includes(id))) ?? own;
+    const ahead = listed.find((each) => each.inRow === inRow)?.at ?? Infinity;
+    return ahead <= own.at ? { at: ahead - 0.25, inRow } : own;
+  }
+  function placeInList({ row, found, pace }) {
     const own = pace === row.pace ? listed.find((each) => each.ids.includes(found.ownedId)) : undefined;
     if (own !== undefined) return own;
     if (call.activity?.wilderness === undefined || call.activity.wilderness === null) {

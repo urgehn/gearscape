@@ -43,7 +43,7 @@ describe('skillPage', () => {
 
   it('a name whose every item a row above it stands for already has no row: the looks of a tool and of Graceful', () => {
     expect(namesIn(pageOf('mining'), 'weapon')).not.toContain('Dragon pickaxe (or)');
-    expect(namesIn(pageOf('agility'), 'cape')).toEqual(['Agility cape', 'Graceful cape']);
+    expect(namesIn(pageOf('agility'), 'cape')).toEqual(['Agility cape', 'Graceful cape', 'Max cape', 'Spottier cape']);
   });
 
   it('the list of a slot nothing helps in is empty, and of Sailing every one', () => {
