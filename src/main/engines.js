@@ -1,8 +1,8 @@
 // Engines: turn an account snapshot plus the wiki datasets into the view models the renderer
 // shows. That is the Bank view (owned gear grouped by slot), the boss list (one readiness row
 // per boss of the boss table), the account's Slayer task, the skills with the setups each offers,
-// the setup of one activity: a boss, a Slayer task, the strategy page of a special monster, a
-// skill or a skilling place, where a boss or a Slayer task is
+// what the account should get next (Upgrades), the setup of one activity: a boss, a Slayer task,
+// the strategy page of a special monster, a skill or a skilling place, where a boss or a Slayer task is
 // with the ways there the account can use (Getting there), and the account's progress: Next steps,
 // the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
 // pure modules under src/shared do the work; this file decides when it has to be done again.
@@ -15,7 +15,8 @@
 // With the exporter read every few seconds an account changes with every kill: its experience,
 // what is left of its task, a stack of its inventory. The digest leaves out what no row and no
 // setup reads, and nothing is built before it is asked for: the rows of the list when the list
-// is, the summaries of a boss when its row or its setup is, a setup when it is on screen.
+// is, the summaries of a boss when its row or its setup is, a setup when it is on screen, the
+// list of Upgrades when its page is.
 // A build of the list or of the datasets yields to the event loop between bosses, and calls
 // that need the same build while it runs wait for that one.
 
@@ -56,6 +57,7 @@ import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
+import { buildUpgrades, placesOf } from '../shared/upgrades/upgrades.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
 export const SLOT_ORDER = Object.freeze([
@@ -109,6 +111,9 @@ const GENERAL_TABLES_LABEL = "Wiki's general Slayer setup";
 // What the setup of a task without data is called while the wiki's general tables, which name
 // it, are missing: the title createSlayerCatalogue() gives that activity.
 const UNKNOWN_TITLE = 'Unknown task';
+// The Slayer task whose setup is the wiki's general Slayer tables: the one place of the Upgrades page that
+// is no boss (the stage 3b part 2 plan, 6.1).
+const GENERAL_SLAYER = slayerActivityId('Hellhounds');
 // The most names of tasks without data that are remembered as logged. A name comes from a file
 // on the user's disk; the game has some 150 of them.
 const MAX_LOGGED_NAMES = 200;
@@ -459,8 +464,8 @@ function taskCtxOf(task, activity) {
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
-// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, travel, progress,
-//     goal, quests, diaries, combat, questKnown }
+// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
+//     progress, goal, quests, diaries, combat, questKnown }
 export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -711,7 +716,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // a setup is given the prices of its own moment. It holds the death index, which no call of
   // the list reads: those calls have no risk profile.
   // → { shared, ctx, slayer, task: TaskFacts, kcOf,
-  //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress }
+  //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress, upgrades }
   async function buildAccount({ account, shared }) {
     const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, skilling, weaponOrder, specialOrder, gearOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
@@ -736,6 +741,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       list: null, // { mode, view }: the finished list view
       setups: { pricesAt: null, built: new Map(), ctx: null }, // the setups built with the prices of one fetch, and their context
       progress: null, // { key, promise }: the progress build, once progress was asked for (progressOf)
+      upgrades: null, // { key, promise }: the list of Upgrades, once it was asked for (upgrades)
     };
   }
 
@@ -1206,6 +1212,94 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       saidSkillGoal = true;
       return null;
     }
+  }
+
+  // --- Upgrades (stage 3b part 2 plan, 5.1 and 6; the rulings of 2026-12-12) -------------------
+
+  // The milestones of the progress catalogue, of which the list reads which item each gives (ruling 9).
+  // They need the curated table and the item index alone: the page does not wait for the progress
+  // datasets. Kept per build of the datasets.
+  const milestonesBuilt = new WeakMap();
+  function milestonesOf(shared) {
+    if (!milestonesBuilt.has(shared)) {
+      const { milestones } = buildProgressCatalogue({
+        quests: null, questList: null, pages: null, caTasks: null, milestones: curated.milestones ?? null, questNames: curated.questNames ?? null, bossKeys: curated.bossKeys ?? null, index: shared.index,
+      });
+      milestonesBuilt.set(shared, listOf(milestones));
+    }
+    return milestonesBuilt.get(shared);
+  }
+
+  // The places of the list, as the boss list and the setups work them out: every boss of the catalogue
+  // in its order with the state of its row, and the wiki's general Slayer setup, each with the call and
+  // the summaries a setup of it opens with (withProfile). A boss whose row could not be built is none.
+  async function placesFor(built, ctx, kept, current) {
+    const { rows } = await rowsOf(built);
+    const states = new Map(rows.map((row) => [row.key, row.state]));
+    const bosses = [];
+    for (const entry of built.shared.bosses.values()) {
+      if (!states.has(entry.key) || !entry.activity) continue;
+      const stage = stageOf(built, bossActivityId(entry.key));
+      bosses.push({ entry, state: states.get(entry.key), ...withProfile(stage, ctx, kept, current) });
+    }
+    let slayer = null;
+    try {
+      const stage = stageOf(built, GENERAL_SLAYER);
+      if (stage?.activity) slayer = withProfile(stage, ctx, kept, current);
+    } catch (error) {
+      // The list goes on without it; the Slayer view says the same fault where it is opened.
+      console.error("Could not read the wiki's general Slayer setup for Upgrades:", messageOf(error));
+    }
+    return placesOf(bosses, slayer);
+  }
+
+  // The list of an account: built when it is first asked for, and kept on the build of the account (so
+  // until the bank, the levels or the marks change) under the fetch of the prices, the account's mode and
+  // the settings of the Wilderness rule (ruling 10). Calls that ask while it is built wait for that build;
+  // one that fails is not kept. It yields to the event loop after every boss.
+  async function upgradesView(account, data, built, current) {
+    const { bankKnown, bankAt, bankSource } = built.ctx.ownership;
+    const kept = setupsOf(built, data.prices);
+    const ctx = contextOf(built, data.prices);
+    const places = bankKnown === true ? await placesFor(built, ctx, kept, current) : [];
+    const model = await buildUpgrades({
+      // The mode is read from the account of now: it is no part of the key of the build.
+      ctx: { ...ctx, account },
+      places,
+      wear: curated.wearRequirements ?? null,
+      milestones: milestonesOf(built.shared),
+      gp: buildOwnedPool(account, NO_ITEMS, {}).gp,
+      yieldImpl,
+    });
+    return {
+      accountId: account.id,
+      bank: { known: bankKnown, at: bankAt, source: bankSource },
+      missing: SETUP_DATASETS.filter((name) => !data[name]),
+      pricesAt: fetchedAt(data.prices),
+      places: places.length,
+      ...model,
+    };
+  }
+
+  // → UpgradesView | null (no such account)
+  //   { accountId, bank: { known, at, source }, missing: [datasetName], pricesAt: ms|null, places: number,
+  //     ...UpgradesModel }: buildUpgrades() over the places of placesFor(). places: how many the list was
+  //   made over (0 for a bank that is not known). The list is the same object until something it reads changes.
+  async function upgrades(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const data = await read(SETUP_DATASETS);
+    const built = await accountFor(account, data);
+    const current = settings.get();
+    const key = JSON.stringify([fetchedAt(data.prices), account.mode ?? null, current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff)]);
+    if (built.upgrades?.key !== key) {
+      const promise = upgradesView(account, data, built, current).catch((error) => {
+        if (built.upgrades?.promise === promise) built.upgrades = null;
+        throw error;
+      });
+      built.upgrades = { key, promise };
+    }
+    return built.upgrades.promise;
   }
 
   // --- Getting there (plan 5.7) ----------------------------------------------------------------
@@ -1733,5 +1827,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, travel, progress, goal, quests, diaries, combat, questKnown };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown };
 }
