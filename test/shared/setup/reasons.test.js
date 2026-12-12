@@ -1925,7 +1925,7 @@ const SENTENCES = [
   ['UPGRADE_IMPROVES', { slayer: true }, 'Better than what you have for Slayer.'],
   [
     'UPGRADE_AT',
-    { boss: 'Vorkath', setup: 'Ranged', row: 1, current: 'Amulet of fury', from: 3 },
+    { boss: 'Vorkath', setup: 'Ranged', row: 1, current: 'Amulet of fury', was: 3 },
     'Vorkath, Ranged: wiki choice 1. You have Amulet of fury, choice 3.',
   ],
   [
@@ -2103,7 +2103,7 @@ describe('reasons: the catalogue', () => {
       // Upgrades: bosses, Slayer or both; the item worn now and its choice where there is one; a note of the
       // wiki; and of what is left out only what there is.
       UPGRADE_IMPROVES: ['n', 'slayer'],
-      UPGRADE_AT: ['current', 'from'],
+      UPGRADE_AT: ['current', 'was'],
       UPGRADE_WEAR: ['note'],
       UPGRADE_WEAR_NONE: ['note'],
       UPGRADE_HIDDEN: ['unmet', 'unread', 'unknown', 'noGoal'],
@@ -3163,8 +3163,8 @@ describe('reasons: upgrades', () => {
 
   it('reasons: UPGRADE_AT is refused for a choice that is no higher than what the account has, and for a place without its item', () => {
     const at = { boss: 'Vorkath', setup: 'Ranged', row: 2, current: 'Amulet of fury' };
-    for (const from of [2, 1]) expect(() => reason('UPGRADE_AT', { ...at, from }), String(from)).toThrow(RangeError);
-    expect(() => reason('UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2, from: 3 })).toThrow(RangeError);
+    for (const from of [2, 1]) expect(() => reason('UPGRADE_AT', { ...at, was: from }), String(from)).toThrow(RangeError);
+    expect(() => reason('UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2, was: 3 })).toThrow(RangeError);
   });
 
   it('reasons: UPGRADE_HIDDEN leaves out what it has none of, and is refused where nothing is left out', () => {

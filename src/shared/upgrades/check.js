@@ -22,7 +22,7 @@ import { reasonSentence } from '../setup/reasons.js';
 const SLAYER = /^slayer:/;
 const OF_BUYING = /\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp)\b/i;
 // What no sentence of the page may say. Its one sentence about the order says that damage is no part of it.
-const FORBIDDEN = /\b(damage|dps|strongest|you own|you do not own)\b/i;
+const FORBIDDEN = /\b(damage|dps|strongest|you (do not )?own)\b/i;
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const near = (a, b) => Math.abs(a - b) < 1e-3;
@@ -89,7 +89,7 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
           if (at.from === null ? others.some((each) => each <= at.row) : !others.includes(at.from)) fault('U2', `${what(at)}: ${at.current.name} is wiki choice ${at.from}, and the table names it on ${others.join(', ') || 'no row'}`);
         } else if (at.from !== null) fault('U2', `${what(at)}: nothing is worn, and it is wiki choice ${at.from}`);
         const { params } = at.reason;
-        if (params.row !== at.row || (params.from ?? null) !== at.from || (params.current ?? null) !== (at.current?.name ?? null) || params.boss !== at.name || params.setup !== at.setup) fault('U2', `${what(at)}: the sentence says "${reasonSentence(at.reason)}"`);
+        if (params.row !== at.row || (params.was ?? null) !== at.from || (params.current ?? null) !== (at.current?.name ?? null) || params.boss !== at.name || params.setup !== at.setup) fault('U2', `${what(at)}: the sentence says "${reasonSentence(at.reason)}"`);
 
         // U6.
         if (at.from !== null && at.from <= at.row) fault('U6', `${what(at)} is choice ${at.row}, and ${at.current?.name} choice ${at.from}`);

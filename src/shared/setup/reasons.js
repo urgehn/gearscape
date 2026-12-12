@@ -1334,12 +1334,12 @@ const CATALOGUE = {
   // of what the synced bank holds, as the setups of "From my bank" wear it.
   // n: at how many bosses. slayer: true where the wiki's general Slayer setup is one of the places.
   UPGRADE_IMPROVES: ['WIKI', 'info', '', 'n slayer', upgradeImproves],
-  // row: the wiki's choice the item is, in the list of that setup. current: what is worn there now, and from,
-  // the choice that one is; without from it is on no row of the list, without current nothing fills the slot.
-  UPGRADE_AT: ['WIKI', 'info', 'boss setup row', 'current from', refusing(
-    (params) => (has(params.from) && !(has(params.current) && params.from > params.row) ? 'from' : null),
+  // row: the wiki's choice the item is, in the list of that setup. current: what is worn there now, and was,
+  // the choice that one is; without was it is on no row of the list, without current nothing fills the slot.
+  UPGRADE_AT: ['WIKI', 'info', 'boss setup row', 'current was', refusing(
+    (params) => (has(params.was) && !(has(params.current) && params.was > params.row) ? 'was' : null),
     (params) => `{boss}, {setup}: wiki choice {row}. ${!has(params.current) ? 'That slot is empty now.'
-      : has(params.from) ? 'You have {current}, choice {from}.' : 'You have {current}, which is not on that list.'}`,
+      : has(params.was) ? 'You have {current}, choice {was}.' : 'You have {current}, which is not on that list.'}`,
   )],
   UPGRADE_ORDER: ['RULE', 'info', '', '',
     'Ordered by how much higher the wiki lists an item than what you have, over the bosses open to you. A weapon counts three times. This says nothing about damage.'],

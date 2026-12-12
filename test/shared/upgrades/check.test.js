@@ -124,7 +124,7 @@ describe('upgrades: each check finds its fault', () => {
   }, 60_000);
 
   it('U2: a choice of the wiki that its table does not say', async () => {
-    const told = (at) => reason('UPGRADE_AT', { boss: at.name, setup: at.setup, row: at.row, ...(at.current === null ? {} : { current: at.current.name }), ...(at.from === null ? {} : { from: at.from }) });
+    const told = (at) => reason('UPGRADE_AT', { boss: at.name, setup: at.setup, row: at.row, ...(at.current === null ? {} : { current: at.current.name }), ...(at.from === null ? {} : { was: at.from }) });
     // The sentence says what the line says, so that the table alone is at odds with it.
     const change = (what, fits) => faultsOf((_, entries) => {
       const at = first(entries, fits).at.find((each) => each.from !== null);

@@ -317,7 +317,7 @@ function entryOf(ctx, { id, ref, slot, at, score }) {
     at: at.map(({ slayer: _, ...place }) => ({
       ...place,
       reason: reason('UPGRADE_AT', {
-        boss: place.name, setup: place.setup, row: place.row, ...(place.current === null ? {} : { current: place.current.name }), ...(place.from === null ? {} : { from: place.from }),
+        boss: place.name, setup: place.setup, row: place.row, ...(place.current === null ? {} : { current: place.current.name }), ...(place.from === null ? {} : { was: place.from }),
       }),
     })),
   };
