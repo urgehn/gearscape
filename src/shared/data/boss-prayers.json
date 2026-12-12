@@ -2,14 +2,781 @@
   "generatedAt": "2026-12-12",
   "rows": [
     {
-      "key": "dagannoth-rex",
+      "key": "abyssal-sire",
+      "parts": [
+        {
+          "name": "Phase 1",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Against the ranged attacks of its spawns; while the Sire is stunned it makes no spawns.",
+          "quote": "it is highly recommended to keep [[Protect from Missiles]] on at all times",
+          "source": "Abyssal Sire/Strategies"
+        },
+        {
+          "name": "Phase 2",
+          "pray": [
+            "melee"
+          ],
+          "text": "Stand next to it; prayer softens its swipes, but the double tendril flick still hits hard through it.",
+          "quote": "Using [[Protect from Melee]] will reduce the damage from these attacks to 6, 6 and 26 respectively.",
+          "source": "Abyssal Sire/Strategies"
+        },
+        {
+          "name": "Phase 3",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Switch when it walks south below half health: it stops using melee, and its spawns attack with ranged.",
+          "quote": "Run to Row 2 and activate [[Protect from Missiles]].",
+          "source": "Abyssal Sire/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "alchemical-hydra",
+      "parts": [
+        {
+          "name": "First three phases",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "It may start with either; it changes style after every three attacks and sways its heads back as it does.",
+          "quote": "after every three basic attacks, the Hydra will sway its heads backwards as an indicator that it is changing combat styles.",
+          "source": "Alchemical Hydra/Strategies"
+        },
+        {
+          "name": "Enraged phase",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Opens with the style it did not use last, then changes after every attack; switch as each attack starts.",
+          "quote": "The player can safely switch to the next prayer as soon as the Hydra starts its attack animation for the current attack.",
+          "source": "Alchemical Hydra/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "amoxliatl",
       "parts": [
         {
           "name": null,
-          "pray": ["melee"],
-          "text": "He uses melee alone; keep it up while he walks to the wall where he gets stuck and cannot reach you.",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up; she turns your prayers off before her icicle, so turn it straight back on. Spikes still hurt.",
+          "quote": "dealing up to 34 damage (which can be negated by reactivating Protect from Magic)",
+          "source": "Amoxliatl/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "araxxor",
+      "parts": [
+        {
+          "name": "Before the enrage",
+          "pray": [
+            "melee"
+          ],
+          "text": "Stay within his reach so he keeps to melee; out of reach he uses magic or ranged instead.",
+          "quote": "The melee attack can deal up to 38 damage, and using [[Protect from Melee]] will significantly reduce the damage up to a max of 5.",
+          "source": "Araxxor/Strategies"
+        },
+        {
+          "name": "Enraged (below 255 health)",
+          "pray": [
+            "melee"
+          ],
+          "text": "Dodge the cleave when he shouts \"Skree!\"; if you always dodge and spare the acidic araxytes, use Missiles.",
+          "quote": "with Protect from Melee reducing the damage by ~66%",
+          "source": "Araxxor/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "artio",
+      "parts": [
+        {
+          "name": "Bound, from range",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Bind her and keep away, where she only shoots ranged; switch to Magic when she throws the white orb.",
+          "quote": "Artio will occasionally launch a white orb at her target, which should be protected against by switching on Protect from Magic or risk taking up to 50 damage from the attack.",
+          "source": "Artio/Strategies"
+        },
+        {
+          "name": "Up close, with Blood Barrage",
+          "pray": [
+            "melee"
+          ],
+          "text": "Another method: Melee halves her swipes, and Blood Barrage with bloodbark heals the rest.",
+          "quote": "One method involves using [[Protect from Melee]] and healing with [[Bloodbark armour]] and [[Blood Barrage]].",
+          "source": "Artio/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "barrows-chests",
+      "parts": [
+        {
+          "name": "Dharok, Guthan and Torag",
+          "pray": [
+            "melee"
+          ],
+          "text": "Never drop it against Dharok: the lower his health, the harder he hits.",
+          "quote": "*[[Protect from Melee]] against Dharok, Guthan, Torag, and Verac.",
+          "source": "Barrows/Strategies"
+        },
+        {
+          "name": "Verac",
+          "pray": [
+            "melee"
+          ],
+          "text": "Still worth it: about one hit in four goes through prayer; the rest are fully blocked.",
+          "quote": "Verac has a 25% chance to hit through Protection Prayers, while the rest will have their damage fully negated.",
+          "source": "Barrows/Strategies"
+        },
+        {
+          "name": "Ahrim",
+          "pray": [
+            "magic"
+          ],
+          "text": "Blocks his damage, but his spells can still lower your stats.",
+          "quote": "*[[Protect from Magic]] against Ahrim.",
+          "source": "Barrows/Strategies"
+        },
+        {
+          "name": "Karil",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Blocks all his damage; his Agility drain can still happen.",
+          "quote": "*[[Protect from Missiles]] against Karil.",
+          "source": "Barrows/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "brutus",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Stops his basic hit; his charge and slam go through, so move when he growls or snorts.",
+          "quote": "Brutus uses a basic melee attack with a max hit of 3, which can be negated through the use of the [[Protect from Melee]] prayer.",
+          "source": "Brutus/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "bryophyta",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Turn it on before you open the gate and stay out of her reach; then she only uses magic.",
+          "quote": "It is recommended to activate [[Protect from Magic]] before entering, or immediately upon entry, before opening the [[Gate (Bryophyta)|gate]].",
+          "source": "Bryophyta"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "callisto",
+      "parts": [
+        {
+          "name": "Frozen, from range",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Freeze him and keep away, where he only shoots ranged; switch to Magic when he throws the white orb.",
+          "quote": "*Ranged: Callisto launches crescent-shaped projectiles at everyone in the den if he cannot attack with melee. This has a maximum hit of 31 and can be fully blocked with prayer.",
+          "source": "Callisto/Strategies"
+        },
+        {
+          "name": "If he reaches you",
+          "pray": [
+            "melee"
+          ],
+          "text": "Only halves his swipe, which still hits very hard; that is why he is frozen and fought from range.",
+          "quote": "[[Protection prayers]] will negate all ranged and magic damage of his attacks, but [[Protect from Melee]] will only reduce the damage by ~50%.",
+          "source": "Callisto"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "calvarion",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "For the skeletal hellhounds he calls at half health in both forms; no prayer stops his lightning.",
+          "quote": "They attack with melee, so activate [[Protect from Melee]] when they spawn or keep it active during the fight.",
+          "source": "Calvar'ion/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "cerberus",
+      "parts": [
+        {
+          "name": "Standard attacks",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up between her specials; each prayer blocks its style in full if it is on as she attacks.",
+          "quote": "While fighting [[Cerberus]], it is recommended to activate [[Protect from Magic]].",
+          "source": "Cerberus/Strategies"
+        },
+        {
+          "name": "Triple attack",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Her first attack and every tenth after: magic, ranged, then melee, two ticks apart.",
+          "quote": "She uses a magic, ranged and then melee attack 2 ticks after one another.",
+          "source": "Cerberus/Strategies"
+        },
+        {
+          "name": "Summoned souls (below 400 health)",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "After her howl they attack in turn from west to east: blue is Magic, green is Missiles, red is Melee.",
+          "quote": "The souls appear in a randomized order, and attack once each in sequence from '''west to east'''.",
+          "source": "Cerberus/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "chambers-of-xeric",
+      "parts": [
+        {
+          "name": "Tekton",
+          "pray": [
+            "melee"
+          ],
+          "text": "Tekton attacks with melee; keep Protect from Melee while meleeing him at the anvil.",
+          "quote": "attack style = [[Stab]], [[Slash]], [[Crush]]",
+          "source": "Tekton"
+        },
+        {
+          "name": "Vanguards",
+          "pray": [
+            "melee",
+            "missiles",
+            "magic"
+          ],
+          "text": "Three Vanguards, one style each; prayer only reduces the hit. Pray the style hitting you.",
+          "quote": "Protection prayers will not nullify their damage, but they will reduce it by a significant amount.",
+          "source": "Vanguard"
+        },
+        {
+          "name": "Vasa Nistirio",
+          "pray": [
+            "missiles"
+          ],
+          "text": "His standard attack throws boulders (Ranged); pray Protect from Missiles. Do not stand under him.",
+          "quote": "using [[Protect from Missiles]] will reduce their accuracy and strength.",
+          "source": "Vasa Nistirio"
+        },
+        {
+          "name": "Vespula",
+          "pray": [
+            "missiles"
+          ],
+          "text": "She retaliates with rapid Ranged attacks; pray Protect from Missiles. Keep the grubs alive.",
+          "quote": "will retaliate back when attacked with rapid ranged attacks, which can inflict [[poison]] starting at 20 damage",
+          "source": "Vespula"
+        },
+        {
+          "name": "Muttadile",
+          "pray": [
+            "missiles",
+            "magic",
+            "melee"
+          ],
+          "text": "Fight it at range (favours Ranged, swaps style every 3+ autos); it also casts Magic and bites in melee.",
+          "quote": "it prioritises [[Ranged]] from a distance and [[Melee]] up close.",
+          "source": "Muttadile"
+        },
+        {
+          "name": "Skeletal Mystics",
+          "pray": [
+            "magic"
+          ],
+          "text": "Skeletal Mystics cast Magic (and melee up close); pray Protect from Magic.",
+          "quote": "attack style = [[Magic]], [[Melee]]",
+          "source": "Skeletal Mystic"
+        },
+        {
+          "name": "Lizardman shamans",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Shamans spit acid (Ranged) at range, melee if adjacent; pray Protect from Missiles.",
+          "quote": "attack style = [[Melee]], [[Ranged]]",
+          "source": "Lizardman shaman (Chambers of Xeric)"
+        },
+        {
+          "name": "Great Olm",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his auto: green orb = Magic, crystal chunk = Missiles; swaps ~20%. Spheres need their own prayer.",
+          "quote": "Olm has two basic attacks: [[Magic]] and [[Ranged]].",
+          "source": "Great Olm"
+        }
+      ],
+      "note": "Scouted rooms vary; the combat rooms and Great Olm are shown. Olm's red/green/purple spheres need Melee/Missiles/Magic, and his lightning disables overheads."
+    },
+    {
+      "key": "chambers-of-xeric-challenge-mode",
+      "parts": [
+        {
+          "name": "Tekton",
+          "pray": [
+            "melee"
+          ],
+          "text": "Tekton attacks with melee; keep Protect from Melee while meleeing him at the anvil.",
+          "quote": "attack style = [[Stab]], [[Slash]], [[Crush]]",
+          "source": "Tekton"
+        },
+        {
+          "name": "Vanguards",
+          "pray": [
+            "melee",
+            "missiles",
+            "magic"
+          ],
+          "text": "Three Vanguards, one style each; prayer only reduces the hit. Pray the style hitting you.",
+          "quote": "Protection prayers will not nullify their damage, but they will reduce it by a significant amount.",
+          "source": "Vanguard"
+        },
+        {
+          "name": "Vasa Nistirio",
+          "pray": [
+            "missiles"
+          ],
+          "text": "His standard attack throws boulders (Ranged); pray Protect from Missiles. Do not stand under him.",
+          "quote": "using [[Protect from Missiles]] will reduce their accuracy and strength.",
+          "source": "Vasa Nistirio"
+        },
+        {
+          "name": "Vespula",
+          "pray": [
+            "missiles"
+          ],
+          "text": "She retaliates with rapid Ranged attacks; pray Protect from Missiles. Keep the grubs alive.",
+          "quote": "will retaliate back when attacked with rapid ranged attacks, which can inflict [[poison]] starting at 20 damage",
+          "source": "Vespula"
+        },
+        {
+          "name": "Muttadile",
+          "pray": [
+            "missiles",
+            "magic",
+            "melee"
+          ],
+          "text": "Fight it at range (favours Ranged, swaps style every 3+ autos); it also casts Magic and bites in melee.",
+          "quote": "it prioritises [[Ranged]] from a distance and [[Melee]] up close.",
+          "source": "Muttadile"
+        },
+        {
+          "name": "Skeletal Mystics",
+          "pray": [
+            "magic"
+          ],
+          "text": "Skeletal Mystics cast Magic (and melee up close); pray Protect from Magic.",
+          "quote": "attack style = [[Magic]], [[Melee]]",
+          "source": "Skeletal Mystic"
+        },
+        {
+          "name": "Lizardman shamans",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Shamans spit acid (Ranged) at range, melee if adjacent; pray Protect from Missiles.",
+          "quote": "attack style = [[Melee]], [[Ranged]]",
+          "source": "Lizardman shaman (Chambers of Xeric)"
+        },
+        {
+          "name": "Great Olm",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his auto: green orb = Magic, crystal chunk = Missiles; swaps ~20%. Spheres need their own prayer.",
+          "quote": "Olm has two basic attacks: [[Magic]] and [[Ranged]].",
+          "source": "Great Olm"
+        }
+      ],
+      "note": "Same bosses as normal Chambers of Xeric with higher stats and a fixed room order; the protection prayers are identical."
+    },
+    {
+      "key": "chaos-elemental",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Its shots look alike whatever their style, and magic comes most often; melee and ranged ones get through.",
+          "quote": "it is still suggested that players utilise [[Protect from Magic]] to reduce the chance of being hit, as the projectile deals magic damage most frequently",
+          "source": "Chaos Elemental/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "chaos-fanatic",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Blocks all of his red orb; step off your tile to dodge the green ones that burst on the ground.",
+          "quote": "His main attack is a basic red-coloured [[Magic]] projectile with a max hit of 31, from which [[Protect from Magic]] negates all damage.",
+          "source": "Chaos Fanatic"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "commander-zilyana",
+      "parts": [
+        {
+          "name": "If you range her",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep running so that she and Starlight cannot reach you; then only Bree's ranged hits get through.",
+          "quote": "Pray [[Protect from Magic]] while killing Zilyana if using ranged or [[Protect from Missiles]] if using mage.",
+          "source": "Commander Zilyana/Strategies"
+        },
+        {
+          "name": "If you mage her",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Keep running the same way; then only Growler's magic gets through.",
+          "quote": "Pray [[Protect from Magic]] while killing Zilyana if using ranged or [[Protect from Missiles]] if using mage.",
+          "source": "Commander Zilyana/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "corporeal-beast",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up even in melee range: it only takes a third off its magic, and nothing stops the stomp.",
+          "quote": "it is recommended to always use Protect from Magic due to the magic attacks' higher damage, accuracy and frequency.",
+          "source": "Corporeal Beast/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "crazy-archaeologist",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles"
+          ],
+          "text": "Stay away from him so he only uses ranged; run from the books when he yells \"Rain of knowledge!\".",
+          "quote": "The most effective way is to use [[Magic]] while [[Protect from Missiles|Protecting from Missiles]] and avoiding his area of effect attack.",
+          "source": "Crazy archaeologist/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "dagannoth-prime",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Turn it on before you drop into the lair and keep it up whenever Prime attacks.",
+          "quote": "Whenever he is attacking, [[Protect from Magic]] must be on at all costs as Prime can hit up to 50 damage and easily kill in two hits.",
+          "source": "Dagannoth Kings/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "dagannoth-rex",
+      "parts": [
+        {
+          "name": "Dagannoth Rex",
+          "pray": [
+            "melee"
+          ],
+          "text": "Pray it while you lure him onto the eastern wall; once he is stuck there, he cannot reach you.",
           "quote": "As Rex approaches the eastern wall, pray [[Protect from Melee]] and move north or south until they are stuck on a wall and unable to reach the player.",
           "source": "Dagannoth Kings/Strategies"
+        },
+        {
+          "name": "Entering the lair",
+          "pray": [
+            "magic"
+          ],
+          "text": "Turn it on before you drop in, and whenever Prime attacks you.",
+          "quote": "[[Protect from Magic]] should be activated '''before''' entering their lair since Prime is likely to be very accurate and also hits the hardest of the three by far.",
+          "source": "Dagannoth Kings/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "dagannoth-supreme",
+      "parts": [
+        {
+          "name": "Dagannoth Supreme",
+          "pray": [
+            "missiles"
+          ],
+          "text": "He attacks with ranged while you melee him.",
+          "quote": "Uses [[Ranged]] Attacks.<br/>[[File:Protect from Missiles.png]]",
+          "source": "Dagannoth Kings/Strategies"
+        },
+        {
+          "name": "If Prime attacks",
+          "pray": [
+            "magic"
+          ],
+          "text": "Prime may respawn while you fight Supreme; turn Magic on as soon as he attacks.",
+          "quote": "To save yourself from Prime's hard-hitting magical attacks, turn on [[Protect from Magic]].",
+          "source": "Dagannoth Supreme"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "deranged-archaeologist",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles"
+          ],
+          "text": "Stand several tiles away so he only uses ranged; the books after \"Learn to Read!\" ignore prayer, so run.",
+          "quote": "The most effective way to kill the archaeologist is to use Magic from several tiles away while using [[Protect from Missiles]] and avoiding his special attack.",
+          "source": "Deranged archaeologist/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "doom-of-mokhaiotl",
+      "parts": [
+        {
+          "name": "Standard attacks",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Follow the colour of the orb: blue is Magic, green is Missiles, red is Melee (from delve 2).",
+          "quote": "The Doom's standard attack consists of a single projectile, with its colour and shape indicating the combat style to pray against:",
+          "source": "Doom of Mokhaiotl/Strategies"
+        },
+        {
+          "name": "Rock Throw",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "The bursting rock turns your prayer off; pray again at once against the magic or ranged orbs it sends.",
+          "quote": "Additionally, the player's overhead protection prayers will be disabled, and the rock will also launch one, two or three additional projectiles (refer below) at the same time.",
+          "source": "Doom of Mokhaiotl/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "duke-sucellus",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Stay in melee range so he does not spit magic; it softens the icicles, but his slam hits hard through it.",
+          "quote": "These icicles have a 3x3 AoE and will deal up to 11 damage if [[Protect from Melee]] is not active, or 5 with.",
+          "source": "Duke Sucellus/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "general-graardor",
+      "parts": [
+        {
+          "name": "When he is on you",
+          "pray": [
+            "melee"
+          ],
+          "text": "A must while Graardor targets you; his ranged slam still hits everyone in the room.",
+          "quote": "[[Protect from Melee]] is mandatory to avoid getting killed by Graardor's melee attacks.",
+          "source": "General Graardor/Strategies"
+        },
+        {
+          "name": "Kiting him, or not his target",
+          "pray": [
+            "missiles"
+          ],
+          "text": "When you kite him (altar-door) or he targets someone else; back to Melee if he catches you.",
+          "quote": "in groups, those not targeted by him directly should use [[Protect from Missiles]].",
+          "source": "General Graardor/Strategies"
+        },
+        {
+          "name": "After he dies",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "His sergeants turn on you: Magic while you kill Steelwill, then Missiles against Grimspike.",
+          "quote": "the targeted player should first switch to [[Protect from Magic]] and focus on killing [[Steelwill]]. After that, switch to [[Protect from Missiles]]",
+          "source": "General Graardor/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "giant-mole",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Keep it up the whole fight; she has only one melee attack.",
+          "quote": "[[Protect from Melee]] will negate all damage.",
+          "source": "Giant Mole"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "grotesque-guardians",
+      "parts": [
+        {
+          "name": "Phases 1 and 3 (Dawn)",
+          "pray": [
+            "missiles",
+            "melee"
+          ],
+          "text": "Melee as Dawn starts her attack, Missiles as Dusk starts his; or stand by Dawn and keep Melee up.",
+          "quote": "Start with [[Protect from Missiles]], switch to [[Protect from Melee]] when Dawn's attack animation starts, and switch back to Protect from Missiles immediately after Dusk's attack animation starts.",
+          "source": "Grotesque Guardians/Strategies"
+        },
+        {
+          "name": "Phase 2 (Dusk)",
+          "pray": [
+            "melee"
+          ],
+          "text": "Keep it up against his slash; step one tile away when his missing wing starts to glow.",
+          "quote": "[[Dusk]] uses a slash-style attack that deals up to 15 damage; [[Protect from Melee]] will reduce the damage dealt by 80%.",
+          "source": "Grotesque Guardians/Strategies"
+        },
+        {
+          "name": "Phase 4 (Dusk)",
+          "pray": [
+            "melee",
+            "missiles"
+          ],
+          "text": "Pray against the style he used last; he can change style on any attack.",
+          "quote": "'''it is best to pray against the style of the attack he previously used.'''",
+          "source": "Grotesque Guardians/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "hespori",
+      "parts": [
+        {
+          "name": "High Ranged defence armour",
+          "pray": [
+            "magic"
+          ],
+          "text": "Your armour holds off the spores, so block the green magic wave.",
+          "quote": "With high Ranged Defence armour, turn on [[Protect from Magic]], otherwise use [[Protect from Missiles]] if using higher Magic Defence armour.",
+          "source": "Hespori"
+        },
+        {
+          "name": "Higher Magic defence armour",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Your armour holds off the magic wave, so block the green spores that hit twice.",
+          "quote": "Throws green spores that hit twice with a max hit of 8+8 (reduced to 2+2 with [[Protect from Missiles]]",
+          "source": "Hespori"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "kalphite-queen",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up in both forms; Missiles works as well, but her magic can bounce between players.",
+          "quote": "During both phases, it generally does not matter whether you pray [[Protect from Magic]] or [[Protect from Missiles]], but Protect from Magic is still preferred",
+          "source": "Kalphite Queen/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "king-black-dragon",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Fight in melee range; dragonfire needs a shield or antifire, and with a two-handed weapon pray Magic instead.",
+          "quote": "It is recommended to fight the King Black Dragon in Melee distance with the [[Protect from Melee]] prayer activated.",
+          "source": "King Black Dragon/Strategies"
         }
       ],
       "note": null
@@ -20,9 +787,333 @@
         {
           "name": null,
           "pray": [],
-          "text": "The Kraken's and the tentacles' magic goes through Protect from Magic: no protection prayer lowers it.",
+          "text": "No protection prayer helps: its magic is typeless and goes straight through Protect from Magic.",
           "quote": "Both the Kraken and Enormous Tentacles use [[typeless]] Magic, and as such [[Protect from Magic]] does '''not''' provide any degree of damage reduction.",
           "source": "Kraken"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "kreearra",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles"
+          ],
+          "text": "Keep it up as long as he lives; once he is dead, Magic suits his magic bodyguard, Wingman Skree.",
+          "quote": "'''It is important to keep Protect from Missiles on at all times while Kree'arra is alive, or players will likely meet a swift death.'''",
+          "source": "Kree'arra/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "kril-tsutsaroth",
+      "parts": [
+        {
+          "name": "Scorching bow, kiting",
+          "pray": [
+            "missiles"
+          ],
+          "text": "The bow's bind keeps K'ril off you; the prayer is for Zakl'n Gritch, the ranged bodyguard.",
+          "quote": "Players should pray [[Protect from Missiles]] to avoid damage from Zakl'n Gritch",
+          "source": "K'ril Tsutsaroth/Strategies"
+        },
+        {
+          "name": "Melee",
+          "pray": [
+            "melee"
+          ],
+          "text": "Wear armour high in magic defence; now and then his prayer smash hits through and halves your prayer.",
+          "quote": "it is recommended for solo players (or in groups, the tank) to wear armour with high magic defence and use [[Protect from Melee]] during the kill.",
+          "source": "K'ril Tsutsaroth/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "lunar-chests",
+      "parts": [
+        {
+          "name": null,
+          "pray": [],
+          "text": "No protection prayer helps against the three moons; good defence gear makes their hits miss instead.",
+          "quote": "[[Protection prayers]] will not do anything against any of their attacks.",
+          "source": "Moons of Peril"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "mad-angel",
+      "parts": [
+        {
+          "name": "Standard and sweep attacks",
+          "pray": [
+            "melee"
+          ],
+          "text": "Keep it on: it shrinks the sword hits a lot, and halves a sweep you fail to dodge.",
+          "quote": "[[Protect from Melee]] will reduce the max hit of its standard attacks from 31 to 5.",
+          "source": "Mad Angel/Strategies"
+        },
+        {
+          "name": "Smite attack",
+          "pray": [
+            "magic"
+          ],
+          "text": "Switch as blue crackling first shows while it charges; switched on right then, the lightning does no damage.",
+          "quote": "begins charging a lightning attack that must be protected from with [[Protect from Magic]]",
+          "source": "Mad Angel/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "maggot-king",
+      "parts": [
+        {
+          "name": "Spit attacks",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "It opens with green ranged spit and turns to yellow magic spit, changing again after each screech.",
+          "quote": "Both the magic and ranged attacks can deal up to 46 damage, and are fully blocked by prayer.",
+          "source": "Maggot King/Strategies"
+        },
+        {
+          "name": "Screech",
+          "pray": [],
+          "text": "Turn your prayer off before the screech (white aura), or it hurts you every tick.",
+          "quote": "Players must turn off their protection prayer prior to this, otherwise they will take 15-25 damage per tick",
+          "source": "Maggot King/Strategies"
+        },
+        {
+          "name": "Melee slams",
+          "pray": [
+            "melee"
+          ],
+          "text": "From about 65% health, and only slams below 20%; step aside, as the prayer only softens a slam.",
+          "quote": "dealing up to 55 damage (reduced to 35 with Protect from Melee)",
+          "source": "Maggot King/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "mimic",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Turn it on before you enter and keep it up; move around when it throws sweets, and ignore the minions.",
+          "quote": "Always use [[Protect from Melee]], move around the room when the Mimic throws sweets, and ignore the spawned Third Age minions.",
+          "source": "The Mimic"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "nex",
+      "parts": [
+        {
+          "name": "Smoke phase",
+          "pray": [
+            "magic",
+            "melee"
+          ],
+          "text": "Stand in melee distance on Magic; if she melees you, go Melee, and back to Magic when she turns away.",
+          "quote": "the player being targeted by Nex may use [[Protect from Melee]] to reduce the overall damage taken, and then immediately switch to [[Protect from Magic]] once Nex switches targets.",
+          "source": "Nex/Strategies"
+        },
+        {
+          "name": "Shadow phase",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Stand as far back as you can; the prayer halves her shadow shots, which hit harder up close.",
+          "quote": "Having [[Protect from Missiles]] active will cut the damage taken in half.",
+          "source": "Nex/Strategies"
+        },
+        {
+          "name": "Blood phase",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up; if marked for Blood Sacrifice, run seven tiles away, as that hits through the prayer.",
+          "quote": "while the damage of Nex's Magic attacks can be lowered by 50% normally, or by 66% during the blood phase.",
+          "source": "Nex/Strategies"
+        },
+        {
+          "name": "Ice phase",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep it up; while you pray Magic her Ice Barrage does not freeze you.",
+          "quote": "if they are not praying [[Protect from Magic]] and lowers their prayer points by half of the damage she deals",
+          "source": "Nex/Strategies"
+        },
+        {
+          "name": "Zaros phase",
+          "pray": [
+            "magic",
+            "melee"
+          ],
+          "text": "Have Magic on before she casts, which halves the hit; Melee when she attacks you in melee.",
+          "quote": "having it active before she uses it will reduce damage by 50% as normal, but activating it after she uses it will reduce damage by 25% instead.",
+          "source": "Nex/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "nightmare",
+      "parts": [
+        {
+          "name": "Standard attacks",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "Melee when claws charge, Magic at pink petals, Missiles at clicking contortions; a wrong prayer hurts more.",
+          "quote": "attacks that are successfully prayed against will deal less damage, while an attack that is incorrectly prayed against will result in more damage",
+          "source": "The Nightmare/Strategies"
+        },
+        {
+          "name": "Curse (phase 2)",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "For five attacks the buttons shift: click Magic for Missiles, Missiles for Melee, Melee for Magic.",
+          "quote": "Clicking on [[Protect from Magic]] activates [[Protect from Missiles]], [[Protect from Missiles]] activates [[Protect from Melee]] and [[Protect from Melee]] activates [[Protect from Magic]].",
+          "source": "The Nightmare/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "phosanis-nightmare",
+      "parts": [
+        {
+          "name": "Standard attacks",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "Melee when claws charge, Magic at pink petals, Missiles at clicking contortions; the right one blocks it all.",
+          "quote": "Unlike the normal Nightmare, praying against the attacks of Phosani's Nightmare will fully block damage.",
+          "source": "Phosani's Nightmare/Strategies"
+        },
+        {
+          "name": "Curse",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "For five attacks the buttons shift: click Magic for Missiles, Missiles for Melee, Melee for Magic.",
+          "quote": "Using [[Protect from Melee]] will instead activate [[Protect from Magic]], Protect from Magic activates [[Protect from Missiles]], and Protect from Missiles activates Protect from Melee.",
+          "source": "Phosani's Nightmare/Strategies"
+        },
+        {
+          "name": "Phase 3",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "A prayer that is on before her attack starts gets switched off; pray as it starts, Melee most often.",
+          "quote": "She will also have a much higher chance of using melee attacks during this time, so players should prioritise activating Protect from Melee (or Ranged if Curse is active).",
+          "source": "Phosani's Nightmare/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "obor",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles"
+          ],
+          "text": "Switch it on before you climb down; it halves his ranged attack, while his melee is left to your armour.",
+          "quote": "Obor's ranged attack deals 50% less damage when [[Protect from Missiles]] is used.",
+          "source": "Obor"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "phantom-muspah",
+      "parts": [
+        {
+          "name": "Ranged form",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Missiles by default; Magic at once when it stands up and charges a purple orb.",
+          "quote": "It is imperative to swap to [[Protect from Magic]] '''immediately''' upon seeing this animation",
+          "source": "Phantom Muspah/Strategies"
+        },
+        {
+          "name": "Melee form",
+          "pray": [
+            "melee"
+          ],
+          "text": "Freeze or kite it; the longer it stands still, the harder it hits, even through the prayer.",
+          "quote": "In its melee form it uses melee attacks that deal increasingly more damage the longer the Muspah stays still, even through prayer.",
+          "source": "Phantom Muspah"
+        },
+        {
+          "name": "Shielded form",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "As in the ranged form but a tick faster; be ready to switch back right after a magic orb hits.",
+          "quote": "players should be prepared to switch prayers quickly after a magic projectile hits them.",
+          "source": "Phantom Muspah/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "sarachnis",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee",
+            "missiles"
+          ],
+          "text": "Melee when next to her; Missiles when her web binds you and she moves off, then back to Melee.",
+          "quote": "Players should use [[Protect from Missiles]] when Sarachnis shoots the web to block her next ranged attack, then quickly close to melee range and switch back to [[Protect from Melee]].",
+          "source": "Sarachnis"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "scorpia",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles"
+          ],
+          "text": "Freeze her and attack from out of her reach; the prayer stops the ranged hits of her offspring.",
+          "quote": "praying [[Protect from Missiles]] to prevent damage from Scorpia's offspring",
+          "source": "Scorpia/Strategies"
         }
       ],
       "note": null
@@ -31,21 +1122,785 @@
       "key": "scurrius",
       "parts": [
         {
-          "name": "Phases one and two",
-          "pray": ["melee"],
-          "text": "Keep it up until he drops below 30% health: his tail swipe is his fastest, most accurate attack.",
+          "name": "Above 30% health",
+          "pray": [
+            "melee"
+          ],
+          "text": "His tail swipe is fast and accurate; his magic and ranged are weaker and can be blocked late.",
           "quote": "Until Scurrius reaches 30% of his health, the player should use [[Protect from Melee]], as it is Scurrius' fastest and most accurate attack",
           "source": "Scurrius/Strategies"
         },
         {
-          "name": "Phase three",
-          "pray": ["magic", "missiles"],
-          "text": "He stops using melee: switch to Magic for his lightning and to Missiles for his fur balls.",
+          "name": "Below 30% health",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "No more melee: Magic against his lightning bolts, Missiles against his fur balls.",
           "quote": "He will no longer use melee attacks, instead throwing ranged and magic attacks until slain.",
           "source": "Scurrius/Strategies"
         }
       ],
       "note": null
+    },
+    {
+      "key": "shellbane-gryphon",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Wear the tortugan shield with it; without the shield its melee still hits hard through the prayer.",
+          "quote": "Using Protect from Melee whilst having the tortugan shield equipped will fully negate all melee damage dealt.",
+          "source": "Shellbane gryphon/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "skotizo",
+      "parts": [
+        {
+          "name": "Next to Skotizo",
+          "pray": [
+            "melee"
+          ],
+          "text": "Wear armour high in magic defence, so that only his magic hits get through.",
+          "quote": "Wearing [[armour]] with high [[Magic Defence]] (e.g. [[black dragonhide armour]]) while using [[Protect from Melee]] so the only source of damage is from his [[Magic]] attacks is helpful",
+          "source": "Skotizo/Strategies"
+        },
+        {
+          "name": "Running to an altar",
+          "pray": [
+            "magic"
+          ],
+          "text": "Switch while you run to an Awakened Altar; he does not come over to hit you in melee then.",
+          "quote": "When travelling to disable the Awakened Altars, the player should temporarily switch to [[Protect from Magic]], as Skotizo does not approach to use melee attacks.",
+          "source": "Skotizo/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "sol-heredit",
+      "parts": [
+        {
+          "name": "Sol Heredit",
+          "pray": [
+            "melee"
+          ],
+          "text": "Keep prayers off; turn Melee on just as each of the three hits of his Triple Attack lands.",
+          "quote": "This attack must be prayed against with [[Protect from Melee]], or you will receive heavy damage.",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Start of each wave",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Magic on waves 1, 4, 7, 8 and 11, Missiles on the others, then pray against what spawns to the south.",
+          "quote": "Pray [[Protect from Magic]]  on waves 1, 4, 7, 8, and 11, and [[Protect from Missiles]] on all other waves.",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Fremennik warband",
+          "pray": [],
+          "text": "Not worth the clicks to pray against; kill them as fast as you can instead.",
+          "quote": "It is not worth devoting extra clicks to pray against their attacks, especially when south spawns are present.",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Serpent shaman",
+          "pray": [
+            "magic"
+          ],
+          "text": "Small and accurate; its magic reaches 10 tiles.",
+          "quote": "[[Serpent shaman]]s (also known as magers) are simple enemies in the Colosseum that use a moderately strong magic attack against the player.",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Jaguar warrior",
+          "pray": [
+            "melee"
+          ],
+          "text": "Three claw hits per attack; keep Melee on while it is not safespotted.",
+          "quote": "keep Protect Melee on at '''all times''' if the warrior is not in position",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Javelin Colossus",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Its javelins reach 15 tiles; step off your tile when one is thrown into the air, as that hit is typeless.",
+          "quote": "[[Javelin Colossus|Javelin Colossi]] (also known as rangers) are one of the more dangerous enemies in the Colosseum.",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Manticore",
+          "pray": [
+            "missiles",
+            "magic",
+            "melee"
+          ],
+          "text": "Pray before each orb is launched: blue Magic, green Missiles, and the orange Melee one last.",
+          "quote": "'''you must pray accordingly against projectiles before they are launched'''",
+          "source": "Fortis Colosseum/Strategies"
+        },
+        {
+          "name": "Shockwave Colossus",
+          "pray": [
+            "magic"
+          ],
+          "text": "Its magic reaches 15 tiles and hits harder than the Javelin Colossus.",
+          "quote": "They attack using magic, and much like their ranged counterparts, they have a very long attack range of 15 tiles.",
+          "source": "Fortis Colosseum/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "spindel",
+      "parts": [
+        {
+          "name": "In melee distance",
+          "pray": [
+            "melee"
+          ],
+          "text": "She uses only melee on you here; kill her spiderlings at once, as they let her hit through prayer.",
+          "quote": "This is the only normal attack she will use if the player is within melee distance.",
+          "source": "Spindel/Strategies"
+        },
+        {
+          "name": "At range",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Eight ranged attacks, then eight magic ones, over and over; spiderlings come with the first ranged one.",
+          "quote": "She will begin the fight using 8 ranged attacks, followed by 8 magic attacks, all while moving position every 4 attacks.",
+          "source": "Spindel/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "tempoross",
+      "parts": [],
+      "note": "A Fishing boss: its attacks deal no damage, so there is nothing to pray against."
+    },
+    {
+      "key": "the-gauntlet",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Starts on Ranged, swaps style every 4 attacks (animation + sound cue); match Missiles then Magic.",
+          "quote": "The Hunllef will alternate between the two attack styles every 4 attacks. The Hunllef will use Ranged as its first attack style.",
+          "source": "Crystalline Hunllef"
+        }
+      ],
+      "note": "During its magic phase it can fire a prayer-disabling attack (different sound/colour); re-enable at once. Dodge the tornadoes and the lit floor tiles."
+    },
+    {
+      "key": "the-corrupted-gauntlet",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Starts on Ranged, swaps style every 4 attacks (animation + sound cue); match Missiles then Magic.",
+          "quote": "The Hunllef will alternate between mage and ranged standard attacks after any combination of 4 standard, prayer-disabling, or tornado attacks.",
+          "source": "Corrupted Hunllef"
+        }
+      ],
+      "note": "Same mechanics as the normal Gauntlet but higher damage (max 68). Its magic phase can fire a prayer-disabling attack; re-enable at once."
+    },
+    {
+      "key": "the-hueycoatl",
+      "parts": [
+        {
+          "name": "Rain Fire",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Match the protection prayer to the colour of each Rain Fire projectile; a correct prayer cuts it to 0-2.",
+          "quote": "players must activate the corresponding protection prayer based on the colour of the incoming projectile. If correctly prayed against, the damage is reduced to 0-2",
+          "source": "The Hueycoatl/Strategies"
+        }
+      ],
+      "note": "Solo or duo cannot charge the pillars, so just use protection prayers to reduce the Rain Fire projectiles."
+    },
+    {
+      "key": "the-leviathan",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Flick prayers through each rapid volley; the lure colour on its head shows the next attack style.",
+          "quote": "The Leviathan uses a volley of rapid-firing attacks which deal damage upon impact; protection prayers will fully block these attacks.",
+          "source": "The Leviathan/Strategies"
+        }
+      ],
+      "note": "A melee bite is used (and blocked by Protect from Melee) only if you stand next to its pool."
+    },
+    {
+      "key": "the-royal-titans",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Only the stomp and the elementals hit you, both melee; keep Protect from Melee. Dodge walls and blasts.",
+          "quote": "a melee attack where a Titan stomps the ground (affecting the three rows in front of them), which can be blocked with [[Protect from Melee]].",
+          "source": "Royal Titans/Strategies"
+        }
+      ],
+      "note": "The fire/ice walls, elemental blast and self-destructs are avoided by movement, not prayer."
+    },
+    {
+      "key": "the-whisperer",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Match her projectile: blue orbs = Magic, grey barbs = Missiles. Stay back; her melee ignores prayer.",
+          "quote": "The Whisperer's regular attack involves shooting three projectiles per attack in either [[Ranged]] or [[Magic]].",
+          "source": "The Whisperer/Strategies"
+        }
+      ],
+      "note": "In the enrage phase she starts on Ranged and swaps style every two attacks; flick accordingly."
+    },
+    {
+      "key": "theatre-of-blood",
+      "parts": [
+        {
+          "name": "The Maiden of Sugadinti",
+          "pray": [
+            "magic"
+          ],
+          "text": "Her Blackstorm magic attack is a guaranteed hit; Protect from Magic halves it (cannot be tick-eaten).",
+          "quote": "This can be halved by activating [[Protect from Magic]], and cannot be tick-eaten.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Pestilent Bloat",
+          "pray": [
+            "missiles"
+          ],
+          "text": "His flies hit everyone in his line of sight while he walks; Protect from Missiles reduces them 25%.",
+          "quote": "the Bloat attacks anyone in its line of sight with flies, dealing up to 20 damage every [[tick]], reduced by 25% if [[Protect from Missiles]] are active.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Nylocas Vasilias",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Match prayer and weapon to its carapace colour: blue = Magic, green = Ranged, white = melee.",
+          "quote": "blue for magic, green for ranged and white for melee.",
+          "source": "Nylocas Vasilias"
+        },
+        {
+          "name": "Sotetseg",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his orbs: red = Magic, grey (ricochet) = Missiles. A miss locks your overheads for 3s.",
+          "quote": "The grey projectiles can be blocked with [[Protect from Missiles]] whereas the red projectiles can be blocked with [[Protect from Magic]]",
+          "source": "Sotetseg"
+        },
+        {
+          "name": "Xarpus",
+          "pray": [],
+          "text": "No protection prayer helps; his poison pools and reflecting stare are avoided by moving, not prayed.",
+          "quote": "attack style = [[Typeless]] [[Ranged]], [[Poison]]",
+          "source": "Xarpus"
+        },
+        {
+          "name": "Verzik, phase 1",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep Protect from Magic up the whole phase; she attacks with magic from her cane.",
+          "quote": "All players must have Protect from Magic on before starting the fight.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Verzik, phase 2",
+          "pray": [
+            "missiles"
+          ],
+          "text": "She throws Ranged urnbombs; Protect from Missiles halves them, and dodge the thrown tile.",
+          "quote": "These are [[successful hit]]s that deal up to 44 damage (22 with [[Protect from Missiles]])",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Verzik, phase 3",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Match her tell: front-limb stomp = Missiles, blue crackle = Magic. Her melee cannot be prayed.",
+          "quote": "stomping her front limbs launches ranged barbs, while crackling with blue energy will launch a blue orb magic attack",
+          "source": "Theatre of Blood/Strategies"
+        }
+      ],
+      "note": "Verzik is split by phase. Xarpus has no prayable attack."
+    },
+    {
+      "key": "theatre-of-blood-hard-mode",
+      "parts": [
+        {
+          "name": "The Maiden of Sugadinti",
+          "pray": [
+            "magic"
+          ],
+          "text": "Her Blackstorm magic attack is a guaranteed hit; Protect from Magic halves it (cannot be tick-eaten).",
+          "quote": "This can be halved by activating [[Protect from Magic]], and cannot be tick-eaten.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Pestilent Bloat",
+          "pray": [
+            "missiles"
+          ],
+          "text": "His flies hit everyone in his line of sight while he walks; Protect from Missiles reduces them 25%.",
+          "quote": "the Bloat attacks anyone in its line of sight with flies, dealing up to 20 damage every [[tick]], reduced by 25% if [[Protect from Missiles]] are active.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Nylocas Vasilias",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Match prayer and weapon to its carapace colour: blue = Magic, green = Ranged, white = melee.",
+          "quote": "blue for magic, green for ranged and white for melee.",
+          "source": "Nylocas Vasilias"
+        },
+        {
+          "name": "Sotetseg",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his orbs: red = Magic, grey (ricochet) = Missiles. A miss locks your overheads for 3s.",
+          "quote": "The grey projectiles can be blocked with [[Protect from Missiles]] whereas the red projectiles can be blocked with [[Protect from Magic]]",
+          "source": "Sotetseg"
+        },
+        {
+          "name": "Xarpus",
+          "pray": [],
+          "text": "No protection prayer helps; his poison pools and reflecting stare are avoided by moving, not prayed.",
+          "quote": "attack style = [[Typeless]] [[Ranged]], [[Poison]]",
+          "source": "Xarpus"
+        },
+        {
+          "name": "Verzik, phase 1",
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep Protect from Magic up the whole phase; she attacks with magic from her cane.",
+          "quote": "All players must have Protect from Magic on before starting the fight.",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Verzik, phase 2",
+          "pray": [
+            "missiles"
+          ],
+          "text": "She throws Ranged urnbombs; Protect from Missiles halves them, and dodge the thrown tile.",
+          "quote": "These are [[successful hit]]s that deal up to 44 damage (22 with [[Protect from Missiles]])",
+          "source": "Theatre of Blood/Strategies"
+        },
+        {
+          "name": "Verzik, phase 3",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Match her tell: front-limb stomp = Missiles, blue crackle = Magic. Her melee cannot be prayed.",
+          "quote": "stomping her front limbs launches ranged barbs, while crackling with blue energy will launch a blue orb magic attack",
+          "source": "Theatre of Blood/Strategies"
+        }
+      ],
+      "note": "Same six bosses as normal Theatre of Blood with higher stats and extra mechanics; the protection prayers are unchanged."
+    },
+    {
+      "key": "thermonuclear-smoke-devil",
+      "parts": [
+        {
+          "name": null,
+          "pray": [],
+          "text": "No protection prayer helps: its attack is typeless and goes straight through them.",
+          "quote": "The thermonuclear smoke devil only attacks with a [[typeless]] [[magical ranged]] attack:",
+          "source": "Thermonuclear smoke devil/Strategies"
+        }
+      ],
+      "note": null
+    },
+    {
+      "key": "tombs-of-amascut",
+      "parts": [
+        {
+          "name": "Akkha",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "He cycles styles (his own overhead shows which); match your prayer to his magic, ranged or melee.",
+          "quote": "The prayer he uses is the same as the combat style being used; e.g. if he is using melee, his overhead would be Protect from Melee.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Ba-Ba",
+          "pray": [
+            "melee"
+          ],
+          "text": "Her melee hits hard but Protect from Melee blocks it fully; dodge the boulders and rubble.",
+          "quote": "Ba-Ba attacks with melee, which deals hefty damage if not protected against. [[Protect from Melee]] will block all damage from the attack.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Kephri",
+          "pray": [
+            "magic"
+          ],
+          "text": "Her fireballs and the Arcane Scarab swarm are magic; Protect from Magic cuts ~66%. Dodge the shadows.",
+          "quote": "otherwise immense damage will be taken; [[Protect from Magic]] will mitigate ~66% of the damage if hit.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Zebak",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Range him to skip melee; match his tell: pot of red orbs = Magic, rock splinters = Missiles.",
+          "quote": "His magic attack spits a pot into the air that splits into red orbs, whereas his ranged attack spits a large rock into the air that splinters into smaller rocks.",
+          "source": "Zebak"
+        },
+        {
+          "name": "Wardens, phase 2",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his skull: red = Magic, plain = Missiles. Keep Protect from Melee when close (Tumeken's forces it).",
+          "quote": "with a red skull as a magic attack and a normal skull as a ranged attack",
+          "source": "Tombs of Amascut/Strategies"
+        }
+      ],
+      "note": "Path puzzle rooms are not combat. Match each Warden Divine Projectile by colour: red scimitar Melee, white arrow Missiles, blue spell Magic."
+    },
+    {
+      "key": "tombs-of-amascut-expert-mode",
+      "parts": [
+        {
+          "name": "Akkha",
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "He cycles styles (his own overhead shows which); match your prayer to his magic, ranged or melee.",
+          "quote": "The prayer he uses is the same as the combat style being used; e.g. if he is using melee, his overhead would be Protect from Melee.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Ba-Ba",
+          "pray": [
+            "melee"
+          ],
+          "text": "Her melee hits hard but Protect from Melee blocks it fully; dodge the boulders and rubble.",
+          "quote": "Ba-Ba attacks with melee, which deals hefty damage if not protected against. [[Protect from Melee]] will block all damage from the attack.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Kephri",
+          "pray": [
+            "magic"
+          ],
+          "text": "Her fireballs and the Arcane Scarab swarm are magic; Protect from Magic cuts ~66%. Dodge the shadows.",
+          "quote": "otherwise immense damage will be taken; [[Protect from Magic]] will mitigate ~66% of the damage if hit.",
+          "source": "Tombs of Amascut/Strategies"
+        },
+        {
+          "name": "Zebak",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Range him to skip melee; match his tell: pot of red orbs = Magic, rock splinters = Missiles.",
+          "quote": "His magic attack spits a pot into the air that splits into red orbs, whereas his ranged attack spits a large rock into the air that splinters into smaller rocks.",
+          "source": "Zebak"
+        },
+        {
+          "name": "Wardens, phase 2",
+          "pray": [
+            "melee",
+            "magic",
+            "missiles"
+          ],
+          "text": "Match his skull: red = Magic, plain = Missiles. Keep Protect from Melee when close (Tumeken's forces it).",
+          "quote": "with a red skull as a magic attack and a normal skull as a ranged attack",
+          "source": "Tombs of Amascut/Strategies"
+        }
+      ],
+      "note": "Same bosses as normal Tombs of Amascut at raid level 300+; prayers are identical. At 300+ solo, Protect from Magic no longer reduces Akkha's enrage orbs."
+    },
+    {
+      "key": "tzkal-zuk",
+      "parts": [
+        {
+          "name": "Jal-MejRah (Bats)",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Bats attack with Ranged; pray Protect from Missiles when you cannot safespot them.",
+          "quote": "While they use ranged attacks, they also have a fairly short range of four tiles",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "Jal-Ak (Blobs)",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Blobs hit whichever of Magic/Missiles you are NOT praying; flick between the two each tick.",
+          "quote": "they first detect if the player is protecting against ranged or magic, and they attack with the opposing style three ticks afterwards.",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "Jal-ImKot (Meleers)",
+          "pray": [
+            "melee"
+          ],
+          "text": "Meleers use only melee; keep Protect from Melee. They can burrow to you if left idle.",
+          "quote": "As their nickname implies, they only use melee attacks",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "Jal-Xil (Rangers)",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Rangers mainly use Ranged; pray Protect from Missiles. They melee if you stand next to them.",
+          "quote": "They primarily use ranged attacks, but they sometimes use melee if the player is standing next to them, even diagonally.",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "Jal-Zek (Magers)",
+          "pray": [
+            "magic"
+          ],
+          "text": "Magers hit hard with Magic; prioritise Protect from Magic over other monsters. They melee if adjacent.",
+          "quote": "These attacks can be devastating, and so they should always be prioritised when choosing to protect from multiple styles.",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "JalTok-Jad",
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Rear + fire breath = Magic; rear then slams the ground = Missiles. Range it to avoid melee.",
+          "quote": "if it attacks with magic, it rises on its hind legs and casts a fire spell from its mouth",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "TzKal-Zuk",
+          "pray": [],
+          "text": "His attack cannot be prayed; stay behind the moving Ancestral Glyph shield to block it.",
+          "quote": "it cannot be protected from or be [[Tick manipulation|tick-eaten]] and it has a max hit of 148.",
+          "source": "Inferno/Strategies"
+        },
+        {
+          "name": "Jal-MejJak (healers)",
+          "pray": [],
+          "text": "Zuk's healers use AoE blasts you cannot pray; kill them to stop the healing.",
+          "quote": "They attack with area-of-effect blasts that cannot be protected from, although they have a fairly low max hit of 10.",
+          "source": "Inferno/Strategies"
+        }
+      ],
+      "note": "Nibblers mainly hit the pillars (low priority). On wave 68 three Jads attack together; focus on praying them rather than attacking."
+    },
+    {
+      "key": "tztok-jad",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic",
+            "missiles"
+          ],
+          "text": "Rear + dangle forelegs then fire = Magic; rear + slam forelegs = Missiles. Range him to skip melee.",
+          "quote": "switch to Protect from Missiles or Protect from Magic once the respective warning animation is identified.",
+          "source": "TzTok-Jad"
+        }
+      ],
+      "note": "In melee range keep Protect from Melee (his bite has no warning). Below 150 HP four Yt-HurKot healers appear; keep praying Jad while you handle them."
+    },
+    {
+      "key": "vardorvis",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "Keep Protect from Melee up the whole fight; it cuts his melee auto-attacks by about 75%.",
+          "quote": "Using [[Protect from Melee]] will reduce the potency of his auto-attacks by 75%, turning his max hit to 8-10.",
+          "source": "Vardorvis/Strategies"
+        },
+        {
+          "name": "Head Gaze (under 570 HP)",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Below 570 HP his head fires a green cone projectile; block it with Protect from Missiles.",
+          "quote": "The head will fire a green, cone-shaped projectile at the player, which must be blocked with [[Protect from Missiles]].",
+          "source": "Vardorvis/Strategies"
+        }
+      ],
+      "note": "His head can also use a magic attack that disables your overhead prayers."
+    },
+    {
+      "key": "venenatis",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "In melee range she uses only melee, so keep Protect from Melee; spiderlings weaken prayers until killed.",
+          "quote": "Venenatis attacks with [[melee]] towards any player that's adjacent to her, and either [[magic]] or [[ranged]] for any player out of her melee range.",
+          "source": "Venenatis"
+        }
+      ],
+      "note": "Fought in melee (she is weakest to crush). At range she alternates ranged and magic instead."
+    },
+    {
+      "key": "vetion",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "melee"
+          ],
+          "text": "His lightning and shield bash are AoE you dodge; keep Protect from Melee for the melee hellhounds.",
+          "quote": "They attack with melee, so activate [[Protect from Melee]] when they spawn or keep it active during the fight.",
+          "source": "Vet'ion/Strategies"
+        }
+      ],
+      "note": "Hellhounds spawn at 50% HP in each form and give him immunity until killed."
+    },
+    {
+      "key": "vorkath",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic"
+          ],
+          "text": "Keep one prayer up all fight: Magic with melee or blowpipe, Missiles with a crossbow and dragonfire shield.",
+          "quote": "it is recommended to always maintain at least a [[super antifire potion]] and [[Protect from Magic]], or a regular [[antifire potion]] and a dragonfire protection shield.",
+          "source": "Vorkath/Strategies"
+        }
+      ],
+      "note": "His corrupting dragonfire turns all prayers off; set quick-prayers to switch them back on. The green deadly dragonfire is dodged, not prayed."
+    },
+    {
+      "key": "wintertodt",
+      "parts": [],
+      "note": "A skilling encounter, not a combat fight: damage comes from the cold, the brazier and exploding braziers, so no protection prayer applies."
+    },
+    {
+      "key": "yama",
+      "parts": [
+        {
+          "name": null,
+          "pray": [
+            "magic",
+            "missiles",
+            "melee"
+          ],
+          "text": "Flick to match each telegraphed attack: flames = Magic, shadow swirls = Missiles, axe swing = Melee.",
+          "quote": "Yama's basic attacks cover all three combat styles, all of which can hit up to 46 without prayer:",
+          "source": "Yama/Strategies"
+        }
+      ],
+      "note": "Shadow Waves briefly disable your overheads; Shadow Stomp drains prayer. In the last phase his standard attacks pierce prayer."
+    },
+    {
+      "key": "zalcano",
+      "parts": [],
+      "note": "Fought with Mining/Smithing/Runecraft, not combat; all her attacks are typeless, so no protection prayer reduces them."
+    },
+    {
+      "key": "zulrah",
+      "parts": [
+        {
+          "name": "Green (serpentine) form",
+          "pray": [
+            "missiles"
+          ],
+          "text": "Green form attacks with Ranged; pray Protect from Missiles.",
+          "quote": "When Zulrah is green, it attacks with Ranged. It is weak to Magic.",
+          "source": "Zulrah"
+        },
+        {
+          "name": "Blue (tanzanite) form",
+          "pray": [
+            "magic"
+          ],
+          "text": "Blue form uses both Magic and Ranged but mostly Magic; pray Protect from Magic.",
+          "quote": "Due to the Magic attacks being more common and more accurate, it is recommended to use [[Protect from Magic]].",
+          "source": "Zulrah"
+        },
+        {
+          "name": "Red (magma) form",
+          "pray": [],
+          "text": "Red form's tail swipe is typeless; no prayer blocks it, step two tiles away to dodge.",
+          "quote": "it uses a [[typeless]] attack wherein it swings its tail at the player's position, which can be avoided by moving two tiles away",
+          "source": "Zulrah"
+        },
+        {
+          "name": "Jad phase (~2 minutes)",
+          "pray": [
+            "missiles",
+            "magic"
+          ],
+          "text": "Around two minutes it alternates Ranged and Magic; flick Missiles/Magic to match each attack.",
+          "quote": "At approximately 2 minutes, Zulrah will be in its green form and attack with alternating Ranged and Magic attacks (colloquially called \"Jad phase\").",
+          "source": "Zulrah"
+        }
+      ],
+      "note": "Ranged and magic attacks envenom even through prayer; snakelings are usually tanked, not prayed."
     }
   ]
 }

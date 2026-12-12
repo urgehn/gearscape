@@ -50,8 +50,8 @@ describe('boss-prayers.json', () => {
     expect(kraken.parts).toEqual([{ name: null, pray: [], text: expect.stringContaining('Protect from Magic'), from: 'wiki', source: 'Kraken' }]);
     const scurrius = prayerAnswer({ row: prayerRowOf(bossPrayers, 'scurrius'), monsters: [], level: 38 });
     expect(scurrius.parts.map((each) => [each.name, each.pray.map((pray) => [pray.id, pray.lacks])])).toEqual([
-      ['Phases one and two', [['melee', 5]]],
-      ['Phase three', [['magic', null], ['missiles', 2]]],
+      ['Above 30% health', [['melee', 5]]],
+      ['Below 30% health', [['magic', null], ['missiles', 2]]],
     ]);
   });
 });
