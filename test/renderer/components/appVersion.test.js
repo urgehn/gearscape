@@ -29,7 +29,7 @@ describe('the version at the foot of the sidebar', () => {
 
 it('About says when it was updated here, when the build was made and from what', () => {
   expect(toString(versionLines(INSTALLED, BUILD))).toBe(
-    '<div class="setting-line"><strong>GearScape 2.1.0</strong></div><div class="setting-line">Updated 12 Dec 2026, 14:20. Built 12 Dec 2026, 13:05 (abc1234).</div>',
+    '<div class="setting-line"><strong>GearScape 2.1.0</strong><br>Updated 12 Dec 2026, 14:20. Built 12 Dec 2026, 13:05 (abc1234).</div>',
   );
   expect(toString(versionLines(null, { version: '2.1.0', builtAt: null, commit: null }))).toBe('<div class="setting-line"><strong>GearScape 2.1.0</strong></div>');
 });

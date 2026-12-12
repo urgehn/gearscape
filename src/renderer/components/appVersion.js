@@ -32,7 +32,7 @@ export function versionLines(installed, build = BUILD) {
   const updated = updatedWords(installed, build.version);
   const built = build.builtAt === null ? null : `Built ${momentWords(build.builtAt)}${build.commit === null ? '' : ` (${build.commit})`}`;
   const said = [updated, built].filter((line) => line !== null);
-  return html`<div class="setting-line"><strong>GearScape ${build.version}</strong></div>${said.length === 0 ? '' : html`<div class="setting-line">${said.join('. ')}.</div>`}`;
+  return html`<div class="setting-line"><strong>GearScape ${build.version}</strong>${said.length === 0 ? '' : html`<br>${said.join('. ')}.`}</div>`;
 }
 
 // The versions and what each brought, newest first.

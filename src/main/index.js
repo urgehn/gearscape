@@ -14,6 +14,7 @@ import squirrelStartup from 'electron-squirrel-startup';
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
 import iconPng from '../../assets/icon.png';
+import { BUILD } from '../shared/build.js';
 // The curated tables of the Setup Advisor. This is the one place the app imports them; the
 // engines get them as an argument.
 import { tables } from '../shared/data/index.js';
@@ -22,6 +23,7 @@ import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
+import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createSettings } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
@@ -312,6 +314,8 @@ async function onReady() {
   // The handlers are registered before the window exists, so the page's first call is answered.
   services = await createServices();
   if (smokeCheck) {
+    // What the page says of the last update hangs on this; nothing else would fail without it.
+    if (services.settings.get().installed?.version !== BUILD.version) smokeCheck.problem('main: the build that runs was not noted in the settings');
     answerRequestsInside();
     // On a seeded profile the verdict also waits for the Slayer task, the boss list, every setup
     // and the progress views of the seeded account to be built and checked here, next to what the
