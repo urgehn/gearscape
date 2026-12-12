@@ -347,6 +347,23 @@ export function otherStyle(ctx, call, cls, packed) {
     ?? tables.reduce((best, table) => (best === null || count(table) < count(best) ? table : best), null);
 }
 
+// The ammunition a weapon that stands in is packed with, where the wiki's inventory holds none it fires.
+// ctx, call: as takeOver() takes them. weaponId: a held weapon. variantId: the table it comes from, or
+// null. left(id): how many copies no cell has taken. → the held id of what the setup of that table
+// fires, where the weapon fires it, else of the strongest it fires; null where none is left.
+export function ammoFor(ctx, call, weaponId, { variantId = null, left }) {
+  const { index, ownership } = ctx;
+  const weaponRow = index.equipmentFor(weaponId);
+  if (!isObject(weaponRow) || weaponFacts(weaponRow).takes === null) return null;
+  const limit = isObject(call?.risk) && call.risk.on === true ? call.risk.limit : null;
+  const strength = (id) => index.equipmentFor(id)?.bonuses?.ranged_str ?? 0;
+  const free = ownership.inSlot('ammo').filter((id) => left(id) > 0 && !ownership.marked(id) && ammoFits(index.equipmentFor(id), weaponRow)
+    && (limit === null || isCheap(riskOf(ctx, id), limit))).sort((a, b) => strength(b) - strength(a) || a - b);
+  const table = tablesOf(call?.activity).find((variant) => variant.id === variantId) ?? null;
+  const fired = table === null ? null : selectionOf(ctx, call, table).slots?.ammo?.pick?.ownedId ?? null;
+  return free.includes(fired) ? fired : free[0] ?? null;
+}
+
 // ctx, call: as takeOver() takes them. table: what otherStyle() answered. slot: the worn slot of a
 // cell whose item the setup wears. use: as takeOver() takes it. → Stand of the kind 'swap', what the
 // table's bank walk wears in the slot, where a copy of it is free; null otherwise.

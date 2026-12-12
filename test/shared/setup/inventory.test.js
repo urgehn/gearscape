@@ -1212,6 +1212,54 @@ describe('inventory: switches from the bank', () => {
     expect(cellNamed(none, 'Ruby dragon bolts (e)')).toMatchObject({ status: 'missing', standIn: null });
   });
 
+  it('inventory: a weapon that stands in brings its ammunition in a free slot, and says what to bring where there is none', () => {
+    // A page whose inventory packs a bow with its arrows, and a bank that holds a crossbow with its bolts.
+    const RUNE_CROSSBOW = 9185;
+    const RUBY_BOLTS_E = 9242;
+    const DRAGON_ARROW = 11212;
+    const RUNITE_BOLTS = 9144;
+    const page = (cells) => syntheticTables([
+      { label: 'Melee', slots: { weapon: ['Abyssal whip'], head: ['Torva full helm'], body: ['Torva platebody'], legs: ['Torva platelegs'], hands: ['Ferocious gloves'], feet: ['Avernic treads (max)'], neck: ['Amulet of rancour'] } },
+      { label: 'Ranged', slots: { weapon: ['Scorching bow', 'Rune crossbow'], ammo: ['Dragon arrow', 'Ruby bolts (e)'], head: ['Masori mask (f)'], body: ['Masori body (f)'], legs: ['Masori chaps (f)'], hands: ['Zaryte vambraces'], feet: ['Avernic treads (max)'], neck: ['Necklace of anguish'] } },
+    ], [`{{Inventory|${cells.join('|')}}}`]);
+    const annotated = (cells, held) => {
+      const anActivity = page(cells);
+      const ctx = contextFor(holding([[ABYSSAL_WHIP], [RUNE_CROSSBOW], ...held]));
+      const call = callFor(anActivity, anActivity.variants[0]);
+      const { special, roles } = onScreen(ctx, call);
+      const result = annotateInventory(anActivity.extras[0], ctx, { ...call, variant: null }, { mode: 'bank', special: [], carried: special, roles });
+      expect(checkInventory(result, anActivity.extras[0], ctx, { ...call, variant: null }, 'bank', { carried: special, roles })).toEqual([]);
+      return result;
+    };
+
+    // In the slot of the wiki's arrows, which nothing fires now, before any other free slot.
+    const bolts = annotated(['Scorching bow', 'Ardougne cloak 4', 'Dragon arrow', 'Shark'], [[RUBY_BOLTS_E, 200], [RUNITE_BOLTS, 50], [SHARK, 5]]);
+    expect(cellNamed(bolts, 'Scorching bow')).toMatchObject({ status: 'substitute', standIn: { ownedId: RUNE_CROSSBOW }, warning: null });
+    expect(cellNamed(bolts, 'Dragon arrow')).toMatchObject({
+      status: 'substitute',
+      held: 1,
+      qty: null,
+      chosen: itemView('Ruby bolts (e)', RUBY_BOLTS_E),
+      reason: reason('INV_SWITCH_FIRES', { weapon: 'Rune crossbow', chosen: 'Ruby bolts (e)' }),
+      standIn: { kind: 'ammo', variantId: null, slot: 'ammo', cls: 'ranged', ownedId: RUBY_BOLTS_E },
+    });
+    expect(cellNamed(bolts, 'Ardougne cloak 4')).toMatchObject({ status: 'spare' });
+    // The wiki's arrows are still among what was not found, and the bolts have a line of their own.
+    expect(bolts.notFound.map((entry) => entry.ref?.wikiName)).toContain('Dragon arrow');
+    expect(bolts.lines.filter((line) => line.fills === true).map((line) => line.ref.wikiName)).toContain('Ruby bolts (e)');
+
+    // Without a slot for ammunition the first free one holds it.
+    const other = annotated(['Scorching bow', 'Ardougne cloak 4', 'Shark'], [[RUBY_BOLTS_E, 200], [SHARK, 5]]);
+    expect(cellNamed(other, 'Ardougne cloak 4')).toMatchObject({ status: 'substitute', standIn: { kind: 'ammo', ownedId: RUBY_BOLTS_E } });
+    // No free slot: the crossbow says it.
+    const full = annotated(['Scorching bow', 'Shark'], [[RUBY_BOLTS_E, 200], [SHARK, 5]]);
+    expect(cellNamed(full, 'Scorching bow').warning).toEqual(reason('INV_SWITCH_AMMO', { chosen: 'Rune crossbow', wikiItem: 'Scorching bow', fires: 'bolt', wikiFires: 'arrow' }));
+    // None the crossbow fires: it says that, and nothing is brought.
+    const none = annotated(['Scorching bow', 'Dragon arrow', 'Shark'], [[DRAGON_ARROW, 200], [SHARK, 5]]);
+    expect(cellNamed(none, 'Scorching bow').warning).toEqual(reason('INV_SWITCH_NO_AMMO', { chosen: 'Rune crossbow', fires: 'bolt' }));
+    expect(none.cells.some((cell) => cell?.standIn?.kind === 'ammo')).toBe(false);
+  });
+
   it('inventory: under the rule a stand-in is cheap', () => {
     // Callisto with the Wilderness fixtures, as in switches.test.js: the Magic inventory carries a
     // Black d'hide body and chaps, which the Ranged table lists. Under the rule (3 kept, a limit

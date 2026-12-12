@@ -204,11 +204,12 @@ const switchAmmo = refusing(
   (params) => {
     const unknown = ['fires', 'wikiFires'].find((name) => has(params[name]) && !Object.hasOwn(AMMO_WORDS, params[name]));
     if (unknown !== undefined) return unknown;
-    return has(params.fires) && params.fires === params.wikiFires ? 'fires' : null;
+    return null;
   },
   (params) => {
     const fires = has(params.fires) ? AMMO_WORDS[params.fires] : null;
     const wikiFires = has(params.wikiFires) ? AMMO_WORDS[params.wikiFires] : null;
+    if (fires !== null && fires === wikiFires) return `{chosen} fires ${fires}, and the inventory has no free slot for them: bring ${fires} for this switch.`;
     if (fires !== null && wikiFires !== null) return `{chosen} fires ${fires}, where {wikiItem} fires ${wikiFires}: bring ${fires} for this switch.`;
     if (fires !== null) return `{chosen} fires ${fires}, which {wikiItem} does not: bring ${fires} for this switch.`;
     if (wikiFires !== null) return `{chosen} takes no ammunition in the ammunition slot, where {wikiItem} fires ${wikiFires}.`;
@@ -799,6 +800,8 @@ const CATALOGUE = {
   INV_SPARE: ['RULE', 'info', 'wikiItem chosen why', 'by have need', spare],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],
   INV_SWITCH_NO_AMMO: ['RULE', 'warn', 'chosen fires', '', switchNoAmmo],
+  // The ammunition of a weapon that stands in, where the wiki's inventory has none it fires.
+  INV_SWITCH_FIRES: ['RULE', 'info', 'weapon chosen', '', '{weapon} stands in here and fires {chosen}, which was found in your synced bank.'],
   // An item carried for something other than its bonuses: a tool, a weapon that alone harms a monster.
   INV_SWITCH_JOB: ['RULE', 'info', 'wikiItem chosen', '', '{wikiItem} was not found in your synced bank. {chosen} does the same job.'],
   INV_VENOM_TO_POISON: ['WIKI', 'warn', 'chosen', '', 'One dose of {chosen} turns venom into poison, and a second dose cures that.'],

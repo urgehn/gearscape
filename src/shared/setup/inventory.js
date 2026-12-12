@@ -26,9 +26,9 @@ import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { isCheap, riskOf } from './risk.js';
-import { STAND_IN_KINDS, altsOfCell, cellsIn, heldRef, itemClass, layoutSwitches, tablesOf, wornStack } from './switches.js';
-import { jobRole, otherStyle, swapFor, takeOver } from './takeover.js';
-import { weaponFacts } from './weapons.js';
+import { STAND_IN_KINDS, altsOfCell, cellsIn, heldRef, heldView, itemClass, layoutSwitches, tablesOf, wornStack } from './switches.js';
+import { ammoFor, jobRole, otherStyle, swapFor, takeOver } from './takeover.js';
+import { ammoFits, weaponFacts } from './weapons.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
 const SLOTS = 28;
@@ -206,7 +206,9 @@ const emptySaid = (said) => notFoundSaid(said) || said.status === 'covered' || s
 const notFoundSaid = (said) => NOT_FOUND.includes(said.status) || (said.status === 'placeholder' && !(said.have > 0));
 // Whether what is said of a gear switch is that the setup wears the wiki's own item, with every copy
 // held: it is found, though the inventory draws it nowhere (its slot holds something else).
-const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.standIn?.kind === 'swap' || (said.status === 'spare' && isObject(said.coveredBy)));
+const isWornOf = (said) => said.have > 0 && (said.status === 'covered' || said.standIn?.kind === 'swap' || ((said.status === 'spare' || isAmmoOf(said)) && isObject(said.coveredBy)));
+// Whether a cell holds the ammunition of a weapon that stands in, in a slot of something else.
+const isAmmoOf = (said) => said?.standIn?.kind === 'ammo';
 // Whether nothing of a rune of the pouch was found; a rune that cannot be matched has no count.
 const runeNotFound = (rune) => !(rune.have > 0);
 
@@ -518,9 +520,10 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     ref: cell.ref ? refView(index, cell.ref) : null,
     cls: cell.cls ?? null,
     clsText: cell.kind === 'class' ? placeholderText(cell, classIndex) : null,
-    // A slot that holds more to heal with holds one of it, whatever stack the wiki packs there.
-    qty: verdict?.status === 'spare' ? null : cell.qty,
-    noted: verdict?.status === 'spare' ? false : cell.noted,
+    // A slot that holds more to heal with, or the ammunition of a stand-in, is drawn without the stack the
+    // wiki packs there.
+    qty: verdict?.status === 'spare' || isAmmoOf(verdict) ? null : cell.qty,
+    noted: verdict?.status === 'spare' || isAmmoOf(verdict) ? false : cell.noted,
     need: verdict?.need ?? null,
     have: verdict?.have ?? null,
     status: verdict?.status ?? null,
@@ -890,6 +893,50 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     group.taken ??= new Map();
     if (!ownSaid[where].has(i)) for (const [id, n] of got?.taken ?? []) group.taken.set(id, (group.taken.get(id) ?? 0) + n);
   }
+  // The job of a cell whose slot something else takes: done by an item in use, its own stand-in among them.
+  const doneBy = ({ coveredBy: covering = null, standIn = null, chosen }) => covering ?? (standIn === null ? null : { ownedId: standIn.ownedId, wikiName: chosen.wikiName, by: 'grid' });
+  // A weapon that stands in brings what it fires, where nothing it fires is worn or packed: in the slot
+  // of the wiki's ammunition where that stands empty, else in the first empty one. Where none is, the
+  // weapon says what to bring.
+  const isFree = ([where, i, cell]) => isEmpty([where, i, cell]) && !ownSaid[where].has(i);
+  const firedIds = () => [...(book?.worn ?? []), ...added.map((cell) => cell.switchOf.ownedId), ...placed.flatMap(([where, i]) => [...(filled[where].get(i)?.taken.keys() ?? [])])]
+    .filter((id) => index.equipmentFor(id)?.slot === 'ammo');
+  for (const group of [...groups.values()].filter(({ verdict }) => verdict.standIn?.slot === 'weapon' && verdict.warning?.code !== 'INV_SWITCH_NO_AMMO')) {
+    const { ownedId, variantId } = group.verdict.standIn;
+    const weaponRow = index.equipmentFor(ownedId);
+    const { takes } = weaponFacts(weaponRow);
+    if (takes === null) continue;
+    const toBring = group.verdict.warning === null || group.verdict.warning.code === 'INV_SWITCH_AMMO';
+    const say = (warning) => {
+      if (toBring) group.verdict = { ...group.verdict, warning };
+    };
+    if (firedIds().some((id) => ammoFits(index.equipmentFor(id), weaponRow))) {
+      say(null);
+      continue;
+    }
+    const ammo = ammoFor(ctx, call, ownedId, { variantId, left: leftOf });
+    if (ammo === null) continue;
+    const free = call?.activity?.skilling === true ? [] : placed.filter((entry) => entry[0] === 'cells' && isFree(entry));
+    const slot = free.find(([, , cell]) => cell.kind === 'item' && index.equipmentFor(cell.ref.displayId)?.slot === 'ammo') ?? free[0] ?? null;
+    if (slot === null) {
+      const wikiFires = weaponFacts(index.equipmentFor(group.cell.ref.displayId)).takes;
+      say(reason('INV_SWITCH_AMMO', { chosen: group.verdict.chosen.wikiName, wikiItem: group.cell.ref.wikiName, fires: takes, ...(wikiFires === null ? {} : { wikiFires }) }));
+      continue;
+    }
+    const [where, i, cell] = slot;
+    const { need, have, ...rest } = groups.get(groupKey(cell)).verdict;
+    const chosen = heldView(index, ammo);
+    filled[where].set(i, fill(sourceOf([ammo]), 1));
+    ownSaid[where].set(i, {
+      need,
+      ...said('substitute', have, reason('INV_SWITCH_FIRES', { weapon: group.verdict.chosen.wikiName, chosen: chosen.wikiName }), {
+        chosen,
+        standIn: { kind: 'ammo', variantId: null, slot: 'ammo', cls: itemClass(index.equipmentFor(ammo)), ownedId: ammo },
+        coveredBy: doneBy(rest),
+      }),
+    });
+    say(null);
+  }
   // What is still empty holds more to heal with: the job of the cell is done by an item in use, or the
   // bank has nothing for it. Only in the 28; past them nothing is added. A skilling activity leaves
   // such a slot free.
@@ -898,9 +945,9 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   for (const [where, i, cell] of bankMode && call?.activity?.skilling !== true ? placed.filter(isEmpty) : []) {
     const next = where === 'cells' ? spareOf() : null;
     if (next === null) continue;
-    const { status, need, have, standIn = null, chosen, coveredBy: covering = null } = groups.get(groupKey(cell)).verdict;
+    const { status, need, have, ...rest } = groups.get(groupKey(cell)).verdict;
     // A later cell of an item that another stands in for: its one copy is packed before it.
-    const coveredBy = covering ?? (standIn === null ? null : { ownedId: standIn.ownedId, wikiName: chosen.wikiName, by: 'grid' });
+    const coveredBy = doneBy(rest);
     const wikiItem = cell.ref?.wikiName ?? placeholderText(cell, classIndex) ?? cell.raw;
     const why = coveredBy !== null ? { why: coveredBy.by, by: coveredBy.wikiName } : have > 0 ? { why: 'short', have, need } : { why: status === 'unresolved' ? 'unmatched' : 'none' };
     filled[where].set(i, fill(next.source, 1));
@@ -1354,6 +1401,14 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
     if (isObject(shown.standIn) && !groups.has(groupKey(cell))) groups.set(groupKey(cell), shown.standIn);
   }
   const stood = [...groups.values()].map((stand) => stand.ownedId);
+  // A weapon that stands in has what it fires beside it, or says that it has not.
+  const ammoIn = [...listOf(book?.worn), ...against.switched, ...placed.filter(([, , shown]) => shown.held > 0).map(([, , shown]) => shown.standIn?.ownedId ?? (OWN_FOUND.includes(shown.status) ? shown.heldAs ?? shown.ref : null)?.id)]
+    .filter((id) => Number.isInteger(id) && index.equipmentFor(id)?.slot === 'ammo');
+  for (const [where, , shown] of book === null ? [] : placed) {
+    const row = shown.standIn?.slot === 'weapon' && shown.held > 0 ? index.equipmentFor(shown.standIn.ownedId) : null;
+    if (row === null || weaponFacts(row).takes === null || ammoIn.some((id) => ammoFits(index.equipmentFor(id), row))) continue;
+    if (!['INV_SWITCH_AMMO', 'INV_SWITCH_NO_AMMO'].includes(shown.warning?.code)) fault(where, `${index.nameOf(shown.standIn.ownedId)} stands in without its ammunition, and does not say so`);
+  }
   against.weapons.push(...stood.filter((id) => index.equipmentFor(id)?.slot === 'weapon'));
   const said = (cls) => cls ?? 'of no class';
   const roleFor = (ref) => jobRole(index, ref, book.roleOf(ref));
@@ -1389,6 +1444,15 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
 
     const name = index.nameOf(stand.ownedId) ?? String(stand.ownedId);
     if (mode === 'recommended') fault(where, 'a stand-in in Recommended mode');
+    if (isAmmoOf(shown)) {
+      // The ammunition of a weapon that stands in, in the slot of something else.
+      const row = index.equipmentFor(stand.ownedId);
+      const fires = (id) => ammoFits(row, index.equipmentFor(id));
+      if (row?.slot !== 'ammo' || !(ownership.qty(stand.ownedId) > 0)) fault(where, `${name} is packed as ammunition, and it is ${row?.slot === 'ammo' ? 'not held' : 'none'}`);
+      else if (!stood.filter((id) => index.equipmentFor(id)?.slot === 'weapon').some(fires)) fault(where, `${name} is packed for a weapon that stands in, and none of them fires it`);
+      if (shown.status !== 'substitute' || shown.held !== 1 || shown.chosen?.wikiName !== heldView(index, stand.ownedId).wikiName) fault(where, `${name} is packed as ammunition, and the cell is ${shown.status} and drawn as ${String(shown.chosen?.wikiName)}`);
+      continue;
+    }
     if (shown.status !== 'substitute' || !switches) fault(where, `a stand-in on a cell that is ${shown.status}${switches ? '' : ' and no gear switch'}`);
     if (!STAND_IN_KINDS.includes(stand.kind)) fault(where, `the stand-in is of the kind ${stand.kind}`);
     const held = ownership.qty(stand.ownedId);

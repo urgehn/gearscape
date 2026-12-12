@@ -27,7 +27,7 @@ import { cheapUnder, wildernessCheckData } from './dry-run-wilderness.mjs';
 // does not read; a test holds the two equal): those the tables that name the wiki's item give (D3,
 // D4), then what else the bank puts there.
 const TABLE_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
-export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap']);
+export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo']);
 // The kinds of a stand-in of a special-attack weapon, which one the setup carries may be.
 const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
@@ -617,7 +617,24 @@ export function switchCheck(view, own) {
       }
       const group = groups.get(key);
       group.cells.push(cell);
-      if (group.stand === null && isObject(cell.standIn)) group.stand = cell.standIn;
+      if (group.stand === null && isObject(cell.standIn) && cell.standIn.kind !== 'ammo') group.stand = cell.standIn;
+    }
+    // The ammunition of a weapon that stands in stands in a slot of something else: held, and fired by
+    // such a weapon. And such a weapon has ammunition beside it, or says that it has not.
+    const drawn = cellsOf(inventory).filter((cell) => cell.held > 0);
+    const stoodRows = drawn.filter((cell) => cell.standIn?.slot === 'weapon').map((cell) => ({ cell, row: data.gearOf(cell.standIn.ownedId) }));
+    const ammoRows = [...worn, ...drawn.map((cell) => cell.switchOf?.ownedId ?? cell.standIn?.ownedId ?? (HELD_FOUND.includes(cell.status) ? (cell.heldAs ?? cell.ref)?.id : null))]
+      .filter(Number.isInteger).map((id) => data.gearOf(id)).filter((row) => row?.slot === 'ammo');
+    for (const cell of drawn.filter((each) => each.standIn?.kind === 'ammo')) {
+      counts.stoodIn.ammo += 1;
+      const row = data.gearOf(cell.standIn.ownedId);
+      if (!(held.qty(cell.standIn.ownedId) > 0) || row?.slot !== 'ammo' || !stoodRows.some((each) => firedBy(each.row) === ammoKind(row))) {
+        fault('standInWrongRole', `${inventory.label}: ${name(cell.standIn.ownedId)} is packed as ammunition, and it is not held or no weapon that stands in fires it`);
+      }
+    }
+    for (const { cell, row } of stoodRows) {
+      const kind = firedBy(row);
+      if (kind !== null && !ammoRows.some((each) => ammoKind(each) === kind) && !isObject(cell.warning)) fault('standInWrongRole', `${inventory.label}: ${name(cell.standIn.ownedId)} stands in without ammunition, and does not say so`);
     }
     const judged = [...groups.values()];
     // What is in use: what the setup wears, every id an item cell names, once per cell, and what stands

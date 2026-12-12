@@ -106,6 +106,7 @@ const CATALOGUE = [
   // What the review of the no-blank-cells work added: a stand-in without its ammunition, an item packed
   // for a job of its own, and a poison cure for an anti-venom.
   'INV_SWITCH_NO_AMMO RULE warn',
+  'INV_SWITCH_FIRES RULE info',
   'INV_SWITCH_JOB RULE info',
   'INV_VENOM_TO_POISON WIKI warn',
   // The bank takes over the cells the wiki's items leave (the no-blank-cells work).
@@ -988,6 +989,8 @@ const SENTENCES = [
     'Toxic blowpipe takes no ammunition in the ammunition slot, where Twisted bow fires arrows.',
   ],
   ['INV_SWITCH_NO_AMMO', { chosen: 'Twisted bow', fires: 'arrow' }, 'Twisted bow fires arrows, and none it can use were found in your synced bank.'],
+  ['INV_SWITCH_AMMO', { chosen: 'Armadyl crossbow', wikiItem: 'Zaryte crossbow', fires: 'bolt', wikiFires: 'bolt' }, 'Armadyl crossbow fires bolts, and the inventory has no free slot for them: bring bolts for this switch.'],
+  ['INV_SWITCH_FIRES', { weapon: 'Rune crossbow', chosen: 'Ruby bolts (e)' }, 'Rune crossbow stands in here and fires Ruby bolts (e), which was found in your synced bank.'],
   ['INV_SWITCH_JOB', { wikiItem: 'Dragon pickaxe', chosen: 'Rune pickaxe' }, 'Dragon pickaxe was not found in your synced bank. Rune pickaxe does the same job.'],
   ['INV_VENOM_TO_POISON', { chosen: 'Antidote++' }, 'One dose of Antidote++ turns venom into poison, and a second dose cures that.'],
   ['INV_REQUIRED', { against: 'Rockslugs' }, 'Needed for Rockslugs.'],
@@ -1800,10 +1803,10 @@ describe('reasons: the catalogue', () => {
     // INV_SWITCH_AMMO, in 9.6), 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2), and 6
     // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5), and 5 of its task 8 (SWITCHES_TAB to
     // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5. And
-    // 7 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
-    // INV_SWITCH_NO_AMMO, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
-    expect(codes).toHaveLength(242);
-    expect(new Set(codes).size).toBe(242);
+    // 8 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
+    // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
+    expect(codes).toHaveLength(243);
+    expect(new Set(codes).size).toBe(243);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2492,8 +2495,6 @@ describe('reasons: switches from the bank', () => {
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B' })).toThrow(TypeError);
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'blessing' })).toThrow(RangeError);
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', wikiFires: 'other' })).toThrow(RangeError);
-    // The same kind on both sides is no warning.
-    expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'bolt', wikiFires: 'bolt' })).toThrow(RangeError);
     // The further kinds: a version and the bank's own need the slot, the page's the setup as well, and
     // a special-attack weapon for other fights neither.
     expect(() => reason('INV_SWITCH_ROLE', { wikiItem: 'A', chosen: 'B', kind: 'bank' })).toThrow(RangeError);

@@ -57,7 +57,8 @@ function gridsOf(name) {
   }
   return seen.get(name);
 }
-const standsOf = (name) => gridsOf(name).flatMap(({ where, cells }) => cells.filter((cell) => cell.standIn).map((cell) => ({ where, cell, wiki: cell.ref.wikiName, by: index().nameOf(cell.standIn.ownedId) })));
+// The ammunition of a weapon that stands in takes any free slot, and has a test of its own below.
+const standsOf = (name) => gridsOf(name).flatMap(({ where, cells }) => cells.filter((cell) => cell.standIn && cell.standIn.kind !== 'ammo').map((cell) => ({ where, cell, wiki: cell.ref.wikiName, by: index().nameOf(cell.standIn.ownedId) })));
 
 // [what the wiki packs, the only things that do its job]
 const ONLY = [
@@ -99,6 +100,29 @@ describe('stand-ins over every inventory of the golden pages', () => {
       }
     });
   }
+
+  it('standIns: a weapon that stands in has its ammunition worn or packed, or says what it lacks', () => {
+    const FIRES = [[/crossbow$/i, /bolts/i], [/(shortbow|longbow|twisted bow|dark bow)( \(i\))?$/i, /arrow/i]];
+    const tally = { fed: 0, brought: 0, said: 0 };
+    for (const name of Object.keys(ACCOUNTS)) {
+      for (const { where, worn, cells } of gridsOf(name)) {
+        const drawn = cells.filter((cell) => cell.held > 0).map((cell) => (cell.standIn ? index().nameOf(cell.standIn.ownedId) : (cell.heldAs ?? cell.ref)?.wikiName ?? ''));
+        const all = [...drawn, ...worn.map((id) => index().nameOf(id))];
+        for (const cell of cells.filter((each) => each.standIn?.slot === 'weapon')) {
+          const weapon = index().nameOf(cell.standIn.ownedId);
+          const fires = FIRES.find(([bow]) => bow.test(weapon))?.[1];
+          if (fires === undefined || /^karil/i.test(weapon)) continue;
+          const fed = all.some((item) => fires.test(item));
+          expect(fed || /^INV_SWITCH_(NO_)?AMMO$/.test(cell.warning?.code ?? ''), `${where}: ${weapon}`).toBe(true);
+          tally[fed ? 'fed' : 'said'] += 1;
+        }
+        tally.brought += cells.filter((cell) => cell.standIn?.kind === 'ammo').length;
+      }
+    }
+    expect(tally.fed).toBeGreaterThan(50);
+    expect(tally.brought).toBeGreaterThan(20);
+    expect(tally.said).toBeGreaterThan(0);
+  });
 
   it('standIns: the same cells are filled however many copies are held', () => {
     const shape = (name) => gridsOf(name).map(({ cells }) => cells.map((cell) => (cell.standIn ? index().nameOf(cell.standIn.ownedId) : cell.status === 'covered' || cell.status === 'spare' ? 'used' : 'own')));
