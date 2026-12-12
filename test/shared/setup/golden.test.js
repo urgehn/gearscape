@@ -728,8 +728,11 @@ describe('golden', () => {
             expect(inventory.overflow.map((cell) => cell.raw), where).toEqual(grid.overflow.map((cell) => cell.raw));
             // Every cell has its answer, and the lines count each cell once: a stack by its amount.
             for (const cell of shown) expect(cell.status !== null && cell.reason !== null, `${where}: ${cell.raw}`).toBe(true);
-            const carried = mode === 'bank' ? inventory.lines.filter((line) => !shown.some((cell) => cell.ref?.wikiName === line.ref?.wikiName && cell.clsText === line.clsText)).length : 0;
-            const counted = inventory.lines.reduce((sum, line) => sum + line.need, 0) - carried;
+            // What fills the cells the wiki's items leave has a line of its own, which counts nothing.
+            const lines = inventory.lines.filter((line) => line.fills !== true);
+            expect(inventory.lines.filter((line) => line.fills === true).every((line) => mode === 'bank' && line.need === null && line.have === null), where).toBe(true);
+            const carried = mode === 'bank' ? lines.filter((line) => !shown.some((cell) => cell.ref?.wikiName === line.ref?.wikiName && cell.clsText === line.clsText)).length : 0;
+            const counted = lines.reduce((sum, line) => sum + line.need, 0) - carried;
             expect(counted, where).toBe(written.reduce((sum, cell) => sum + (cell.qty ?? 1), 0));
             cells += shown.length;
           });

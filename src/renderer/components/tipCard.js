@@ -25,6 +25,8 @@ export const TIP_STATES = Object.freeze({
   kept: ['tip-state-kept', 'kept on death'],
   // A switch GearScape adds to the wiki's grid of "Void with switches" (the set alternative plan, D28).
   switch: ['tip-state-other', 'switch'],
+  // More to heal with in a slot that has nothing of its own to hold (INV_SPARE).
+  spare: ['tip-state-other', 'more healing'],
 });
 
 // → the attributes that tie an element to its card: the id of the card in data-tip, which

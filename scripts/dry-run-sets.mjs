@@ -23,22 +23,30 @@ import { sectionValue } from '../src/shared/account.js';
 import { parsePage } from '../src/shared/setup/page.js';
 import { cheapUnder, wildernessCheckData } from './dry-run-wilderness.mjs';
 
-// The kinds of a stand-in (D3, D4), as the app names them (STAND_IN_KINDS of switches.js, which
-// this module does not read; a test holds the two equal).
-export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
+// The kinds of a stand-in, as the app names them (STAND_IN_KINDS of switches.js, which this module
+// does not read; a test holds the two equal): those the tables that name the wiki's item give (D3,
+// D4), then what else the bank puts there.
+const TABLE_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
+export const SWITCH_KINDS = Object.freeze([...TABLE_KINDS, 'version', 'page', 'bank', 'anySpecial', 'swap']);
+// The kinds of a stand-in of a special-attack weapon, which one the setup carries may be.
+const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
 // The faults of the check (5.1), in the order the report and the verdict name them.
-export const SWITCH_FAULTS = Object.freeze(['switchLeftEmpty', 'specialLeftEmpty', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
+export const SWITCH_FAULTS = Object.freeze(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
 const FAULT_LABELS = Object.freeze({
+  slotLeftEmpty: ['slot is left empty while food is left in the bank', 'slots are left empty while food is left in the bank'],
   switchLeftEmpty: ['gear-switch cell is left empty where a stand-in is found', 'gear-switch cells are left empty where a stand-in is found'],
   specialLeftEmpty: ['special-attack cell is left empty where a stand-in is found', 'special-attack cells are left empty where a stand-in is found'],
+  coveredWrong: ['covered cell names nothing that does its job', 'covered cells name nothing that does their job'],
   standInNotDrawn: ['stand-in is not drawn', 'stand-ins are not drawn'],
-  standInWrongRole: ['stand-in is no candidate of the tables that name its item', 'stand-ins are no candidates of the tables that name their items'],
+  standInWrongRole: ['stand-in is none for its item', 'stand-ins are none for their items'],
   standInInRecommended: ['stand-in stands in Recommended', 'stand-ins stand in Recommended'],
 });
 const REPORT_LABELS = Object.freeze({
+  slotLeftEmpty: 'slots left empty with food left',
   switchLeftEmpty: 'gear-switch cells left empty with a stand-in found',
   specialLeftEmpty: 'special-attack cells left empty with a stand-in found',
+  coveredWrong: 'covered cells with nothing that covers them',
   standInNotDrawn: 'stand-ins not drawn',
   standInWrongRole: 'stand-ins of another role',
   standInInRecommended: 'stand-ins in Recommended',
@@ -72,14 +80,16 @@ const STAFF_CATEGORIES = Object.freeze(['Staff', 'Powered Staff', 'Bladed Staff'
 const MAGIC_DAMAGE_WEIGHT = 10;
 // The bows that make their own arrows, by the start of their name.
 const OWN_AMMO_BOWS = Object.freeze(['bow of faerdhinen', 'crystal bow', "craw's bow", 'webweaver bow']);
-// What a weapon fires from the ammunition slot; a blessing fires nothing (D8).
-const FIRED_KINDS = Object.freeze(['arrow', 'bolt', 'boltRack', 'javelin', 'atlatlDart']);
 // A weapon of these categories held more than once is worn as its stack (D25).
 const STACK_CATEGORIES = Object.freeze(['Thrown', 'Chinchompas']);
 // A wiki name with a poison mark (D4).
 const POISONED = /\(p\+{0,2}\)\s*$/i;
+// A set worn for what it does whole, whose pieces nothing stands in for (takeover.js, SET_JOB), and the
+// sets whose pieces stand in for nothing by themselves, by their names.
+const WHOLE_SET = /^guthan's /i;
+const SET_PIECE = /^(elite void|void|superior elite void|decorative|inquisitor's|justiciar|obsidian|guthan's|dharok's|verac's|torag's|karil's|ahrim's|bloodbark|swampbark) /i;
 // The statuses of a cell of which something was found, as the found-only rule reads them (10.6).
-const FOUND = Object.freeze(['owned', 'partial', 'otherDose', 'substitute']);
+const FOUND = Object.freeze(['owned', 'partial', 'otherDose', 'substitute', 'spare']);
 const HELD_FOUND = Object.freeze(['owned', 'partial', 'otherDose']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -163,7 +173,8 @@ const asksNoSlot = (slot) => slot === null || slot === undefined || slot === SPE
 // → what switchCheck() reads, with nothing the engines built:
 //   { resolve(wikiName, slot) → [itemId], gearOf(id) → equipment row | null, nameOf(id),
 //     isBroken(id), holding(account) → { known, qty(id), marked(id) },
-//     tablesOf(view) → { tables: [OwnTable], byId, labels, roles }, cheap(id, limit) → boolean }
+//     tablesOf(view) → { tables: [OwnTable], byId, labels, roles }, cheap(id, limit) → boolean,
+//     foods: [{ page, ids }], skilling(activityId) → boolean }
 // The readings it builds as it goes (names, pages, activities, accounts) are kept for the next view.
 export function switchCheckData(tables, values, { pageOf = null } = {}) {
   // The item rows: by page, by name, and the row that owns an id (the default version first, then by
@@ -402,7 +413,15 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
     return cheapUnder(risks.riskOf(id), limit);
   };
 
-  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap };
+  // The food of the curated class and of what may follow it, by their item pages, in that order; and the
+  // activities of the bosses the curated table calls skilling bosses.
+  const food = listOf(tables?.consumableClasses?.classes).find((entry) => entry?.id === 'food');
+  const foods = [...listOf(food?.members).flatMap((member) => listOf(member?.pages)), ...listOf(food?.also)].filter(isText)
+    .map((page) => ({ page, ids: idsOf(byPage.get(lower(page))) })).filter(({ ids }) => ids.length > 0);
+  const skillingBosses = new Set(listOf(tables?.bossKeys?.rows ?? tables?.bossKeys?.bosses).filter((row) => row?.skilling === true).map((row) => `boss:${row.key}`));
+  const skilling = (activityId) => skillingBosses.has(activityId);
+
+  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling };
 }
 
 // --- The check of one view ---------------------------------------------------------------------
@@ -441,7 +460,6 @@ function readRole(data, own, ref, row) {
   if (special.length > 0) return { kind: 'special', cls, poisoned: POISONED.test(ref.wikiName), ...of(special) };
   return null;
 }
-const isWeaponRole = (role) => role?.kind === 'special' || (role?.kind === 'gear' && role.slot === 'weapon');
 
 // The first candidate of a role (D3, D4) that `accepts`, with its kind and the table it comes from:
 // the alternatives of the naming cells (cell); the pick of the role's slot in each naming table's
@@ -503,31 +521,32 @@ const count = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
 //   account   the account the view was built for
 //   setups    Map<variantId, SetupResult>: the bank-mode setups the dry run built of the activity's
 //             tables for the same call (the naming tables' picks)
-// → { faults: [{ fault, problem }], counts: { stoodIn: { [kind]: n }, noRole, noRoleWeapon } }
+// → { faults: [{ fault, problem }], counts: { stoodIn: { [kind]: n }, covered, spare, empty } }
 //   Per inventory of the view (its own and those below it), in bank mode with a known bank:
-//   switchLeftEmpty       a gear-switch cell left empty while a candidate of its role is held, whole,
-//                         not marked, of the item's class and slot (a fill of a weapon of its
-//                         category; ammunition of its kind, no blessing, fired by a weapon the setup
-//                         wears or the grid holds), within the limit under a risk profile whose switch
-//                         is on, and not taken: worn by the setup on screen (a stack it wears with every
-//                         copy), carried by it, named by a cell of the grid, or the stand-in of a cell
-//                         judged before (a weapon role first, then the others, each in wiki order), each
-//                         up to what is held
-//   specialLeftEmpty      the same for a special-attack cell, whose candidates the setup's carried
-//                         weapons do not take; none for a poisoned name
+//   slotLeftEmpty         one of the 28 slots that the wiki fills holds nothing while food of the curated
+//                         class is left in the bank; not for a skilling activity
+//   switchLeftEmpty       a gear-switch cell said to be without a stand-in while a candidate of its role is
+//                         held, in use or not, whole, not marked, of the item's class and slot
+//                         (ammunition of its kind, no blessing, fired by a weapon the setup wears or the
+//                         grid holds), and within the limit under a risk profile whose switch is on
+//   specialLeftEmpty      the same for a special-attack cell; none for a poisoned name
+//   coveredWrong          a cell said to be covered by an item that is not held, or, where the setup is
+//                         said to wear it, that the setup does not wear
 //   standInNotDrawn       a stand-in none of whose cells holds anything, or whose group has no line of
 //                         a substitute: "From my bank" draws it neither as a cell nor as a line
-//   standInWrongRole      a stand-in that is no candidate of its kind of the table it names: its item
-//                         has no role here, or the stand-in is not held whole, is of another class or
-//                         slot, is taken (as above), is not on that table's naming cell or other rows,
-//                         or is not its pick
+//   standInWrongRole      a stand-in that is not held whole, is of another slot (but for the shield of a
+//                         swapped style) or, for a weapon and ammunition, of another class, costs more than
+//                         the limit to lose, or is in more places than it is held: worn by the setup (a
+//                         stack it wears with every copy), carried by it (for a gear switch), named by a
+//                         cell, the stand-in of another group; or one said to come from a table that names
+//                         the wiki's item and is no candidate of that kind of it
 //   In Recommended:
-//   standInInRecommended  a cell with a stand-in
-//   counts.stoodIn: the cells with a stand-in, by kind; noRole: the gear-switch cells left empty whose
-//   item no list of a table names (D5), noRoleWeapon those of them of the weapon slot.
+//   standInInRecommended  a cell with a stand-in, one said to be covered, or one that holds food instead
+//   counts.stoodIn: the cells with a stand-in, by kind; covered: the cells whose job an item in use does;
+//   spare: the slots that hold more to heal with; empty: the cells of the 28 that hold nothing.
 export function switchCheck(view, own) {
   const faults = [];
-  const counts = { stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])), noRole: 0, noRoleWeapon: 0 };
+  const counts = { stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])), covered: 0, spare: 0, empty: 0 };
   const fault = (name, problem) => faults.push({ fault: name, problem: `${name}: ${problem}` });
   const result = isObject(view?.result) ? view.result : null;
   if (result === null) return { faults, counts };
@@ -535,9 +554,13 @@ export function switchCheck(view, own) {
   const cellsOf = (inventory) => [...listOf(inventory.cells), ...listOf(inventory.overflow)].filter(isObject);
 
   const { data, account, setups } = own;
+  const name = (id) => data.nameOf(id);
   if (result.mode !== 'bank') {
     for (const inventory of inventories) {
-      for (const cell of cellsOf(inventory).filter((each) => isObject(each.standIn))) fault('standInInRecommended', `${inventory.label}: ${cell.ref?.wikiName} is stood in by ${data.nameOf(cell.standIn.ownedId)} in Recommended`);
+      for (const cell of cellsOf(inventory)) {
+        if (isObject(cell.standIn)) fault('standInInRecommended', `${inventory.label}: ${cell.ref?.wikiName} is stood in by ${name(cell.standIn.ownedId)} in Recommended`);
+        else if (['covered', 'spare'].includes(cell.status)) fault('standInInRecommended', `${inventory.label}: ${cell.ref?.wikiName ?? cell.raw} is ${cell.status} in Recommended`);
+      }
     }
     return { faults, counts };
   }
@@ -545,30 +568,34 @@ export function switchCheck(view, own) {
   if (result.context?.bankKnown !== true || !held.known) return { faults, counts };
 
   const tables = data.tablesOf(view);
-  const name = (id) => data.nameOf(id);
   const worn = WORN.map((slot) => result.slots?.[slot]?.pick?.ownedId).filter(Number.isInteger);
   const stacks = new Set(worn.filter((id) => {
     const row = data.gearOf(id);
     return row?.slot === 'ammo' || (row?.slot === 'weapon' && STACK_CATEGORIES.includes(row.category) && held.qty(id) > 1);
   }));
   const carried = listOf(result.special).map((entry) => entry?.ownedId).filter(Number.isInteger);
-  const carriedUses = new Map();
-  for (const id of carried) count(carriedUses, id);
   const limit = isObject(result.risk) && result.risk.on === true ? result.risk.limit : null;
   const weaponRow = (id) => {
     const row = data.gearOf(id);
     return row?.slot === 'weapon' ? row : null;
   };
+  const total = (ids) => ids.reduce((sum, id) => sum + held.qty(id), 0);
 
   for (const inventory of inventories) {
     if (inventory.annotated !== true) continue;
+    const slots = listOf(inventory.cells).filter(isObject);
+    counts.covered += cellsOf(inventory).filter((cell) => cell.status === 'covered').length;
+    counts.spare += slots.filter((cell) => cell.status === 'spare').length;
+    const bare = slots.filter((cell) => cell.held === 0);
+    counts.empty += bare.length;
+    if (bare.length > 0 && !data.skilling(view.activity?.id)) {
+      // What the grid draws of a food, by the name each cell is drawn as.
+      const drawnAs = (cell) => (['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref);
+      const left = data.foods.find(({ ids }) => total(ids) > cellsOf(inventory).filter((cell) => cell.held > 0 && ids.includes(drawnAs(cell)?.id)).reduce((sum, cell) => sum + cell.held, 0));
+      for (const cell of left === undefined ? [] : bare) fault('slotLeftEmpty', `${inventory.label}: ${cell.ref?.wikiName ?? cell.clsText ?? cell.raw} is left empty, and ${left.page} is left in the bank`);
+    }
+
     const items = cellsOf(inventory).filter((cell) => isObject(cell.ref) && cell.ref.kind !== 'text' && isText(cell.ref.wikiName));
-    // What is in use before any stand-in: what the setup wears, and every id an item cell names, once
-    // per cell. The stand-ins add theirs as the groups are judged.
-    const uses = new Map();
-    for (const id of worn) count(uses, id);
-    for (const cell of items) for (const id of data.resolve(cell.ref.wikiName, null)) count(uses, id);
-    const stoodUses = new Map();
     // The groups of cells that name one item, each with the role of its item where it is a gear switch.
     const groups = new Map();
     for (const cell of items) {
@@ -582,7 +609,12 @@ export function switchCheck(view, own) {
       if (group.stand === null && isObject(cell.standIn)) group.stand = cell.standIn;
     }
     const judged = [...groups.values()];
-    const order = [...judged.filter((group) => isWeaponRole(group.role)), ...judged.filter((group) => !isWeaponRole(group.role))];
+    // What is in use: what the setup wears, every id an item cell names, once per cell, and what stands
+    // in, once per group.
+    const uses = new Map();
+    for (const id of worn) count(uses, id);
+    for (const cell of items) for (const id of data.resolve(cell.ref.wikiName, null)) count(uses, id);
+    for (const group of judged) if (group.stand !== null) count(uses, group.stand.ownedId);
     // The weapons an ammunition stand-in may be fired by: what the setup wears, every weapon cell of
     // the grid that is found, and every weapon that stands in.
     const weapons = worn.map(weaponRow).filter(isObject);
@@ -594,37 +626,30 @@ export function switchCheck(view, own) {
       if (stoodWeapon !== null) weapons.push(stoodWeapon);
     }
 
-    for (const group of order) {
+    for (const group of judged) {
       const where = `${inventory.label}: ${group.ref.wikiName}`;
-      const { role, stand } = group;
-      // An id is taken while as many of its uses are counted as copies are held: worn, named, stood
-      // in before, and for a gear role carried; a stack the setup wears with every copy.
-      const free = (id) => !stacks.has(id) && held.qty(id) > (uses.get(id) ?? 0) + (stoodUses.get(id) ?? 0) + (role?.kind === 'gear' ? carriedUses.get(id) ?? 0 : 0);
-      // Whether a held copy may stand in for the role as a candidate of a kind; null where it may,
-      // else why not.
-      const refused = (id, kind) => {
+      const { role, stand, row: wiki } = group;
+      // Why a held copy may not stand in for the wiki's item at all; null where it may. loose: a piece of
+      // armour of another class, which a table that lists it there lets through.
+      const refused = (id, loose = false) => {
         if (!(held.qty(id) > 0)) return 'is not held';
         if (held.marked(id)) return 'is marked';
         if (data.isBroken(id)) return 'is broken';
         const row = data.gearOf(id);
         if (!isObject(row)) return 'has no equipment row';
-        if (classOf(row) !== role.cls) return `is ${classOf(row) ?? 'of no class'}, the wiki item ${role.cls ?? 'of no class'}`;
-        if (role.kind === 'gear' && row.slot !== role.slot) return `is of the slot ${row.slot}, the wiki item ${role.slot}`;
-        if (kind === 'fill' && role.slot === 'weapon' && row.category !== role.category) return `is a fill of the category ${row.category}, the wiki item ${role.category}`;
-        if (role.kind === 'gear' && role.slot === 'ammo') {
+        if (wiki === null) return 'stands in for an item without an equipment row';
+        if (row.slot !== wiki.slot) return `is of the slot ${row.slot}, the wiki item ${wiki.slot}`;
+        if (classOf(row) !== classOf(wiki) && !loose) return `is ${classOf(row) ?? 'of no class'}, the wiki item ${classOf(wiki) ?? 'of no class'}`;
+        if (wiki.slot === 'ammo') {
           const kindOf = ammoKind(row);
-          if (kindOf !== role.takes || kindOf === 'blessing') return `is ammunition of the kind ${kindOf}, the wiki item ${role.takes}`;
+          if (kindOf !== ammoKind(wiki) || kindOf === 'blessing') return `is ammunition of the kind ${kindOf}, the wiki item ${ammoKind(wiki)}`;
           if (!weapons.some((weapon) => firedBy(weapon) === kindOf)) return 'is fired by no weapon the setup wears or the grid holds';
         }
-        if (limit !== null && !data.cheap(id, limit)) return `costs more than ${limit} gp to lose`;
-        if (!free(id)) return 'is taken: worn or carried by the setup, named by a cell, or the stand-in of a cell before';
-        return null;
+        return limit !== null && !data.cheap(id, limit) ? `costs more than ${limit} gp to lose` : null;
       };
-      const stands = role !== null && !(role.kind === 'special' && role.poisoned) && !(role.kind === 'gear' && role.slot === 'ammo' && !FIRED_KINDS.includes(role.takes));
 
       if (stand !== null) {
-        // A group of several cells hands its stand-in out as it holds it: the cells past what is
-        // held hold nothing, as those of the wiki's own item do. One of them at least is drawn.
+        // A group of several cells hands its stand-in out as it holds it. One of them at least is drawn.
         const stoodCells = group.cells.filter((each) => isObject(each.standIn));
         for (const cell of stoodCells) if (SWITCH_KINDS.includes(cell.standIn.kind)) counts.stoodIn[cell.standIn.kind] += 1;
         if (!stoodCells.some((cell) => cell.held > 0 && isFilled(cell))) fault('standInNotDrawn', `${where} is stood in by ${name(stand.ownedId)}, and its cells hold ${stoodCells.map((cell) => String(cell.held)).join(', ')}`);
@@ -632,31 +657,37 @@ export function switchCheck(view, own) {
         if (!line) fault('standInNotDrawn', `${where} is stood in by ${name(stand.ownedId)}, and no line of the group is drawn`);
 
         const id = stand.ownedId;
+        const row = data.gearOf(id);
+        const swap = stand.kind === 'swap';
+        const armour = wiki !== null && !['weapon', 'ammo'].includes(wiki.slot);
         const what = `${where} is stood in by ${name(id)} (${stand.kind}, ${stand.variantId})`;
-        if (!stands) fault('standInWrongRole', `${what}, and ${role === null ? 'no list of a table names the wiki item' : 'the wiki item takes no stand-in'}`);
-        else {
-          const why = refused(id, stand.kind);
-          const offered = firstCandidate(role, setups, carried, (each, kind, table) => each === id && kind === stand.kind && table === stand.variantId) !== null;
-          const row = data.gearOf(id);
-          if (why !== null) fault('standInWrongRole', `${what}, and it ${why}`);
-          else if (!offered) fault('standInWrongRole', `${what}, and it is no ${stand.kind} candidate of that table`);
-          else if (stand.cls !== classOf(row) || (role.kind === 'gear' && stand.slot !== row.slot)) fault('standInWrongRole', `${what}, and it says ${stand.cls} ${stand.slot}, its row ${classOf(row)} ${row.slot}`);
+        const wrong = (why) => fault('standInWrongRole', `${what}, and ${why}`);
+        const why = swap && row?.slot === 'shield' ? (held.qty(id) > 0 ? null : 'is not held') : refused(id, swap || stand.kind === 'version' || (armour && stand.kind !== 'bank'));
+        const places = stacks.has(id) ? Infinity : (uses.get(id) ?? 0) + (SPECIAL_KINDS.includes(stand.kind) ? 0 : carried.filter((each) => each === id).length);
+        if (!SWITCH_KINDS.includes(stand.kind)) wrong(`the app has no kind ${stand.kind}`);
+        else if (why !== null) wrong(`it ${why}`);
+        else if (places > held.qty(id)) wrong('it is taken: worn or carried by the setup, named by a cell, or the stand-in of another');
+        else if (stand.cls !== classOf(row) || stand.slot !== row.slot) wrong(`it says ${stand.cls} ${stand.slot}, its row ${classOf(row)} ${row.slot}`);
+        else if (TABLE_KINDS.includes(stand.kind)) {
+          if (role === null) wrong('no list of a table names the wiki item');
+          else if (firstCandidate(role, setups, carried, (each, kind, table) => each === id && kind === stand.kind && table === stand.variantId) === null) wrong(`it is no ${stand.kind} candidate of that table`);
         }
-        count(stoodUses, id);
         continue;
       }
 
-      if (group.cells[0].status !== 'missing' || group.row === null) continue;
-      if (role === null) {
-        counts.noRole += group.cells.length;
-        if (group.row.slot === 'weapon') counts.noRoleWeapon += group.cells.length;
+      const covering = group.cells.map((cell) => cell.coveredBy).find(isObject) ?? null;
+      if (covering !== null) {
+        if (!(held.qty(covering.ownedId) > 0)) fault('coveredWrong', `${where} is covered by ${name(covering.ownedId)}, which is not held`);
+        else if (covering.by === 'worn' && !worn.includes(covering.ownedId)) fault('coveredWrong', `${where} is covered by ${name(covering.ownedId)}, which the setup does not wear`);
         continue;
       }
-      if (!stands) continue;
-      const found = firstCandidate(role, setups, carried, (id, kind) => refused(id, kind) === null);
+      if (group.row === null || role === null || !group.cells.every((cell) => ['missing', 'spare'].includes(cell.status))) continue;
+      if (total(data.resolve(group.ref.wikiName, null)) > 0 || WHOLE_SET.test(group.ref.wikiName) || (role.kind === 'special' && role.poisoned)) continue;
+      // What fills the slot of a setup does nothing of what an item of no class is worn for.
+      const found = firstCandidate(role, setups, carried, (id, kind) => refused(id) === null && !(kind === 'fill' && role.cls === null) && !SET_PIECE.test(name(id)));
       if (found) {
         const label = tables.labels.get(found.table) ?? found.table;
-        fault(role.kind === 'special' ? 'specialLeftEmpty' : 'switchLeftEmpty', `${where} is left empty, and ${name(found.id)} (${found.kind}, ${label}) is held and free`);
+        fault(role.kind === 'special' ? 'specialLeftEmpty' : 'switchLeftEmpty', `${where} is left empty, and ${name(found.id)} (${found.kind}, ${label}) is held`);
       }
     }
   }
@@ -667,7 +698,7 @@ export function switchCheck(view, own) {
 
 // → SwitchTally { stats, problems, add(checked, where), threw(where, error), page(), time(key, ms) }:
 // what the switch check counted over the views of the switch pass (measureSwitchPass of dry-run.mjs).
-//   stats { views, pages, threw, stoodIn: { [kind]: n }, noRole, noRoleWeapon, faults: { [fault]: n },
+//   stats { views, pages, threw, stoodIn: { [kind]: n }, covered, spare, empty, faults: { [fault]: n },
 //           ms: { check, pass } }
 //   views: the views checked, in both modes; pages: the pages of the gear-tables dataset built as
 //   activities of their own; threw: the calls and builds that threw; ms.check: the time the checks
@@ -678,8 +709,9 @@ export function switchTally() {
     pages: 0,
     threw: 0,
     stoodIn: Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0])),
-    noRole: 0,
-    noRoleWeapon: 0,
+    covered: 0,
+    spare: 0,
+    empty: 0,
     faults: Object.fromEntries(SWITCH_FAULTS.map((fault) => [fault, 0])),
     ms: { check: 0, pass: 0 },
   };
@@ -690,8 +722,7 @@ export function switchTally() {
     add({ faults, counts }, where) {
       stats.views += 1;
       for (const kind of SWITCH_KINDS) stats.stoodIn[kind] += counts.stoodIn[kind];
-      stats.noRole += counts.noRole;
-      stats.noRoleWeapon += counts.noRoleWeapon;
+      for (const key of ['covered', 'spare', 'empty']) stats[key] += counts[key];
       for (const { fault, problem } of faults) {
         stats.faults[fault] += 1;
         problems.push(`${where}: ${problem}`);
@@ -721,8 +752,9 @@ export function switchReportLines(switches, line) {
   line('sets switch cells stood in', SWITCH_KINDS.reduce((sum, kind) => sum + (switches.stoodIn?.[kind] ?? 0), 0));
   for (const kind of SWITCH_KINDS) line(`sets switch cells stood in ${kind}`, switches.stoodIn?.[kind]);
   for (const fault of SWITCH_FAULTS) line(`sets switch ${REPORT_LABELS[fault]}`, switches.faults?.[fault]);
-  line('sets switch cells with no role', switches.noRole);
-  line('sets switch cells with no role (weapon slot)', switches.noRoleWeapon);
+  line('sets switch cells covered by an item in use', switches.covered);
+  line('sets switch slots with more to heal with', switches.spare);
+  line('sets switch slots that hold nothing', switches.empty);
   line('sets switch ms the checks', switches.ms?.check);
   line('sets switch ms the pass', switches.ms?.pass);
 }

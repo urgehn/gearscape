@@ -26,6 +26,7 @@ import {
   prices,
   requiredIndex,
   slayerEntry,
+  specialOrder,
   staffOrder,
   syntheticPage,
   tables,
@@ -72,6 +73,7 @@ describe('context', () => {
     expect(ctx.prices).toBe(prices());
     expect(ctx.monsters).toBe(monsterRows());
     expect(ctx.weaponOrder).toBe(weaponOrder());
+    expect(ctx.specialOrder).toBe(specialOrder());
     expect(ctx.staffOrder).toBe(staffOrder());
     expect(ctx.classIndex).toBe(classIndex());
     expect(ctx.requiredIndex).toBe(requiredIndex());
@@ -81,6 +83,7 @@ describe('context', () => {
     // death table too.
     const bare = createSetupContext({ account, index: index() });
     expect(bare.weaponOrder).toBeNull();
+    expect(bare.specialOrder).toBeNull();
     expect(bare.staffOrder).toBeNull();
     expect(bare.classIndex).toBeNull();
     expect(bare.requiredIndex).toBeNull();
@@ -97,7 +100,7 @@ describe('context', () => {
     expect(progress.questParts).toBe(questParts);
     expect(Object.keys(ctx).sort()).toEqual([
       'account', 'caTiers', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'groups', 'index', 'monsters', 'monstersOf',
-      'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'staffOrder', 'weaponOrder',
+      'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'specialOrder', 'staffOrder', 'weaponOrder',
     ]);
   });
 

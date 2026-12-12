@@ -1155,11 +1155,12 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     const cells = (result) => result.inventories[0].cells.slice(0, 2).map((cell) => [cell.status, cell.standIn?.kind ?? null, cell.chosen?.wikiName ?? null]);
 
     // One whip, worn: the claws' cell takes the Voidwaker the setup carries; the tentacle's cell
-    // finds the whip, its table's pick, worn, and stays empty.
+    // finds the whip, its table's pick, worn, and is covered by it (the bank has no food for its slot).
     const one = built([[ABYSSAL_WHIP], [VOIDWAKER]]);
     expect(one.slots.weapon.pick.ownedId).toBe(ABYSSAL_WHIP);
     expect(one.special.map((entry) => entry.ownedId)).toEqual([VOIDWAKER]);
-    expect(cells(one)).toEqual([['substitute', 'carried', 'Voidwaker'], ['missing', null, null]]);
+    expect(cells(one)).toEqual([['substitute', 'carried', 'Voidwaker'], ['covered', null, null]]);
+    expect(one.inventories[0].cells[1].coveredBy).toEqual({ ownedId: ABYSSAL_WHIP, wikiName: 'Abyssal whip', by: 'worn' });
     // Two whips: one is worn, the other stands in for the tentacle as the table's pick.
     expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]]))).toEqual([['substitute', 'carried', 'Voidwaker'], ['substitute', 'listed', 'Abyssal whip']]);
     // Recommended stays the wiki as written.
@@ -1971,10 +1972,11 @@ describe('buildSetup: set tabs', () => {
     expect(blowpipe.inventories[0].switches).toBe(0);
     expect(notesOf(blowpipe, 'SWITCH_MISSING')).toEqual([]);
     // The Ranged table's Armadyl crossbow in the grid, not found, and nothing to stand in for it:
-    // the cell is a weapon switch of ranged, so nothing is added, and the grid draws no weapon.
+    // the cell is a weapon switch of ranged, so nothing is added, and the grid draws no weapon (its slot
+    // holds food).
     const empty = switchesSetup(hybrid(['Void ranger helm', 'Armadyl crossbow']), [...VOID_SET, TRIDENT_OF_THE_SEAS, SHARK]);
     expect(empty.inventories[0].switches).toBe(0);
-    expect(empty.inventories[0].cells[1]).toMatchObject({ status: 'missing', held: 0 });
+    expect(empty.inventories[0].cells[1]).toMatchObject({ status: 'spare', chosen: { wikiName: 'Shark' }, standIn: null, coveredBy: null });
     expect(notesOf(empty, 'SWITCH_MISSING')).toEqual([missing]);
     // With the crossbow held it is added, or found in the grid's cell: nothing is missing.
     expect(notesOf(switchesSetup(hybrid(['Void ranger helm', 'Shark']), [...VOID_SET, TRIDENT_OF_THE_SEAS, ARMADYL_CROSSBOW, SHARK]), 'SWITCH_MISSING')).toEqual([]);

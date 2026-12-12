@@ -759,7 +759,7 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   // The slots of an inventory panel, each from its opening tag on.
   const slotsOfPack = (pack) => pack.split('<div class="inv-slot').slice(1);
   const packsIn = (markup) => markup.split('<div class="inv-pack ').slice(1);
-  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
+  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute', 'spare'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
   // Whether the synced bank fills a cell (`held`, shared/setup/inventory.js).
   const filledCell = (cell) => foundStatus(cell) && cell.held > 0;
   // The bank setups of the fixtures, of a boss and of a Slayer task: own inventories, none of
@@ -777,14 +777,18 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   it('draws a cell only where its item, another dose, a part or a substitute was found; the others are empty slots, without a mark', () => {
     const view = setupView('bank');
     const [inventory] = view.result.inventories;
+    // Two cells as a bank without food left leaves them: the job of one is done by an item in use,
+    // nothing was found for the other.
+    Object.assign(inventory.cells[26], { status: 'covered', held: 0, chosen: null });
+    Object.assign(inventory.cells[27], { status: 'missing', held: 0, chosen: null });
     const pack = elementOf(draw(view), '<div class="doll-col doll-pack">');
     const slots = slotsOfPack(pack);
 
-    // Vorkath for the mid bank: three Guthix rests were not found; five cells were filled by a
-    // substitute: the Diamond bolts (e) and the Toxic blowpipe stand in for the wiki's Diamond
+    // Vorkath for the mid bank: three Guthix rests were not found, and their slots hold food (here the
+    // first of them); five cells were filled by a substitute: the Diamond bolts (e) and the Toxic blowpipe stand in for the wiki's Diamond
     // dragon bolts (e) and Zaryte crossbow (the set alternative plan, task 2), three consumables
     // of other classes for the wiki's potions.
-    expect(inventory.cells.filter((cell) => cell?.status === 'missing')).toHaveLength(3);
+    expect(inventory.cells.map((cell) => cell?.status).slice(25)).toEqual(['spare', 'covered', 'missing']);
     expect(inventory.cells.filter((cell) => cell?.status === 'substitute')).toHaveLength(5);
     expect(slots).toHaveLength(28);
     inventory.cells.forEach((cell, i) => {
@@ -795,7 +799,12 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     const swapped = inventory.cells.findIndex((cell) => cell?.status === 'substitute');
     expect(slots[swapped]).toContain(`aria-label="${escapeHtml(inventory.cells[swapped].chosen.wikiName)}"`);
     expect(pack).not.toMatch(/inv-missing|inv-unresolved|tip-state-missing|>not found</);
-    expect(pack).not.toContain('Guthix rest');
+    expect(count(pack, 'inv-slot-empty')).toBe(2);
+    // The food in the slot of the Guthix rest is named as itself, says why it is there, counts nothing.
+    expect(slots[25]).toContain('aria-label="Shark"');
+    expect(sentencesIn(cardOf(pack, 'tip-inv-25'))).toEqual([sentence(reason('INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }))]);
+    expect(cardOf(pack, 'tip-inv-25')).not.toContain('tip-count');
+    expect(pack).not.toMatch(/(?:alt|aria-label)="Guthix rest"/);
     // The wiki's bolts are drawn nowhere; the sentence of their stand-in names them.
     expect(pack).not.toMatch(/(?:alt|aria-label)="Diamond dragon bolts \(e\)"/);
     // Its card names the item that stands in, says why, and counts nothing: what is held of the

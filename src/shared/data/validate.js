@@ -725,6 +725,22 @@ export function validateConsumableClasses(table, { index }) {
     for (const page of pages) {
       if (index.idsOfPage(page).length === 0) say(`no item page "${page}"`);
     }
+    // also: item pages of the same class that are offered after every member. counts: item pages the
+    // wiki packs for the job of the class, which are never offered themselves.
+    for (const list of ['also', 'counts']) {
+      if (entry[list] === undefined) continue;
+      if (!isTextList(entry[list])) {
+        say(`${list} must be a list of pages`);
+        continue;
+      }
+      for (const page of entry[list]) {
+        // A page of a member of two may be offered by itself after the members.
+        const alone = members.some((member) => member?.all !== true && listOfReq(member?.pages).includes(page));
+        if (index.idsOfPage(page).length === 0) say(`no item page "${page}" (${list})`);
+        if (alone) say(`"${page}" is a member and stands in ${list} as well`);
+        if (list === 'counts' && listOfReq(entry.also).includes(page)) say(`"${page}" stands in also and in counts`);
+      }
+    }
   });
 
   if (!isObject(table.placeholders)) {

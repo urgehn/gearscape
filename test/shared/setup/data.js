@@ -334,6 +334,12 @@ export const weaponTables = () => once('weapon tables', () => deepFreeze(
 
 // The wiki's own order of weapons, counted over the weapon lists of every gear table of the wiki.
 export const weaponOrder = () => once('weapon order', () => buildWeaponOrder(weaponTables(), weaponIds));
+// The order of special-attack weapons, counted over the special lists of the fixture pages' gear tables.
+export const specialOrder = () => once('special order', () => buildWeaponOrder(
+  [...GOLDEN.map(pageEntry), ...SLAYER_GOLDEN.map(slayerPageEntry), ...WILDERNESS_GOLDEN.map(wildernessPageEntry)]
+    .flatMap((page) => page.tables.map((table) => ({ weapon: table.slots.special }))),
+  weaponIds,
+));
 // The curated order of magic weapons, as ids of the equipment slice.
 export const staffOrder = () => once('staff order', () => deepFreeze(resolveStaffOrder(tables().poweredStaffOrder, index())));
 
@@ -601,6 +607,7 @@ export function contextFor(account, more = {}) {
     requiredIndex: requiredIndex(),
     combatClasses: tables().slayerCombatClasses,
     weaponOrder: weaponOrder(),
+    specialOrder: specialOrder(),
     staffOrder: staffOrder(),
     sets: itemSets(),
     prices: prices(),

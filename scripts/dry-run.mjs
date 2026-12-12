@@ -403,9 +403,12 @@ function catalogueOf(values, tables) {
 // a name counts as a weapon when it is one item, and the items that only count as it are compared as
 // that weapon.
 function weaponOrderOf(gear, index, groups) {
-  const lists = listOf(gear?.order)
-    .flatMap((title) => listOf(gear.pages[title]?.tables))
-    .map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
+  return orderOf(gear, index, groups, (table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
+}
+// The same over the special-attack lists of those tables.
+const specialOrderOf = (gear, index, groups) => orderOf(gear, index, groups, (table) => ({ weapon: table?.slots?.special }));
+function orderOf(gear, index, groups, listsOf) {
+  const lists = listOf(gear?.order).flatMap((title) => listOf(gear.pages[title]?.tables)).map(listsOf);
   return buildWeaponOrder(lists, (wikiName) => {
     const ref = resolveName(index, groups, wikiName, 'weapon');
     if (ref.kind !== 'item') return [];
@@ -1144,6 +1147,7 @@ export async function measureSwitchPass({ cache, tables, account, bankName = nul
     requiredIndex: buildRequiredIndex(tables.slayerRequiredItems ?? null, { index, classIndex, conditionIndex }),
     combatClasses: tables.slayerCombatClasses ?? null,
     weaponOrder: weaponOrderOf(gear, index, groups),
+    specialOrder: specialOrderOf(gear, index, groups),
     staffOrder: resolveStaffOrder(tables.poweredStaffOrder, index),
     sets: resolveItemSets(tables.itemSets, index),
     prices: values.prices ?? null,

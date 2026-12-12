@@ -247,15 +247,16 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2866 of the 2930; the 64 without an id have
+    // Every row with a numeric id carries one (README): 2879 of the 2943; the 64 without an id have
     // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
     // 2894 before the quests of the milestones joined them, task 6; 2861 of 2925 before the Abyssal
     // Sire, whose page adds four rows with an id: Bloodbark gauntlets, Ash sanctifier and the two of
     // Sailors' amulet, charged and inert; 2865 of 2929 before the sets table, whose names add one row
-    // with an id, Tzhaar-ket-em, the one companion of obsidian armour the slices lacked.)
+    // with an id, Tzhaar-ket-em, the one companion of obsidian armour the slices lacked; 2866 of 2930
+    // before the pages the classes of consumables name since the bank takes over the empty cells.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(2930);
-    expect(withId).toHaveLength(2866);
+    expect(rawItemRows()).toHaveLength(2943);
+    expect(withId).toHaveLength(2879);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });

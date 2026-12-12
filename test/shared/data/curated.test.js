@@ -591,7 +591,7 @@ describe('curated', () => {
     expect(pagesOf('antifire')).toEqual([['Extended antifire'], ['Antifire potion']]);
     expect(pagesOf('antivenom')).toEqual([['Extended anti-venom+'], ['Anti-venom+'], ['Anti-venom']]);
     expect(pagesOf('antipoison')).toEqual([['Antidote++'], ['Antidote+'], ['Superantipoison'], ['Antipoison'], ['Sanfew serum']]);
-    expect(pagesOf('stamina')).toEqual([['Stamina potion'], ['Super energy'], ['Energy potion']]);
+    expect(pagesOf('stamina')).toEqual([['Extended stamina potion'], ['Stamina potion'], ['Extreme energy potion'], ['Super energy'], ['Energy potion']]);
     // Only the two-potion member says `all`.
     expect(consumableClasses.classes.flatMap((entry) => entry.members).filter((member) => member.all !== undefined)).toHaveLength(1);
   });
@@ -1154,6 +1154,31 @@ describe('validateConsumableClasses', () => {
     // A dose is an item name, not a page.
     expect(index().idsOfName('Prayer potion(4)')).not.toEqual([]);
     expect(members([{ pages: ['Prayer potion(4)'] }])).toEqual(['class "food": no item page "Prayer potion(4)"']);
+  });
+
+  it('wants what is offered after the members and what counts for the class to be item pages of its own', () => {
+    const [named] = food.members[0].pages;
+    const extra = (change) => check.classes(withClasses({ classes: consumableClasses.classes.map((entry) => (entry.id === 'food' ? { ...entry, also: undefined, counts: undefined, ...change } : entry)) }));
+
+    expect(extra({})).toEqual([]);
+    expect(extra({ also: ['Tuna'], counts: ['Blighted karambwan'] })).toEqual([]);
+    for (const list of ['also', 'counts']) {
+      expect(extra({ [list]: 'Tuna' }), list).toEqual([expect.stringContaining('must be a list of pages')]);
+      expect(extra({ [list]: ['Tunna'] }), list).toEqual([`class "food": no item page "Tunna" (${list})`]);
+      expect(extra({ [list]: [named] }), list).toEqual([`class "food": "${named}" is a member and stands in ${list} as well`]);
+    }
+    expect(extra({ also: ['Tuna'], counts: ['Tuna'] })).toEqual(['class "food": "Tuna" stands in also and in counts']);
+  });
+
+  it('what a raid gives out is never offered, and nothing is offered twice by a class', () => {
+    // What a raid gives out, or one boss alone, is in no bank: never offered, whatever list it is on.
+    const offered = consumableClasses.classes.flatMap((entry) => [...entry.members.flatMap((member) => member.pages), ...(entry.also ?? [])]);
+    for (const page of ['Moonlight potion', 'Cooked moss lizard', 'Snowy knight (item)']) expect(offered, page).not.toContain(page);
+    for (const entry of consumableClasses.classes) {
+      // A page of a member of two (Super attack with Super strength) may stand among the rest by itself.
+      const own = [...entry.members.filter((member) => member.all !== true).flatMap((member) => member.pages), ...(entry.also ?? [])];
+      expect(own.filter((page, i) => own.indexOf(page) !== i), entry.id).toEqual([]);
+    }
   });
 
   it('wants placeholders and fallbacks that point at classes', () => {

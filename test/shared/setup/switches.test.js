@@ -13,7 +13,8 @@ import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { isCheap, riskOf, riskProfile } from '../../../src/shared/setup/risk.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { planGrid, setTabsOf, switchesPlanOf } from '../../../src/shared/setup/setTabs.js';
-import { callKey, cellRole, createRoleBook, layoutSwitches, standIn, takenOf, voidSwitches, wornStack } from '../../../src/shared/setup/switches.js';
+import { callKey, cellRole, createRoleBook, layoutSwitches, takenOf, voidSwitches, wornStack } from '../../../src/shared/setup/switches.js';
+import { takeOver } from '../../../src/shared/setup/takeover.js';
 import {
   accountWith,
   activity,
@@ -114,7 +115,8 @@ function standsOf(ctx, call, grid) {
       }
       if (role === null) continue;
       const taken = takenOf([...worn, ...(role.kind === 'gear' ? carried.map((entry) => entry.ownedId) : []), ...named, ...stood], { stacks: worn.filter((id) => wornStack(ctx, id)) });
-      const stand = book.standIn(role, taken, { weapons });
+      const use = (id) => (ctx.ownership.qty(id) > taken.count(id) ? null : worn.includes(id) ? 'worn' : stood.includes(id) ? 'stood' : carried.some((entry) => entry.ownedId === id) ? 'carried' : 'grid');
+      const stand = takeOver(ctx, call, ref, role, use, { weapons, carried })?.stand ?? null;
       if (stand) {
         stood.push(stand.ownedId);
         if (ctx.index.equipmentFor(stand.ownedId)?.slot === 'weapon') weapons.push(stand.ownedId);
@@ -341,11 +343,11 @@ describe('switches: the Abyssal Sire', () => {
   it('switches: nothing stands in while the bank is not known', () => {
     const ctx = contextFor(accountWith({ inventory: SIRE_BANK.map(([id, qty = 1]) => ({ id, qty })) }));
     const call = callFor(sire(), table(5));
-    const role = cellRole(ctx, sire(), sireGrid().cells.find((cell) => cell?.ref?.wikiName === 'Scorching bow').ref);
+    const refNamed = (name) => sireGrid().cells.find((cell) => cell?.ref?.wikiName === name).ref;
+    const role = cellRole(ctx, sire(), refNamed('Scorching bow'));
 
     expect(ctx.ownership.bankKnown).toBe(false);
-    expect(standIn(ctx, call, role, takenOf([]))).toBeNull();
-    expect(standIn(ctx, call, null, takenOf([]))).toBeNull();
+    for (const each of [role, null]) expect(takeOver(ctx, call, refNamed('Scorching bow'), each, () => null)).toBeNull();
   });
 });
 
@@ -444,13 +446,13 @@ describe('switches: stand-ins on synthetic pages', () => {
     ], [grid("Dharok's greataxe", 'Shark')]);
     const stands = (held) => standsOf(ctxOf(held), callFor(page, page.variants[2]), page.extras[0]).get("Dharok's greataxe");
 
-    // With Emberlight and a whip the partial table's walk fills its weapon with the Abyssal whip
-    // (category Whip), not an Axe like the greataxe: no stand-in, and Emberlight, the whole
-    // table's pick, is never asked.
+    // With Emberlight and a whip the partial table's walk fills its weapon with the Abyssal whip:
+    // no Axe like the greataxe, but the best the bank has for the job, so it stands in. Emberlight,
+    // the whole table's pick, is never asked.
     const whip = stands([[EMBERLIGHT], [ABYSSAL_WHIP], [TOXIC_BLOWPIPE]]);
     expect(whip.role.cells.map((cell) => cell.variantId)).toEqual(['Synthetic#g1']);
     expect(onScreen(ctxOf([[EMBERLIGHT], [ABYSSAL_WHIP]]), callFor(page, page.variants[1])).selection.slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
-    expect(whip.stand).toBeNull();
+    expect(shown(whip.stand)).toEqual(['Abyssal whip', 'fill', 'Shield down (Crush)']);
     // With a Leaf-bladed battleaxe instead the fill is an Axe, and it stands in.
     expect(shown(stands([[EMBERLIGHT], [LEAF_BLADED_BATTLEAXE], [TOXIC_BLOWPIPE]]).stand)).toEqual(['Leaf-bladed battleaxe', 'fill', 'Shield down (Crush)']);
   });

@@ -566,18 +566,21 @@ describe('wildernessSetup: an inventory taken to the Wilderness', () => {
     expect(problems).toEqual([]);
     // The mid bank holds none of the wiki's potions of the first inventory: the Super combat
     // potion stands in for the Divine super combat potion(4), and Super restore(4) for the three
-    // Blighted super restore(4) and the Sanfew serum(4). The grid draws those five cells, and the
-    // total is what they are drawn as: 12,527 + 4 × 10,475 = 54,427.
+    // Blighted super restore(4) and the Sanfew serum(4). Its Sharks stand in for the wiki's food and fill
+    // what is left of the 28 slots. The total is what the cells are drawn as: 12,527 + 4 × 10,475 =
+    // 54,427, and 23 × 953 for the Sharks.
     const [first] = result.inventories;
-    const drawn = first.cells.filter((cell) => cell?.held > 0);
+    const all = first.cells.filter((cell) => cell?.held > 0);
+    const drawn = all.filter((cell) => cell.chosen?.wikiName !== 'Shark');
+    expect([all.length, all.length - drawn.length]).toEqual([28, 23]);
     expect(drawn.map((cell) => [cell.status, cell.chosen?.wikiName])).toEqual([
       ['substitute', 'Super combat potion'], ['substitute', 'Super restore'], ['substitute', 'Super restore'], ['substitute', 'Super restore'], ['substitute', 'Super restore'],
     ]);
     const superCombat = drawn[0].chosen.id;
     const superRestore = drawn[1].chosen.id;
     expect(price(superCombat) + 4 * price(superRestore)).toBe(54427);
-    expect(first.risk.total).toBe(54427);
-    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 54427 }));
+    expect(first.risk.total).toBe(54427 + 23 * price(SHARK));
+    expect(first.risk.notes[0]).toEqual(reason('RISK_INV_TOTAL', { gp: 76346 }));
   });
 
   it('wildernessSetup: a placeholder the bank fills counts by the member it names, and an inventory that draws nothing with a price has no RISK_INV_TOTAL', () => {

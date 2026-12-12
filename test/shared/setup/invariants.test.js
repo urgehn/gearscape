@@ -261,9 +261,14 @@ describe('invariants', () => {
               counted += 1;
             }
             // A cell and its line say the same.
-            const line = inventory.lines.find((entry) => sameName(entry.ref, shown.ref) && entry.clsText === shown.clsText && entry.status === shown.status);
-            expect(line, `${where}, slot ${at + 1}: ${cell.raw}`).toMatchObject({ need: shown.need, have: shown.have });
-            if (mode === 'recommended') expect(shown.status, `${where}, slot ${at + 1}`).not.toBe('substitute');
+            const line = inventory.lines.find((entry) => entry.fills !== true && sameName(entry.ref, shown.ref) && entry.clsText === shown.clsText);
+            // A cell that gets nothing of its item and holds the next of its class, or more to heal with,
+            // says so for itself and has a line of its own for that.
+            const own = inventory.lines.find((entry) => entry.fills === true && sameName(entry.ref, shown.chosen) && entry.reason.code === shown.reason.code);
+            if (own === undefined) expect(line, `${where}, slot ${at + 1}: ${cell.raw}`).toMatchObject({ need: shown.need, have: shown.have, status: shown.status });
+            else expect(['spare', 'substitute', 'placeholder'], `${where}, slot ${at + 1}: ${cell.raw}`).toContain(shown.status);
+            expect(line, `${where}, slot ${at + 1}: ${cell.raw}`).toMatchObject({ need: shown.need });
+            if (mode === 'recommended') expect(['substitute', 'covered', 'spare'], `${where}, slot ${at + 1}`).not.toContain(shown.status);
           });
           inventories += 1;
         });

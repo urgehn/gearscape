@@ -723,7 +723,7 @@ function switchesMissing(ctx, call, plan, grid, special) {
     if (!(cell?.held > 0)) return null;
     if (isRecord(cell.switchOf)) return cell.switchOf.ownedId;
     if (isRecord(cell.standIn)) return cell.standIn.ownedId;
-    return (cell.status === 'substitute' || cell.status === 'placeholder' ? cell.chosen : cell.heldAs ?? cell.ref)?.id ?? null;
+    return (['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref)?.id ?? null;
   };
   const carried = [...[...listOf(grid?.cells), ...listOf(grid?.overflow)].map(drawnIdOf), ...listOf(special).map((entry) => entry?.ownedId)].map(classOf);
   return plan.carried.filter((cls) => !carried.includes(cls)).flatMap((cls) => {

@@ -46,7 +46,7 @@ describe('invPanel', () => {
   it('marks each slot with the status of its item, as the full list does', () => {
     const inventory = vorkath();
     const slots = slotsIn(draw(inventory));
-    const CLASSES = { owned: 'inv-owned', partial: 'inv-partial', otherDose: 'inv-other-dose', substitute: 'inv-substitute', placeholder: 'inv-placeholder', missing: 'inv-missing', unresolved: 'inv-unresolved' };
+    const CLASSES = { owned: 'inv-owned', partial: 'inv-partial', otherDose: 'inv-other-dose', substitute: 'inv-substitute', spare: 'inv-substitute', placeholder: 'inv-placeholder', missing: 'inv-missing', unresolved: 'inv-unresolved' };
 
     inventory.cells.forEach((cell, i) => {
       if (cell === null) {

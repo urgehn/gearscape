@@ -141,6 +141,13 @@ const STAND_IN_WHY = Object.freeze({
   row: 'the wiki lists it for the {variant} setup of this page.',
   fill: "the {variant} setup of this page wears it from your synced bank, as GearScape's estimate where the wiki's list holds nothing found.",
 });
+// The further kinds of the bank's own takeover (takeover.js): of these only `page` names a setup.
+const TAKEOVER_WHY = Object.freeze({
+  version: 'it is a version of the same item, and may do less.',
+  page: 'the {variant} setup of this page wears it from your synced bank.',
+  bank: "it is the best one found in your synced bank, by GearScape's estimate.",
+});
+const ANY_SPECIAL_WHY = "the wiki's gear tables list it as a special-attack weapon for other fights.";
 const SPECIAL_WHY = Object.freeze({
   special: 'the wiki lists it for the {variant} setup of this page.',
   carried: 'this setup carries it, and the wiki lists it for the {variant} setup of this page.',
@@ -152,13 +159,44 @@ const switchRole = refusing(
     if (has(params.slot) && !Object.hasOwn(ROLE_SLOT_WORDS, params.slot)) return 'slot';
     if (has(params.cls) && !STYLE_CLASSES.includes(params.cls)) return 'cls';
     if (Object.hasOwn(STAND_IN_WHY, params.kind)) return has(params.slot) && has(params.variant) ? null : 'kind';
+    if (Object.hasOwn(TAKEOVER_WHY, params.kind)) return has(params.slot) && (params.kind !== 'page' || has(params.variant)) ? null : 'kind';
+    if (params.kind === 'anySpecial') return null;
     return Object.hasOwn(SPECIAL_WHY, params.kind) && has(params.variant) ? null : 'kind';
   },
   (params) => {
     const lead = '{wikiItem} was not found in your synced bank. {chosen} stands in as the ';
     if (Object.hasOwn(SPECIAL_WHY, params.kind)) return `${lead}special-attack weapon: ${SPECIAL_WHY[params.kind]}`;
-    return `${lead}${has(params.cls) ? '{cls} ' : ''}${ROLE_SLOT_WORDS[params.slot]} switch: ${STAND_IN_WHY[params.kind]}`;
+    if (params.kind === 'anySpecial') return `${lead}special-attack weapon: ${ANY_SPECIAL_WHY}`;
+    return `${lead}${has(params.cls) ? '{cls} ' : ''}${ROLE_SLOT_WORDS[params.slot]} switch: ${STAND_IN_WHY[params.kind] ?? TAKEOVER_WHY[params.kind]}`;
   },
+);
+// What the setup wears of the style an inventory packs gives its slot to another style's gear.
+const switchSwap = refusing(
+  (params) => (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) ? 'slot' : !STYLE_CLASSES.includes(params.style) ? 'style' : null),
+  (params) => `This setup wears {worn}, so the slot carries your {style} ${ROLE_SLOT_WORDS[params.slot]} instead: {chosen}, which the {variant} setup of this page wears from your synced bank.`,
+);
+// The job of a gear switch is done: by what the setup wears (the wiki's own item, or another), or by
+// what is packed already.
+const coveredLead = (params) => (params.how === 'worn' || params.why === 'worn'
+  ? params.by === params.wikiItem ? 'This setup wears {wikiItem}.' : 'This setup wears {by}, the best you have for the job of {wikiItem}.'
+  : '{by} is packed already, the best you have for the job of {wikiItem}.');
+const covered = refusing((params) => (['worn', 'grid'].includes(params.how) ? null : 'how'), coveredLead);
+// A slot with nothing of its own to hold takes more to heal with, and says why it was free.
+const spare = refusing(
+  (params) => {
+    if (!['worn', 'grid', 'short', 'none', 'unmatched'].includes(params.why)) return 'why';
+    if (['worn', 'grid'].includes(params.why) && !has(params.by)) return 'why';
+    return params.why === 'short' && !(has(params.have) && has(params.need)) ? 'why' : null;
+  },
+  (params) => `${['worn', 'grid'].includes(params.why) ? coveredLead(params)
+    : params.why === 'short' ? 'The wiki packs {need} {wikiItem}, and {have} were found in your synced bank.'
+      : params.why === 'unmatched' ? 'The wiki lists \u201c{wikiItem}\u201d, which GearScape could not match to an item.'
+      : '{wikiItem} was not found in your synced bank, and GearScape knows no stand-in for it there.'} The free slot holds more healing: {chosen}.`,
+);
+// The next of a class where what stands before it has run out, or is held too little of.
+const subShort = refusing(
+  (params) => (has(params.have) === has(params.need) ? null : has(params.have) ? 'have' : 'need'),
+  (params) => `${has(params.have) ? 'Only {have} of {need} {wikiItem} were found in your synced bank.' : '{wikiItem} was not found in your synced bank.'} {chosen} is the best {clsText} left there.`,
 );
 // What each side fires, of which at least one is given and the two differ. With neither the
 // sentence keeps the placeholder {fires}, which has no value, and reason() refuses it.
@@ -746,6 +784,13 @@ const CATALOGUE = {
   // of the page that name it (the set alternative plan, D1 to D8): why it stands in, by its kind,
   // and what it fires where that is not what the wiki's item fires.
   INV_SWITCH_ROLE: ['RULE', 'info', 'wikiItem chosen kind', 'slot cls variant', switchRole],
+  // The bank takes over (takeover.js, inventory.js): a job done already, the gear of another style in
+  // the slots of what the setup wears, the next food or potion of a class, and more healing in a slot
+  // that has nothing of its own to hold.
+  INV_COVERED: ['RULE', 'info', 'wikiItem by how', '', covered],
+  INV_SWITCH_SWAP: ['RULE', 'info', 'worn chosen slot style variant', '', switchSwap],
+  INV_SUB_SHORT: ['RULE', 'info', 'wikiItem chosen clsText', 'have need', subShort],
+  INV_SPARE: ['RULE', 'info', 'wikiItem chosen why', 'by have need', spare],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],
   // A switch GearScape adds to the wiki's inventory of "Void with switches" (the set alternative
   // plan, D25): the weapon of a carried class the inventory lacks, its ammunition and its shield.
@@ -1178,6 +1223,8 @@ const NUMBER_FORMATS = {
   PAGE_STALE: { at: formatDay },
   INV_MISSING: { price: formatGp },
   INV_CLASS_FOUND: { have: formatNumber },
+  INV_SUB_SHORT: { have: formatNumber, need: formatNumber },
+  INV_SPARE: { have: formatNumber, need: formatNumber },
   GP_GUIDE: { gp: formatGp },
   EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
   // The Wilderness plan's 5.4: a limit, a game value and a level in full, a price or a loss as

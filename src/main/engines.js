@@ -321,10 +321,13 @@ function containerSources(account) {
 // The two weapon lists of every gear table of the gear-tables dataset, as the bucket holds
 // them: what the wiki's own order of weapons is counted over.
 function weaponListsOf(gearTables) {
+  return tablesOfGear(gearTables).map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
+}
+// The special-attack lists of the same tables: what the order of special-attack weapons is counted over.
+const specialListsOf = (gearTables) => tablesOfGear(gearTables).map((table) => ({ weapon: table?.slots?.special }));
+function tablesOfGear(gearTables) {
   const pages = gearTables?.pages ?? {};
-  return listOf(gearTables?.order)
-    .flatMap((title) => (Object.hasOwn(pages, title) ? listOf(pages[title]?.tables) : []))
-    .map((table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
+  return listOf(gearTables?.order).flatMap((title) => (Object.hasOwn(pages, title) ? listOf(pages[title]?.tables) : []));
 }
 
 const bossActivityId = (key) => `${BOSS_PREFIX}${key}`;
@@ -570,7 +573,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // said is left out (no setups without gear tables or equipment data, no requirements without
   // the Boss page, no Slayer category without the monster data), never guessed, and nothing
   // here throws for it.
-  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, monsters,
+  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, specialOrder, monsters,
   //     taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null,
   //     failed: [{ key, message }] }
   //   bossPage: the rows of the page Boss, null without boss-pages. deathIndex: the death table read
@@ -612,11 +615,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     // A name of a weapon list counts as a weapon when it is one item; a group is none. The
     // items that only count as it (the corrupted bow for the Bow of Faerdhinen) are compared
     // as that weapon.
-    const weaponOrder = buildWeaponOrder(weaponListsOf(gear?.value), (wikiName) => {
+    const weaponIds = (wikiName) => {
       const ref = resolveName(index, groups, wikiName, 'weapon');
       if (ref.kind !== 'item') return [];
       return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
-    });
+    };
+    const weaponOrder = buildWeaponOrder(weaponListsOf(gear?.value), weaponIds);
+    const specialOrder = buildWeaponOrder(specialListsOf(gear?.value), weaponIds);
     await yieldImpl();
 
     const sources = {
@@ -672,7 +677,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       gonePages: curated.travelPages?.goneMonsterPages ?? null,
     });
 
-    return { ...lookups, weaponOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, bossPage: sources.bossPage, failed };
+    return { ...lookups, weaponOrder, specialOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, bossPage: sources.bossPage, failed };
   }
 
   // What hangs on the account as well. Built at once are its setup context and what its Slayer
@@ -684,11 +689,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → { shared, ctx, slayer, task: TaskFacts, kcOf,
   //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress }
   async function buildAccount({ account, shared }) {
-    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, monsters } = shared;
+    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, specialOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
     const combatClasses = curated.slayerCombatClasses ?? null;
     const ctx = createSetupContext({
-      account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, staffOrder, sets, prices: null, monsters, deathIndex,
+      account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, specialOrder, staffOrder, sets, prices: null, monsters, deathIndex,
     });
     // Reading the task builds its entry of the Slayer catalogue, where that was not asked for yet.
     await yieldImpl();

@@ -18,6 +18,11 @@
         { "pages": ["Swordfish"] },
         { "pages": ["Lobster"] }
       ],
+      "also": [
+        "Cooked moonlight antelope", "Marlin", "Summer pie", "Pineapple pizza", "Cooked sunlight antelope", "Halibut", "Yellowfin", "Haddock",
+        "Cooked karambwan", "Giant krill", "Bass", "Tuna", "Salmon", "Trout"
+      ],
+      "counts": ["Blighted karambwan", "Cooked moss lizard", "Snowy knight (item)", "Snowy knight mix"],
       "source": [
         "https://oldschool.runescape.wiki/w/Manta_ray",
         "https://oldschool.runescape.wiki/w/Dark_crab",
@@ -30,7 +35,25 @@
         "https://oldschool.runescape.wiki/w/Potato_with_cheese",
         "https://oldschool.runescape.wiki/w/Swordfish",
         "https://oldschool.runescape.wiki/w/Lobster",
-        "https://oldschool.runescape.wiki/w/Template:Cheap_food"
+        "https://oldschool.runescape.wiki/w/Template:Cheap_food",
+        "https://oldschool.runescape.wiki/w/Cooked_moonlight_antelope",
+        "https://oldschool.runescape.wiki/w/Marlin",
+        "https://oldschool.runescape.wiki/w/Summer_pie",
+        "https://oldschool.runescape.wiki/w/Pineapple_pizza",
+        "https://oldschool.runescape.wiki/w/Cooked_sunlight_antelope",
+        "https://oldschool.runescape.wiki/w/Halibut",
+        "https://oldschool.runescape.wiki/w/Yellowfin",
+        "https://oldschool.runescape.wiki/w/Haddock",
+        "https://oldschool.runescape.wiki/w/Cooked_karambwan",
+        "https://oldschool.runescape.wiki/w/Giant_krill",
+        "https://oldschool.runescape.wiki/w/Bass",
+        "https://oldschool.runescape.wiki/w/Tuna",
+        "https://oldschool.runescape.wiki/w/Salmon",
+        "https://oldschool.runescape.wiki/w/Trout",
+        "https://oldschool.runescape.wiki/w/Blighted_karambwan",
+        "https://oldschool.runescape.wiki/w/Cooked_moss_lizard",
+        "https://oldschool.runescape.wiki/w/Snowy_knight_(item)",
+        "https://oldschool.runescape.wiki/w/Snowy_knight_mix"
       ]
     },
     {
@@ -42,11 +65,15 @@
         { "pages": ["Prayer potion"] },
         { "pages": ["Sanfew serum"] }
       ],
+      "also": ["Prayer regeneration potion"],
+      "counts": ["Moonlight potion"],
       "source": [
         "https://oldschool.runescape.wiki/w/Super_restore",
         "https://oldschool.runescape.wiki/w/Prayer_potion",
         "https://oldschool.runescape.wiki/w/Sanfew_serum",
-        "https://oldschool.runescape.wiki/w/Template:Cheap_prayer"
+        "https://oldschool.runescape.wiki/w/Template:Cheap_prayer",
+        "https://oldschool.runescape.wiki/w/Prayer_regeneration_potion",
+        "https://oldschool.runescape.wiki/w/Moonlight_potion"
       ]
     },
     {
@@ -59,12 +86,18 @@
         { "pages": ["Super attack", "Super strength"], "all": true },
         { "pages": ["Combat potion"] }
       ],
+      "also": ["Zamorak brew", "Divine super strength potion", "Super strength", "Strength potion"],
+      "counts": ["Super attack", "Super defence"],
       "source": [
         "https://oldschool.runescape.wiki/w/Divine_super_combat_potion",
         "https://oldschool.runescape.wiki/w/Super_combat_potion",
         "https://oldschool.runescape.wiki/w/Super_attack",
         "https://oldschool.runescape.wiki/w/Super_strength",
-        "https://oldschool.runescape.wiki/w/Combat_potion"
+        "https://oldschool.runescape.wiki/w/Combat_potion",
+        "https://oldschool.runescape.wiki/w/Zamorak_brew",
+        "https://oldschool.runescape.wiki/w/Divine_super_strength_potion",
+        "https://oldschool.runescape.wiki/w/Strength_potion",
+        "https://oldschool.runescape.wiki/w/Super_defence"
       ]
     },
     {
@@ -77,11 +110,13 @@
         { "pages": ["Ranging potion"] },
         { "pages": ["Bastion potion"] }
       ],
+      "counts": ["Armadyl brew"],
       "source": [
         "https://oldschool.runescape.wiki/w/Divine_ranging_potion",
         "https://oldschool.runescape.wiki/w/Divine_bastion_potion",
         "https://oldschool.runescape.wiki/w/Ranging_potion",
-        "https://oldschool.runescape.wiki/w/Bastion_potion"
+        "https://oldschool.runescape.wiki/w/Bastion_potion",
+        "https://oldschool.runescape.wiki/w/Armadyl_brew"
       ]
     },
     {
@@ -172,12 +207,16 @@
       "text": "run energy",
       "noun": "run energy potion",
       "members": [
+        { "pages": ["Extended stamina potion"] },
         { "pages": ["Stamina potion"] },
+        { "pages": ["Extreme energy potion"] },
         { "pages": ["Super energy"] },
         { "pages": ["Energy potion"] }
       ],
       "source": [
+        "https://oldschool.runescape.wiki/w/Extended_stamina_potion",
         "https://oldschool.runescape.wiki/w/Stamina_potion",
+        "https://oldschool.runescape.wiki/w/Extreme_energy_potion",
         "https://oldschool.runescape.wiki/w/Super_energy",
         "https://oldschool.runescape.wiki/w/Energy_potion"
       ]

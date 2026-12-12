@@ -31,6 +31,7 @@ const TIP_STATE_OF = {
   placeholder: 'placeholder',
   missing: 'missing',
   unresolved: 'unresolved',
+  spare: 'spare',
   switch: 'switch',
 };
 

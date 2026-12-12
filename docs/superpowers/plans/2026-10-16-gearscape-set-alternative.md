@@ -2,6 +2,8 @@
 
 **For agentic workers: implement task by task; each task is done when its tests and the whole suite pass and it is committed.**
 
+> **Amended 2026-10-16** by [No blank cells in "From my bank"](2026-10-16-gearscape-no-blank-cells.md): D2, D3, D5, D8 and Q5 below no longer decide when a cell stays empty.
+
 **Goal.** Three pieces of work that share one mechanism, in this order.
 
 1. **Switches from the bank** (the Abyssal Sire fix, reported by the user on 2026-10-15). In "From my bank", a gear-switch cell of a wiki inventory whose item (and its equivalents) is not found gets a stand-in from the bank, taken only from what the page's own tables list beside or for that item, and only where the stand-in is of the item's own combat class.

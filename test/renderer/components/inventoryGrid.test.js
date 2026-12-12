@@ -131,13 +131,16 @@ describe('inventoryGrid', () => {
       const shown = entry.chosen ?? entry.ref;
       expect(boxes[k], `slot ${k + 1}`).toContain(escapeHtml(shown.wikiName));
     });
-    // Slot 1 is a gear switch, slot 9 the first karambwan, slot 26 the first Guthix rest. The mid
+    // Slot 1 is a gear switch, slot 9 the first karambwan, slot 26 the first Guthix rest, which the mid
+    // bank lacks: the slot holds food instead, and says why. The mid
     // bank lacks the wiki's Diamond dragon bolts (e), and the Diamond bolts (e) the Ranged table
     // lists beside them stand in, drawn with their own icon (the set alternative plan, D8).
     expect(boxes[0]).toContain(`<img class="item-icon" src="${IMAGES}Diamond_bolts_(e)_5.png" alt="Diamond bolts (e)"`);
     expect(boxes[0]).toContain('inv-substitute');
     expect(boxes[8]).toContain('alt="Cooked karambwan"');
-    expect(boxes[25]).toContain('alt="Guthix rest"');
+    expect(boxes[25]).toContain('alt="Shark"');
+    expect(boxes[25]).toContain('aria-label="more healing"');
+    expect(boxes[25]).toContain('title="Guthix rest was not found in your synced bank, and GearScape knows no stand-in for it there. The free slot holds more healing: Shark."');
   });
 
   it('draws the wiki grid four across, and seven across where the wiki lays it on its side', () => {
@@ -290,10 +293,13 @@ describe('inventoryGrid', () => {
     expect(shown).toHaveLength(inventory.lines.length);
     // One per item of the grid (inventory.test.js, "annotates the inventory of Vorkath for the mid
     // bank"): the carried Toxic blowpipe stands in for the Zaryte crossbow and has no line of its own.
-    expect(shown).toHaveLength(10);
+    // Then one for the food in the slots of the Guthix rests, which counts nothing.
+    expect(shown).toHaveLength(11);
+    expect(inventory.lines[10]).toMatchObject({ status: 'spare', fills: true, need: null, have: null });
+    expect(shown[10]).not.toContain('inv-count');
     inventory.lines.forEach((line, k) => {
       expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-name">${escapeHtml(line.ref?.wikiName ?? line.clsText)}</span>`);
-      expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-count">${line.have} / ${line.need}</span>`);
+      if (line.fills !== true) expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-count">${line.have} / ${line.need}</span>`);
       expect(shown[k], `line ${k + 1}`).toContain(`<span class="reason-text">${sentence(line.reason)}</span>`);
     });
     // The wiki packs karambwans in 11 slots (slot 9 and slots 15 to 24) and the bank mid holds 80;
@@ -398,7 +404,7 @@ describe('inventoryGrid', () => {
 
   it('an unresolved cell shows the wiki\'s text, escaped', () => {
     // The real cell of the wiki that matches no item, and one that carries markup.
-    const [inventory] = setupViewFor('yama', { variant: 'Bloodied Blows' }).result.inventories;
+    const [inventory] = setupViewFor('yama', { variant: 'Bloodied Blows', mode: 'recommended' }).result.inventories;
     const at = inventory.cells.findIndex((entry) => entry?.status === 'unresolved');
     const real = slotBoxes(draw(inventory))[at];
     const [hostile] = slotBoxes(draw(setupView('hostile').result.inventories[0]));

@@ -103,6 +103,11 @@ const CATALOGUE = [
   // which the counts below cut by position.
   'INV_SWITCH_ROLE RULE info',
   'INV_SWITCH_AMMO RULE warn',
+  // The bank takes over the cells the wiki's items leave (the no-blank-cells work).
+  'INV_COVERED RULE info',
+  'INV_SWITCH_SWAP RULE info',
+  'INV_SUB_SHORT RULE info',
+  'INV_SPARE RULE info',
   // Its task 8: a switch GearScape adds to the wiki's inventory of "Void with switches".
   'INV_SWITCH_STYLE RULE info',
   'INV_REQUIRED RULE info',
@@ -901,6 +906,50 @@ const SENTENCES = [
     'INV_SWITCH_ROLE',
     { wikiItem: 'Spectral spirit shield', chosen: 'Elysian spirit shield', kind: 'listed', slot: 'shield', variant: 'Melee' },
     'Spectral spirit shield was not found in your synced bank. Elysian spirit shield stands in as the shield switch: the Melee setup of this page wears it from your synced bank, and the wiki lists it there.',
+  ],
+  // The further kinds of the no-blank-cells work, and its four codes in every form.
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Masori body (f)', chosen: 'Masori body', kind: 'version', slot: 'body', cls: 'ranged' },
+    'Masori body (f) was not found in your synced bank. Masori body stands in as the ranged body switch: it is a version of the same item, and may do less.',
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Ancestral hat', chosen: "Ahrim's hood", kind: 'page', slot: 'head', cls: 'magic', variant: 'Magic' },
+    "Ancestral hat was not found in your synced bank. Ahrim's hood stands in as the magic helm switch: the Magic setup of this page wears it from your synced bank.",
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Ancestral hat', chosen: "Ahrim's hood", kind: 'bank', slot: 'head', cls: 'magic' },
+    "Ancestral hat was not found in your synced bank. Ahrim's hood stands in as the magic helm switch: it is the best one found in your synced bank, by GearScape's estimate.",
+  ],
+  [
+    'INV_SWITCH_ROLE',
+    { wikiItem: 'Bandos godsword', chosen: 'Dragon dagger(p++)', kind: 'anySpecial' },
+    "Bandos godsword was not found in your synced bank. Dragon dagger(p++) stands in as the special-attack weapon: the wiki's gear tables list it as a special-attack weapon for other fights.",
+  ],
+  ['INV_COVERED', { wikiItem: 'Abyssal whip', by: 'Abyssal whip', how: 'worn' }, 'This setup wears Abyssal whip.'],
+  ['INV_COVERED', { wikiItem: 'Scorching bow', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, the best you have for the job of Scorching bow.'],
+  ['INV_COVERED', { wikiItem: 'Zaryte crossbow', by: 'Toxic blowpipe', how: 'grid' }, 'Toxic blowpipe is packed already, the best you have for the job of Zaryte crossbow.'],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Trident of the Seas', slot: 'weapon', style: 'magic', variant: 'Magic' },
+    'This setup wears Twisted bow, so the slot carries your magic weapon instead: Trident of the Seas, which the Magic setup of this page wears from your synced bank.',
+  ],
+  [
+    'INV_SUB_SHORT',
+    { wikiItem: 'Anglerfish', chosen: 'Shark', clsText: 'food', have: 2, need: 12 },
+    'Only 2 of 12 Anglerfish were found in your synced bank. Shark is the best food left there.',
+  ],
+  ['INV_SUB_SHORT', { wikiItem: 'Anglerfish', chosen: 'Shark', clsText: 'food' }, 'Anglerfish was not found in your synced bank. Shark is the best food left there.'],
+  ['INV_SPARE', { wikiItem: 'Scorching bow', chosen: 'Shark', why: 'worn', by: 'Twisted bow' }, 'This setup wears Twisted bow, the best you have for the job of Scorching bow. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Zaryte crossbow', chosen: 'Shark', why: 'grid', by: 'Toxic blowpipe' }, 'Toxic blowpipe is packed already, the best you have for the job of Zaryte crossbow. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Purple sweets', chosen: 'Shark', why: 'short', have: 3, need: 10 }, 'The wiki packs 10 Purple sweets, and 3 were found in your synced bank. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }, 'Guthix rest was not found in your synced bank, and GearScape knows no stand-in for it there. The free slot holds more healing: Shark.'],
+  [
+    'INV_SPARE',
+    { wikiItem: 'Dwarven rock cake (cool)', chosen: 'Shark', why: 'unmatched' },
+    'The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. The free slot holds more healing: Shark.',
   ],
   // The set alternative plan, 5.7 (task 8): a switch GearScape adds, by its part.
   [
@@ -1742,9 +1791,10 @@ describe('reasons: the catalogue', () => {
     // REQ_CHOICE_UNKNOWN). 2 of the set alternative plan's 5.7, task 2 (INV_SWITCH_ROLE and
     // INV_SWITCH_AMMO, in 9.6), 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2), and 6
     // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5), and 5 of its task 8 (SWITCHES_TAB to
-    // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5.
-    expect(codes).toHaveLength(235);
-    expect(new Set(codes).size).toBe(235);
+    // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5. And
+    // 4 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT and INV_SPARE, in 9.6).
+    expect(codes).toHaveLength(239);
+    expect(new Set(codes).size).toBe(239);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1783,6 +1833,9 @@ describe('reasons: the catalogue', () => {
       // an item of none; the ammunition each side fires where it fires some.
       INV_SWITCH_ROLE: ['slot', 'cls', 'variant'],
       INV_SWITCH_AMMO: ['fires', 'wikiFires'],
+      // What was found of the wiki's item, where a part was; what does the job already.
+      INV_SUB_SHORT: ['have', 'need'],
+      INV_SPARE: ['by', 'have', 'need'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],
       // Task 7: the set tab of the table, where one is offered.
@@ -2432,10 +2485,37 @@ describe('reasons: switches from the bank', () => {
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', wikiFires: 'other' })).toThrow(RangeError);
     // The same kind on both sides is no warning.
     expect(() => reason('INV_SWITCH_AMMO', { chosen: 'A', wikiItem: 'B', fires: 'bolt', wikiFires: 'bolt' })).toThrow(RangeError);
-    // No sentence of the two says better or worse (rule 20).
-    for (const [code, params] of SENTENCES.filter(([each]) => ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO'].includes(each))) {
+    // The further kinds: a version and the bank's own need the slot, the page's the setup as well, and
+    // a special-attack weapon for other fights neither.
+    expect(() => reason('INV_SWITCH_ROLE', { wikiItem: 'A', chosen: 'B', kind: 'bank' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_ROLE', { wikiItem: 'A', chosen: 'B', kind: 'page', slot: 'head' })).toThrow(RangeError);
+    // No sentence of the two says better or worse (rule 20), but for what is the best by GearScape's
+    // own estimate, which says so.
+    for (const [code, params] of SENTENCES.filter(([each, given]) => ['INV_SWITCH_ROLE', 'INV_SWITCH_AMMO'].includes(each) && given.kind !== 'bank')) {
       expect(sentenceOf(code, params), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|damage|dps)\b/i);
     }
+  });
+});
+
+describe('reasons: the cells the bank takes over', () => {
+  it('reasons: INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT and INV_SPARE refuse what no sentence has', () => {
+    // Every form is in the sentence table above; this says what that table cannot.
+    for (const code of ['INV_COVERED', 'INV_SWITCH_SWAP', 'INV_SUB_SHORT', 'INV_SPARE']) {
+      const [, params] = SENTENCES.find(([each]) => each === code);
+      expect(reason(code, params), code).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    }
+    expect(() => reason('INV_COVERED', { wikiItem: 'A', by: 'B', how: 'stood' })).toThrow(RangeError);
+    expect(() => reason('INV_COVERED', { wikiItem: 'A', how: 'worn' })).toThrow(TypeError);
+    const swap = { worn: 'A', chosen: 'B', slot: 'weapon', style: 'magic', variant: 'C' };
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, style: 'hybrid' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, slot: 'pocket' })).toThrow(RangeError);
+    // Both counts or neither.
+    expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', have: 2 })).toThrow(RangeError);
+    expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', need: 2 })).toThrow(RangeError);
+    const spare = { wikiItem: 'A', chosen: 'Shark' };
+    expect(() => reason('INV_SPARE', { ...spare, why: 'guess' })).toThrow(RangeError);
+    expect(() => reason('INV_SPARE', { ...spare, why: 'worn' })).toThrow(RangeError);
+    expect(() => reason('INV_SPARE', { ...spare, why: 'short', have: 1 })).toThrow(RangeError);
   });
 });
 
@@ -2536,11 +2616,12 @@ describe('reasons: set tabs', () => {
   it('reasons: no sentence of 5.7 says better, worse, stronger or more damage', () => {
     const rows = SENTENCES.filter(([code]) => SET_CODES.includes(code));
     expect(new Set(rows.map(([code]) => code))).toEqual(new Set(SET_CODES));
+    // What stands in as the bank's best by GearScape's own estimate says so (the no-blank-cells work).
     // Two phrases are no claim of worth: SET_NO_COMPARE says that GearScape does not say which is
     // better, and SKIP_SET_NOT_USED speaks of the coverage of the wiki's list. SET_EFFECT carries
     // the wiki's own line ({effect}), which the table above fills with a line of no such word.
     const said = (sentence) => sentence.replace('does not say which is better', '').replace('is covered no better than', '');
-    for (const [code, params] of rows) {
+    for (const [code, params] of rows.filter(([, given]) => given.kind !== 'bank')) {
       expect(said(sentenceOf(code, params)), code).not.toMatch(/\b(?:better|worse|stronger|weaker|best|more damage|dps)\b/i);
     }
   });

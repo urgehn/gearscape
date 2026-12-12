@@ -23,7 +23,7 @@ import { reasonText } from './reasonLine.js';
 // member of its class was. A switch GearScape adds to the wiki's grid of "Void with switches" is a
 // copy the bank holds (the set alternative plan, D28): drawn as a found item, with its own mark. The
 // main process lists the rest in `notFound` (shared/setup/inventory.js).
-const FOUND = ['owned', 'partial', 'otherDose', 'substitute', 'switch'];
+const FOUND = ['owned', 'partial', 'otherDose', 'substitute', 'spare', 'switch'];
 // Holds the place of an icon where what was not found is no item: a placeholder of the wiki.
 const NO_ICON = html`<span class="item-icon item-icon-none"></span>`;
 
@@ -56,10 +56,12 @@ export function foundOnly(inventory) {
   // as what the bank holds (`heldAs`), and so is its line; its mark still says what the wiki asked.
   const chosenFor = (line) => cells.find((cell) => cell?.status === 'substitute' && isRecord(cell.chosen) && sameItem(cell.ref, line.ref))?.chosen ?? null;
   const shownCell = (cell) => {
-    if (cell.status === 'substitute') return { ...cell, have: null, need: null };
+    if (cell.status === 'substitute' || cell.status === 'spare') return { ...cell, have: null, need: null };
     return isRecord(cell.heldAs) ? { ...cell, chosen: cell.heldAs } : cell;
   };
   const shownLine = (line) => {
+    // What fills the cells the wiki's items leave is named by itself already.
+    if (line.fills === true) return line;
     if (line.status === 'substitute') return { ...line, ref: chosenFor(line) ?? line.ref, have: null, need: null };
     return isRecord(line.heldAs) ? { ...line, ref: line.heldAs } : line;
   };
@@ -72,7 +74,7 @@ export function foundOnly(inventory) {
     ...inventory,
     cells: listOf(inventory.cells).map((cell) => (isFilled(cell) ? shownCell(cell) : null)),
     overflow: listOf(inventory.overflow).filter(isFilled).map(shownCell),
-    lines: listOf(inventory.lines).filter((line) => isFound(line) && (!notFound.has(nameOf(line)) || standsIn(line))).map(shownLine),
+    lines: listOf(inventory.lines).filter((line) => line?.fills === true || isFound(line) && (!notFound.has(nameOf(line)) || standsIn(line))).map(shownLine),
     runePouch: runes.length === 0 ? null : { ...pouch, runes, pouchFound: pouch.pouchFound === false ? null : pouch.pouchFound, reason: null },
   };
 }

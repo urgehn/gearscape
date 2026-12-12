@@ -29,6 +29,8 @@ export const STATUSES = {
   placeholder: ['inv-placeholder', 'placeholder', raw('&#9671;')],
   missing: ['inv-missing', 'not found', raw('&#10007;')],
   unresolved: ['inv-unresolved', 'not matched', raw('?')],
+  // More to heal with in a slot that has nothing of its own to hold (INV_SPARE).
+  spare: ['inv-substitute', 'more healing', raw('&#8644;')],
   switch: ['inv-switch', 'switch', raw('+')],
 };
 

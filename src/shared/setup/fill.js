@@ -61,15 +61,17 @@ function placesIn(cells, weaponOf) {
 //   that is one item, and with `also` the ids of the items that only count as it (the
 //   corrupted Bow of Faerdhinen for the Bow of Faerdhinen); nothing for a group and for a name
 //   that is no item, which are then no weapon here.
-// → WeaponOrder { compare(aId, bId) → { shared, aAbove, bAbove } }: in how many lists both
+// → WeaponOrder { compare(aId, bId) → { shared, aAbove, bAbove }, has(id), lists(id) }: in how many lists both
 // weapons stand, and in how many of those each stands above the other (a lower row, or the
 // same row and an earlier tier). A weapon is every id of its name; an id that only counts as
 // a weapon is compared as that weapon unless a list names it itself; an id no list names in
-// either way shares nothing with anything. The order holds a Map and stays in the main process.
+// either way shares nothing with anything. has: whether a list names the id in either way; lists:
+// how many do. The order holds Maps and stays in the main process.
 export function buildWeaponOrder(tables, resolveIds) {
   const weaponOfId = new Map(); // id → the smallest id of the name it came with
   const standInOfId = new Map(); // id → the weapon it counts as, where no name is its own
   const weaponOfName = new Map();
+  const listsOfWeapon = new Map(); // weapon → how many lists name it
   const pairs = new Map(); // "low:high" → { shared, low, high }: lists, and lists with that one above
 
   // A weapon is known by the smallest of its ids. An id that two names claim goes with the
@@ -93,6 +95,7 @@ export function buildWeaponOrder(tables, resolveIds) {
   for (const table of listOf(tables)) {
     for (const cells of [table?.weapon, table?.twoHanded]) {
       const places = [...placesIn(cells, weaponOf)].sort((a, b) => a[0] - b[0]);
+      for (const [weapon] of places) listsOfWeapon.set(weapon, (listsOfWeapon.get(weapon) ?? 0) + 1);
       places.forEach(([low, lowPlace], i) => {
         for (const [high, highPlace] of places.slice(i + 1)) {
           const key = `${low}:${high}`;
@@ -107,10 +110,13 @@ export function buildWeaponOrder(tables, resolveIds) {
     }
   }
 
+  const known = (id) => weaponOfId.get(id) ?? standInOfId.get(id);
   return {
+    has: (id) => known(id) !== undefined,
+    lists: (id) => listsOfWeapon.get(known(id)) ?? 0,
     compare(aId, bId) {
-      const a = weaponOfId.get(aId) ?? standInOfId.get(aId);
-      const b = weaponOfId.get(bId) ?? standInOfId.get(bId);
+      const a = known(aId);
+      const b = known(bId);
       const pair = a === undefined || b === undefined ? undefined : pairs.get(a < b ? `${a}:${b}` : `${b}:${a}`);
       if (!pair) return { shared: 0, aAbove: 0, bAbove: 0 };
       return a < b

@@ -272,6 +272,8 @@ describe('inventory', () => {
         heldAs: null,
         // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
         standIn: null,
+        // Nor a gear switch whose job an item in use does.
+        coveredBy: null,
         // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
         switchOf: null,
       });
@@ -355,6 +357,7 @@ describe('inventory', () => {
       heldAs: null,
       // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
       standIn: null,
+      coveredBy: null,
       // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
       switchOf: null,
     });
@@ -415,7 +418,9 @@ describe('inventory', () => {
     });
     // As written, not in the order of the food class, where the Manta ray comes first.
     expect(cellOf(written, ofBank('late'))).toMatchObject({ have: 400, chosen: itemView('Anglerfish', 13441) });
-    expect(cellOf(written, ofBank('early'))).toMatchObject({ have: 0, chosen: null, reason: reason('INV_PLACEHOLDER_NONE', { clsText }) });
+    // None of the three is found: the best food the bank holds takes the cell.
+    expect(cellOf(written, ofBank('early'))).toMatchObject({ have: 60, status: 'placeholder', chosen: itemView('Swordfish', SWORDFISH), reason: reason('INV_PLACEHOLDER', { clsText, chosen: 'Swordfish' }) });
+    expect(cellOf(written, ofBank('early', [LOBSTER, SWORDFISH]))).toMatchObject({ have: 0, chosen: null, reason: reason('INV_PLACEHOLDER_NONE', { clsText }) });
   });
 
   it('a missing consumable is replaced by the best found member of its class', () => {
@@ -497,30 +502,38 @@ describe('inventory', () => {
       reason: reason('INV_SUB_CLASS', { wikiItem: 'Blighted manta ray', chosen: 'Manta ray', clsText: 'food' }),
       warning: null,
     });
-    // Only the item of the same name: a shark is not what the wiki's Wilderness food stands for.
-    expect(cell('Blighted manta ray', holding([[SHARK, 100]]))).toMatchObject({ status: 'missing', chosen: null, reason: reason('INV_MISSING', { item: 'Blighted manta ray' }) });
+    // Without the plain version, the best food there is: the cell is food for the fight.
+    expect(cell('Blighted manta ray', holding([[SHARK, 100]]))).toMatchObject({
+      status: 'substitute', chosen: { wikiName: 'Shark', id: SHARK }, reason: reason('INV_SUB_CLASS', { wikiItem: 'Blighted manta ray', chosen: 'Shark', clsText: 'food' }),
+    });
     expect(cell('Blighted manta ray', holding([[BLIGHTED_MANTA_RAY, 5]]))).toMatchObject({ status: 'owned', have: 5 });
     // A blighted item works in the Wilderness only, and stands in for nothing.
     expect(cell('Manta ray', holding([[BLIGHTED_MANTA_RAY, 50]]))).toMatchObject({ status: 'missing', chosen: null, reason: reason('INV_MISSING', { item: 'Manta ray', price: midPrice(prices()[MANTA_RAY]) }) });
     expect(cell('{{Cheap food}}', holding([[BLIGHTED_MANTA_RAY, 50]]))).toMatchObject({ chosen: null, reason: reason('INV_PLACEHOLDER_NONE', { clsText: 'any good food' }) });
   });
 
-  it('Cooked karambwan and Saradomin brew are never substituted', () => {
+  it('a missing Cooked karambwan gives its cell to the best food, and a Saradomin brew has no stand-in', () => {
     // The mid bank without its karambwans: sharks, prayer potions and super restores are left.
     const account = ofBank('mid', [COOKED_KARAMBWAN]);
 
     expect(cellOf('Cooked karambwan', account)).toMatchObject({
       have: 0,
-      status: 'missing',
-      chosen: null,
-      reason: reason('INV_MISSING', { item: 'Cooked karambwan', price: midPrice(prices()[COOKED_KARAMBWAN]) }),
-    });
-    expect(cellOf('Saradomin brew(4)', account)).toMatchObject({
-      status: 'missing',
-      chosen: null,
-      reason: reason('INV_MISSING', { item: 'Saradomin brew(4)', price: midPrice(prices()[SARADOMIN_BREW_4]) }),
+      status: 'substitute',
+      chosen: itemView('Shark', SHARK),
+      reason: reason('INV_SUB_CLASS', { wikiItem: 'Cooked karambwan', chosen: 'Shark', clsText: 'food' }),
     });
     expect(cellOf('Cooked karambwan', ofBank('mid'))).toMatchObject({ have: 80, status: 'owned' });
+    // A brew is in no class: nothing is said to stand in for it, and its slot holds food.
+    const brew = annotate(activityWith('{{Inventory|Saradomin brew(4)}}'), account);
+    expect(brew.cells[0]).toMatchObject({
+      have: 0, status: 'spare', chosen: itemView('Shark', SHARK), held: 1, reason: reason('INV_SPARE', { wikiItem: 'Saradomin brew(4)', chosen: 'Shark', why: 'none' }),
+    });
+    expect(brew.lines).toEqual([
+      { ref: itemView('Saradomin brew(4)', SARADOMIN_BREW_4), clsText: null, need: 1, have: 0, status: 'missing', reason: reason('INV_MISSING', { item: 'Saradomin brew(4)', price: midPrice(prices()[SARADOMIN_BREW_4]) }), heldAs: null },
+      { ref: itemView('Shark', SHARK), clsText: null, need: null, have: null, status: 'spare', fills: true, reason: brew.cells[0].reason, heldAs: null },
+    ]);
+    // A bank without food leaves the cell as it is.
+    expect(cellOf('Saradomin brew(4)', holding([[SUPER_RESTORE_4, 10]]))).toMatchObject({ status: 'missing', chosen: null, held: 0 });
   });
 
   it('a gear switch is found, replaced from the special list, or missing', () => {
@@ -529,13 +542,18 @@ describe('inventory', () => {
     });
     const gearSwitch = reason('INV_SWITCH');
 
-    // Found: the claws, and the whip, which is equipment whether or not it is in hand.
+    // Found: the claws. The one whip is in the hand, so its cell has nothing to carry.
     const found = annotate(table(), holding([[ABYSSAL_WHIP], [DRAGON_CLAWS]])).cells;
     expect(found[0]).toMatchObject({ ref: itemView('Dragon claws', DRAGON_CLAWS), need: 1, have: 1, status: 'owned', chosen: null, reason: gearSwitch });
-    expect(found[1]).toMatchObject({ need: 1, have: 1, status: 'owned', reason: gearSwitch });
-    // Not found and no special-attack weapon of the table: nothing stands in for it.
-    expect(found[2]).toMatchObject({ have: 0, status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Bandos godsword' }) });
-    expect(reasonSentence(found[2].reason)).toBe('Gear switch from the wiki setup. Bandos godsword was not found in your synced bank.');
+    expect(found[1]).toMatchObject({
+      need: 1, have: 1, status: 'covered', held: 0, coveredBy: { ownedId: ABYSSAL_WHIP, wikiName: 'Abyssal whip', by: 'worn' }, reason: reason('INV_COVERED', { wikiItem: 'Abyssal whip', by: 'Abyssal whip', how: 'worn' }),
+    });
+    expect(reasonSentence(found[1].reason)).toBe('This setup wears Abyssal whip.');
+    // A second whip is carried as the wiki packs it.
+    expect(annotate(table(), holding([[ABYSSAL_WHIP, 2], [DRAGON_CLAWS]])).cells[1]).toMatchObject({ status: 'owned', held: 1, reason: gearSwitch });
+    // Not found, and no list of the page names it: the bank's best weapon of the style is in use already.
+    expect(found[2]).toMatchObject({ have: 0, status: 'covered', chosen: null, coveredBy: { ownedId: ABYSSAL_WHIP, by: 'worn' } });
+    expect(reasonSentence(found[2].reason)).toBe('This setup wears Abyssal whip, the best you have for the job of Bandos godsword.');
 
     // The claws are on the table's special list (row 1), and the Voidwaker of its row 2 is found.
     // The setup carries it (Selection.special), so it stands in as the weapon already carried
@@ -551,9 +569,9 @@ describe('inventory', () => {
       held: 1,
       standIn: { kind: 'carried', variantId: 'Synthetic#g0', slot: 'weapon', cls: 'melee', ownedId: VOIDWAKER },
     });
-    expect(replaced[2]).toMatchObject({ status: 'missing', chosen: null, standIn: null });
+    expect(replaced[2]).toMatchObject({ status: 'covered', chosen: null, standIn: null });
     // The Voidwaker the setup carries has no line of its own: a cell's chosen is that weapon.
-    expect(replacedAll.lines.map((line) => [line.ref.wikiName, line.status])).toEqual([['Dragon claws', 'substitute'], ['Abyssal whip', 'owned'], ['Bandos godsword', 'missing']]);
+    expect(replacedAll.lines.map((line) => [line.ref.wikiName, line.status])).toEqual([['Dragon claws', 'substitute'], ['Abyssal whip', 'covered'], ['Bandos godsword', 'covered']]);
     // The claws stay among what was not found.
     expect(replacedAll.notFound.map((entry) => entry.raw)).toEqual(['Dragon claws', 'Bandos godsword']);
     // Without a role book (a call that asks for no stand-ins) nothing stands in.
@@ -565,19 +583,31 @@ describe('inventory', () => {
     // Nothing of the special list is found.
     const missing = annotate(table(), holding([[ABYSSAL_WHIP]])).cells;
     expect(missing[0]).toMatchObject({ status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Dragon claws' }) });
-    // A switch is never replaced by a consumable, whatever the bank holds.
-    expect(annotate(table(), ofBank('mid')).cells[0]).toMatchObject({ status: 'missing', chosen: null });
+    // The mid bank holds none of the list, and a Dragon dagger, which the wiki's tables list as a
+    // special-attack weapon for other fights.
+    expect(annotate(table(), ofBank('mid')).cells[0]).toMatchObject({
+      status: 'substitute', chosen: { wikiName: 'Dragon dagger(p++)' }, reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Dragon claws', chosen: 'Dragon dagger(p++)', kind: 'anySpecial' }),
+      standIn: { kind: 'anySpecial', variantId: null, slot: 'weapon', cls: 'melee' },
+    });
+    // A switch is never said to be replaced by a consumable: where no weapon is free, its slot holds food.
+    expect(annotate(table(), holding([[ABYSSAL_WHIP], [SHARK, 10]])).cells[0]).toMatchObject({
+      status: 'spare', chosen: itemView('Shark', SHARK), standIn: null, reason: reason('INV_SPARE', { wikiItem: 'Dragon claws', chosen: 'Shark', why: 'none' }),
+    });
   });
 
   it('a stack of a gear switch that is held in part is partly found', () => {
     // Darts are a weapon: 200 of the 500 the wiki packs.
-    expect(cellOf('Dragon dart\\500', holding([[DRAGON_DART, 200]]))).toMatchObject({
+    const table = activityWith('{{Inventory|Dragon dart\\500}}', { slots: { weapon: ['Abyssal whip'] } });
+    const darts = (qty) => annotate(table, holding([[ABYSSAL_WHIP], [DRAGON_DART, qty]])).cells[0];
+    expect(darts(200)).toMatchObject({
       need: 500,
       have: 200,
       status: 'partial',
       reason: reason('INV_PARTIAL', { have: 200, need: 500 }),
     });
-    expect(cellOf('Dragon dart\\500', holding([[DRAGON_DART, 2000]]))).toMatchObject({ have: 2000, status: 'owned', reason: reason('INV_SWITCH') });
+    expect(darts(2000)).toMatchObject({ have: 2000, status: 'owned', reason: reason('INV_SWITCH') });
+    // A setup that throws them wears the whole stack: there is none left to carry.
+    expect(cellOf('Dragon dart\\500', holding([[DRAGON_DART, 200]]))).toMatchObject({ have: 200, status: 'covered', held: 0, coveredBy: { ownedId: DRAGON_DART, by: 'worn' } });
   });
 
   it('Recommended mode does not replace a gear switch from the special list', () => {
@@ -619,8 +649,11 @@ describe('inventory', () => {
     // Both held: the pouch the wiki names is the one that counts.
     expect(cellOf('Rune pouch', holding([[RUNE_POUCH], [DIVINE_RUNE_POUCH]]))).toMatchObject({ status: 'owned', reason: reason('INV_WIKI', { have: 1, need: 1 }) });
     // Neither: a pouch cannot be bought, so no price is given.
-    expect(cellOf('Rune pouch', ofBank('early'))).toMatchObject({ have: 0, status: 'missing', reason: reason('INV_MISSING', { item: 'Rune pouch' }) });
-    expect(cellOf('Divine rune pouch', ofBank('early'))).toMatchObject({ status: 'missing', reason: reason('INV_MISSING', { item: 'Divine rune pouch' }) });
+    const unfed = ofBank('early', [LOBSTER, SWORDFISH]);
+    expect(cellOf('Rune pouch', unfed)).toMatchObject({ have: 0, status: 'missing', reason: reason('INV_MISSING', { item: 'Rune pouch' }) });
+    expect(cellOf('Divine rune pouch', unfed)).toMatchObject({ status: 'missing', reason: reason('INV_MISSING', { item: 'Divine rune pouch' }) });
+    // With food in the bank its slot holds some.
+    expect(cellOf('Rune pouch', ofBank('early'))).toMatchObject({ have: 0, status: 'spare', chosen: itemView('Swordfish', SWORDFISH) });
   });
 
   it('another version of the item on the same page is named, not called a part', () => {
@@ -644,14 +677,17 @@ describe('inventory', () => {
       reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super attack with Super strength', clsText: 'melee boost' }),
       warning: null,
     });
-    // One of the two is no member.
-    for (const alone of [SUPER_ATTACK_4, SUPER_STRENGTH_4]) {
-      expect(cellOf('Super combat potion(4)', holding([[alone, 4]])), String(alone)).toMatchObject({
-        status: 'missing',
-        chosen: null,
-        reason: reason('INV_MISSING', { item: 'Super combat potion(4)', price: midPrice(prices()[12695]) }),
-      });
-    }
+    // One of the two is no member. Super strength by itself is offered after every member of the class;
+    // Super attack by itself raises no damage, and is not.
+    expect(cellOf('Super combat potion(4)', holding([[SUPER_STRENGTH_4, 4]]))).toMatchObject({
+      status: 'substitute', chosen: itemView('Super strength', SUPER_STRENGTH_4), reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super strength', clsText: 'melee boost' }),
+    });
+    expect(cellOf('Super combat potion(4)', holding([[COMBAT_POTION_4, 1], [SUPER_STRENGTH_4, 4]])).chosen).toEqual(itemView('Combat potion', COMBAT_POTION_4));
+    expect(cellOf('Super combat potion(4)', holding([[SUPER_ATTACK_4, 4]]))).toMatchObject({
+      status: 'missing',
+      chosen: null,
+      reason: reason('INV_MISSING', { item: 'Super combat potion(4)', price: midPrice(prices()[12695]) }),
+    });
   });
 
   it('with an unknown bank nothing is annotated', () => {
@@ -759,7 +795,14 @@ describe('inventory', () => {
   });
 
   it('an unresolved cell is shown as written', () => {
-    const result = annotate(activityWith('{{Inventory|Dwarven rock cake (cool)|{{Skill clickpic|Prayer}}|Dwarven rock cake (cool)}}'), ofBank('mid'));
+    const written = activityWith('{{Inventory|Dwarven rock cake (cool)|{{Skill clickpic|Prayer}}|Dwarven rock cake (cool)}}');
+    // In a bank with food its slot holds some, and says that the item was not matched, not that it was
+    // not found.
+    const fed = annotate(written, ofBank('mid'));
+    expect(fed.cells.slice(0, 3).map((cell) => [cell.status, cell.chosen.wikiName, cell.reason.params.why])).toEqual([['spare', 'Shark', 'unmatched'], ['spare', 'Shark', 'unmatched'], ['spare', 'Shark', 'unmatched']]);
+    expect(reasonSentence(fed.cells[0].reason)).toBe('The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. The free slot holds more healing: Shark.');
+
+    const result = annotate(written, holding([[SUPER_RESTORE_4, 1]]));
     const [cake, template] = result.cells;
 
     expect(cake).toEqual({
@@ -781,6 +824,7 @@ describe('inventory', () => {
       heldAs: null,
       // No stand-in: it is no gear switch the bank lacks (the set alternative plan, 5.1).
       standIn: null,
+      coveredBy: null,
       // No switch GearScape adds: the grid is no switches tab's (the plan's 5.4, task 8).
       switchOf: null,
     });
@@ -793,7 +837,7 @@ describe('inventory', () => {
   });
 
   it('a missing item carries its price when prices are known and none when they are not', () => {
-    const account = ofBank('early');
+    const account = ofBank('early', [LOBSTER, SWORDFISH]);
     // The price of the item the cell names: of the two-dose potion, not of the page's four-dose one.
     const twoDose = index().idsOfName('Extended super antifire(2)');
     expect(twoDose).toEqual([22215]);
@@ -879,10 +923,14 @@ describe('inventory', () => {
     expect(names(annotate(table, holding([[ABYSSAL_WHIP, 2], [SHARK, 10]])))).toEqual([['Shark', 'owned', 10], ['Abyssal whip', 'owned', 2]]);
 
     // A switch of the wiki's inventory that is on the special list is not replaced by the
-    // weapon in hand: the claws are not found, and the one whip is worn.
+    // weapon in hand: the claws are not found, and the one whip, the best there is for their job, is
+    // worn. The slot holds food.
     const packed = activityWith('{{Inventory|Dragon claws|Shark}}', { slots });
     const result = annotate(packed, holding([[ABYSSAL_WHIP], [SHARK, 10]]));
-    expect(result.cells[0]).toMatchObject({ status: 'missing', chosen: null, reason: reason('INV_SWITCH_MISSING', { item: 'Dragon claws' }) });
+    expect(result.cells[0]).toMatchObject({
+      status: 'spare', standIn: null, coveredBy: { ownedId: ABYSSAL_WHIP, by: 'worn' }, reason: reason('INV_SPARE', { wikiItem: 'Dragon claws', chosen: 'Shark', why: 'worn', by: 'Abyssal whip' }),
+    });
+    expect(reasonSentence(result.cells[0].reason)).toBe('This setup wears Abyssal whip, the best you have for the job of Dragon claws. The free slot holds more healing: Shark.');
   });
 
   it('says nothing of a class the table does not have', () => {
@@ -923,9 +971,10 @@ describe('inventory', () => {
       'owned', 'owned', 'owned', 'owned', 'owned', 'owned', 'owned', 'owned', 'owned', 'owned',
       // Divine rune pouch: the bank holds the plain pouch.
       'partial',
-      // Guthix rest, in no class.
-      'missing', 'missing', 'missing',
+      // Guthix rest, in no class: the bank's Shark in their slots.
+      'spare', 'spare', 'spare',
     ]);
+    expect(result.cells[25]).toMatchObject({ chosen: itemView('Shark', SHARK), need: 3, have: 0, held: 1, reason: reason('INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }) });
     expect(result.cells[0]).toMatchObject({
       chosen: itemView('Diamond bolts (e)', 9243),
       reason: reason('INV_SWITCH_ROLE', { wikiItem: 'Diamond dragon bolts (e)', chosen: 'Diamond bolts (e)', kind: 'row', slot: 'ammo', cls: 'ranged', variant: 'Ranged' }),
@@ -951,6 +1000,8 @@ describe('inventory', () => {
       ['any good food', 5, 'placeholder'],
       ['Divine rune pouch', 1, 'partial'],
       ['Guthix rest', 3, 'missing'],
+      // The food in the slots of the Guthix rests; it counts nothing.
+      ['Shark', null, 'spare'],
       // The found special-attack weapon stands in for the Zaryte crossbow: no line of its own.
     ]);
     // The wiki's bolts and crossbow stay among what was not found.
@@ -1035,8 +1086,12 @@ describe('inventory: switches from the bank', () => {
       for (const [name, stand] of Object.entries(stands[n])) {
         const cell = cellNamed(result, name);
         if (stand === null) {
-          // A candidate the setup wears is taken: the cell stays empty in bank mode.
-          expect(cell, `${where}: ${name}`).toMatchObject({ status: 'missing', chosen: null, standIn: null, held: 0, reason: reason('INV_SWITCH_MISSING', { item: name }) });
+          // A candidate the setup wears does the job of the cell already: its slot holds food.
+          const [by, ownedId] = { 'Scorching bow': blowpipe, 'Blood ancient sceptre': trident, "Ava's assembler": accumulator }[name];
+          expect(cell, `${where}: ${name}`).toMatchObject({
+            status: 'spare', chosen: itemView('Anglerfish', ANGLERFISH), standIn: null, held: 1, coveredBy: { ownedId, by: 'worn' },
+            reason: reason('INV_SPARE', { wikiItem: name, chosen: 'Anglerfish', why: 'worn', by }),
+          });
           continue;
         }
         const [chosen, id, kind, from, slot, cls, shownId] = stand;
@@ -1054,7 +1109,7 @@ describe('inventory: switches from the bank', () => {
         expect(cell.warning, `${where}: ${name}`).toEqual(chosen === 'Toxic blowpipe' ? reason('INV_SWITCH_AMMO', { chosen, wikiItem: name, wikiFires: 'arrow' }) : null);
       }
       // Bracelet of slaughter has no role, and the Dramen staff is found as itself.
-      expect(cellNamed(result, 'Bracelet of slaughter'), where).toMatchObject({ status: 'missing', standIn: null });
+      expect(cellNamed(result, 'Bracelet of slaughter'), where).toMatchObject({ status: 'spare', standIn: null, coveredBy: null });
       expect(cellNamed(result, 'Dramen staff'), where).toMatchObject({ status: 'owned', standIn: null, reason: reason('INV_SWITCH') });
       // No Fire cape stands in anywhere.
       expect(result.cells.filter((cell) => cell?.standIn?.ownedId === FIRE_CAPE), where).toEqual([]);
@@ -1096,7 +1151,8 @@ describe('inventory: switches from the bank', () => {
     expect(cellNamed(result, 'Blood ancient sceptre')).toMatchObject({ status: 'owned', have: 1, held: 1, chosen: null, standIn: null, reason: reason('INV_SWITCH') });
     expect(result.cells.filter((cell) => cell?.standIn?.ownedId === TRIDENT_OF_THE_SEAS)).toEqual([]);
     // The same of an uncharged copy: a Toxic blowpipe (empty) for the wiki's Toxic blowpipe.
-    expect(cellOf('Toxic blowpipe', holding([[TOXIC_BLOWPIPE_EMPTY]]))).toMatchObject({ status: 'owned', have: 1, standIn: null, reason: reason('INV_SWITCH') });
+    const whipped = activityWith('{{Inventory|Toxic blowpipe}}', { slots: { weapon: ['Abyssal whip'] } });
+    expect(annotate(whipped, holding([[ABYSSAL_WHIP], [TOXIC_BLOWPIPE_EMPTY]])).cells[0]).toMatchObject({ status: 'owned', have: 1, standIn: null, reason: reason('INV_SWITCH') });
   });
 
   it('inventory: an ammunition cell reads the weapon a stand-in put in the grid', () => {
@@ -1178,8 +1234,9 @@ describe('inventory: switches from the bank', () => {
 
 describe('what the bank was not found to hold (amendment 10.6)', () => {
   // A wiki inventory of each kind of cell, and a pouch: the sharks, the manta ray (for which a
-  // shark stands in), the placeholder and the prayer potion of another dose are found; the two
-  // karambwans, the godsword and the rock cake GearScape cannot match are not. Of the runes the
+  // shark stands in, as it does for the two karambwans), the placeholder and the prayer potion of
+  // another dose are found; the godsword and the rock cake GearScape cannot match are not, and their
+  // slots hold food. Of the runes the
   // deaths are found in part, the laws in full and the bloods not at all.
   const written = '{{Inventory|Shark|Manta ray|Cooked karambwan|Cooked karambwan|{{Cheap food}}|Bandos godsword|Dwarven rock cake (cool)|Prayer potion(4)}}';
   const table = () => activityWith(written, { pouch: '{{Rune pouch|Death rune\\1000|Blood rune|Law rune}}' });
@@ -1191,10 +1248,8 @@ describe('what the bank was not found to hold (amendment 10.6)', () => {
   it('lists each item of the grid that was not found, once, in the order of the wiki, then the runes of the pouch', () => {
     const result = annotate(table(), account());
 
-    expect(result.cells.slice(0, 8).map((cell) => cell.status)).toEqual(['owned', 'substitute', 'missing', 'missing', 'placeholder', 'missing', 'unresolved', 'otherDose']);
+    expect(result.cells.slice(0, 8).map((cell) => cell.status)).toEqual(['owned', 'substitute', 'substitute', 'substitute', 'placeholder', 'spare', 'spare', 'otherDose']);
     expect(result.notFound).toEqual([
-      // Two cells of one item are one entry that needs two; the price is that of one.
-      { ref: itemView('Cooked karambwan', COOKED_KARAMBWAN), clsText: null, raw: 'Cooked karambwan', need: 2, price: priceOf(COOKED_KARAMBWAN), tradeable: true, inPouch: false },
       { ref: itemView('Bandos godsword', BANDOS_GODSWORD), clsText: null, raw: 'Bandos godsword', need: 1, price: priceOf(BANDOS_GODSWORD), tradeable: true, inPouch: false },
       // What GearScape could not match to an item was not found either, and has no price.
       { ref: { wikiName: 'Dwarven rock cake (cool)', kind: 'text', id: null, image: null }, clsText: null, raw: 'Dwarven rock cake (cool)', need: 1, price: null, tradeable: null, inPouch: false },
@@ -1202,6 +1257,11 @@ describe('what the bank was not found to hold (amendment 10.6)', () => {
       { ref: itemView('Blood rune', BLOOD_RUNE), clsText: null, raw: 'Blood rune', need: 1, price: priceOf(BLOOD_RUNE), tradeable: true, inPouch: true },
     ]);
     expect(result.notFound.map((entry) => entry.price).every((price) => price === null || price > 0)).toBe(true);
+    // Two cells of one item are one entry that needs two; the price is that of one.
+    const unfed = annotate(activityWith('{{Inventory|Cooked karambwan|Cooked karambwan}}'), holding([[DEATH_RUNE, 600]]));
+    expect(unfed.notFound).toEqual([
+      { ref: itemView('Cooked karambwan', COOKED_KARAMBWAN), clsText: null, raw: 'Cooked karambwan', need: 2, price: priceOf(COOKED_KARAMBWAN), tradeable: true, inPouch: false },
+    ]);
   });
 
   it('names a placeholder nothing was found for by its words, without a price', () => {
@@ -1308,7 +1368,11 @@ describe('what the synced bank fills of each cell (amendment 10.6)', () => {
   it('nothing is filled where nothing was looked for, and a cell of which nothing was found holds nothing', () => {
     const written = '{{Inventory|Shark|Cooked karambwan|Dwarven rock cake (cool)}}';
     expect(annotate(activityWith(written), accountWith({})).cells.slice(0, 3).map((cell) => cell.held)).toEqual([null, null, null]);
-    expect(heldOf(annotate(activityWith(written), holding([[SHARK, 5]])), 3)).toEqual([['owned', 1], ['missing', 0], ['unresolved', 0]]);
+    expect(heldOf(annotate(activityWith(written), holding([[SHARK, 1]])), 3)).toEqual([['owned', 1], ['substitute', 0], ['unresolved', 0]]);
+    expect(heldOf(annotate(activityWith('{{Inventory|Shark|Saradomin brew(4)}}'), holding([[SHARK, 1]])), 2)).toEqual([['owned', 1], ['missing', 0]]);
+    // With sharks left they fill what nothing was found for.
+    expect(heldOf(annotate(activityWith(written), holding([[SHARK, 5]])), 3)).toEqual([['owned', 1], ['substitute', 1], ['spare', 1]]);
+    expect(heldOf(annotate(activityWith(written), holding([[SHARK, 2]])), 3)).toEqual([['owned', 1], ['substitute', 1], ['unresolved', 0]]);
   });
 });
 
@@ -2102,6 +2166,7 @@ describe('inventory: the grid of Void with switches', () => {
       held: 1,
       heldAs: null,
       standIn: null,
+      coveredBy: null,
       switchOf: { cls: 'ranged', part: 'weapon', variantId: 'Synthetic#g0', variantLabel: 'Setup 1', ownedId: ARMADYL_CROSSBOW },
     });
     // The ammunition names the weapon switch it goes with, and holds the whole stack.

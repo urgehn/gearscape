@@ -35,6 +35,7 @@ const SHARK = 385;
 const SUPER_RESTORE_4 = 3024;
 const TOXIC_BLOWPIPE = 12926;
 const TRIDENT_OF_THE_SEAS = 11907;
+const TWISTED_BOW = 20997;
 
 // The datasets of the fixtures as the dry run's seeded cache holds them, for the check's own reading.
 const VALUES = {
@@ -76,6 +77,7 @@ function shown(activity, account, data, mode = 'bank') {
   return { views: structuredClone(views), own: { data, account, setups } };
 }
 const faultsOf = (checked) => Object.fromEntries(SWITCH_FAULTS.map((fault) => [fault, checked.faults.filter((entry) => entry.fault === fault).length]));
+const kinds = () => Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0]));
 const none = () => Object.fromEntries(SWITCH_FAULTS.map((fault) => [fault, 0]));
 // The first cell of a view's inventories whose wiki item is `name`, with its inventory.
 function cellNamed(view, name) {
@@ -85,9 +87,10 @@ function cellNamed(view, name) {
   }
   throw new Error(`no cell of ${name}`);
 }
-// A cell left as bank mode leaves a gear switch of which nothing was found.
+// A cell that says nothing stands in for its gear switch. Its slot still counts as filled, so that the
+// fault is this one alone.
 function leaveEmpty(cell) {
-  Object.assign(cell, { status: 'missing', have: 0, chosen: null, warning: null, held: 0, standIn: null, reason: { ...cell.reason, code: 'INV_SWITCH_MISSING' } });
+  Object.assign(cell, { status: 'missing', have: 0, chosen: null, warning: null, held: 1, standIn: null, coveredBy: null, reason: { ...cell.reason, code: 'INV_SWITCH_MISSING' } });
 }
 // The Sire's eight tables with the bank of task 1, as "From my bank" shows them.
 const sire = () => shown(fx.activity(SIRE), holding(SIRE_BANK), fixtureData());
@@ -120,58 +123,65 @@ const entryMode = () => fx.syntheticTables([
 ], [grid('Dragon dagger(p++)', 'Voidwaker', 'Shark')]);
 
 describe('dry run: the switch check', () => {
-  it('dryRunSets: switchCheck finds nothing in sound views, and counts the stand-ins by kind and the cells with no role', () => {
+  it('dryRunSets: switchCheck finds nothing in sound views, and counts the stand-ins by kind and the slots that hold food instead', () => {
     const { views, own } = sire();
     expect(views).toHaveLength(8);
-    const total = Object.fromEntries(SWITCH_KINDS.map((kind) => [kind, 0]));
+    const total = kinds();
+    let spare = 0;
     for (const view of views) {
       const checked = switchCheck(view, own);
       expect(checked.faults, view.result.variantId).toEqual([]);
       for (const kind of SWITCH_KINDS) total[kind] += checked.counts.stoodIn[kind];
-      // The page's one inventory has two gear switches no list of a table names and the bank lacks: the
-      // Bracelet of slaughter (hands) and the Sailors' amulet (neck). The Dramen staff is found.
-      expect(checked.counts, view.result.variantId).toMatchObject({ noRole: 2, noRoleWeapon: 0 });
+      // No slot of the page's one inventory stands empty while there is food: the twelve Anglerfish fill
+      // the four cells of the wiki and what is left of the slots.
+      expect(checked.counts, view.result.variantId).toMatchObject({ covered: 0, empty: 0 });
+      spare += checked.counts.spare;
     }
     // The stands of task 1 on the eight tables, worked out there by hand: the Scorching bow takes the
     // blowpipe (listed) on the five tables that do not wear it; the Blood ancient sceptre the Trident
     // (listed) on the six that do not wear it; the Burning claws the Dragon claws on all eight, carried
     // on the two that carry them; the Ava's assembler the accumulator (a fill) on the six that do not
     // wear it.
-    expect(total).toEqual({ cell: 0, listed: 5 + 6, row: 0, fill: 6, special: 6, carried: 2 });
+    expect(total).toEqual({ ...kinds(), listed: 5 + 6, fill: 6, special: 6, carried: 2 });
+    // The cells that hold food instead. Covered by what the setup wears: the bow on the three tables that
+    // wear the blowpipe, the sceptre on the two that wear the Trident, the assembler on the two that wear the
+    // accumulator. On all eight tables, what this bank has nothing for: the combat potion, the Bracelet of
+    // slaughter, the rune pouch, the Ash sanctifier, the Sailors' amulet and the house teleport.
+    expect(spare).toBe(3 + 2 + 2 + 6 * 8);
 
-    // On the setups that wear the blowpipe the bow cell is empty, and rightly: the one copy is worn.
+    // On the setups that wear the blowpipe the bow cell holds food, and rightly: the one copy is worn.
     const ranged = views.find((view) => view.result.variantId === `${SIRE}#g2`);
-    expect(cellNamed(ranged, 'Scorching bow').cell.status).toBe('missing');
+    expect(cellNamed(ranged, 'Scorching bow').cell).toMatchObject({ status: 'spare', coveredBy: { ownedId: TOXIC_BLOWPIPE, by: 'worn' } });
     expect(wornIds(ranged.result.slots)).toContain(TOXIC_BLOWPIPE);
   });
 
   it('dryRunSets: switchCheck finds a cell left empty on a doctored view, and not one whose pick is worn, carried, or already another cell\'s stand-in', () => {
     // The Sire's Melee table (g3) draws the blowpipe for the Scorching bow; left empty, the cell has a
-    // candidate that is held and free: the Ranged table's pick.
+    // candidate that is held: the blowpipe, which the tables that name the bow wear.
     const { views, own } = sire();
     const melee = views.find((view) => view.result.variantId === `${SIRE}#g3`);
     expect(cellNamed(melee, 'Scorching bow').cell.standIn).toMatchObject({ ownedId: TOXIC_BLOWPIPE, kind: 'listed' });
     leaveEmpty(cellNamed(melee, 'Scorching bow').cell);
     const empty = switchCheck(melee, own);
     expect(faultsOf(empty)).toEqual({ ...none(), switchLeftEmpty: 1 });
-    expect(empty.faults[0].problem).toBe('switchLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Toxic blowpipe (listed, Ranged) is held and free');
+    expect(empty.faults[0].problem).toBe('switchLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Toxic blowpipe (fill, Recommended) is held');
 
     // Carried: the Ranged setup carries the Dragon claws, the tentacle's naming table picks them, and
-    // the tentacle cell (a gear role) is rightly empty.
+    // the tentacle cell (a gear role) is rightly said to be covered by them.
     const page = carrying();
     const carried = shown(page, holding([[TOXIC_BLOWPIPE], [DRAGON_CLAWS], [SHARK]]), dataOf(page));
     const onRanged = carried.views[1];
     expect(onRanged.result.special.map((entry) => entry.ownedId)).toEqual([DRAGON_CLAWS]);
-    expect(cellNamed(onRanged, 'Abyssal tentacle').cell.status).toBe('missing');
+    expect(cellNamed(onRanged, 'Abyssal tentacle').cell).toMatchObject({ coveredBy: { ownedId: DRAGON_CLAWS, by: 'grid' } });
     expect(switchCheck(onRanged, carried.own).faults).toEqual([]);
 
     // Another cell's stand-in (the Muspah case): with one blowpipe the Twisted bow cell takes it, and
-    // the Zaryte crossbow cell is rightly empty in a bank without another crossbow.
+    // the Zaryte crossbow cell is rightly covered by it in a bank without another crossbow.
     const twisted = muspah();
     const one = shown(twisted, holding([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE]]), dataOf(twisted));
     const onMagic = one.views[0];
     expect(cellNamed(onMagic, 'Twisted bow').cell.standIn).toMatchObject({ ownedId: TOXIC_BLOWPIPE, kind: 'listed' });
-    expect(cellNamed(onMagic, 'Zaryte crossbow').cell.status).toBe('missing');
+    expect(cellNamed(onMagic, 'Zaryte crossbow').cell).toMatchObject({ status: 'covered', coveredBy: { ownedId: TOXIC_BLOWPIPE, by: 'grid' } });
     expect(switchCheck(onMagic, one.own).faults).toEqual([]);
     // The blowpipe drawn in the second cell instead: the Twisted bow is judged first, and found it free.
     const swapped = structuredClone(onMagic);
@@ -184,7 +194,7 @@ describe('dry run: the switch check', () => {
     [bowLine.status, zaryteLine.status] = [zaryteLine.status, bowLine.status];
     const late = switchCheck(swapped, one.own);
     expect(faultsOf(late)).toEqual({ ...none(), switchLeftEmpty: 1 });
-    expect(late.faults[0].problem).toMatch(/^switchLeftEmpty: Inventory 1: Twisted bow is left empty, and Toxic blowpipe \(listed, Ranged\) is held and free$/);
+    expect(late.faults[0].problem).toMatch(/^switchLeftEmpty: Inventory 1: Twisted bow is left empty, and Toxic blowpipe \(listed, Ranged\) is held$/);
     // With a held pair each cell takes one; the second left empty is a fault.
     const pair = shown(twisted, holding([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE, 2]]), dataOf(twisted));
     expect(switchCheck(pair.views[0], pair.own).faults).toEqual([]);
@@ -192,7 +202,7 @@ describe('dry run: the switch check', () => {
     expect(faultsOf(switchCheck(pair.views[0], pair.own))).toEqual({ ...none(), switchLeftEmpty: 1 });
   });
 
-  it('dryRunSets: specialLeftEmpty, standInNotDrawn, standInWrongRole and standInInRecommended, each on a doctored view, and none on a sound one', () => {
+  it('dryRunSets: specialLeftEmpty, coveredWrong, standInNotDrawn, standInWrongRole and standInInRecommended, each on a doctored view, and none on a sound one', () => {
     const fresh = () => sire();
     const viewOf = (made, n) => made.views.find((view) => view.result.variantId === `${SIRE}#g${n}`);
 
@@ -204,7 +214,7 @@ describe('dry run: the switch check', () => {
     leaveEmpty(cellNamed(recommended, 'Burning claws').cell);
     const claws = switchCheck(recommended, special.own);
     expect(faultsOf(claws)).toEqual({ ...none(), specialLeftEmpty: 1 });
-    expect(claws.faults[0].problem).toBe('specialLeftEmpty: Inventory recommendations › Melee and ranged: Burning claws is left empty, and Dragon claws (special, Melee - No defence reduction) is held and free');
+    expect(claws.faults[0].problem).toBe('specialLeftEmpty: Inventory recommendations › Melee and ranged: Burning claws is left empty, and Dragon claws (special, Melee - No defence reduction) is held');
     // A special-attack cell whose stand-in is a weapon the setup carries: the Voidwaker takes the
     // carried claws; left empty, that is a fault too (the carried weapons are no taken ones there).
     const page = carrying();
@@ -224,8 +234,10 @@ describe('dry run: the switch check', () => {
     const melee = viewOf(notDrawn, 3);
     const { inventory, cell } = cellNamed(melee, 'Scorching bow');
     cell.held = 0;
+    expect(faultsOf(switchCheck(melee, notDrawn.own))).toEqual({ ...none(), slotLeftEmpty: 1, standInNotDrawn: 1 });
     expect(foundOnly(inventory).cells[inventory.cells.indexOf(cell)]).toBeNull();
     expect(switchCheck(melee, notDrawn.own).faults.map((entry) => entry.problem)).toEqual([
+      'slotLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Anglerfish is left in the bank',
       'standInNotDrawn: Inventory recommendations › Melee and ranged: Scorching bow is stood in by Toxic blowpipe, and its cells hold 0',
     ]);
     // And one whose line is gone from the full list.
@@ -235,7 +247,8 @@ describe('dry run: the switch check', () => {
     own.lines = own.lines.filter((line) => line.ref?.wikiName !== 'Scorching bow');
     expect(faultsOf(switchCheck(lined, noLine.own))).toEqual({ ...none(), standInNotDrawn: 1 });
 
-    // standInWrongRole: the Fire cape (melee) for the Ava's assembler (ranged); the blowpipe as a pick
+    // standInWrongRole: the Fire cape the setup wears for the Ava's assembler; the whip (melee) for the
+    // bow (ranged); the blowpipe as a pick
     // of the Melee table, which does not name the bow; the blowpipe as a cell of its naming cell.
     const wrong = (change) => {
       const made = fresh();
@@ -249,7 +262,15 @@ describe('dry run: the switch check', () => {
       stood.chosen = { ...stood.chosen, wikiName: 'Fire cape', id: FIRE_CAPE };
     });
     expect(faultsOf(cape)).toEqual({ ...none(), standInWrongRole: 1 });
-    expect(cape.faults[0].problem).toBe("standInWrongRole: Inventory recommendations › Melee and ranged: Ava's assembler is stood in by Fire cape (fill, Abyssal Sire/Strategies#g2), and it is melee, the wiki item ranged");
+    expect(cape.faults[0].problem).toBe("standInWrongRole: Inventory recommendations › Melee and ranged: Ava's assembler is stood in by Fire cape (fill, Abyssal Sire/Strategies#g2), and it is taken: worn or carried by the setup, named by a cell, or the stand-in of another");
+    const whip = wrong((view) => {
+      const stood = cellNamed(view, 'Scorching bow').cell;
+      stood.standIn = { ...stood.standIn, ownedId: ABYSSAL_WHIP };
+      stood.chosen = { ...stood.chosen, wikiName: 'Abyssal whip', id: ABYSSAL_WHIP };
+    });
+    expect(whip.faults.filter((entry) => entry.fault === 'standInWrongRole').map((entry) => entry.problem)).toEqual([
+      'standInWrongRole: Inventory recommendations › Melee and ranged: Scorching bow is stood in by Abyssal whip (listed, Abyssal Sire/Strategies#g2), and it is melee, the wiki item ranged',
+    ]);
     const table = wrong((view) => {
       const stood = cellNamed(view, 'Scorching bow').cell;
       stood.standIn = { ...stood.standIn, variantId: `${SIRE}#g3` };
@@ -268,7 +289,22 @@ describe('dry run: the switch check', () => {
       const { cell: blowpipe } = cellNamed(view, 'Scorching bow');
       Object.assign(own2, { status: 'substitute', held: 1, chosen: blowpipe.chosen, standIn: blowpipe.standIn });
     });
-    expect(bracelet.faults.map((entry) => entry.fault)).toEqual(['standInNotDrawn', 'standInWrongRole']);
+    // The bracelet has no line of a stand-in, is of another slot, and takes the one blowpipe of the bow.
+    expect(bracelet.faults.map((entry) => entry.fault)).toEqual(['standInNotDrawn', 'standInWrongRole', 'standInWrongRole']);
+
+    // coveredWrong: the bow of the Ranged table covered by the worn blowpipe; by the whip, which the setup
+    // does not wear; by a weapon the bank does not hold.
+    const coveredBy = (ownedId) => {
+      const made = fresh();
+      const view = viewOf(made, 2);
+      const { cell: bow } = cellNamed(view, 'Scorching bow');
+      expect(bow.coveredBy).toMatchObject({ ownedId: TOXIC_BLOWPIPE, by: 'worn' });
+      bow.coveredBy = { ...bow.coveredBy, ownedId };
+      return switchCheck(view, made.own).faults.map((entry) => entry.problem);
+    };
+    expect(coveredBy(TOXIC_BLOWPIPE)).toEqual([]);
+    expect(coveredBy(ABYSSAL_WHIP)).toEqual(['coveredWrong: Inventory recommendations › Melee and ranged: Scorching bow is covered by Abyssal whip, which the setup does not wear']);
+    expect(coveredBy(TWISTED_BOW)).toEqual(['coveredWrong: Inventory recommendations › Melee and ranged: Scorching bow is covered by Twisted bow, which is not held']);
 
     // standInInRecommended: Recommended draws no stand-in; one written into its inventory is a fault.
     const wiki = shown(fx.activity(SIRE), holding(SIRE_BANK), fixtureData(), 'recommended');
@@ -302,7 +338,7 @@ describe('dry run: the switch check', () => {
 
   it("dryRunSets: the check's kinds are the app's", () => {
     expect(SWITCH_KINDS).toEqual(STAND_IN_KINDS);
-    expect(SWITCH_FAULTS).toEqual(['switchLeftEmpty', 'specialLeftEmpty', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
+    expect(SWITCH_FAULTS).toEqual(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended']);
   });
 });
 
@@ -317,9 +353,10 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     views: 9500,
     pages: 155,
     threw: 0,
-    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80 },
-    noRole: 3100,
-    noRoleWeapon: 900,
+    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, page: 31, bank: 20, anySpecial: 9, swap: 7 },
+    covered: 40,
+    spare: 3100,
+    empty: 5,
     faults: none(),
     ms: { check: 812.4, pass: 19310.2 },
   });
@@ -331,9 +368,9 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     leaveEmpty(cellNamed(views[3], 'Scorching bow').cell);
     tally.add(switchCheck(views[3], own), 'doctored');
     tally.threw('a page', new Error('planted'));
-    expect(tally.stats).toMatchObject({ views: 9, threw: 1, noRole: 18, faults: { ...none(), switchLeftEmpty: 1 } });
+    expect(tally.stats).toMatchObject({ views: 9, threw: 1, covered: 0, empty: 0, faults: { ...none(), switchLeftEmpty: 1 } });
     expect(tally.problems).toEqual([
-      'doctored: switchLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Toxic blowpipe (listed, Ranged) is held and free',
+      'doctored: switchLeftEmpty: Inventory recommendations › Melee and ranged: Scorching bow is left empty, and Toxic blowpipe (fill, Recommended) is held',
       'a page: threw: planted',
     ]);
   });
@@ -345,20 +382,28 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch views checked: 9500',
       'sets switch pages built as activities of their own: 155',
       'sets switch builds that threw: 0',
-      'sets switch cells stood in: 1251',
+      'sets switch cells stood in: 1330',
       'sets switch cells stood in cell: 206',
       'sets switch cells stood in listed: 613',
       'sets switch cells stood in row: 155',
       'sets switch cells stood in fill: 6',
       'sets switch cells stood in special: 191',
       'sets switch cells stood in carried: 80',
+      'sets switch cells stood in version: 12',
+      'sets switch cells stood in page: 31',
+      'sets switch cells stood in bank: 20',
+      'sets switch cells stood in anySpecial: 9',
+      'sets switch cells stood in swap: 7',
+      'sets switch slots left empty with food left: 0',
       'sets switch gear-switch cells left empty with a stand-in found: 0',
       'sets switch special-attack cells left empty with a stand-in found: 0',
+      'sets switch covered cells with nothing that covers them: 0',
       'sets switch stand-ins not drawn: 0',
       'sets switch stand-ins of another role: 0',
       'sets switch stand-ins in Recommended: 0',
-      'sets switch cells with no role: 3100',
-      'sets switch cells with no role (weapon slot): 900',
+      'sets switch cells covered by an item in use: 40',
+      'sets switch slots with more to heal with: 3100',
+      'sets switch slots that hold nothing: 5',
       'sets switch ms the checks: 812.4',
       'sets switch ms the pass: 19310.2',
     ]);
@@ -366,7 +411,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     const report = dryRunReport({ ...cleanStats(), switches: cleanSwitches() });
     for (const line of report) expect(line).toMatch(LINE);
     const own = report.filter((line) => line.startsWith('sets switch'));
-    expect(own).toHaveLength(19);
+    expect(own).toHaveLength(27);
     expect(report.slice(-own.length)).toEqual(own);
     expect(dryRunReport(cleanStats()).filter((line) => line.startsWith('sets'))).toEqual([]);
   });
@@ -382,12 +427,14 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     expect(failing((stats) => { stats.faults.switchLeftEmpty = 2; })).toEqual(['the switch check: 2 gear-switch cells are left empty where a stand-in is found']);
     expect(failing((stats) => { stats.faults.specialLeftEmpty = 1; })).toEqual(['the switch check: 1 special-attack cell is left empty where a stand-in is found']);
     expect(failing((stats) => { stats.faults.standInNotDrawn = 1; })).toEqual(['the switch check: 1 stand-in is not drawn']);
-    expect(failing((stats) => { stats.faults.standInWrongRole = 3; })).toEqual(['the switch check: 3 stand-ins are no candidates of the tables that name their items']);
+    expect(failing((stats) => { stats.faults.standInWrongRole = 3; })).toEqual(['the switch check: 3 stand-ins are none for their items']);
+    expect(failing((stats) => { stats.faults.slotLeftEmpty = 4; })).toEqual(['the switch check: 4 slots are left empty while food is left in the bank']);
+    expect(failing((stats) => { stats.faults.coveredWrong = 1; })).toEqual(['the switch check: 1 covered cell names nothing that does its job']);
     expect(failing((stats) => { stats.faults.standInInRecommended = 1; })).toEqual(['the switch check: 1 stand-in stands in Recommended']);
     expect(failing((stats) => { stats.threw = 1; })).toEqual(['the switch check: 1 build threw']);
     expect(failing((stats) => { stats.views = 0; })).toEqual(['the switch check: no view was checked']);
-    // What is counted and makes nothing fail: the stand-ins, the cells with no role, the times.
-    expect(failing((stats) => { stats.noRole = 0; stats.stoodIn.cell = 0; stats.ms.pass = 120000; })).toEqual([]);
+    // What is counted and makes nothing fail: the stand-ins, the free slots, the times.
+    expect(failing((stats) => { stats.spare = 0; stats.stoodIn.cell = 0; stats.ms.pass = 120000; })).toEqual([]);
     // The run fails with it.
     expect(dryRunVerdict({ ...cleanStats(), switches: { ...cleanSwitches(), threw: 2 } })).toEqual(['the switch check: 2 builds threw']);
   });

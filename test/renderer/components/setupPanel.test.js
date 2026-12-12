@@ -815,10 +815,12 @@ describe('setupPanel', () => {
 
     expect(view.result.loadouts).toHaveLength(1);
     expect(blockOf(markup, 'Wiki example')).toBeNull();
-    // The godsword and the ring were not found: their cells are empty, and the folded line counts
-    // them with the three runes.
-    expect(inventory).not.toContain('Bandos godsword');
-    expect(count(inventory, '<div class="inv-cell inv-cell-empty">')).toBe(28 - view.result.inventories[0].cells.filter((cell) => cell !== null && !['missing', 'unresolved'].includes(cell.status)).length);
+    // The godsword and the ring were not found: the dagger and the plain ring stand in for them, the
+    // sentences name them, and the folded line counts them with the three runes.
+    const nameAt = (i) => view.result.inventories[0].cells[i].chosen.wikiName;
+    expect([nameAt(0), nameAt(5)]).toEqual(['Dragon dagger(p++)', 'Berserker ring']);
+    expect(inventory).not.toMatch(/(?:alt="|inv-name">)(?:Bandos godsword|Berserker ring \(i\))/);
+    expect(count(inventory, 'inv-cell-empty')).toBe(0);
     expect(inventory).toContain(`data-fold="notFound" data-key="inv" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>${sentence(reason('INV_NOT_FOUND', { n: 5 }))}</button>`);
     expect(markup).toContain(sentence(reason('SHOWN_IN_RECOMMENDED', { what: 'examples' })));
   });
@@ -858,7 +860,7 @@ describe('setupPanel', () => {
   it('in "From my bank" the list draws what was found alone, and folds the rest into one line under the grid', () => {
     const view = setupView('bank');
     const [inventory] = view.result.inventories;
-    const found = (entry) => ['owned', 'partial', 'otherDose', 'substitute'].includes(entry.status) || (entry.status === 'placeholder' && entry.have > 0);
+    const found = (entry) => ['owned', 'partial', 'otherDose', 'substitute', 'spare'].includes(entry.status) || (entry.status === 'placeholder' && entry.have > 0);
     const closed = blockOf(draw(view), 'Inventory');
     const block = blockOf(draw(view, { folds: { ...OPEN, notFound: true } }), 'Inventory');
     const grid = block.slice(0, block.indexOf('<ul class="inv-lines">'));
@@ -866,11 +868,15 @@ describe('setupPanel', () => {
     // The grid: the cells of which something was found, the others empty boxes in their places.
     expect(count(grid, '<div class="inv-cell')).toBe(28);
     expect(count(grid, '<div class="inv-cell inv-cell-empty">')).toBe(inventory.cells.filter((cell) => cell === null || !found(cell)).length);
+    expect(count(grid, 'inv-cell-empty')).toBe(0);
     // The lines under it name the found items alone; nothing of the rest is marked or said.
     expect(count(block, '<li class="inv-line')).toBe(inventory.lines.filter(found).length);
     expect(block).not.toMatch(/inv-missing|inv-unresolved|Runes the wiki puts/);
     expect(block).not.toContain('<span class="inv-name">Guthix rest</span>');
-    expect(block).not.toContain(sentence(inventory.cells[25].reason));
+    // The food in the slots of the Guthix rests has a line of its own, with why and no count.
+    const extra = block.split('<li class="inv-line').slice(1).find((entry) => entry.includes(sentence(inventory.cells[25].reason)));
+    expect(extra).toContain('<span class="inv-name">Shark</span><div class="reason');
+    expect(extra).not.toContain('inv-count');
     // The line of a substitute is named by the item that stands in, with its sentence and no
     // count: "0 / 1" was what is held of the wiki's item.
     const swapped = inventory.cells.find((cell) => cell?.status === 'substitute');
