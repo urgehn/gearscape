@@ -10,3 +10,8 @@ export const ONE_ELEMENT_ITEMS = Object.freeze([
   'Tome of Fire', 'Tome of Water', 'Tome of Earth',
   'Elemental amulet', 'Amulet of fire', 'Amulet of air', 'Amulet of water', 'Amulet of earth',
 ]);
+
+// The Slayer categories whose monsters live in the Wilderness alone, though more masters than Krystilia
+// assign them (revenants count as ghosts). Wiki, Slayer task/Ghosts, of the Revenants: "Only found in the
+// Wilderness". The categories that Krystilia alone assigns are read from the monsters.
+export const WILDERNESS_CATEGORIES = Object.freeze(['Revenants']);

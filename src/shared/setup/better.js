@@ -17,13 +17,16 @@
 //   - The wiki's first choice of a row 1 stands, but in a table for modest gear ("Budget", "Low
 //     level"), whose first choice is modest too.
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
-//     as it is, and so is every table of the Wilderness, where cheap gear is listed to be lost.
+//     as it is, and so is every setup for the Wilderness, where cheap gear is listed to be lost: by its
+//     zone, the way through it (King Black Dragon) included, by the name of the table, or because its
+//     monsters live there alone (isOfWilderness()).
 //   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
 //     salamander in hand.
 //   - The weapon is not judged: what is best there hangs on the monster.
 
-import { ONE_ELEMENT_ITEMS } from '../data/order-exceptions.js';
+import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
+import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
@@ -79,6 +82,19 @@ export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
   return clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
 }
 
+const labelsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style];
+
+// Whether a setup is for the Wilderness, where the cheap is worn: done there, or reached through it, by its
+// zone; in a table that says so; or against monsters that live there alone. Those are the monsters that no
+// master but Krystilia assigns, whose tasks are all done in the Wilderness, and the categories of
+// WILDERNESS_CATEGORIES.
+function isOfWilderness(ctx, { activity, variant, zone = null, wilderness }) {
+  if (wilderness === true || zone !== null || labelsOf(variant).some(namesWilderness)) return true;
+  if (listOf(activity?.categories).some((category) => WILDERNESS_CATEGORIES.includes(category))) return true;
+  const masters = ctx.monstersOf(activity).flatMap((row) => listOf(row.assignedBy));
+  return masters.length > 0 && masters.every(isWildernessMaster);
+}
+
 // Whether the worn gear of a table is of another style than the table: fewer than one in four of the
 // items that are of a class are of the table's own. The Abyssal Sire's table with a bow for the first
 // phase has 2 of 24. A count of one half would not do: what every style wears (an Amulet of fury, Barrows
@@ -96,15 +112,15 @@ const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || we
 // ctx: the SetupContext. call: the SetupCall, with its variant. weaponRow: the weapon in hand, or null.
 // → whether the order is asked at all in a slot of the setup, of a listed pick and of a fill alike.
 export function asksOrder(ctx, call, slot, weaponRow = null) {
-  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call?.wilderness !== true
-    && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call?.variant);
+  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && !isOfWilderness(ctx, call)
+    && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
 }
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
   const { activity, variant } = call ?? {};
   if (activity?.skilling === true || variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
-  const labels = [variant.label, variant.tabLabel, variant.style];
+  const labels = labelsOf(variant);
   if (hasWord(OWN_PURPOSE, labels)) return false;
   if (place.row === 1 && place.tier === 1 && !hasWord(MODEST, labels)) return false;
   // An Ardougne cloak is carried for its teleport, and worn as a cape like any other.

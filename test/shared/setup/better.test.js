@@ -9,7 +9,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
 import { takeOver } from '../../../src/shared/setup/takeover.js';
-import { accountWith, callFor, contextFor, index, syntheticTables } from './data.js';
+import { accountWith, callFor, contextFor, index, slayerEntry, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
 const TOXIC_BLOWPIPE = 12926;
@@ -111,6 +111,24 @@ describe('better: what the bank holds above a lower row', () => {
     expect(worn(RANGED, held, { call: { wilderness: true } }).slot('neck').pick.ownedId).toBe(FURY);
     expect(worn(RANGED, held, { activity: { skilling: true } }).slot('neck').pick.ownedId).toBe(FURY);
     for (const label of ['Ranged Tank', 'Ranged (Prayer bonus)', 'Pure', 'Tribrid (Solo)', 'Ranged (Void)']) expect(worn(RANGED, held, { label }).slot('neck').pick.ownedId, label).toBe(FURY);
+  });
+
+  it('better: a table, a way or a category of the Wilderness counts as the Wilderness', () => {
+    const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
+    const stays = (options, name) => {
+      const { ctx, call, slot } = worn(RANGED, held, options);
+      expect(slot('neck').pick.ownedId, name).toBe(FURY);
+      // Nor does a fill give way there.
+      expect(asksOrder(ctx, call, 'shield'), name).toBe(false);
+    };
+    stays({ label: 'Ranged (Wilderness Slayer)' }, 'the table');
+    // The lair of the King Black Dragon is reached through it.
+    stays({ call: { zone: 'approach' } }, 'the way');
+    // Krystilia alone assigns Lava Dragons; others assign revenants too, and they live there alone.
+    const of = (category) => ({ activity: { monsters: slayerEntry(category).activity.monsters, categories: [category] } });
+    stays(of('Lava Dragons'), 'Lava Dragons');
+    stays(of('Revenants'), 'Revenants');
+    for (const category of ['Black Dragons', 'Bears', 'Greater Demons']) expect(worn(RANGED, held, of(category)).slot('neck').pick.ownedId, category).toBe(ANGUISH);
   });
 
   it('better: a table whose worn gear is hardly of its own style is left as it is', () => {
