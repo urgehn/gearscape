@@ -23,10 +23,10 @@ describe('buildSkilling', () => {
       'skilling:mining', 'skilling:volcanic-mine', 'skilling:shooting-stars', 'skilling:blast-mine', 'skilling:sandstone-rocks', 'boss:zalcano',
     ]);
     expect(choicesOf(catalogue, 'mining').slice(0, 2)).toEqual([
-      { activityId: 'skilling:mining', label: 'General', kind: 'general', requires: null },
-      { activityId: 'skilling:volcanic-mine', label: 'Volcanic Mine', kind: 'place', requires: tables().skilling.places.find((row) => row.id === 'skilling:volcanic-mine').requires },
+      { activityId: 'skilling:mining', label: 'General', kind: 'general', page: null, requires: null },
+      { activityId: 'skilling:volcanic-mine', label: 'Volcanic Mine', kind: 'place', page: 'Volcanic Mine', requires: tables().skilling.places.find((row) => row.id === 'skilling:volcanic-mine').requires },
     ]);
-    expect(choicesOf(catalogue, 'firemaking').at(-1)).toEqual({ activityId: 'boss:wintertodt', label: 'Wintertodt', kind: 'boss', requires: null });
+    expect(choicesOf(catalogue, 'firemaking').at(-1)).toEqual({ activityId: 'boss:wintertodt', label: 'Wintertodt', kind: 'boss', page: null, requires: null });
     // A boss the boss table does not have is no choice.
     expect(ids(choicesOf(build({ bossName: () => null }), 'firemaking'))).toEqual(['skilling:firemaking']);
   });

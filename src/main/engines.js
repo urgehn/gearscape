@@ -1159,8 +1159,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   // → SkillsView | null (no such account)
   //   { accountId, bank: { known, at, source }, missing: [datasetName],
-  //     skills: [{ key, name, level, tool: RefView|null, places }] }: skillsView(). [] while the app has no
-  //   equipment data.
+  //     skills: [{ key, name, level, tool: RefView|null, places }] }: skillsView(). Every skill of the table,
+  //   also while the app has no wiki data: then without a tool.
   async function skills(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -1177,7 +1177,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   // → SkillView | null (no such account, or no such skill)
   //   { accountId, skill, level, guide, choices, next, house, methods, goal: Reason|null, missing: [datasetName] }:
-  //   skillView(), with what the next level to train for completes (GOAL_SKILL).
+  //   skillView(), with what the next level to train for completes (SKILL_GOAL).
   async function skill(accountId, key) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -1196,15 +1196,18 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   let saidSkillGoal = false; // a fault of the goals was said once
 
-  // What the next level of a skill completes, as Next steps says it; null without such a goal. The page
-  // of a skill has its setups to show: it does not wait for the first copy of the progress datasets, and
-  // progress failing costs it this one line.
+  // What the next level of a skill completes: the first of the steps Next steps says of it (GOAL_SKILL), and
+  // how many more there are; null without such a goal. The page of a skill has its setups to show: it does
+  // not wait for the first copy of the progress datasets, and progress failing costs it this one line.
   async function skillGoalOf(account, data, key) {
     try {
       const held = await Promise.all(PROGRESS_DATASETS.map(async (name) => [name, await datasets.get(name, { wait: false })]));
       if (held.some(([, entry]) => !entry)) return null;
       const { goals } = await progressOf(account, { ...data, ...Object.fromEntries(held) });
-      return goals.find((each) => each.id === `skill:${key}`)?.extra.find((line) => line.code === 'GOAL_SKILL') ?? null;
+      const said = goals.find((each) => each.id === `skill:${key}`)?.extra.find((line) => line.code === 'GOAL_SKILL')?.params;
+      if (said === undefined) return null;
+      const more = said.items.length - 1 + (said.more ?? 0);
+      return reason('SKILL_GOAL', { skill: said.skill, level: said.level, goal: said.items[0], ...(more > 0 ? { more } : {}) });
     } catch (error) {
       if (!saidSkillGoal) console.error('Could not work out the goal of a skill:', messageOf(error));
       saidSkillGoal = true;

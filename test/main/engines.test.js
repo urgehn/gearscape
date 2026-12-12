@@ -3726,6 +3726,23 @@ describe('engines: the skills', () => {
     expect(await bare.engines.skills(bare.id)).toMatchObject({ missing: ['equipment', 'aliases'], skills: { length: 17 } });
     expect((await bare.engines.skill(bare.id, 'mining')).choices.filter((choice) => choice.state !== 'noTable')).toEqual([]);
     expect((await bare.engines.setup(bare.id, ask('skilling:mining'))).result).toBeNull();
+    // Nothing tells the tools of the bank there, so none is said not to be found.
+    expect((await bare.engines.skill(bare.id, 'mining')).next).toEqual([]);
+    // While either of the two is missing nothing is said of a page: it may have its table.
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const without of ['equipment', 'gear-tables']) {
+      const half = skilling({ without: [without] });
+      const places = (await half.engines.skill(half.id, 'mining')).choices.filter((choice) => choice.kind === 'place');
+      expect(places.map((choice) => [choice.state, choice.note]), without).toEqual(Array(4).fill(['noTable', null]));
+      // These engines have no progress datasets: it costs the page its goal, and the log one line.
+      logged.mockClear();
+      const { goal } = await half.engines.skill(half.id, 'woodcutting');
+      expect([goal, logged.mock.calls]).toEqual([null, []]);
+      const other = skilling({ without: [without] });
+      for (const key of ['mining', 'woodcutting', 'mining']) await other.engines.skill(other.id, key);
+      expect(logged.mock.calls.map((call) => call.map(String).join(' '))).toEqual([expect.stringContaining('Could not work out the goal of a skill')]);
+    }
+    logged.mockRestore();
   });
 
   it('engines: every skill and place has a setup in both modes, under the id its skill offers it by', async () => {
@@ -3847,7 +3864,10 @@ describe('engines: the skills', () => {
     for (const { key } of (await engines.skills(id)).skills) {
       const { goal } = await engines.skill(id, key);
       const row = await engines.goal(id, `skill:${key}`);
-      expect(goal, key).toEqual(row === null ? null : row.goal.extra.find((line) => line.code === 'GOAL_SKILL'));
+      const said = row === null ? null : row.goal.extra.find((line) => line.code === 'GOAL_SKILL').params;
+      // The page of a skill names the first of them, and how many more there are.
+      const more = said === null ? 0 : said.items.length - 1 + (said.more ?? 0);
+      expect(goal, key).toEqual(said === null ? null : reason('SKILL_GOAL', { skill: said.skill, level: said.level, goal: said.items[0], ...(more > 0 ? { more } : {}) }));
       if (goal !== null) goals.push(key);
     }
     expect(goals.length).toBeGreaterThan(0);

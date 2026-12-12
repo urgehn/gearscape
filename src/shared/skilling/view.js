@@ -4,9 +4,11 @@
 import { describeReq } from '../requirements/evaluate.js';
 import { reqReason } from '../requirements/reqReason.js';
 import { refView, tradeOfId } from '../setup/context.js';
+import { WORN_SLOTS } from '../setup/gearCell.js';
 import { reason } from '../setup/reasons.js';
 import { heldRef } from '../setup/switches.js';
 import { guideOf } from './guides.js';
+import { toolKindOf } from './place.js';
 import { bestTool, laterTool, nextTool } from './tools.js';
 
 const IRON_MODES = ['ironman', 'hardcore', 'ultimate', 'group'];
@@ -31,9 +33,10 @@ export function skillsView({ catalogue, ctx }) {
 }
 
 // One step up in tools, in at most one sentence: a better tool the levels allow that was not found in the
-// bank (with its price where it can be bought), else the first faster one above the level.
+// bank (with its price where it can be bought), else the first faster one above the level. Nothing while the
+// item data is not there to tell the tools of the bank by: a held one would be said not to be found.
 function nextOf(kind, ctx) {
-  if (kind === null) return [];
+  if (kind === null || !listOf(ctx.skilling?.tools.kinds[kind]?.rows).some((row) => row.itemIds.length > 0)) return [];
   const bankKnown = ctx.ownership.bankKnown === true;
   const row = bankKnown ? bestTool(kind, ctx)?.row ?? null : null;
   const better = bankKnown ? nextTool(kind, ctx, row) : null;
@@ -50,8 +53,10 @@ function nextOf(kind, ctx) {
 // → { skill: { key, name }, level, guide, choices: [Choice], next: [Reason], house: Reason|null, methods: null } |
 //   null for a skill the catalogue does not have
 //   guide: the title of the wiki's training guide of the skill
-//   Choice { activityId, label, kind: 'general'|'place'|'boss', state, requires: [{ text, status }],
-//     note: Reason|null, wilderness: { zone, minLevel, maxLevel }|null }, the general setup first
+//   Choice { activityId, label, kind: 'general'|'place'|'boss', page, state, requires: [{ text, status }],
+//     note: Reason|null, wilderness: { zone, minLevel, maxLevel }|null, tool, outfit }, the general setup first
+//     page: the title of its wiki page, null for the general setup. tool, outfit: whether it is worked with
+//       the tool of the skill, and wears a piece of its outfit: what next and house are said of
 //     state: 'open', 'locked' where a requirement is known not to be met, 'unknown' where one is not
 //       known, 'noTable' for a place or boss without a setup: its page has no gear table, which note says,
 //       or the pages are not held
@@ -61,7 +66,20 @@ export function skillView(key, { catalogue, ctx, reqCtx, bossOf, pagesHeld }) {
   const entry = catalogue.skills.find((each) => each.key === key);
   if (entry === undefined) return null;
 
-  function choiceOf({ activityId, label, kind, requires }) {
+  const outfits = listOf(ctx.skilling?.table.skills.find((row) => row.skill === key)?.outfits);
+
+  // Which of the two an activity uses: neither where it is fought, or where its page is not held.
+  function usesOf(activity) {
+    const where = ctx.skilling?.placeOf(activity) ?? null;
+    if (where === null) return { tool: false, outfit: false };
+    const wears = (rung) => rung.kind === 'outfit' && outfits.includes(rung.why.outfit);
+    return {
+      tool: entry.tool !== null && activity.variants.some((variant) => toolKindOf(variant, where, ctx.skilling.tools) === entry.tool),
+      outfit: WORN_SLOTS.some((slot) => ctx.skilling.ladder(where, slot).some(wears)),
+    };
+  }
+
+  function choiceOf({ activityId, label, kind, page, requires }) {
     const boss = kind === 'boss' ? bossOf(activityId.slice('boss:'.length)) : null;
     let activity = null;
     let fault = false;
@@ -79,15 +97,16 @@ export function skillView(key, { catalogue, ctx, reqCtx, bossOf, pagesHeld }) {
       activityId,
       label,
       kind,
+      page: kind === 'boss' ? boss?.wikiPage ?? null : page,
       state: activity === null && !fault ? 'noTable' : has('unmet') ? 'locked' : has('unknown') || asked === null ? 'unknown' : 'open',
       requires: answers,
       note: activity === null && !fault && kind === 'place' && pagesHeld ? reason('SKILL_NO_TABLE', { place: label, skill: entry.name }) : null,
       wilderness: place === null ? null : { zone: place.zone, minLevel: place.minLevel, maxLevel: place.maxLevel },
+      ...usesOf(activity),
     };
   }
 
   const { skilling, ownership } = ctx;
-  const outfits = listOf(skilling?.table.skills.find((row) => row.skill === key)?.outfits);
   const lacksPiece = ownership.bankKnown === true && outfits.some((outfit) => skilling.outfitFound(outfit, ownership).missing.length > 0);
   return {
     skill: { key, name: entry.name },

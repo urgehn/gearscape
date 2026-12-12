@@ -158,6 +158,7 @@ const CATALOGUE = [
   'SKILL_ENERGY RULE info',
   'SKILL_TABLE RULE info',
   'SKILL_NOT_FOUND ACCOUNT info',
+  'SKILL_GOAL ACCOUNT info',
   'SKILL_NONE WIKI info',
   'SKILL_PACK RULE info',
   'SKILL_GOODS WIKI info',
@@ -1160,6 +1161,9 @@ const SENTENCES = [
   ],
   ['SKILL_TABLE', { skill: 'Prayer' }, 'The wiki lists these items for Prayer but does not rank them.'],
   ['SKILL_TABLE', { skill: 'Smithing', steps: ['outfit', 'single items'] }, "The wiki lists these items for Smithing but does not rank them. GearScape's order: outfit, then single items."],
+  ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves' }, 'Mining 75 is the last level missing for Song of the Elves.'],
+  ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves', more: 1 }, 'Mining 75 is the last level missing for Song of the Elves and 1 more step.'],
+  ['SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves', more: 2 }, 'Mining 75 is the last level missing for Song of the Elves and 2 more steps.'],
   ['SKILL_NOT_FOUND', { skill: 'Cooking' }, 'Nothing you can use for Cooking was found in your synced bank.'],
   ['SKILL_HOUSE', {}, 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   [
@@ -1886,10 +1890,11 @@ describe('reasons: the catalogue', () => {
     // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
     // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
-    // for a list or a table the wiki does not have, and one for other goods of the skill. And one of
-    // its review, for a general setup of which the bank holds nothing (SKILL_NOT_FOUND).
-    expect(codes).toHaveLength(257);
-    expect(new Set(codes).size).toBe(257);
+    // for a list or a table the wiki does not have, and one for other goods of the skill. And two of
+    // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
+    // line (SKILL_NOT_FOUND, SKILL_GOAL).
+    expect(codes).toHaveLength(258);
+    expect(new Set(codes).size).toBe(258);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1930,6 +1935,7 @@ describe('reasons: the catalogue', () => {
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],
       SKILL_TABLE: ['steps'],
+      SKILL_GOAL: ['more'],
       TOOL_CARRY: ['skill', 'level', 'have', 'worn', 'shield'],
       TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for

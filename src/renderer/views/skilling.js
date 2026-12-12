@@ -151,15 +151,15 @@ function choiceButton(choice, index, { shown, full }) {
   }${full ? unsure.map((text) => html`<span class="setup-pick-word">${text}</span>`) : ''}</button>`;
 }
 
-// The setups of the skill as one row, the one on screen pressed, and behind "More places (2)" those the
-// account cannot go to yet and those without a setup, each with what it needs. One of them that is on
-// screen stands in the row while the list is closed, as the setups of a boss do. Nothing for a skill
-// with its general setup alone.
+// The setups of the skill as one row, the general one first and the one on screen pressed, and behind "More
+// places (2)" those the account cannot go to yet and those whose page has no gear table, each with what it
+// needs. One of them that is on screen stands in the row while the list is closed, as the setups of a boss
+// do. A setup that waits for its wiki data keeps its place. Nothing for a skill with its general setup alone.
 function choicesRow(skill, state, open) {
   const choices = choicesOf(skill);
   if (choices.length < 2) return '';
   const chosen = chosenOf(skill, state);
-  const closed = (choice) => choice.state === 'locked' || choice.state === 'noTable';
+  const closed = (choice) => choice.kind !== 'general' && (choice.state === 'locked' || withoutTable(skill, choice));
   const more = choices.filter(closed);
   const row = choices.filter((choice) => !closed(choice) || (choice === chosen && !open));
   const button = (choice, full) => choiceButton(choice, choices.indexOf(choice), { shown: choice === chosen, full: full || choice === chosen });
@@ -169,10 +169,17 @@ function choicesRow(skill, state, open) {
 }
 
 // The card under the head: which setup is on screen, what the next level completes, the next tool, and
-// that an outfit kept in the player's house is not seen. Nothing for a skill of which nothing is said.
-function skillCard(skill, state) {
+// that an outfit kept in the player's house is not seen. Each is said where it is of use: the goal on the
+// general setup, the tool where the setup is worked with it, the house where an outfit of the bank is worn.
+// Nothing for a skill of which nothing is said.
+function skillCard(skill, setup, state) {
   const row = choicesRow(skill, state, foldOpen(state, 'skillPlaces'));
-  const lines = [skill.goal, ...listOf(skill.next), skill.house].map((line) => quietReasonLine(line, state.now)).filter((line) => line !== '');
+  const choice = chosenOf(skill, state);
+  const lines = [
+    choice?.kind === 'general' ? skill.goal : null,
+    ...(choice?.tool === true ? listOf(skill.next) : []),
+    choice?.outfit === true && setup?.result?.mode === 'bank' ? skill.house : null,
+  ].map((line) => quietReasonLine(line, state.now)).filter((line) => line !== '');
   if (row === '' && lines.length === 0) return '';
   return html`<section class="card task-card skill-card">${row}${lines.length === 0 ? '' : html`<div class="skill-lines">${lines}</div>`}</section>`;
 }
@@ -195,10 +202,15 @@ function setupCard(data, skill, state) {
   return content === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${content}</section>`;
 }
 
-// The way to the wiki's training guide of the skill.
-function guideButton(title) {
+// The way to a page of the wiki: that of the place or the boss on screen, as the Bosses view has it, and the
+// training guide of the skill. A place that is a part of the guide has the one button.
+function wikiButton(title, label) {
   const url = wikiPageUrl(title);
-  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}" title="${title} on the wiki">Wiki guide</button>`;
+  return url === null ? '' : html`<button type="button" class="btn btn-sm" data-action="open-external" data-url="${url}" title="${title} on the wiki">${label}</button>`;
+}
+function wikiButtons(skill, state) {
+  const page = chosenOf(skill, state)?.page ?? null;
+  return html`${page === null || page === skill?.guide ? '' : wikiButton(page, 'Wiki')}${wikiButton(skill?.guide, 'Wiki guide')}`;
 }
 
 // One skill: its head, which takes the keyboard focus when the page opens, then the row that picks the
@@ -208,10 +220,10 @@ function skillPage(row, data, state) {
   const level = levelOf(skill ?? row);
   return html`<div class="stack">
     ${notices(skill ?? data.list)}
-    <div class="boss-detail-head" id="skill-page" tabindex="-1">${skillIcon(row.name)}<h2 class="boss-title">${row.name}</h2><span class="skill-head-level">${level === null ? 'Level not known' : `Level ${level}`}</span><span class="boss-head-actions">${guideButton(skill?.guide)}</span></div>
+    <div class="boss-detail-head" id="skill-page" tabindex="-1">${skillIcon(row.name)}<h2 class="boss-title">${row.name}</h2><span class="skill-head-level">${level === null ? 'Level not known' : `Level ${level}`}</span><span class="boss-head-actions">${wikiButtons(skill, state)}</span></div>
     ${bankChip(data.list.bank, state.now)}
     ${data.skillFailed === true ? html`<div class="note-box">${SKILL_FAILED}</div>` : ''}
-    ${skill === null ? '' : html`${skillCard(skill, state)}${setupCard(data, skill, state)}`}
+    ${skill === null ? '' : html`${skillCard(skill, shownSetup(data, state), state)}${setupCard(data, skill, state)}`}
   </div>`;
 }
 

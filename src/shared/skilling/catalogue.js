@@ -37,8 +37,9 @@ function packed(page, place, table) {
 // boss table, or null. env: what buildActivity() reads, or null where no setup can be built.
 // → { skills: [SkillEntry], activity(id) }
 //   SkillEntry { key, name, tool: kind|null, choices: [{ activityId, label, kind: 'general'|'place'|'boss',
-//     requires: Req|null }] }: the general setup first, then the places in the order of the table, then the
-//     bosses. requires: what a place asks; a boss's are in its own row of the boss list.
+//     page: title|null, requires: Req|null }] }: the general setup first, then the places in the order of the
+//     table, then the bosses. page: the wiki page of a place. requires: what a place asks; a boss has both in
+//     its own row of the boss list.
 //   activity(id) → { id, title, skill, activity: Activity|null } | null: null for an id that is no skill
 //     and no place. activity null: the page of the place is not held or has no gear table any more.
 export function buildSkilling({ table, skillIndex, pages, bossName, env }) {
@@ -51,9 +52,9 @@ export function buildSkilling({ table, skillIndex, pages, bossName, env }) {
     name: skillName(row.skill),
     tool: row.tool,
     choices: [
-      { activityId: PREFIX + row.skill, label: GENERAL, kind: 'general', requires: null },
-      ...table.places.filter((place) => place.skills.includes(row.skill)).map((place) => ({ activityId: place.id, label: place.label, kind: 'place', requires: place.requires })),
-      ...row.bosses.map(({ key }) => ({ activityId: `boss:${key}`, label: bossName(key), kind: 'boss', requires: null })).filter((choice) => choice.label !== null),
+      { activityId: PREFIX + row.skill, label: GENERAL, kind: 'general', page: null, requires: null },
+      ...table.places.filter((place) => place.skills.includes(row.skill)).map((place) => ({ activityId: place.id, label: place.label, kind: 'place', page: place.page, requires: place.requires })),
+      ...row.bosses.map(({ key }) => ({ activityId: `boss:${key}`, label: bossName(key), kind: 'boss', page: null, requires: null })).filter((choice) => choice.label !== null),
     ],
   }));
 

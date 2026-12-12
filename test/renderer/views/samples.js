@@ -941,6 +941,7 @@ export function slayerSample(kind) {
 const SKILL_BOSS_PAGES = Object.freeze({ zalcano: 'Zalcano/Strategies', tempoross: 'Tempoross/Strategies', wintertodt: 'Wintertodt/Strategies', hespori: 'Hespori/Strategies' });
 const skillBoss = (key) => ({
   key,
+  wikiPage: SKILL_BOSS_PAGES[key]?.replace('/Strategies', '') ?? null,
   activity: Object.hasOwn(SKILL_BOSS_PAGES, key) ? fx.skillingActivity(SKILL_BOSS_PAGES[key]) : null,
   hard: key === 'zalcano' ? [{ t: 'skill', skill: 'mining', level: 70 }, { t: 'quest', quest: 'Song of the Elves', state: 'completed' }] : [],
   wilderness: null,
@@ -1026,7 +1027,7 @@ const SKILLING_SAMPLES = {
   gridEmpty: [{}, () => skillingData({ list: skillsViewFor({}, { skills: [], missing: ['equipment'] }) })],
   // The general setup, with a level that completes a step and an outfit that may be in the house.
   mining: [{ skill: 'mining' }, () => skillingData({
-    skill: skillViewFor('mining', {}, { goal: reason('GOAL_SKILL', { skill: 'Mining', level: 75, items: ['Song of the Elves', 'Hard Falador Diary'] }) }), setup: skillingSetupViewFor('mining'),
+    skill: skillViewFor('mining', {}, { goal: reason('SKILL_GOAL', { skill: 'Mining', level: 75, goal: 'Song of the Elves', more: 1 }) }), setup: skillingSetupViewFor('mining'),
   })],
   miningWiki: [{ skill: 'mining' }, () => skillingData({ skill: skillViewFor('mining'), setup: skillingSetupViewFor('mining', { mode: 'recommended' }) })],
   // Two places the account cannot go to yet, and the next pickaxe.

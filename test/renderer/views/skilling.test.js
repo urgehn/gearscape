@@ -148,6 +148,15 @@ describe('skilling view', () => {
       expect(markup).not.toContain('skill-tile"');
     });
 
+    it('skilling view: a place and a boss have the way to their own page of the wiki', () => {
+      const ways = (markup) => [...markup.matchAll(/data-url="([^"]*)" title="[^"]* on the wiki">([^<]*)<\/button>/g)].map(([, url, label]) => [label, url.replace('https://oldschool.runescape.wiki/w/', '')]);
+      const guide = ['Wiki guide', 'Pay-to-play_Mining_training'];
+      expect(ways(shown('mining'))).toEqual([guide]);
+      expect(ways(shown('stars'))).toEqual([['Wiki', 'Shooting_Stars'], guide]);
+      // The altar is a part of the guide of Prayer.
+      expect(ways(shown('altar'))).toEqual([['Wiki guide', 'Pay-to-play_Prayer_training']]);
+    });
+
     it('skilling view: the gear tables of a place are a second choice only where there are several', () => {
       // The row of the skill has named the place; its one table is nothing to pick from.
       expect(shown('stars')).not.toContain('setup-picker');
@@ -159,6 +168,17 @@ describe('skilling view', () => {
       const markup = shown('mining');
       for (const line of [data.skill.goal, ...data.skill.next, data.skill.house]) expect(markup).toContain(sentence(line));
       expect(markup.indexOf(sentence(data.skill.goal))).toBeLessThan(markup.indexOf(sentence(data.skill.next[0])));
+
+      // "Recommended (wiki)" shows no bank, so nothing is said of what it does not see.
+      const wiki = shown('miningWiki');
+      expect(wiki).toContain(sentence(data.skill.next[0]));
+      expect(wiki).not.toContain(sentence(data.skill.house));
+      // At a place the tool and the outfit are those of the skill, and the goal is the skill's.
+      const stars = render({ ...skillingSample('stars'), skill: data.skill }, skillingState('stars'));
+      expect([data.skill.goal, ...data.skill.next, data.skill.house].map((line) => stars.includes(sentence(line)))).toEqual([false, true, true]);
+      // One that is fought for uses neither.
+      const fought = { ...data.skill, choices: data.skill.choices.map((each) => ({ ...each, tool: false, outfit: false })) };
+      expect(render({ ...skillingSample('stars'), skill: fought }, skillingState('stars'))).not.toContain('skill-lines');
 
       data.skill = { ...data.skill, goal: null, next: [], house: null };
       expect(render(data, skillingState('mining'))).not.toContain('skill-lines');
@@ -180,6 +200,19 @@ describe('skilling view', () => {
         ['skilling-choice-1', 'skilling:volcanic-mine', 'false', 'Volcanic Mine needs Mining 50 Bone Voyage: not known'],
         ['skilling-choice-5', 'boss:zalcano', 'false', 'Zalcano needs Mining 70 Song of the Elves: not known'],
       ]);
+    });
+
+    it('skilling view: while the wiki data is on its way every setup keeps its place, and the general one is no place', () => {
+      const data = skillingSample('mining');
+      data.skill.choices.forEach((choice) => { choice.state = 'noTable'; });
+      data.skill.missing = ['gear-tables'];
+      const waiting = render(data, skillingState('mining'));
+      expect(inRow(waiting)).toHaveLength(data.skill.choices.length);
+      expect(waiting).not.toContain('More places');
+      data.skill.missing = [];
+      const none = render(data, skillingState('stars'));
+      expect(inRow(none).map(([, choice]) => choice)).toEqual(['skilling:mining', 'skilling:shooting-stars']);
+      expect(words(none)).toContain(`More places (${data.skill.choices.length - 1})`);
     });
 
     it('skilling view: a locked place that is on screen stands in the row, and once in the open list', () => {

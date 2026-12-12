@@ -914,6 +914,9 @@ const CATALOGUE = {
   SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
   // steps: the steps of GearScape's order the skill has, where it has more than one.
   SKILL_TABLE: ['RULE', 'info', 'skill', 'steps', plus('The wiki lists these items for {skill} but does not rank them.', 'steps', " GearScape's order: {steps}.")],
+  // What the next level of a skill completes, on its page; GOAL_SKILL says the whole list of it.
+  SKILL_GOAL: ['ACCOUNT', 'info', 'skill level goal', 'more', refusing(moreRefused, (params) =>
+    `{skill} {level} is the last level missing for {goal}${has(params.more) ? ` and {more} more ${counted(params.more, 'step', 'steps')}` : ''}.`)],
   // A general setup of which the bank shows nothing.
   SKILL_NOT_FOUND: ['ACCOUNT', 'info', 'skill', '', 'Nothing you can use for {skill} was found in your synced bank.'],
   SKILL_NONE: ['WIKI', 'info', 'skill', '', "The wiki's list of skilling equipment has nothing for {skill}."],

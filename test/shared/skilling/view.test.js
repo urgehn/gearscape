@@ -3,6 +3,7 @@ import { reqContext } from '../../../src/shared/setup/context.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { buildSkilling } from '../../../src/shared/skilling/catalogue.js';
 import { guideOf } from '../../../src/shared/skilling/guides.js';
+import { buildSkillIndex } from '../../../src/shared/skilling/skillIndex.js';
 import { skillView, skillsView } from '../../../src/shared/skilling/view.js';
 import { SKILLING_SKILLS } from '../../../src/shared/skills.js';
 import { SKILLING_GOLDEN, accountWith, activityEnv, bank, contextFor, index, skillIndex, skillingCatalogue, skillingParsedPage, tables } from '../setup/data.js';
@@ -14,6 +15,7 @@ const holding = (names, skills = null, { mode = 'main', ...more } = {}) => conte
 }), mode });
 const boss = (key) => ({ key, name: key, activity: {}, hard: [], wilderness: null });
 const view = (skill, ctx, { catalogue = skillingCatalogue(), bossOf = boss, pagesHeld = true } = {}) => skillView(skill, { catalogue, ctx, reqCtx: reqContext(ctx, null), bossOf, pagesHeld });
+const nextLines = (shown) => shown.next.map((line) => reasonSentence(line));
 const choice = (shown, id) => shown.choices.find((each) => each.activityId === id);
 
 describe('skillsView', () => {
@@ -33,7 +35,7 @@ describe('skillView', () => {
     const shown = view('mining', holding('skiller', { mining: 45 }));
 
     expect(shown).toMatchObject({ skill: { key: 'mining', name: 'Mining' }, level: 45, methods: null });
-    expect(shown.choices[0]).toEqual({ activityId: 'skilling:mining', label: 'General', kind: 'general', state: 'open', requires: [], note: null, wilderness: null });
+    expect(shown.choices[0]).toEqual({ activityId: 'skilling:mining', label: 'General', kind: 'general', page: null, state: 'open', requires: [], note: null, wilderness: null, tool: true, outfit: true });
     expect(choice(shown, 'skilling:blast-mine')).toMatchObject({ kind: 'place', state: 'open', requires: [{ text: 'Mining 43', status: 'met' }] });
     expect(choice(shown, 'skilling:volcanic-mine')).toMatchObject({ state: 'locked', requires: [{ text: 'Mining 50', status: 'unmet' }, { text: 'Bone Voyage', status: 'unknown' }] });
     expect(choice(view('mining', holding('skiller')), 'skilling:blast-mine')).toMatchObject({ state: 'unknown', requires: [{ text: 'Mining 43', status: 'unknown' }] });
@@ -41,6 +43,24 @@ describe('skillView', () => {
     expect(choice(view('hunter', holding('skiller', { hunter: 80 })), 'skilling:black-chinchompas')).toMatchObject({
       requires: [{ text: 'Hunter 73', status: 'met' }, { text: "Eagles' Peak (partial completion)", status: 'unknown' }], wilderness: { zone: 'in', minLevel: 32, maxLevel: 36 },
     });
+  });
+
+  it('names the wiki page of a place and of a boss', () => {
+    const { choices } = view('mining', holding('skiller'), { bossOf: (key) => ({ ...boss(key), wikiPage: 'Zalcano' }) });
+    expect(Object.fromEntries(choices.map(({ activityId, page }) => [activityId, page]))).toEqual({
+      'skilling:mining': null, 'skilling:volcanic-mine': 'Volcanic Mine', 'skilling:shooting-stars': 'Shooting Stars', 'skilling:blast-mine': 'Blast mine/Strategies', 'skilling:sandstone-rocks': 'Sandstone rocks', 'boss:zalcano': 'Zalcano',
+    });
+  });
+
+  it('says which setups use the tool of the skill and its outfit: not one in the gear of a fight', () => {
+    const uses = (skill, more) => Object.fromEntries(view(skill, holding('skiller'), more).choices.map(({ activityId, tool, outfit }) => [activityId.replace('skilling:', ''), [tool, outfit]]));
+
+    expect(uses('mining')).toMatchObject({ mining: [true, true], 'shooting-stars': [true, true], 'blast-mine': [true, true] });
+    // The page of a boss that is not held says nothing of either.
+    expect(uses('mining', { bossOf: (key) => ({ ...boss(key), activity: null }) })).toMatchObject({ 'boss:zalcano': [false, false] });
+    expect(uses('hunter')).toEqual({ hunter: [false, true], 'black-chinchompas': [false, false] });
+    expect(uses('prayer')).toEqual({ prayer: [false, true], 'chaos-temple': [false, false] });
+    expect(uses('cooking')).toEqual({ cooking: [false, false], 'trouble-brewing': [false, false] });
   });
 
   it('names the training guide of the wiki', () => {
@@ -86,6 +106,15 @@ describe('skillView', () => {
     expect(next(['Rune pickaxe'], null)).toEqual([]);
     expect(view('cooking', holding('mid', { cooking: 40 })).next).toEqual([]);
     expect(view('mining', contextFor(accountWith({ skills: levels({ mining: 45 }) }))).next).toEqual([reason('KIT_TOOL_NEXT', { tool: 'Dragon pickaxe', level: 61, have: 45 })]);
+  });
+
+  it('says nothing of a next tool where the held ones cannot be told', () => {
+    const ctx = holding(['Dragon pickaxe'], { mining: 65, attack: 60 });
+    const nameless = { equipmentIdsOfName: () => [], idsOfName: () => [], family: () => [], equipmentRow: () => null, equipmentFor: () => null };
+    const blind = { ...ctx, skilling: buildSkillIndex(tables().skilling, nameless) };
+
+    expect(nextLines(view('mining', ctx))).toEqual([]);
+    expect(nextLines(view('mining', { ...blind, account: { ...ctx.account, sections: { ...ctx.account.sections, skills: { ...ctx.account.sections.skills, value: levels({ mining: 45 }) } } } }))).toEqual([]);
   });
 
   it('speaks of the costume room where a piece of the outfit was not found, and only then', () => {
