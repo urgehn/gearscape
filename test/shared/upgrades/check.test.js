@@ -175,10 +175,18 @@ describe('upgrades: each check finds its fault', () => {
   }, 60_000);
 
   it('U7: an item the setup would not wear, and a setup that wears something else now', async () => {
-    const without = (activityId, variantId, id) => (id === null ? sound.own.setupOf(activityId, variantId, null) : Object.fromEntries(WORN_SLOTS.map((slot) => [slot, null])));
+    // With the item, nothing is worn but the weapon of now.
+    const without = async (activityId, variantId, id) => {
+      const now = await sound.own.setupOf(activityId, variantId, null);
+      return id === null ? now : { ...Object.fromEntries(WORN_SLOTS.map((slot) => [slot, null])), weapon: now.weapon };
+    };
     const marks = await marksOf(() => {}, sound, { setupOf: without });
     expect(marks.filter((mark) => mark === 'U7')).toHaveLength(entriesOf(sound.model).reduce((sum, entry) => sum + entry.at.length, 0));
     expect(await marksOf((_, entries) => { first(entries).at[0].current = { id: 1, name: 'Something else' }; })).toContain('U7');
+    // A setup that wields nothing where its table lists weapons is no fight for what is worn beside one.
+    const armless = async (...asked) => ({ ...(await sound.own.setupOf(...asked)), weapon: null });
+    const entry = entriesOf(sound.model).find((each) => each.slot !== 'weapon');
+    expect(await faultsOf(() => {}, sound, { setupOf: armless })).toContainEqual(`U7: ${entry.name} at ${entry.at[0].name}, ${entry.at[0].setup} is worn where no weapon is`);
   }, 60_000);
 
   it('U8: a count, an order or a sentence that is not true', async () => {

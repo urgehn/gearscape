@@ -10,7 +10,7 @@
 //   U5  the account meets what wearing the item asks, and the row that says so was read
 //   U6  no item loses to what is worn in the wiki's own order
 //   U7  with the item in the bank the setup wears it, at every place the list names; without it, it wears
-//       what the list says
+//       what the list says; and what is worn beside a weapon is worn where the setup wields one
 //   U8  the counts, the order and the sentences are true of the places they stand for
 
 import { IRON_MODES } from '../account.js';
@@ -20,6 +20,7 @@ import { reqContext } from '../setup/context.js';
 import { reasonSentence } from '../setup/reasons.js';
 
 const SLAYER = /^slayer:/;
+const WEAPON_LISTS = ['weapon', 'twoHanded'];
 const OF_BUYING = /\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp)\b/i;
 // What no sentence of the page may say. Its one sentence about the order says that damage is no part of it.
 const FORBIDDEN = /\b(damage|dps|strongest|you (do not )?own)\b/i;
@@ -106,6 +107,7 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
         const [now, then] = [await setupOf(at.activityId, at.variantId, null), await setupOf(at.activityId, at.variantId, id)];
         if (then[slot] !== id) fault('U7', `${what(at)} is not worn with it in the bank: ${ctx.index.equipmentFor(then[slot])?.name ?? 'nothing'} is`);
         if ((now[slot] ?? null) !== (at.current?.id ?? null)) fault('U7', `${what(at)}: ${at.current?.name ?? 'nothing'} is said to be worn, and ${ctx.index.equipmentFor(now[slot])?.name ?? 'nothing'} is`);
+        if (slot !== 'weapon' && (then.weapon ?? null) === null && Object.keys(variant.gear?.slots ?? {}).some((list) => WEAPON_LISTS.includes(list))) fault('U7', `${what(at)} is worn where no weapon is`);
       }
 
       // U8.

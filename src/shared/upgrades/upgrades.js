@@ -152,9 +152,13 @@ const wholeWorth = (variant, slots, withShield) => [...new Set(Object.keys(varia
 // --- The filter ----------------------------------------------------------------------------------
 
 // The items the lists of a table name above what is worn there now, which the lists offer (offeredOf(),
-// fitsList()) and the bank does not hold. → [{ ref, slot, row, tier }], in the order of the lists.
+// fitsList()) and the bank does not hold. → [{ ref, slot, row, tier }], in the order of the lists. Where the
+// table lists weapons and the account wields none of them there, the engine keeps the slot empty: there is
+// no fight in that style to be better at, and the table offers a weapon alone.
 function namedAbove(ctx, { variant }, worn) {
-  return Object.entries(variant.gear.slots).filter(([list]) => offeredSlot(list) !== null).flatMap(([list, cells]) => {
+  const lists = Object.keys(variant.gear.slots);
+  const armless = worn.weapon?.pick === null && lists.some((list) => offeredSlot(list) === 'weapon');
+  return Object.entries(variant.gear.slots).filter(([list]) => offeredSlot(list) !== null && !(armless && offeredSlot(list) !== 'weapon')).flatMap(([list, cells]) => {
     const slot = offeredSlot(list);
     const now = placeOf(worn[slot].pick)?.row ?? Infinity;
     return cells.filter((cell) => cell.row < now).flatMap((cell) => offeredOf(cell)

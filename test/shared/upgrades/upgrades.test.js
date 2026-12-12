@@ -288,6 +288,22 @@ describe('upgrades: the engine decides', () => {
     expect(namesOf(await upgradesOf(held, bosses)).sort()).toEqual(['Amulet of glory', 'Amulet of torture']);
   });
 
+  it('what is worn beside a weapon counts only where the account wields one there', async () => {
+    const neck = ['Amulet of torture', 'Amulet of fury'];
+    const weak = (ids) => holding(ids, { skills: { ...levels(99), attack: { level: 60, xp: 0, rank: null } } });
+    const unarmed = [...FILLED.filter((id) => id !== WHIP), FURY];
+    // The bank has no weapon of the list that the account can wield: the engine leaves the slot empty, and
+    // there is no fight in that style for an amulet to be better at. The whip asks for 70 Attack.
+    const armless = await upgradesOf(weak(unarmed), { Alpha: melee({ neck }), Beta: melee({ neck }) });
+    expect(entriesOf(armless)).toEqual([]);
+    expect(armless.hidden.params).toEqual({ unmet: 1 });
+    // With a weapon of the list that it wields there, the same lists count.
+    const weapon = ['Abyssal whip', 'Dragon scimitar'];
+    expect(namesOf(await upgradesOf(weak([...unarmed, SCIMITAR]), { Alpha: melee({ weapon, neck }), Beta: melee({ weapon, neck }) }))).toEqual(['Amulet of torture']);
+    // A weapon it can wield is offered there, as before.
+    expect(namesOf(await upgradesOf(weak(unarmed), { Alpha: melee({ weapon, neck: ['Amulet of fury'] }), Beta: melee({ weapon, neck: ['Amulet of fury'] }) }))).toEqual(['Dragon scimitar']);
+  });
+
   it('a weapon for both hands is measured against the weapon it replaces, and takes nothing from the shield', async () => {
     const slots = { ...WHOLE, weapon: ['Abyssal whip', 'Dragon scimitar'], twoHanded: ['Scythe of Vitur', 'Dragon 2h sword'], shield: ['Dragon defender', 'Rune defender'] };
     const wear = { rows: [{ names: ['Scythe of Vitur'], requires: null, says: 'nothing', reviewed: true }, { names: ['Abyssal whip'], requires: null, says: 'nothing', reviewed: true }] };
