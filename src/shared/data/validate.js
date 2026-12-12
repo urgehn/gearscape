@@ -12,7 +12,8 @@
 // table of Slayer tasks at Slayer categories of the monster data and at task pages, and the
 // table of required Slayer items at those categories, at monster pages and, for what is
 // carried, at item names and item pages. The table of the game's quest names points at quest
-// pages of the wiki and at the names of RuneLite's Quest enum.
+// pages of the wiki and at the names of RuneLite's Quest enum. The skilling table holds equipment
+// names for what is worn, and item names for what is only carried.
 
 import { resolveItemSets } from '../items/ownership.js';
 import { questKey, sameQuest } from '../requirements/evaluate.js';
@@ -2383,5 +2384,394 @@ export function validateMilestones(table, { questNames = null, index = null, pag
       say('every quote holds and names every leaf, so the row must say validated: true');
     }
   });
+  return problems;
+}
+
+// --- skilling.json ----------------------------------------------------------------------------
+
+// The seventeen skills that are trained outside combat, in the order of the table (stage 3b part 2
+// plan, 3.4): every skill of the game but the six of fighting and Slayer.
+export const SKILLING_SKILLS = Object.freeze([
+  'agility', 'construction', 'cooking', 'crafting', 'farming', 'firemaking', 'fishing', 'fletching', 'herblore', 'hunter', 'mining', 'prayer', 'runecraft', 'sailing',
+  'smithing', 'thieving', 'woodcutting',
+]);
+const SKILLING_PLACES = 19;
+const SKILLING_PLACE_ID = /^skilling:([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const SKILLING_OUTFIT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The tools of a skill, each with the page whose tables list it; a harpoon has no such table, so
+// its figures are held to the quotes of its row.
+const TOOL_PAGES = { pickaxe: 'Pickaxe', axe: 'Axe', harpoon: null };
+const HAND_TOOLS = ['hammer', 'saw', 'knife', 'chisel', 'secateurs'];
+const TOOL_SLOT = 'weapon';
+// The speed of the plain tool where a speed is a share of it: the Bronze axe, the Harpoon.
+const PLAIN_SPEED = 100;
+const SKILLING_SCOPES = ['everywhere', 'general'];
+const SKILLING_GEAR = ['skill', 'combat'];
+// What no quote of the table backs: GearScape's judgement, provenance ESTIMATE.
+const SKILLING_ESTIMATES = ['moves', 'product', 'scope', 'order'];
+// What no sentence of the table says: no damage is worked out, the best is the best of what was
+// found, and a bank that was synced is not everything a player has.
+const SKILLING_UNSAID = /strongest|damage|\byou (?:do not |don't )?own\b/gi;
+const SKILLING_FIELDS = {
+  tool: ['label', 'skill', 'speed', 'evidence', 'rows'],
+  'tool row': ['name', 'level', 'attack', 'speed', 'speedOf', 'needs', 'wield', 'item', 'looks', 'felling', 'evidence'],
+  'hand tool': ['name', 'looks', 'with', 'says', 'evidence'],
+  outfit: ['label', 'skill', 'page', 'pieces', 'says', 'scope', 'requires', 'requiresOf', 'evidence'],
+  skill: ['skill', 'tool', 'outfits', 'items', 'pack', 'moves', 'product', 'bosses'],
+  'worn item': ['slot', 'names', 'says', 'scope', 'requires', 'notAt', 'evidence'],
+  'packed item': ['names', 'says', 'requires', 'notWith', 'evidence'],
+  boss: ['key', 'evidence'],
+  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence'],
+};
+
+// The number a cell of a wiki table holds, without its footnotes, or null when it holds none.
+function cellNumber(cell) {
+  if (typeof cell !== 'string') return null;
+  const text = plainText(cell.slice(1)).trim();
+  return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : null;
+}
+
+// The rows of the tables of the pages "Axe" and "Pickaxe" that list tools: those whose header has a
+// skill column and an Attack column, each a template {{SCP|<Skill>}}. The figures stand in cells of
+// their own line, under the header cells in their order; an empty line inside a row says nothing.
+// → [{ name, level, attack, ticks }] in page order, null for a figure the cell does not hold.
+export function toolRows(wikitext) {
+  if (typeof wikitext !== 'string') return [];
+  return [...wikitext.matchAll(/^\{\|[\s\S]*?^\|\}/gm)].flatMap(([table]) => {
+    const [head, ...blocks] = table.split(/^\|-.*$/m);
+    const columns = head.split('\n').filter((line) => line.startsWith('!'));
+    const attackAt = columns.findIndex((cell) => /\{\{\s*SCP\s*\|\s*Attack\s*[|}]/i.test(cell));
+    const levelAt = columns.findIndex((cell, at) => at !== attackAt && /\{\{\s*SCP\s*\|/i.test(cell));
+    const ticksAt = columns.findIndex((cell) => /ticks between rolls/i.test(cell));
+    if (attackAt === -1 || levelAt === -1) return [];
+    return blocks.flatMap((block) => {
+      const cells = block.split('\n').filter((line) => line.startsWith('|') && !line.startsWith('|}'));
+      const name = /\{\{\s*plinkt\s*\|([^|}]+)/i.exec(cells[0] ?? '')?.[1]?.trim();
+      return name ? [{ name, level: cellNumber(cells[levelAt]), attack: cellNumber(cells[attackAt]), ticks: ticksAt === -1 ? null : cellNumber(cells[ticksAt]) }] : [];
+    });
+  });
+}
+
+// The table "Relative Axe Log Cutting Chance Comparison" of the page "Axe": the share of the Bronze
+// axe's chance each axe has. → Map<name in lower case, percent>, the Bronze axe at 100; empty when
+// the page has no such table.
+export function axeSpeeds(wikitext) {
+  const table = typeof wikitext === 'string' ? /^\|\+ Relative Axe Log Cutting Chance Comparison[\s\S]*?^\|\}/m.exec(wikitext)?.[0] : undefined;
+  if (table === undefined) return new Map();
+  const [head, bronze = ''] = table.split(/^\|-.*$/m);
+  const names = head.split('\n').filter((line) => line.startsWith('!')).map((line) => line.slice(1).trim().toLowerCase()).filter(Boolean);
+  const shares = bronze.split('\n').filter((line) => line.startsWith('|')).slice(1).map((line) => /([\d.]+)%/.exec(line)?.[1]);
+  return new Map(names.flatMap((name, at) => {
+    if (at === 0) return [[name, PLAIN_SPEED]];
+    return shares[at] === undefined ? [] : [[name, Number(shares[at])]];
+  }));
+}
+
+// Whether one quote holds every one of `words`, for one of `ways` (lists of words). A word that is a
+// number must be a figure of the quote: "5" does not stand in "level 35".
+function namedInOne(quotes, ways) {
+  return ways.some((words) => quotes.some((quote) => {
+    const key = quoteKey(quote);
+    const figures = figuresOf(quote).map((figure) => figure.replace('%', ''));
+    return words.every((word) => (/^\d+$/.test(word) ? figures.includes(word) : key.includes(quoteKey(word))));
+  }));
+}
+
+// table: skilling.json { generatedAt, about, estimate, tools, handTools, outfits, skills, places }
+// (stage 3b part 2 plan, 3.4). What it is held to, each null or left out to hold nothing to it:
+//   equipment: the equipment rows, in whose slot what is worn must be;
+//   index: the wiki item index, whose items the other names must be; held only where complete says
+//     the index is whole, or holds the items of the table;
+//   questNames: the quests a requirement may name (milestoneQuestsOf);
+//   bossKeys: boss-keys.json, whose keys a skill's bosses and the notAt of an item name;
+//   pages: Map<title, wikitext> of the saved pages: then every quote must stand in its page, as the
+//     page's plain text or as its wikitext (a level column is a template, which the plain text
+//     drops), the rows of the axes and the pickaxes must be those of the tables of their pages, and
+//     every page the table names must be saved;
+//   gearPages: the titles of the pages with a gear table: a place's page must be one.
+// Without any of them the shape is held, and what the table says is held to its own quotes: every
+// figure of a sentence, every leaf of a requirement, every level of a tool and of the Wilderness.
+// → the problems, each naming its entry ('axe "Rune axe": …', 'skill "mining": …').
+export function validateSkilling(table, { equipment = null, index = null, questNames = null, bossKeys = null, pages = null, gearPages = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!(Array.isArray(table.estimate) && table.estimate.join() === SKILLING_ESTIMATES.join())) {
+    problems.push(`estimate must name ${SKILLING_ESTIMATES.slice(0, -1).join(', ')} and ${SKILLING_ESTIMATES.at(-1)}, the judgements of the table (provenance ESTIMATE)`);
+  }
+
+  const gear = Array.isArray(equipment) ? rowsByName(equipment) : null;
+  const quests = Array.isArray(questNames) ? new Set(questNames.filter(isText)) : null;
+  const bosses = isObject(bossKeys) && Array.isArray(bossKeys.rows) ? new Set(bossKeys.rows.map((row) => row?.key)) : null;
+  const texts = new Map();
+  const holds = (page, quote) => {
+    if (!texts.has(page)) texts.set(page, [quoteKey(plainText(pages.get(page))), quoteKey(pages.get(page))]);
+    return texts.get(page).some((text) => text.includes(quoteKey(quote)));
+  };
+
+  // The checks that entries of every kind share. Each gives its problems as a list.
+  const strayFields = (entry, kind) => {
+    const stray = Object.keys(entry).filter((field) => !SKILLING_FIELDS[kind].includes(field));
+    return stray.length > 0 ? [`${stray.join(', ')} is no field of a ${kind}`] : [];
+  };
+  const isEvidence = (evidence) => Array.isArray(evidence) && evidence.length > 0 && evidence.every((each) => isObject(each) && isText(each.page) && isText(each.quote));
+  const quotesOf = (entry) => (isEvidence(entry.evidence) ? entry.evidence.map((each) => each.quote) : []);
+  const evidenceOf = (entry) => {
+    if (!isEvidence(entry.evidence)) return ['evidence must be a list of { page, quote } with at least one'];
+    if (!(pages instanceof Map)) return [];
+    return entry.evidence.flatMap(({ page, quote }) => {
+      if (typeof pages.get(page) !== 'string') return [`the page "${page}" is not saved`];
+      return holds(page, quote) ? [] : [`the page "${page}" does not hold the quote given for it`];
+    });
+  };
+  const saysOf = (entry) => {
+    if (!isSentence(entry.says)) return ['says must be words that end with a full stop'];
+    const known = quotesOf(entry).flatMap(figuresOf);
+    const bare = known.map((figure) => figure.replace('%', ''));
+    const figures = figuresOf(entry.says).filter((figure) => !(figure.endsWith('%') ? known : bare).includes(figure));
+    return [
+      ...(entry.says.match(SKILLING_UNSAID) ?? []).map((words) => `says must not speak of "${words}"`),
+      ...figures.map((figure) => `the figure ${figure} stands in no quote`),
+    ];
+  };
+  const requirementOf = (req, field, quotes) => {
+    if (req === null || req === undefined) return [];
+    const problem = reqProblem(req, new Set());
+    if (problem !== null) return [`${field}: ${problem}`];
+    return leavesOf(req).flatMap((leaf) => {
+      const { ways, said } = milestoneNamings(leaf, []);
+      return [
+        ...(quotes.length === 0 || namedInOne(quotes, ways) ? [] : [`${field}: no quote names ${said}`]),
+        ...(leaf.t === 'quest' && quests !== null && !quests.has(leaf.quest) ? [`${field}: the quest "${leaf.quest}" is no quest of the quest bucket or the quest list`] : []),
+      ];
+    });
+  };
+  const wornIn = (names, slot) => (gear === null ? [] : names.map((name) => wornProblem(gear, name, slot)).filter(Boolean));
+  const unknownItems = (names) => (complete && index !== null
+    ? names.filter((name) => index.idsOfName(name).length === 0 && index.idsOfPage(name).length === 0).map((name) => `no item of the item index is called "${name}"`)
+    : []);
+  const pageSaved = (page) => (pages instanceof Map && isText(page) && typeof pages.get(page) !== 'string' ? [`its page "${page}" is not saved`] : []);
+  const objectsOf = (list) => (Array.isArray(list) ? list.filter(isObject) : []);
+
+  // The tools of mining, woodcutting and fishing.
+  const tools = isObject(table.tools) ? table.tools : {};
+  if (Object.keys(tools).join() !== Object.keys(TOOL_PAGES).join()) problems.push(`tools must name ${Object.keys(TOOL_PAGES).join(', ')}`);
+  for (const [kind, page] of Object.entries(TOOL_PAGES)) {
+    const tool = tools[kind];
+    if (!isObject(tool)) continue;
+    const rows = objectsOf(tool.rows);
+    const sayTool = (problem) => problems.push(`${kind}: ${problem}`);
+    strayFields(tool, 'tool').forEach(sayTool);
+    if (!isText(tool.label) || !SKILLING_SKILLS.includes(tool.skill)) sayTool('the label is a word and the skill one of the table');
+    if (!(isObject(tool.speed) && isText(tool.speed.unit) && typeof tool.speed.lowerIsBetter === 'boolean')) sayTool('the speed says its unit and whether lower is better');
+    if (rows.length === 0 || rows.length !== tool.rows.length) sayTool('rows must be a list of tools');
+    evidenceOf(tool).forEach(sayTool);
+
+    const text = page === null || !(pages instanceof Map) ? null : pages.get(page) ?? null;
+    const listed = text === null ? null : toolRows(text);
+    const shares = text === null ? null : axeSpeeds(text);
+    const rowNamed = (name) => rows.find((row) => row.name === name);
+    for (const { name } of listed ?? []) if (!rowNamed(name)) sayTool(`the page "${page}" lists "${name}", which the table lacks`);
+
+    const seen = new Set();
+    for (const row of rows) {
+      const say = (problem) => problems.push(`${kind} "${row.name}": ${problem}`);
+      if (seen.has(row.name)) {
+        say('stands twice');
+        continue;
+      }
+      seen.add(row.name);
+      strayFields(row, 'tool row').forEach(say);
+      evidenceOf(row).forEach(say);
+      const shapes = [
+        ...(isText(row.name) ? [] : ['the name is words']),
+        ...(row.level === null || isWhole(row.level, 1, 99) ? [] : ['the level is null or a whole number of 1 to 99']),
+        ...(row.attack === null || isWhole(row.attack, 1, 99) ? [] : ['the Attack level is null or a whole number of 1 to 99']),
+        ...(row.speed === null || (typeof row.speed === 'number' && row.speed > 0) ? [] : ['the speed is null or a number above 0']),
+        ...(row.felling === undefined || row.felling === true ? [] : ['felling is true or left out']),
+        ...(row.looks === undefined || isTextList(row.looks) ? [] : ['looks must be a list of equipment names']),
+        ...(row.item === undefined || (isObject(row.item) && isText(row.item.name) && isText(row.item.version)) ? [] : ['item names an equipment row and its version']),
+      ];
+      shapes.forEach(say);
+      if (shapes.length > 0) continue;
+
+      // The item: worn as a weapon, and a Harpoon, which is no equipment, an item of the index.
+      const looks = row.looks ?? [];
+      if (row.item !== undefined) {
+        if (gear !== null && !(gear.get(row.item.name) ?? []).some((each) => each.version === row.item.version)) say(`no equipment row is "${row.item.name}" in the version "${row.item.version}"`);
+      } else if (gear !== null && gear.has(row.name)) {
+        wornIn([row.name], TOOL_SLOT).forEach(say);
+      } else if (row.attack !== null) {
+        wornIn([row.name], TOOL_SLOT).forEach(say);
+      } else {
+        unknownItems([row.name]).forEach(say);
+      }
+      wornIn(looks, TOOL_SLOT).forEach(say);
+
+      // Its levels: those of the page's table, or where no page has one those of its quotes. Level 1 asks nothing.
+      const quotes = quotesOf(row);
+      if (listed !== null) {
+        const onPage = listed.find((each) => each.name === row.name);
+        if (!onPage) {
+          say(`the page "${page}" does not list it`);
+          continue;
+        }
+        if (onPage.level !== row.level) say(`the page "${page}" gives it level ${onPage.level}, not ${row.level}`);
+        if (onPage.attack !== row.attack) say(`the page "${page}" gives it Attack ${onPage.attack}, not ${row.attack}`);
+      } else if (page === null && quotes.length > 0) {
+        if (row.level !== null && row.level > 1 && !namedInOne(quotes, [[tool.skill, String(row.level)], [`level ${row.level}`]])) say(`no quote gives level ${row.level}`);
+        if (row.attack !== null && row.attack > 1 && !namedInOne(quotes, [['attack', String(row.attack)]])) say(`no quote gives Attack ${row.attack}`);
+      }
+      requirementOf(row.needs, 'needs', quotes).forEach(say);
+      requirementOf(row.wield, 'wield', quotes).forEach(say);
+
+      // Its speed: what the page gives, that of the axe a felling axe is made from, that of the tool a
+      // quote compares it with, or a share of the plain tool a quote names.
+      if (row.speedOf !== undefined) {
+        const other = rowNamed(row.speedOf);
+        if (!other) {
+          say(`speedOf "${row.speedOf}" is no tool of the list`);
+        } else {
+          if (other.speed !== row.speed) say(`speedOf "${row.speedOf}" has the speed ${other.speed}, not ${row.speed}`);
+          if (quotes.length > 0 && !namedInOne(quotes, [[row.speedOf]])) say(`no quote names "${row.speedOf}", whose speed it has`);
+        }
+      } else if (row.felling === true) {
+        const standard = rowNamed(row.name.replace(/ felling axe$/, ' axe'));
+        if (!standard || standard === row) say('a felling axe needs its standard counterpart in the list');
+        else if (standard.speed !== row.speed) say(`a felling axe chops as "${standard.name}" does, at ${standard.speed}, not ${row.speed}`);
+      } else if (kind === 'pickaxe' && listed !== null) {
+        const { ticks } = listed.find((each) => each.name === row.name);
+        if (ticks !== row.speed) say(`the page "${page}" gives it ${ticks} ticks between rolls, not ${row.speed}`);
+      } else if (kind === 'axe' && shares !== null) {
+        const share = shares.get(row.name.toLowerCase());
+        if (share === undefined && row.speed !== null) say(`the page "${page}" gives it no speed, so it needs none here or the tool it equals (speedOf)`);
+        else if (share !== undefined && share !== row.speed) say(`the page "${page}" gives it ${share}% of the Bronze axe, not ${row.speed}`);
+      } else if (kind === 'harpoon' && row !== rows[0] && row.speed !== null) {
+        const more = row.speed - PLAIN_SPEED;
+        if (!quotes.some((quote) => figuresOf(quote).includes(`${more}%`))) say(`no quote gives its speed, ${more}% more than the plain tool`);
+      }
+    }
+  }
+
+  // The hand tools of a job, best first.
+  const handTools = isObject(table.handTools) ? table.handTools : {};
+  if (Object.keys(handTools).join() !== HAND_TOOLS.join()) problems.push(`handTools must name ${HAND_TOOLS.join(', ')}`);
+  for (const [job, tool] of Object.entries(handTools)) {
+    const rows = objectsOf(tool?.rows);
+    if (!isText(tool?.label) || rows.length === 0 || rows.length !== tool.rows.length) problems.push(`hand tool ${job}: needs a label and a list of tools`);
+    for (const row of rows) {
+      const say = (problem) => problems.push(`hand tool ${job} "${row.name}": ${problem}`);
+      const names = [row.name, ...(row.looks ?? []), ...(row.with ?? [])];
+      if (!isTextList(names)) {
+        say('the name, looks and with are names of items');
+        continue;
+      }
+      [...strayFields(row, 'hand tool'), ...evidenceOf(row), ...saysOf(row), ...unknownItems(names)].forEach(say);
+    }
+  }
+
+  // The outfits.
+  const outfits = isObject(table.outfits) ? table.outfits : {};
+  const skills = objectsOf(table.skills);
+  if (!isObject(table.outfits)) problems.push('outfits must be a map of outfits');
+  const outfitProblems = [];
+  for (const [id, outfit] of Object.entries(outfits)) {
+    const say = (problem) => outfitProblems.push(`outfit "${id}": ${problem}`);
+    const pieces = isObject(outfit?.pieces) ? Object.entries(outfit.pieces) : [];
+    if (!SKILLING_OUTFIT_ID.test(id) || !isObject(outfit) || !isText(outfit.label) || !isText(outfit.page) || pieces.length === 0 || !pieces.every(([, names]) => isTextList(names))) {
+      say('an outfit has an id of lower-case words, a label, a page and pieces { slot: [names] }');
+      continue;
+    }
+    strayFields(outfit, 'outfit').forEach(say);
+    for (const [slot, names] of pieces) wornIn(names, slot).forEach(say);
+    const names = pieces.flatMap(([, each]) => each);
+    for (const name of new Set(names.filter((each, at) => names.indexOf(each) !== at))) say(`"${name}" is a piece twice`);
+    if (!SKILLING_SCOPES.includes(outfit.scope)) say('the scope is "everywhere" or "general"');
+    [...evidenceOf(outfit), ...saysOf(outfit), ...pageSaved(outfit.page), ...requirementOf(outfit.requires, 'requires', quotesOf(outfit))].forEach(say);
+    for (const [name, req] of Object.entries(outfit.requiresOf ?? {})) {
+      if (!names.includes(name)) say(`requiresOf names "${name}", which is no piece of it`);
+      else requirementOf(req, `requiresOf "${name}"`, quotesOf(outfit)).forEach(say);
+    }
+    if (!skills.some((row) => row.skill === outfit.skill && Array.isArray(row.outfits) && row.outfits.includes(id))) say(`the skill ${outfit.skill} does not list it`);
+  }
+
+  // The skills.
+  const places = objectsOf(table.places);
+  if (!Array.isArray(table.skills)) problems.push('skills must be a list');
+  else if (table.skills.map((row) => row?.skill).join() !== SKILLING_SKILLS.join()) problems.push(`skills must be the seventeen skills, each once: ${SKILLING_SKILLS.join(', ')}`);
+  for (const row of skills) {
+    const say = (problem) => problems.push(`skill "${row.skill}": ${problem}`);
+    strayFields(row, 'skill').forEach(say);
+    if (![row.outfits, row.items, row.pack, row.bosses].every(Array.isArray)) {
+      say('outfits, items, pack and bosses must be lists');
+      continue;
+    }
+    const own = Object.keys(tools).find((kind) => tools[kind]?.skill === row.skill) ?? null;
+    if (row.tool !== null && tools[row.tool]?.skill !== row.skill) say(isObject(tools[row.tool]) ? `the ${row.tool} is the tool of ${tools[row.tool].skill}` : `there is no tool "${row.tool}"`);
+    else if (row.tool === null && own !== null) say(`its tool is the ${own}, not null`);
+    for (const id of row.outfits) {
+      if (!Object.hasOwn(outfits, id)) say(`there is no outfit "${id}"`);
+      else if (outfits[id]?.skill !== row.skill) say(`the outfit "${id}" is of ${outfits[id]?.skill}`);
+    }
+    if (typeof row.moves !== 'boolean') say('moves must be true or false');
+    if (row.product !== null && !isLowerWord(row.product)) say('the product is null or a word in lower case');
+
+    const packed = row.pack.filter((entry) => entry?.job === undefined);
+    const held = [...objectsOf(row.items), ...objectsOf(packed)].flatMap((entry) => (Array.isArray(entry.names) ? entry.names : []));
+    for (const entry of row.pack.filter((each) => each?.job !== undefined)) {
+      if (!Object.hasOwn(handTools, entry.job) || Object.keys(entry).length !== 1) say(`there is no hand tool "${entry.job}"`);
+    }
+    for (const [entry, kind] of [...row.items.map((each) => [each, 'worn item']), ...packed.map((each) => [each, 'packed item'])]) {
+      if (!isObject(entry) || !isTextList(entry.names)) {
+        say(`a ${kind} needs a list of names`);
+        continue;
+      }
+      [...strayFields(entry, kind), ...evidenceOf(entry), ...saysOf(entry), ...requirementOf(entry.requires, 'requires', quotesOf(entry))].forEach(say);
+      if (kind === 'worn item') {
+        wornIn(entry.names, entry.slot).forEach(say);
+        if (!SKILLING_SCOPES.includes(entry.scope)) say(`"${entry.names[0]}": the scope is "everywhere" or "general"`);
+      }
+      unknownItems(entry.names).forEach(say);
+      for (const id of listOfReq(entry.notAt)) {
+        const boss = /^boss:(.+)$/.exec(id)?.[1];
+        const isThere = boss === undefined ? places.some((place) => place.id === id) : bosses === null || bosses.has(boss);
+        if (!isThere) say(`notAt names "${id}", which is neither a place of the table nor a boss`);
+      }
+      for (const name of listOfReq(entry.notWith)) if (!held.includes(name)) say(`notWith names "${name}", which the skill neither wears nor packs`);
+    }
+    for (const boss of objectsOf(row.bosses)) {
+      if (bosses !== null && !bosses.has(boss.key)) say(`"${boss.key}" is no key of the boss table`);
+      [...strayFields(boss, 'boss'), ...evidenceOf(boss)].forEach(say);
+    }
+  }
+  problems.push(...outfitProblems);
+
+  // The places.
+  if (!Array.isArray(table.places)) problems.push('places must be a list');
+  else if (table.places.length !== SKILLING_PLACES) problems.push(`places: the table has ${table.places.length} places, not ${SKILLING_PLACES}`);
+  const ids = new Set();
+  for (const place of places) {
+    const say = (problem) => problems.push(`place "${place.id}": ${problem}`);
+    const own = SKILLING_PLACE_ID.exec(place.id ?? '')?.[1];
+    if (own === undefined) say('the id is "skilling:" and lower-case words joined by hyphens');
+    else if (SKILLING_SKILLS.includes(own)) say('the id is that of a skill');
+    if (ids.has(place.id)) {
+      say('stands twice');
+      continue;
+    }
+    ids.add(place.id);
+    strayFields(place, 'place').forEach(say);
+    if (!isText(place.label) || !isText(place.page)) say('the label and the page are words');
+    if (!isTextList(place.skills) || !place.skills.every((key) => SKILLING_SKILLS.includes(key))) say('skills must be a list of skills of the table');
+    if (!SKILLING_GEAR.includes(place.gear)) say('the gear is "skill" or "combat"');
+    const quotes = quotesOf(place);
+    [...evidenceOf(place), ...pageSaved(place.page), ...requirementOf(place.requires, 'requires', quotes)].forEach(say);
+    if (Array.isArray(gearPages) && !gearPages.includes(place.page)) say(`the page "${place.page}" has no gear table`);
+    if (!isWildernessPlace(place.wilderness)) say(WILDERNESS_SHAPE);
+    else if (place.wilderness !== null && quotes.length > 0) {
+      for (const level of new Set([place.wilderness.minLevel, place.wilderness.maxLevel])) {
+        if (level !== null && !namedInOne(quotes, [['wilderness', String(level)]])) say(`no quote names level ${level} Wilderness`);
+      }
+    }
+  }
   return problems;
 }

@@ -7,7 +7,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
-import { WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER, extraProblems, pageSlug, reduceCell } from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
+import {
+  SKILLING_GOLDEN as SKILLING_GOLDEN_OF_THE_CUTTER,
+  WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER,
+  extraProblems,
+  pageSlug,
+  reduceCell,
+  skillingNames,
+} from '../../../scripts/fixtures/cut-setup-fixtures.mjs';
+import { SKILLING_FIXTURE_LIMIT, TOOL_PAGES } from '../../../scripts/fixtures/cut-skilling-fixtures.mjs';
 import { WILDERNESS_FIXTURE_LIMIT } from '../../../scripts/fixtures/cut-wilderness-fixtures.mjs';
 import { SECTION_SOURCES } from '../../../src/shared/account.js';
 import { ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
@@ -15,6 +23,8 @@ import { resolveName } from '../../../src/shared/items/wikiIndex.js';
 import {
   FIXTURE_NOW,
   GOLDEN,
+  SKILLING_GOLDEN,
+  SLAYER_GOLDEN,
   WILDERNESS_GOLDEN,
   accountWith,
   aliases,
@@ -37,6 +47,11 @@ import {
   rawMoneyMaking,
   rawMonsterRows,
   rawPage,
+  skillingBucketRows,
+  skillingPageEntry,
+  skillingParsedPage,
+  skillingRawPage,
+  toolPages,
   weaponLists,
   wildernessBucketRows,
   wildernessParsedPage,
@@ -247,16 +262,17 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 2879 of the 2943; the 64 without an id have
+    // Every row with a numeric id carries one (README): 3306 of the 3370; the 64 without an id have
     // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
     // 2894 before the quests of the milestones joined them, task 6; 2861 of 2925 before the Abyssal
     // Sire, whose page adds four rows with an id: Bloodbark gauntlets, Ash sanctifier and the two of
     // Sailors' amulet, charged and inert; 2865 of 2929 before the sets table, whose names add one row
     // with an id, Tzhaar-ket-em, the one companion of obsidian armour the slices lacked; 2866 of 2930
-    // before the pages the classes of consumables name since the bank takes over the empty cells.)
+    // before the pages the classes of consumables name since the bank takes over the empty cells; 2879
+    // of 2943 before the skilling gear pages and the items of the skilling table.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(2943);
-    expect(withId).toHaveLength(2879);
+    expect(rawItemRows()).toHaveLength(3370);
+    expect(withId).toHaveLength(3306);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -449,6 +465,18 @@ describe('fixtures', () => {
     for (const name of names) expect(equipment().some((row) => row.name === name), name).toBe(true);
   });
 
+  it('fixtures: the slices hold every item the skilling table names, which the cutter reads off the table', () => {
+    const table = JSON.parse(readFileSync(path.resolve(HERE, '../../../src/shared/data/skilling.json'), 'utf8'));
+    const names = skillingNames(table);
+    expect(names).toEqual(expect.arrayContaining(['Dragon axe (or)', 'Harpoon', "Amy's saw (off-hand)", 'Knife', 'Graceful hood (Trailblazer)', 'Mining gloves', 'Coal bag']));
+    // The page's name of an item with an equipment row of another name gives that row's name.
+    expect(names).not.toContain('Dragon pickaxe (or) (Trailblazer Reloaded)');
+    expect(names).toContain('Dragon pickaxe (or) (Trailblazer)');
+    expect(new Set(names).size).toBe(names.length);
+    for (const name of names) expect(index().idsOfName(name).length + index().idsOfPage(name).length, name).toBeGreaterThan(0);
+    expect(skillingNames(null)).toEqual([]);
+  });
+
   it('fixtures: the slices hold every item the six pages name', () => {
     // Every item token of the bucket rows of the six Wilderness pages names an item or a group of
     // the slices: 238 names, counted after the cut of 2026-10-15.
@@ -571,6 +599,7 @@ describe('fixtures', () => {
       .filter((entry) => entry.isFile())
       .reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
 
+    // 3.41 MB as cut on 2026-12-12 with the items of the skilling gear pages and the skilling table;
     // 3.20 MB as cut on 2026-10-16 with the set pages (0.13 MB) and the banks void and sets (3.07 MB
     // before them, with the Abyssal Sire; 2.99 MB before it, with the items of the progress fixtures'
     // quests, the list questItems); the README states the limit.
@@ -686,6 +715,99 @@ describe('wilderness fixtures', () => {
     expect(() => wildernessBucketRows().push({})).toThrow(TypeError);
     expect(() => { rawDeathPages()[0].content = ''; }).toThrow(TypeError);
     expect(() => { deathItems().rows[0].repair = 0; }).toThrow(TypeError);
+  });
+});
+
+describe('skilling fixtures', () => {
+  const SKILLING_DIR = path.resolve(HERE, '../../fixtures/skilling');
+  const filesOf = (dir) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
+  const GEAR_TABLE = /\{\{\s*Recommended[ _]equipment/gi;
+
+  it('skilling fixtures: the twenty-three pages are whole, parse into variants, and hold no account data', () => {
+    // The nineteen places of the skilling table, then the strategy pages of the four skilling bosses.
+    expect(SKILLING_GOLDEN).toHaveLength(23);
+    expect(SKILLING_GOLDEN.slice(19)).toEqual(['Tempoross/Strategies', 'Wintertodt/Strategies', 'Zalcano/Strategies', 'Hespori/Strategies']);
+    // The cutter of the slices names the same pages, and no other folder holds one of them.
+    expect(SKILLING_GOLDEN_OF_THE_CUTTER).toEqual([...SKILLING_GOLDEN]);
+    expect(SKILLING_GOLDEN.filter((title) => [...GOLDEN, ...SLAYER_GOLDEN, ...WILDERNESS_GOLDEN].includes(title))).toEqual([]);
+    expect(readdirSync(path.join(SKILLING_DIR, 'pages')).sort()).toEqual(SKILLING_GOLDEN.map((title) => `${pageSlug(title)}.json`).sort());
+
+    // The {{Recommended equipment}} templates of each raw page, and as many bucket rows.
+    const tables = [1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 5, 1, 1, 3];
+    SKILLING_GOLDEN.forEach((title, i) => {
+      const page = skillingRawPage(title);
+      expect(Object.keys(page), title).toEqual(['title', 'revid', 'timestamp', 'content']);
+      expect(page.title).toBe(title);
+      // The gear pages were saved without revision ids.
+      expect(page.revid, title).toBeNull();
+      expect(page.timestamp, title).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+      expect((page.content.match(GEAR_TABLE) ?? []).length, title).toBe(tables[i]);
+      expect(skillingBucketRows(title), title).toHaveLength(tables[i]);
+
+      const parsed = skillingParsedPage(title);
+      expect(parsed.crossCheck, title).toBe('ok');
+      expect(parsed.variants.filter((variant) => variant.kind === 'table'), title).toHaveLength(tables[i]);
+    });
+    expect(skillingBucketRows()).toHaveLength(34);
+    expect(skillingPageEntry('Volcanic Mine')).toMatchObject({ title: 'Volcanic Mine', checkedAt: FIXTURE_NOW, stale: false, aligned: true });
+    expect(skillingParsedPage('Volcanic Mine').variants.map((variant) => variant.label)).toEqual(['Group', 'Solo']);
+
+    // No file holds a field of account data, at any depth.
+    const ACCOUNT_KEYS = ['rsn', 'accountHash', 'displayName', 'bank', 'inventory'];
+    const keysOf = (value) => {
+      if (value === null || typeof value !== 'object') return [];
+      return [...(Array.isArray(value) ? [] : Object.keys(value)), ...Object.values(value).flatMap(keysOf)];
+    };
+    const jsonFiles = filesOf(SKILLING_DIR).filter((entry) => entry.name.endsWith('.json'));
+    // The pages, their bucket rows and the two pages of the tools.
+    expect(jsonFiles).toHaveLength(25);
+    for (const entry of jsonFiles) {
+      const keys = new Set(keysOf(JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), 'utf8'))));
+      expect(ACCOUNT_KEYS.filter((key) => keys.has(key)), entry.name).toEqual([]);
+    }
+    expect(filesOf(SKILLING_DIR).filter((entry) => !entry.name.endsWith('.json')).map((entry) => entry.name)).toEqual(['README.md']);
+  });
+
+  it('skilling fixtures: the slices hold the items the gear tables name, but for the groups no table resolves yet', () => {
+    const targets = new Set(skillingBucketRows().flatMap((row) => Object.values(JSON.parse(row.json)['Recommended Equipment'] ?? {}).flat()).flatMap(linkTargets));
+    expect(targets.size).toBe(418);
+    // Wintertodt's "Warm clothing" by slot and the Desert clothing of the sandstone rocks are groups of
+    // the wiki that wiki-groups.json does not hold; Hunter camo and "Crossbow (weapon)" are pages no
+    // item row is on, and "Defence" is a link to the skill.
+    const unknown = [...targets].filter((name) => resolveName(index(), groups(), name, null).kind === 'text').sort();
+    expect(unknown).toEqual([
+      'Crossbow (weapon)', 'Defence', 'Desert clothing', 'Hunter camo legs', 'Hunter camo top',
+      ...['Body', 'Cape', 'Feet', 'Hands', 'Head', 'Leg', 'Neck', 'Ring', 'Shield'].map((slot) => `Warm clothing#${slot} slot`),
+    ]);
+  });
+
+  it('skilling fixtures: the pages "Axe" and "Pickaxe", whole, for the levels of the tools', () => {
+    expect(TOOL_PAGES).toEqual(['Axe', 'Pickaxe']);
+    expect([...toolPages().keys()]).toEqual(TOOL_PAGES);
+    expect(toolPages().get('Axe')).toContain('==Felling axes==');
+    expect(toolPages().get('Pickaxe')).toContain('!Ticks between rolls');
+    // A new Map on every call.
+    expect(toolPages()).not.toBe(toolPages());
+  });
+
+  it('skilling fixtures: a title that is not one of them is an error, not an empty answer', () => {
+    expect(() => skillingRawPage('Vorkath/Strategies')).toThrow(/Vorkath/);
+    expect(() => skillingBucketRows('Axe')).toThrow(/Axe/);
+  });
+
+  it('skilling fixtures: the folder stays under its limit', () => {
+    const bytes = filesOf(SKILLING_DIR).reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
+
+    // 0.75 MB as cut on 2026-12-12; the README states the limit.
+    expect(SKILLING_FIXTURE_LIMIT).toBe(900_000);
+    expect(bytes).toBeGreaterThan(600_000);
+    expect(bytes).toBeLessThan(SKILLING_FIXTURE_LIMIT);
+    expect(readFileSync(path.join(SKILLING_DIR, 'README.md'), 'utf8')).toContain('keeps it under 0.90 MB');
+  });
+
+  it('skilling fixtures: hand out values that cannot be changed by a test', () => {
+    expect(() => { skillingRawPage(SKILLING_GOLDEN[0]).content = ''; }).toThrow(TypeError);
+    expect(() => skillingBucketRows().push({})).toThrow(TypeError);
   });
 });
 

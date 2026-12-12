@@ -1,7 +1,7 @@
 // Test data of the Setup Advisor: reads the fixtures under test/fixtures/setup,
-// test/fixtures/slayer and test/fixtures/wilderness (cut from saved wiki data by
-// scripts/fixtures/cut-setup-fixtures.mjs, cut-slayer-fixtures.mjs and
-// cut-wilderness-fixtures.mjs) and builds what the tests share from them. Every value is built on
+// test/fixtures/slayer, test/fixtures/wilderness and test/fixtures/skilling (cut from saved wiki
+// data by scripts/fixtures/cut-setup-fixtures.mjs, cut-slayer-fixtures.mjs,
+// cut-wilderness-fixtures.mjs and cut-skilling-fixtures.mjs) and builds what the tests share from them. Every value is built on
 // first use and only once. What comes straight from a fixture file is frozen, so no test can
 // change what another one reads.
 //
@@ -39,6 +39,8 @@ const DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fi
 const SLAYER = '../slayer';
 // The folder of the Wilderness fixtures (test/fixtures/wilderness), the same way.
 const WILDERNESS = '../wilderness';
+// The folder of the skilling fixtures (test/fixtures/skilling), the same way.
+const SKILLING = '../skilling';
 // The curated tables of the app. They are read from their files, as a script reads them.
 const TABLES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data');
 const HOUR_MS = 60 * 60 * 1000;
@@ -84,6 +86,34 @@ export const WILDERNESS_GOLDEN = Object.freeze([
   'King Black Dragon/Strategies',
 ]);
 
+// The gear pages of the skilling fixtures (stage 3b part 2 plan, task 1): the nineteen skilling places of
+// src/shared/data/skilling.json, in its order, and the strategy pages of the four skilling bosses.
+export const SKILLING_GOLDEN = Object.freeze([
+  'Hallowed Sepulchre/Strategies',
+  'Trouble Brewing/Strategies',
+  'Golem crafting',
+  'Tangleroot/Strategies',
+  'Fishing Trawler/Strategies',
+  'Hunter training',
+  'Volcanic Mine',
+  'Shooting Stars',
+  'Blast mine/Strategies',
+  'Sandstone rocks',
+  'Pay-to-play Prayer training',
+  'Guardians of the Rift/Strategies',
+  'Abyss/Strategies',
+  'Boat combat',
+  'Blast Furnace/Strategies',
+  "Sorceress's Garden",
+  "Chest (Rogues' Castle)/Strategies",
+  'Forestry/Strategies',
+  'Sulliuscep/Strategies',
+  'Tempoross/Strategies',
+  'Wintertodt/Strategies',
+  'Zalcano/Strategies',
+  'Hespori/Strategies',
+]);
+
 const built = new Map();
 
 // Builds a value on first use and hands out the same one from then on.
@@ -123,6 +153,11 @@ function wildernessGolden(title) {
   return title;
 }
 
+function skillingGolden(title) {
+  if (!SKILLING_GOLDEN.includes(title)) throw new Error(`"${title}" is not a gear page of the skilling fixtures; see SKILLING_GOLDEN`);
+  return title;
+}
+
 // → { title, revid, timestamp, content }; revid is null, the pages were saved without one.
 export function rawPage(title) {
   return fixture(`pages/${pageSlug(golden(title))}.json`);
@@ -159,6 +194,23 @@ export function wildernessBucketRows(title) {
   if (title === undefined) return rows;
   return once(`wilderness bucket-rows of ${wildernessGolden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
 }
+
+// → { title, revid, timestamp, content } of one of the twenty-three gear pages of the skilling
+// fixtures; revid is null, the pages were saved without one.
+export function skillingRawPage(title) {
+  return fixture(`${SKILLING}/pages/${pageSlug(skillingGolden(title))}.json`);
+}
+
+// The raw recommended_equipment bucket rows of one of those pages, in bucket order; all 34 without a title.
+export function skillingBucketRows(title) {
+  const rows = fixture(`${SKILLING}/bucket-rows.json`);
+  if (title === undefined) return rows;
+  return once(`skilling bucket-rows of ${skillingGolden(title)}`, () => Object.freeze(rows.filter((row) => row.page_name === title)));
+}
+
+// → Map<title, wikitext> of the pages "Axe" and "Pickaxe", whose tables the tools of
+// src/shared/data/skilling.json are held to; a new Map on every call.
+export const toolPages = () => new Map(fixture(`${SKILLING}/tool-pages.json`).map((page) => [page.title, page.content]));
 
 // → [{ title, revid, timestamp, content }] of the pages "(broken)", "(l)" and "Perdu", in that
 // order: the pages the death table is held to, each with its revision id.
@@ -234,6 +286,16 @@ export function wildernessPageEntry(title) {
   });
 }
 export const wildernessParsedPage = (title) => once(`parsed page of ${wildernessGolden(title)}`, () => deepFreeze(parsePage(wildernessPageEntry(title))));
+
+// And for one of the twenty-three gear pages of the skilling fixtures.
+export function skillingPageEntry(title) {
+  return once(`page entry of ${skillingGolden(title)}`, () => {
+    const { revid, timestamp, content } = skillingRawPage(title);
+    const tables = normaliseGearBucketRows(skillingBucketRows(title)).byPage[title];
+    return deepFreeze({ title, revid, timestamp, content, tables, checkedAt: FIXTURE_NOW, stale: false, aligned: true });
+  });
+}
+export const skillingParsedPage = (title) => once(`parsed page of ${skillingGolden(title)}`, () => deepFreeze(parsePage(skillingPageEntry(title))));
 
 // → [{ page_name, style: string|null, tabLabel: string|null, weapon: [cell], '2h': [cell] }] for every
 // gear table of the wiki that has a weapon list. The cells are reduced; see the README of the fixtures.
@@ -334,7 +396,8 @@ export const weaponTables = () => once('weapon tables', () => deepFreeze(
 
 // The wiki's own order of weapons, counted over the weapon lists of every gear table of the wiki.
 export const weaponOrder = () => once('weapon order', () => buildWeaponOrder(weaponTables(), weaponIds));
-// The order of special-attack weapons, counted over the special lists of the fixture pages' gear tables.
+// The order of special-attack weapons, counted over the special lists of the fixture pages' gear
+// tables; the skilling pages are left out, so that the order the older tests were written with stays.
 export const specialOrder = () => once('special order', () => buildWeaponOrder(
   [...GOLDEN.map(pageEntry), ...SLAYER_GOLDEN.map(slayerPageEntry), ...WILDERNESS_GOLDEN.map(wildernessPageEntry)]
     .flatMap((page) => page.tables.map((table) => ({ weapon: table.slots.special }))),

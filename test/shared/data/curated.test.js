@@ -8,7 +8,7 @@ import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-set
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
   curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, pageTexts, questListPagesOf, questNamesLine,
-  questPagesOf, readTables, setPagesLine, setQuotePages,
+  questPagesOf, readTables, setPagesLine, setQuotePages, skillingLines, skillingPagesOf,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import {
@@ -24,7 +24,9 @@ import {
 import { resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { resolveGroups } from '../../../src/shared/items/wikiIndex.js';
 import { milestoneLeads, questEnum, questListHtml, questRows, unlockableContent, unlocksPage } from '../progress/data.js';
-import { activityEnv, aliases, deathPages, equipment, index, questNames, setPages, syntheticActivity, weaponLists } from '../setup/data.js';
+import {
+  SKILLING_GOLDEN, activityEnv, aliases, deathPages, equipment, index, questNames, setPages, skillingRawPage, syntheticActivity, toolPages, weaponLists,
+} from '../setup/data.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
@@ -675,7 +677,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table, the nine item tables, the quest names and the milestones, the ones the files hold', () => {
+  it('has the boss table, the nine item tables, the quest names, the milestones and the skilling table, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -687,14 +689,15 @@ describe('tables', () => {
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
-    // The table of the game's quest names (questNames.test.js) and the milestones
-    // (milestones.test.js) are checked by validate-curated.mjs beside the item tables.
+    // The table of the game's quest names (questNames.test.js), the milestones (milestones.test.js)
+    // and the skilling table (skilling.test.js) are checked by validate-curated.mjs beside the item
+    // tables.
     expect(Object.keys(itemTables)).toEqual([
       'wikiGroups', 'itemConditions', 'equipmentSets', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
-      'milestones',
+      'milestones', 'skilling',
     ]);
     // The sets table (equipmentSets.test.js) is checked by validate-curated.mjs beside the others.
-    // readTables is how a script gets them: with readFileSync, from the same eleven files.
+    // readTables is how a script gets them: with readFileSync, from the same twelve files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1242,7 +1245,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the eleven validators and says which file a problem is in', () => {
+  it('runs the twelve validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
@@ -1283,6 +1286,36 @@ describe('validate-curated', () => {
     ]);
     // 4 Salve amulets, 6 Wilderness weapons and the 19 weapons of rows 9 to 14.
     expect(problems).toHaveLength(29);
+  });
+
+  it('holds the skilling table to the saved pages, the quests and the gear pages once they are there, and says when they are not saved', () => {
+    // The pages of five answers as one map; a title the answers of stage 3b part 2 hold is read from them.
+    const page = (title, content) => [title, { title, revid: 1, timestamp: '2026-12-12T00:00:00Z', content }];
+    const saved = {
+      leadPages: new Map([page('Axe', 'the lead'), page('Saw', 'a saw')]), travelPageTexts: new Map([page('Abyss', 'the Abyss')]),
+      pages: new Map([page('Forestry/Strategies', 'the gear page')]), sourcePages: new Map([page('Axe', 'the docs page')]), skillingPages: new Map([page('Saw', 'the whole saw')]),
+    };
+    expect(skillingPagesOf(saved)).toEqual(new Map([['Axe', 'the docs page'], ['Saw', 'the whole saw'], ['Abyss', 'the Abyss'], ['Forestry/Strategies', 'the gear page']]));
+    expect(skillingPagesOf({ ...saved, skillingPages: null })).toBeNull();
+
+    // Two of its entries on the fixture pages: the places of the gear pages whose quotes stand there.
+    const pages = new Map([...toolPages(), ...SKILLING_GOLDEN.map((title) => [title, skillingRawPage(title).content])]);
+    const problems = curatedProblems(tables, { ...data(), skillingPages: pages, gearPages: [...SKILLING_GOLDEN] }, { complete: false });
+    expect(problems.filter((problem) => !/ is not saved$/.test(problem))).toEqual([]);
+    const short = { ...tables, skilling: { ...tables.skilling, places: tables.skilling.places.map((place) => (place.id === 'skilling:blast-mine' ? { ...place, evidence: [{ page: place.page, quote: 'level 43 Mining' }] } : place)) } };
+    expect(curatedProblems(short, { ...data(), skillingPages: pages, gearPages: ['Blast mine/Strategies'] }, { complete: false }).filter((problem) => problem.includes('blast-mine'))).toEqual([
+      'skilling.json: place "skilling:blast-mine": the page "Blast mine/Strategies" does not hold the quote given for it',
+    ]);
+    expect(curatedProblems(short, { ...data(), gearPages: ['Vorkath/Strategies'] }, { complete: false })).toHaveLength(19);
+
+    // The lines of the script: the counts beside those of the pages, and what has no figure.
+    const lines = skillingLines(tables.skilling, pages);
+    expect(lines).toEqual([
+      'skilling: 23 axes (the page lists 23), 17 pickaxes (the page lists 17), 5 harpoons, 17 skills, 12 outfits, 19 places',
+      'skilling without a figure: level of Barb-tail harpoon, Infernal harpoon; Attack level of Harpoon, Infernal harpoon; '
+        + 'speed of Blessed axe, Gilded axe, 3rd Age axe, 3rd Age felling axe; requirement of Tangleroot, Chaos Temple altar, Forestry',
+    ]);
+    expect(skillingLines({}, null)).toEqual(['skilling: 0 axes, 0 pickaxes, 0 harpoons, 0 skills, 0 outfits, 0 places', 'skilling: the pages are not saved']);
   });
 
   it('validate-curated: holds the sets table to the set pages once they are there, and says when they are not saved', () => {

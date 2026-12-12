@@ -13,12 +13,18 @@
 // The five gear pages of the Slayer fixtures (test/fixtures/slayer, cut by
 // cut-slayer-fixtures.mjs) and the six of the Wilderness fixtures (test/fixtures/wilderness, cut by
 // cut-wilderness-fixtures.mjs) are named here too: the slices are the one item, equipment, price
-// and monster data of all three folders, so they hold what those pages name as well.
+// and monster data of all three folders, so they hold what those pages name as well. So do the
+// twenty-three gear pages of the skilling fixtures (test/fixtures/skilling, cut by
+// cut-skilling-fixtures.mjs).
 //
 // The set alternative plan (task 4) adds the pages the sets table (src/shared/data/equipment-sets.json)
 // quotes, whole, as set-pages.json; the items of every piece, companion and enhancer of that table,
 // whose names the list `equipment` of setup-extra-names.json must hold; and the two banks of its
 // map `extraBanks`, behind the four of before. It refuses a bank item whose id the slices lack.
+//
+// Stage 3b part 2 (task 1) adds the items of every tool, outfit and item the skilling table
+// (src/shared/data/skilling.json) names: skillingNames() reads them off the table itself, so the
+// list of extra names does not repeat them.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -34,6 +40,8 @@ const DEFAULT_OUT = path.resolve(HERE, '../../test/fixtures/setup');
 const EXTRA_NAMES_FILE = path.join(HERE, 'setup-extra-names.json');
 // The sets table, whose quoted pages and whose items the fixtures hold (set alternative plan, task 4).
 const EQUIPMENT_SETS_FILE = path.resolve(HERE, '../../src/shared/data/equipment-sets.json');
+// The skilling table, whose items the fixtures hold (stage 3b part 2 plan, task 1).
+const SKILLING_FILE = path.resolve(HERE, '../../src/shared/data/skilling.json');
 
 // The golden pages of amendment section 18.1, in its order.
 const GOLDEN = [
@@ -75,6 +83,36 @@ export const WILDERNESS_GOLDEN = [
   'Chaos Elemental/Strategies',
   'Crazy archaeologist/Strategies',
   'King Black Dragon/Strategies',
+];
+
+// The gear pages of the skilling fixtures (stage 3b part 2 plan, task 1): the nineteen skilling
+// places of the wiki's gear tables, in the order of src/shared/data/skilling.json, and the strategy
+// pages of the four skilling bosses. cut-skilling-fixtures.mjs writes them; here they only add
+// names to the slices.
+export const SKILLING_GOLDEN = [
+  'Hallowed Sepulchre/Strategies',
+  'Trouble Brewing/Strategies',
+  'Golem crafting',
+  'Tangleroot/Strategies',
+  'Fishing Trawler/Strategies',
+  'Hunter training',
+  'Volcanic Mine',
+  'Shooting Stars',
+  'Blast mine/Strategies',
+  'Sandstone rocks',
+  'Pay-to-play Prayer training',
+  'Guardians of the Rift/Strategies',
+  'Abyss/Strategies',
+  'Boat combat',
+  'Blast Furnace/Strategies',
+  "Sorceress's Garden",
+  "Chest (Rogues' Castle)/Strategies",
+  'Forestry/Strategies',
+  'Sulliuscep/Strategies',
+  'Tempoross/Strategies',
+  'Wintertodt/Strategies',
+  'Zalcano/Strategies',
+  'Hespori/Strategies',
 ];
 
 // Monster pages whose rows the tests of the boss catalogue, the conditions, Slayer and the
@@ -307,6 +345,19 @@ export function setNames(sets) {
   return [...new Set(names)];
 }
 
+// table: the skilling table. → every item it names, each once, in the order of the table: the tools
+// and hand tools with their other looks and what they need beside them, the pieces of the outfits,
+// and what a skill wears and packs. A tool that names its equipment row gives that name.
+export function skillingNames(table) {
+  const names = [
+    ...Object.values(table?.tools ?? {}).flatMap((tool) => tool.rows.flatMap((row) => [row.item?.name ?? row.name, ...(row.looks ?? [])])),
+    ...Object.values(table?.handTools ?? {}).flatMap((tool) => tool.rows.flatMap((row) => [row.name, ...(row.looks ?? []), ...(row.with ?? [])])),
+    ...Object.values(table?.outfits ?? {}).flatMap((outfit) => Object.values(outfit.pieces).flat()),
+    ...(table?.skills ?? []).flatMap((row) => [...row.items, ...row.pack].flatMap((entry) => entry.names ?? [])),
+  ];
+  return [...new Set(names)];
+}
+
 // saved: the saved data; sets: the sets table. → [{ title, revid, timestamp, content }] of every page
 // a quote of the table names, whole, in the order of their first quote; revid and timestamp are
 // null where the page was fetched without them. Throws for a page the saved data lacks.
@@ -402,19 +453,23 @@ function tabLabels(saved) {
   }));
 }
 
-function cut(saved, extra, sets) {
+function cut(saved, extra, sets, skillingTable) {
   // The item rows carry the wiki's value of each item (Wilderness plan, task 2), which the saved
   // rows of stage 2a lack: the saved data gives them from the Wilderness design's map.
   if (!(saved.itemValues instanceof Map)) {
     throw new Error("the saved data has no item values (wilderness/wiki/item-values.json): the item rows would be cut without the wiki's value");
   }
 
-  // Pages and their bucket rows. Those of the Slayer and the Wilderness fixtures are read for
-  // their names only.
+  // Pages and their bucket rows. Those of the Slayer, the Wilderness and the skilling fixtures are
+  // read for their names only.
   const { pages, bucketRows } = gearPages(saved, GOLDEN);
   const slayer = gearPages(saved, SLAYER_GOLDEN);
   const wilderness = gearPages(saved, WILDERNESS_GOLDEN);
-  const named = { pages: [...slayer.pages, ...wilderness.pages], bucketRows: [...slayer.bucketRows, ...wilderness.bucketRows] };
+  const skilling = gearPages(saved, SKILLING_GOLDEN);
+  const named = {
+    pages: [...slayer.pages, ...wilderness.pages, ...skilling.pages],
+    bucketRows: [...slayer.bucketRows, ...wilderness.bucketRows, ...skilling.bucketRows],
+  };
 
   const labels = tabLabels(saved);
   const tablesSeen = new Map();
@@ -455,7 +510,11 @@ function cut(saved, extra, sets) {
   if (unknownBanks.length > 0) throw new Error(`setup-extra-names.json: bankItems names no bank "${unknownBanks.join('", "')}"`);
   const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
   // An equipment name is kept by the ids of its rows as well, whatever the item rows call the item.
-  const extraEquipment = new Set(extra.equipment ?? []);
+  const equipmentNames = new Set(saved.equipment.map((row) => row.name));
+  const ofSkilling = skillingNames(skillingTable);
+  const unknown = ofSkilling.filter((name) => !equipmentNames.has(name) && !saved.itemRows.some((row) => nameKey(row.item_name ?? '') === nameKey(name) || nameKey(row.page_name) === nameKey(name)));
+  if (unknown.length > 0) throw new Error(`skilling.json names items no row of the saved data carries: ${JSON.stringify(unknown)}`);
+  const extraEquipment = new Set([...(extra.equipment ?? []), ...ofSkilling.filter((name) => equipmentNames.has(name))]);
   const extraEquipmentIds = saved.equipment.filter((row) => extraEquipment.has(row.name)).map((row) => row.id);
 
   // Names to keep, then the item pages that carry one of them.
@@ -466,6 +525,7 @@ function cut(saved, extra, sets) {
     ...extra.names,
     ...(extra.questItems ?? []),
     ...extraEquipment,
+    ...ofSkilling,
   ].map(nameKey));
   names.delete('');
   const wantedIds = new Set([...bankIds, ...extra.ids, ...extraEquipmentIds]);
@@ -572,15 +632,17 @@ the name an item row gives it. The list \`names\` holds every name of the death 
 \`extraBanks\` holds the banks \`void\` and \`sets\`, which the cutter writes behind the four of before.
 Its list \`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
 \`items_required\` that the saved item rows carry): \`scripts/fixtures/cut-progress-fixtures.mjs\`
-cuts those quests and refuses to cut while the list differs from them.
+cuts those quests and refuses to cut while the list differs from them. The items the skilling table
+(\`src/shared/data/skilling.json\`) names stand in no list: the cutter reads them off the table.
 
 As cut, with LF line ends, the folder holds ${size}. \`test/shared/setup/fixtures.test.js\` keeps
 it under 3.5 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
-\`test/fixtures/slayer\`, and those of the Wilderness (six strategy pages) with the three pages of
-the death table in \`test/fixtures/wilderness\`, each folder with a README of its own. The slices
-here serve all three folders.
+\`test/fixtures/slayer\`, those of the Wilderness (six strategy pages) with the three pages of
+the death table in \`test/fixtures/wilderness\`, and those of stage 3b part 2 (nineteen skilling
+places and four skilling bosses) in \`test/fixtures/skilling\`, each folder with a README of its
+own. The slices here serve all four folders.
 
 ## Golden pages
 
@@ -598,7 +660,7 @@ ${pageLines.join('\n')}
 | --- | --- |
 | \`bucket-rows.json\` | The ${data.bucketRows.length} raw \`recommended_equipment\` bucket rows of the thirteen pages, in the order of the bucket (fetched ${FETCHED.gearBucket}). The k-th row of a page is its k-th gear table. |
 | \`weapon-lists.json\` | The \`weapon\` and \`2h\` cells of all ${data.weaponLists.length} gear tables of the wiki that have one, in the order of the bucket, with the table's page, its \`style\` (\`null\` when the row has none or an empty one) and its \`tabLabel\`: the label of the tab the table stands in on its page, as the page parser of the app reads it from the saved wikitext (\`null\` outside a tab). The cells are reduced; see below. |
-| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages and the six Wilderness pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those eleven, or the extra list gives, and every page with an id that a bank holds or that an equipment row of the extra list has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
+| \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, the six Wilderness pages and the twenty-three skilling pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those thirty-four, the extra list or the skilling table gives, and every page with an id that a bank holds or that an equipment row of the extra list or the skilling table has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
 | \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |
@@ -688,8 +750,9 @@ function main(argv) {
   const outDir = outAt === -1 ? DEFAULT_OUT : path.resolve(argv[outAt + 1] ?? '');
   const extra = JSON.parse(readFileSync(EXTRA_NAMES_FILE, 'utf8'));
   const sets = JSON.parse(readFileSync(EQUIPMENT_SETS_FILE, 'utf8'));
+  const skillingTable = JSON.parse(readFileSync(SKILLING_FILE, 'utf8'));
 
-  const data = cut(loadSaved(root), extra, sets);
+  const data = cut(loadSaved(root), extra, sets, skillingTable);
   const written = write(outDir, data);
 
   // Sizes in units of 1000, as the size limit of test/shared/setup/fixtures.test.js counts.

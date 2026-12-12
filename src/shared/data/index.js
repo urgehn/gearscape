@@ -24,7 +24,9 @@
 // held to those pages by validate-curated.mjs; the progress catalogue reads its validated rows.
 // equipmentSets is the one table of every set (the set alternative plan, 5.2): the pieces of each set
 // with its companion, its enhancer and the wiki's words for its effect, held to saved wiki pages by
-// validate-curated.mjs.
+// validate-curated.mjs. skilling is what the skilling setups are made of (stage 3b part 2 plan, 3.4):
+// the tools with their levels, the outfits, what each of the seventeen skills wears and packs, and
+// the nineteen skilling places, every fact with a quote of a saved wiki page, held to it the same way.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
 import deathItems from './death-items.json';
@@ -35,6 +37,7 @@ import itemSets from './item-sets.json';
 import milestones from './milestones.json';
 import poweredStaffOrder from './powered-staff-order.json';
 import questNames from './quest-names.json';
+import skilling from './skilling.json';
 import slayerCombatClasses from './slayer-combat-classes.json';
 import slayerRequiredItems from './slayer-required-items.json';
 import slayerTaskAliases from './slayer-task-aliases.json';
@@ -61,4 +64,5 @@ export const tables = {
   transports,
   questNames,
   milestones,
+  skilling,
 };

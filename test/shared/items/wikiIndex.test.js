@@ -662,11 +662,16 @@ describe('resolveGroups', () => {
       equipment(),
     );
 
-    // The slice holds four skill capes: Hitpoints (9768, trimmed 9769) and Ranging (9756, trimmed
-    // 9757), and Runecraft (9765, trimmed 9766) and Firemaking (9804, trimmed 9805), which quests of
-    // the progress fixtures name among their items.
-    expect(groups.lookup('cape of accomplishment (t)').ids('cape')).toEqual([9757, 9766, 9769, 9805]);
-    expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual([9756, 9757, 9765, 9766, 9768, 9769, 9804, 9805]);
+    // The slice holds twelve skill capes, the Agility cape under two pairs of ids, and the Achievement
+    // diary cape: Ranging (9757 trimmed), Runecraft (9766) and Hitpoints (9769) as before, and those the
+    // skilling table and the skilling gear pages name: Agility (9772, 13341), Herblore (9775), Thieving
+    // (9778), Construction (9790), Mining (9793), Smithing (9796), Cooking (9802), Firemaking (9805),
+    // Woodcutting (9808), Farming (9811) and the diary cape (13069).
+    expect(groups.lookup('cape of accomplishment (t)').ids('cape')).toEqual([9757, 9766, 9769, 9772, 9775, 9778, 9790, 9793, 9796, 9802, 9805, 9808, 9811, 13069, 13341]);
+    expect(groups.lookup('Cape of accomplishment').ids('cape')).toEqual([
+      9756, 9757, 9765, 9766, 9768, 9769, 9771, 9772, 9774, 9775, 9777, 9778, 9789, 9790, 9792, 9793, 9795, 9796, 9801, 9802, 9804, 9805, 9807, 9808, 9810, 9811,
+      13069, 13340, 13341, 19476,
+    ]);
     // Every spelling is a key, and a group answers under its first one.
     expect(groups.lookup('Cape_of_Accomplishment').name).toBe('Cape of Accomplishment');
     expect(groups.problems).toEqual([]);
