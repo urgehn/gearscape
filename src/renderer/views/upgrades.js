@@ -27,6 +27,8 @@ const ACCOUNT_FIELDS = ['opened', 'shown', 'places'];
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
 // How many places of an opened row are named before "Show all".
 const PLACES_SHOWN = 5;
+// How often load() asks for the list while another account than the list's is active.
+const ASKS = 3;
 // The band of "Worth saving for" above the highest price of PRICE_BANDS (shared/upgrades/upgrades.js).
 const ABOVE_BANDS = 'Above 100M';
 
@@ -222,9 +224,15 @@ const view = {
   reloadOn: ['data-status'],
 
   // Resolves to { upgrades: UpgradesView|null }, null while no account is active. The main process builds
-  // the list when it is first asked for and keeps it until what it is made of changes.
+  // the list when it is first asked for and keeps it until what it is made of changes. The list it answers
+  // with is that of the account active when it was asked for, and the list of an account takes a second or
+  // two to build: where another account is active once it comes, it is asked for again (up to ASKS times),
+  // so that no list stands under the name of another account.
   async load(api, state) {
-    const upgrades = await api.upgrades.get();
+    let upgrades = await api.upgrades.get();
+    for (let asked = 1; asked < ASKS && isRecord(upgrades) && upgrades.accountId !== (await api.accounts.state())?.activeId; asked += 1) {
+      upgrades = await api.upgrades.get();
+    }
     // The view state lives for the session. It is tied to an account here: the rows opened and how much
     // was shown are gone before the list of another account is shown.
     const accountId = isRecord(upgrades) && isText(upgrades.accountId) ? upgrades.accountId : null;

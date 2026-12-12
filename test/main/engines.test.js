@@ -4053,6 +4053,20 @@ describe('engines: upgrades', () => {
     expect((await engines.upgrades(id)).gp).toBe(5_000_000);
   });
 
+  it('engines: an account asked for while the list of another is built gets its own list, and each the one of its bank', async () => {
+    const early = withCash('early', 1_000_000);
+    const mid = { ...withCash('mid', 1_000_000), id: 'rsn:mid tester', rsn: 'Mid Tester' };
+    const { engines } = world({ account: early, store: fakeStore(early, mid) });
+    const alone = await world({ account: mid }).engines.upgrades(mid.id);
+
+    // The second is asked for before the first is done: one account build is kept at a time.
+    const [first, second, again] = await Promise.all([engines.upgrades(early.id), engines.upgrades(mid.id), engines.upgrades(early.id)]);
+    expect([first.accountId, second.accountId, again.accountId]).toEqual([early.id, mid.id, early.id]);
+    expect(entriesOf(second).map((entry) => entry.name)).toEqual(entriesOf(alone).map((entry) => entry.name));
+    expect(entriesOf(first).map((entry) => entry.name)).not.toEqual(entriesOf(second).map((entry) => entry.name));
+    expect(again).toEqual(first);
+  });
+
   it('engines: a list that could not be built is not kept, and the next call tries again', async () => {
     const tables = fx.tables();
     let fail = true;

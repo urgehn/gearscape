@@ -35,9 +35,13 @@ const opened = (markup, id) => {
   return markup.slice(start, Math.min(...ends));
 };
 
-// window.gearscape as far as the view uses it: upgrades.get answers with `view`, or throws it.
+// window.gearscape as far as the view uses it: upgrades.get answers with `view`, or throws it; the account
+// of the view is the active one.
 function fakeApi(view) {
-  return { upgrades: { get: vi.fn(async () => { if (view instanceof Error) throw view; return view; }) } };
+  return {
+    upgrades: { get: vi.fn(async () => { if (view instanceof Error) throw view; return view; }) },
+    accounts: { state: vi.fn(async () => ({ activeId: view?.accountId ?? null })) },
+  };
 }
 
 const SAMPLES = {};
@@ -136,7 +140,11 @@ describe('upgrades view', () => {
 
     it('upgrades view: the band above the highest is named by the highest of PRICE_BANDS', () => {
       expect(PRICE_BANDS.at(-1)).toBeNull();
-      expect(`Above ${formatGp(PRICE_BANDS.at(-2))}`).toBe('Above 100M');
+      const data = sample('list');
+      const band = entriesOf(data, 'save').length > 0 ? data.upgrades.groups.find((group) => group.key === 'save') : null;
+      expect(band).not.toBeNull();
+      data.upgrades.groups = [{ ...band, upTo: null }];
+      expect(render(data)).toContain(`<div class="upgrade-band-title">Above ${formatGp(PRICE_BANDS.at(-2))}</div>`);
     });
 
     it('upgrades view: an ironman reads no price, no cash and no word of buying', () => {
@@ -256,7 +264,8 @@ describe('upgrades view', () => {
       expect(own).not.toContain('data-action="upgrade-places"');
     });
 
-    it('upgrades view: an opened row of another account, or of an entry not on screen, opens nothing', () => {
+    // That of another account is cleared when its list is loaded (load, below).
+    it('upgrades view: an opened row of an entry not on screen, or of no entry, opens nothing', () => {
       const data = sample('many');
       const hidden = entriesOf(data, 'buy')[12];
       const markup = render(data, { opened: { [hidden.id]: true, 'no-such': true } });
@@ -283,6 +292,28 @@ describe('upgrades view', () => {
       // No account clears it as well.
       await upgrades.load(fakeApi(null), state);
       expect(state).toEqual({ accountId: null });
+    });
+
+    it('asks again where another account became active while the list was built, so that no list stands under the name of another', async () => {
+      const mine = await upgradesViewFor();
+      const other = { ...structuredClone(mine), accountId: 'rsn:other' };
+      // Asked while the other account was active, answered once this one is.
+      const answers = [other, mine];
+      const api = { upgrades: { get: vi.fn(async () => answers.shift()) }, accounts: { state: vi.fn(async () => ({ activeId: ACCOUNT })) } };
+      const state = { accountId: 'rsn:other', opened: { 1: true } };
+
+      expect(await upgrades.load(api, state)).toEqual({ upgrades: mine });
+      expect(api.upgrades.get).toHaveBeenCalledTimes(2);
+      expect(state).toEqual({ accountId: ACCOUNT });
+      // Not without end: where the account keeps changing, the third answer stands, and the reload the next
+      // change of the account brings asks again.
+      const always = { upgrades: { get: vi.fn(async () => other) }, accounts: { state: async () => ({ activeId: ACCOUNT }) } };
+      expect(await upgrades.load(always, {})).toEqual({ upgrades: other });
+      expect(always.upgrades.get).toHaveBeenCalledTimes(3);
+      // No account at all is no other account.
+      const none = fakeApi(null);
+      expect(await upgrades.load(none, {})).toEqual({ upgrades: null });
+      expect(none.upgrades.get).toHaveBeenCalledTimes(1);
     });
 
     it('fails as a whole when the list cannot be loaded', async () => {
