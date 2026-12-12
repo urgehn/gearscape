@@ -176,7 +176,7 @@ export function isOfWholeSet(ctx, worn, slot) {
 // best by its bonuses.
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   const name = ctx.index.nameOf(pickId);
-  if (!asksOrder(ctx, call, slot, weaponRow) || (place !== null && !mayGiveWay(call, place, name))) return null;
+  if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow)) return null;
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
