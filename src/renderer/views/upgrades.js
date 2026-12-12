@@ -152,19 +152,25 @@ function entryRow(entry, state) {
   }</span>${priceOf(entry)}</span><span class="upgrade-improves">${reasonText(entry.reason, state.now)}</span></span><span class="upgrade-chevron" aria-hidden="true"></span></button>${open ? moreOf(entry, state) : ''}</div>`;
 }
 
-// The rows a group shows, and "Show more" where it holds more.
+// The quiet heading of a band of "Worth saving for".
+const bandTitle = (group) => (Number.isInteger(group.upTo) ? `Up to ${formatGp(group.upTo)}` : ABOVE_BANDS);
+// What a group is called where it is named alone: its heading, and for a band the band too.
+const groupName = (group) => (group.key === 'save' ? `${group.heading}, ${bandTitle(group).charAt(0).toLowerCase()}${bandTitle(group).slice(1)}` : group.heading);
+
+// The rows a group shows, and "Show more" where it holds more, named by the group for a reader that hears
+// the button alone.
 function rowsOf(group, state) {
   const shown = shownEntries(state, group);
   const id = groupId(group);
   return html`<div class="upgrade-rows">${shown.map((entry) => entryRow(entry, state))}</div>${
-    entriesOf(group).length > shown.length ? html`<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-${id}" data-action="upgrade-more" data-group="${id}">${MORE_LABEL}</button>` : ''
+    entriesOf(group).length > shown.length
+      ? html`<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-${id}" data-action="upgrade-more" data-group="${id}" aria-label="${MORE_LABEL}: ${groupName(group)}">${MORE_LABEL}</button>`
+      : ''
   }`;
 }
 
-// The quiet heading of a band of "Worth saving for".
-const bandTitle = (group) => (Number.isInteger(group.upTo) ? `Up to ${formatGp(group.upTo)}` : ABOVE_BANDS);
-
-const card = (key, heading, n, content) => html`<section class="card upgrades-group" id="upgrades-group-${key}"><div class="card-header"><div class="card-title">${heading}<span class="card-count">${formatNumber(n)}</span></div></div>${content}</section>`;
+// A card of a group. Its title is a heading, which a screen reader can go from one to the next of.
+const card = (key, heading, n, content) => html`<section class="card upgrades-group" id="upgrades-group-${key}"><div class="card-header"><div class="card-title" role="heading" aria-level="2">${heading}<span class="card-count">${formatNumber(n)}</span></div></div>${content}</section>`;
 
 // The groups as cards, in the order the main process sends them. The bands of "Worth saving for" stand
 // in one card under quiet headings, so that no heading stands twice.

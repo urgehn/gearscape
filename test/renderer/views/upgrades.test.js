@@ -22,9 +22,11 @@ const words = (markup) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').t
 // The heads of the rows on screen: [item id, opened, the words of the head].
 const heads = (markup) => [...markup.matchAll(/<button type="button" class="upgrade-head" id="upgrade-(\d+)" data-action="upgrade-open" data-item="\d+" aria-expanded="(true|false)">([\s\S]*?)<\/button>/g)]
   .map(([, id, open, body]) => [Number(id), open === 'true', words(body)]);
+// The title of a card, which is a heading a reader can go to.
+const TITLE = '<div class="card-title" role="heading" aria-level="2">';
 // The card of a group, from its heading to the end of the card.
 const cardOf = (markup, heading) => {
-  const start = markup.indexOf(`<div class="card-title">${heading}`);
+  const start = markup.indexOf(`${TITLE}${heading}`);
   return start < 0 ? '' : markup.slice(start, markup.indexOf('</section>', start));
 };
 // What one opened row holds below its head: up to the next row, or the end of its card.
@@ -88,7 +90,7 @@ describe('upgrades view', () => {
 
       // One card a group: the price bands of "Worth saving for" are quiet headings inside one card, so no
       // heading stands twice.
-      const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<span class="card-count">([^<]*)<\/span>/g)].map(([, title, n]) => [title, n]);
+      const titles = [...markup.matchAll(/<div class="card-title" role="heading" aria-level="2">([^<]*)<span class="card-count">([^<]*)<\/span>/g)].map(([, title, n]) => [title, n]);
       expect(titles).toEqual([['You can buy now', '9'], ['Worth saving for', '8'], ['To earn', '8']]);
       expect([...markup.matchAll(/<div class="upgrade-band-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Up to 1M', 'Up to 10M']);
       // The cash the split is made by, and the age of the prices, as facts above the list.
@@ -127,8 +129,9 @@ describe('upgrades view', () => {
       expect(heads(cardOf(markup, 'You can buy now')).map(([id]) => id)).toEqual(buy.slice(0, 10).map((entry) => entry.id));
       const saving = cardOf(markup, 'Worth saving for');
       expect(heads(saving)).toHaveLength(10);
-      expect([...markup.matchAll(/<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-([a-z0-9-]+)" data-action="upgrade-more" data-group="\1">Show more<\/button>/g)].map((match) => match[1]))
-        .toEqual(['buy', 'save-100000000', 'save-top']);
+      // Each named by what it shows more of, for a reader that hears the button alone.
+      expect([...markup.matchAll(/<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-([a-z0-9-]+)" data-action="upgrade-more" data-group="\1" aria-label="([^"]*)">Show more<\/button>/g)].map((match) => [match[1], match[2]]))
+        .toEqual([['buy', 'Show more: You can buy now'], ['save-100000000', 'Show more: Worth saving for, up to 100M'], ['save-top', 'Show more: Worth saving for, above 100M']]);
       expect(markup).toContain('<div class="upgrade-band-title">Above 100M</div>');
 
       // Shown further: ten more to buy, five more of a band.
@@ -150,7 +153,7 @@ describe('upgrades view', () => {
     it('upgrades view: an ironman reads no price, no cash and no word of buying', () => {
       const markup = render(sample('ironman'));
 
-      expect([...markup.matchAll(/<div class="card-title">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
+      expect([...markup.matchAll(/<div class="card-title" role="heading" aria-level="2">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
       expect(markup).not.toMatch(/upgrade-price|upgrades-fact|\bbuy\b|\bbought\b|\bsav(e|ing)\b|\bprices?\b|\bcash\b|\bgp\b|\bcoins\b/i);
       expect(heads(markup)[0][2]).toBe(`L Lightbearer · Ring ${reasonSentence(sample('ironman').upgrades.groups[0].entries[0].reason)}`);
     });
@@ -158,7 +161,7 @@ describe('upgrades view', () => {
     it('upgrades view: cash that is not known gives one list with prices, and says the cash is not known', () => {
       const markup = render(sample('noCash'));
 
-      expect([...markup.matchAll(/<div class="card-title">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
+      expect([...markup.matchAll(/<div class="card-title" role="heading" aria-level="2">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
       expect(markup).toContain('<span class="upgrades-fact-label">Cash</span><span class="upgrades-fact-val">not known</span>');
       expect(heads(markup)[0][2]).toMatch(/^L Lightbearer · Ring · 4\.47M Better than/);
     });
