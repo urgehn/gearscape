@@ -29,7 +29,7 @@ import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
-import { cantWear, skillRulesOf } from '../skilling/place.js';
+import { skillRulesOf } from '../skilling/place.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
@@ -354,7 +354,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function becauseOf(condition, ids, item) {
     if (isText(condition.text)) return reason('SKIP_CONDITION', { item, text: condition.text });
     // A level or a quest of the skilling table on an item of a composed list (the same plan, 4.2).
-    if (skillRules !== null && condition.source !== 'table') return cantWear(item, condition, ctx);
+    if (skillRules !== null && condition.source !== 'table') return skillRules.whyNot(item, condition)?.reason ?? null;
     if (condition.source !== 'table') return null;
     const wanted = JSON.stringify(condition);
     const row = ids.flatMap((id) => rowsOf(id)).find((each) => isText(each.rule) && JSON.stringify(each.condition) === wanted);

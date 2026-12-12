@@ -4,7 +4,6 @@
 // never packed. inventory.js asks this of every item cell before its own rules.
 
 import { heldRef } from '../setup/switches.js';
-import { cantWear } from './place.js';
 import { toolAsks, useState, usableTools, wholeCopy } from './tools.js';
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -66,9 +65,7 @@ export function toolCellsOf(rules, ctx, call, { worn = [], cells = [] } = {}) {
       ?? usableTools(kind, ctx, call)[0]?.found.ownedId ?? null;
     if (best === null) {
       const [own] = held.filter((id) => ownership.qty(id) > 0);
-      const asked = own === undefined ? null : toolAsks(tools.toolOfId(own));
-      const unmet = asked === null ? null : (asked.t === 'all' ? asked.of : [asked]).find((each) => rules.isUnmet(each)) ?? null;
-      return { missing: unmet === null ? null : cantWear(ref.wikiName, unmet, ctx) };
+      return { missing: own === undefined ? null : rules.whyNot(ref.wikiName, toolAsks(tools.toolOfId(own)))?.reason ?? null };
     }
     packed.set(kind, best);
     const carried = rules.carried?.ownedId === best ? rules.carried.reason : null;

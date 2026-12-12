@@ -19,7 +19,7 @@ const wordsOf = (condition) => (condition.t === 'skill' ? `${condition.level} ${
 
 // Why an item is passed over for a requirement of the account: "needs 61 Mining. You have 45." item: the
 // name the reason gives it. → Reason | null, for a requirement the catalogue has no words for.
-export function cantWear(item, condition, ctx) {
+function cantWear(item, condition, ctx) {
   if (condition?.t === 'quest') return reason('SKIP_CANT_WEAR', { item, requirement: condition.quest, have: 'not finished it' });
   const level = ctx.account?.sections?.skills?.value?.[condition?.skill]?.level;
   return condition?.t === 'skill' && Number.isFinite(level) ? reason('SKIP_CANT_WEAR', { item, requirement: wordsOf(condition), have: level }) : null;
@@ -62,7 +62,8 @@ export function toolKindOf(variant, where, tools) {
 //       items of the skill's ladder for a worn slot, the best first. allows(ownedId, name) → null, or
 //       { reason, veto? } for a copy the walk refuses
 //     whyTool(row) → SKILL_TOOL of a tool, as it is said of one that is worn
-//     isUnmet(condition) → whether the account is known to miss a condition
+//     whyNot(item, requirement) → what of a requirement the account is known to miss, as { reason }, the
+//       reason null where the catalogue has no words for it; null where it misses nothing
 //     whyOf(why, conditions) → the Reason of an alternative of a composed list (alt.why), with what of
 //       its conditions is not known of the account
 //     empty() → the params of KEEP_EMPTY for a slot nothing helps in
@@ -76,6 +77,10 @@ export function skillRulesOf(ctx, call) {
   const { ownership } = ctx;
   const skill = skillName(where.skills[0]);
   const answer = (condition) => evaluateCondition(condition, ctx, call);
+  function whyNot(item, requirement) {
+    const unmet = leavesOf(requirement).find((condition) => answer(condition) === 'unmet');
+    return unmet === undefined ? null : { reason: cantWear(item, unmet, ctx) };
+  }
 
   function pickTool() {
     const kind = toolKindOf(call.variant, where, tools);
@@ -102,12 +107,12 @@ export function skillRulesOf(ctx, call) {
   function weaponSkip(ownedId, item) {
     const row = tools.toolOfId(ownedId);
     if (row === null) return null;
-    const unmet = leavesOf(toolAsks(row)).find((condition) => answer(condition) === 'unmet');
-    if (unmet !== undefined) return { reason: cantWear(item, unmet, ctx) };
+    const short = whyNot(item, toolAsks(row));
+    if (short !== null) return short;
     if (carried !== null && row.kind === carried.kind) return { reason: null };
-    const short = wieldBar(row, ownedId, ctx, call);
-    if (short === null) return null;
-    return { reason: short.plain === true ? null : cantWear(item, { t: 'skill', skill: short.skill, level: short.level }, ctx) };
+    const unwielded = wieldBar(row, ownedId, ctx, call);
+    if (unwielded === null) return null;
+    return { reason: unwielded.plain === true ? null : cantWear(item, { t: 'skill', skill: unwielded.skill, level: unwielded.level }, ctx) };
   }
 
   // What of a requirement is not known of the account, in words; null where all of it is known.
@@ -134,15 +139,15 @@ export function skillRulesOf(ctx, call) {
         const requires = rung.requiresOf[name] ?? rung.requires;
         let ids = rung.itemIds[name].filter((id) => ctx.index.equipmentFor(id)?.slot === slot);
         for (let found = wholeCopy(ownership, ids); found !== null; found = wholeCopy(ownership, ids)) {
-          const unmet = leavesOf(requires).find((condition) => answer(condition) === 'unmet');
-          const refused = unmet !== undefined ? { reason: cantWear(name, unmet, ctx) } : allows(found.ownedId, name);
+          const unmet = whyNot(name, requires);
+          const refused = unmet ?? allows(found.ownedId, name);
           if (refused === null) {
             out.push({ found, reason: index.whyOf(rung.why, ownership) });
             break;
           }
           if (refused.veto === true) vetoed = true;
           if (refused.reason !== null) skips.push({ ownedId: found.ownedId, reason: refused.reason });
-          ids = unmet !== undefined ? [] : ids.filter((id) => id !== found.ownedId);
+          ids = unmet !== null ? [] : ids.filter((id) => id !== found.ownedId);
         }
       }
     }
@@ -156,7 +161,7 @@ export function skillRulesOf(ctx, call) {
     carried,
     weaponSkip,
     whyTool,
-    isUnmet: (condition) => answer(condition) === 'unmet',
+    whyNot,
     wornTools,
     hits,
     whyOf: (why, conditions) => index.whyOf(why, ownership, { unknown: unknownOf({ t: 'all', of: conditions }) }),

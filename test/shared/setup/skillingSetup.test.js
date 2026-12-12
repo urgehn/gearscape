@@ -121,6 +121,29 @@ describe('what a skilling setup wears where the wiki list is open', () => {
   });
 });
 
+describe('a composed table and the groups of the skilling pages', () => {
+  it('an alternative that carries its own reason is worn for it, and is passed over for its level', () => {
+    const activity = structuredClone(placeOf({ head: ['Prospector helmet', 'Graceful hood'] }, 'skilling:mining'));
+    const [first, second] = activity.variants[0].gear.slots.head.map((cell) => cell.parts[0].tiers[0].alts[0]);
+    const { ladder } = contextFor(holding([])).skilling;
+    const rungs = ladder({ skills: ['mining'], place: null, tool: 'pickaxe' }, 'head');
+    Object.assign(first, { why: rungs.find((rung) => rung.kind === 'outfit').why, conditions: [{ t: 'all', of: [{ t: 'skill', skill: 'mining', level: 30 }] }] });
+    Object.assign(second, { why: rungs.find((rung) => rung.kind === 'weight').why });
+    const held = ['Prospector helmet', 'Graceful hood'];
+
+    expect(setup(activity, holding(held, { mining: 30 })).slots.head).toMatchObject({ pick: { name: 'Prospector helmet' }, reason: { code: 'SKILL_OUTFIT', params: { found: 1 } } });
+    const { head } = setup(activity, holding(held, { mining: 29 })).slots;
+    expect(head).toMatchObject({ pick: { name: 'Graceful hood' }, reason: { code: 'SKILL_WEIGHT' } });
+    expect(skipped(head)).toEqual([['Prospector helmet', 'Prospector helmet: needs 30 Mining. You have 29.']]);
+  });
+
+  it('a Hunter camouflage top and a Lit bug lantern are worn, though they are no equipment of the data', () => {
+    const { slots } = setup(placeOf({ body: ['Hunter camo top'], legs: ['Warm clothing'], shield: ['Warm clothing'] }), holding(['Jungle camo top', 'Polar camo legs', 'Lit bug lantern'], HIGH));
+
+    expect(worn({ slots })).toEqual({ body: 'Jungle camo top', legs: 'Polar camo legs', shield: 'Lit bug lantern' });
+  });
+});
+
 describe('the inventory of a skilling setup', () => {
   // A skilling place with a table and the inventories of its page, as the wiki writes them.
   const withGrids = (slots, grids, id = 'skilling:shooting-stars') => {
@@ -289,6 +312,19 @@ describe('the wiki pages of the skilling places', () => {
     expect(slots.weapon).toMatchObject({ pick: null, tool: { name: 'Rune pickaxe' } });
     expect(skipped(slots.weapon)).toContainEqual(['Dragon pickaxe', 'Dragon pickaxe: needs 61 Mining. You have 45.']);
     expect(wornIds(slots)).not.toContain(idOf('Dragon pickaxe'));
+  });
+
+  it('the Abyss is sound under the rule of the Wilderness', () => {
+    const activity = skillingActivity('Abyss/Strategies');
+    for (const name of ['mid', 'late', 'skiller-low']) {
+      for (const limit of [10_000, 1_000_000]) {
+        const ctx = contextFor(holding(name, HIGH));
+        const call = { ...callFor(activity, activity.variants[0]), risk: { zone: 'approach', kept: 3, limit, on: true } };
+        const result = buildSetup(ctx, call, 'bank');
+        expect(result.risk.active).toBe(true);
+        expect(checkSetup(result, ctx, call)).toEqual([]);
+      }
+    }
   });
 
   it('every page is sound for every bank, with and without levels', () => {
