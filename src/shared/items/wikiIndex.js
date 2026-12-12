@@ -315,7 +315,10 @@ export function buildWikiItemIndex({ itemRows = null, equipment = null, aliases 
     pageBaseId,
     versionClass,
     nameOf: (id) => owner.get(id)?.name ?? gear.byId.get(id)?.name ?? mapped(id)?.name ?? `Item ${id}`,
-    imageOf: (id) => gear.byId.get(id)?.image ?? mapped(id)?.icon ?? equipmentFor(id)?.image ?? null,
+    // The picture of an id: the file the data names, else, for an item of the wiki that neither the gear
+    // nor the prices know (a Rune pouch, which nobody wears or sells), the file the wiki names after the
+    // item itself. Where the wiki has none, the page draws the item's initials (itemIcon.js).
+    imageOf: (id) => gear.byId.get(id)?.image ?? mapped(id)?.icon ?? equipmentFor(id)?.image ?? (isText(owner.get(id)?.name) ? `${owner.get(id).name}.png` : null),
     isTradeable: (id) => owner.get(id)?.tradeable ?? null,
     // The wiki's value of the row that owns the id (W§7.3); null for an id the index does not
     // know, a row without a value, and every row of a stand-in index, which has no item rows.

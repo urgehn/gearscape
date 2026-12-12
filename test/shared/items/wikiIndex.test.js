@@ -901,6 +901,19 @@ describe('resolveName', () => {
   });
 });
 
+describe('imageOf', () => {
+  it("names the file the data gives, else the wiki's own name for an item's picture, and none for an id it does not know", () => {
+    // The gear, and the prices for what is sold.
+    expect(index().imageOf(4151)).toBe('Abyssal whip.png');
+    expect(index().imageOf(385)).toBe('Shark.png');
+    // Nobody wears a Rune pouch or sells it.
+    const [pouch] = index().idsOfPage('Rune pouch');
+    expect(index().equipmentFor(pouch)).toBeNull();
+    expect(index().imageOf(pouch)).toBe('Rune pouch.png');
+    expect(index().imageOf(99999999)).toBeNull();
+  });
+});
+
 describe('variantClass', () => {
   it.each([
     ['Broken', 'broken'],
