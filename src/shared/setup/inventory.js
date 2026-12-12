@@ -23,6 +23,8 @@ import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
 import { checkToolCells, toolCellsOf, withCarriedTool } from '../skilling/cells.js';
+import { checkPack } from '../skilling/check.js';
+import { isPacked, packedGrid } from '../skilling/pack.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -157,6 +159,14 @@ const classesOf = (ctx) => ctx.classIndex ?? NO_CLASSES;
 function silenceOf(ctx) {
   if (ctx.ownership.bankKnown !== true) return 'bankUnknown';
   return ctx.index.partial === true ? 'noItemIndex' : null;
+}
+
+// The grid an inventory draws: the wiki's, or one GearScape packs as the bank fills it (skilling/pack.js),
+// with the tool a skilling setup carries because it cannot wield it.
+function gridOf(given, ctx, call, mode, roles) {
+  const rules = mode === 'bank' ? roles?.skill ?? null : null;
+  const bank = mode === 'bank' && silenceOf(ctx) === null;
+  return withCarriedTool(packedGrid(given, ctx, call, { bank, worn: listOf(roles?.worn), carried: (rules?.carried ?? null) !== null }), rules, ctx);
 }
 
 // The words a class placeholder is named with: the text of its class; for {{MinPrice}}, which
@@ -514,11 +524,14 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 // equipment), and a hand tool for another of its kind in a plain cell too. The tool the setup carries
 // because it cannot wield it is packed with TOOL_CARRY: in the cell of its kind, else in the first empty
 // slot of the 28 (a cell whose raw is null), else below them.
+// A grid GearScape packs itself (skilling/pack.js) is filled before all of that: in bank mode with what the
+// bank holds for each of its cells, so that none of them is ever missing; a found one says what it is
+// packed for.
 export function annotateInventory(given, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null } = {}) {
   const { index, ownership } = ctx;
-  const grid = withCarriedTool(given, mode === 'bank' ? roles?.skill : null, ctx);
-  const classIndex = classesOf(ctx);
   const why = silenceOf(ctx);
+  const grid = gridOf(given, ctx, call, mode, roles);
+  const classIndex = classesOf(ctx);
   const annotated = why === null;
   const bankMode = mode === 'bank';
   // The switches of a "Void with switches" grid, and the cells the tab wears.
@@ -832,6 +845,10 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     }
   }
   if (book !== null) carryOtherStyle([...groups.values()]);
+  // What GearScape packs says what it is packed for, where it is found.
+  for (const { cell, verdict } of groups.values()) {
+    if (cell.why !== undefined && OWN_FOUND.includes(verdict.status)) verdict.reason = reason(cell.why.code, cell.why.params, cell.why.sourceUrl);
+  }
   for (const group of groups.values()) {
     // The wiki's own item draws on every version of it (for a pouch also the other pouch), the
     // item under the very name the wiki uses first.
@@ -1690,7 +1707,7 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   const fault = (where, what) => problems.push(`${where}: ${what}`);
   const laying = mode === 'bank' && isObject(switches);
   if (laying) checkLayout(result, given, ctx, listOf(switches.worn), mode === 'bank' ? roles : null, fault);
-  const grid = laying ? laidOut(result, given, ctx) : withCarriedTool(given, mode === 'bank' ? roles?.skill : null, ctx);
+  const grid = laying ? laidOut(result, given, ctx) : gridOf(given, ctx, call, mode, roles);
   checkInventoryRisk(result, grid, ctx, call, mode, carried, fault);
   const tooMany = (where, have, ids) => {
     const held = ownership.total(ids);
@@ -1769,6 +1786,7 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
     const total = ownership.total(ids);
     if (held > total) fault('held', `${held} of ${name} are drawn, and ${total} ${total === 1 ? 'is' : 'are'} held`);
   }
+  if (mode === 'bank' && isPacked(given)) checkPack(placed, given, ctx, call, { worn: listOf(roles?.worn) }, fault);
   checkStandIns(placed.filter(([, cell, shown]) => cell !== null && isObject(shown) && shown.raw === cell.raw), grid, ctx, call, mode, roles, fault);
   if (mode === 'bank' && call?.activity?.skilling !== true) {
     // No slot of the 28 stands empty while food is left in the bank.

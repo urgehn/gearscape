@@ -16,6 +16,7 @@ import { ownedCounts } from '../items/owned.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { TOOL_GRID } from '../skilling/cells.js';
 import { checkSkilling } from '../skilling/check.js';
+import { isComposed, skillNotes } from '../skilling/notes.js';
 import { skillRulesOf } from '../skilling/place.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
@@ -45,6 +46,8 @@ const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPEC
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
 const GENERIC_SOURCE = 'wikiGeneric';
+// The source of the general setup of a skill, which GearScape puts together (activity.js).
+const COMPOSED_SOURCE = 'gearscape';
 // The word in a label that says a table is written for the Wilderness.
 const WILDERNESS_WORDS = ['wilderness'];
 // A word of a task's location names a table when it has at least this many letters
@@ -133,7 +136,7 @@ function taskFlags(ctx, variant, call) {
 //     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, listed,
 //     weapon: { name, wikiRow }|null, isDefault }
 // source: 'wiki' for a table or an example the wiki wrote for the activity, 'wikiGeneric' for a
-// table of its general Slayer setup.
+// table of its general Slayer setup, 'gearscape' for the general setup of a skill.
 // partial: the gear table lists only a part of a setup (isPartialTable); false for an example
 // loadout. It is a fact of the table, and is known whatever the bank is.
 // forced, avoid, preferred: what the account's task says about the table (taskFlags).
@@ -155,7 +158,7 @@ export function summariseVariants(ctx, call) {
       label: variant.label,
       tabLabel: variant.tabLabel,
       style: variant.style,
-      source: variant.source === GENERIC_SOURCE ? GENERIC_SOURCE : 'wiki',
+      source: [GENERIC_SOURCE, COMPOSED_SOURCE].includes(variant.source) ? variant.source : 'wiki',
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
       ...taskFlags(ctx, variant, call),
@@ -236,7 +239,8 @@ function firstForBank(summaries) {
 // the default (D18), and a table shown because a stored tab is no longer offered can be.
 function variantReasonOf(ctx, call, mode, tab = null) {
   const { activity, variant } = call;
-  if (ctx.ownership.bankKnown !== true) return null;
+  // The general setup of a skill is the only one it has.
+  if (ctx.ownership.bankKnown !== true || isComposed(call)) return null;
   const summaries = call.summaries ?? summariseVariants(ctx, call);
   const shown = defaultVariantId(activity, summaries, ctx.account, { mode, tabs: call.tabs ?? null });
   if (shown?.variantId !== (tab?.id ?? variant.id)) return null;
@@ -415,13 +419,17 @@ function riskOfSetup(ctx, call, mode, selection) {
   };
 }
 
-// The note that says where a boss is fought (WILDERNESS_BOSS, W§6.1): its zone and levels from
-// boss-keys.json, with the wiki page they are read from. null for a zone of no boss (a task's),
+// Whether an activity is a skill or a skilling place, where the notes of the Wilderness speak of a
+// place and not of a boss.
+const isPlace = (activity) => activity?.kind === 'skilling';
+
+// The note that says where a boss is fought or a skilling place is (WILDERNESS_BOSS, W§6.1): its zone and
+// levels from boss-keys.json or skilling.json, with the wiki page they are read from. null for a zone of no boss (a task's),
 // and for an activity that carries no levels.
 function bossZoneNote(activity, zone) {
   const place = activity?.wilderness;
   if (!BOSS_ZONES.includes(zone) || place?.zone !== zone || !Number.isInteger(place.minLevel)) return null;
-  const params = { zone, minLevel: place.minLevel, ...(Number.isInteger(place.maxLevel) ? { maxLevel: place.maxLevel } : {}) };
+  const params = { zone, minLevel: place.minLevel, ...(Number.isInteger(place.maxLevel) ? { maxLevel: place.maxLevel } : {}), ...(isPlace(activity) ? { place: true } : {}) };
   return reason('WILDERNESS_BOSS', params, isText(place.source) ? place.source : undefined);
 }
 
@@ -435,8 +443,10 @@ const isRevenantTask = (call) => call?.zone === 'task' && listOf(call?.activity?
 // What a death to the monster does, where a figure of a kill by a player could be taken for every
 // death: at a boss RISK_PVM_DEATH of its zone (a death counts as a kill by a player only after a
 // player fought you); on a revenant task RISK_REVENANT_DEATH (a death to a revenant counts as one
-// always, review of the built work, finding 4); on any other task nothing (W§3.4).
+// always, review of the built work, finding 4); on any other task nothing (W§3.4). On the way to a
+// skilling place nothing either: what is said of the way to a boss is about its instance.
 function pvmNotes(call, zone) {
+  if (isPlace(call?.activity)) return zone === 'in' ? [reason('RISK_PVM_DEATH', { zone, place: true })] : [];
   if (BOSS_ZONES.includes(zone)) return [reason('RISK_PVM_DEATH', { zone })];
   return isRevenantTask(call) ? [reason('RISK_REVENANT_DEATH')] : [];
 }
@@ -574,13 +584,14 @@ function taskNotes(ctx, call, risk, selection) {
 }
 
 // tabbed: the notes of a set tab and of the tabs a table is offered with (tabNotes(),
-// offeredNotes()), which stand right after the notes of the rows of required items.
-function notesOf(ctx, call, mode, selection, required, risk, tabbed = []) {
+// offeredNotes()), which stand right after the notes of the rows of required items. inventories: the
+// InventoryResults of the setup, for what a skilling setup says of its own (skillNotes()).
+function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], inventories = []) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
-  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed];
+  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed, ...skillNotes(ctx, call, inventories)];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -817,8 +828,9 @@ function namingTabs(ctx, call, selection, tab) {
 //            in Recommended { [gearSlot]: SlotRecommended }; {} in both for an example loadout
 //     special: [{ ref, owned, ownedId }],   the found special-attack weapons; [] in Recommended
 //     loadouts: [{ label, source, worn }],  the example loadouts of the variant, found items marked
-//     inventories: [InventoryResult],       its wiki inventories, in page order; one of GearScape's own
-//                                           where a skilling setup carries its tool and the page has none
+//     inventories: [InventoryResult],       its wiki inventories, in page order; one of GearScape's own for
+//                                           the general setup of a skill, for a skilling place whose page has
+//                                           none, and where a skilling setup carries its tool
 //     required: [RequiredLine],             what the task asks the player to carry, shown once
 //                                           above the inventories (requiredLines); [] where no
 //                                           row asks for anything to carry
@@ -831,8 +843,9 @@ function namingTabs(ctx, call, selection, tab) {
 //                                           the setup (VARIANT_GENERIC or SLAYER_UNKNOWN_TASK,
 //                                           WILDERNESS_TASK or WILDERNESS_BOSS, the risk notes of
 //                                           W§6.1, CLASS_CANNOT_HARM, TASK_ATTRIBUTE), what the
-//                                           rows of required items ask for (REQUIRED_NOTE), then
-//                                           the rest
+//                                           rows of required items ask for (REQUIRED_NOTE), what a
+//                                           skilling setup says of its own (skillNotes() of
+//                                           skilling/notes.js), then the rest
 //     risk: SetupRisk|null                  what a setup taken to the Wilderness risks
 //                                           (riskOfSetup()); null exactly for a call without a
 //                                           risk profile (W§7.9)
@@ -915,7 +928,7 @@ export function buildSetup(ctx, call, mode) {
     required: requiredLines(ctx, call, { required }),
     checklist: showsChecklist(activity, variant, { own: plan !== null }) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
-    notes: notesOf(ctx, call, mode, selection, required, risk, tabbed),
+    notes: notesOf(ctx, call, mode, selection, required, risk, tabbed, inventories),
     risk,
   };
 }
@@ -1302,6 +1315,9 @@ export function checkSetup(result, ctx, call) {
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
   // the source the bank came from: the source decides how its time is worded.
   const has = (test) => reasons.some(([, entry]) => test(entry));
+  if (isComposed(call) && has((entry) => ['VARIANT_DEFAULT', 'WIKI_TOP', 'WIKI_RANK', 'WIKI_EQUAL_ALT'].includes(entry.code))) {
+    fault('notes', 'the general setup of a skill, which GearScape puts together, is said to be an order of the wiki');
+  }
   if (result.context?.bankKnown !== true && has((entry) => entry.code === 'VARIANT_DEFAULT')) {
     fault('variant reason', 'VARIANT_DEFAULT while the bank is not known');
   }

@@ -16,7 +16,7 @@ describe('skillPage', () => {
     expect(page).toMatchObject({ title: 'Mining', revid: null, timestamp: null, checkedAt: null, stale: false, crossCheck: 'ok', extras: [] });
     expect(page.variants).toHaveLength(1);
     expect(page.variants[0]).toMatchObject({ id: 'Mining#g0', page: 'Mining', order: 0, kind: 'table', label: 'General', tabLabel: null, style: null, headingPath: [], loadouts: [] });
-    expect(Object.keys(page.variants[0].gear.slots)).toEqual(WORN_SLOTS.filter((slot) => Object.hasOwn(page.variants[0].gear.slots, slot)));
+    expect(Object.keys(page.variants[0].gear.slots)).toEqual([...WORN_SLOTS]);
     const [grid] = page.variants[0].inventories;
     expect(grid).toMatchObject({ label: 'Inventory', source: 'gearscape', orient: 'v', overflow: [], runePouch: null });
     expect(grid.cells).toHaveLength(28);
@@ -46,9 +46,10 @@ describe('skillPage', () => {
     expect(namesIn(pageOf('agility'), 'cape')).toEqual(['Agility cape', 'Graceful cape']);
   });
 
-  it('a slot nothing helps in has no list, and Sailing has none at all', () => {
-    expect(Object.keys(pageOf('cooking').variants[0].gear.slots)).toEqual(['cape', 'hands']);
-    expect(pageOf('sailing').variants[0].gear.slots).toEqual({});
+  it('the list of a slot nothing helps in is empty, and of Sailing every one', () => {
+    const filled = (skill) => Object.entries(pageOf(skill).variants[0].gear.slots).filter(([, rows]) => rows.length > 0).map(([slot]) => slot);
+    expect(filled('cooking')).toEqual(['cape', 'hands']);
+    expect(filled('sailing')).toEqual([]);
     expect(cellsOf(pageOf('sailing').variants[0].inventories[0])).toEqual([]);
   });
 

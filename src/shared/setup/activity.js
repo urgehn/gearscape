@@ -18,6 +18,8 @@ const WEAPON_LISTS = ['weapon', 'twoHanded'];
 const CARRIED_LIST = 'special';
 // A table with this many cells of several parts is written for switching between styles.
 const MULTI_STYLE_CELLS = 3;
+// Whose setup the tables of a page are, by its role: the wiki's for any other.
+const SOURCES = Object.freeze({ generic: 'wikiGeneric', composed: 'gearscape' });
 // A table without a weapon list has a class when this many of its first items agree on one.
 const MIN_CLASS_VOTES = 3;
 
@@ -27,6 +29,8 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 const byNumber = (a, b) => a - b;
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// What an alternative of a composed page asks of the account, one condition each.
+const asksOf = ({ requires }) => (!isObject(requires) ? [] : requires.t === 'all' ? requires.of : [requires]);
 const altsOf = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
 
 // Whether one of the words is a whole word of one of the texts, in any case. The labels of a
@@ -61,17 +65,20 @@ function slayerOf(given) {
   };
 }
 
-// spec: { id, kind: 'boss'|'slayerTask'|'monster', title,
-//         pages: [{ page: ParsedPage, role: 'strategy'|'taskPage'|'generic' }],
+// spec: { id, kind: 'boss'|'slayerTask'|'monster'|'skilling', title,
+//         pages: [{ page: ParsedPage, role: 'strategy'|'taskPage'|'generic'|'composed' }],
 //         monsters: [{ name, version, page? }],
 //         categories?: [string]   the wiki Slayer categories the activity counts for
 //         slayer: { category, taskNames, tier?, ownTable? }|null,
-//         skilling?: true,    a skilling boss: its tables list tools and outfits, not combat gear
-//         wilderness?: { zone, minLevel, maxLevel, source }|null }   a boss's place in or by the
-//                             Wilderness, as its row of boss-keys.json has it
+//         skilling?: true,    a skill, a skilling place or a skilling boss: its tables list tools and
+//                             outfits, not combat gear
+//         wilderness?: { zone, minLevel, maxLevel, source }|null }   a boss's or a skilling place's
+//                             place in or by the Wilderness, as its row of boss-keys.json or
+//                             skilling.json has it
 // A page of the role 'generic' is the wiki's general Slayer setup, used for a task that has no
 // table of its own; a 'taskPage' is the task's own page, and what it holds is the wiki's word
-// on that task like the tables of a strategy page.
+// on that task like the tables of a strategy page. One of the role 'composed' is the general setup of a
+// skill, which GearScape puts together (skillPage.js).
 // env:  { index, groups, conditionIndex, variantRules, categories: [string] }
 //   index: the wiki item index. groups: the group table, or null. conditionIndex: from
 //   buildConditionIndex(). variantRules: the curated label rules. categories: every Slayer
@@ -99,8 +106,8 @@ function tellApart(variants) {
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
 //                              an activity: selection fills no slot of it
 //     wilderness: { zone: 'in'|'approach', minLevel, maxLevel, source }|null
-//                              a copy of the spec's, for a boss's activity; null for every other
-//                              activity (a Slayer task is in the Wilderness by its master, which
+//                              a copy of the spec's, for a boss's activity and a skilling place; null for
+//                              every other activity (a Slayer task is in the Wilderness by its master, which
 //                              the call says: callZone() of context.js)
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
 //     categories: [string],    the spec's, copied; [] for a spec without them
@@ -110,9 +117,10 @@ function tellApart(variants) {
 //     extras: [InventoryGrid], inventories that fit no gear table
 //     unresolved: [string]     the wiki names of the gear tables that are no item and no group
 //   }
-// Variant: the parsed variant, with source: 'wiki'|'wikiGeneric', combatClass, multiStyle,
+// Variant: the parsed variant, with source: 'wiki'|'wikiGeneric'|'gearscape', combatClass, multiStyle,
 // special, requires: [Condition] and crossCheck. Each alternative of a gear cell has
-// ref: ItemRef and conditions: [Condition]. Each cell of an inventory has ref: ItemRef|null and
+// ref: ItemRef and conditions: [Condition]; one of a composed page has why besides, what it is there
+// for, and among its conditions what it asks of the account. Each cell of an inventory has ref: ItemRef|null and
 // clsMembers: [itemId]; each rune of a pouch and each worn item of a loadout has ref.
 export function buildActivity(spec, env) {
   const { index, groups = null, conditionIndex = null, variantRules = null, categories = [] } = env ?? {};
@@ -165,6 +173,7 @@ export function buildActivity(spec, env) {
               annotations: [...alt.annotations],
               notes: alt.notes.map((note) => ({ ...note })),
               ref: resolve(alt.wikiName, slot),
+              ...(alt.why === undefined ? {} : { why: alt.why, requires: alt.requires }),
             })),
           })),
         })),
@@ -185,7 +194,7 @@ export function buildActivity(spec, env) {
       resolve: (name) => resolve(name, 'weapon'),
     };
     for (const alt of Object.values(slots).flatMap(altsOf)) {
-      alt.conditions = ownConditions(alt, alt.ref, tableEnv);
+      alt.conditions = [...ownConditions(alt, alt.ref, tableEnv), ...asksOf(alt)];
       if (alt.ref.kind === 'text' && !unresolved.includes(alt.ref.wikiName)) unresolved.push(alt.ref.wikiName);
     }
     return { slots };
@@ -292,7 +301,7 @@ export function buildActivity(spec, env) {
       tabLabel: parsed.tabLabel,
       style: parsed.style,
       headingPath: [...parsed.headingPath],
-      source: role === 'generic' ? 'wikiGeneric' : 'wiki',
+      source: SOURCES[role] ?? 'wiki',
       // An example loadout has no rows: its class is that of the weapon it wears.
       combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : listsWeapon ? tableClass(firstRow) : gearTableClass(lists),
       multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
@@ -318,7 +327,7 @@ export function buildActivity(spec, env) {
     kind: spec.kind,
     title: spec.title,
     skilling: spec.skilling === true,
-    wilderness: spec.kind === 'boss' && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
+    wilderness: ['boss', 'skilling'].includes(spec.kind) && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,
       role: role ?? 'strategy',

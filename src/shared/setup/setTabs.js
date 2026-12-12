@@ -248,10 +248,11 @@ function tabSummary(kind, setId, label, summary, variant, forced) {
 //   tabLabel}" of a set tab (with the base's style behind its label where two tables share it), "Void with switches" of the switches tab. The base of the switches
 //   tab has no Void set tab of its own (D15 (h)): that tab would be the switches tab without its
 //   switches. Every other table keeps its Void tab.
-// [] in Recommended, for an unknown bank, with any risk profile (D19) and without a book. Plain
+// [] in Recommended, for an unknown bank, with any risk profile (D19), for a skilling activity, where
+// nothing is fought (the rulings on the stage 3b part 2 plan), and without a book. Plain
 // data; the same for the same context and call.
 export function setTabsOf(ctx, call, summaries, book, { mode = 'bank' } = {}) {
-  if (mode !== 'bank' || !isRecord(book) || ctx?.ownership?.bankKnown !== true || isRecord(call?.risk)) return [];
+  if (mode !== 'bank' || !isRecord(book) || ctx?.ownership?.bankKnown !== true || isRecord(call?.risk) || call?.activity?.skilling === true) return [];
   const sets = Object.values(ctx.conditionIndex?.allSets ?? {});
   const variants = new Map(listOf(call?.activity?.variants).map((variant) => [variant?.id, variant]));
   const switches = switchesOffer(ctx, call, summaries);

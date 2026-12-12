@@ -75,7 +75,8 @@ export function packGrid(pack, table, { label, moves = false }) {
 export function skillPage(row, skillIndex) {
   const title = skillName(row.skill);
   const where = { skills: [row.skill], place: null, tool: row.tool };
-  const lists = WORN_SLOTS.map((slot) => [slot, gearList(skillIndex.ladder(where, slot))]).filter(([, rows]) => rows.length > 0);
+  // Every worn slot has a list, an empty one where nothing helps: the setup then says so of it.
+  const lists = WORN_SLOTS.map((slot) => [slot, gearList(skillIndex.ladder(where, slot))]);
   return {
     title,
     revid: null,

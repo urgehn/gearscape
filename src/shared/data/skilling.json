@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-12",
-  "about": "What helps each of the seventeen skills (stage 3b part 2 plan, 3.4 and 4.3): the tools with their levels and speeds, the hand tools of a job, the skilling outfits, what the general setup of a skill wears and packs, and the nineteen skilling places the wiki has gear tables for. Every fact stands in a quote of a saved wiki page (evidence), as the page's plain text or as its wikitext, which scripts/data/validate-curated.mjs holds to the saved pages. A figure the wiki does not state is null. The fields named under estimate are GearScape's judgement, provenance ESTIMATE: no quote backs them. moves says that the skill is trained on the move, product what its work yields, scope whether an item helps the whole skill or a part of it, and order is the order of the items, the hand tools and the names of a piece, best first.",
+  "about": "What helps each of the seventeen skills (stage 3b part 2 plan, 3.4 and 4.3): the tools with their levels and speeds, the hand tools of a job, the skilling outfits, what the general setup of a skill wears and packs, and the nineteen skilling places the wiki has gear tables for. Every fact stands in a quote of a saved wiki page (evidence), as the page's plain text or as its wikitext, which scripts/data/validate-curated.mjs holds to the saved pages. A figure the wiki does not state is null. The fields named under estimate are GearScape's judgement, provenance ESTIMATE: no quote backs them. moves says that the skill is trained on the move, product what the slots left free are for (what its work yields or uses up), scope whether an item helps the whole skill or a part of it, and order is the order of the items, the hand tools and the names of a piece, best first.",
   "estimate": ["moves", "product", "scope", "order"],
   "tools": {
     "pickaxe": {
@@ -686,7 +686,7 @@
         }
       ],
       "moves": false,
-      "product": null,
+      "product": "materials",
       "bosses": []
     },
     {
@@ -716,7 +716,7 @@
       ],
       "pack": [],
       "moves": false,
-      "product": null,
+      "product": "raw food",
       "bosses": []
     },
     {
@@ -738,7 +738,7 @@
         }
       ],
       "moves": false,
-      "product": null,
+      "product": "materials",
       "bosses": []
     },
     {
@@ -834,7 +834,7 @@
         }
       ],
       "moves": true,
-      "product": null,
+      "product": "logs",
       "bosses": [
         {
           "key": "wintertodt",
@@ -974,7 +974,7 @@
         }
       ],
       "moves": false,
-      "product": null,
+      "product": "materials",
       "bosses": []
     },
     {
@@ -1036,7 +1036,7 @@
         }
       ],
       "moves": false,
-      "product": null,
+      "product": "materials",
       "bosses": []
     },
     {
@@ -1231,7 +1231,7 @@
       "product": "ore",
       "bosses": [{ "key": "zalcano", "evidence": [{ "page": "Pay-to-play Mining training", "quote": "Zalcano can be a viable training option for players past level 70 Mining" }] }]
     },
-    { "skill": "prayer", "tool": null, "outfits": ["zealot"], "items": [], "pack": [], "moves": false, "product": null, "bosses": [] },
+    { "skill": "prayer", "tool": null, "outfits": ["zealot"], "items": [], "pack": [], "moves": false, "product": "bones", "bosses": [] },
     {
       "skill": "runecraft",
       "tool": null,
@@ -1419,7 +1419,7 @@
         }
       ],
       "moves": false,
-      "product": null,
+      "product": "materials",
       "bosses": []
     },
     {
@@ -1630,8 +1630,19 @@
       "pack": [
         {
           "names": ["Box trap"],
-          "says": "Catches the chinchompas.",
+          "says": "Catches the chinchompas. Bring one for each trap your level lets you lay.",
           "evidence": [{ "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" }]
+        },
+        {
+          "names": ["Royal seed pod", "Amulet of glory(6)", "Amulet of glory(5)", "Amulet of glory(4)", "Amulet of glory(3)", "Amulet of glory(2)", "Amulet of glory(1)"],
+          "says": "Teleports you out from up to level 30 Wilderness.",
+          "evidence": [{ "page": "Hunter training", "quote": "Players will also need a teleport that works up to level 30 Wilderness, such as a [[royal seed pod]] or an [[amulet of glory]]" }]
+        },
+        {
+          "names": ["Anti-venom+(4)"],
+          "says": "Cures the venom of a player's weapon.",
+          "notWith": ["Serpentine helm"],
+          "evidence": [{ "page": "Hunter training", "quote": "Players will also need to bring an [[anti-venom+]] to cure venom or wear a serpentine helm" }]
         }
       ]
     },

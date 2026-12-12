@@ -72,3 +72,31 @@ export function checkSkilling(result, rules, ctx, call, fault) {
   else if (!canUse(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and the account cannot use it`);
   else if (wields(carried.ownedId)) fault('weapon', `K3: ${carried.name} is carried, and the account can wield it`);
 }
+
+// An inventory GearScape packs (pack.js), from the bank, held to the cells it was made from. placed: [where,
+// cell, shown] of the grid as it is drawn. given: the grid with its kits. worn: [itemId]. fault: as above.
+//   K2  what is packed does the job of a cell, is held whole, and asks nothing the account is known to miss
+//   K4  no cell is left out while the bank holds something for it, but where the setup wears that or
+//       something that makes it needless
+export function checkPack(placed, given, ctx, call, { worn = [] }, fault) {
+  const { index, ownership, classIndex } = ctx;
+  const usable = (id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken' && !/\(0\)$/.test(index.nameOf(id) ?? '');
+  const isMet = (condition) => condition === null || evaluateCondition(condition, ctx, call) !== 'unmet';
+  const idsOf = (name) => {
+    const named = [...index.equipmentIdsOfName(name), ...index.idsOfName(name)];
+    const job = named.map((id) => classIndex?.jobOf(id) ?? null).find((each) => each !== null) ?? null;
+    return [...named.flatMap((id) => [id, ...index.family(id)]), ...(job === null ? [] : classIndex.standIns(job).flatMap((member) => member.ids))];
+  };
+  const drawn = placed.filter(([, cell]) => cell?.kit !== undefined).map(([where, cell, shown]) => ({ where, kit: cell.kit, name: cell.ref.wikiName, ids: cell.ref.itemIds, held: shown?.held }));
+  for (const { where, kit, name, ids, held } of drawn) {
+    if (!kit.options.some((option) => idsOf(option.name).some((id) => ids.includes(id)))) fault(where, `K2: ${name} is packed, and does not do the job of ${kit.options[0].name}`);
+    if (!(held > 0) || !ids.some(usable)) fault(where, `K2: ${name} is packed, and the bank holds none that can be used`);
+    if (!isMet(kit.requires)) fault(where, `K2: ${name} is packed, and the account cannot use it`);
+  }
+  const inUse = (name) => idsOf(name).some((id) => worn.includes(id) || drawn.some((cell) => cell.ids.includes(id)));
+  for (const kit of listOf(given.cells).map((cell) => cell?.kit).filter((each) => each !== undefined)) {
+    if (kit.options.some(({ name }) => inUse(name)) || kit.notWith.some(inUse) || !isMet(kit.requires) || !kit.beside.every((name) => idsOf(name).some(usable))) continue;
+    const left = kit.options.flatMap(({ name }) => idsOf(name)).find(usable);
+    if (left !== undefined) fault('inventory', `K4: ${index.nameOf(left)} is left out`);
+  }
+}

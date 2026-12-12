@@ -2847,14 +2847,14 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     }
     jobsOf(place.pack).forEach(say);
     const brought = place.pack.filter((entry) => entry?.job === undefined);
-    const named = [...objectsOf(brought), ...skills.filter((row) => listOfReq(place.skills).includes(row.skill)).flatMap((row) => [...objectsOf(row.items), ...objectsOf(row.pack)])].flatMap((entry) => entry.names ?? []);
     for (const entry of brought) {
       if (!isObject(entry) || !isTextList(entry.names)) {
         say('a packed item needs a list of names');
         continue;
       }
       heldTo(entry, 'packed item').forEach(say);
-      for (const name of listOfReq(entry.notWith)) if (!named.includes(name)) say(`notWith names "${name}", which the place does not pack and no skill of it wears or packs`);
+      // What makes it needless can be worn from the wiki's own list, which this table does not hold.
+      unknownItems(listOfReq(entry.notWith)).forEach(say);
     }
   }
   return problems;

@@ -137,12 +137,17 @@ describe('skilling.json', () => {
   it('skilling: what a place packs whose page has a gear table and no inventory, and the hand tools that are worn', () => {
     const packs = Object.fromEntries(shipped.places.filter((row) => row.pack !== undefined).map((row) => [row.id.slice(9), row.pack.map((entry) => entry.job ?? entry.names[0])]));
     expect(packs).toEqual({
-      'black-chinchompas': ['Box trap'],
+      'black-chinchompas': ['Box trap', 'Royal seed pod', 'Anti-venom+(4)'],
       'blast-mine': ['chisel', 'Tinderbox', 'Dynamite', 'Stamina potion(4)'],
       'sandstone-rocks': ['Waterskin(4)', 'Stamina potion(4)'],
       'blast-furnace': ['Coal bag', 'Stamina potion(4)'],
       'sorceresss-garden': ['Pestle and mortar', 'Beer glass', 'Stamina potion(4)'],
       forestry: ['Forestry basket', 'Log basket'],
+    });
+    // What the slots left free are for; agility yields nothing to carry, and the wiki lists nothing for Sailing.
+    expect(Object.fromEntries(shipped.skills.map((row) => [row.skill, row.product]))).toEqual({
+      agility: null, construction: 'materials', cooking: 'raw food', crafting: 'materials', farming: 'harvest', firemaking: 'logs', fishing: 'fish', fletching: 'materials', herblore: 'materials',
+      hunter: 'catch', mining: 'ore', prayer: 'bones', runecraft: 'essence', sailing: null, smithing: 'materials', thieving: 'loot', woodcutting: 'logs',
     });
     // Worn, a hand tool leaves its inventory slot to the skill.
     const hands = ['Imcando hammer', "Amy's saw (off-hand)", 'Fletching knife', 'Magic secateurs'];
@@ -356,7 +361,7 @@ describe('validateSkilling', () => {
     expect(problemsOf((table) => { packOf(table)[1].names = ['Tinder']; })).toEqual(['place "skilling:blast-mine": no item of the item index is called "Tinder"']);
     expect(problemsOf((table) => { packOf(table)[2].says = 'Frees 5 ores'; })).toEqual(['place "skilling:blast-mine": says must be words that end with a full stop']);
     expect(problemsOf((table) => { packOf(table)[2].evidence = []; })).toEqual(['place "skilling:blast-mine": evidence must be a list of { page, quote } with at least one']);
-    expect(problemsOf((table) => { placeRow(table, 'forestry').pack[1].notWith = ['Basket']; })).toEqual(['place "skilling:forestry": notWith names "Basket", which the place does not pack and no skill of it wears or packs']);
+    expect(problemsOf((table) => { placeRow(table, 'forestry').pack[1].notWith = ['Basket']; })).toEqual(['place "skilling:forestry": no item of the item index is called "Basket"']);
     expect(problemsOf((table) => { placeRow(table, 'blast-mine').pack = []; })).toEqual(['place "skilling:blast-mine": pack is left out or a list with an entry']);
   });
 });

@@ -31,6 +31,7 @@ import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/pa
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { buildDeathIndex } from '../../../src/shared/setup/risk.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
+import { buildSkilling } from '../../../src/shared/skilling/catalogue.js';
 import { buildSkillIndex } from '../../../src/shared/skilling/skillIndex.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import { isWildernessTask } from '../../../src/shared/slayer/taskName.js';
@@ -500,23 +501,35 @@ export const wildernessActivity = (title) => once(`wilderness activity of ${wild
   }, activityEnv()));
 });
 
-// An activity built from one gear page of the skilling fixtures: the place of skilling.json or the
-// skilling boss the page is about, with its id and its zone. A place whose gear is for a fight
-// (`gear: 'combat'`) is no skilling activity.
+// The catalogue of the skilling setups (buildSkilling()) over the pages of the skilling fixtures.
+export const skillingCatalogue = () => once('skilling catalogue', () => buildSkilling({
+  table: tables().skilling,
+  skillIndex: skillIndex(),
+  pages: (title) => (SKILLING_GOLDEN.includes(title) ? skillingParsedPage(title) : null),
+  bossName: (key) => tables().bossKeys.rows.find((row) => row.key === key)?.name ?? null,
+  env: activityEnv(),
+}));
+
+// The activity one gear page of the skilling fixtures is about, as the app builds it: a place of
+// skilling.json, or a skilling boss with its id and its zone.
 export const skillingActivity = (title) => once(`skilling activity of ${skillingGolden(title)}`, () => {
   const place = tables().skilling.places.find((each) => each.page === title);
+  if (place !== undefined) return deepFreeze(skillingCatalogue().activity(place.id).activity);
   const boss = tables().bossKeys.rows.find((each) => each.strategyPage === title);
   return deepFreeze(buildActivity({
-    id: place?.id ?? `boss:${boss.key}`,
+    id: `boss:${boss.key}`,
     kind: 'boss',
-    title: place?.label ?? boss.name,
+    title: boss.name,
     pages: [{ page: skillingParsedPage(title), role: 'strategy' }],
     monsters: [],
     slayer: null,
-    skilling: place === undefined ? boss.skilling : place.gear === 'skill',
-    wilderness: (place ?? boss).wilderness ?? undefined,
+    skilling: boss.skilling,
+    wilderness: boss.wilderness ?? undefined,
   }, activityEnv()));
 });
+
+// The general setup of a skill: "mining".
+export const generalActivity = (skill) => once(`general setup of ${skill}`, () => deepFreeze(skillingCatalogue().activity(`skilling:${skill}`).activity));
 
 // One alternative as a test writes it: a wiki name, with [a footnote] and {a remark} behind it.
 function writtenAlt(written) {

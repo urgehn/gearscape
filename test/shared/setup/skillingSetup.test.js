@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
-import { buildSetup, checkOtherInventories, checkSetup, otherInventories, wornIds } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkOtherInventories, checkSetup, otherInventories, summariseVariants, wornIds } from '../../../src/shared/setup/buildSetup.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
-import { accountWith, activityEnv, bank, callFor, contextFor, index, skillingActivity, syntheticPage } from './data.js';
+import { setTabsOf } from '../../../src/shared/setup/setTabs.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import { SKILLING_GOLDEN, accountWith, activityEnv, bank, callFor, contextFor, generalActivity, index, skillingActivity, syntheticPage, tables } from './data.js';
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
 const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: 0, rank: null }]));
@@ -12,7 +14,7 @@ const items = (names) => names.map((name) => ({ id: typeof name === 'number' ? n
 // An account that holds these items, with these levels (null: none are known).
 const holding = (names, skills = null, more = {}) => accountWith({ bank: Array.isArray(names) ? items(names) : bank(names), ...(skills === null ? {} : { skills: levels(skills) }), ...more });
 // A skilling place whose one table is written by hand, under the id of a place of skilling.json.
-const placeOf = (slots, id = 'skilling:shooting-stars') => buildActivity({ id, kind: 'boss', title: 'Synthetic', pages: [{ page: syntheticPage(slots), role: 'strategy' }], monsters: [], slayer: null, skilling: true }, activityEnv());
+const placeOf = (slots, id = 'skilling:shooting-stars') => buildActivity({ id, kind: 'skilling', title: 'Synthetic', pages: [{ page: syntheticPage(slots), role: 'strategy' }], monsters: [], slayer: null, skilling: true }, activityEnv());
 // The setup of an activity for an account, held to checkSetup().
 function setup(activity, account, { label = null, mode = 'bank' } = {}) {
   const ctx = contextFor(account);
@@ -152,7 +154,7 @@ describe('the inventory of a skilling setup', () => {
       const [template] = findTemplates(`{{Inventory|${cells.join('|')}}}`, ['Inventory']);
       return { label: `Inventory ${i + 1}`, headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' };
     });
-    return buildActivity({ id, kind: 'boss', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null, skilling: true }, activityEnv());
+    return buildActivity({ id, kind: 'skilling', title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null, skilling: true }, activityEnv());
   };
   const cellsOf = (inventory) => [...inventory.cells, ...inventory.overflow].filter((cell) => cell !== null);
   const drawn = (inventory) => cellsOf(inventory).filter((cell) => cell.held > 0).map((cell) => (cell.chosen ?? cell.heldAs ?? cell.ref).wikiName);
@@ -235,6 +237,152 @@ describe('the inventory of a skilling setup', () => {
 
   it('is empty of spare food', () => {
     expect(drawn(first(withGrids(PICKAXES, [['Rope', 'Ectophial']]), holding(['Rune pickaxe', 'Shark'], HIGH)))).toEqual([]);
+  });
+});
+
+describe('the general setup of a skill', () => {
+  const codes = (reasons) => reasons.map((entry) => entry.code);
+  const packed = (result) => result.inventories[0].cells.filter((cell) => cell !== null).map((cell) => cell.ref.wikiName);
+  const skiller = (skills = null) => holding('skiller', skills);
+
+  it('Mining, skiller: the tool, the outfit and Graceful, and a ring that stays empty in one sentence', () => {
+    const result = setup(generalActivity('mining'), skiller());
+
+    expect(worn(result)).toEqual({
+      weapon: 'Rune pickaxe', head: 'Prospector helmet', body: 'Prospector jacket', hands: 'Mining gloves', legs: 'Graceful legs', feet: 'Graceful boots', cape: 'Graceful cape', neck: 'Amulet of glory(1)',
+    });
+    expect(result.slots.weapon.reason).toMatchObject({ code: 'SKILL_TOOL', params: { kind: 'pickaxe', skill: 'Mining', level: 41 } });
+    expect(said(result.slots.head)).toBe('Part of the Prospector kit, which the wiki lists for Mining. 2 of 4 pieces found in your synced bank.');
+    expect(result.slots.ring).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Mining' }) });
+    expect(packed(result)).toContain('Coal bag');
+  });
+
+  it('Mining, skiller-low: a pickaxe above the level is passed over, and one that cannot be wielded is packed first', () => {
+    const result = setup(generalActivity('mining'), holding('skiller-low', { mining: 45, attack: 30 }));
+
+    expect(skipped(result.slots.weapon)).toContainEqual(['Dragon pickaxe', 'Dragon pickaxe: needs 61 Mining. You have 45.']);
+    expect(result.slots.weapon).toMatchObject({ pick: null, tool: { name: 'Rune pickaxe' } });
+    expect(result.inventories[0].cells[0]).toMatchObject({ status: 'owned', held: 1, ref: { wikiName: 'Rune pickaxe' }, reason: reason('TOOL_CARRY', { skill: 'Attack', level: 40, have: 30 }) });
+  });
+
+  it('Fishing, skiller: the angler pieces, and a Harpoon packed', () => {
+    const result = setup(generalActivity('fishing'), skiller());
+
+    expect(worn(result)).toMatchObject({ head: 'Angler hat', body: 'Angler top' });
+    expect(packed(result)[0]).toBe('Harpoon');
+    expect(result.slots.weapon).toMatchObject({ pick: null, reason: { code: 'KEEP_EMPTY', params: { why: 'toolCarried' } } });
+  });
+
+  it('Cooking, mid: empty slots that say so, and no gear of a fight', () => {
+    const result = setup(generalActivity('cooking'), holding('mid'));
+
+    expect(worn(result)).toEqual({});
+    for (const slot of Object.values(result.slots)) expect(slot.reason).toEqual(reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Cooking' }));
+  });
+
+  it('says what the order is and what the free slots are for, and never "The wiki\'s first choice"', () => {
+    const result = setup(generalActivity('mining'), skiller());
+    const free = result.inventories[0].cells.filter((cell) => cell === null).length;
+
+    expect(result.notes).toContainEqual(reason('SKILL_TABLE', { skill: 'Mining' }));
+    expect(result.notes).toContainEqual(reason('INV_FREE', { n: free, product: 'ore' }));
+    expect(result.variantReason).toBeNull();
+    for (const { skill } of tables().skilling.skills) {
+      for (const name of ['early', 'mid', 'late', 'skiller', 'skiller-low']) {
+        for (const mode of ['bank', 'recommended']) {
+          const made = setup(generalActivity(skill), holding(name), { mode });
+          expect(JSON.stringify(made), skill).not.toMatch(/WIKI_TOP|WIKI_RANK|WIKI_EQUAL_ALT|WIKI_ABOVE|FILL_STAT|VARIANT_DEFAULT/);
+          if (mode === 'bank') expect(JSON.stringify(made), skill).not.toMatch(/INV_MISSING|INV_NOT_FOUND/);
+          expect(made.checklist, skill).toBeNull();
+        }
+      }
+    }
+    expect(codes(setup(generalActivity('sailing'), skiller()).notes)).toContain('SKILL_NONE');
+    expect(codes(setup(generalActivity('sailing'), skiller()).notes)).not.toContain('SKILL_TABLE');
+    expect(codes(setup(generalActivity('agility'), skiller()).notes)).not.toContain('INV_FREE');
+  });
+
+  it('its inventory holds what is found, each with what it is for, and lists nothing as missing', () => {
+    const { inventories: [inventory] } = setup(generalActivity('mining'), holding(['Coal bag', 'Super energy(3)', 'Rune pickaxe'], HIGH));
+
+    expect(inventory).toMatchObject({ source: 'gearscape', annotated: true, notFound: [] });
+    expect(inventory.cells.slice(0, 3)).toMatchObject([
+      { ref: { wikiName: 'Coal bag' }, status: 'owned', held: 1, reason: { code: 'SKILL_ITEM', params: { skill: 'Mining', says: 'Holds up to 27 coal, 36 with a Smithing cape on.' } } },
+      { ref: { wikiName: 'Super energy(3)' }, status: 'owned', held: 1, reason: reason('SKILL_ENERGY') },
+      null,
+    ]);
+    const { inventories: [none] } = setup(generalActivity('mining'), holding(['Rune pickaxe'], HIGH));
+    expect(none.cells.every((cell) => cell === null)).toBe(true);
+  });
+
+  it('Recommended shows the items of the wiki in GearScape\'s order, and what it would pack', () => {
+    const { slots, inventories: [inventory] } = setup(generalActivity('smithing'), holding(['Hammer'], HIGH), { mode: 'recommended' });
+
+    expect(slots.weapon.rows[0].parts[0].tiers[0].alts[0].ref.wikiName).toBe('Imcando hammer');
+    expect(inventory.cells.filter((cell) => cell !== null).map((cell) => cell.ref.wikiName)).toEqual(['Coal bag']);
+    expect(inventory.cells[0]).toMatchObject({ status: 'missing', reason: { code: 'INV_MISSING' } });
+  });
+
+  it('a hand tool that can be worn is worn, and its slot is free', () => {
+    const made = setup(generalActivity('smithing'), holding(['Imcando hammer', 'Hammer', 'Coal bag'], HIGH));
+
+    expect(worn(made)).toEqual({ weapon: 'Imcando hammer' });
+    expect(packed(made)).toEqual(['Coal bag']);
+    const plain = setup(generalActivity('smithing'), holding(['Hammer'], HIGH));
+    expect(packed(plain)).toEqual(['Hammer']);
+    expect(plain.slots.weapon).toMatchObject({ pick: null, reason: { params: { why: 'noHelp' } } });
+  });
+});
+
+describe('a place that is no boss', () => {
+  const codes = (reasons) => reasons.map((entry) => entry.code);
+
+  it('packs what the wiki says to bring where the page has no inventory, and says so', () => {
+    const mine = setup(skillingActivity('Blast mine/Strategies'), holding(['Dragon pickaxe', 'Chisel', 'Tinderbox', 'Stamina potion(2)', 'Dynamite'], HIGH));
+    expect(mine.inventories[0].cells.slice(0, 5).map((cell) => cell?.ref.wikiName ?? null)).toEqual(['Chisel', 'Tinderbox', 'Dynamite', 'Stamina potion(2)', null]);
+    expect(mine.notes).toContainEqual(reason('SKILL_PACK', { place: 'Blast mine' }));
+    expect(codes(mine.notes)).not.toContain('INV_FREE');
+    // Gear for a fight, and still no list of food and potions beside it.
+    const chins = setup(skillingActivity('Hunter training'), holding(['Box trap'], HIGH));
+    expect([chins.checklist, chins.inventories[0].cells[0].ref.wikiName]).toEqual([null, 'Box trap']);
+    expect(codes(setup(skillingActivity('Shooting Stars'), holding('skiller')).notes)).not.toContain('SKILL_PACK');
+  });
+
+  it('in the Wilderness speaks of the place and not of a boss', () => {
+    const notesAt = (page, zone) => {
+      const activity = skillingActivity(page);
+      const ctx = contextFor(holding('mid', HIGH));
+      const call = { ...callFor(activity, activity.variants[0]), risk: { zone, kept: 3, limit: 100_000, on: true } };
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return result.notes;
+    };
+
+    const altar = notesAt('Pay-to-play Prayer training', 'in');
+    expect(altar).toContainEqual(reason('WILDERNESS_BOSS', { zone: 'in', minLevel: 38, maxLevel: 38, place: true }, 'https://oldschool.runescape.wiki/w/Pay-to-play_Prayer_training'));
+    expect(altar).toContainEqual(reason('RISK_PVM_DEATH', { zone: 'in', place: true }));
+    const abyss = notesAt('Abyss/Strategies', 'approach');
+    expect(codes(abyss)).toContain('WILDERNESS_BOSS');
+    expect(codes(abyss)).not.toContain('RISK_PVM_DEATH');
+    expect(abyss.map((note) => reasonSentence(note)).join(' ')).not.toMatch(/\bboss\b/);
+  });
+
+  it('has the set tabs of a fight where its gear is for one, and none where it is not', () => {
+    const tabsAt = (activity) => {
+      const ctx = contextFor(holding('sets'));
+      const call = callFor(activity, activity.variants[0]);
+      const summaries = summariseVariants(ctx, call);
+      return setTabsOf(ctx, call, summaries, createRoleBook(ctx, call));
+    };
+
+    // The tables of Hespori, as those of a place whose gear is for a fight and of one whose gear is not.
+    const hespori = skillingActivity('Hespori/Strategies');
+    const labels = tabsAt(hespori).map((tab) => tab.label);
+    expect(labels).toEqual(['Mage · Void Knight']);
+    expect(tabsAt({ ...hespori, id: 'skilling:boat-combat', kind: 'skilling' }).map((tab) => tab.label)).toEqual(labels);
+    expect(tabsAt({ ...hespori, id: 'skilling:tangleroot', kind: 'skilling', skilling: true })).toEqual([]);
+    for (const page of SKILLING_GOLDEN.map(skillingActivity).filter((each) => each.skilling)) expect(tabsAt(page), page.id).toEqual([]);
+    for (const { skill } of tables().skilling.skills) expect(tabsAt(generalActivity(skill)), skill).toEqual([]);
   });
 });
 
