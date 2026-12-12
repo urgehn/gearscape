@@ -134,6 +134,14 @@ const CATALOGUE = [
   'INV_CLASS_FOUND ACCOUNT info',
   'INV_CLASS_NONE ACCOUNT warn',
   'INV_NOT_FOUND ACCOUNT info',
+  // The full trip (trip.js): what GearScape packs in the free slots of a fight, and why.
+  'TRIP_FILLED ACCOUNT info',
+  'TRIP_EMPTY ACCOUNT info',
+  'TRIP_METHOD ACCOUNT warn',
+  'TRIP_LIMIT RULE info',
+  'TRIP_NO_WIKI RULE info',
+  'TRIP_RUNES RULE info',
+  'TRIP_SLOT RULE info',
   // 9.7 Readiness reasons
   'REQ_MET ACCOUNT info',
   'REQ_MISSING ACCOUNT block',
@@ -1137,6 +1145,23 @@ const SENTENCES = [
   ['INV_NOT_FOUND', { n: 1 }, "1 item from the wiki's inventory was not found in your synced bank."],
   ['INV_NOT_FOUND', { n: 2, bring: true }, '2 items the wiki says to bring were not found in your synced bank.'],
   ['INV_NOT_FOUND', { n: 1, bring: true }, '1 item the wiki says to bring was not found in your synced bank.'],
+  // The full trip: the line above the grid, and the card of a slot.
+  ['TRIP_FILLED', { n: 18, items: ['3 Super restore', '15 Dark crab'] }, '18 free slots filled from your bank: 3 Super restore, 15 Dark crab.'],
+  ['TRIP_FILLED', { n: 1, items: ['1 Shark'] }, '1 free slot filled from your bank: 1 Shark.'],
+  ['TRIP_EMPTY', { n: 4 }, 'Your synced bank has no more food or prayer restores, so 4 slots stay free.'],
+  ['TRIP_EMPTY', { n: 1 }, 'Your synced bank has no more food or prayer restores, so 1 slot stays free.'],
+  ['TRIP_METHOD', { item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank.'],
+  ['TRIP_LIMIT', { item: 'Dragon claws', limit: 100000 }, 'Dragon claws costs more than 100K to lose, so it stays in the bank.'],
+  ['TRIP_NO_WIKI', {}, 'The wiki gives no inventory for this setup.'],
+  ['TRIP_NO_WIKI', { borrowed: true }, 'The wiki gives no inventory for this setup. This one is from the same page.'],
+  ['TRIP_RUNES', {}, 'Bring the runes for your spell.'],
+  ['TRIP_SLOT', { what: 'food', why: 'free' }, 'The wiki leaves this slot free. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'stand', item: 'Zamorak brew' }, 'A stand-in for Zamorak brew fills two slots at most. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'boost', why: 'method', item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank. A boost from your synced bank.'],
+  ['TRIP_SLOT', { what: 'out', why: 'none', item: 'Dragon warhammer' }, 'Dragon warhammer was not found in your synced bank. A way out from your synced bank.'],
+  ['TRIP_SLOT', { what: 'required', why: 'packed', against: 'gargoyles' }, 'The wiki gives no inventory for this setup. Needed for gargoyles.'],
+  ['TRIP_SLOT', { what: 'special', why: 'free' }, 'The wiki leaves this slot free. The special-attack weapon of this setup, from your synced bank.'],
+  ['TRIP_SLOT', { what: 'protection', why: 'free' }, 'The wiki leaves this slot free. Protection from your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -1965,8 +1990,9 @@ describe('reasons: the catalogue', () => {
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
     // line (SKILL_NOT_FOUND, SKILL_GOAL).
     // 3 of the setups that are for a Slayer task (HELMET_PROTECTS, in 9.2; TASK_ONLY and TASK_FOR, in 9.5).
-    expect(codes).toHaveLength(262);
-    expect(new Set(codes).size).toBe(262);
+    // 7 of the full trip (TRIP_FILLED to TRIP_SLOT, in 9.6).
+    expect(codes).toHaveLength(269);
+    expect(new Set(codes).size).toBe(269);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2007,6 +2033,9 @@ describe('reasons: the catalogue', () => {
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
       INV_NOT_FOUND: ['bring'],
+      // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against.
+      TRIP_NO_WIKI: ['borrowed'],
+      TRIP_SLOT: ['item', 'against'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],
       SKILL_TABLE: ['steps'],

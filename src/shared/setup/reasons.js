@@ -193,6 +193,28 @@ const coveredLead = (params) => (params.how === 'worn' || params.why === 'worn'
   : '{by} is packed already and does the job of {wikiItem}.');
 const covered = refusing((params) => (['worn', 'grid'].includes(params.how) ? null : 'how'), coveredLead);
 // A slot with nothing of its own to hold takes more to heal with, and says why it was free.
+// A slot of the full trip: why it was free, then what it holds. An item that stands in fills two slots at
+// most; a method's item the bank lacks gives up all of its slots.
+const TRIP_WHY = {
+  free: 'The wiki leaves this slot free.',
+  none: '{item} was not found in your synced bank.',
+  stand: 'A stand-in for {item} fills two slots at most.',
+  method: 'This method needs {item}, which was not found in your synced bank.',
+  packed: 'The wiki gives no inventory for this setup.',
+};
+const TRIP_WHAT = {
+  food: 'Food from your synced bank.',
+  restore: 'A prayer restore from your synced bank.',
+  boost: 'A boost from your synced bank.',
+  protection: 'Protection from your synced bank.',
+  out: 'A way out from your synced bank.',
+  special: 'The special-attack weapon of this setup, from your synced bank.',
+  required: 'Needed for {against}.',
+};
+const tripSlot = refusing(
+  (params) => (!Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what' : null),
+  (params) => `${TRIP_WHY[params.why]} ${TRIP_WHAT[params.what]}`,
+);
 const spare = refusing(
   (params) => {
     if (!['worn', 'grid', 'short', 'none', 'unmatched'].includes(params.why)) return 'why';
@@ -893,6 +915,17 @@ const CATALOGUE = {
   // wiki has no inventory, and says what to bring (skilling/pack.js).
   INV_NOT_FOUND: ['ACCOUNT', 'info', 'n', 'bring', (params) =>
     `{n} ${counted(params.n, 'item', 'items')} ${params.bring === true ? 'the wiki says to bring' : "from the wiki's inventory"} ${counted(params.n, 'was', 'were')} not found in your synced bank.`],
+  // The full trip (trip.js): what GearScape packs in the slots the wiki leaves free, the slots of what the
+  // bank cannot give, and those a stand-in or a method the bank lacks gives up. Above the grid: what was
+  // added, that the bank ran out, a method the bank lacks, a limit that stopped the fill, a setup the wiki
+  // packs nothing for, and runes nobody names. On a slot: why it was free, and what it holds.
+  TRIP_FILLED: ['ACCOUNT', 'info', 'n items', '', (params) => `{n} free ${counted(params.n, 'slot', 'slots')} filled from your bank: {items}.`],
+  TRIP_EMPTY: ['ACCOUNT', 'info', 'n', '', (params) => `Your synced bank has no more food or prayer restores, so {n} ${counted(params.n, 'slot stays', 'slots stay')} free.`],
+  TRIP_METHOD: ['ACCOUNT', 'warn', 'item', '', 'This method needs {item}, which was not found in your synced bank.'],
+  TRIP_LIMIT: ['RULE', 'info', 'item limit', '', '{item} costs more than {limit} to lose, so it stays in the bank.'],
+  TRIP_NO_WIKI: ['RULE', 'info', '', 'borrowed', plus('The wiki gives no inventory for this setup.', 'borrowed', ' This one is from the same page.')],
+  TRIP_RUNES: ['RULE', 'info', '', '', 'Bring the runes for your spell.'],
+  TRIP_SLOT: ['RULE', 'info', 'what why', 'item against', tripSlot],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
@@ -1341,6 +1374,9 @@ const NUMBER_FORMATS = {
   TOOL_BETTER: { price: formatGp },
   INV_SUB_SHORT: { have: formatNumber, need: formatNumber },
   INV_SPARE: { have: formatNumber, need: formatNumber },
+  TRIP_FILLED: { n: formatNumber },
+  TRIP_EMPTY: { n: formatNumber },
+  TRIP_LIMIT: { limit: formatGp },
   GP_GUIDE: { gp: formatGp },
   EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
   // The Wilderness plan's 5.4: a limit, a game value and a level in full, a price or a loss as
