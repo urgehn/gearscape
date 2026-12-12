@@ -346,7 +346,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => byBonus.indexOf(row);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
-  return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b) || a.id - b.id)
+  return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b))
     .map(({ id, row, by }) => ({ id, row, ...by }))[0];
 }
 

@@ -71,6 +71,13 @@ const BLACK_DHIDE_BODY = 2503;
 const SARADOMIN_DHIDE_BODY = 10386;
 const MASORI_BODY = 27229;
 const RUNE_FULL_HELM = 1163;
+const ANCIENT_FULL_HELM = 12466;
+const DEVOUT_BOOTS = 22954;
+const AMULET_OF_STRENGTH = 1725;
+const IRON_FULL_HELM = 1153;
+const DWARVEN_HELMET = 11200;
+const MYSTIC_HAT = 4089;
+const ANCESTRAL_HAT = 21018;
 const OBSIDIAN_HELMET = 21298;
 const VIRTUS_MASK = 26241;
 const NEITIZNOT_FACEGUARD = 24271;
@@ -174,6 +181,9 @@ describe('better: what the bank holds above a lower row', () => {
     // The plain treads have more attack than the Primordial boots, and less strength.
     const plain = ordered(lists(20, 'feet', 'Avernic treads', 'Primordial boots'));
     expect(worn({ ...MELEE, feet: ['Guardian boots', 'Primordial boots'] }, [ABYSSAL_WHIP, PRIMORDIAL_BOOTS, TREADS], { label: 'Melee', order: plain }).slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+    // Devout boots are worn for their 5 prayer, of which the treads have none.
+    const devout = ordered(lists(20, 'feet', 'Avernic treads (max)', 'Devout boots'));
+    expect(worn({ ...MELEE, feet: ['Guardian boots', 'Devout boots'] }, [ABYSSAL_WHIP, DEVOUT_BOOTS, TREADS_MAX], { label: 'Melee', order: devout }).slot('feet').pick.ownedId).toBe(DEVOUT_BOOTS);
     // Barrows gloves are gloves of melee, and have 1 ranged attack more than the vambraces.
     const gloves = ordered(lists(20, 'hands', 'Barrows gloves', "Black d'hide vambraces"));
     const ranged = { ...RANGED, hands: ['Zaryte vambraces', "Black d'hide vambraces"] };
@@ -250,6 +260,13 @@ describe('better: what the bank holds above a lower row', () => {
     expect(cape([], {}, { ...MELEE, cape: ['Mythical cape', 'Imbued god cape', 'Fire cape'] }).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
     expect(cape([], {}, { ...MELEE, cape: ['Mythical cape', 'Imbued god cape / Fire cape'] }).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
     expect(cape([], {}, { ...MELEE, cape: ['Fire cape > Imbued god cape'] }).reason).toEqual(reason('WIKI_ABOVE', { other: 'Imbued god cape', row: 1, of: 1, lists: 20, shared: 20, ...through }));
+    // The higher item may be of another style by its own bonuses where it gives this one something, and the
+    // lists speak before the bonuses do: the Primordial boots are better than Climbing boots in all.
+    const boots = worn({ ...MELEE, feet: ['Aranea boots', 'Climbing boots'] }, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee', order: order(...lists(20, 'feet', 'Primordial boots', 'Aranea boots')) }).slot('feet');
+    expect(boots.reason).toEqual(reason('WIKI_ABOVE', { other: 'Climbing boots', row: 2, of: 2, lists: 20, shared: 20, through: 'Aranea boots', throughRow: 1 }));
+    // It is called by the name the lists have for it.
+    const magic = worn({ weapon: ['Trident of the Swamp'], cape: ['God cape', 'Fire cape'] }, [TRIDENT_OF_THE_SWAMP, FIRE_CAPE, IMBUED_SARADOMIN_CAPE], { label: 'Magic', order: order(...lists(20, 'cape', 'Imbued god cape', 'God cape')) }).slot('cape');
+    expect(magic.reason.params).toMatchObject({ other: 'Fire cape', through: 'God cape', throughRow: 1 });
     // The order must be as clear as for the item itself.
     expect(cape(lists(3, 'cape', 'Fire cape', 'Infernal cape')).pick.ownedId).toBe(IMBUED_SARADOMIN_CAPE);
   });
@@ -269,6 +286,10 @@ describe('better: what the bank holds above a lower row', () => {
     expect(feet(boots, primordial(7), guardian(4))).toBe(GUARDIAN_BOOTS);
     // Boots that keep off a lava floor stand in the list for that.
     expect(feet(['Boots of brimstone', 'Guardian boots'])).toBe(GUARDIAN_BOOTS);
+    // So does a helm against venom, though it has 5 strength; a Mystic hat is there for its magic.
+    const head = (label, weapon, list, ...held) => worn({ weapon: [weapon], head: list }, held, { label, order: ordered([...lists(20, 'head', 'Torva full helm', 'Serpentine helm'), ...lists(20, 'head', 'Virtus mask', 'Mystic hat')]) }).slot('head').pick.ownedId;
+    expect(head('Melee', 'Abyssal whip', ['Serpentine helm', 'Neitiznot faceguard'], ABYSSAL_WHIP, NEITIZNOT_FACEGUARD, TORVA_FULL_HELM)).toBe(NEITIZNOT_FACEGUARD);
+    expect(head('Magic', 'Trident of the Swamp', ['Mystic hat', 'Rune full helm'], TRIDENT_OF_THE_SWAMP, RUNE_FULL_HELM, VIRTUS_MASK)).toBe(VIRTUS_MASK);
 
     // Bandos armour leaves its wearer alone at General Graardor, and is no measure there.
     const body = (key, list, held) => worn({ ...MELEE, body: list }, [ABYSSAL_WHIP, ...held], { label: 'Melee', order: order(), activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
@@ -280,7 +301,7 @@ describe('better: what the bank holds above a lower row', () => {
   });
 
   it('better: an item that is worse in one bonus is not better in all', () => {
-    const order = ordered([...lists(9, 'head', 'Virtus mask', 'Torva full helm', 'Neitiznot faceguard'), ...lists(9, 'body', 'Oathplate chest', 'Bandos chestplate')]);
+    const order = ordered([...lists(9, 'head', 'Virtus mask', 'Torva full helm', 'Neitiznot faceguard', 'Oathplate helm'), ...lists(9, 'body', 'Oathplate chest', 'Bandos chestplate')]);
     const pick = (slots, held, slot, label) => worn(slots, held, { label, order }).slot(slot);
     // The Virtus mask has the magic, and a Rune full helm keeps off more.
     const magic = { weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], head: ["Ahrim's hood", 'Rune full helm'] };
@@ -291,6 +312,17 @@ describe('better: what the bank holds above a lower row', () => {
     // Less prayer is worse as well.
     const robe = { ...MELEE, body: ['Torva platebody', "Monk's robe top"] };
     expect(pick(robe, [ABYSSAL_WHIP, MONKS_ROBE_TOP, BANDOS_CHESTPLATE], 'body', 'Melee').pick.ownedId).toBe(MONKS_ROBE_TOP);
+    const helm = [ABYSSAL_WHIP, ANCIENT_FULL_HELM, OATHPLATE_HELM];
+    expect(pick({ ...MELEE, head: ['Torva full helm', 'Ancient full helm'] }, helm, 'head', 'Melee').pick.ownedId).toBe(ANCIENT_FULL_HELM);
+    expect(pick({ ...MELEE, head: ['Torva full helm', 'Rune full helm'] }, [ABYSSAL_WHIP, RUNE_FULL_HELM, OATHPLATE_HELM], 'head', 'Melee').pick.ownedId).toBe(OATHPLATE_HELM);
+    // So is less strength, whatever the attack: 6 of the glory to the 10 of the Amulet of strength.
+    const necks = { ...MELEE, neck: ['Amulet of torture', 'Amulet of strength'] };
+    const glory = ordered(lists(9, 'neck', 'Amulet of torture', 'Amulet of glory'));
+    expect(worn(necks, [ABYSSAL_WHIP, AMULET_OF_STRENGTH, GLORY], { label: 'Melee', order: glory }).slot('neck').pick.ownedId).toBe(AMULET_OF_STRENGTH);
+    // A Dwarven helmet has 6 crush and no strength: it is better than an Iron full helm with what crushes alone.
+    const dwarven = (weapon, id) => worn({ ...MELEE, weapon: [weapon], head: ['Torva full helm', 'Iron full helm'] }, [id, IRON_FULL_HELM, DWARVEN_HELMET], { label: 'Melee', order: ordered(lists(9, 'head', 'Torva full helm', 'Dwarven helmet')) }).slot('head').pick.ownedId;
+    expect(dwarven('Abyssal whip', ABYSSAL_WHIP)).toBe(IRON_FULL_HELM);
+    expect(dwarven("Inquisitor's mace", INQUISITORS_MACE)).toBe(DWARVEN_HELMET);
   });
 
   it('better: a list that names two side by side speaks for neither', () => {
@@ -328,6 +360,9 @@ describe('better: what the bank holds above a lower row', () => {
     expect(feet(...lists(20, 'feet', 'Dragon boots', 'Primordial boots'))).toBe(DRAGON_BOOTS);
     // What is not as clear as the rule asks decides nothing between them either.
     expect(feet(...lists(4, 'feet', 'Dragon boots', 'Primordial boots'))).toBe(PRIMORDIAL_BOOTS);
+    // By the bonuses of the style: the Virtus mask keeps off more than the Ancestral hat, and has less magic.
+    const hats = ordered([...lists(20, 'head', 'Virtus mask', 'Mystic hat'), ...lists(20, 'head', 'Ancestral hat', 'Mystic hat')]);
+    expect(worn({ weapon: ['Trident of the Swamp'], head: ["Ahrim's hood", 'Mystic hat'] }, [TRIDENT_OF_THE_SWAMP, MYSTIC_HAT, VIRTUS_MASK, ANCESTRAL_HAT], { label: 'Magic', order: hats }).slot('head').pick.ownedId).toBe(ANCESTRAL_HAT);
   });
 
   it("better: the wiki's first choice stands, but in a table for modest gear", () => {
@@ -928,8 +963,13 @@ describe('better: what the bank holds above a lower row', () => {
     expect(below.cells[0].standIn).toMatchObject({ ownedId: BARROWS_GLOVES, kind: 'bank', cls: 'melee' });
     const faultsBy = (gearOrder) => checkInventory(below, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles });
     expect(faultsBy(order)).toEqual([]);
-    expect(faultsBy(ordered([...lists(10, 'hands', 'Barrows gloves', 'Zamorak bracers'), ...lists(10, 'hands', 'Zamorak bracers', 'Barrows gloves')])))
-      .toContain('slot 1: the stand-in Barrows gloves is melee, and Zaryte vambraces is ranged');
+    const higher = (n) => lists(n, 'hands', 'Barrows gloves', 'Zamorak bracers');
+    const unclear = [
+      higher(9), [...higher(10), ...lists(10, 'hands', ['Barrows gloves', 'Zamorak bracers'])], [...higher(11), ...lists(6, 'hands', 'Zamorak bracers', 'Barrows gloves')],
+      // What it stands above must be of the style of the switch.
+      lists(20, 'hands', 'Barrows gloves', 'Ferocious gloves'),
+    ];
+    for (const tables of unclear) expect(faultsBy(ordered(tables))).toContain('slot 1: the stand-in Barrows gloves is melee, and Zaryte vambraces is ranged');
   });
 
   // The Corporeal Beast: one table without a shield list, whose setup wears the defender, and one that writes
@@ -1025,6 +1065,8 @@ describe('better: what the bank holds above a lower row', () => {
     expect(faults((slot) => { slot.reason = reason('WIKI_TOP'); })).toContain(silent);
     expect(faults((slot) => { slot.reason.params.other = 'Amulet of glory'; })).toEqual([silent]);
     expect(faults((slot) => { slot.reason.params.row = 3; })).toEqual([silent]);
+    expect(faults((slot) => { slot.reason.code = 'WIKI_RANK'; })).toContain(silent);
+    for (const code of ['WIKI_ABOVE', 'HELD_BETTER']) expect(faults((slot) => { slot.reason.code = code; delete slot.pick.above; })).toContain('neck: Necklace of anguish is said to replace a listed item, and the pick names none');
     // What replaces a listed item is on no list itself, and the listed one is held.
     const alone = 'neck: Necklace of anguish is worn for Amulet of fury, and the list does not name the second alone, or it is not held';
     const naming = worn({ ...RANGED, neck: ['Necklace of anguish', 'Amulet of fury', 'Amulet of glory'] }, [TOXIC_BLOWPIPE]).call;

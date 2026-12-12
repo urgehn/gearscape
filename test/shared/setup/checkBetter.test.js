@@ -26,7 +26,9 @@ const BOOTS_OF_BRIMSTONE = 22951;
 const PRIMORDIAL_BOOTS = 13239;
 const CLIMBING_BOOTS = 3105;
 const DRAGON_BOOTS = 11840;
-const TREADS_MAX = 31097;
+const [TREADS, TREADS_MAX] = [31088, 31097];
+const DEVOUT_BOOTS = 22954;
+const [BLUE_MOON_HELM, FIGHTER_HAT, HELM_OF_NEITIZNOT] = [29019, 10548, 10828];
 const [ECLIPSE_LEGS, KARILS_LEGS] = [29007, 4738];
 const KARILS_BODY = 4736;
 const [SARADOMIN_CAPE, IMBUED_CAPE, ARDOUGNE_CLOAK] = [2412, 21791, 13124];
@@ -155,6 +157,11 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...melee, slot: 'feet', id: TREADS_MAX, instead: ARANEA_BOOTS })).toEqual([]);
     expect(faultsOf({ slot: 'neck', id: FURY, instead: GLORY })).toEqual(['and is of another style']);
     expect(faultsOf({ ...melee, slot: 'body', id: ECLIPSE_CHEST, instead: KARILS_BODY })).toEqual(['and is of another style, with less of the defence or the prayer it is worn for']);
+    expect(faultsOf({ ...melee, slot: 'feet', id: TREADS_MAX, instead: DEVOUT_BOOTS })).toEqual(['and is of another style, with less of the defence or the prayer it is worn for']);
+    // Less strength or less attack of this one is too little of either, and to take nothing away is not to give.
+    expect(faultsOf({ ...melee, slot: 'feet', id: TREADS, instead: PRIMORDIAL_BOOTS })).toEqual(['and is of another style']);
+    expect(faultsOf({ ...melee, slot: 'head', id: BLUE_MOON_HELM, instead: FIGHTER_HAT })).toEqual(['and is of another style']);
+    expect(faultsOf({ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] }, weapon: TRIDENT_OF_THE_SWAMP, slot: 'head', id: HELM_OF_NEITIZNOT, instead: RUNE_FULL_HELM })).toEqual(['and is of another style']);
     // What a Slayer helmet does on a task is not in its bonuses.
     expect(faultsOf({ slot: 'head', id: SLAYER_HELMET_I, instead: MASORI_MASK_F })).toEqual([]);
     // A table for prayer holds a fill to it.
@@ -234,6 +241,7 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...body, ...fill })).toEqual([]);
     expect(faultsOf({ ...body, slot: 'neck', id: TORTURE, instead: FURY })).toEqual([]);
     expect(faultsOf({ ...body, slots: { ...beast, legs: ['Masori chaps (f)', 'Bandos tassets'] } })).toEqual([]);
+    expect(faultsOf({ ...body, slots: { ...beast, legs: ['Masori chaps (f)', 'Eclipse Moon tassets', "Karil's leatherskirt", 'Bandos tassets', 'Torva platelegs'] } })).toEqual([]);
     expect(faultsOf({ ...body, slots: { ...beast, body: ['Eclipse Moon chestplate', 'Bandos chestplate'] } })).toEqual([]);
   });
 
