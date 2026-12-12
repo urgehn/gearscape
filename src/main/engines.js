@@ -1176,7 +1176,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   }
 
   // → SkillView | null (no such account, or no such skill)
-  //   { accountId, skill, level, choices, next, house, methods, goal: Reason|null, missing: [datasetName] }:
+  //   { accountId, skill, level, guide, choices, next, house, methods, goal: Reason|null, missing: [datasetName] }:
   //   skillView(), with what the next level to train for completes (GOAL_SKILL).
   async function skill(accountId, key) {
     const account = store.get(accountId);

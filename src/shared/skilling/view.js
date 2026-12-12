@@ -6,6 +6,7 @@ import { reqReason } from '../requirements/reqReason.js';
 import { refView, tradeOfId } from '../setup/context.js';
 import { reason } from '../setup/reasons.js';
 import { heldRef } from '../setup/switches.js';
+import { guideOf } from './guides.js';
 import { bestTool, laterTool, nextTool } from './tools.js';
 
 const IRON_MODES = ['ironman', 'hardcore', 'ultimate', 'group'];
@@ -46,8 +47,9 @@ function nextOf(kind, ctx) {
 
 // key: a skill's key. catalogue, ctx: as above. reqCtx: reqContext() of it. bossOf: (key) → BossEntry|null.
 // pagesHeld: the gear pages of the wiki are there.
-// → { skill: { key, name }, level, choices: [Choice], next: [Reason], house: Reason|null, methods: null } |
+// → { skill: { key, name }, level, guide, choices: [Choice], next: [Reason], house: Reason|null, methods: null } |
 //   null for a skill the catalogue does not have
+//   guide: the title of the wiki's training guide of the skill
 //   Choice { activityId, label, kind: 'general'|'place'|'boss', state, requires: [{ text, status }],
 //     note: Reason|null, wilderness: { zone, minLevel, maxLevel }|null }, the general setup first
 //     state: 'open', 'locked' where a requirement is known not to be met, 'unknown' where one is not
@@ -90,6 +92,7 @@ export function skillView(key, { catalogue, ctx, reqCtx, bossOf, pagesHeld }) {
   return {
     skill: { key, name: entry.name },
     level: levelIn(ctx, key),
+    guide: guideOf(key),
     choices: entry.choices.map(choiceOf),
     next: nextOf(entry.tool, ctx),
     house: lacksPiece ? reason('SKILL_HOUSE') : null,

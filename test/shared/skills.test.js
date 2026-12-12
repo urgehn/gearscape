@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { SKILLS, SKILL_KEYS, xpForLevel, levelForXp, skillIconUrl } from '../../src/shared/skills.js';
+import { SKILLING_SKILLS, SKILLS, SKILL_KEYS, xpForLevel, levelForXp, skillIconUrl } from '../../src/shared/skills.js';
 
 const HISCORES_ORDER = [
   'Attack', 'Defence', 'Strength', 'Hitpoints', 'Ranged', 'Prayer', 'Magic', 'Cooking',
@@ -98,6 +99,14 @@ describe('levelForXp', () => {
 
   it.each([[undefined], [null], [Number.NaN], ['83']])('throws for %s instead of answering level 1', (value) => {
     expect(() => levelForXp(value)).toThrow(TypeError);
+  });
+});
+
+describe('SKILLING_SKILLS', () => {
+  it('are the skills the skilling table has a row of: the ones that are not trained by fighting', () => {
+    const table = JSON.parse(readFileSync(new URL('../../src/shared/data/skilling.json', import.meta.url), 'utf8'));
+    expect([...SKILLING_SKILLS].sort()).toEqual(table.skills.map((row) => row.skill).sort());
+    expect(Object.isFrozen(SKILLING_SKILLS)).toBe(true);
   });
 });
 

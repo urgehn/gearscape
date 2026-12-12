@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { reqContext } from '../../../src/shared/setup/context.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { buildSkilling } from '../../../src/shared/skilling/catalogue.js';
+import { guideOf } from '../../../src/shared/skilling/guides.js';
 import { skillView, skillsView } from '../../../src/shared/skilling/view.js';
+import { SKILLING_SKILLS } from '../../../src/shared/skills.js';
 import { SKILLING_GOLDEN, accountWith, activityEnv, bank, contextFor, index, skillIndex, skillingCatalogue, skillingParsedPage, tables } from '../setup/data.js';
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
@@ -38,6 +40,17 @@ describe('skillView', () => {
     // A requirement of several parts is a list of them; a place in the Wilderness has its zone.
     expect(choice(view('hunter', holding('skiller', { hunter: 80 })), 'skilling:black-chinchompas')).toMatchObject({
       requires: [{ text: 'Hunter 73', status: 'met' }, { text: "Eagles' Peak (partial completion)", status: 'unknown' }], wilderness: { zone: 'in', minLevel: 32, maxLevel: 36 },
+    });
+  });
+
+  it('names the training guide of the wiki', () => {
+    expect(view('mining', holding('skiller')).guide).toBe('Pay-to-play Mining training');
+    // As Template:Training guides links them: one guide for both worlds where a skill is for members alone.
+    expect(Object.fromEntries(SKILLING_SKILLS.map((key) => [key, guideOf(key)]))).toEqual({
+      agility: 'Agility training', construction: 'Construction training', cooking: 'Pay-to-play Cooking training', crafting: 'Pay-to-play Crafting training', farming: 'Farming training',
+      firemaking: 'Pay-to-play Firemaking training', fishing: 'Pay-to-play Fishing training', fletching: 'Fletching training', herblore: 'Herblore training', hunter: 'Hunter training',
+      mining: 'Pay-to-play Mining training', prayer: 'Pay-to-play Prayer training', runecraft: 'Pay-to-play Runecraft training', sailing: 'Sailing training',
+      smithing: 'Pay-to-play Smithing training', thieving: 'Thieving training', woodcutting: 'Pay-to-play Woodcutting training',
     });
   });
 

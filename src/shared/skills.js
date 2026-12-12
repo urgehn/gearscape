@@ -16,6 +16,11 @@ export const SKILLS = Object.freeze(
 
 export const SKILL_KEYS = Object.freeze(SKILLS.map((skill) => skill.key));
 
+// The skills trained by fighting: their gear is that of a boss or a Slayer task. Every other skill has a
+// page of its own in the Skilling view (src/shared/data/skilling.json).
+const FIGHTING = ['attack', 'defence', 'strength', 'hitpoints', 'ranged', 'magic', 'slayer'];
+export const SKILLING_SKILLS = Object.freeze(SKILL_KEYS.filter((key) => !FIGHTING.includes(key)));
+
 // XP_TABLE[level] is the xp at which that level starts. Index 0 is unused.
 // xp(L) = floor( 1/4 * sum for n = 1 .. L-1 of floor(n + 300 * 2^(n/7)) )
 const XP_TABLE = buildXpTable();
