@@ -102,8 +102,9 @@ const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
 // (SWITCH_MISSING), and that the wiki lists the Void set nowhere on the page (VOID_NOT_LISTED). What
 // the tab cannot do (SET_NO_COMPARE), a bonus it leaves out on a task (SET_TASK_HELM), the setups
 // offered on a table (SET_OFFERED, SWITCHES_OFFERED) and items moved below the grid
-// (SWITCHES_OVERFLOW) stay above.
-export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE', 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
+// (SWITCHES_OVERFLOW) stay above. What the free slots of a skill's inventory are for (INV_FREE) is
+// folded: the grid shows that they are free.
+export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE', 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED', 'INV_FREE']);
 // The notes that say what the on-task switch is set to mean: beside the switch, where it is drawn.
 const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
 // The notes that say what the switch "Wilderness risk mode" is set to mean, and that prices are

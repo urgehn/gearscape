@@ -109,7 +109,7 @@ describe('the tool of a skilling setup', () => {
 
   it('of one kind only: no axe at a place whose list is for a pickaxe, none where it names another tool', () => {
     expect(worn(setup(placeOf(PICKAXES), holding(['Dragon axe'], HIGH)))).toEqual({});
-    expect(setup(placeOf({ weapon: ['Magic secateurs'] }, 'skilling:tangleroot'), holding(['Dragon axe'], HIGH)).slots.weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Farming' }) });
+    expect(setup(placeOf({ weapon: ['Magic secateurs'] }, 'skilling:tangleroot'), holding(['Dragon axe'], HIGH)).slots.weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelpHere' }) });
   });
 
   it('a marked tool is passed over', () => {
@@ -205,7 +205,7 @@ describe('what a skilling setup wears where the wiki list is open', () => {
     const { slots } = setup(placeOf({}, 'skilling:blast-furnace'), holding(['Graceful top', 'Rune platebody', 'Amulet of fury'], HIGH));
 
     expect(slots.body.pick).toBeNull();
-    expect(slots.neck).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Smithing' }) });
+    expect(slots.neck).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelpHere' }) });
   });
 });
 
@@ -219,7 +219,7 @@ describe('what a skilling setup passes over', () => {
     // A Spirit angler piece asks for one level more than an Angler one.
     const tempoross = { head: ['Spirit angler headband', 'Angler hat'] };
     expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'], { fishing: 34 })).slots.head.pick.name).toBe('Angler hat');
-    expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'], { fishing: 33 })).slots.head).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Fishing' }) });
+    expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'], { fishing: 33 })).slots.head).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelpHere' }) });
     // A level that is not known blocks nothing.
     expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'])).slots.head.pick.name).toBe('Angler hat');
   });
@@ -256,6 +256,16 @@ describe('what a skilling setup passes over', () => {
 
     expect(setup(placeOf(list, 'skilling:fishing-trawler'), holding(held, { ...HIGH, attack: 30 })).special).toEqual([]);
     expect(setup(placeOf({ weapon: ['Rune axe'], special: ['Dragon axe'] }, 'skilling:fishing-trawler'), holding(held, HIGH)).special).toMatchObject([{ ref: { wikiName: 'Dragon axe' } }]);
+  });
+});
+
+describe('what is said at a place', () => {
+  // The Golden tench helps where fish are caught, not at the Tempoross: "nothing helps Fishing" is false of it.
+  it('speaks of the place and not of the skill', () => {
+    const { slots } = setup(placeOf({ head: ['Angler hat'] }, 'skilling:fishing-trawler'), holding(['Graceful cape'], HIGH));
+
+    expect(slots.head).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelpHere' }) });
+    expect(slots.cape).toMatchObject({ pick: { name: 'Graceful cape' }, reason: reason('SKILL_WEIGHT', { skill: 'Fishing', here: true }) });
   });
 });
 
@@ -427,8 +437,9 @@ describe('the general setup of a skill', () => {
 
     expect(worn(result)).toEqual({});
     for (const slot of Object.values(result.slots)) expect(slot.reason).toEqual(reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Cooking' }));
-    // Nothing is shown, so nothing is said of "these items"; the wiki's list says it.
-    expect(codes(result.notes)).not.toContain('SKILL_TABLE');
+    // Nothing is shown, so nothing is said of "these items": one sentence says that nothing is there.
+    expect(result.notes.slice(0, 2)).toEqual([reason('SKILL_NOT_FOUND', { skill: 'Cooking' }), reason('INV_FREE', { n: 28, product: 'raw food' })]);
+    expect(codes(setup(generalActivity('cooking'), holding(['Cooking gauntlets'], HIGH)).notes).slice(0, 2)).toEqual(['SKILL_TABLE', 'INV_FREE']);
     expect(codes(setup(generalActivity('cooking'), holding('mid'), { mode: 'recommended' }).notes)).toContain('SKILL_TABLE');
   });
 
@@ -436,7 +447,18 @@ describe('the general setup of a skill', () => {
     const result = setup(generalActivity('mining'), skiller());
     const free = result.inventories[0].cells.filter((cell) => cell === null).length;
 
-    expect(result.notes).toContainEqual(reason('SKILL_TABLE', { skill: 'Mining' }));
+    expect(result.notes).toContainEqual(reason('SKILL_TABLE', { skill: 'Mining', steps: ['tool', 'outfit', 'single items', 'Graceful'] }));
+    // Only the steps the skill has: no order is said of one step, and Graceful is the outfit of Agility.
+    const steps = (skill) => setup(generalActivity(skill), skiller(), { mode: 'recommended' }).notes.find((note) => note.code === 'SKILL_TABLE').params.steps;
+    expect(Object.fromEntries(['agility', 'cooking', 'crafting', 'firemaking', 'fishing', 'prayer', 'smithing'].map((skill) => [skill, steps(skill)]))).toEqual({
+      agility: ['outfit', 'single items'],
+      cooking: undefined,
+      crafting: undefined,
+      firemaking: ['outfit', 'Graceful'],
+      fishing: ['tool', 'outfit', 'single items', 'Graceful'],
+      prayer: undefined,
+      smithing: ['outfit', 'single items'],
+    });
     expect(result.notes).toContainEqual(reason('INV_FREE', { n: free, product: 'ore' }));
     expect(result.variantReason).toBeNull();
     for (const { skill } of tables().skilling.skills) {
@@ -451,6 +473,7 @@ describe('the general setup of a skill', () => {
     }
     expect(codes(setup(generalActivity('sailing'), skiller()).notes)).toContain('SKILL_NONE');
     expect(codes(setup(generalActivity('sailing'), skiller()).notes)).not.toContain('SKILL_TABLE');
+    expect(codes(setup(generalActivity('sailing'), skiller()).notes)).not.toContain('SKILL_NOT_FOUND');
     expect(codes(setup(generalActivity('agility'), skiller()).notes)).not.toContain('INV_FREE');
   });
 
@@ -795,13 +818,44 @@ describe('a place that is no boss', () => {
     expect([chins.checklist, chins.inventories[0].cells[0].ref.wikiName]).toEqual([null, 'Box trap']);
     const boat = setup(skillingActivity('Boat combat'), holding(['Iron cannonball', 'Steel cannonball', 'Oak repair kit'], HIGH));
     expect(codes(boat.notes)).toContain('SKILL_PACK');
-    // Nothing of it is held: then nothing is said of what GearScape packs.
+    // Nothing of it is held: then nothing is said of what GearScape packs, and what the wiki says to bring
+    // is counted as not found, as what a boss packs is.
     const empty = setup(skillingActivity('Boat combat'), holding(['Archers ring'], HIGH));
     expect(empty.inventories[0].cells.every((cell) => cell === null)).toBe(true);
+    expect(empty.inventories[0].notFound.map(({ ref, need }) => [ref.wikiName, need])).toEqual([['Dragon cannonball', 1], ['Rosewood repair kit', 1]]);
     expect(codes(empty.notes)).not.toContain('SKILL_PACK');
     expect(codes(setup(skillingActivity('Boat combat'), holding(['Archers ring'], HIGH), { mode: 'recommended' }).notes)).toContain('SKILL_PACK');
     expect(boat.inventories[0].cells.slice(0, 3).map((cell) => cell?.ref.wikiName ?? null)).toEqual(['Steel cannonball', 'Oak repair kit', null]);
     expect(codes(setup(skillingActivity('Shooting Stars'), holding('skiller')).notes)).not.toContain('SKILL_PACK');
+  });
+
+  it('lists what the wiki says to bring and the bank lacks, past the 28, with what it costs', () => {
+    const at = (page, held, skills = HIGH, more = {}) => setup(skillingActivity(page), holding(held, skills, more)).inventories[0];
+    const missing = (inventory) => inventory.notFound.map(({ ref, need }) => [ref.wikiName, need]);
+    const mine = at('Blast mine/Strategies', ['Dragon pickaxe', 'Tinderbox', 'Stamina potion(2)']);
+
+    expect(mine.cells.filter((cell) => cell !== null).map((cell) => cell.ref.wikiName)).toEqual(['Tinderbox', 'Stamina potion(2)']);
+    expect(mine.overflow.map((cell) => [cell.ref.wikiName, cell.status])).toEqual([['Chisel', 'missing'], ['Dynamite', 'missing']]);
+    // A Chisel, which can be bought, and no Jeweller's chisel.
+    expect(missing(mine)).toEqual([['Chisel', 1], ['Dynamite', 1]]);
+    expect(mine.notFound[0].price).toBeGreaterThan(0);
+    // As many traps as the level lays.
+    expect(missing(at('Hunter training', ['Antidote++(4)'], { ...HIGH, hunter: 45 }))).toEqual([['Box trap', 4], ['Amulet of glory(6)', 1]]);
+    // The necklace that is worn does no teleport.
+    expect(missing(at('Hunter training', ['Phoenix necklace', 'Dragonfire shield', 'Antidote++(4)', ['Box trap', 9]]))).toEqual([['Amulet of glory(6)', 1]]);
+    // One that is marked was found, and is no more than not packed; so is an empty one.
+    const marked = at('Blast mine/Strategies', ['Chisel', 'Tinderbox', 'Dynamite', 'Stamina potion(4)'], HIGH, { manual: { unusable: [idOf('Dynamite')] } });
+    expect([missing(marked), marked.overflow, marked.cells.filter((cell) => cell?.ref.wikiName === 'Dynamite')]).toEqual([[], [], []]);
+    expect(missing(at('Sandstone rocks', ['Waterskin(0)', 'Stamina potion(4)']))).toEqual([]);
+    expect(missing(at('Sandstone rocks', ['Stamina potion(4)']))).toEqual([['Waterskin(4)', 1]]);
+  });
+
+  it('packs what turns venom into poison where nothing cures it, and says so', () => {
+    const { inventories: [inventory] } = setup(skillingActivity('Hunter training'), holding([['Box trap', 9], 'Royal seed pod', 'Superantipoison(4)'], HIGH));
+    const cell = inventory.cells.find((each) => each?.ref.wikiName === 'Anti-venom+(4)');
+
+    expect(cell).toMatchObject({ status: 'substitute', held: 1, chosen: { wikiName: 'Superantipoison' }, warning: { code: 'INV_VENOM_TO_POISON' } });
+    expect([inventory.overflow, inventory.notFound]).toEqual([[], []]);
   });
 
   it('in the Wilderness speaks of the place and not of a boss', () => {

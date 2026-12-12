@@ -157,6 +157,7 @@ const CATALOGUE = [
   'SKILL_SWAP WIKI info',
   'SKILL_ENERGY RULE info',
   'SKILL_TABLE RULE info',
+  'SKILL_NOT_FOUND ACCOUNT info',
   'SKILL_NONE WIKI info',
   'SKILL_PACK RULE info',
   'SKILL_GOODS WIKI info',
@@ -412,6 +413,7 @@ const SENTENCES = [
   // W§6.4: a Wilderness setup leaves a slot empty that nothing found may fill under the limit.
   ['KEEP_EMPTY', { why: 'riskLimit', limit: 25000 }, 'Empty: nothing found for this slot in your synced bank may be worn under your limit of 25,000 gp.'],
   ['KEEP_EMPTY', { why: 'noHelp', skill: 'Cooking' }, 'Empty: nothing found in your synced bank helps Cooking in this slot.'],
+  ['KEEP_EMPTY', { why: 'noHelpHere' }, 'Empty: nothing found for this slot in your synced bank helps here.'],
   [
     'KEEP_EMPTY',
     { why: 'toolCarried', weapon: 'Rune pickaxe', requirement: '40 Attack', have: 30 },
@@ -1066,6 +1068,8 @@ const SENTENCES = [
   // The folded line under an inventory of "From my bank" (amendment 10.6).
   ['INV_NOT_FOUND', { n: 7 }, "7 items from the wiki's inventory were not found in your synced bank."],
   ['INV_NOT_FOUND', { n: 1 }, "1 item from the wiki's inventory was not found in your synced bank."],
+  ['INV_NOT_FOUND', { n: 2, bring: true }, '2 items the wiki says to bring were not found in your synced bank.'],
+  ['INV_NOT_FOUND', { n: 1, bring: true }, '1 item the wiki says to bring was not found in your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -1130,6 +1134,7 @@ const SENTENCES = [
   ],
   ['SKILL_ITEM', { skill: 'Cooking', says: 'Food never burns while you wear it.' }, 'The wiki lists it for Cooking: Food never burns while you wear it.'],
   ['SKILL_WEIGHT', { skill: 'Mining' }, 'Nothing found in your synced bank helps Mining in this slot. Worn to save run energy.'],
+  ['SKILL_WEIGHT', { skill: 'Mining', here: true }, 'Nothing found for this slot in your synced bank helps here. Worn to save run energy.'],
   ['SKILL_WARM', { count: 4 }, 'The wiki says to wear 4 warm items here.'],
   ['SKILL_WARM', { count: 4, other: 'Graceful hood' }, 'The wiki says to wear 4 warm items here. This one takes the place of the Graceful hood.'],
   ['SKILL_WARM', { count: 4, set: 'Pyromancer outfit' }, 'The wiki says to wear 4 warm items here, and prefers the Pyromancer outfit.'],
@@ -1150,9 +1155,12 @@ const SENTENCES = [
   ['SKILL_NO_TABLE', { place: 'Blast mine', skill: 'Mining' }, 'The wiki page has no gear table for Blast mine now. Use the general Mining setup instead.'],
   [
     'SKILL_TABLE',
-    { skill: 'Mining' },
+    { skill: 'Mining', steps: ['tool', 'outfit', 'single items', 'Graceful'] },
     "The wiki lists these items for Mining but does not rank them. GearScape's order: tool, outfit, single items, then Graceful.",
   ],
+  ['SKILL_TABLE', { skill: 'Prayer' }, 'The wiki lists these items for Prayer but does not rank them.'],
+  ['SKILL_TABLE', { skill: 'Smithing', steps: ['outfit', 'single items'] }, "The wiki lists these items for Smithing but does not rank them. GearScape's order: outfit, then single items."],
+  ['SKILL_NOT_FOUND', { skill: 'Cooking' }, 'Nothing you can use for Cooking was found in your synced bank.'],
   ['SKILL_HOUSE', {}, 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   [
     'TOOL_CARRY',
@@ -1878,9 +1886,10 @@ describe('reasons: the catalogue', () => {
     // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
     // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
-    // for a list or a table the wiki does not have, and one for other goods of the skill.
-    expect(codes).toHaveLength(256);
-    expect(new Set(codes).size).toBe(256);
+    // for a list or a table the wiki does not have, and one for other goods of the skill. And one of
+    // its review, for a general setup of which the bank holds nothing (SKILL_NOT_FOUND).
+    expect(codes).toHaveLength(257);
+    expect(new Set(codes).size).toBe(257);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1917,7 +1926,10 @@ describe('reasons: the catalogue', () => {
       INV_MISSING: ['price'],
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
+      INV_NOT_FOUND: ['bring'],
       SKILL_WARM: ['set', 'other'],
+      SKILL_WEIGHT: ['here'],
+      SKILL_TABLE: ['steps'],
       TOOL_CARRY: ['skill', 'level', 'have', 'worn', 'shield'],
       TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for

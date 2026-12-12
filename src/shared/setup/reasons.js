@@ -639,6 +639,8 @@ const CATALOGUE = {
     // A skilling setup (the stage 3b part 2 plan, section 7): nothing of the skill was found for the
     // slot, the user marked what was, or its tool is carried.
     noHelp: 'Empty: nothing found in your synced bank helps {skill} in this slot.',
+    // At a place and a boss, where what helps the skill elsewhere may be held and help nothing.
+    noHelpHere: 'Empty: nothing found for this slot in your synced bank helps here.',
     marked: 'Empty: you marked the {weapon} as something you cannot use.',
     toolCarried: (params) => (has(params.requirement)
       ? 'Empty: wielding the {weapon} needs {requirement} and you have {have}, so it is carried.'
@@ -855,10 +857,10 @@ const CATALOGUE = {
     '{chosen} is the best {clsText} found in your synced bank ({have}).'],
   INV_CLASS_NONE: ['ACCOUNT', 'warn', 'clsText', '', 'No {clsText} was found in your synced bank.'],
   // The folded line under an inventory of "From my bank", which draws only what was found: how
-  // many of the items the wiki packs were not (amendment 10.6). It opens the list of them.
-  INV_NOT_FOUND: ['ACCOUNT', 'info', 'n', '', (params) => (params.n === 1
-    ? "{n} item from the wiki's inventory was not found in your synced bank."
-    : "{n} items from the wiki's inventory were not found in your synced bank.")],
+  // many of the items the wiki packs were not (amendment 10.6). It opens the list of them. bring: the
+  // wiki has no inventory, and says what to bring (skilling/pack.js).
+  INV_NOT_FOUND: ['ACCOUNT', 'info', 'n', 'bring', (params) =>
+    `{n} ${counted(params.n, 'item', 'items')} ${params.bring === true ? 'the wiki says to bring' : "from the wiki's inventory"} ${counted(params.n, 'was', 'were')} not found in your synced bank.`],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
@@ -900,7 +902,9 @@ const CATALOGUE = {
   SKILL_OUTFIT: ['WIKI', 'info', 'set skill found total', '', (params) =>
     `Part of the {set}, which the wiki lists for {skill}. {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
   SKILL_ITEM: ['WIKI', 'info', 'skill says', '', 'The wiki lists it for {skill}: {says}'],
-  SKILL_WEIGHT: ['RULE', 'info', 'skill', '', 'Nothing found in your synced bank helps {skill} in this slot. Worn to save run energy.'],
+  // here: at a place or a boss, as noHelpHere of KEEP_EMPTY.
+  SKILL_WEIGHT: ['RULE', 'info', 'skill', 'here', (params) =>
+    `Nothing found ${params.here === true ? 'for this slot in your synced bank helps here' : 'in your synced bank helps {skill} in this slot'}. Worn to save run energy.`],
   // A warm item at the Wintertodt. set: the outfit the page prefers, for a piece of it. other: what the list
   // gave the slot.
   SKILL_WARM: ['WIKI', 'info', 'count', 'set other', (params) =>
@@ -908,8 +912,10 @@ const CATALOGUE = {
   // A tool that is held as the form for the other hand (skilling.json, `swaps`).
   SKILL_SWAP: ['WIKI', 'info', 'item held', '', 'Use "Swap" on your {held} to turn it into the {item}.'],
   SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
-  SKILL_TABLE: ['RULE', 'info', 'skill', '',
-    "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],
+  // steps: the steps of GearScape's order the skill has, where it has more than one.
+  SKILL_TABLE: ['RULE', 'info', 'skill', 'steps', plus('The wiki lists these items for {skill} but does not rank them.', 'steps', " GearScape's order: {steps}.")],
+  // A general setup of which the bank shows nothing.
+  SKILL_NOT_FOUND: ['ACCOUNT', 'info', 'skill', '', 'Nothing you can use for {skill} was found in your synced bank.'],
   SKILL_NONE: ['WIKI', 'info', 'skill', '', "The wiki's list of skilling equipment has nothing for {skill}."],
   // A place whose page has a gear table and no inventory, and one whose page has lost its table.
   // Other goods of the skill in the place of those the wiki packs (skilling.json, the goods of a place).
@@ -1442,6 +1448,7 @@ function* faults(code, params) {
 const quoted = (text) => `“${text}”`;
 const LIST_JOINS = {
   ROUTE_HINT: { methods: ', then ' },
+  SKILL_TABLE: { steps: (items) => `${items.slice(0, -1).join(', ')}, then ${items[items.length - 1]}` },
   SET_OFFERED: { sets: (items) => joinedParts(items), tabs: (items) => joinedParts(items.map(quoted)) },
   SWITCHES_TAB: { styles: (items) => joinedParts(items) },
   SWITCHES_OFFERED: { styles: (items) => joinedParts(items) },

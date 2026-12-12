@@ -4,6 +4,7 @@
 
 import { evaluateCondition } from '../setup/conditions.js';
 import { WORN_SLOTS } from '../setup/gearCell.js';
+import { isComposed } from './pack.js';
 import { isOneCopy } from './swaps.js';
 import { useState, wieldBar } from './tools.js';
 
@@ -142,7 +143,8 @@ export function checkPlaceGrid(placed, given, ctx, call, { worn = [] }, fault) {
 //   K2  what is packed does the job of a cell, is held whole, and asks nothing the account is known to miss;
 //       what is for another item is packed only beside that, and no more of it than the level is enough for
 //   K4  no cell is left out while the bank holds something for it, but where the setup wears that or
-//       something that makes it needless, and no slot stands free that one more of what fills them could take
+//       something that makes it needless, and no slot stands free that one more of what fills them could take;
+//       what a place has a cell for and the bank nothing is past the 28, and is in no general setup
 export function checkPack(placed, given, ctx, call, { worn = [] }, fault) {
   const { index, ownership, classIndex } = ctx;
   const usable = (id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken' && !/\(0\)$/.test(index.nameOf(id) ?? '');
@@ -152,7 +154,14 @@ export function checkPack(placed, given, ctx, call, { worn = [] }, fault) {
     const job = named.map((id) => classIndex?.jobOf(id) ?? null).find((each) => each !== null) ?? null;
     return [...named.flatMap((id) => [id, ...index.family(id)]), ...(job === null ? [] : classIndex.standIns(job).flatMap((member) => member.ids))];
   };
-  const drawn = placed.filter(([, cell]) => cell?.kit !== undefined).map(([where, cell, shown]) => ({ where, kit: cell.kit, name: cell.ref.wikiName, ids: cell.ref.itemIds, held: shown?.held }));
+  const kits = placed.filter(([, cell]) => cell?.kit !== undefined);
+  // What the bank has nothing for goes past the 28 of a place, and is in no general setup.
+  const isLacking = ([where, , shown]) => shown?.status === 'missing' && where.startsWith('overflow') && !isComposed(call);
+  // A cell of the wiki that something less good fills (INV_VENOM_TO_POISON) is inventory.js's to judge.
+  const drawn = kits.filter((each) => !isLacking(each) && each[2]?.status !== 'substitute').map(([where, cell, shown]) => ({ where, kit: cell.kit, name: cell.ref.wikiName, ids: cell.ref.itemIds, held: shown?.held }));
+  for (const [where, cell] of kits.filter(isLacking)) {
+    if (!isMet(cell.kit.requires)) fault(where, `K2: ${cell.ref.wikiName} is said to be missing, and the account cannot use it`);
+  }
   for (const { where, kit, name, ids, held } of drawn) {
     if (!kit.options.some((option) => idsOf(option.name).some((id) => ids.includes(id)))) fault(where, `K2: ${name} is packed, and does not do the job of ${kit.options[0].name}`);
     if (!(held > 0) || !ids.some(usable)) fault(where, `K2: ${name} is packed, and the bank holds none that can be used`);

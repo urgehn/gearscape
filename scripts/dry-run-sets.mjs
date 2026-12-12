@@ -678,13 +678,15 @@ export function switchCheck(view, own) {
     }
 
     const items = cellsOf(inventory).filter((cell) => isObject(cell.ref) && cell.ref.kind !== 'text' && isText(cell.ref.wikiName));
-    // The groups of cells that name one item, each with the role of its item where it is a gear switch.
+    // The groups of cells that name one item, each with the role of its item where it is a gear switch. Where
+    // GearScape packs what the wiki says to bring to a skilling place, an amulet is brought for its teleport.
+    const packs = inventory.source === 'gearscape' && !(inventory.switches > 0);
     const groups = new Map();
     for (const cell of items) {
       const key = lower(cell.ref.wikiName);
       if (!groups.has(key)) {
         const row = data.gearOf(cell.ref.id);
-        groups.set(key, { ref: cell.ref, row, role: row === null ? null : roleOf(data, tables, cell.ref, row), cells: [], stand: null });
+        groups.set(key, { ref: cell.ref, row, role: row === null || packs ? null : roleOf(data, tables, cell.ref, row), cells: [], stand: null });
       }
       const group = groups.get(key);
       group.cells.push(cell);

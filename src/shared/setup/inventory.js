@@ -25,7 +25,7 @@ import { midPrice } from '../prices.js';
 import { checkToolCells, toolCellsOf, withCarriedTool } from '../skilling/cells.js';
 import { checkPack, checkPlaceGrid, checkToolPacked } from '../skilling/check.js';
 import { placeGrid } from '../skilling/grids.js';
-import { isPacked, packedGrid } from '../skilling/pack.js';
+import { isLackingKit, isPacked, packedGrid } from '../skilling/pack.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
@@ -857,6 +857,8 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
 
   const judge = (cell, need, role) => {
     if (cell.kind === 'class') return placeholder(cell, need);
+    // What GearScape packs is for its own job (skilling/pack.js), though it can be worn: no gear in use does it.
+    if (isLackingKit(cell, ctx)) return said('missing', 0, reason('INV_MISSING', { item: cell.ref.wikiName }));
     return cell.kind === 'item' ? item(cell.ref, need, role) : unresolved(cell);
   };
 
@@ -1510,7 +1512,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
   for (const [where, cell, shown] of placed) {
     if (isToolCell(cell)) continue;
     const stand = isObject(shown.standIn) ? shown.standIn : null;
-    const switches = cell.kind === 'item' && isSwitch(cell.ref, index);
+    const switches = cell.kind === 'item' && isSwitch(cell.ref, index) && !isLackingKit(cell, ctx);
     const covering = isObject(shown.coveredBy) ? shown.coveredBy : null;
     if (covering !== null && stand === null) {
       // The job is done: by a held item the setup wears, or that is packed or carried already.

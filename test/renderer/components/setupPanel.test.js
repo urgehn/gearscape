@@ -542,7 +542,7 @@ describe('setupPanel', () => {
   it('folds under "Why this setup" only the notes that say why the setup is shown and where its data comes from', () => {
     // And those of a set tab that say what it is and what the wiki says of its set (the set
     // alternative plan, 5.6; "setupPanel (set tabs)" below).
-    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
+    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED', 'INV_FREE']);
     // Every note of a setup, with the severity the catalogue gives it, where the panel puts it.
     // The switch of Vorkath's table is not drawn: the task line stands with the others above.
     const notes = [
@@ -1194,7 +1194,7 @@ describe('setupPanel (set tabs)', () => {
   });
 
   it('setupPanel: SET_NO_COMPARE stands above the panel; SET_TAB, SET_EFFECT and VOID_NOT_LISTED are under Why this setup', () => {
-    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED']);
+    expect(FOLDED_NOTES).toEqual([...WHY_CODES, 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED', 'INV_FREE']);
     // Where each note of the tabs stands, for the setups that carry it: the tab of a set, the
     // switches tab of Zulrah and the one that adds switches and pushes three sharks below its grid
     // (SWITCHES_OVERFLOW), the base of the set tabs (SET_OFFERED) and of the switches tab
@@ -1716,6 +1716,36 @@ describe('setupPanel (Skilling)', () => {
     const unknown = draw(skillingSetupViewFor('mining', { bank: null }), { details: false });
     expect(unknown).not.toContain('>Inventory<');
     expect(unknown).not.toContain('setup-notes');
+  });
+
+  it('what is above the slots is the one line of the setup: the free slots are folded with the rest', () => {
+    const above = (view) => {
+      const markup = draw(view);
+      const from = markup.indexOf('<div class="setup-notes">');
+      return [...markup.slice(from, markup.indexOf('</div></div>', from)).matchAll(/<span class="reason-text">([^<]*)</g)].map(([, text]) => text);
+    };
+    const free = sentence(reason('INV_FREE', { n: 28, product: 'raw food' }));
+    const cooking = skillingSetupViewFor('cooking');
+    expect(above(cooking)).toEqual([sentence(reason('SKILL_NOT_FOUND', { skill: 'Cooking' }))]);
+    expect(draw(cooking, { folds: {} })).not.toContain(free);
+    expect(draw(cooking, { folds: { why: true } })).toContain(free);
+  });
+
+  it('what the wiki says to bring to a place and the bank lacks is one folded line, as for a boss', () => {
+    const line = (n) => `${sentence(reason('INV_NOT_FOUND', { n, bring: true }))}</button>`;
+    for (const details of [true, false]) {
+      const some = skillingSetupViewFor('Blast mine/Strategies');
+      const { notFound } = some.result.inventories[0];
+      expect(notFound.length).toBeGreaterThan(0);
+      expect(draw(some, { details })).toContain(line(notFound.length));
+      expect(draw(some, { details, folds: { notFound: true } })).toContain(notFound[0].ref.wikiName);
+      // Nothing of it was found: no empty grid above the line.
+      const none = skillingSetupViewFor('Boat combat');
+      expect(none.result.inventories[0].cells.every((cell) => cell === null)).toBe(true);
+      const markup = draw(none, { details });
+      expect(markup).toContain(line(2));
+      expect(markup).not.toContain(details ? 'inv-cell-empty' : 'inv-slot-empty');
+    }
   });
 
   it('the one gear table of a page is no choice where the hosting view has named the setup', () => {

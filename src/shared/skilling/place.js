@@ -273,7 +273,7 @@ export function skillRulesOf(ctx, call) {
     wornTools,
     hits,
     whyOf: (why, conditions) => index.whyOf(why, ownership, { unknown: unknownOf({ t: 'all', of: conditions }) }),
-    empty: () => ({ why: 'noHelp', skill }),
+    empty: () => (where.place === null ? { why: 'noHelp', skill } : { why: 'noHelpHere' }),
     emptyWeapon: () => ({
       why: 'toolCarried',
       weapon: carried.name,

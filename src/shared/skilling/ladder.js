@@ -14,7 +14,7 @@ import { rankedRows, skillName, toolAsks, toolWhy } from './tools.js';
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const KINDS = ['tool', 'outfit', 'item', 'weight'];
 // The outfit that weighs less than nothing, worn where nothing else helps.
-const WEIGHT_OUTFIT = 'graceful';
+export const WEIGHT_OUTFIT = 'graceful';
 
 export const wikiUrl = (page) => `${WIKI}${encodeURI(page.replaceAll(' ', '_'))}`;
 
@@ -63,7 +63,7 @@ export function ladderOf(table, skill, slot, { place = null } = {}) {
 
   const graceful = entry.outfits.includes(WEIGHT_OUTFIT) ? undefined : table.outfits[WEIGHT_OUTFIT]?.pieces[slot];
   for (const names of entry.moves ? [graceful, table.light?.pieces[slot]] : []) {
-    if (names !== undefined) rungs.push({ kind: 'weight', names: [...names], requires: null, requiresOf: {}, why: { code: 'SKILL_WEIGHT', params: { skill: label } } });
+    if (names !== undefined) rungs.push({ kind: 'weight', names: [...names], requires: null, requiresOf: {}, why: { code: 'SKILL_WEIGHT', params: { skill: label, ...(place === null ? {} : { here: true }) } } });
   }
   return rungs.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
 }
