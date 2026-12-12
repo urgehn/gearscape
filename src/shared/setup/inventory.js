@@ -465,8 +465,11 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 //     lines: [{ ref: RefView|null, clsText, need, have, status, reason, heldAs: RefView|null }],
 //     runePouch: { runes: [{ ref: RefView, qty: int|null, need, have }], pouchFound: 'rune'|'divine'|false|null, reason } | null,
 //     notFound: [{ ref: RefView|null, clsText, raw, need, price: number|null, tradeable: boolean|null, inPouch: boolean }],
-//     risk: { total: number, notes: [Reason] } | null
+//     risk: { total: number, notes: [Reason] } | null,
+//     trip?: { lines: [Reason], added: [{ ref: RefView, n, what }] }
 //   }
+//   trip: what the full trip (trip.js) packed in the 28 and says above the grid, in bank mode where the
+//     caller asks for it; the key is left out where it packed and said nothing, and in Recommended.
 //   risk: what the inventory carries to the Wilderness (inventoryRisk(), W§7.5): in bank mode for a
 //     call whose risk profile has the switch on, with prices and the death table; null otherwise,
 //     and while the inventory is not annotated. It is about what "From my bank" draws: every cell
@@ -615,7 +618,8 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     notFound,
     risk,
     ...(laying ? { switches: layout.switches, pushed: layout.pushed, switchesOver: layout.switchesOver, dropped: layout.dropped } : {}),
-    ...(trip === false ? {} : { trip: packed?.trip ?? null }),
+    // Only where the full trip packed or said something: every other inventory is as it was before it.
+    ...(isObject(packed?.trip) ? { trip: packed.trip } : {}),
   });
   const layOut = (drawnEmpty) => layoutSwitches(added, grid.cells, grid.overflow, { worn: wornOf, drawnEmpty, repeated: groupKey, consumable: consumableCell(ctx) });
 

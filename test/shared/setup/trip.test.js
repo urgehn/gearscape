@@ -232,20 +232,21 @@ describe('packTrip: the free slots', () => {
     expect(check()).toEqual([]);
   });
 
+  // An inventory without a trip has no key of it: it is as it was before the trip.
   it('says nothing where the bag is full, and packs nothing in Recommended', () => {
     const full = packed(inventoryOf(times(28, 'Shark')), holding([[SHARK, 100], [SUPER_RESTORE_4, 50]]));
-    expect(full.result.trip).toBeNull();
+    expect(Object.hasOwn(full.result, 'trip')).toBe(false);
     expect(tripped(full.result)).toEqual([]);
 
     const recommended = packed(inventoryOf(['Shark']), holding([[SHARK, 100]]), { mode: 'recommended' });
-    expect(recommended.result.trip).toBeNull();
+    expect(Object.hasOwn(recommended.result, 'trip')).toBe(false);
     expect(recommended.result.cells.slice(1)).toEqual(times(27, null));
     expect(recommended.check()).toEqual([]);
   });
 
   it('packs nothing for a skilling boss, nor at a skilling place', () => {
     const boss = packed(inventoryOf(['Shark']), holding([[SHARK, 100]]), { more: { activity: { skilling: true } } });
-    expect(boss.result.trip).toBeNull();
+    expect(Object.hasOwn(boss.result, 'trip')).toBe(false);
     expect(boss.result.cells.slice(1)).toEqual(times(27, null));
     expect(boss.check()).toEqual([]);
   });
