@@ -17,7 +17,8 @@ const PREFIX = 'skilling:';
 //     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
 //     outfitFound(key, ownership) → { found, total, missing }: the slots of an outfit a piece of which
 //       is held whole
-//     whyOf(why, ownership, known) → Reason of a rung's `why`
+//     whyOf(why, ownership, { unknown }) → Reason of a rung's `why`; unknown: what the item needs that is
+//       not known of the account, in words, which only the sentence of a tool says
 //   }
 export function buildSkillIndex(table, index) {
   if (!Array.isArray(table?.skills) || index === null || index === undefined) return null;
@@ -64,9 +65,13 @@ export function buildSkillIndex(table, index) {
     return { found: slots.length - missing.length, total: slots.length, missing };
   }
 
-  function whyOf(why, ownership, known = true) {
-    const counts = why.outfit === undefined ? {} : outfitFound(why.outfit, ownership);
-    const params = { ...why.params, ...(why.outfit === undefined ? {} : { found: counts.found, total: counts.total }), ...(known ? {} : { unknown: true }) };
+  function whyOf(why, ownership, { unknown = null } = {}) {
+    const params = { ...why.params };
+    if (why.outfit !== undefined) {
+      const { found, total } = outfitFound(why.outfit, ownership);
+      Object.assign(params, { found, total });
+    }
+    if (unknown !== null && why.code === 'SKILL_TOOL') params.unknown = unknown;
     return reason(why.code, params, why.sourceUrl);
   }
 

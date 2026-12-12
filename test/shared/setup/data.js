@@ -500,6 +500,24 @@ export const wildernessActivity = (title) => once(`wilderness activity of ${wild
   }, activityEnv()));
 });
 
+// An activity built from one gear page of the skilling fixtures: the place of skilling.json or the
+// skilling boss the page is about, with its id and its zone. A place whose gear is for a fight
+// (`gear: 'combat'`) is no skilling activity.
+export const skillingActivity = (title) => once(`skilling activity of ${skillingGolden(title)}`, () => {
+  const place = tables().skilling.places.find((each) => each.page === title);
+  const boss = tables().bossKeys.rows.find((each) => each.strategyPage === title);
+  return deepFreeze(buildActivity({
+    id: place?.id ?? `boss:${boss.key}`,
+    kind: 'boss',
+    title: place?.label ?? boss.name,
+    pages: [{ page: skillingParsedPage(title), role: 'strategy' }],
+    monsters: [],
+    slayer: null,
+    skilling: place === undefined ? boss.skilling : place.gear === 'skill',
+    wilderness: (place ?? boss).wilderness ?? undefined,
+  }, activityEnv()));
+});
+
 // One alternative as a test writes it: a wiki name, with [a footnote] and {a remark} behind it.
 function writtenAlt(written) {
   return {

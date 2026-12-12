@@ -34,8 +34,10 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
+// The codes of what a skilling setup wears beside the wiki's list (skilling/place.js).
+const SKILL_CODES = ['SKILL_TOOL', 'SKILL_OUTFIT', 'SKILL_ITEM', 'SKILL_WEIGHT'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY', ...SKILL_CODES];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).

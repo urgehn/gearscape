@@ -9,6 +9,7 @@
 //   its other looks and its charged and uncharged copies included.
 
 import { evaluateCondition } from '../setup/conditions.js';
+import { SKILLS } from '../skills.js';
 
 const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 const distinct = (list) => [...new Set(list)];
@@ -71,21 +72,19 @@ function toolRows(kind, tool, index) {
 
 // table: skilling.json. index: the wiki item index.
 // → Tools {
-//     kinds: { [kind]: { label, skill, rows: [ToolRow], hasSpeed } }   pickaxe, axe, harpoon
+//     kinds: { [kind]: { label, skill, rows: [ToolRow] } }   pickaxe, axe, harpoon
 //     toolOfId(itemId)  → ToolRow | null
 //     toolOf(name)      → ToolRow | null: the tool a wiki name names, with or without its version
 //     handKindOf(name)  → the kind of the hand tool a name is ('hammer'), or null
 //     hands: { [kind]: { label, rows: [{ name, with: [string], itemIds }] } }   the best first
 //   }
-// hasSpeed: the kind has a speed the tools differ by at every step, so that "the fastest" is true of
-// the one picked; a Harpoon and a Barb-tail harpoon catch alike.
 export function buildTools(table, index) {
   const kinds = {};
   const byId = new Map();
   const byName = new Map();
   for (const [kind, tool] of Object.entries(table?.tools ?? {})) {
     const rows = toolRows(kind, tool, index);
-    kinds[kind] = Object.freeze({ label: tool.label, skill: tool.skill, rows, hasSpeed: kind !== 'harpoon' });
+    kinds[kind] = Object.freeze({ label: tool.label, skill: tool.skill, rows });
     for (const row of rows) {
       row.itemIds.forEach((id) => byId.set(id, row));
       const source = tool.rows.find((each) => each.name === row.name);
@@ -138,11 +137,25 @@ const levelIn = (ctx, skill) => {
   return Number.isFinite(level) ? level : null;
 };
 
+export const skillName = (key) => SKILLS.find((skill) => skill.key === key)?.name ?? key;
+
+// What using a tool asks of the account, as one Condition; null for nothing the wiki states.
+export function toolAsks(row) {
+  const asked = [row.level === null ? null : skillOf(row.skill, row.level), row.needs ?? null].filter((condition) => condition !== null);
+  return asked.length < 2 ? asked[0] ?? null : { t: 'all', of: asked };
+}
+
+// Why a tool is worn, as a rung of ladder.js says it. `best` where the wiki gives no speed that sets it
+// apart: a Harpoon catches like a Barb-tail harpoon, and a Gilded axe has no figure.
+export const toolWhy = (row) => ({
+  code: 'SKILL_TOOL',
+  params: { kind: row.label, skill: skillName(row.skill), ...(row.level === null ? {} : { level: row.level }), ...(row.kind === 'harpoon' || row.speed === null ? { best: true } : {}) },
+});
+
 // Whether the account may use a tool: 'met', 'unmet', or 'unknown', which blocks nothing (4.3). A
 // level the wiki does not state is no bar either.
 export function useState(row, ctx, call = null) {
-  const answers = [row.level === null ? null : skillOf(row.skill, row.level), row.needs].map((condition) => answerOf(condition, ctx, call));
-  return answers.includes('unmet') ? 'unmet' : answers.includes('unknown') ? 'unknown' : 'met';
+  return answerOf(toolAsks(row), ctx, call);
 }
 
 // Why an account cannot wield a tool it holds: { skill, level, have } of the first level that is too

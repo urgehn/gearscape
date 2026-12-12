@@ -1571,6 +1571,10 @@ describe('select', () => {
     };
     const page = syntheticPage(slots, { style: 'Solo' });
     const spec = { id: 'boss:wintertodt', kind: 'boss', title: 'Wintertodt', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null };
+    // Without the skilling table; what a setup wears with it is in skillingSetup.test.js.
+    const plain = (items) => contextFor(accountWith({ bank: items }), { skilling: null });
+    const early = plain(bank('early'));
+    const heldOnly = (ids) => plain(ids.map((id) => ({ id, qty: 1 })));
     const skilling = buildActivity({ ...spec, skilling: true }, activityEnv());
     const combat = buildActivity(spec, activityEnv());
     expect([skilling.skilling, combat.skilling]).toEqual([true, false]);
@@ -1579,21 +1583,21 @@ describe('select', () => {
 
     // The early bank holds a Rune scimitar, a Rune axe, rune armour and no item of these lists.
     // As a combat table it would be filled with them.
-    const filled = select(combat, ofBank('early')).slots;
+    const filled = select(combat, early).slots;
     expect(filled.weapon.pick).toMatchObject({ name: 'Rune scimitar', wikiRow: null });
     expect(filled.head.reason.code).toBe('FILL_STAT');
     // As the table of a skilling boss nothing is estimated: every slot is empty, and each
     // says that nothing listed for it was found.
-    const early = select(skilling, ofBank('early'));
-    for (const slot of WORN_SLOTS) expect(early.slots[slot], slot).toMatchObject({ pick: null, reason: empty });
-    expect(early.weaponFill).toBe(false);
-    expect(skips(early.slots.weapon)).toEqual([['Infernal axe', 'NOT_FOUND'], ['Dragon axe', 'NOT_FOUND'], ['Bruma torch', 'NOT_FOUND']]);
+    const left = select(skilling, early);
+    for (const slot of WORN_SLOTS) expect(left.slots[slot], slot).toMatchObject({ pick: null, reason: empty });
+    expect(left.weaponFill).toBe(false);
+    expect(skips(left.slots.weapon)).toEqual([['Infernal axe', 'NOT_FOUND'], ['Dragon axe', 'NOT_FOUND'], ['Bruma torch', 'NOT_FOUND']]);
     // The same in the summaries of the strip and the boss list.
-    const brief = selectSlots(ofBank('early'), callFor(skilling, skilling.variants[0]), { explain: false });
+    const brief = selectSlots(early, callFor(skilling, skilling.variants[0]), { explain: false });
     for (const slot of WORN_SLOTS) expect(brief.slots[slot].reason, slot).toEqual(empty);
 
     // A listed item that is found is worn as on any table; the slots around it stay empty.
-    const axe = select(skilling, holding([DRAGON_AXE, ABYSSAL_WHIP, HELM_OF_NEITIZNOT, HOLY_BLESSING, BERSERKER_RING]));
+    const axe = select(skilling, heldOnly([DRAGON_AXE, ABYSSAL_WHIP, HELM_OF_NEITIZNOT, HOLY_BLESSING, BERSERKER_RING]));
     expect(axe.slots.weapon.pick).toMatchObject({ ownedId: DRAGON_AXE, wikiRow: 2 });
     expect(axe.slots.weapon.reason).toEqual(reason('WIKI_RANK', { row: 2, of: 2, tier: 1, betterNotFound: ['Infernal axe'] }));
     expect(axe.slots.ammo.pick).toMatchObject({ ownedId: HOLY_BLESSING, wikiRow: 2 });
@@ -1601,7 +1605,7 @@ describe('select', () => {
     expect(axe.slots.ring).toMatchObject({ pick: null, reason: empty });
     // An unlisted blessing is no fill either, and "no blessing was found" is not said of it.
     const noList = buildActivity({ ...spec, pages: [{ page: syntheticPage({ weapon: ['Dragon axe'] }), role: 'strategy' }], skilling: true }, activityEnv());
-    const blessed = select(noList, holding([DRAGON_AXE, HOLY_BLESSING])).slots;
+    const blessed = select(noList, heldOnly([DRAGON_AXE, HOLY_BLESSING])).slots;
     expect(blessed.weapon.pick).toMatchObject({ ownedId: DRAGON_AXE });
     expect(blessed.ammo).toMatchObject({ pick: null, reason: empty });
   });

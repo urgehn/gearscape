@@ -29,6 +29,7 @@ import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
+import { cantWear, skillRulesOf } from '../skilling/place.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
@@ -191,8 +192,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   const namedClass = cls === null ? labelClass(variant) : null;
   // The tables of a skilling boss list tools and outfits. A sword or a helm that is strong in
   // a fight says nothing there, so nothing is estimated: a slot whose list holds no found
-  // item stays empty.
+  // item wears what the bank holds for the skill (skillRules, stage 3b part 2 plan, 4.3), or stays
+  // empty.
   const noFill = call.activity?.skilling === true;
+  const skillRules = noFill ? skillRulesOf(ctx, call) : null;
   // The gate sets, which the walk decides; every set of the table has a status.
   const sets = conditionIndex?.sets ?? {};
   const allSets = conditionIndex?.allSets ?? sets;
@@ -350,6 +353,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // row of the condition table that puts the condition on one of the ids. null without either.
   function becauseOf(condition, ids, item) {
     if (isText(condition.text)) return reason('SKIP_CONDITION', { item, text: condition.text });
+    // A level or a quest of the skilling table on an item of a composed list (the same plan, 4.2).
+    if (skillRules !== null && condition.source !== 'table') return cantWear(item, condition, ctx);
     if (condition.source !== 'table') return null;
     const wanted = JSON.stringify(condition);
     const row = ids.flatMap((id) => rowsOf(id)).find((each) => isText(each.rule) && JSON.stringify(each.condition) === wanted);
@@ -441,7 +446,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state)
         ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
           ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
-          : null);
+          : null)
+        ?? (asWeapon && skillRules !== null ? skillRules.weaponSkip(ownedId, item) : null);
       if (!copy) {
         if (hint && !hint.test(index.equipmentFor(ownedId))) return { ok: false, reason: reason('SKIP_LABEL', { item, label: hint.weapon }), found };
         const vetoed = typeof state.veto === 'function' ? setSkip(ownedId, state) ?? state.veto(ownedId) : null;
@@ -543,8 +549,16 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   const heldCopy = (id) => ownership.find({ itemIds: [id] });
+  // A held item as a passed-over entry names it, where no list does.
+  function heldView(id) {
+    const itemId = shownId(id);
+    return { wikiName: index.nameOf(id), kind: 'item', id: itemId, image: index.imageOf(itemId) };
+  }
 
   function rankReason(entry, passed) {
+    // A composed table ranks by GearScape's order, so an alternative says itself why it is worn.
+    const { why = null } = entry.alt;
+    if (why !== null && skillRules !== null) return skillRules.whyOf(why, entry.alt.conditions);
     if (entry.row === 1 && entry.tier === 1) return reason('WIKI_TOP');
     const betterNotFound = passed.filter((skip) => skip.reason.code === 'NOT_FOUND').slice(0, BETTER_NAMED).map((skip) => skip.alt.ref.wikiName);
     return reason('WIKI_RANK', { row: entry.row, of: entry.rows, tier: entry.tier, betterNotFound });
@@ -626,6 +640,42 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
   const emptySlot = (why, passed, state, explain, weapon) =>
     slotOf({ reason: reason('KEEP_EMPTY', weapon ? { why, weapon } : { why }), passed, state, explain });
+
+  // A slot of a skilling setup the wiki's list leaves open: the best held item of the skill's ladder
+  // (tool, outfit, single items, Graceful), else empty, with what nothing was found for. veto: the
+  // Wilderness rule's last word on a copy, or null. → { slot, vetoed }; vetoed: something would help
+  // and may not be worn under the limit. Without the skilling table the slot stays empty, as before.
+  const ladderAllows = (state, veto) => (ownedId, name) => {
+    const own = failing(rowsOf(ownedId).map((row) => row.condition), [ownedId], name, state);
+    if (own !== null) return { reason: own.reason };
+    const why = veto?.(ownedId) ?? null;
+    return why === null ? null : { reason: why, veto: true };
+  };
+  function ladderSlot(slot, passed, state, explain, veto = null) {
+    if (skillRules === null) return { slot: emptySlot('noneFound', passed, state, explain), vetoed: false };
+    const { hits: [hit], skips, vetoed } = skillRules.hits(slot, ladderAllows(state, veto));
+    const own = skips.slice(0, SKIPPED_SHOWN).map((skip) => ({ view: heldView(skip.ownedId), reason: skip.reason }));
+    const all = [...passed.slice(0, SKIPPED_SHOWN - Math.min(1, own.length)), ...own].slice(0, SKIPPED_SHOWN);
+    if (hit !== undefined) return { slot: slotOf({ found: hit.found, reason: hit.reason, passed: all, state, explain }), vetoed: false };
+    return { slot: slotOf({ reason: reason('KEEP_EMPTY', skillRules.empty()), passed: all, state, explain }), vetoed };
+  }
+
+  // The weapon slot says which tool the setup carries in its place, where it carries one: the
+  // inventory packs it (inventory.js).
+  const withTool = (slot) => (skillRules === null || skillRules.carried === null ? slot : { ...slot, tool: skillRules.carried });
+
+  // The weapon slot of a skilling setup whose list gives it nothing: the best tool the account can
+  // wield, else what else the skill has for the slot, else empty, which says where the tool went.
+  // → what pickWeapon() answers
+  function skillWeapon(state, passed, explain) {
+    const none = { found: null, row: null, wikiRow: null, fill: false, mismatch: null };
+    const worn = (slot, found) => ({ ...none, slot, found, row: index.equipmentFor(found.ownedId) });
+    const [tool] = skillRules.wornTools(state.veto ?? null);
+    if (tool !== undefined) return worn(slotOf({ found: tool.found, reason: tool.reason, passed, state, explain }), tool.found);
+    const { slot } = ladderSlot('weapon', passed, state, explain, state.veto ?? null);
+    if (slot.pick !== null) return worn(slot, heldCopy(slot.pick.ownedId));
+    return { ...none, slot: slotOf({ reason: reason('KEEP_EMPTY', skillRules.emptyWeapon()), passed, state, explain }) };
+  }
 
   // A found copy that is whole and not marked, of these ids, as ownership.find() prefers them;
   // null where every held copy is broken or marked.
@@ -865,6 +915,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       : [...listed.passed.slice(0, SKIPPED_SHOWN - Math.min(1, outOfHand.length)), ...outOfHand, ...keptOutSkips(keptOut)].slice(0, SKIPPED_SHOWN);
     // No weapon of the lists was accepted, so no loser stands beside one.
     const alternative = explain && labelled ? alternativeOf(labelled, 'notLabel') : null;
+    if (skillRules !== null) return skillWeapon(state, passed, explain);
 
     // Under a weapon row, with no weapon of the lists worn: a weapon the row names is worn as
     // what the task asks for, the first found in the row's order. A bow or a crossbow that
@@ -1029,7 +1080,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     }
     if (hit.none) return emptySlot('wikiNone', passed, state, explain);
     // "No blessing was found" would be said of a blessing that was only not looked for.
-    if (noFill) return emptySlot('noneFound', passed, state, explain);
+    if (noFill) return takes === null ? ladderSlot('ammo', passed, state, explain, state.veto ?? null).slot : emptySlot('noneFound', passed, state, explain);
 
     // What the setup can use of the kind the weapon fires (else: of blessings).
     const held = fillRows('ammo', state);
@@ -1090,8 +1141,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const hit = walkList(entriesOf(slot, partOfFor(state, weapon)), state);
     if (hit.entry) return betterPick(slot, hit, state, explain) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
-    // Nothing of the list was found; whether another item of the bank would help is not asked.
-    if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
+    // Nothing of the list was found: what the bank holds for the skill, where that is known.
+    if (noFill) return ladderSlot(slot, hit.passed, state, explain).slot;
 
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
@@ -1205,11 +1256,6 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return order;
   }
 
-  // A held item as a passed-over entry names it, where no list does.
-  function heldView(id) {
-    const itemId = shownId(id);
-    return { wikiName: index.nameOf(id), kind: 'item', id: itemId, image: index.imageOf(itemId) };
-  }
   const fillEnvOf = (weapon) => ({ cls: fillClass(weapon), weaponRow: weapon.row });
   // A fill under the limit is one that lowers none of the first two bonuses the class compares
   // (lowersCompared(); review of the built work, finding 11), and its FILL_STAT names the class
@@ -1245,7 +1291,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const answer = judge(entry.alt, judged);
       if (answer.ok) add(entry, answer.found);
     }
-    if (noFill) return out;
+    if (noFill) {
+      for (const hit of skillRules?.hits(slot, ladderAllows(state, vetoOf(mode))).hits ?? []) add(null, hit.found);
+      return out;
+    }
     const pool = fillRows(slot, state);
     const env = fillEnvOf(weapon);
     for (const row of rankSlot(slot, [...pool.keys()], env)) {
@@ -1367,8 +1416,13 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const params = { basis: 'slotStat', metric: hit.filled.metric, value: hit.filled.value, ...(keeper ? {} : { limit, ...fillClassParam(fillEnvOf(weapon)) }) };
       return slotOf({ found: hit.found, reason: reason('FILL_STAT', params), passed, state, explain });
     }
+    if (noFill && !hit.none) {
+      const ladder = ladderSlot(slot, passed, state, explain, veto);
+      if (ladder.slot.pick !== null || !(hit.vetoed || ladder.vetoed)) return ladder.slot;
+      return riskEmpty(slot, ladder.slot.skipped.map(({ ref, reason: why }) => ({ view: ref, reason: why })), state, explain, partOfFor(state, weapon));
+    }
     if (hit.vetoed) return riskEmpty(slot, passed, state, explain, partOfFor(state, weapon));
-    return emptySlot(hit.none ? 'wikiNone' : noFill ? 'noneFound' : 'nothingUseful', passed, state, explain);
+    return emptySlot(hit.none ? 'wikiNone' : 'nothingUseful', passed, state, explain);
   }
 
   // A slot a row of required items locks, under the rule (D26). keeper: it holds a place and wears
@@ -1525,7 +1579,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function runRisk(modes, keepers, explain) {
     const state = { modes, weapon: null };
     const weapon = weaponOfRule(state, explain);
-    const slots = { weapon: weapon.slot };
+    const slots = { weapon: withTool(weapon.slot) };
     if (explain && harmlessWeapon !== null && weapon.slot.pick !== null) {
       slots.weapon = { ...weapon.slot, warnings: [...weapon.slot.warnings, reason('WEAPON_CANNOT_HARM', { item: weapon.slot.pick.name, against: harmlessWeapon.against })] };
     }
@@ -1877,7 +1931,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const weapon = worn
       ? { slot: worn.slot, found: worn.found, row: index.equipmentFor(worn.found.ownedId), wikiRow: worn.entry?.row ?? null, fill: false, mismatch: null }
       : companion ?? pickWeapon(state, explain);
-    const slots = { weapon: weapon.slot };
+    const slots = { weapon: withTool(weapon.slot) };
     // A weapon row that counts and of which nothing was found: the weapon is picked as on any
     // table, and its slot says that it does not harm the monsters (the row is a blocker).
     if (explain && harmlessWeapon !== null && weapon.slot.pick !== null) {
@@ -2012,7 +2066,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 //     enhancer?: itemId|null            only on a walk with `force`: the id in the enhancer's slot
 //                                       where it is one of the set's enhancer, else null
 //   }
-// SlotBank { pick, reason, details, warnings, skipped, switches, alternative }
+// SlotBank { pick, reason, details, warnings, skipped, switches, alternative, tool? }
+//   tool: { kind, ownedId, name, reason }, on the weapon slot of a skilling setup alone, and only where
+//     the tool of the skill is carried and not wielded (TOOL_CARRY)
 //   pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows } | null
 //   skipped: [{ ref: RefView, reason }], at most three: the alternatives of the wiki's list that
 //     were passed over before the pick. Under a weapon that is a fill, or an empty weapon slot,
