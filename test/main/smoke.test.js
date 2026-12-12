@@ -529,6 +529,7 @@ describe('seededRunProblems', () => {
       required: mode === 'bank' ? [{ entry: 'Extended antifire', reasons: [{ code: 'REQUIRED_NOTE' }] }] : [],
       checklist: { heading: { code: 'INV_GENERIC' }, lines: [] },
     },
+    prayer: { parts: [{ name: null, pray: [{ id: 'melee', level: 43, lacks: null }], text: 'Protect from Melee blocks the melee attacks', from: 'rule', source: 'Blue dragon' }], attacks: [], note: null, missing: null },
   });
 
   // The SetupView of the Wilderness boss in one mode, cut down to what the check reads: what it
@@ -781,6 +782,12 @@ describe('seededRunProblems', () => {
   it('seededRunProblems: says that the Slayer setup has no result', async () => {
     expect(await seededRunProblems(doctored('bank', (view) => ({ ...view, result: null })))).toEqual(['the Slayer setup has no result in bank mode']);
     expect(await seededRunProblems(doctored('recommended', () => null))).toEqual(['the Slayer setup has no result in recommended mode']);
+  });
+
+  it('seededRunProblems: says that the Slayer setup says nothing of what to pray', async () => {
+    expect(await seededRunProblems(doctored('bank', (view) => ({ ...view, prayer: null })))).toEqual(['the Slayer setup says nothing of what to pray in bank mode']);
+    const old = { parts: [], attacks: [], note: null, missing: 'What it attacks with comes with the next fetch of the monster data.' };
+    expect(await seededRunProblems(doctored('recommended', (view) => ({ ...view, prayer: old })))).toEqual(['the Slayer setup says nothing of what to pray in recommended mode']);
   });
 
   it('seededRunProblems: says that the setup does not open on a general table', async () => {

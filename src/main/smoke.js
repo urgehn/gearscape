@@ -193,7 +193,9 @@ const OWN_SETUP = 'generic';
 
 // What one setup of the seeded task must show in `mode`: a result, opened on a general table,
 // with the default list of what to bring; in bank mode also the line of what the task requires
-// beside the gear and a shield that is worn because the task asks for it (plan D13).
+// beside the gear and a shield that is worn because the task asks for it (plan D13). In both modes
+// it says what to pray against the task's monsters (the prayer rulings, P3): the seeded monster
+// rows say what they attack with.
 function slayerSetupProblems(setup, mode) {
   const result = setup?.result ?? null;
   if (result === null) return [`the Slayer setup has no result in ${mode} mode`];
@@ -205,6 +207,7 @@ function slayerSetupProblems(setup, mode) {
   if (mode === 'bank' && !(result.required?.length > 0)) problems.push('the Slayer setup has no required line in bank mode');
   if (result.checklist === null || result.checklist === undefined) problems.push(`the Slayer setup has no checklist in ${mode} mode`);
   if (mode === 'bank' && result.slots?.shield?.reason?.code !== 'REQUIRED') problems.push('the Slayer setup wears no required shield in bank mode');
+  if (!(setup.prayer?.parts?.length > 0)) problems.push(`the Slayer setup says nothing of what to pray in ${mode} mode`);
   return problems;
 }
 
