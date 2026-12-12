@@ -9,6 +9,7 @@ import {
   SMOKE_OPEN_QUESTS,
   SMOKE_PIXEL_PNG,
   SMOKE_SETTLE_MS,
+  SMOKE_SKILL_COUNT,
   SMOKE_STEPS,
   SMOKE_STEP_CHANNEL,
   SMOKE_TIMEOUT_MS,
@@ -594,10 +595,21 @@ describe('seededRunProblems', () => {
     return goal ? { accountId: ID, goal, panel: { kind: goal.type } } : null;
   };
 
+  // The grid of the seeded account, and the general setup of the skill the check opens, cut down to what
+  // it reads: the pickaxe of the bank beside the skill and in the setup.
+  const skillsList = () => ({ accountId: ID, skills: Array.from({ length: SMOKE_SKILL_COUNT }, (_, i) => ({ key: i === 0 ? 'mining' : `skill-${i}`, name: `Skill ${i}`, tool: i === 0 ? { name: 'Dragon pickaxe' } : null })) });
+  const MINING = 'skilling:mining';
+  const miningView = (mode) => ({
+    accountId: ID,
+    activity: { id: MINING, kind: 'skill', title: 'Mining', pages: [] },
+    mode,
+    result: { mode, slots: { weapon: mode === 'bank' ? { pick: { name: 'Dragon pickaxe' } } : { rows: [{ parts: [] }] }, head: mode === 'bank' ? { pick: null } : { rows: [] } } },
+  });
+
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
   // doctor(view, mode) changes the setup of the Slayer task in one mode before it is answered,
-  // wild(view, mode) that of the Wilderness boss.
+  // wild(view, mode) that of the Wilderness boss, skilling(view, mode) that of the skill.
   // travel(asked): the TravelView answered for { activityId, monster }; by default the boss's view
   // for a boss and the task's for the task.
   // progress(views): changes the progress views before they are answered; page(goalId): the page.
@@ -608,6 +620,8 @@ describe('seededRunProblems', () => {
     slayer = slayerView(),
     doctor = (view) => view,
     wild = (view) => view,
+    skills = skillsList(),
+    skilling = (view) => view,
     setupMode = 'recommended',
     travel = ({ activityId }) => (activityId.startsWith('boss:') ? bossTravel() : taskTravel()),
     progress = (views) => views,
@@ -628,9 +642,11 @@ describe('seededRunProblems', () => {
         bosses: vi.fn(async () => list),
         selfCheck: vi.fn(async () => lines),
         slayer: vi.fn(async () => slayer),
-        setup: vi.fn(async (_accountId, asked) => (zoned.has(asked?.activityId)
-          ? wild(wildernessView(held.setupMode), held.setupMode)
-          : doctor(setupView(held.setupMode), held.setupMode))),
+        setup: vi.fn(async (_accountId, asked) => {
+          if (asked?.activityId === MINING) return skilling(miningView(held.setupMode), held.setupMode);
+          return zoned.has(asked?.activityId) ? wild(wildernessView(held.setupMode), held.setupMode) : doctor(setupView(held.setupMode), held.setupMode);
+        }),
+        skills: vi.fn(async () => skills),
         travel: vi.fn(async (_accountId, asked) => travel(asked)),
         progress: vi.fn(async () => views.next),
         goal: vi.fn(async (_accountId, goalId) => goalPage(goalId)),
@@ -665,14 +681,18 @@ describe('seededRunProblems', () => {
     expect(run.engines.selfCheck).toHaveBeenCalledWith(ID);
     expect(run.engines.slayer).toHaveBeenCalledWith(ID);
     // The activity the view shows, in both modes, as the Slayer view asks for it; then the first
-    // boss of the list with a setup and a zone, in both modes, as the Bosses view opens it.
+    // boss of the list with a setup and a zone, in both modes, as the Bosses view opens it; then the
+    // general setup of a skill, as the Skilling view opens it.
     expect(run.engines.setup.mock.calls).toEqual([
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: WILDERNESS_BOSS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: WILDERNESS_BOSS, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: MINING, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: MINING, variantId: null, onTask: false, monster: null }],
     ]);
     expect(run.settings.set.mock.calls.map(([patch]) => patch)).toEqual([
+      { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
       { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
       { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
     ]);
@@ -689,7 +709,7 @@ describe('seededRunProblems', () => {
     // The Wilderness boss first in the list: Getting there still opens the other one.
     const first = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 2, 0), errors: 0 } });
     expect(await seededRunProblems(first)).toEqual([]);
-    expect(first.engines.setup.mock.calls.slice(2).map(([, asked]) => asked.activityId)).toEqual(['boss:boss-0', 'boss:boss-0']);
+    expect(first.engines.setup.mock.calls.slice(2, 4).map(([, asked]) => asked.activityId)).toEqual(['boss:boss-0', 'boss:boss-0']);
     expect(first.engines.travel.mock.calls[0]).toEqual([ID, { activityId: 'boss:boss-1' }]);
   });
 
@@ -721,7 +741,8 @@ describe('seededRunProblems', () => {
   it('seededRunProblems: says that the seeded run shows no Wilderness boss with a setup, or none outside the Wilderness', async () => {
     const none = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 1, -1), errors: 0 } });
     expect(await seededRunProblems(none)).toEqual(['the seeded run shows no Wilderness boss with a setup']);
-    expect(none.engines.setup).toHaveBeenCalledTimes(2);
+    // The Slayer task's and the skill's, in both modes.
+    expect(none.engines.setup).toHaveBeenCalledTimes(4);
     const onlyWild = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 0, 0), errors: 0 } });
     expect(await seededRunProblems(onlyWild)).toEqual(['the seeded run shows no boss with a setup outside the Wilderness']);
   });
@@ -744,8 +765,8 @@ describe('seededRunProblems', () => {
       const run = services({ slayer });
 
       expect(await seededRunProblems(run), JSON.stringify(slayer)).toEqual(['the seeded run shows no Slayer task']);
-      // The Slayer setup is not asked for; the Wilderness boss's is.
-      expect(run.engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual([WILDERNESS_BOSS, WILDERNESS_BOSS]);
+      // The Slayer setup is not asked for; the Wilderness boss's and the skill's are.
+      expect(run.engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual([WILDERNESS_BOSS, WILDERNESS_BOSS, MINING, MINING]);
     }
   });
 
@@ -910,6 +931,25 @@ describe('seededRunProblems', () => {
     expect(await seededRunProblems(progressDoctored((views) => { views.combat.points = null; views.combat.tasksKnown = false; }))).toEqual([
       "the Combat Achievements tab says no points, the profile's are 259", 'the Combat Achievements tab does not know the tasks, though the profile holds the task list',
     ]);
+  });
+
+  it('seededRunProblems: says each problem of the Skilling page, and puts the mode back', async () => {
+    expect(await seededRunProblems(services({ skills: null }))).toEqual(['the seeded run has no Skilling page']);
+    const short = skillsList();
+    short.skills.pop();
+    expect(await seededRunProblems(services({ skills: short }))).toEqual(['the Skilling page has 16 skills, not 17']);
+    // The bank of the profile holds a pickaxe: the grid names it, and the setup wears or carries it.
+    const bare = skillsList();
+    bare.skills[0].tool = null;
+    expect(await seededRunProblems(services({ skills: bare }))).toEqual(['the Skilling page names no pickaxe of the bank']);
+
+    const skillDoctored = (onlyMode, change, options = {}) => services({ skilling: (view, mode) => (mode === onlyMode ? change(view) : view), ...options });
+    expect(await seededRunProblems(skillDoctored('bank', (view) => ({ ...view, result: null })))).toEqual(['the general setup of Mining has no result in bank mode']);
+    expect(await seededRunProblems(skillDoctored('recommended', (view) => ({ ...view, mode: 'bank' })))).toEqual(['the general setup of Mining was asked for in recommended mode and came in bank mode']);
+    const blank = skillDoctored('bank', (view) => ({ ...view, result: { ...view.result, slots: { weapon: { pick: null } } } }), { setupMode: 'bank' });
+    expect(await seededRunProblems(blank)).toEqual(['the general setup of Mining wears nothing in bank mode']);
+    expect(blank.held.setupMode).toBe('bank');
+    expect(await seededRunProblems(skillDoctored('recommended', (view) => ({ ...view, result: { ...view.result, slots: { weapon: { rows: [] } } } })))).toEqual(['the general setup of Mining lists nothing in recommended mode']);
   });
 
   it('says that the seeded run has no active account', async () => {

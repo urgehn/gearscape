@@ -352,6 +352,49 @@ async function wildernessProblems({ engines, settings }, accountId, boss) {
   return problems;
 }
 
+// --- Skilling in a seeded run (the stage 3b part 2 plan, task 4) ----------------------------------
+
+// The skills of the grid: every skill that is not trained by fighting.
+export const SMOKE_SKILL_COUNT = 17;
+// The skill whose general setup is asked for, the first the Skilling view's smoke steps open. The bank
+// of the profile holds a pickaxe.
+const SMOKE_SKILL = Object.freeze({ key: 'mining', name: 'Mining' });
+
+// What the general setup of a skill must show in `mode`: in bank mode something worn, in Recommended a
+// list. setup: what engines.setup() answered. → [string]
+function skillSetupProblems(setup, mode) {
+  const what = `the general setup of ${SMOKE_SKILL.name}`;
+  const result = setup?.result ?? null;
+  if (result === null) return [`${what} has no result in ${mode} mode`];
+  if (setup.mode !== mode) return [`${what} was asked for in ${mode} mode and came in ${setup.mode} mode`];
+  const slots = Object.values(isRecord(result.slots) ? result.slots : {});
+  if (mode === 'bank') return slots.some((slot) => isRecord(slot?.pick)) ? [] : [`${what} wears nothing in bank mode`];
+  return slots.some((slot) => listOf(slot?.rows).length > 0) ? [] : [`${what} lists nothing in recommended mode`];
+}
+
+// The Skilling page as its smoke steps open it: the grid with every skill, the pickaxe of the bank beside
+// Mining, and the general setup of that skill in both modes; the setups of the other skills and places
+// are the self check's. The mode is put back whatever happens, as in slayerProblems(). → [string]
+async function skillingProblems({ engines, settings }, accountId) {
+  const view = await engines.skills(accountId);
+  if (!isRecord(view)) return ['the seeded run has no Skilling page'];
+  const problems = [];
+  const skills = listOf(view.skills).filter(isRecord);
+  if (skills.length !== SMOKE_SKILL_COUNT) problems.push(`the Skilling page has ${skills.length} skills, not ${SMOKE_SKILL_COUNT}`);
+  if (!isRecord(skills.find((skill) => skill.key === SMOKE_SKILL.key)?.tool)) problems.push('the Skilling page names no pickaxe of the bank');
+  const before = settings.get().setupMode;
+  try {
+    for (const mode of SETUP_MODES) {
+      await settings.set({ setupMode: mode });
+      const setup = await engines.setup(accountId, { activityId: `skilling:${SMOKE_SKILL.key}`, variantId: null, onTask: false, monster: null });
+      problems.push(...skillSetupProblems(setup, mode));
+    }
+  } finally {
+    await settings.set({ setupMode: before });
+  }
+  return problems;
+}
+
 // --- Progress in a seeded run (the stage 3b part 1 plan, task 12, D27, 5.11) ----------------------
 
 // The quests the seeded account leaves open (scripts/smoke-profile.mjs): the one that locks a boss of
@@ -414,13 +457,14 @@ async function progressProblems(engines, accountId, checkProgress) {
 // list that accounts for every boss and holds one with a setup outside the
 // Wilderness and one of the Wilderness, setups that keep their rules, the
 // Wilderness boss's setup with what it risks in both modes, Getting there of
-// the first boss and of the task with a monster picked, each with a way, and
-// the progress views (progressProblems).
+// the first boss and of the task with a monster picked, each with a way, the
+// Skilling page (skillingProblems) and the progress views (progressProblems).
 // sync: the sync service ({ refresh() → state }). engines: the engines
-// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked),
+// ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked), skills(id),
 // progress(id), goal(id, goalId), quests(id), diaries(id), combat(id) }).
 // settings: the app settings ({ get(), set(patch) }); the setup mode is changed
-// while the Slayer setup and the Wilderness boss's are asked for, and put back.
+// while the Slayer setup, the Wilderness boss's and Mining's are asked for, and
+// put back.
 // checkProgress: the rules of Next steps (src/shared/progress/check.js), which
 // src/main/index.js hands in; left out, they are not checked.
 // → [string]: the problems, [] for a sound run. Rejects when a service does.
@@ -445,6 +489,7 @@ export async function seededRunProblems({ sync, engines, settings, checkProgress
   if (listed !== SMOKE_BOSS_COUNT) problems.push(`the boss list accounts for ${listed} of ${SMOKE_BOSS_COUNT} bosses`);
   if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness)));
   problems.push(...(await travelProblems(engines, activeId, { boss, task })));
+  problems.push(...(await skillingProblems({ engines, settings }, activeId)));
   problems.push(...(await progressProblems(engines, activeId, checkProgress)));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];

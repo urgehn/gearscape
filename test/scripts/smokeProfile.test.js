@@ -11,13 +11,13 @@ import { readTables } from '../../scripts/data/validate-curated.mjs';
 import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
 import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
 import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wilderness.mjs';
-import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withWildernessPages } from '../../scripts/smoke-profile.mjs';
+import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withSkillingPages, withWildernessPages } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
-import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, seededRunProblems } from '../../src/main/smoke.js';
+import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
@@ -502,7 +502,7 @@ describe('smoke profile', () => {
     const [account] = store.list();
     expect(store.list()).toHaveLength(1);
     expect(account).toMatchObject({ id: 'rsn:test main', rsn: 'Test Main', mode: 'main' });
-    expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
+    expect(sectionValue(account, 'bank').items).toEqual(fx.bank('skiller'));
     expect(Object.keys(account.sections).sort()).toEqual(['bank', 'ca', 'diaries', 'quests', 'skills', 'slayer']);
 
     // The settings select it, and are settings the app accepts as they are.
@@ -517,9 +517,9 @@ describe('smoke profile', () => {
     await store.load();
     const [account] = store.list();
 
-    // The invented progress of the mid bank (sections.json): its diaries, and its Combat Achievements
+    // The invented progress of the bank (sections.json), the mid bank's: its diaries, and its Combat Achievements
     // as the exporter writes them with the option "Combat achievement task list" on.
-    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('mid').diaries);
+    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('skiller').diaries);
     const { tiers } = sectionValue(account, 'ca');
     expect(tiers.map((tier) => [tier.name, tier.completed, tier.tasks.length])).toEqual([
       ['Easy', 41, 41], ['Medium', 64, 64], ['Hard', 30, 89], ['Elite', 0, 166], ['Master', 0, 173], ['Grandmaster', 0, 122],
@@ -556,14 +556,15 @@ describe('smoke profile', () => {
     });
     expect(account.sections.slayer.source).toBe('exporter');
     expect(account.sections.slayer.at).toBeGreaterThanOrEqual(before);
-    // The mid bank, and the diaries of the bank's invented progress.
-    expect(sectionValue(account, 'bank').items).toEqual(fx.bank('mid'));
-    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('mid').diaries);
+    // The mid bank with the tools and outfits of skills in it, and the diaries of its invented progress.
+    expect(sectionValue(account, 'bank').items).toEqual(fx.bank('skiller'));
+    expect(sectionValue(account, 'diaries')).toEqual(progress.progressSections('skiller').diaries);
 
     // The gear pages of the cache: the thirteen golden pages, the five of the Slayer fixtures, the
-    // six of the Wilderness fixtures and the stand-in for the wiki's own table of Frost Dragons.
+    // six of the Wilderness fixtures, the skilling places and the stand-in for the wiki's own table of
+    // Frost Dragons.
     const gear = (await readJsonFile('wiki-cache', 'gear-tables.json')).value;
-    expect([...gear.order].sort()).toEqual([...fx.gearTitles(), ...fx.WILDERNESS_GOLDEN, OWN_TABLE_STAND_IN.title].sort());
+    expect([...gear.order].sort()).toEqual([...fx.gearTitles(), ...fx.WILDERNESS_GOLDEN, ...fx.tables().skilling.places.map((place) => place.page), OWN_TABLE_STAND_IN.title].sort());
     expect(gear.pages['Slayer training']).toMatchObject({ title: 'Slayer training', aligned: true });
     expect(gear.pages['Slayer training'].tables.length).toBeGreaterThan(0);
     // The task page of the second smoke step (Trolls) is there with its text.
@@ -699,7 +700,7 @@ describe('smoke profile', () => {
     const zoned = list.rows.filter((row) => row.hasSetup && row.wilderness !== null);
     expect(zoned.map((row) => row.key).sort()).toEqual(['callisto', 'calvarion', 'chaos-elemental', 'crazy-archaeologist', 'king-black-dragon', 'vetion']);
     const [first] = zoned;
-    // With the mid bank and the prices of the profile the setup is picked for risk with a figure,
+    // With the bank and the prices of the profile the setup is picked for risk with a figure,
     // and in Recommended every alternative that names an item or a group says what it costs to
     // lose; the check of the dry run finds nothing in either.
     const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
@@ -713,6 +714,42 @@ describe('smoke profile', () => {
       expect(checked.problems, mode).toEqual([]);
     }
     await settings.set({ setupMode: 'bank' });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('smoke profile: the profile holds the gear pages of Skilling, and the skills the run opens have open places with a setup', async () => {
+    // The pages of the skilling places whole, with their bucket rows; the fixtures the dry run's tests seed
+    // from (fixtureRaw) do not hold them. The pages of the skilling bosses are left out: the first boss of
+    // the list stays the one whose travel page the profile holds.
+    const raw = profileRaw();
+    const places = fx.tables().skilling.places.map((place) => place.page);
+    expect(places).toHaveLength(19);
+    for (const title of places) {
+      expect(raw.pages.get(title), title).toEqual(fx.skillingRawPage(title));
+      expect(raw.bucketRows.filter((row) => row.page_name === title), title).toEqual(fx.skillingBucketRows(title));
+      expect(fixtureRaw().pages.has(title), title).toBe(false);
+    }
+    expect(withSkillingPages(fixtureRaw()).pages.size).toBe(fixtureRaw().pages.size + places.length);
+    for (const title of fx.SKILLING_GOLDEN.filter((each) => !places.includes(each))) expect(raw.pages.has(title), title).toBe(false);
+
+    const { accountId } = await buildSmokeProfile(dir);
+    const { engines, settings, fetchImpl } = await profileServices(dir);
+    const { skills } = await engines.skills(accountId);
+    expect(skills).toHaveLength(SMOKE_SKILL_COUNT);
+    // The run opens three skills and, of the first two with one, the first place open to the account.
+    const open = [];
+    for (const key of ['mining', 'woodcutting', 'cooking']) {
+      const { choices } = await engines.skill(accountId, key);
+      const place = choices.find((choice) => choice.kind === 'place' && choice.state === 'open');
+      if (place !== undefined) open.push(place.activityId);
+    }
+    expect(open.length).toBeGreaterThanOrEqual(2);
+    for (const activityId of open) {
+      for (const mode of ['bank', 'recommended']) {
+        await settings.set({ setupMode: mode });
+        expect((await engines.setup(accountId, { activityId })).result, `${activityId} ${mode}`).toMatchObject({ mode });
+      }
+    }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 

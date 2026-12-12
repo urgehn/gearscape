@@ -1,8 +1,9 @@
 // Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
 // holds a dataset cache, one account and settings that select it, all made from the test
 // fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task,
-// setups and Getting there without asking anyone for anything. Its gear pages are those of the
-// fixtures, the six of the Wilderness fixtures among them (withWildernessPages), and one stand-in
+// setups, the Skilling page and Getting there without asking anyone for anything. Its gear pages are
+// those of the fixtures, the six of the Wilderness fixtures (withWildernessPages) and those of the
+// skilling places (withSkillingPages) among them, and one stand-in
 // (OWN_TABLE_STAND_IN); its travel pages are stand-ins as well
 // (TRAVEL_STAND_INS). No real account is involved: the account is
 // "Test Main" with one of the synthetic banks of the fixtures and an invented Slayer task.
@@ -223,13 +224,27 @@ export function withWildernessPages(raw) {
   };
 }
 
-// fixtureRaw() with the stand-in above and the six Wilderness pages among the gear pages, and the
-// travel pages of TRAVEL_STAND_INS as the saved pages of Q1 would be handed over: what the
-// profile's cache is made of. The dataset travel-pages is then made by the app's loader asking for
+// raw: as above. → the same with the pages of the nineteen skilling places among the gear pages, with
+// their bucket rows (the stage 3b part 2 plan, task 4): the places of the Skilling page then have a
+// setup. The strategy pages of the skilling bosses, which the fixtures hold as well, are left out: with
+// them the first boss of the list is one the profile holds no travel page of. The slices hold the items
+// and prices already. A new object; `raw` is not changed.
+export function withSkillingPages(raw) {
+  const titles = fx.tables().skilling.places.map((place) => place.page);
+  return {
+    ...raw,
+    pages: new Map([...raw.pages, ...titles.map((title) => [title, fx.skillingRawPage(title)])]),
+    bucketRows: [...raw.bucketRows, ...titles.flatMap((title) => fx.skillingBucketRows(title))],
+  };
+}
+
+// fixtureRaw() with the stand-in above, the six Wilderness pages and the pages of the skilling places
+// among the gear pages, and the travel pages of TRAVEL_STAND_INS as the saved pages of Q1 would be handed
+// over: what the profile's cache is made of. The dataset travel-pages is then made by the app's loader asking for
 // every title of the list the app ships with (src/shared/data/travel-pages.json), as a first
 // download would; a title without a stand-in is a page the wiki does not have.
 export function profileRaw() {
-  const raw = withWildernessPages(fixtureRaw());
+  const raw = withSkillingPages(withWildernessPages(fixtureRaw()));
   const { title, from } = OWN_TABLE_STAND_IN;
   const moved = (text) => (typeof text === 'string' && text.startsWith(from) ? `${title}${text.slice(from.length)}` : text);
   raw.pages.set(title, { ...fx.slayerRawPage(from), title });
@@ -243,9 +258,9 @@ export function profileRaw() {
 }
 
 // Writes the profile into `dir`: wiki-cache/<name>.json for the fourteen datasets and travel-pages,
-// fetched now; accounts/<id>.json for "Test Main" with the mid bank on the Slayer task above, from
-// the exporter, with the progress of the mid bank (its diaries, and its Combat Achievements with the
-// task list) and the quests named as the exporter names them, every one finished but the two of
+// fetched now; accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
+// tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
+// that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
 // SMOKE_OPEN_QUESTS (src/main/smoke.js, which a seeded run holds the Quests tab to); settings.json
 // with that account selected. → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
@@ -256,7 +271,7 @@ export async function buildSmokeProfile(dir) {
   // A copy, so that the store holds no object of this module.
   const slayer = structuredClone(SMOKE_SLAYER_TASK);
   const openQuests = SMOKE_OPEN_QUESTS.filter((name) => name !== OPEN_QUEST);
-  const seeded = testAccount('mid', now, { slayer, progress: 'full', openQuests, questNames: readQuestNames() });
+  const seeded = testAccount('skiller', now, { slayer, progress: 'full', openQuests, questNames: readQuestNames() });
   const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(seeded);
   await createSettings(path.join(dir, 'settings.json')).set({ selectedAccountId: account.id });
   return { accountId: account.id, datasets };
