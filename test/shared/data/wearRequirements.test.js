@@ -103,6 +103,8 @@ describe('wear-requirements.json', () => {
     expect(rowOf('Barb-tail harpoon')).toMatchObject({ requires: null, sentence: null, says: 'nothing', note: expect.stringContaining('minimum Attack level') });
     // The level of the page, and in the note the training its page names, which is for making it.
     expect(rowOf('Zamorakian hasta')).toMatchObject({ requires: { t: 'skill', skill: 'attack', level: 70 }, note: expect.stringContaining('Barbarian Training') });
+    // An ironman reads the notes too, and no word of buying (ruling 5).
+    for (const { page, note } of shipped.rows.filter((row) => row.note !== undefined)) expect(note, page).not.toMatch(/\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp)\b/i);
     for (const row of shipped.rows) if (row.requires !== null) expect(describeReq(row.requires), row.page).toMatch(/\S/);
 
     // What is asked to make an item, to mine or to fish with it, stands in no row.

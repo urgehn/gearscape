@@ -118,7 +118,8 @@ export const OVERRIDES = {
     requires: skill('attack', 70),
     sentence: 'Like the Zamorakian spear, the hasta requires an Attack level of 70.',
     says: 'requirement',
-    note: 'The Zamorakian hasta is a one-handed spear made by taking a Zamorakian spear to Otto Godblessed after completing the Fishing and Smithing parts of the Barbarian Training miniquest, along with a payment of 300,000 coins (only 150,000 if the player has completed the Elite Kandarin Diary).',
+    // Its words up to the payment, which an ironman reads no word of (ruling 5).
+    note: 'The Zamorakian hasta is a one-handed spear made by taking a Zamorakian spear to Otto Godblessed after completing the Fishing and Smithing parts of the Barbarian Training miniquest',
   },
   // The training of the two gnomes is no quest, so the model does not hold it.
   'Heavy ballista': { note: "Players must also accept both Duke and Daero's training in order to make use of it, unlike the light ballista." },
