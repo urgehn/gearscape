@@ -3876,9 +3876,11 @@ describe('engines: the skills', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     expect((await waiting.engines.skill(waiting.id, 'mining')).goal).toBeNull();
     // Nor is one that has not arrived a fault.
-    const some = skilling({ account, values, loads: { quests: () => new Promise(() => {}) } });
     logged.mockClear();
-    expect((await some.engines.skill(some.id, 'mining')).goal).toBeNull();
+    for (const name of ['quests', 'quest-list', 'progress-pages']) {
+      const some = skilling({ account, values, loads: { [name]: () => new Promise(() => {}) } });
+      for (const key of goals) expect((await some.engines.skill(some.id, key)).goal, `${name} ${key}`).toBeNull();
+    }
     expect(logged).not.toHaveBeenCalled();
     logged.mockRestore();
   });

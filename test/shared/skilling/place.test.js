@@ -1,8 +1,9 @@
 // The rules of a skilling setup (place.js) and what its inventory does with the tools (cells.js), each
 // condition on its own. What a setup makes of them is in test/shared/setup/skillingSetup.test.js.
 import { describe, expect, it } from 'vitest';
+import { annotateInventory } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
-import { toolCellsOf } from '../../../src/shared/skilling/cells.js';
+import { TOOL_GRID, toolCellsOf } from '../../../src/shared/skilling/cells.js';
 import { skillNotes } from '../../../src/shared/skilling/notes.js';
 import { skillRulesOf } from '../../../src/shared/skilling/place.js';
 import { accountWith, callFor, contextFor, generalActivity, index } from '../setup/data.js';
@@ -83,6 +84,17 @@ describe('toolCellsOf', () => {
     expect(answer(refOf('Dragon axe'))).toEqual({ stand: idOf('Rune axe'), reason: null });
     expect(answer(refOf('Adamant axe'))).toEqual({ covered: idOf('Rune axe'), by: 'grid' });
     expect(answer(refOf('Rune axe'))).toEqual({ own: true, reason: null });
+  });
+
+  it('a tool the wiki packs more of than are held is partly held', () => {
+    const { ctx, call, rules } = rulesOf('woodcutting', ['Rune axe']);
+    const packed = (qty) => {
+      const grid = { ...TOOL_GRID, cells: [{ raw: 'Rune axe', kind: 'item', ref: refOf('Rune axe'), qty, noted: false }, ...Array(27).fill(null)] };
+      return annotateInventory(grid, ctx, call, { mode: 'bank', roles: { worn: [], carried: [], roleOf: () => null, skill: rules } }).cells[0];
+    };
+
+    expect(packed(1)).toMatchObject({ status: 'owned', held: 1 });
+    expect(packed(2)).toMatchObject({ status: 'partial', held: 1, reason: { code: 'INV_PARTIAL', params: { have: 1, need: 2 } } });
   });
 });
 

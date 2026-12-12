@@ -911,6 +911,31 @@ describe('a place that is no boss', () => {
     expect(checkSetup(result, ctx, call)).toEqual([]);
   });
 
+  it('an empty slot under the limit says what keeps it empty', () => {
+    const at = (page, held, limit) => {
+      const activity = skillingActivity(page);
+      const ctx = contextFor(holding(held, HIGH));
+      const call = { ...callFor(activity, activity.variants[0]), risk: { zone: activity.wilderness.zone, kept: 0, limit, on: true } };
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      return result.slots;
+    };
+
+    // Nothing is held for the skill, or what is held may not be lost.
+    expect(at('Abyss/Strategies', ['Rune pickaxe'], 1000).neck.reason).toEqual(reason('KEEP_EMPTY', { why: 'noHelpHere' }));
+    expect(at('Abyss/Strategies', ['Rune pickaxe', 'Amulet of glory'], 1000).neck).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'riskLimit', limit: 1000 }), skipped: [{ reason: { code: 'SKIP_RISK_LIMIT' } }] });
+    // A skill trained in the gear of a fight is in the words of a fight.
+    expect(at('Pay-to-play Prayer training', ['Graceful hood'], 1000).feet.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
+  });
+
+  it('other goods stand in for the wiki\'s in the bank form alone', () => {
+    const altar = skillingActivity('Pay-to-play Prayer training');
+    const bones = (mode) => setup(altar, accountWith({ bank: [{ id: idOf('Dragon bones'), qty: 500 }] }), { label: 'High Magic defence', mode }).inventories[0].cells.find((cell) => cell?.ref.wikiName === 'Superior dragon bones');
+
+    expect(bones('bank')).toMatchObject({ status: 'substitute', reason: { code: 'SKILL_GOODS' } });
+    expect(bones('recommended').status).toBe('missing');
+  });
+
   it('packs food where the wiki packs something to heal with, and other bones for the bones it has not', () => {
     const altar = skillingActivity('Pay-to-play Prayer training');
     const grid = (held) => {
