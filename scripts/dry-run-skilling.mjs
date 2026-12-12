@@ -53,6 +53,7 @@ const WORN = ['weapon', 'shield', 'head', 'cape', 'neck', 'ammo', 'body', 'legs'
 const PIECES = ['head', 'body', 'legs', 'hands', 'feet'];
 // The bosses whose page is a page of a skill: their gear is tools and outfits, as a place's is.
 const SKILL_BOSSES = ['boss:wintertodt', 'boss:tempoross', 'boss:zalcano'];
+const OF_SKILLING = new RegExp(`^(skilling:|(${SKILL_BOSSES.join('|')})\\b)`);
 
 // The faults, in the order the report and the verdict name them, with the words of both.
 const FAULTS = Object.freeze({
@@ -349,7 +350,7 @@ const listedNames = (slot) => listOf(slot?.rows)
   .flatMap((alt) => [stem(alt.ref?.wikiName), lower(alt.ref?.wikiName)]);
 
 // What the check knows of an account: its levels and quests (null where no sync told them), what it holds
-// whole, and the tools of that it can use.
+// whole and has not marked as of no use, and the tools of that it can use.
 function accountFacts(account, data) {
   const held = data.holding(account);
   const levels = account.sections?.skills?.value ?? null;
@@ -357,7 +358,7 @@ function accountFacts(account, data) {
   const has = (skill, level) => levels === null || (levels[skill]?.level ?? 1) >= level;
   const usable = (tool) => has(tool.skill, tool.level) && (tool.quest === null || quests === null || quests[tool.quest] === undefined || quests[tool.quest] === 'FINISHED');
   const wields = (id, tool) => data.gearOf(id)?.slot === 'weapon' && has('attack', tool.attack) && has('agility', tool.agility);
-  const ids = distinct(listOf(account.sections?.bank?.value?.items).map((item) => item.id)).filter((id) => held.qty(id) > 0 && !data.isBroken(id));
+  const ids = distinct(listOf(account.sections?.bank?.value?.items).map((item) => item.id)).filter((id) => held.qty(id) > 0 && !held.marked(id) && !data.isBroken(id));
   const tools = ids.flatMap((id) => (data.toolOfId.has(id) ? [{ id, tool: data.toolOfId.get(id) }] : [])).filter(({ tool }) => usable(tool));
   return { known: held.known, qty: held.qty, usable, wields, ids, tools };
 }
@@ -397,7 +398,7 @@ export function skillingCheck(view, { data, account, kind, skill }) {
   const worn = new Map(slots.filter(([, slot]) => slot.pick).map(([slot, { pick }]) => [slot, pick.ownedId]));
   if (ofSkill) {
     checkTools({ fault, data, facts, worn, inventories });
-    checkSlots({ fault, data, facts, worn, slots, own, composed, skill, skills: kind === 'place' ? listOf(place?.skills) : [skill] });
+    checkSlots({ fault, data, facts, worn, slots, own, composed, skill, inventories, skills: kind === 'place' ? listOf(place?.skills) : [skill] });
   } else if (place !== null) {
     // What a blank slot of a fight's gear is filled by; ammunition goes with the weapon that fires it.
     for (const [slot, { pick, reason }] of slots.filter(([name]) => name !== 'ammo')) {
@@ -446,7 +447,9 @@ function checkTools({ fault, data, facts, worn, inventories }) {
 // alone) only where nothing the wiki lists for it is held, unless the slot says why that is passed over;
 // and a general setup wears what the wiki lists for the skill and nothing else.
 // own: the gear table of the place, null for a general setup. skills: the skills the place trains.
-function checkSlots({ fault, data, facts, worn, slots, own, composed, skill, skills }) {
+function checkSlots({ fault, data, facts, worn, slots, own, composed, skill, skills, inventories }) {
+  // What the setup has already: a saw in the other hand, a grapple packed beside a crossbow that is packed too.
+  const inUse = new Set([...[...worn.values()].map(data.nameOf), ...inventories.flatMap(({ cells, overflow }) => [...listOf(cells), ...listOf(overflow)]).filter(isObject).map((cell) => drawnOf(cell, data) ?? '')].map(stem));
   const moves = skills.some((key) => data.skills.get(key)?.moves === true);
   const onList = data.listed.get(skill) ?? { names: new Set(), ids: new Set() };
   const twoHanded = worn.has('weapon') && data.gearOf(worn.get('weapon'))?.isTwoHanded === true;
@@ -460,15 +463,19 @@ function checkSlots({ fault, data, facts, worn, slots, own, composed, skill, ski
     }
     if ((pick !== null && reason?.code !== 'SKILL_WEIGHT') || (slot === 'shield' && twoHanded)) continue;
     const list = composed ? onList.ids : new Set(listOf(own?.slots[slot]).flatMap((name) => data.resolve(name, slot)));
+    // A grapple beside a packed crossbow: one of what the slot is for goes along already.
+    if (!composed && pick === null && [...list].some((id) => inUse.has(stem(data.nameOf(id))))) continue;
     const said = new Set(listOf(skipped).filter((each) => each.reason?.code !== 'NOT_FOUND').flatMap((each) => [lower(each.ref?.wikiName), lower(each.reason?.params?.item)]));
     // One word on an item speaks for its other version: an uncharged ring asks what the charged one does.
     const could = facts.ids
       .filter((id) => data.gearOf(id)?.slot === slot && !data.toolOfId.has(id) && (list.has(id) || (moves && pick === null && data.light.has(id))))
-      .find((id) => !said.has(lower(data.nameOf(id))) && !said.has(stem(data.nameOf(id))));
+      .find((id) => !said.has(lower(data.nameOf(id))) && ![...said, ...inUse].includes(stem(data.nameOf(id))));
     if (could !== undefined) fault('blankSlot', `${slot}: ${pick === null ? 'blank' : `${pick.name} is worn for run energy`}, and the bank holds ${data.nameOf(could)}`);
     // The tool of the skill is worn, or carried with why.
     if (slot !== 'weapon' || pick !== null || isObject(carried)) continue;
-    const kinds = composed ? [data.skills.get(skill)?.tool] : [...listOf(own?.slots.weapon), ...listOf(own?.slots.twoHanded)].map((name) => data.tools.get(lower(name))?.kind);
+    // Of a list, the tool of the skill where it has one: the Blessed axe of the Volcanic Mine chops nothing.
+    const ofSkill = data.skills.get(skill)?.tool ?? null;
+    const kinds = composed ? [ofSkill] : [...listOf(own?.slots.weapon), ...listOf(own?.slots.twoHanded)].map((name) => data.tools.get(lower(name))?.kind).filter((kind) => ofSkill === null || kind === ofSkill);
     const best = facts.tools.find(({ tool }) => kinds.includes(tool.kind));
     if (best) fault('blankTool', `weapon: blank, and the bank holds ${data.nameOf(best.id)}`);
   }
@@ -658,7 +665,9 @@ export async function measureSkilling(world, { banks = SKILLING_BANKS, forms = S
       for (const id of data.places.keys()) if (!opened.has(id)) fault('notBuilt', `${label}: no skill offers ${id}`);
       for (const problem of switches.problems) fault('switches', problem);
       if (form === 'own') for (const problem of goldenProblems(bankName, opened, data)) fault('golden', `${label}: golden: ${problem}`);
-      for (const line of listOf(await ask(`${label}: the self check`, () => engines.selfCheck(account.id)))) fault('selfCheck', `${label}: self check: ${line}`);
+      // What a boss makes of a bank with every skilling item in it is no matter of this pass.
+      const lines = listOf(await ask(`${label}: the self check`, () => engines.selfCheck(account.id)));
+      for (const line of lines.filter((each) => form !== 'table' || OF_SKILLING.test(each))) fault('selfCheck', `${label}: self check: ${line}`);
     }
   }
   for (let n = network.attempted(); n > 0; n -= 1) fault('requests', 'a request was tried');
