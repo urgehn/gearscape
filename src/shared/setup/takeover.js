@@ -304,12 +304,13 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
       ? rankWeapons(rows.filter((row) => itemClass(row) === cls), { order: ctx.weaponOrder, staffOrder: ctx.staffOrder, bestAmmoStr: bestAmmoStrOf(ownership, index), wilderness: call?.wilderness === true })
       : rankSlot(slot, rows, { cls, weaponRow: null }).filter((row) => itemClass(row) === cls);
     // By one bonus a dragonfire shield stands before a dragon defender: the wiki's order says which of
-    // the two is worn, as it does where a slot is filled (better.js).
+    // the two is worn, as it does where a slot is filled (better.js). What it says may be of another style
+    // by its own bonuses: Barrows gloves stand above Zamorak bracers in 51 of 52 lists.
     const [first] = ranked;
-    const better = first === undefined ? null : betterHeld(ctx, ofTable, { slot, pickId: pool.get(first), held: () => new Map(ranked.map((row) => [row, pool.get(row)])), cls });
-    if (better !== null) ranked.unshift(...ranked.splice(ranked.indexOf(better.row), 1));
+    const better = first === undefined ? null : betterHeld(ctx, ofTable, { slot, pickId: pool.get(first), held: () => pool, cls });
     return [
       ...(pagePick === null ? [] : [{ id: pagePick.ownedId, kind: 'page', variant: table, named: table, judged: true }]),
+      ...(better === null ? [] : [{ id: better.id, kind: 'bank', named: { combatClass: cls }, judged: true }]),
       ...ranked.map((row) => ({ id: pool.get(row), kind: 'bank', judged: true })),
     ];
   };

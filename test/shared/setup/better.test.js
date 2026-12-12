@@ -4,8 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { listIdsOfName } from '../../../src/shared/items/wikiIndex.js';
 import { CLEAR, MOSTLY, asksOrder, betterHeld, buildGearOrder, isOfWholeSet, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
-import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkSetup, otherInventories, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
+import { checkInventory } from '../../../src/shared/setup/inventory.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
@@ -32,6 +33,7 @@ const GHRAZI_RAPIER = 22324;
 const DRAGON_CHAINBODY = 3140;
 const [TREADS, TREADS_PR, TREADS_MAX] = [31088, 31091, 31097];
 const BARROWS_GLOVES = 7462;
+const ZAMORAK_BRACERS = 10368;
 const FEROCIOUS_GLOVES = 22981;
 const DRAGONFIRE_SHIELD = 11283;
 const DRAGON_DEFENDER = 12954;
@@ -881,6 +883,29 @@ describe('better: what the bank holds above a lower row', () => {
     const answer = takeOver(ctx, call, ref, createRoleBook(ctx, call, { worn: [wearing], carried: [] }).roleOf(ref), use);
     return answer === null ? null : answer.covered ? ['covered', answer.covered.ownedId, answer.covered.by] : [answer.stand.kind, answer.stand.ownedId];
   };
+  it("better: the bank's best for a switch may be of another style by its own bonuses, where the order places it higher", () => {
+    // The gladiator of the Colosseum: the page has a table for melee alone, and its inventory packs the gloves of a ranged switch.
+    const melee = [{ label: 'Melee', slots: { weapon: ['Abyssal whip'], hands: ['Ferocious gloves'] } }];
+    const order = ordered([...lists(51, 'hands', 'Barrows gloves', 'Zamorak bracers'), ...lists(1, 'hands', 'Zamorak bracers', 'Barrows gloves'), ...lists(60, 'hands', 'Ferocious gloves', 'Zamorak bracers')]);
+    const bracers = { worn: FEROCIOUS_GLOVES, held: [ZAMORAK_BRACERS, BARROWS_GLOVES], order };
+    expect(switchOf(melee, 'Zaryte vambraces', bracers)).toEqual(['bank', BARROWS_GLOVES]);
+    // Worn, they do the job where they are.
+    expect(switchOf(melee, 'Zaryte vambraces', { ...bracers, worn: BARROWS_GLOVES, held: [ZAMORAK_BRACERS] })).toEqual(['covered', BARROWS_GLOVES, 'worn']);
+    // Where the order does not say it, the best of the style is brought.
+    for (const none of [null, ordered(lists(9, 'hands', 'Barrows gloves', 'Zamorak bracers'))]) expect(switchOf(melee, 'Zaryte vambraces', { ...bracers, order: none })).toEqual(['bank', ZAMORAK_BRACERS]);
+    // checkSetup passes it by the order alone.
+    const activity = syntheticTables(melee, ['{{Inventory|Zaryte vambraces}}']);
+    const ctx = contextFor(holding(ABYSSAL_WHIP, FEROCIOUS_GLOVES, ZAMORAK_BRACERS, BARROWS_GLOVES), { gearOrder: order });
+    const call = callFor(activity, activity.variants[0]);
+    const roles = createRoleBook(ctx, call, { worn: [ABYSSAL_WHIP, FEROCIOUS_GLOVES], carried: [] });
+    const [below] = otherInventories(ctx, call, 'bank', { worn: [ABYSSAL_WHIP, FEROCIOUS_GLOVES], carried: [] });
+    expect(below.cells[0].standIn).toMatchObject({ ownedId: BARROWS_GLOVES, kind: 'bank', cls: 'melee' });
+    const faultsBy = (gearOrder) => checkInventory(below, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles });
+    expect(faultsBy(order)).toEqual([]);
+    expect(faultsBy(ordered([...lists(10, 'hands', 'Barrows gloves', 'Zamorak bracers'), ...lists(10, 'hands', 'Zamorak bracers', 'Barrows gloves')])))
+      .toContain('slot 1: the stand-in Barrows gloves is melee, and Zaryte vambraces is ranged');
+  });
+
   // The Corporeal Beast: one table without a shield list, whose setup wears the defender, and one that writes
   // the dragonfire shield beside the wiki's defender.
   const BEAST = [{ label: 'Stat Draining', style: 'Melee', slots: { weapon: ['Abyssal whip'] } }, { label: 'Quick-Pool', style: 'Melee', slots: { weapon: ['Abyssal whip'], shield: ['Avernic defender / Dragonfire shield', 'Dragon defender'] } }];
