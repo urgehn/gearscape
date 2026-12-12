@@ -4,6 +4,7 @@
 // 11.8; plan task 14 rules 2 and 3, D23; plan item 8 of the simplification). While no account is shown
 // it is the first start (plan item 9).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import pkg from '../../../package.json';
 import { useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { bossPortrait } from '../../../src/renderer/components/bossPortrait.js';
 import { getConnected } from '../../../src/renderer/components/getConnected.js';
@@ -140,7 +141,7 @@ describe('dashboard view', () => {
     // The boss list hangs on the wiki data, the freshness of the task and the steps of a first
     // start on the sync.
     expect(dashboard.reloadOn).toEqual(['data-status', 'sync-status']);
-    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'open-goal', 'show-next', 'add-account']);
+    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'open-goal', 'show-next', 'news-seen', 'add-account']);
     expect(Object.keys(dashboard.inputs)).toEqual(['rsn']);
   });
 
@@ -563,6 +564,22 @@ describe('dashboard view', () => {
 
     expect(markup).not.toContain('task-strip');
     expect(markup).not.toContain('Ready bosses');
+  });
+
+  it('says once after an update what is new, above everything else, and puts it away for good', async () => {
+    const updated = appSettings({ installed: { version: pkg.version, builtAt: NOW - 1000, since: NOW, previous: null } });
+    const markup = render(dashboardData({ settings: updated }));
+    expect(markup.indexOf(`GearScape is updated to ${pkg.version}`)).toBeGreaterThan(-1);
+    expect(markup.indexOf('id="app-news"')).toBeLessThan(markup.indexOf('task-strip'));
+    // Before an account is chosen as well.
+    expect(render(dashboardData({ account: null, settings: updated }))).toContain('id="app-news"');
+
+    const ctx = { api: { settings: { set: vi.fn(async () => ({})) } }, reload: vi.fn() };
+    await dashboard.actions['news-seen'](ctx);
+    expect(ctx.api.settings.set).toHaveBeenCalledExactlyOnceWith({ newsSeen: pkg.version });
+    expect(ctx.reload).toHaveBeenCalledOnce();
+    expect(render(dashboardData({ settings: { ...updated, newsSeen: pkg.version } }))).not.toContain('app-news');
+    expect(render(dashboardData({ settings: null }))).not.toContain('app-news');
   });
 
   it('renders from its arguments alone and changes neither', () => {

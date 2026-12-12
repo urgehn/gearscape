@@ -168,6 +168,8 @@ const isAccountIds = (value) =>
 // The settings that change through accounts.hide, accounts.show and accounts.remove alone, which
 // also take a hidden account out of the accounts the user chose and settle the account shown.
 const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
+// What the main process alone writes: which build runs here (main/installed.js).
+const OWN_SETTINGS = ['installed'];
 // The accounts the user chose, which never name a hidden account: one that does is left out of a
 // patch, so the menu never says "Always using" while nothing it names is shown, and the choice
 // does not come back unasked when the account is shown again.
@@ -419,7 +421,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isPlainObject(patch), CHANNELS.settingsSet, 'an object');
       const before = settings.get();
       const hidden = new Set(before.hiddenAccountIds);
-      const allowed = ([key, value]) => !ACCOUNT_LIST_SETTINGS.includes(key) && !(CHOSEN_ACCOUNT_SETTINGS.includes(key) && hidden.has(value));
+      const allowed = ([key, value]) => !ACCOUNT_LIST_SETTINGS.includes(key) && !OWN_SETTINGS.includes(key) && !(CHOSEN_ACCOUNT_SETTINGS.includes(key) && hidden.has(value));
       try {
         return await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed)));
       } finally {

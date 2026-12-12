@@ -29,7 +29,7 @@ import {
 import { createRemoval, followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
 import { BOSS_ICON_FILES, useBossIcons } from './components/bossIcon.js';
 import { setFold } from './components/fold.js';
-import { pictureFailed } from './components/itemIcon.js';
+import { createPictureRetry, pictureFailed } from './components/itemIcon.js';
 import { sourcesPanel } from './components/sources.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
@@ -76,7 +76,7 @@ const page = {
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false, menu: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -157,7 +157,7 @@ function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy);
   // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
   writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
-  writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view));
+  writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view, state.installed));
   // The chip and the menu it opens keep the keyboard focus on the control that had it, as the
   // navigation does: a choice in the menu writes it anew.
   writeKeepingPlace(writer, page.chip, document, accountChip(state.account, state.sync, state.menu !== null));
@@ -362,6 +362,12 @@ const GLOBAL = {
     // entry, also the one of the view on screen, goes back to its list.
     nav: (ctx, dataset) => ctx.navigate(dataset.view, homeOf(dataset.view)),
     reload: (ctx) => ctx.reload(),
+    // The version at the foot of the sidebar: About in Settings, with what each version brought.
+    about: async (ctx) => {
+      setFold({ shared: sharedState }, 'news', true);
+      await ctx.navigate('settings');
+      ctx.focus('[id="fold-news"]');
+    },
     refresh: refreshNow,
     // The main process opens the URL only when its host is on the allow-list.
     'open-external': (ctx, dataset) => ctx.api.openExternal(dataset.url),
@@ -477,10 +483,18 @@ document.addEventListener('keydown', (event) => {
 // 'error' does not bubble, so it is caught on the way down. An image the wiki
 // could not deliver (offline, a renamed file) is hidden instead of shown broken,
 // after a portrait has asked for the wiki's file itself (see itemIcon.js).
+const retryPicture = createPictureRetry({
+  // A picture of its own: the one in the page is hidden while it is missing, and Chromium loads no hidden one.
+  load: (url) => new Promise((resolve, reject) => Object.assign(new Image(), { onload: resolve, onerror: reject, src: url })),
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+});
+
 document.addEventListener(
   'error',
   (event) => {
-    if (event.target instanceof HTMLImageElement) pictureFailed(event.target);
+    if (!(event.target instanceof HTMLImageElement)) return;
+    pictureFailed(event.target);
+    if (event.target.classList.contains('is-missing') && !api.smoke) retryPicture(event.target);
   },
   true,
 );
@@ -618,6 +632,8 @@ async function start() {
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.
     api.accounts.state().then((sync) => store.set({ sync })),
     loadChip(),
+    // Which build runs here and since when: written once, at the start of the main process.
+    api.settings.get().then((settings) => store.set({ installed: settings?.installed ?? null })).catch((error) => console.error('The version could not be loaded:', error)),
   ]);
   if (VIEWS.length > 0) await navigate(VIEWS[0].id);
 

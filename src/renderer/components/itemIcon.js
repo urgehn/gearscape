@@ -45,6 +45,40 @@ export function pictureFailed(image) {
   image.classList.add('is-missing');
 }
 
+// How long after a picture failed it is asked for again, in milliseconds. A connection that was away for a
+// moment must not leave the initials in its place for as long as the app is open.
+export const RETRY_AFTER_MS = [3_000, 15_000, 60_000];
+
+// Asks again for the pictures pictureFailed() marked missing, and shows each once it is there.
+// load: (url) → Promise, resolved once the picture of that address has arrived. wait: (ms) → Promise.
+// → (image) → Promise, settled when the picture is shown or given up. An address is asked for once for
+// all the pictures that wait for it, at most RETRY_AFTER_MS.length times while the app is open.
+export function createPictureRetry({ load, wait }) {
+  const asked = new Map(); // address → Promise<boolean>: whether it came at last
+
+  async function ask(url) {
+    for (const ms of RETRY_AFTER_MS) {
+      await wait(ms);
+      try {
+        await load(url);
+        return true;
+      } catch {
+        // Not there yet.
+      }
+    }
+    return false;
+  }
+
+  return async function retry(image) {
+    const url = image.src;
+    if (typeof url !== 'string' || !url.startsWith(WIKI_IMAGES)) return;
+    if (!asked.has(url)) asked.set(url, ask(url));
+    if (!(await asked.get(url)) || image.src !== url || image.isConnected === false) return;
+    image.src = url;
+    image.classList.remove('is-missing');
+  };
+}
+
 // → the letters that stand for an item without a picture: the first letter or digit of each of
 // its first two words, in capitals ("Rune crossbow" → "RC", "Dharok's greataxe" → "DG"). What
 // stands in brackets is a version and is left out. '?' for a name that has no such letter.

@@ -240,6 +240,8 @@ export const appSettings = (overrides = {}) => ({
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],
+  installed: null,
+  newsSeen: null,
   ...overrides,
 });
 

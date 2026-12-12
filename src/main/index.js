@@ -200,6 +200,7 @@ async function createServices() {
 
   const settings = createSettings(path.join(userData, 'settings.json'));
   await loadOrCarryOn('the settings', () => settings.load());
+  await loadOrCarryOn('which build ran last', () => noteInstalled(settings, BUILD));
   const store = createAccountStore(path.join(userData, 'accounts'));
   await loadOrCarryOn('the stored accounts', () => store.load());
 

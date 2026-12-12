@@ -11,6 +11,8 @@
 
 .setting-line strong { color: var(--text-white); }
 
+.setting-news { margin-bottom: 12px; }
+
 /* RuneLite's license under the line that credits it (the About card): the small print of the
    card, one click away, in a box sunk into it. */
 .setting-license {

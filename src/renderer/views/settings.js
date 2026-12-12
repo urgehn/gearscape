@@ -7,11 +7,11 @@
 // the main process, which stores it; the view then shows what the main process answers.
 import '../styles/blocks.css';
 import '../styles/settings.css';
-import pkg from '../../../package.json';
 import { formatAge, formatNumber } from '../../shared/format.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../../shared/setup/risk.js';
 import { idPart } from '../components/accountMenu.js';
+import { releaseList, versionLines } from '../components/appVersion.js';
 import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
 import { fold, foldOpen } from '../components/fold.js';
 import { reasonList } from '../components/reasonLine.js';
@@ -309,10 +309,11 @@ function dataSection(datasets, state) {
 // conditions ask that its copyright line, the conditions and the disclaimer come with every copy:
 // the line names the license and the holder, and the whole text is one click away, behind a fold
 // as every other part of the app that is read on request.
-function aboutSection(state) {
+function aboutSection(data, state) {
   return html`<section class="card">
     <div class="card-header"><div class="card-title">About</div></div>
-    <div class="setting-line">GearScape ${pkg.version}</div>
+    ${versionLines(data.settings?.installed ?? null)}
+    ${fold('news', "What's new", foldOpen(state, 'news'), releaseList(), 'setting-news')}
     <div class="setting-line">
       Data from the OSRS Wiki, CC BY-NC-SA 3.0.
       <button type="button" class="link" data-action="open-external" data-url="${WIKI_URL}">oldschool.runescape.wiki</button>
@@ -357,7 +358,7 @@ export default {
       ${slayerSection(data)}
       ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
-      ${aboutSection(state)}
+      ${aboutSection(data, state)}
     </div>`;
   },
 

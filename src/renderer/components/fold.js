@@ -24,6 +24,7 @@ export const FOLDS = Object.freeze([
   'runelite', // the field of another RuneLite folder, while everything is found (views/settings.js)
   'accounts', // the accounts the app knows, and how one is chosen (views/account.js)
   'account-list', // every account the app knows, with a box to show or hide each (views/settings.js)
+  'news', // what each version of the app brought (views/settings.js)
   'license', // the whole text of RuneLite's license (views/settings.js)
   'notFound', // what "From my bank" did not find of a wiki inventory, under each inventory it draws (foundOnly.js)
   'routeLocked', // the ways to a place that need an unlock, under each place of Getting there (gettingThere.js)

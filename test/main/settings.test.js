@@ -23,6 +23,8 @@ const DEFAULTS = {
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],
+  installed: null,
+  newsSeen: null,
 };
 
 let dir;
@@ -683,5 +685,20 @@ describe('the Wilderness settings', () => {
     await fs.writeFile(file, JSON.stringify({ wildernessRiskOff: ['boss:vetion', 'elsewhere'], wildernessKept: 1, assumePotions: false }));
 
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, wildernessKept: 1, assumePotions: false });
+  });
+});
+
+describe('which build runs here', () => {
+  const INSTALLED = { version: '2.1.0', builtAt: 5_000, since: 9_000, previous: '2.0.0' };
+
+  it('settings: installed and newsSeen are kept and read again; anything that is not their form is refused', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(await settings.set({ installed: { ...INSTALLED, extra: 1 }, newsSeen: '2.1.0' })).toEqual({ ...DEFAULTS, installed: INSTALLED, newsSeen: '2.1.0' });
+    for (const refused of ['2.1.0', [], {}, { ...INSTALLED, version: 'new' }, { ...INSTALLED, builtAt: '5000' }, { ...INSTALLED, since: null }, { ...INSTALLED, previous: 2 }]) {
+      expect((await settings.set({ installed: refused })).installed, JSON.stringify(refused)).toEqual(INSTALLED);
+    }
+    for (const refused of [2, '2.1', '<b>', '2.1.0\n']) expect((await settings.set({ newsSeen: refused })).newsSeen).toBe('2.1.0');
+    await expect(createSettings(file).load()).resolves.toMatchObject({ installed: INSTALLED, newsSeen: '2.1.0' });
   });
 });

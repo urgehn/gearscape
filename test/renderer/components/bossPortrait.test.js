@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BOSS_ICON_FILES, useBossIcons } from '../../../src/renderer/components/bossIcon.js';
 import { PORTRAIT_SIZES, TILE_BORDER, bossInitials, bossPortrait } from '../../../src/renderer/components/bossPortrait.js';
-import { pictureFailed, wikiThumbUrl } from '../../../src/renderer/components/itemIcon.js';
+import { RETRY_AFTER_MS, createPictureRetry, pictureFailed, wikiThumbUrl } from '../../../src/renderer/components/itemIcon.js';
 import { toString } from '../../../src/renderer/html.js';
 import { readSheet, sheetRules, valueIn } from '../styles.js';
 import { HOSTILE } from '../views/samples.js';
@@ -213,6 +213,56 @@ describe('pictureFailed', () => {
       expect(image.src).toBe('thumb');
       expect([...image.classes]).toEqual(['is-missing']);
     }
+  });
+});
+
+describe('a picture that failed is asked for again', () => {
+  const image = (src) => {
+    const classes = new Set(['is-missing']);
+    return { src, isConnected: true, classes, classList: { remove: (name) => classes.delete(name) } };
+  };
+  // A wiki that answers from the nth time on.
+  function wiki(from) {
+    const [asked, waited] = [[], []];
+    return {
+      asked,
+      waited,
+      retry: createPictureRetry({
+        load: async (url) => {
+          asked.push(url);
+          if (asked.length < from) throw new Error('away');
+        },
+        wait: async (ms) => waited.push(ms),
+      }),
+    };
+  }
+
+  it('once for all that wait for the same address, and shown when it comes', async () => {
+    const { asked, waited, retry } = wiki(2);
+    const pouches = [image(`${IMAGES}Rune_pouch.png`), image(`${IMAGES}Rune_pouch.png`)];
+    await Promise.all(pouches.map(retry));
+    expect(asked).toHaveLength(2);
+    expect(waited).toEqual(RETRY_AFTER_MS.slice(0, 2));
+    for (const pouch of pouches) expect([...pouch.classes]).toEqual([]);
+  });
+
+  it('a few times only; one that never comes keeps its initials', async () => {
+    const { asked, retry } = wiki(99);
+    const pouch = image(`${IMAGES}Rune_pouch.png`);
+    await retry(pouch);
+    await retry(pouch);
+    expect(asked).toHaveLength(RETRY_AFTER_MS.length);
+    expect([...pouch.classes]).toEqual(['is-missing']);
+  });
+
+  it('a picture that is gone, shows another item by now, or is not of the wiki is left alone', async () => {
+    const { asked, retry } = wiki(1);
+    const gone = Object.assign(image(`${IMAGES}A.png`), { isConnected: false });
+    await retry(gone);
+    expect([...gone.classes]).toEqual(['is-missing']);
+    const own = image('assets/logo.png');
+    await retry(own);
+    expect(asked).toEqual([`${IMAGES}A.png`]);
   });
 });
 

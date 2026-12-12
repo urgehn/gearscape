@@ -49,6 +49,8 @@ const SETTINGS = {
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],
+  installed: null,
+  newsSeen: null,
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes
@@ -1259,6 +1261,14 @@ describe('settings', () => {
 
     expect(settings.set.mock.calls).toEqual([[{ assumePotions: false }]]);
     expect(answer).toEqual({ ...SETTINGS, assumePotions: false });
+  });
+
+  it('set does not take from the page which build runs here, and takes the news it put away', async () => {
+    const { call, settings } = setup();
+
+    await call(CHANNELS.settingsSet, { installed: { version: '9.9.9', builtAt: 1, since: 1, previous: null }, newsSeen: '2.1.0' });
+
+    expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
   });
 
   // sync.select refuses a hidden account. As the choice of the page it would say "Always using"

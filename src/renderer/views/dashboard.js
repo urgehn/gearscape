@@ -10,9 +10,11 @@ import '../styles/blocks.css';
 import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
+import { BUILD } from '../../shared/build.js';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
 import { DASHBOARD_SHOWN } from '../../shared/progress/rank.js';
+import { newsCard } from '../components/appVersion.js';
 import { bossFacts, openButton } from '../components/bossRow.js';
 import { getConnected } from '../components/getConnected.js';
 import { goalRow } from '../components/goalRow.js';
@@ -221,10 +223,11 @@ export default {
     if (!isRecord(active) || !isRecord(active.account)) {
       // Where every account is hidden from GearScape, the card says so, with the way to them.
       const hidden = Array.isArray(data?.settings?.hiddenAccountIds) ? data.settings.hiddenAccountIds.length : 0;
-      return html`<div class="stack">${getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null, hidden }, state)}</div>`;
+      return html`<div class="stack">${newsCard(data?.settings)}${getConnected({ sync: data?.sync ?? null, datasets: data?.datasets ?? null, hidden }, state)}</div>`;
     }
     const accountId = active.account.id;
     return html`<div class="stack">
+      ${newsCard(data.settings)}
       ${taskPart(data, accountId, state.now)}
       ${nextPart(data, accountId, state.now)}
       ${readyPart(data, accountId, state.now)}
@@ -261,6 +264,15 @@ export default {
       const next = ctx.data?.next;
       if (!isRecord(next)) return undefined;
       return ctx.navigate('next', nextListPatch(next.accountId));
+    },
+
+    // "Got it": the news of this version stays away from now on.
+    async 'news-seen'(ctx) {
+      try {
+        await ctx.api.settings.set({ newsSeen: BUILD.version });
+      } finally {
+        await ctx.reload();
+      }
     },
 
     // The form of a first start: adds an account by its name (addAccount.js).

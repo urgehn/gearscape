@@ -190,3 +190,16 @@
 .text-muted { color: var(--text-muted); }
 .status-ok { color: var(--green-light); }
 .status-missing { color: var(--orange-light); }
+
+/* What a version of the app brought: in About of Settings and, after an update, on the Dashboard. */
+.release + .release { margin-top: 14px; }
+.release-head { margin-bottom: 4px; font-size: 13px; }
+.release-date { color: var(--text-secondary); font-size: 12px; }
+
+.release-changes {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+}

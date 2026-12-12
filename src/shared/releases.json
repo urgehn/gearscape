@@ -1,0 +1,17 @@
+[
+  {
+    "version": "2.1.0",
+    "date": "2026-12-12",
+    "changes": [
+      "Skilling: gear and inventory for 17 skills, with a setup for places such as Guardians of the Rift and Volcanic Mine.",
+      "The best item your bank holds now takes over from a lower row of the wiki's list, in every setup.",
+      "Copy to RuneLite: a setup as text for the plugins Inventory Setups and Bank Tag Layouts.",
+      "The version and the day of the last update stand at the foot of the menu."
+    ]
+  },
+  {
+    "version": "2.0.0",
+    "date": "2026-10-16",
+    "changes": ["The new GearScape: setups from your own bank, bosses, Slayer tasks, quests, diaries and next steps."]
+  }
+]

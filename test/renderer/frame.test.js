@@ -20,6 +20,8 @@ import {
   taskBanner,
   viewById,
 } from '../../src/renderer/frame.js';
+import pkg from '../../package.json';
+import { versionLine } from '../../src/renderer/components/appVersion.js';
 import { escapeHtml, toString } from '../../src/renderer/html.js';
 import { VIEWS as APP_VIEWS } from '../../src/renderer/views/index.js';
 import { reason, reasonSentence } from '../../src/shared/setup/reasons.js';
@@ -232,8 +234,10 @@ describe('navList', () => {
 
     expect(nav).toBe(`${label('You')}${entry('account', 'Account')}${entry('bank', 'Bank', true)}`);
     expect(toString(navFoot(VIEWS, 'bank'))).toBe(
-      `<button type="button" class="nav-link nav-foot-link" id="nav-settings" data-action="nav" data-view="settings">${toString(navIcon('settings'))}<span class="nav-text">Settings</span></button>`,
+      `<button type="button" class="nav-link nav-foot-link" id="nav-settings" data-action="nav" data-view="settings">${toString(navIcon('settings'))}<span class="nav-text">Settings</span></button>${toString(versionLine(null))}`,
     );
+    const installed = { version: pkg.version, builtAt: 1, since: NOW, previous: null };
+    expect(toString(navFoot(VIEWS, 'bank', installed))).toContain(toString(versionLine(installed)));
     expect(toString(navFoot(VIEWS, 'settings'))).toContain('class="nav-link nav-foot-link active" id="nav-settings" data-action="nav" data-view="settings" aria-current="page"');
   });
 

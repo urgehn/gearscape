@@ -445,7 +445,15 @@ describe('the Wiki data section', () => {
 describe('the About section', () => {
   it('shows the version of the app', () => {
     expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(card(render(settingsData()), 'About')).toContain(`<div class="setting-line">GearScape ${version}</div>`);
+    expect(card(render(settingsData()), 'About')).toContain(`<div class="setting-line"><strong>GearScape ${version}</strong></div>`);
+  });
+
+  it('says when it was updated, and behind a fold what each version brought', () => {
+    const since = new Date(2026, 11, 12, 14, 20).getTime();
+    const data = settingsData({ settings: appSettings({ installed: { version, builtAt: since - 1000, since, previous: '2.0.0' } }) });
+    expect(card(render(data), 'About')).toContain('Updated 12 Dec 2026, 14:20.');
+    expect(card(render(data), 'About')).not.toContain('class="release"');
+    expect(card(render(data, opened('news')), 'About')).toContain(`<strong>${version}</strong>`);
   });
 
   it('credits the wiki with its licence and links to it through the main process', () => {

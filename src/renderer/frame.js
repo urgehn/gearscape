@@ -5,6 +5,7 @@
 
 import { formatAge, formatNumber } from '../shared/format.js';
 import { accountMenu } from './components/accountMenu.js';
+import { versionLine } from './components/appVersion.js';
 import { emptyState } from './components/emptyState.js';
 import { reasonList } from './components/reasonLine.js';
 import { html, raw } from './html.js';
@@ -186,8 +187,9 @@ export function navList(views, activeId) {
 }
 
 // The views pinned at the foot of the sidebar, just above the account chip: entries as those of
-// the list, which the mark of the active view does not slide to; the entry's own wash marks it.
-export function navFoot(views, activeId) {
+// the list, which the mark of the active view does not slide to; the entry's own wash marks it. Below them
+// the version of the app and when it was last updated. installed: settings.installed, or null.
+export function navFoot(views, activeId, installed = null) {
   return html`${FOOT_VIEWS.map((id) => views.find((view) => view.id === id))
     .filter((view) => view !== undefined)
     .map((view) => {
@@ -195,7 +197,7 @@ export function navFoot(views, activeId) {
       return html`<button type="button" class="nav-link nav-foot-link${active ? ' active' : ''}" id="nav-${view.id}" data-action="nav" data-view="${view.id}"${
         active ? html` aria-current="page"` : ''
       }>${navIcon(view.id)}<span class="nav-text">${view.title}</span></button>`;
-    })}`;
+    })}${versionLine(installed)}`;
 }
 
 // How many accounts are logged in to RuneLite right now besides the one shown.

@@ -103,6 +103,21 @@ export function slugOf(text, max = SLUG_MAX) {
   return slug.replace(/^-+/, '').slice(0, max).replace(/-+$/, '');
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// A day written YYYY-MM-DD as it is read: "12 Dec 2026". The text itself when it is no such day.
+export function dayWords(day) {
+  const [, year, month, date] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) ?? [];
+  return MONTHS[Number(month) - 1] === undefined ? String(day) : `${Number(date)} ${MONTHS[Number(month) - 1]} ${year}`;
+}
+
+// The moment of an epoch-millisecond time on the clock of this computer: "12 Dec 2026, 14:05".
+export function momentWords(ms) {
+  const date = isKnownNumber(ms) ? new Date(ms) : null;
+  if (date === null || Number.isNaN(date.getTime())) return UNKNOWN;
+  return `${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()}, ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
+}
+
 // The UTC day of an epoch-millisecond time as YYYY-MM-DD.
 export function formatDay(ms) {
   if (!isKnownNumber(ms)) return UNKNOWN;

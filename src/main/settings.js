@@ -27,6 +27,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   wildernessKept: RISK_DEFAULTS.kept,
   wildernessLimit: RISK_DEFAULTS.limit,
   wildernessRiskOff: Object.freeze([]), // activity ids
+  // Which build runs here and since when, and the version whose news was put away (main/installed.js).
+  installed: null,
+  newsSeen: null,
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -45,6 +48,8 @@ const MAX_ACTIVITY_ID = 120;
 const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:', 'skilling:'];
 const CONTROL = /\p{Cc}/u;
 
+const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
 const isText = (value, max) => typeof value === 'string' && value.length >= 1 && value.length <= max;
@@ -62,12 +67,23 @@ const isActivityId = (value) =>
   isText(value, MAX_ACTIVITY_ID) && ACTIVITY_PREFIXES.some((prefix) => value.startsWith(prefix) && value.length > prefix.length) && !CONTROL.test(value);
 const isActivityList = (value) => Array.isArray(value) && value.length <= MAX_RISK_OFF && value.every(isActivityId);
 
+const isVersionOrNull = (value) => value === null || (typeof value === 'string' && VERSION.test(value));
+const isInstalled = (value) =>
+  value === null ||
+  (typeof value === 'object' &&
+    typeof value.version === 'string' &&
+    VERSION.test(value.version) &&
+    Number.isFinite(value.builtAt) &&
+    Number.isFinite(value.since) &&
+    isVersionOrNull(value.previous ?? null));
+
 // A list or a map is kept as a frozen copy of its own: neither the caller that passed it in nor one
 // that get() handed it to can change the settings through it. The rest is kept as it is.
 const KEEP = {
   hiddenAccountIds: (ids) => Object.freeze([...new Set(ids)]),
   hiddenAccountNames: (names) => Object.freeze({ ...names }),
   wildernessRiskOff: (ids) => Object.freeze([...new Set(ids)]),
+  installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -112,6 +128,7 @@ function validEntries(input, validators) {
  * 500 of them to a name, and one entry that is not valid makes the whole list or map not valid.
  * wildernessKept is one of KEPT_SETTINGS and wildernessLimit one of LIMIT_SETTINGS (risk.js), each
  * a number; wildernessRiskOff a list of at most 300 activity ids, kept without repeats.
+ * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -130,6 +147,8 @@ export function createSettings(file, { platform = process.platform } = {}) {
     wildernessKept: (value) => KEPT_SETTINGS.includes(value),
     wildernessLimit: (value) => LIMIT_SETTINGS.includes(value),
     wildernessRiskOff: isActivityList,
+    installed: isInstalled,
+    newsSeen: isVersionOrNull,
   };
   let current = { ...DEFAULT_SETTINGS };
 

@@ -3,6 +3,7 @@
 // exists. A name in the markup without a handler would be a dead button.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import pkg from '../../../package.json';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { FOLDS, KEYED_FOLDS, setFold } from '../../../src/renderer/components/fold.js';
 import { NAV_GROUPS, focusSelector, pageTitle } from '../../../src/renderer/frame.js';
@@ -59,6 +60,7 @@ import {
 const GLOBAL_ACTIONS = [
   'nav',
   'reload',
+  'about',
   'refresh',
   'open-external',
   'open-slayer',
@@ -98,6 +100,8 @@ const SAMPLES = {
   dashboard: [
     FRESH_INSTALL().dashboard,
     dashboardData(),
+    // After an update, with what is new.
+    dashboardData({ settings: appSettings({ installed: { version: pkg.version, builtAt: NOW - DAY, since: NOW, previous: null } }) }),
     ...['notSynced', 'noTask', 'bossUnnamed', 'noTier', 'runelite', 'unknown', 'bossTask'].map((kind) => dashboardData({ slayer: slayerSample(kind).slayer })),
     dashboardData({ list: bossList({ rows: bossList().rows.filter((row) => row.state !== 'ready'), missing: ['gear-tables'], errors: 1 }) }),
     dashboardData({ account: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }) }),
