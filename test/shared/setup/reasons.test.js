@@ -29,6 +29,7 @@ const CATALOGUE = [
   'FILL_DPS ESTIMATE info',
   // 9.2 Details
   'WIKI_EQUIVALENT RULE info',
+  'SAME_FORM RULE info',
   'WIKI_EQUAL_ALT WIKI info',
   'ALTERNATIVE WIKI info',
   'TWO_HANDED_CHOICE RULE info',
@@ -445,6 +446,16 @@ const SENTENCES = [
     'WIKI_EQUIVALENT',
     { ownedName: 'Slayer helmet (i)', wikiName: 'Slayer helmet' },
     "Your Slayer helmet (i) counts as the wiki's Slayer helmet.",
+  ],
+  [
+    'SAME_FORM',
+    { ownedName: 'Slayer helmet', wikiName: 'Slayer helmet (i)', cls: 'melee', where: 'task' },
+    "Your Slayer helmet counts as the wiki's Slayer helmet (i): on a Slayer task it gives the same bonus in melee.",
+  ],
+  [
+    'SAME_FORM',
+    { ownedName: 'Black mask (i)', wikiName: 'Slayer helmet (i)', cls: 'magic', where: 'task' },
+    "Your Black mask (i) counts as the wiki's Slayer helmet (i): on a Slayer task it gives the same bonus with Magic.",
   ],
   [
     'WIKI_EQUAL_ALT',
@@ -1902,8 +1913,9 @@ describe('reasons: the catalogue', () => {
     // 3 of the weapon that is worn with what it fires (AMMO_ABOVE, in 9.1, SKIP_NOT_READY, in 9.3, and
     // WEAPON_NO_AMMO, in 9.4).
     // 1 of the Slayer activities that are in the Wilderness throughout (WILDERNESS_ONLY, in 9.5).
-    expect(codes).toHaveLength(250);
-    expect(new Set(codes).size).toBe(250);
+    // 1 of the lesser forms of a listed item (SAME_FORM, in 9.2).
+    expect(codes).toHaveLength(251);
+    expect(new Set(codes).size).toBe(251);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

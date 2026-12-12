@@ -567,6 +567,10 @@ const diaryGap = refusing(
   },
 );
 
+// SAME_FORM: the style in which two forms of an item do the same, and where they work at all.
+const IN_STYLE = { melee: 'in melee', ranged: 'with Ranged', magic: 'with Magic' };
+const SAME_WHERE = { task: 'on a Slayer task' };
+
 // CA_TASK_DONE: true, false, or not given where the exporter's task list does not say.
 const caTaskDone = refusing(
   (params) => (!has(params.done) || typeof params.done === 'boolean' ? null : 'done'),
@@ -654,6 +658,11 @@ const CATALOGUE = {
 
   // 9.2 Details (zero or more per slot)
   WIKI_EQUIVALENT: ['RULE', 'info', 'ownedName wikiName', '', "Your {ownedName} counts as the wiki's {wikiName}."],
+  // A form of an item that does in a style what the one the wiki lists does (lesserForms.js).
+  SAME_FORM: ['RULE', 'info', 'ownedName wikiName cls where', '', refusing(
+    (params) => (!Object.hasOwn(IN_STYLE, params.cls) ? 'cls' : Object.hasOwn(SAME_WHERE, params.where) ? null : 'where'),
+    (params) => `Your {ownedName} counts as the wiki's {wikiName}: ${SAME_WHERE[params.where]} it gives the same bonus ${IN_STYLE[params.cls]}.`,
+  )],
   WIKI_EQUAL_ALT: ['WIKI', 'info', 'others', '', 'The wiki lists it as equal to {others}.'],
   ALTERNATIVE: ['WIKI', 'info', 'item kind row of', '', by('kind', {
     twoHanded: 'Alternative: {item} (two-handed), wiki choice {row} of {of}.',

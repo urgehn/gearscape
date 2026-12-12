@@ -20,7 +20,7 @@ import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { isOnlyTipped } from './ammunition.js';
 import { listNameOf } from './better.js';
-import { checkAmmunition, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
+import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -1203,6 +1203,9 @@ export function checkSetup(result, ctx, call) {
 
   // 9k. A weapon fires what the bank holds for it, or says that it holds nothing (checkAmmunition()).
   for (const [name, what] of checkAmmunition(ctx, call, slots)) fault(name, what);
+
+  // 9l. What stands at a row of the list that does not name it is a form of what the row names (checkForms()).
+  for (const [name, what] of checkForms(ctx, call, slots)) fault(name, what);
 
   // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.
   const weaponWhy = slots.weapon?.reason;

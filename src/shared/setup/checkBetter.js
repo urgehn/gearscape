@@ -5,6 +5,7 @@
 //
 // Not read again here: whether an item is of a god of the dungeon.
 
+import { LESSER_FORMS } from '../data/lesser-forms.js';
 import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { isOnlyTipped } from './ammunition.js';
@@ -226,4 +227,31 @@ export function checkAmmunition(ctx, call, slots) {
   if (named(ammo.ownedId) || !named(above.ownedId, above.row) || !(ownership.qty(above.ownedId) > 0)) say(`${ammo.name} is worn for ${above.name}, and the list does not name the second alone, or it is not held`);
   if (call.wilderness === true) say(`${ammo.name} is worn for ${above.name}, in a setup for the Wilderness`);
   return found;
+}
+
+// ctx, call: as checkSetup() takes them. slots: the SlotBank of each worn slot. → [[slot, what is wrong]] of the
+// items that stand at a row of the list that does not name them: a lesser form of what it names, which does the
+// same here and says so (lesserForms.js), and nothing else but what a task or a set puts in the slot.
+export function checkForms(ctx, call, slots) {
+  const { index, ownership } = ctx;
+  const weapon = slots.weapon?.pick ?? null;
+  const style = styleWorn(call.variant, weapon === null ? null : index.equipmentFor(weapon.ownedId));
+  return WORN.flatMap((name) => {
+    const { pick = null, details, reason: why } = slots[name] ?? {};
+    if (!Number.isInteger(pick?.wikiRow) || ['REQUIRED', 'SET_PIECE'].includes(why?.code)) return [];
+    const there = listOf(call.variant?.gear?.slots?.[name]).filter((cell) => cell.row === pick.wikiRow).flatMap((cell) => cell.parts).flatMap((part) => listOf(part.tiers[pick.wikiTier - 1]?.alts));
+    if (there.some((alt) => alt.ref.itemIds.includes(pick.ownedId))) return [];
+    const said = listOf(details).find((each) => each?.code === 'SAME_FORM')?.params;
+    const listed = there.find((alt) => alt.ref.wikiName === said?.wikiName);
+    if (listed === undefined) return [[name, `${pick.name} stands at wiki choice ${pick.wikiRow}, which does not name it`]];
+    const isOf = (form) => index.equipmentIdsOfName(form).some((id) => id === pick.ownedId || index.aliasesOf(id).includes(pick.ownedId));
+    const row = LESSER_FORMS.find((each) => isOf(each.form) && index.equipmentIdsOfName(each.of).some((id) => listed.ref.itemIds.includes(id)));
+    const better = ownership.find(listed.ref);
+    return [
+      row === undefined ? 'of which it is no form' : null,
+      said.cls !== style || (style !== 'melee' && !/\(i\)$/.test(row?.form ?? '')) ? `for ${said.cls}, and the setup fights for ${style}` : null,
+      call.taskCtx?.onTask !== true ? 'off task' : null,
+      better !== null && !better.marked && better.cls !== 'broken' ? 'which is held' : null,
+    ].filter((what) => what !== null).map((what) => [name, `${pick.name} counts as ${said.wikiName}, ${what}`]);
+  });
 }
