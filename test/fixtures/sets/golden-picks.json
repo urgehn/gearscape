@@ -220,7 +220,7 @@
    "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
    "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
    "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
-   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=23973:SET_PIECE cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=23977:SET_PIECE legs=23981:SET_PIECE hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets=crystal special="
   },
   "Chambers of Xeric/Strategies#g9": {
    "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
@@ -710,7 +710,7 @@
    "late": "weapon=25865:WIKI_RANK shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:WIKI_RANK neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:WIKI_TOP legs=27241:WIKI_TOP hands=26235:WIKI_TOP feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
    "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
    "void": "weapon=12926:WIKI_RANK shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:WIKI_RANK feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
-   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+   "sets": "weapon=25862:WIKI_RANK shield=-:KEEP_EMPTY head=23973:SET_PIECE cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=23977:SET_PIECE legs=23981:SET_PIECE hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets=crystal special="
   },
   "Abyssal Sire/Strategies#g3": {
    "early": "weapon=1333:FILL_STAT shield=1201:FILL_STAT head=1163:FILL_STAT cape=10498:FILL_STAT neck=1725:FILL_STAT ammo=-:KEEP_EMPTY body=544:FILL_STAT legs=542:FILL_STAT hands=1065:FILL_STAT feet=4131:WIKI_RANK ring=-:KEEP_EMPTY sets= special=",

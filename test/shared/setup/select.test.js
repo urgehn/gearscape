@@ -794,16 +794,21 @@ describe('select', () => {
     expect(select(crossbow, holding([RUNE_CROSSBOW, KARILS_LEATHERTOP])).slots.body.pick).toMatchObject({ ownedId: KARILS_LEATHERTOP, wikiRow: 1 });
 
     // The same for a weapon. The wiki lists the bow with the note of the crystal set; without
-    // the armour it is passed over, and it does not come back as the best ranged weapon found.
-    const bows = syntheticActivity({ weapon: ['Twisted bow', 'Bow of Faerdhinen [With full crystal armour and Bow of Faerdhinen]'] });
-    const { weapon } = select(bows, holding([BOW_OF_FAERDHINEN])).slots;
+    // the armour it is passed over for the next weapon of the list.
+    const bows = syntheticActivity({ weapon: ['Twisted bow', 'Bow of Faerdhinen [With full crystal armour and Bow of Faerdhinen]', 'Toxic blowpipe'] });
+    const { weapon } = select(bows, holding([BOW_OF_FAERDHINEN, TOXIC_BLOWPIPE])).slots;
+    expect(weapon.pick).toMatchObject({ ownedId: TOXIC_BLOWPIPE, wikiRow: 3 });
     expect(skips(weapon)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Bow of Faerdhinen', 'SKIP_CONDITION']]);
     expect(weapon.skipped[1].reason.params.text).toBe('With full crystal armour and Bow of Faerdhinen');
-    expect(weapon.pick).toBeNull();
-    // The bow was found and passed over, so "nothing for this slot was found" would be false.
-    expect(weapon.reason).toEqual(reason('KEEP_EMPTY', { why: 'nothingUseful' }));
-    // A bow the list does not name fills the slot.
-    expect(select(bows, holding([BOW_OF_FAERDHINEN, 12788])).slots.weapon.pick).toMatchObject({ ownedId: 12788, wikiRow: null });
+    // Where the bank holds no other weapon of the list, the bow is worn as the list has it: it is stronger
+    // than a Magic shortbow (i), which the list does not name, and better than an empty hand.
+    for (const held of [[BOW_OF_FAERDHINEN], [BOW_OF_FAERDHINEN, 12788]]) {
+      const alone = select(bows, holding(held)).slots.weapon;
+      expect(alone.pick).toMatchObject({ ownedId: BOW_OF_FAERDHINEN, wikiRow: 2 });
+      expect(skips(alone)).toEqual([['Twisted bow', 'NOT_FOUND']]);
+    }
+    // A bow that is not held is not found, whatever its note asks for.
+    expect(skips(select(bows, holding([TOXIC_BLOWPIPE])).slots.weapon)).toEqual([['Twisted bow', 'NOT_FOUND'], ['Bow of Faerdhinen', 'NOT_FOUND']]);
   });
 
   it("select: Karil's leathertop is still a fill at Zulrah with the mid bank", () => {

@@ -143,6 +143,7 @@ export function buildActivity(spec, env) {
     const item = {
       taskHeadgear: everyId((id) => conditionIndex.isTaskHeadgear(id)),
       sets: setIds.filter((set) => everyId((id) => conditionIndex.setOf(id) === set || conditionIndex.setWeaponOf(id) === set)),
+      companionOf: setIds.filter((set) => everyId((id) => conditionIndex.setWeaponOf(id) === set)),
     };
     const textEnv = { ...tableEnv, item };
     const rows = wearable.length === 0

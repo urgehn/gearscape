@@ -30,6 +30,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { piecesWithoutSet } from './setOfWeapon.js';
 import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
 import { ammoKindOf, weaponFacts } from './weapons.js';
@@ -1183,6 +1184,9 @@ export function checkSetup(result, ctx, call) {
     const as = listNameOf(ctx, name, pick.ownedId);
     if ((params.as ?? null) !== as) fault(name, as === null ? `the lists know ${pick.name} by its own name, and the reason speaks of ${params.as}` : `the lists know ${pick.name} as ${as}, and the reason does not say so`);
   }
+
+  // 9j. A piece that comes from the bank and not from a list is worn with its whole set and its weapon.
+  for (const { slot, what } of piecesWithoutSet(ctx, slots)) fault(slot, what);
 
   // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.
   const weaponWhy = slots.weapon?.reason;
