@@ -8,7 +8,8 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { datasetValues, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
 import {
-  UPGRADE_BANKS, UPGRADE_FAULTS, UPGRADE_GOLDEN, firstLines, goldenProblems, measureUpgrades, pageLines, upgradesAccount, upgradesArgs, upgradesFor, upgradesReport, upgradesVerdict, upgradesWorld,
+  UPGRADE_BANKS, UPGRADE_FAULTS, UPGRADE_GOLDEN, appProblem, firstLines, goldenProblems, measureUpgrades, pageLines, upgradesAccount, upgradesArgs, upgradesFor, upgradesReport, upgradesVerdict,
+  upgradesWorld,
 } from '../../scripts/dry-run-upgrades.mjs';
 import { fixtureRaw } from '../../scripts/smoke-profile.mjs';
 import { reason } from '../../src/shared/setup/reasons.js';
@@ -98,6 +99,27 @@ describe('dry run, upgrades: the golden cases', () => {
     expect(lines.slice(-5)).toEqual(Array.from({ length: 5 }, (_, i) => `  Goal ${i} | weapon | to earn | 1 boss and Slayer | score 1`));
     expect(firstLines({ groups: [], none: reason('UPGRADE_NONE') })).toEqual(['Nothing was found that the wiki lists above your gear and that you can wear now.']);
   });
+
+  it('dryRunUpgrades: the list the app shows is the one made here, entry by entry and claim by claim', () => {
+    const at = (activityId, row) => ({ activityId, variantId: `${activityId}#g0`, row });
+    const made = () => model(['buy', entry('A', { at: [at('boss:zulrah', 1), at('boss:vorkath', 2)] }), entry('B', { at: [at('boss:zulrah', 3)] })], ['earn', entry('C', { price: null, goalId: 'unlock:c' })]);
+    expect(appProblem(made(), made())).toBeNull();
+    // The app's view carries more than the model; only the list is compared.
+    expect(appProblem(made(), { ...made(), accountId: 'x', places: 40 })).toBeNull();
+
+    const without = made();
+    without.groups[0].entries.pop();
+    expect(appProblem(made(), without)).toBe('the app shows buy: A, and this list A, B');
+    expect(appProblem(made(), { groups: made().groups.slice(1) })).toBe('the app shows the groups earn, and this list buy, earn');
+    expect(appProblem(made(), { groups: [] })).toBe('the app shows the groups none, and this list buy, earn');
+    const moved = made();
+    moved.groups[0].entries[0].at[1].row = 1;
+    expect(appProblem(made(), moved)).toBe('the app claims A at boss:zulrah boss:zulrah#g0 choice 1, boss:vorkath boss:vorkath#g0 choice 1, and this list A at boss:zulrah boss:zulrah#g0 choice 1, boss:vorkath boss:vorkath#g0 choice 2');
+    const dearer = made();
+    dearer.groups[0].entries[1].price = 6e5;
+    expect(appProblem(made(), dearer)).toBe('the app prices B at 600000, and this list at 500000');
+    expect(appProblem(made(), null)).toBe('the app shows no list');
+  });
 });
 
 describe('dry run, upgrades: the pass over the fixtures', () => {
@@ -139,6 +161,23 @@ describe('dry run, upgrades: the pass over the fixtures', () => {
     const said = problems.filter((problem) => problem.startsWith('late: its own cash: U7: Amulet of rancour'));
     expect(said).toEqual(rancour.at.map(({ name, setup: label }) => `late: its own cash: U7: Amulet of rancour at ${name}, ${label} is not worn with it in the bank: nothing is`));
     expect(upgradesVerdict(stats)).toEqual([expect.stringMatching(/^upgrades: \d+ claims? that the app does not keep in its setup$/)].concat(stats.faults.golden > 0 ? [expect.stringMatching(/golden/)] : []));
+  }, 120_000);
+
+  it('dryRunUpgrades: a list of the app that is not the one made here is a fault of its own', async () => {
+    // Engines whose page leaves out the first entry of every list.
+    const upgrades = async (...asked) => {
+      const view = structuredClone(await world.engines.upgrades(...asked));
+      if (view?.groups?.length > 0) view.groups[0].entries.shift();
+      return view;
+    };
+    const { stats, problems } = await measureUpgrades({ ...world, engines: { ...world.engines, upgrades } }, 'late', { now: fx.FIXTURE_NOW });
+
+    expect(stats.faults.app).toBe(2);
+    expect(problems.filter((problem) => problem.includes(': app: '))).toEqual([
+      expect.stringMatching(/^late: its own cash: app: the app shows buy: /),
+      expect.stringMatching(/^late: an ironman: app: the app shows all: /),
+    ]);
+    expect(upgradesVerdict(stats)).toContain('upgrades: 2 lists of the app differ from the ones made here');
   }, 120_000);
 
   it('dryRunUpgrades: an ironman reads no price, and the page of a bank nobody synced has no list', async () => {

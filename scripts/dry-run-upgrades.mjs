@@ -15,7 +15,7 @@
 //
 // The claims of the list are held to the engines of the app themselves (U7): the account gets the item, and
 // the setup the app opens for that boss and that style must wear it. The list is made here from the modules
-// of src/shared, over the same datasets, as the engines will make it.
+// of src/shared, over the same datasets, and the list the engines make for the page must be the same one.
 //
 // Every bank is synthetic; an account file is not read. It is offline: the network it hands the engines
 // fails every request, and a request that was tried is a fault.
@@ -77,6 +77,7 @@ export const UPGRADE_BUDGETS_MS = Object.freeze({ slowestList: 3000, longestStre
 const FAULTS = Object.freeze({
   threw: ['call threw', 'calls threw'],
   places: ['boss is open here and not in the boss list, or the other way round', 'bosses are open here and not in the boss list, or the other way round'],
+  app: ['list of the app differs from the one made here', 'lists of the app differ from the ones made here'],
   U1: ['offered item was found', 'offered items were found'],
   U2: ['choice of the wiki is not what its table says', 'choices of the wiki are not what their table says'],
   U3: ['item stands in the wrong group for its price', 'items stand in the wrong group for their price'],
@@ -230,6 +231,31 @@ function appWears({ engines, held, settings }, accountWith) {
   };
 }
 
+// --- The list of the app -----------------------------------------------------------------------------
+
+const groupKey = (group) => `${group.key}${group.upTo === undefined ? '' : ` ${group.upTo}`}`;
+const groupKeys = (model) => model.groups.map(groupKey).join(', ') || 'none';
+const namesOf = (group) => group.entries.map(({ name }) => name).join(', ');
+const claimWords = (entry) => `${entry.name} at ${entry.at.map(({ activityId, variantId, row }) => `${activityId} ${variantId} choice ${row}`).join(', ')}`;
+
+// made: the list made here. shown: what engines.upgrades() answered for the same account. → what the first
+// difference is, or null where the app shows this list: the same groups with the same entries in the same
+// order, each at the same price and claimed at the same places, tables and rows.
+export function appProblem(made, shown) {
+  if (shown === null || typeof shown !== 'object' || !Array.isArray(shown.groups)) return 'the app shows no list';
+  if (groupKeys(shown) !== groupKeys(made)) return `the app shows the groups ${groupKeys(shown)}, and this list ${groupKeys(made)}`;
+  for (const [g, group] of made.groups.entries()) {
+    const other = shown.groups[g];
+    if (namesOf(other) !== namesOf(group)) return `the app shows ${groupKey(group)}: ${namesOf(other)}, and this list ${namesOf(group)}`;
+    for (const [e, entry] of group.entries.entries()) {
+      const same = other.entries[e];
+      if (same.price !== entry.price) return `the app prices ${entry.name} at ${same.price}, and this list at ${entry.price}`;
+      if (claimWords(same) !== claimWords(entry)) return `the app claims ${claimWords(same)}, and this list ${claimWords(entry)}`;
+    }
+  }
+  return null;
+}
+
 // --- The golden cases (section 8 of the plan) --------------------------------------------------------
 
 // The cases, each a bank in a mode, with what its list must say. without: the item taken out of the bank.
@@ -291,6 +317,8 @@ export async function measureUpgrades(world, bankName, { now = Date.now() } = {}
     held.set(account.id, account);
     const rows = new Map((await engines.bosses(account.id)).rows.map((row) => [row.key, row.state]));
     for (const { entry, state } of bosses) if (rows.get(entry.key) !== state) fault('places', `${label}: ${entry.key} is ${state}, and ${rows.get(entry.key)} in the boss list`);
+    const differs = appProblem(model, await engines.upgrades(account.id));
+    if (differs !== null) fault('app', `${label}: app: ${differs}`);
 
     const from = performance.now();
     const activities = new Map(places.map((place) => [place.activityId, place.call.activity]));
