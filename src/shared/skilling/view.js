@@ -1,6 +1,7 @@
 // The view models of the Skilling page (stage 3b part 2 plan, 5.1): the grid of skills, and the page of
 // one skill with the setups it offers. The setups themselves come from the engines, as a boss's does.
 
+import { IRON_MODES } from '../account.js';
 import { describeReq } from '../requirements/evaluate.js';
 import { reqReason } from '../requirements/reqReason.js';
 import { refView, tradeOfId } from '../setup/context.js';
@@ -10,8 +11,6 @@ import { heldRef } from '../setup/switches.js';
 import { guideOf } from './guides.js';
 import { toolKindOf } from './place.js';
 import { bestTool, laterTool, nextTool } from './tools.js';
-
-const IRON_MODES = ['ironman', 'hardcore', 'ultimate', 'group'];
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const levelIn = (ctx, skill) => {

@@ -86,6 +86,8 @@ export function caMarkId(tier) {
 
 // 'unknown' is left out on purpose: a provider that does not know the mode has nothing to apply.
 const KNOWN_MODES = new Set(['main', 'ironman', 'hardcore', 'ultimate', 'group']);
+// The modes of an account that buys nothing from another player: it is shown no price and no word of buying.
+export const IRON_MODES = Object.freeze(['ironman', 'hardcore', 'ultimate', 'group']);
 
 // Display form of a name: as the source spelled it, but with single plain spaces.
 // RuneLite hands out names with non-breaking spaces, which would break a hiscores lookup.

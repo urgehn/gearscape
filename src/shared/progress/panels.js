@@ -12,7 +12,7 @@
 // is "not found" only where bank, inventory and worn items are all known (as evaluateReq judges an
 // item, amendment 17.4), and no count is given where nothing was found.
 
-import { sectionValue } from '../account.js';
+import { IRON_MODES, sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { evaluateReq, describeReq, questKey } from '../requirements/evaluate.js';
 import { tradeOfId } from '../setup/context.js';
@@ -22,8 +22,6 @@ import { DIARY_TIERS } from './diaries.js';
 import { diaryGoalId, milestoneMarkId, rewardJudge } from './goals.js';
 import { byName } from './rank.js';
 
-// The modes of the account for which the wiki's notes for ironmen are shown.
-const IRON_MODES = new Set(['ironman', 'hardcore', 'ultimate', 'group']);
 // The order of the states of a boss row a list of bosses is shown in: ready first.
 const STATE_ORDER = ['ready', 'caution'];
 
@@ -124,7 +122,7 @@ function questPanel(goal, catalogue, ctx) {
     rewards: goal.rewards ? [goal.rewards] : [],
     guide: entry ? guideReason(entry, catalogue) : null,
     length: isText(entry?.difficulty) && isText(entry?.length) ? reason('QUEST_LENGTH', { difficulty: entry.difficulty, length: entry.length }) : null,
-    ironman: IRON_MODES.has(mode) && isText(entry?.ironman) ? reason('QUEST_IRONMAN', { text: entry.ironman }) : null,
+    ironman: IRON_MODES.includes(mode) && isText(entry?.ironman) ? reason('QUEST_IRONMAN', { text: entry.ironman }) : null,
     wikiPage: entry?.page ?? goal.wikiPage ?? null,
   };
 }
