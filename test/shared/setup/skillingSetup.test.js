@@ -314,8 +314,12 @@ describe('the wiki pages of the skilling places', () => {
     expect(wornIds(slots)).not.toContain(idOf('Dragon pickaxe'));
   });
 
-  it('the Abyss is sound under the rule of the Wilderness', () => {
+  it('the Abyss is sound under the rule of the Wilderness, and says which pickaxe costs too much to lose', () => {
     const activity = skillingActivity('Abyss/Strategies');
+    const held = contextFor(holding(['Dragon pickaxe', 'Rune pickaxe'], HIGH));
+    const { weapon } = buildSetup(held, { ...callFor(activity, activity.variants[0]), risk: { zone: 'approach', kept: 0, limit: 100_000, on: true } }, 'bank').slots;
+    expect(weapon).toMatchObject({ pick: { name: 'Rune pickaxe' }, reason: { code: 'SKILL_TOOL' } });
+    expect(weapon.skipped.map((skip) => [skip.ref.wikiName, skip.reason.code])).toContainEqual(['Dragon pickaxe', 'SKIP_RISK_LIMIT']);
     for (const name of ['mid', 'late', 'skiller-low']) {
       for (const limit of [10_000, 1_000_000]) {
         const ctx = contextFor(holding(name, HIGH));

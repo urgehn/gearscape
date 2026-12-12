@@ -670,8 +670,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function skillWeapon(state, passed, explain) {
     const none = { found: null, row: null, wikiRow: null, fill: false, mismatch: null };
     const worn = (slot, found) => ({ ...none, slot, found, row: index.equipmentFor(found.ownedId) });
-    const [tool] = skillRules.wornTools(state.veto ?? null);
-    if (tool !== undefined) return worn(slotOf({ found: tool.found, reason: tool.reason, passed, state, explain }), tool.found);
+    const tools = skillRules.wornTools(state.veto ?? null);
+    const tool = tools.find((each) => each.refused === null);
+    const isSaid = (id) => passed.some((skip) => skip.alt?.ref.itemIds.includes(id) === true);
+    const refused = tools.slice(0, Math.max(0, tools.indexOf(tool))).filter((each) => !isSaid(each.found.ownedId)).map((each) => ({ view: heldView(each.found.ownedId), reason: each.refused }));
+    if (tool !== undefined) return worn(slotOf({ found: tool.found, reason: tool.reason, passed: [...refused, ...passed].slice(0, SKIPPED_SHOWN), state, explain }), tool.found);
     const { slot } = ladderSlot('weapon', passed, state, explain, state.veto ?? null);
     if (slot.pick !== null) return worn(slot, heldCopy(slot.pick.ownedId));
     return { ...none, slot: slotOf({ reason: reason('KEEP_EMPTY', skillRules.emptyWeapon()), passed, state, explain }) };

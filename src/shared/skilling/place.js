@@ -56,8 +56,9 @@ export function toolKindOf(variant, where, tools) {
 //     carried: the tool as the inventory packs it, { kind, ownedId, name, reason: TOOL_CARRY }, or null
 //     weaponSkip(ownedId, item) → null, or { reason: Reason|null } for a tool that is not worn: its
 //       level is too low, it cannot be wielded, or another of its kind is carried
-//     wornTools(veto) → [{ found, reason }]: the tools of the kind the weapon slot wears where the list
-//       gives it nothing, the best first; [] where one is carried
+//     wornTools(veto) → [{ found, reason, refused }]: the tools of the kind the weapon slot may wear where
+//       the list gives it nothing, the best first; refused: what veto(ownedId) says of it, or null. []
+//       where one is carried
 //     hits(slot, allows) → { hits: [{ found, reason }], skips: [{ ownedId, reason }], vetoed }: the held
 //       items of the skill's ladder for a worn slot, the best first. allows(ownedId, name) → null, or
 //       { reason, veto? } for a copy the walk refuses
@@ -125,8 +126,8 @@ export function skillRulesOf(ctx, call) {
   function wornTools(veto = null) {
     if (tool === null || carried !== null) return [];
     return usableTools(tool.kind, ctx, call)
-      .filter(({ row, found }) => wieldBar(row, found.ownedId, ctx, call) === null && (veto?.(found.ownedId) ?? null) === null)
-      .map(({ row, found }) => ({ found, reason: whyTool(row) }));
+      .filter(({ row, found }) => wieldBar(row, found.ownedId, ctx, call) === null)
+      .map(({ row, found }) => ({ found, reason: whyTool(row), refused: veto?.(found.ownedId) ?? null }));
   }
 
   function hits(slot, allows) {
