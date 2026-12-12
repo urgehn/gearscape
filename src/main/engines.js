@@ -29,7 +29,7 @@ import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readi
 import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
-import { buildWikiItemIndex, resolveGroups, resolveName } from '../shared/items/wikiIndex.js';
+import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -625,14 +625,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
 
     await yieldImpl();
-    // A name of a weapon list counts as a weapon when it is one item; a group is none. The
-    // items that only count as it (the corrupted bow for the Bow of Faerdhinen) are compared
-    // as that weapon.
-    const gearIds = (wikiName, slot) => {
-      const ref = resolveName(index, groups, wikiName, slot);
-      if (ref.kind !== 'item') return [];
-      return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
-    };
+    const gearIds = (wikiName, slot) => listIdsOfName(index, groups, wikiName, slot);
     const weaponIds = (wikiName) => gearIds(wikiName, 'weapon');
     const weaponOrder = buildWeaponOrder(weaponListsOf(gear?.value), weaponIds);
     const specialOrder = buildWeaponOrder(specialListsOf(gear?.value), weaponIds);

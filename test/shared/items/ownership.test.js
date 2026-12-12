@@ -145,6 +145,15 @@ describe('ownership', () => {
     expect(holding([{ id: 4587, qty: 2 }, { id: 4151, qty: 2 }]).find(refOf(4587, 4151)).ownedId).toBe(4151);
   });
 
+  it('of the same class and quantity, the item the wiki names before one that counts as it', () => {
+    // The Infernal max cape (21285) counts as the Infernal cape (21295), and has the lower id.
+    const infernal = { ...refOf(21285, 21295), alsoIds: [21285] };
+    expect(holding([{ id: 21285, qty: 1 }, { id: 21295, qty: 1 }]).find(infernal).ownedId).toBe(21295);
+    expect(holding([{ id: 21285, qty: 1 }]).find(infernal).ownedId).toBe(21285);
+    // A usable copy still comes first (21287 is the broken cape).
+    expect(holding([{ id: 21285, qty: 1 }, { id: 21287, qty: 1 }]).find({ ...refOf(21285, 21287), alsoIds: [21285] }).ownedId).toBe(21285);
+  });
+
   it('a locked and broken Void piece without an equipment row is found as broken', () => {
     const found = holding(bank('edge')).find(ref('Elite void top', 'body'));
 

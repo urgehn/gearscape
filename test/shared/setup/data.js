@@ -18,7 +18,7 @@ import { mergeAttributes, monsterVersion, normaliseMonsterRows } from '../../../
 import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, killCount } from '../../../src/shared/bosses/readiness.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
-import { buildWikiItemIndex, normaliseItemRows, resolveGroups, resolveName } from '../../../src/shared/items/wikiIndex.js';
+import { buildWikiItemIndex, listIdsOfName, normaliseItemRows, resolveGroups } from '../../../src/shared/items/wikiIndex.js';
 import { priceOrNull } from '../../../src/shared/prices.js';
 import { buildActivity } from '../../../src/shared/setup/activity.js';
 import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
@@ -387,14 +387,9 @@ export const conditionIndex = () => once('condition index', () => buildCondition
 // holds it.
 export const skillIndex = () => once('skill index', () => buildSkillIndex(tables().skilling, index()));
 
-// The ids a name of a weapon list stands for when it names one item: its own, and those of
-// the items that count as it; none for a group and for a name that is no item. This is what
+// What a name of a weapon list is to the order, as the engines resolve it. This is what
 // buildWeaponOrder() asks of its resolver.
-export const weaponIds = (wikiName) => {
-  const ref = resolveName(index(), groups(), wikiName, 'weapon');
-  if (ref.kind !== 'item') return [];
-  return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
-};
+export const weaponIds = (wikiName) => listIdsOfName(index(), groups(), wikiName, 'weapon');
 
 // The lists of weapon-lists.json as buildWeaponOrder() takes them.
 export const weaponTables = () => once('weapon tables', () => deepFreeze(

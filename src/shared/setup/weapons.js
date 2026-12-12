@@ -129,6 +129,17 @@ export function gearClass(row) {
   return score > 0 ? cls : null;
 }
 
+// The least attack bonus of a style an all-round piece has to do a job of that style with: Barrows
+// gloves and an Amulet of power have it, a Fire cape (+1 of everything) does not.
+const ALL_ROUND_ATTACK = 5;
+// Whether a piece of another class gives a style something: a strength bonus of it, or an attack bonus
+// of some size.
+export function gives(row, cls) {
+  const attack = cls === 'ranged' ? [row?.offensive?.ranged] : cls === 'magic' ? [row?.offensive?.magic] : [row?.offensive?.stab, row?.offensive?.slash, row?.offensive?.crush];
+  const strength = cls === 'ranged' ? row?.bonuses?.ranged_str : cls === 'magic' ? row?.bonuses?.magic_str : row?.bonuses?.str;
+  return strength > 0 || attack.some((value) => value >= ALL_ROUND_ATTACK);
+}
+
 // Phrases taken out of a label before its words are read. Akkha's Shadow is a monster of the
 // Tombs of Amascut; the table with that style lists Tumeken's shadow, and the `shadow` rule
 // would take the setup for one that was written for that staff.

@@ -80,7 +80,7 @@ import { buildCatalogue } from '../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../src/shared/bosses/ladder.js';
 import { sharedAttribute } from '../src/shared/bosses/monsters.js';
 import { resolveItemSets } from '../src/shared/items/ownership.js';
-import { buildWikiItemIndex, resolveGroups, resolveName } from '../src/shared/items/wikiIndex.js';
+import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../src/shared/items/wikiIndex.js';
 import { buildActivity } from '../src/shared/setup/activity.js';
 import { buildSetup, otherInventories, summariseVariants, wornIds } from '../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../src/shared/setup/conditions.js';
@@ -401,20 +401,14 @@ function catalogueOf(values, tables) {
   return { catalogue, weaponOrder, idOf: (name) => index.equipmentIdsOfName(name)[0] ?? null, index, groups };
 }
 
-// The wiki's own order of weapons over the weapon lists of the gear tables, as the engines build it:
-// a name counts as a weapon when it is one item, and the items that only count as it are compared as
-// that weapon.
+// The wiki's own order of weapons over the weapon lists of the gear tables, as the engines build it.
 function weaponOrderOf(gear, index, groups) {
   return orderOf(gear, index, groups, (table) => ({ weapon: table?.slots?.weapon, twoHanded: table?.slots?.['2h'] }));
 }
 // The same over the special-attack lists of those tables.
 const specialOrderOf = (gear, index, groups) => orderOf(gear, index, groups, (table) => ({ weapon: table?.slots?.special }));
 const tablesOfGear = (gear) => listOf(gear?.order).flatMap((title) => listOf(gear.pages[title]?.tables));
-const idsOfSlot = (index, groups) => (wikiName, slot) => {
-  const ref = resolveName(index, groups, wikiName, slot);
-  if (ref.kind !== 'item') return [];
-  return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
-};
+const idsOfSlot = (index, groups) => (wikiName, slot) => listIdsOfName(index, groups, wikiName, slot);
 function orderOf(gear, index, groups, listsOf) {
   return buildWeaponOrder(tablesOfGear(gear).map(listsOf), (wikiName) => idsOfSlot(index, groups)(wikiName, 'weapon'));
 }

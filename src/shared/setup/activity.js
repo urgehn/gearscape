@@ -33,6 +33,9 @@ const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const asksOf = ({ requires }) => (!isObject(requires) ? [] : requires.t === 'all' ? requires.of : [requires]);
 const altsOf = (cells) => cells.flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
 
+// Whether a list of variant-rules.json names a table of a page, by its label.
+const isNamed = (rows, { page, label }) => listOf(rows).some((row) => row?.page === page && row.label === label);
+
 // Whether one of the words is a whole word of one of the texts, in any case. The labels of a
 // variant are read with it, here and where a task is held against them (buildSetup.js).
 export function hasWord(wordList, texts) {
@@ -128,7 +131,9 @@ function tellApart(variants) {
 // slots are filled for, and the goods the skill is trained with, of which one does the job of another, the
 // best first (skilling.json).
 // Variant: the parsed variant, with source: 'wiki'|'wikiGeneric'|'gearscape', combatClass, multiStyle,
-// special, requires: [Condition] and crossCheck. Each alternative of a gear cell has
+// special, modest and closed (variant-rules.json names the table as one for modest gear, or as one whose
+// items are chosen for something else than their bonuses), requires: [Condition] and crossCheck. Each
+// alternative of a gear cell has
 // ref: ItemRef and conditions: [Condition]; one of a composed page has why besides, what it is there
 // for, and among its conditions what it asks of the account. Each cell of an inventory has ref: ItemRef|null and
 // clsMembers: [itemId]; each rune of a pouch and each worn item of a loadout has ref.
@@ -317,6 +322,8 @@ export function buildActivity(spec, env) {
       combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : listsWeapon ? tableClass(firstRow) : gearTableClass(lists),
       multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
       special: hasWord(variantRules?.specialWords, labels),
+      modest: isNamed(variantRules?.modest, parsed),
+      closed: isNamed(variantRules?.closed, parsed),
       requires: listOf(variantRules?.requires)
         .filter((rule) => rule?.enabled === true && isObject(rule.requires) && hasWord(rule.words, labels))
         .map((rule) => {

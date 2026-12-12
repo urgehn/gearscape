@@ -381,6 +381,7 @@ describe('readiness', () => {
       variant: 'Ranged',
       coverage: expect.closeTo(5.125 / 12, 10),
       filled: 8,
+      higher: 0,
       listed: 11,
       // With the wiki file of its picture, which the boss list shows the weapon by.
       weapon: { name: 'Rune crossbow', wikiRow: 5, image: 'Rune crossbow.png' },
@@ -424,6 +425,17 @@ describe('readiness', () => {
     expect(row.gear.gaps).toEqual([reason('GEAR_GAP', { variant: 'Ranged' })]);
     expect(codes(row.positives)).not.toContain('GEAR_OK');
     expect(row.state).toBe('caution');
+  });
+
+  it('the gear line says how many slots hold something better than its list here', () => {
+    // The list names the Amulet of fury; the bank holds a torture, which the order of the wiki's lists
+    // places above it (better.js). The count stays, and the sentence tells the two apart.
+    const anEntry = { ...entry('scurrius'), key: 'synthetic', activity: syntheticActivity({ weapon: ['Abyssal whip'], neck: ['Amulet of rancour', 'Amulet of fury'], head: ['Helm of Neitiznot'] }) };
+    const account = accountWith({ bank: [ABYSSAL_WHIP, 6585, 19553, SHARK, PRAYER_POTION_4].map((id) => ({ id, qty: 1 })) });
+    const gearOrder = { compare: (slot, a, b) => (slot === 'neck' && a === 19553 && b === 6585 ? { shared: 40, aAbove: 40, bAbove: 0 } : { shared: 0, aAbove: 0, bAbove: 0 }) };
+    const row = buildReadiness(anEntry, contextFor(account, { gearOrder }), readinessCall(anEntry, account, [anEntry]));
+    expect(row.gear).toMatchObject({ filled: 2, higher: 1, listed: 3 });
+    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 2, listed: 3, weapon: 'Abyssal whip', row: 1, higher: 1 }));
   });
 
   it('no gear line where a listed weapon was found and passed over', () => {

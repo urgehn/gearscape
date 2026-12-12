@@ -18,6 +18,7 @@ const CATALOGUE = [
   'WIKI_TOP WIKI info',
   'WIKI_RANK WIKI info',
   'WIKI_ABOVE RULE info',
+  'HELD_BETTER ESTIMATE info',
   'FILL_STAT ESTIMATE info',
   'REQUIRED RULE info',
   'SET_PIECE WIKI info',
@@ -327,6 +328,29 @@ const SENTENCES = [
     { other: 'Amulet of fury', row: 2, of: 3, lists: 66, shared: 68 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Amulet of fury: the wiki places it higher in 66 of the 68 lists that name both.",
   ],
+  // A max cape is in no list of the wiki: the cape it counts as is.
+  [
+    'WIKI_ABOVE',
+    { other: 'Fire cape', row: 2, of: 3, lists: 128, shared: 140, as: 'Infernal cape' },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Fire cape: it counts as the wiki's Infernal cape, which the wiki places higher in 128 of the 140 lists that name both.",
+  ],
+  // What was counted is the item of a higher row of the same list.
+  [
+    'WIKI_ABOVE',
+    { other: 'Imbued god cape', row: 3, of: 4, lists: 128, shared: 140, through: 'Fire cape', throughRow: 1 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Imbued god cape: the wiki places it higher than its choice 1 here, Fire cape, in 128 of the 140 lists that name both.",
+  ],
+  // Where the lists do not settle it, the bonuses do.
+  [
+    'HELD_BETTER',
+    { other: 'Climbing boots', row: 3, of: 3, metric: 'magic attack', value: 8, than: 0 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Climbing boots: its magic attack is higher (8, against 0), and nothing else that counts here is lower.",
+  ],
+  [
+    'HELD_BETTER',
+    { other: 'Dragon defender', row: 2, of: 4, metric: 'magic damage', value: 2, than: 0 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Dragon defender: its magic damage is higher (2%, against 0%), and nothing else that counts here is lower.",
+  ],
   ['WIKI_RANK', { row: 1, of: 4, tier: 3 }, 'Wiki choice 1 of 4 for this slot. It is preference 3 within that row.'],
   [
     'FILL_STAT',
@@ -362,6 +386,11 @@ const SENTENCES = [
     'FILL_STAT',
     { basis: 'slotOrder', other: 'Dragonfire shield', lists: 34, shared: 49 },
     "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragonfire shield in 34 of the 49 lists that name both.",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotOrder', other: 'Fire cape', lists: 128, shared: 140, as: 'Infernal cape' },
+    "Not on the wiki's list for this setup. Chosen because it counts as the wiki's Infernal cape, which the wiki places above Fire cape in 128 of the 140 lists that name both.",
   ],
   [
     'FILL_STAT',
@@ -588,6 +617,22 @@ const SENTENCES = [
     'VARIANT_DEFAULT',
     { filled: 1, listed: 11, weapon: 'Abyssal whip' },
     "Shown first because Abyssal whip, a weapon the wiki lists for this setup, was found in your synced bank: 1 of 11 slots is filled from the wiki's list.",
+  ],
+  // What stands above a listed item counts as it, and the sentence says how many do.
+  [
+    'VARIANT_DEFAULT',
+    { filled: 10, listed: 11, higher: 4 },
+    "Shown first because it fits your synced bank best: 10 of 11 slots are filled from the wiki's list, 4 of them with something better.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 1, listed: 11, higher: 1 },
+    "Shown first because it fits your synced bank best: 1 of 11 slots is filled from the wiki's list, with something better.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 8, listed: 11, weapon: 'Rune crossbow', higher: 1 },
+    "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something better.",
   ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
@@ -1089,6 +1134,11 @@ const SENTENCES = [
     'GEAR_OK',
     { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3 },
     "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3).",
+  ],
+  [
+    'GEAR_OK',
+    { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3, higher: 4 },
+    "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3), and 4 of them with something better.",
   ],
   [
     'GEAR_OK',
@@ -1886,15 +1936,15 @@ describe('reasons: the catalogue', () => {
     // 8 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
     // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
-    // 1 of the rule that better held gear replaces a lower row (WIKI_ABOVE, in 9.1).
+    // 2 of the rule that better held gear replaces a lower row (WIKI_ABOVE and HELD_BETTER, in 9.1).
     // The skilling setups (the stage 3b part 2 plan, section 7): 9 new ones in 9.8, where the five
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
-    // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
+    // GUIDE_COVERAGE, GUIDE_NONE): 246 + 9 - 5. Its task 3 adds four for what GearScape packs and
     // for a list or a table the wiki does not have, and one for other goods of the skill. And two of
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
     // line (SKILL_NOT_FOUND, SKILL_GOAL).
-    expect(codes).toHaveLength(258);
-    expect(new Set(codes).size).toBe(258);
+    expect(codes).toHaveLength(259);
+    expect(new Set(codes).size).toBe(259);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1918,9 +1968,11 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      FILL_STAT: ['other', 'lists', 'shared', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
+      WIKI_ABOVE: ['as', 'through', 'throughRow'],
+      FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit', 'skill', 'requirement', 'have', 'shield'],
-      VARIANT_DEFAULT: ['weapon'],
+      VARIANT_DEFAULT: ['weapon', 'higher'],
+      GEAR_OK: ['higher'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],

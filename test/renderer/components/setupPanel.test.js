@@ -1073,8 +1073,9 @@ describe('setupPanel', () => {
         if (action === 'setup-variant') expect(tag).toMatch(/data-variant="[^"]+"/);
         if (action === 'setup-toggle') expect(tag).toMatch(/data-slot="[a-zA-Z]+"/);
         if (action === 'setup-details') expect(tag).toMatch(/data-show="(?:panel|list)" aria-pressed="(?:true|false)"/);
-        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|setups|key|examples|risk|notFound(?=" data-key="(?:inv|x\d+)"))"(?: data-key="(?:inv|x\d+)")? aria-expanded="(?:true|false)"/);
+        if (action === 'fold') expect(tag).toMatch(/data-fold="(?:why|copy|setups|key|examples|risk|notFound(?=" data-key="(?:inv|x\d+)"))"(?: data-key="(?:inv|x\d+)")? aria-expanded="(?:true|false)"/);
         if (action === 'setup-risk') expect(tag).toMatch(/^<button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="(?:true|false)">$/);
+        if (action === 'setup-copy') expect(tag).toMatch(/data-format="(?:setups|tags)"/);
         if (action === 'setup-unusable') expect(tag).toMatch(/data-item="\d+"/);
         if (action === 'setup-inventory') expect(tag).toMatch(/data-index="\d+"/);
         if (action === 'open-external') expect(isAllowedExternal(unescaped(tag.match(/data-url="([^"]*)"/)[1]))).toBe(true);

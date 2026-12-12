@@ -45,6 +45,9 @@ describe('itemJobs', () => {
   });
 
   it('whatever is worn or wielded for its bonuses has no job of its own', () => {
+    // A max cape does what the cape it is made from does.
+    expect(jobOfItem('Mythical max cape')).toEqual(expect.objectContaining({ id: 'of its own', gear: true }));
+    expect(jobOfItem('Mythical cape')?.id).toBe(jobOfItem('Mythical max cape')?.id);
     for (const name of ['Abyssal whip', 'Bandos godsword', 'Toxic blowpipe', 'Trident of the Swamp', 'Fire cape', 'Amulet of torture', 'Dragon boots', 'Zombie axe', 'Dragon battleaxe', null, undefined, 7, '']) expect(jobOfItem(name), String(name)).toBeNull();
   });
 

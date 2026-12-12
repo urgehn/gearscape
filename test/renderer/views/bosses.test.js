@@ -168,6 +168,7 @@ describe('bosses view', () => {
       'setup-inventory',
       'setup-on-task',
       'setup-risk',
+      'setup-copy',
       'boss-sort',
       'boss-search-clear',
       'setup-details',

@@ -1560,15 +1560,20 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
     const drawnIds = [...(page === null ? [] : index.idsOfPage(page)), ...(Number.isInteger(chosen?.id) ? [chosen.id] : [])];
     if (!drawnIds.includes(stand.ownedId)) fault(where, `drawn as ${chosen?.wikiName ?? 'nothing'}, and the stand-in is ${name}`);
     // Of the wiki item's slot and own class (D2), and of the class it says it is. An all-round piece
-    // of armour may be of another class where a table lists it, and so may a version of the item. What
-    // gives its slot to the gear of another style may hand it to that style's shield.
+    // of armour may be of another class where a table lists it, or where the wiki's order places it above a
+    // held item of the class (better.js), and so may a version of the item. What gives its slot to the gear
+    // of another style may hand it to that style's shield.
     const row = index.equipmentFor(stand.ownedId);
     const wikiRow = switches ? index.equipmentFor(cell.ref.displayId) : null;
     const own = itemClass(row);
     const wiki = itemClass(wikiRow);
     const isSwap = stand.kind === 'swap';
     if (stand.slot !== row?.slot || (wikiRow !== null && row?.slot !== wikiRow.slot && !(isSwap && row?.slot === 'shield'))) fault(where, `the stand-in ${name} is of the slot ${row?.slot}, and ${cell.ref?.wikiName} of ${wikiRow?.slot}`);
-    const anyClass = isSwap || ['version', 'job'].includes(stand.kind) || (!['weapon', 'ammo'].includes(stand.slot) && stand.kind !== 'bank');
+    const isAbove = (id) => {
+      const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(stand.slot, stand.ownedId, id) ?? {};
+      return itemClass(index.equipmentFor(id)) === wiki && shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
+    };
+    const anyClass = isSwap || ['version', 'job'].includes(stand.kind) || (!['weapon', 'ammo'].includes(stand.slot) && (stand.kind !== 'bank' || ownership.inSlot(stand.slot).some(isAbove)));
     if (own !== wiki && !anyClass) fault(where, `the stand-in ${name} is ${said(own)}, and ${cell.ref?.wikiName} is ${said(wiki)}`);
     const wrong = isSwap || !switches ? null : wrongFor(index, cell.ref, stand.ownedId, call?.activity);
     if (wrong !== null) fault(where, `the stand-in ${name} is for ${cell.ref.wikiName}, and ${wrong}`);

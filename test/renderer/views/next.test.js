@@ -82,7 +82,7 @@ describe('next view', () => {
     expect(next.reloadOn).toEqual(['data-status']);
     expect(Object.keys(next.actions)).toEqual([
       'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss', 'goal-skill',
-      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk',
+      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk', 'setup-copy',
       'travel-place', 'travel-have',
     ]);
     expect(Object.keys(next.inputs)).toEqual([QUEST_STATE_INPUT]);

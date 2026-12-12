@@ -19,41 +19,49 @@
     {
       "names": ["Blessed chaps", "Blessed d'hide chaps", "Blessed dragonhide chaps"],
       "members": ["Ancient chaps", "Armadyl chaps", "Bandos chaps", "Guthix chaps", "Saradomin chaps", "Zamorak chaps"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_chaps"
     },
     {
       "names": ["Blessed body", "Blessed d'hide body", "Blessed dragonhide body"],
       "members": ["Ancient d'hide body", "Armadyl d'hide body", "Bandos d'hide body", "Guthix d'hide body", "Saradomin d'hide body", "Zamorak d'hide body"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_body"
     },
     {
       "names": ["Blessed boots", "Blessed d'hide boots"],
       "members": ["Ancient d'hide boots", "Armadyl d'hide boots", "Bandos d'hide boots", "Guthix d'hide boots", "Saradomin d'hide boots", "Zamorak d'hide boots"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_boots"
     },
     {
       "names": ["Blessed coif", "Blessed d'hide coif"],
       "members": ["Ancient coif", "Armadyl coif", "Bandos coif", "Guthix coif", "Saradomin coif", "Zamorak coif"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_coif"
     },
     {
       "names": ["Blessed vambraces", "Blessed bracers"],
       "members": ["Ancient bracers", "Armadyl bracers", "Bandos bracers", "Guthix bracers", "Saradomin bracers", "Zamorak bracers"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_vambraces"
     },
     {
       "names": ["Blessed shield"],
       "members": ["Ancient d'hide shield", "Armadyl d'hide shield", "Bandos d'hide shield", "Guthix d'hide shield", "Saradomin d'hide shield", "Zamorak d'hide shield"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/Blessed_shield"
     },
     {
       "names": ["God capes#Imbuing", "Imbued god cape", "Imbued god capes"],
-      "members": ["Imbued Guthix cape", "Imbued Saradomin cape", "Imbued Zamorak cape"],
+      "members": ["Imbued Guthix cape", "Imbued Saradomin cape", "Imbued Zamorak cape", "Imbued Guthix max cape", "Imbued Saradomin max cape", "Imbued Zamorak max cape"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/God_capes#Imbuing"
     },
     {
       "names": ["God capes", "God cape"],
-      "members": ["Guthix cape", "Saradomin cape", "Zamorak cape"],
+      "members": ["Guthix cape", "Saradomin cape", "Zamorak cape", "Guthix max cape", "Saradomin max cape", "Zamorak max cape"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/God_capes"
     },
     {
@@ -103,7 +111,7 @@
     },
     {
       "names": ["Ardougne cloak"],
-      "members": ["Ardougne cloak 1", "Ardougne cloak 2", "Ardougne cloak 3", "Ardougne cloak 4"],
+      "members": ["Ardougne cloak 1", "Ardougne cloak 2", "Ardougne cloak 3", "Ardougne cloak 4", "Ardougne max cape"],
       "source": "https://oldschool.runescape.wiki/w/Ardougne_cloak"
     },
     {

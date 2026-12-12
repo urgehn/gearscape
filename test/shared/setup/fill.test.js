@@ -239,6 +239,17 @@ describe('weaponOrder', () => {
     expect(compare(EYE_OF_AYAK, 25731)).toEqual(compare(EYE_OF_AYAK, SANGUINESTI_STAFF));
   });
 
+  it('says by which name the lists know an item', () => {
+    const order = buildWeaponOrder(
+      [{ weapon: [cell('Max cape of A'), cell('B')] }, { weapon: [cell('A'), cell('B')] }, { weapon: [cell('A'), '[[File:Red.png|link=Colours#Red]]'] }],
+      (name) => ({ A: { ids: [1, 5], also: [9] }, 'Max cape of A': { ids: [1, 5], also: [] }, B: [2], 'Colours#Red': { ids: [3], also: [], name: 'Colours' } })[name] ?? [],
+    );
+    // The name most lists use, whichever was read first; the one it is shown by where that is another.
+    for (const id of [1, 5, 9]) expect(order.nameOf(id), id).toBe('A');
+    expect(order.nameOf(3)).toBe('Colours');
+    expect(order.nameOf(4)).toBeNull();
+  });
+
   it('an item that counts as a listed weapon has the place of that weapon', () => {
     // The corrupted Bow of Faerdhinen (25867) is in no weapon list of the wiki. It counts as the
     // Bow of Faerdhinen (25865), and is compared as that bow.

@@ -57,27 +57,39 @@ function placesIn(cells, weaponOf) {
 
 // tables: [{ weapon: [cellHtml], twoHanded: [cellHtml] }], the two weapon lists of every gear
 //   table of the wiki as the bucket holds them.
-// resolveIds: (wikiName) → [itemId], or { ids: [itemId], also: [itemId] }: the ids of a name
-//   that is one item, and with `also` the ids of the items that only count as it (the
-//   corrupted Bow of Faerdhinen for the Bow of Faerdhinen); nothing for a group and for a name
-//   that is no item, which are then no weapon here.
-// → WeaponOrder { compare(aId, bId) → { shared, aAbove, bAbove }, has(id), lists(id) }: in how many lists both
+// resolveIds: (wikiName) → [itemId], or { ids: [itemId], also: [itemId], name? } as listIdsOfName()
+//   gives it: the ids of a name that is one item, with `also` the ids of the items that only count
+//   as it (the corrupted Bow of Faerdhinen for the Bow of Faerdhinen), and what the item is called
+//   where that is not the name in the list; nothing for a group of items and for a name that is no
+//   item, which are then no weapon here.
+// → WeaponOrder { compare(aId, bId) → { shared, aAbove, bAbove }, has(id), lists(id), nameOf(id) }: in how many lists both
 // weapons stand, and in how many of those each stands above the other (a lower row, or the
 // same row and an earlier tier). A weapon is every id of its name; an id that only counts as
 // a weapon is compared as that weapon unless a list names it itself; an id no list names in
 // either way shares nothing with anything. has: whether a list names the id in either way; lists:
-// how many do. The order holds Maps and stays in the main process.
+// how many do; nameOf: by which name most of them do, null where none does. The order holds Maps and
+// stays in the main process.
 export function buildWeaponOrder(tables, resolveIds) {
   const weaponOfId = new Map(); // id → the smallest id of the name it came with
   const standInOfId = new Map(); // id → the weapon it counts as, where no name is its own
   const weaponOfName = new Map();
+  const namesOfWeapon = new Map(); // weapon → Map<name, how often a list writes it>
+  const named = (weapon, name) => {
+    if (!namesOfWeapon.has(weapon)) namesOfWeapon.set(weapon, new Map());
+    const names = namesOfWeapon.get(weapon);
+    names.set(name, (names.get(name) ?? 0) + 1);
+  };
   const listsOfWeapon = new Map(); // weapon → how many lists name it
   const pairs = new Map(); // "low:high" → { shared, low, high }: lists, and lists with that one above
 
   // A weapon is known by the smallest of its ids. An id that two names claim goes with the
   // smaller weapon, whichever name was read first.
   function weaponOf(wikiName) {
-    if (weaponOfName.has(wikiName)) return weaponOfName.get(wikiName);
+    if (weaponOfName.has(wikiName)) {
+      const { weapon, name } = weaponOfName.get(wikiName);
+      if (weapon !== null) named(weapon, name);
+      return weapon;
+    }
     const resolved = typeof resolveIds === 'function' ? resolveIds(wikiName) : [];
     const ids = listOf(Array.isArray(resolved) ? resolved : resolved?.ids).filter(Number.isInteger);
     const also = listOf(Array.isArray(resolved) ? [] : resolved?.also).filter(Number.isInteger);
@@ -88,7 +100,9 @@ export function buildWeaponOrder(tables, resolveIds) {
     for (const id of weapon === null ? [] : also) {
       if (!standInOfId.has(id) || weapon < standInOfId.get(id)) standInOfId.set(id, weapon);
     }
-    weaponOfName.set(wikiName, weapon);
+    const name = typeof resolved?.name === 'string' ? resolved.name : wikiName;
+    weaponOfName.set(wikiName, { weapon, name });
+    if (weapon !== null) named(weapon, name);
     return weapon;
   }
 
@@ -114,6 +128,10 @@ export function buildWeaponOrder(tables, resolveIds) {
   return {
     has: (id) => known(id) !== undefined,
     lists: (id) => listsOfWeapon.get(known(id)) ?? 0,
+    nameOf(id) {
+      const names = [...(namesOfWeapon.get(known(id)) ?? [])];
+      return names.length === 0 ? null : names.reduce((most, each) => (each[1] > most[1] ? each : most))[0];
+    },
     compare(aId, bId) {
       const a = known(aId);
       const b = known(bId);

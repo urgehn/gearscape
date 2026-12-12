@@ -28,6 +28,9 @@
 // of R1 a line says so, "equipment sets: the pages are not saved", and only the figures of its
 // effect lines are held to its quotes.
 //
+// The names the rule of the wiki's order sets apart (order-exceptions.js) are held to the equipment, and
+// the tables variant-rules.json calls modest, or closes, to the saved gear pages.
+//
 // The milestones (milestones.json, stage 3b part 1 plan 5.5) are held to the saved pages their
 // quotes stand on (the lead sections of R5 and R6, the notable quest unlocks of R1, the page
 // "Unlockable content" and the sources of Getting there), to the quests of the bucket and the list,
@@ -49,6 +52,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
   toolRows,
@@ -67,6 +71,7 @@ import {
 } from '../../src/shared/data/validate.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
 import { readQuestList } from '../../src/shared/progress/quests.js';
+import { normaliseGearBucketRows, parsePage } from '../../src/shared/setup/page.js';
 import { enumNames, exporterUnlockNames, loadSaved, savedRoot } from './saved.mjs';
 
 const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
@@ -267,6 +272,26 @@ export function curatedProblems(tables, {
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
 
+// equipment: the rows of the equipment. bossKeys: the boss table. → the item names of order-exceptions.js
+// that are no equipment name and its bosses that are no boss key, each as a problem.
+export function orderExceptionProblems(equipment, bossKeys) {
+  const names = new Set(equipment.map((row) => row.name));
+  const keys = new Set(bossKeys.rows.map((row) => row.key));
+  return [
+    ...[...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat(), ...Object.values(WORN_AT).flat()].filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`),
+    ...[...Object.keys(GODS_AT), ...Object.keys(WORN_AT)].filter((key) => !keys.has(key)).map((key) => `order-exceptions.js: "${key}" is no boss key`),
+  ];
+}
+
+// variantRules: the curated label rules. pageOf: (title) → a parsed gear page (parsePage()), or null. → the
+// tables the rules call modest, or close, that the page does not have under that label, each as a problem: a
+// table the wiki renamed would lose its mark without a word.
+export function ruledTableProblems(variantRules, pageOf) {
+  return [variantRules?.modest, variantRules?.closed].flatMap((rows) => (Array.isArray(rows) ? rows : []))
+    .filter(({ page, label }) => !(pageOf(page)?.variants ?? []).some((variant) => variant.kind === 'table' && variant.label === label))
+    .map(({ page, label }) => `variant-rules.json: no gear table of "${page}" is called "${label}"`);
+}
+
 // → the line that says the death table was not held to its pages, or null when it was.
 export function deathPagesLine(deathPages) {
   return deathPages instanceof Map ? null : 'death items: the pages are not saved';
@@ -335,8 +360,11 @@ export function notValidatedLine(itemConditions, itemPages) {
 
 function main(argv) {
   const tables = readTables();
-  const data = savedData(loadSaved(savedRoot(argv)));
-  const problems = curatedProblems(tables, data);
+  const saved = loadSaved(savedRoot(argv));
+  const data = savedData(saved);
+  const { byPage } = normaliseGearBucketRows(saved.bucketRows);
+  const pageOf = (title) => (saved.pages.has(title) && byPage[title] ? parsePage({ ...saved.pages.get(title), tables: byPage[title] }) : null);
+  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment, data.bossKeys), ...ruledTableProblems(tables.variantRules, pageOf)];
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);

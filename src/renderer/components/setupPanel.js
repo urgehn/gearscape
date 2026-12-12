@@ -30,6 +30,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { inMore, isTab, stripOrder } from '../../shared/setup/strip.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html, raw } from '../html.js';
+import { COPY_LABEL, copyBody } from './copySetup.js';
 import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
@@ -669,14 +670,17 @@ function listBody(view, state) {
 
 // The line of controls at the head of the panel: the mode, the on-task switch where it switches
 // something (with its line beside it), the switch "Wilderness risk mode" of a Wilderness setup
-// (with its lines beside it), and at its end the switch between the panel and the list, with the
-// key of the panel beside it. `withKey`: the panel has marks to explain. `task`: the on-task
+// (with its lines beside it), and at its end the switch between the panel and the list, with
+// "Copy to RuneLite" (copySetup.js), which opens a line of its own below, and the key of the panel
+// beside it. `withKey`: the panel has marks to explain. `task`: the on-task
 // switch and its line, or nothing. `risk`: the risk switch and its lines, or nothing.
 function controlsOf(view, state, details, withKey, task, risk = '') {
   const folds = isRecord(state.folds) ? state.folds : {};
   return html`<div class="setup-controls">${modeSwitch(view.mode)}${task}${risk}<span class="setup-controls-end">${
+    foldToggle('copy', COPY_LABEL, folds.copy === true)
+  }${
     details || !withKey ? '' : keyToggle(folds.key === true)
-  }${displaySwitch(details)}</span></div>`;
+  }${displaySwitch(details)}</span></div>${folds.copy === true ? copyBody() : ''}`;
 }
 
 // The control of the key beside the switch of the panel: what the marks of the panel mean.

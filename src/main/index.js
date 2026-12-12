@@ -8,7 +8,7 @@ import { cpSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
 import squirrelStartup from 'electron-squirrel-startup';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
@@ -255,6 +255,7 @@ async function createServices() {
     engines,
     settings,
     openExternal: (url) => shell.openExternal(url),
+    copyText: (text) => clipboard.writeText(text),
   });
 
   return { sync, datasets, engines, store, settings };

@@ -8,6 +8,7 @@ import {
   registerIpc,
 } from '../../src/main/ipc.js';
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
+import { bankTagText, inventorySetupsText } from '../../src/shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 
 const ID = '4081562397412265031';
@@ -134,6 +135,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     }),
   };
   const openExternal = vi.fn(async () => {});
+  const copyText = vi.fn();
 
   const ownWindow = { sender: { id: 1 } };
   registerIpc({
@@ -145,11 +147,12 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     engines,
     settings,
     openExternal,
+    copyText,
   });
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, copyText, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -173,6 +176,7 @@ describe('channel names', () => {
       bossesList: 'gs:bosses:list',
       setupGet: 'gs:setup:get',
       setupChoose: 'gs:setup:choose',
+      setupCopy: 'gs:setup:copy',
       slayerGet: 'gs:slayer:get',
       slayerChoose: 'gs:slayer:choose',
       skillingList: 'gs:skilling:list',
@@ -187,7 +191,7 @@ describe('channel names', () => {
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(31);
+    expect(Object.keys(CHANNELS)).toHaveLength(32);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1350,6 +1354,32 @@ describe('settings', () => {
       expect(settings.set).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('setup:copy', () => {
+  const items = { worn: { weapon: 4151 }, inventory: [{ id: 385, qty: 1 }, ...Array(27).fill(null)], runes: [], rest: [] };
+
+  it('copies a setup in either of the two forms for RuneLite', async () => {
+    const { call, copyText } = setup();
+    for (const text of [inventorySetupsText('Vorkath - Melee', items), bankTagText('Vorkath - Melee', items)]) {
+      expect(await call(CHANNELS.setupCopy, text)).toBe(true);
+      expect(copyText).toHaveBeenLastCalledWith(text);
+    }
+  });
+
+  it.each([null, 7, '', 'some text', '{"setup":{}}', 'banktags,1,Name,4151', `${bankTagText('x', items)}\nmore`, '{"setup":'])('refuses %s', async (text) => {
+    const { call, copyText } = setup();
+    await expect(async () => call(CHANNELS.setupCopy, text)).rejects.toThrow(TypeError);
+    expect(copyText).not.toHaveBeenCalled();
+  });
+
+  it('answers false where the clipboard refuses', async () => {
+    const { call, copyText } = setup();
+    copyText.mockImplementation(() => {
+      throw new Error('the clipboard is in use');
+    });
+    expect(await call(CHANNELS.setupCopy, bankTagText('x', items))).toBe(false);
+  });
 });
 
 describe('openExternal', () => {

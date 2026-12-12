@@ -20,14 +20,14 @@
 //   - A piece of a set that only works whole (Guthan's, Void) is never stood in for, or taken, piece
 //     by piece.
 
-import { MOSTLY, betterHeld, mayOutrankFill } from './better.js';
+import { betterHeld, doesAsWell } from './better.js';
 import { evaluateCondition } from './conditions.js';
 import { bestAmmoStrOf, rankSlot, rankWeapons } from './fill.js';
 import { gemOf, isPackedForSpecial, isPoweredStaff, jobOfItem, needsHalberd, specialJobOf } from './itemJobs.js';
 import { isCheap, riskOf } from './risk.js';
 import { fillCandidates } from './select.js';
 import { altsOfCell, cellsIn, heldView, itemClass, selectionOf, tablesOf } from './switches.js';
-import { ammoFits, ammoKindOf, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, gives, weaponFacts } from './weapons.js';
 import { isPartialTable } from './coverage.js';
 
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
@@ -62,17 +62,6 @@ function versionOf(name) {
     if (next === base) return { base, tier };
     base = next;
   }
-}
-
-// The least attack bonus of a style an all-round piece has to do a job of that style with: Barrows
-// gloves and an Amulet of power have it, a Fire cape (+1 of everything) does not.
-const ALL_ROUND_ATTACK = 5;
-// Whether a piece of another class gives a style something: a strength bonus of it, or an attack bonus
-// of some size.
-function gives(row, cls) {
-  const attack = cls === 'ranged' ? [row?.offensive?.ranged] : cls === 'magic' ? [row?.offensive?.magic] : [row?.offensive?.stab, row?.offensive?.slash, row?.offensive?.crush];
-  const strength = cls === 'ranged' ? row?.bonuses?.ranged_str : cls === 'magic' ? row?.bonuses?.magic_str : row?.bonuses?.str;
-  return strength > 0 || attack.some((value) => value >= ALL_ROUND_ATTACK);
 }
 
 // index: the item index. ref: the ItemRef of an inventory cell. role: its Role (cellRole() of
@@ -114,7 +103,8 @@ export function tableOfClass(activity, cls) {
 //     'anySpecial' one the page does not list as such, whose special attack does the same
 //     'page'       what the page's setup of the item's style wears from the bank
 //     'bank'       the bank's best item of the slot and the style, by GearScape's estimate
-//   covered  the best item for the job is in use: nothing else is brought for it.
+//   covered  the best item for the job is in use, or one the wiki's lists place no lower than the best
+//            that is not (better.js): nothing else is brought for it.
 // null without a known bank, and where nothing the bank holds does the job.
 export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = [] } = {}) {
   const { index, ownership, conditionIndex } = ctx;
@@ -215,7 +205,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   const copiesOf = (alt) => {
     if (alt?.ref?.kind === 'text') return [];
     const ids = listOf(alt?.ref?.itemIds).filter((id) => ownership.qty(id) > 0);
-    const best = ownership.find({ itemIds: ids })?.ownedId;
+    const best = ownership.find({ ...alt?.ref, itemIds: ids })?.ownedId;
     return best === undefined ? ids : [best, ...ids.filter((id) => id !== best)];
   };
   const ofCells = (cells, kind, variant) => cells.flatMap(altsOfCell).flatMap(({ alt }) => copiesOf(alt)).map((id) => ({ id, kind, variant, named: variant, beside: kind === 'cell', listed: true }));
@@ -307,18 +297,20 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     const pagePick = table === null ? null : pickOf(table);
     // No monster is fought with what only works on some: fillCandidates() holds every candidate to the
     // conditions of the setup on screen.
-    const pool = fillCandidates(ctx, { ...call, variant: table ?? call?.variant ?? null }, slot, null, { listed: new Set(), ...(profile === null ? {} : { riskFilter: 'cheap' }) });
+    const ofTable = { ...call, variant: table ?? call?.variant ?? null };
+    const pool = fillCandidates(ctx, ofTable, slot, null, { listed: new Set(), ...(profile === null ? {} : { riskFilter: 'cheap' }) });
     const rows = [...pool.keys()];
     const ranked = isWeapon
       ? rankWeapons(rows.filter((row) => itemClass(row) === cls), { order: ctx.weaponOrder, staffOrder: ctx.staffOrder, bestAmmoStr: bestAmmoStrOf(ownership, index), wilderness: call?.wilderness === true })
       : rankSlot(slot, rows, { cls, weaponRow: null }).filter((row) => itemClass(row) === cls);
     // By one bonus a dragonfire shield stands before a dragon defender: the wiki's order says which of
-    // the two is worn, as it does where a slot is filled (better.js).
+    // the two is worn, as it does where a slot is filled (better.js). What it says may be of another style
+    // by its own bonuses: Barrows gloves stand above Zamorak bracers in 51 of 52 lists.
     const [first] = ranked;
-    const better = first === undefined || !mayOutrankFill(call, slot) ? null : betterHeld(ctx.gearOrder, cls, slot, pool.get(first), new Map(ranked.map((row) => [row, pool.get(row)])), MOSTLY);
-    if (better !== null) ranked.unshift(...ranked.splice(ranked.indexOf(better.row), 1));
+    const better = first === undefined ? null : betterHeld(ctx, ofTable, { slot, pickId: pool.get(first), held: () => pool, cls });
     return [
       ...(pagePick === null ? [] : [{ id: pagePick.ownedId, kind: 'page', variant: table, named: table, judged: true }]),
+      ...(better === null ? [] : [{ id: better.id, kind: 'bank', named: { combatClass: cls }, judged: true }]),
       ...ranked.map((row) => ({ id: pool.get(row), kind: 'bank', judged: true })),
     ];
   };
@@ -336,7 +328,21 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   // What the wiki lists though it gives the style nothing, where the bank has nothing better: beside the
   // item, or of no style itself (a Lightbearer). What only fills the slot of a setup is no such item.
   const plain = ofTables.filter(({ id, kind }) => kind === 'cell' || (kind === 'listed' && itemClass(index.equipmentFor(id)) === null));
-  return answer ?? settle(plain.map((each) => ({ ...each, plain: true })));
+  const settled = answer ?? settle(plain.map((each) => ({ ...each, plain: true })));
+  // Nothing is brought for a slot where the setup wears, or the inventory holds, an item of the same style
+  // that the wiki places no lower: with a Dragon defender worn, a dragonfire shield does nothing more for
+  // the job of an Avernic defender. A version of the wiki's item and what does a job of its own were
+  // answered above, and are brought.
+  if (isWeapon || isAmmo || !settled?.stand || cls === null) return settled;
+  const table = byId.get(settled.stand.variantId) ?? tableOfClass(call?.activity, cls);
+  const forJob = { ...call, variant: table ?? call?.variant ?? null };
+  // What that table's setup wears from the bank: a piece of its set, or of the gear of its atlatl, is
+  // brought for the rest of it.
+  const wears = table === null ? {} : Object.fromEntries(Object.entries(selectionOf(ctx, call, table).slots ?? {}).map(([at, each]) => [at, each?.pick?.ownedId]));
+  const inUse = ownership.inSlot(slot).filter((id) => use(id) !== null && fits(id))
+    .filter((id) => doesAsWell(ctx, forJob, { slot, inUse: id, standIn: settled.stand.ownedId, cls, wears }))
+    .sort((a, b) => Number(use(a) !== 'worn') - Number(use(b) !== 'worn') || a - b);
+  return inUse.length === 0 ? settled : answerOf(inUse[0], settled.stand.kind);
 }
 
 // The style a switching inventory carries for a setup that wears the one the wiki packs there: a

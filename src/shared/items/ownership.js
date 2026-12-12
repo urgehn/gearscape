@@ -66,8 +66,10 @@ export function createOwnership({ account, index, sets }) {
   const marked = (id) => unusable.size > 0 && (unusable.has(id) || index.family(id).some((member) => unusable.has(member)));
 
   // The held copy of a ref. A marked copy is only answered when no unmarked one is held, so
-  // the caller can say why the item was passed over; a broken copy likewise.
+  // the caller can say why the item was passed over; a broken copy likewise. Of two copies that are as
+  // good, the item the name names comes before one that only counts as it (ref.alsoIds).
   function find(ref) {
+    const standIns = new Set(Array.isArray(ref?.alsoIds) ? ref.alsoIds : []);
     const held = [...new Set(Array.isArray(ref?.itemIds) ? ref.itemIds : [])]
       .filter((id) => qty(id) > 0)
       .map((id) => ({ id, qty: qty(id), marked: marked(id), cls: index.versionClass(id), loose: !index.hasRowOrAlias(id) }));
@@ -78,6 +80,7 @@ export function createOwnership({ account, index, sets }) {
       || CLASS_RANK[a.cls] - CLASS_RANK[b.cls]
       || Number(a.loose) - Number(b.loose)
       || b.qty - a.qty
+      || Number(standIns.has(a.id)) - Number(standIns.has(b.id))
       || a.id - b.id);
 
     const [best] = held;

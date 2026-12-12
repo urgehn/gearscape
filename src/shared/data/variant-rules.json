@@ -4,6 +4,22 @@
     "diary", "speed", "speedrun", "gm", "grandmaster", "flinch", "flinching", "safespot", "pure", "smuggle",
     "totems", "phase", "ranged switches", "stat draining"
   ],
+  "modest": [
+    {
+      "page": "The Mimic/Strategies",
+      "label": "Melee",
+      "reason": "The page gives this setup to ironmen and to accounts that cannot use a powered staff yet, and the first choice of eight of its nine worn slots (Helm of Neitiznot, Amulet of fury, Bandos armour, Dragon defender, Barrows gloves, Dragon boots, Berserker ring (i)) stands below a better item in at least 95 of 100 of the other lists that name both.",
+      "source": "https://oldschool.runescape.wiki/w/The_Mimic/Strategies"
+    }
+  ],
+  "closed": [
+    {
+      "page": "Shellbane gryphon/Strategies",
+      "label": "Melee",
+      "reason": "The gryphon throws back a player whose worn items weigh less than 40 kg, and this table ranks items for their weight too: of the Granite body it says that it is heavy enough to wear any other item beside it. The table Melee (POH) ranks nothing for its weight, and is open.",
+      "source": ["https://oldschool.runescape.wiki/w/Shellbane_gryphon", "https://oldschool.runescape.wiki/w/Shellbane_gryphon/Strategies"]
+    }
+  ],
   "requires": [
     {
       "words": ["barrage", "burst", "ancient"],
