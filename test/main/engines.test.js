@@ -12,6 +12,7 @@ import { createDatasets } from '../../src/main/wiki/index.js';
 import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
 import { isUnlockId } from '../../src/shared/account.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
+import { MAX_RULE_PARTS, RULE_WORDS } from '../../src/shared/bosses/prayers.js';
 import { buildReadiness, sortReadiness } from '../../src/shared/bosses/readiness.js';
 import { buildItemIndex } from '../../src/shared/items/index.js';
 import { midPrice } from '../../src/shared/prices.js';
@@ -1218,7 +1219,7 @@ describe('engines', () => {
     expect(second.result).toBe(first.result);
     expect(second).toEqual(first);
 
-    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing']);
+    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer']);
     expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
     expect(first.activity).toEqual({
       id: VORKATH,
@@ -1497,6 +1498,8 @@ describe('engines', () => {
       taskSwitch: false,
       unusable: [ABYSSAL_WHIP],
       missing: [],
+      // What to pray stands without a setup too: by rule, for the table has no row for Bryophyta.
+      prayer: expect.objectContaining({ parts: [expect.objectContaining({ from: 'rule', source: 'Bryophyta' })] }),
     });
     expect(buildSetup).not.toHaveBeenCalled();
   });
@@ -2564,7 +2567,7 @@ describe('engines: the Slayer task', () => {
     for (const monster of view.task.monsters) expect(Object.keys(monster)).toEqual(['page', 'combatLevels', 'slayerLevel', 'attributes']);
 
     const setup = await engines.setup(id, ask(view.task.shown));
-    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing']);
+    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer']);
     expect(setup.activity).toEqual({
       id: TROLLS,
       kind: 'slayerTask',
@@ -3366,6 +3369,104 @@ describe('engines: the Slayer task', () => {
       expect(structuredClone(view)).toStrictEqual(view);
       expect(JSON.parse(JSON.stringify(view))).toStrictEqual(view);
     }
+  });
+});
+
+// --- What to pray (the prayer rulings, P3 and P4) -----------------------------------------------
+// The answer every setup view of a boss, a Slayer task and a monster carries: the boss's row of the
+// curated table where it has one, else the rule over the fixtures' monster rows, with the account's
+// Prayer level where it is synced.
+
+describe('engines: what to pray', () => {
+  beforeEach(resetSpies);
+
+  const REX = 'boss:dagannoth-rex';
+  // The mid bank with a Prayer level: at 38 Protect from Magic, not the other two.
+  const praying = (level) => holding('mid', { skills: levels({ prayer: level }) });
+  const praysOf = (answer) => answer.parts.flatMap((part) => part.pray);
+
+  it('a boss with a row of the table: the row, in both modes, with what it attacks with and what the account lacks', async () => {
+    const { engines, id, settings } = world({ account: praying(38) });
+
+    const bank = await engines.setup(id, ask(REX));
+    expect(bank.result).not.toBeNull();
+    expect(bank.prayer.parts).toEqual([{ name: null, pray: [{ id: 'melee', level: 43, lacks: 5 }], text: expect.any(String), from: 'wiki', source: 'Dagannoth Kings/Strategies' }]);
+    expect(bank.prayer.attacks.length).toBeGreaterThan(0);
+    expect(bank.prayer.attacks.every((attack) => attack.kind === 'melee' && attack.prayer === 'melee')).toBe(true);
+    expect(bank.prayer).toMatchObject({ note: null, missing: null });
+
+    settings.mode = 'recommended';
+    const wiki = await engines.setup(id, ask(REX));
+    expect(wiki.mode).toBe('recommended');
+    expect(wiki.prayer).toEqual(bank.prayer);
+  });
+
+  it('a boss without a row: the rule over its monsters; one without a setup says what to pray all the same', async () => {
+    const { engines, id } = world({ account: praying(70) });
+
+    const vorkath = await engines.setup(id, ask(VORKATH));
+    expect(vorkath.prayer.parts).toHaveLength(1);
+    expect(vorkath.prayer.parts[0]).toMatchObject({ name: null, from: 'rule', source: 'Vorkath' });
+    expect(vorkath.prayer.parts[0].pray.length).toBeGreaterThan(1);
+    expect(praysOf(vorkath.prayer).every((pray) => pray.lacks === null)).toBe(true);
+    expect(vorkath.prayer.attacks).toContainEqual(expect.objectContaining({ kind: 'dragonfire', prayer: null }));
+
+    // The Kraken has no gear page in the fixtures, and a row of the table.
+    const kraken = await engines.setup(id, ask('boss:kraken'));
+    expect(kraken.result).toBeNull();
+    expect(kraken.prayer.parts).toEqual([expect.objectContaining({ name: null, pray: [], from: 'wiki', source: 'Kraken' })]);
+    expect(kraken.prayer.attacks).toEqual([{ kind: 'magic', label: 'Magic', max: 28, through: true, prayer: null }]);
+  });
+
+  it('a Slayer task: the rule over the monsters of its category, and over the monster picked for it alone', async () => {
+    const { engines, id } = world({ account: onTask('Trolls') });
+
+    const trolls = await engines.setup(id, ask(TROLLS));
+    expect(trolls.prayer.parts.length).toBeGreaterThan(0);
+    expect(trolls.prayer.parts.length).toBeLessThanOrEqual(MAX_RULE_PARTS);
+    expect(trolls.prayer.parts.every((part) => part.from === 'rule')).toBe(true);
+    expect(trolls.prayer.parts.map((part) => part.pray.map((pray) => pray.id))[0]).toEqual(['melee']);
+    // The account's Prayer level is not synced: nothing is said of what it lacks.
+    expect(praysOf(trolls.prayer).every((pray) => pray.lacks === null)).toBe(true);
+
+    const lizards = await engines.setup(id, askWith('slayer:lizards', 'Desert Lizard', GENERIC_MELEE));
+    expect(lizards.prayer.parts).toEqual([expect.objectContaining({ name: null, from: 'rule', source: 'Desert Lizard' })]);
+    // A monster of another task is no monster picked: the task's own monsters stand.
+    const stranger = await engines.setup(id, askWith('slayer:lizards', 'Vorkath', GENERIC_MELEE));
+    expect(stranger.prayer).toEqual((await engines.setup(id, ask('slayer:lizards', GENERIC_MELEE))).prayer);
+  });
+
+  it('a monster: the rule over the rows of its page', async () => {
+    const { engines, id } = world({ account: onTask('Basilisks') });
+
+    const knight = await engines.setup(id, ask(BASILISK_KNIGHT));
+    expect(knight.prayer.parts).toEqual([expect.objectContaining({ name: null, from: 'rule', source: 'Basilisk Knight' })]);
+    expect(knight.prayer.attacks.length).toBeGreaterThan(0);
+  });
+
+  it('a monsters file of an older build: a row stands without its attacks, and the rule says why it says nothing', async () => {
+    const values = datasetValues();
+    const old = { ...values, monsters: { ...values.monsters, rows: values.monsters.rows.map(({ attacks: _attacks, ...rest }) => rest) } };
+    const { engines, id } = world({ values: old });
+
+    expect((await engines.setup(id, ask(REX))).prayer).toMatchObject({ parts: [expect.objectContaining({ from: 'wiki' })], attacks: [], missing: RULE_WORDS.oldData });
+    expect((await engines.setup(id, ask(VORKATH))).prayer).toEqual({ parts: [], attacks: [], note: null, missing: RULE_WORDS.oldData });
+  });
+
+  it('without the table the rule speaks for every boss, and without the monster data only a row does', async () => {
+    const { bossPrayers, ...others } = fx.tables();
+    expect(bossPrayers.rows.length).toBeGreaterThan(0);
+    const bare = world({ tables: others });
+    expect((await bare.engines.setup(bare.id, ask(REX))).prayer.parts.map((part) => part.from)).toEqual(['rule']);
+
+    const blind = world({ without: ['monsters'] });
+    expect((await blind.engines.setup(blind.id, ask(VORKATH))).prayer).toBeNull();
+    expect((await blind.engines.setup(blind.id, ask(REX))).prayer).toMatchObject({ parts: [expect.objectContaining({ from: 'wiki' })], attacks: [], missing: null });
+  });
+
+  it('a skill has no prayer', async () => {
+    const { engines, id } = world();
+    expect((await engines.setup(id, ask('skilling:mining'))).prayer).toBeNull();
   });
 });
 
