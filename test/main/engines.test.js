@@ -1245,6 +1245,16 @@ describe('engines', () => {
     expect(buildSetup).toHaveBeenCalledTimes(2);
   });
 
+  it("setup() wears what the wiki's other lists place above a lower row of the list", async () => {
+    // The list for a bow at the Abyssal Sire is Necklace of rupture, Amulet of fury, Amulet of glory. Eleven
+    // of the lists in the fixtures name the Necklace of anguish and the fury, and all place the first higher.
+    const { engines, id } = world({ account: fx.accountWith({ bank: [...fx.bank('mid'), { id: 19547, qty: 1 }] }) });
+    const { pick, reason } = (await engines.setup(id, ask('boss:abyssal-sire', 'Abyssal Sire/Strategies#g2'))).result.slots.neck;
+    expect(pick).toMatchObject({ name: 'Necklace of anguish', above: { name: 'Amulet of fury', row: 2 } });
+    expect(reason).toMatchObject({ code: 'WIKI_ABOVE', params: { other: 'Amulet of fury', row: 2, lists: 11, shared: 11 } });
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
   it('setup() uses the mode of the settings', async () => {
     const { engines, id, settings } = world();
     const inBankMode = await engines.setup(id, ask(VORKATH));
