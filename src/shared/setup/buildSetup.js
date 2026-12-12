@@ -35,7 +35,7 @@ import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
 import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
-import { ammoKindOf, weaponFacts } from './weapons.js';
+import { ammoKindOf, isGrapple, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
@@ -1030,7 +1030,9 @@ export function checkSetup(result, given, call) {
   // 3. The ammunition is what the weapon fires, or a blessing.
   const ammo = slots.ammo?.pick ?? null;
   const ammoKind = ammo === null ? 'blessing' : ammoKindOf(rowOf(ammo));
-  if (ammoKind !== 'blessing' && (weaponRow === null || weaponFacts(weaponRow).takes !== ammoKind)) {
+  // A skilling table names the grapple a crossbow shoots across a gap.
+  const isShot = () => call?.activity?.skilling === true && weaponRow !== null && weaponFacts(weaponRow).takes === 'bolt' && isGrapple(rowOf(ammo));
+  if (ammoKind !== 'blessing' && !isShot() && (weaponRow === null || weaponFacts(weaponRow).takes !== ammoKind)) {
     fault('ammo', `${ammo.name} is not what ${weapon?.name ?? 'no weapon'} fires`);
   }
 

@@ -30,14 +30,14 @@ function namesFor(table, where, slot) {
 // null, which answers for no skilling setup. fault(where, what) records a broken rule:
 //   K1  no slot is filled or judged by what it gives in a fight
 //   K2  no tool above the levels, and none the account cannot wield, is worn, nor a piece of an outfit below
-//       its level; the tool the weapon slot says is carried can be used, and cannot be wielded
+//       its level; the tool the weapon slot says is carried can be used, and cannot be wielded, or takes
+//       both hands where something is worn in the other
 //   K3  no worn slot is blank while the bank holds a usable item that helps the skill in it, but where
 //       the wiki says to wear none or a two-handed weapon takes the hand; not asked under a risk profile
-//       that is on, which leaves out what costs too much to lose
+//       that is on, which leaves out what costs too much to lose. Nor are too few warm items worn at a
+//       boss that asks for them while the bank holds one the account can wear
 //   K4  the tool of the place is worn, or something is there to pack it: an inventory, whose cells are
 //       checkToolPacked()'s to judge, the setup's own or one that stands `below` it
-//       nor is any worn slot of a boss that asks for warm items without one while too few are worn and
-//       the bank holds one for it
 //   K5  no tool is carried while one of its kind is worn, and no one copy is worn in both hands
 export function checkSkilling(result, rules, ctx, call, fault, { below = false } = {}) {
   if (rules === null || rules === undefined) return;
@@ -50,6 +50,8 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
   const pickOf = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
   const carried = result.slots?.weapon?.tool ?? null;
   const everywhere = { place: null, skills: table.skills.map((row) => row.skill) };
+  const asksTooMuch = (slot) => namesFor(table, everywhere, slot).filter(({ requires }) => !isMet(requires)).flatMap(({ name }) => index.equipmentIdsOfName(name));
+  const isBeside = (id) => index.equipmentFor(id)?.isTwoHanded === true && pickOf('shield') !== null;
 
   for (const slot of WORN_SLOTS) {
     const shown = result.slots?.[slot];
@@ -57,8 +59,7 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
     if (OF_A_FIGHT.includes(shown.reason?.code)) fault(slot, `K1: ${shown.reason.code} stands in a skilling setup`);
     const id = pickOf(slot);
     if (id !== null) {
-      const asks = namesFor(table, everywhere, slot).filter(({ requires }) => !isMet(requires)).flatMap(({ name }) => index.equipmentIdsOfName(name));
-      if (asks.includes(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wear it`);
+      if (asksTooMuch(slot).includes(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wear it`);
       if (tools.toolOfId(id) === null) continue;
       if (!canUse(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot use it`);
       if (!wields(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wield it`);
@@ -80,7 +81,8 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
     const { count, idsIn } = rules.warm;
     const isWarm = (slot) => idsIn(slot).includes(pickOf(slot));
     const warm = WORN_SLOTS.filter(isWarm).length;
-    const left = WORN_SLOTS.filter((slot) => !['weapon', 'shield', 'ammo'].includes(slot) && !isWarm(slot)).flatMap(idsIn).find((id) => usable(id)
+    const tooLow = new Set(WORN_SLOTS.flatMap((slot) => asksTooMuch(slot)));
+    const left = WORN_SLOTS.filter((slot) => !['weapon', 'shield', 'ammo'].includes(slot) && !isWarm(slot)).flatMap(idsIn).find((id) => usable(id) && !tooLow.has(id)
       && (conditionIndex?.isTaskHeadgear(id) === true || listOf(conditionIndex?.rowsOf?.(id)).every((row) => isMet(row.condition))));
     if (warm < count && left !== undefined) fault('slots', `K3: ${warm} warm items are worn of the ${count} the wiki asks for, and the bank holds ${nameOf(left)}`);
   }
@@ -89,7 +91,7 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
   if (carried === null) return;
   if (tools.toolOfId(carried.ownedId)?.kind !== carried.kind || !usable(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and it is no held ${carried.kind} that can be used`);
   else if (!canUse(carried.ownedId)) fault('weapon', `K2: ${carried.name} is carried, and the account cannot use it`);
-  else if (wields(carried.ownedId)) fault('weapon', `K3: ${carried.name} is carried, and the account can wield it`);
+  else if (wields(carried.ownedId) && !isBeside(carried.ownedId)) fault('weapon', `K3: ${carried.name} is carried, and the account can wield it`);
 }
 
 // The tool of a skilling setup, held to every inventory of it. placed: [where, cell, shown] of the grid as

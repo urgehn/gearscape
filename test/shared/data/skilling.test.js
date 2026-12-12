@@ -93,12 +93,12 @@ describe('skilling.json', () => {
     ]);
   });
 
-  it('skilling: the levels of the harpoons, null where the wiki states none', () => {
+  it('skilling: the levels of the harpoons: one that works as another asks what that one does, and a plain Harpoon is no weapon', () => {
     expect(shipped.tools.harpoon.rows.map((row) => [row.name, row.level, row.attack, row.speed])).toEqual([
       ['Harpoon', 35, null, 100],
-      ['Barb-tail harpoon', null, 1, 100],
+      ['Barb-tail harpoon', 35, 1, 100],
       ['Dragon harpoon', 61, 60, 120],
-      ['Infernal harpoon', null, null, 120],
+      ['Infernal harpoon', 61, 60, 120],
       ['Crystal harpoon', 71, 70, 135],
     ]);
   });
@@ -148,8 +148,10 @@ describe('skilling.json', () => {
       'sorceresss-garden': ['Pestle and mortar', 'Beer glass', 'Stamina potion(4)'],
       forestry: ['Forestry basket', 'Log basket', "Forester's ration"],
     });
-    // What the inventory of a page leaves out, as its gear table wears it in the off-hand.
-    expect(shipped.places.filter((row) => row.adds !== undefined).map((row) => [row.id, row.adds.map((entry) => entry.job ?? entry.names[0])])).toEqual([['skilling:golem-crafting', ['hammer']]]);
+    // What the inventory of a page leaves out, as its gear table wears it.
+    expect(shipped.places.filter((row) => row.adds !== undefined).map((row) => [row.id, row.adds.map((entry) => entry.job ?? entry.names[0])])).toEqual([
+      ['skilling:hallowed-sepulchre', ['Dorgeshuun crossbow', 'Hallowed grapple']], ['skilling:golem-crafting', ['hammer']],
+    ]);
     expect(shipped.skills.flatMap((row) => row.bosses.filter((boss) => boss.adds !== undefined).map((boss) => [boss.key, boss.adds.map((entry) => entry.names[0]), boss.warm.count]))).toEqual([['wintertodt', ['Tinderbox'], 4]]);
     // The traps a level of Hunter lays, one more in the Wilderness.
     const traps = (pack) => pack.find((entry) => entry.names[0] === 'Box trap').count;
@@ -277,7 +279,7 @@ describe('validateSkilling', () => {
 
   it('skilling: a level above 1 stands in a quote, and so does what a tool needs', () => {
     expect(problemsOf((table) => { toolRow(table, 'harpoon', 'Dragon harpoon').level = 62; })).toEqual(['harpoon "Dragon harpoon": no quote gives level 62']);
-    expect(problemsOf((table) => { toolRow(table, 'harpoon', 'Infernal harpoon').attack = 60; })).toEqual(['harpoon "Infernal harpoon": no quote gives Attack 60']);
+    expect(problemsOf((table) => { toolRow(table, 'harpoon', 'Infernal harpoon').attack = 62; })).toEqual(['harpoon "Infernal harpoon": no quote gives Attack 62']);
     expect(problemsOf((table) => { toolRow(table, 'harpoon', 'Crystal harpoon').wield.level = 51; })).toEqual(['harpoon "Crystal harpoon": wield: no quote names agility 51']);
     expect(problemsOf((table) => { toolRow(table, 'pickaxe', 'Crystal pickaxe').needs.quest = 'Song of the Dwarves'; })).toEqual([
       'pickaxe "Crystal pickaxe": needs: no quote names the quest "Song of the Dwarves"',

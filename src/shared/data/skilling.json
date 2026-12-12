@@ -172,12 +172,13 @@
         },
         {
           "name": "Barb-tail harpoon",
-          "level": null,
+          "level": 35,
           "attack": 1,
           "speed": 100,
           "speedOf": "Harpoon",
           "evidence": [
             { "page": "Barb-tail harpoon", "quote": "it functions as a wieldable harpoon in Fishing" },
+            { "page": "Harpoon", "quote": "It can be used to catch tuna at level 35" },
             { "page": "Barb-tail harpoon", "quote": "does not have a minimum Attack level requirement" }
           ]
         },
@@ -213,9 +214,11 @@
           "level": 71,
           "attack": 70,
           "speed": 135,
+          "needs": { "t": "quest", "quest": "Song of the Elves", "state": "completed" },
           "wield": { "t": "skill", "skill": "agility", "level": 50 },
           "evidence": [
             { "page": "Crystal harpoon", "quote": "It requires 71 Fishing, 70 Attack, and 50 Agility to wield" },
+            { "page": "Crystal harpoon", "quote": "created via crystal singing after finishing Song of the Elves" },
             { "page": "Crystal harpoon", "quote": "the charged harpoon provides a 35% increased catch rate over the regular harpoon" }
           ]
         }
@@ -1781,7 +1784,21 @@
       "gear": "skill",
       "requires": { "t": "all", "of": [{ "t": "skill", "skill": "agility", "level": 52 }, { "t": "quest", "quest": "Sins of the Father", "state": "completed" }] },
       "wilderness": null,
-      "evidence": [{ "page": "Hallowed Sepulchre", "quote": "available to players with level 52 Agility and completion of Sins of the Father" }]
+      "evidence": [{ "page": "Hallowed Sepulchre", "quote": "available to players with level 52 Agility and completion of Sins of the Father" }],
+      "adds": [
+        {
+          "names": [
+            "Dorgeshuun crossbow", "Rune crossbow", "Adamant crossbow", "Mithril crossbow", "Steel crossbow", "Iron crossbow", "Bronze crossbow", "Blurite crossbow", "Dragon crossbow", "Armadyl crossbow", "Zaryte crossbow"
+          ],
+          "says": "Fires the grapple.",
+          "evidence": [{ "page": "Hallowed Sepulchre/Strategies", "quote": "a crossbow and Mith grapple" }]
+        },
+        {
+          "names": ["Hallowed grapple", "Mith grapple"],
+          "says": "Shot with a crossbow.",
+          "evidence": [{ "page": "Hallowed Sepulchre/Strategies", "quote": "The [[Hallowed grapple]] always grapples successfully." }]
+        }
+      ]
     },
     {
       "id": "skilling:trouble-brewing",

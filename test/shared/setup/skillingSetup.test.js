@@ -94,6 +94,13 @@ describe('the tool of a skilling setup', () => {
     expect(axe).toMatchObject({ pick: { name: 'Bruma torch' }, tool: { name: 'Rune axe' } });
   });
 
+  it('a held item that asks too much is said before what was only not found', () => {
+    const { ring } = setup(skillingActivity('Forestry/Strategies'), holding(['Ring of endurance'], { ...HIGH, agility: 43 })).slots;
+    expect(ring.pick).toBeNull();
+    expect(skipped(ring)).toContainEqual(['Ring of endurance', 'Ring of endurance: needs 70 Agility. You have 43.']);
+    expect(ring.skipped).toHaveLength(3);
+  });
+
   it('a Harpoon is no equipment and is carried', () => {
     const { weapon } = setup(placeOf({ weapon: ['Crystal harpoon', 'Dragon harpoon'] }, 'boss:tempoross'), holding(['Harpoon'], HIGH)).slots;
 
@@ -594,6 +601,14 @@ describe('a tool that goes from one hand to the other', () => {
     expect(problems.join('\n')).toMatch(/K5: Bruma torch \(off-hand\) is worn in both hands, and one is held/);
   });
 
+  it('is packed in neither form where one of them is marked', () => {
+    const saws = ["Amy's saw", "Amy's saw (off-hand)"];
+    for (const marked of saws) {
+      const result = setup(generalActivity('construction'), holding(saws, HIGH, { manual: { unusable: [idOf(marked)] } }));
+      expect([worn(result), packed(result)], marked).toEqual([{}, []]);
+    }
+  });
+
   it('is marked in both forms, and a boss that is fought has the one that is held', () => {
     const account = holding(['Bruma torch', 'Dragon axe'], HIGH, { manual: { unusable: [idOf('Bruma torch')] } });
     expect(worn(setup(skillingActivity('Wintertodt/Strategies'), account))).toEqual({ weapon: 'Dragon axe' });
@@ -639,6 +654,31 @@ describe('the warm items of the Wintertodt', () => {
     const marked = wintertodt([...GRACEFUL, 'Santa hat']).slots.head.pick.ownedId;
     const account = holding(['Dragon axe', ...GRACEFUL, 'Santa hat'], HIGH, { manual: { unusable: [marked] } });
     expect(worn(setup(skillingActivity('Wintertodt/Strategies'), account)).head).toBe('Graceful hood');
+  });
+
+  it('none is worn below the level its outfit asks', () => {
+    const at = (woodcutting) => setup(skillingActivity('Wintertodt/Strategies'), holding([...GRACEFUL, 'Lumberjack hat', 'Rune axe'], { ...HIGH, woodcutting }));
+    expect(worn(at(30)).head).toBe('Graceful hood');
+    expect(worn(at(44)).head).toBe('Lumberjack hat');
+  });
+
+  it('a two-handed axe the table does not name is carried where the table has something for the other hand', () => {
+    const at = (held, more = {}) => setup(skillingActivity('Wintertodt/Strategies'), holding(held, HIGH, more));
+    const { slots, ...rest } = at(['Rune felling axe', 'Bruma torch (off-hand)']);
+    expect(worn({ slots })).toEqual({ shield: 'Bruma torch (off-hand)' });
+    expect(said(slots.weapon)).toBe('Empty: the Rune felling axe takes both hands and the Bruma torch (off-hand) is worn, so it is carried.');
+    expect(slots.weapon.tool.reason).toEqual(reason('TOOL_CARRY', { shield: 'Bruma torch (off-hand)' }));
+    const cell = rest.inventories[0].cells.find((each) => each?.ref.wikiName === 'Rune felling axe');
+    expect(cell).toMatchObject({ held: 1, reason: reason('TOOL_CARRY', { shield: 'Bruma torch (off-hand)' }) });
+    // A torch held for the other hand is the same one; a second fills the weapon slot.
+    expect(worn(at(['Rune felling axe', 'Bruma torch']))).toEqual({ shield: 'Bruma torch (off-hand)' });
+    expect(worn(at(['Rune felling axe', ['Bruma torch', 2]]))).toEqual({ weapon: 'Bruma torch', shield: 'Bruma torch (off-hand)' });
+    // Nothing for the other hand, or nothing that may be worn there: the axe is in hand.
+    expect(worn(at(['Rune felling axe']))).toEqual({ weapon: 'Rune felling axe' });
+    expect(worn(at(['Rune felling axe', 'Bruma torch'], { manual: { unusable: [idOf('Bruma torch')] } }))).toEqual({ weapon: 'Rune felling axe' });
+    expect(worn(at(['Rune felling axe', 'Rune axe', 'Bruma torch (off-hand)']))).toEqual({ weapon: 'Rune axe', shield: 'Bruma torch (off-hand)' });
+    // A table that names the axe has its own mind.
+    expect(worn(setup(placeOf({ twoHanded: ['Rune felling axe'], shield: ['Bruma torch (off-hand)'] }, 'skilling:forestry'), holding(['Rune felling axe', 'Bruma torch (off-hand)'], HIGH))).weapon).toBe('Rune felling axe');
   });
 
   it('the check counts them', () => {
@@ -719,6 +759,19 @@ describe('the tools of Fishing, Hunter and Farming that are no harpoon', () => {
     expect(mine.inventories[0].cells.filter((cell) => cell?.ref.wikiName === 'Dynamite')).toHaveLength(26);
   });
 
+  it('the Hallowed Sepulchre is grappled with any crossbow, which is packed where it is not the one the table wields', () => {
+    const at = (held) => setup(skillingActivity('Hallowed Sepulchre/Strategies'), holding(held, HIGH));
+    const any = at(['Rune crossbow', 'Mith grapple']);
+    expect([worn(any), any.inventories[0].cells.filter((cell) => cell?.held > 0).map((cell) => [cell.ref.wikiName, reasonSentence(cell.reason)])]).toEqual([{}, [
+      ['Rune crossbow', 'The wiki lists it for Hallowed Sepulchre: Fires the grapple.'],
+      ['Mith grapple', 'The wiki lists it for Hallowed Sepulchre: Shot with a crossbow.'],
+    ]]);
+    const own = at(['Rune crossbow', 'Dorgeshuun crossbow', 'Hallowed grapple']);
+    expect(at(['Dorgeshuun crossbow', 9418]).slots.ammo.pick).toBeNull();
+    expect(own.slots.ammo).toMatchObject({ reason: reason('AMMO_FOR_WEAPON', { weapon: 'Dorgeshuun crossbow', row: 1, of: 2 }), warnings: [] });
+    expect([worn(own), own.inventories[0].cells.filter((cell) => cell?.held > 0)]).toEqual([{ weapon: 'Dorgeshuun crossbow', ammo: 'Hallowed grapple' }, []]);
+  });
+
   it('the check knows how many are used, and what is packed for another item', () => {
     const traps = holding([['Box trap', 30]], { hunter: 60 });
     const blank = (from) => (cells) => cells.forEach((_, i) => { if (i >= from) cells[i] = null; });
@@ -793,6 +846,15 @@ describe('a place that is no boss', () => {
     // Nothing that helps there: the slot stays empty, whatever hits hard.
     // So does that of a weapon which gives a little defence and no prayer points: nothing is fought with it.
     expect(at("Chest (Rogues' Castle)/Strategies", ['Toxic blowpipe', 'Trident of the Seas (full)', 'Rune pickaxe']).weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'nothingUseful' }) });
+  });
+
+  it('says the limit a weapon was picked under where nothing is kept', () => {
+    const activity = skillingActivity('Pay-to-play Prayer training');
+    const ctx = contextFor(holding(["Ahrim's staff", 'Air battlestaff']));
+    const call = { ...callFor(activity, activity.variants[0]), risk: { zone: 'in', kept: 0, limit: 10_000, on: true } };
+    const result = buildSetup(ctx, call, 'bank');
+    expect(result.slots.weapon).toMatchObject({ pick: { name: 'Air battlestaff' }, reason: reason('FILL_STAT', { basis: 'slotStat', metric: 'magic defence bonus', value: 12, limit: 10_000 }) });
+    expect(checkSetup(result, ctx, call)).toEqual([]);
   });
 
   it('packs food where the wiki packs something to heal with, and other bones for the bones it has not', () => {

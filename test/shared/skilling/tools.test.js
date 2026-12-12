@@ -128,10 +128,12 @@ describe('nextTool', () => {
 describe('useState and wieldBar', () => {
   it('a level the wiki does not state is no bar', () => {
     const ctx = holding(['Barb-tail harpoon', 'Infernal harpoon'], { fishing: 1, attack: 1 });
+    const unstated = { ...rowOf('Barb-tail harpoon'), level: null, attack: null };
 
-    expect(useState(rowOf('Barb-tail harpoon'), ctx)).toBe('met');
-    expect(wieldBar(rowOf('Barb-tail harpoon'), idOf('Barb-tail harpoon'), ctx)).toBeNull();
-    // "Behaves the same as a dragon harpoon", so it asks what that one does.
+    expect(useState(unstated, ctx)).toBe('met');
+    expect(wieldBar(unstated, idOf('Barb-tail harpoon'), ctx)).toBeNull();
+    // What works as another tool asks what that one does.
+    expect(useState(rowOf('Barb-tail harpoon'), ctx)).toBe('unmet');
     expect(useState(rowOf('Infernal harpoon'), ctx)).toBe('unmet');
     expect(wieldBar(rowOf('Infernal harpoon'), idOf('Infernal harpoon'), ctx)).toEqual({ skill: 'attack', level: 60, have: 1 });
     expect(useState(rowOf('Dragon harpoon'), ctx)).toBe('unmet');

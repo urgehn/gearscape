@@ -5,6 +5,7 @@
 import { evaluateCondition } from '../setup/conditions.js';
 import { reason } from '../setup/reasons.js';
 import { isCheap, isWearable, riskOf } from '../setup/risk.js';
+import { isOneCopy } from './swaps.js';
 import { skillName, toolAsks, toolWhy, usableTools, useState, wholeCopy, wieldBar } from './tools.js';
 import { warmRuleOf } from './warm.js';
 
@@ -97,7 +98,8 @@ function toolsInOrder(kind, weapons, where, tools, ctx, call) {
 // → null for a setup that is fought, or that the skilling table does not know; else SkillRules {
 //     where: placeOf()'s answer, skill: the skill's name,
 //     tool: { kind, ownedId, name, row, bar } | null   the tool the account uses here, the first of
-//       toolsInOrder(); bar: why it is carried and not wielded (wieldBar()), null where it is wielded
+//       toolsInOrder(); bar: why it is carried and not wielded (wieldBar(), or { shield: itemId }: it takes both
+//       hands, the table does not name it, and that item of the table is worn), null where it is wielded
 //     carried: the tool as the inventory packs it, { kind, ownedId, name, reason: TOOL_CARRY }, or null
 //     beside(worn) → these rules for the inventories of a setup that wears these ids: where none of them is
 //       a tool of the kind, `carried` is the tool all the same, as the weapon slot holds something else
@@ -135,6 +137,8 @@ export function skillRulesOf(ctx, call) {
     return unmet === undefined ? null : { reason: cantWear(item, unmet, ctx) };
   }
 
+  const wearSkip = (ownedId, item) => whyNot(item, index.wearsOf(ownedId));
+
   const weapons = weaponsOf(call.variant);
   const asked = topKindOf(weapons, tools);
   const kind = asked ?? where.tool;
@@ -151,23 +155,45 @@ export function skillRulesOf(ctx, call) {
     const first = !ruled || kept > 0 ? may[0]
       : may.find(({ found }) => isCheap(riskOf(ctx, found.ownedId), limit)) ?? [...may].sort((a, b) => lossOf(a) - lossOf(b))[0];
     if (first === undefined) return null;
-    return { kind, ownedId: first.found.ownedId, name: ctx.index.nameOf(first.found.ownedId), row: first.row, bar: barOf(first) };
+    const { ownedId } = first.found;
+    const shield = on === true ? null : shieldBeside(ownedId);
+    return { kind, ownedId, name: ctx.index.nameOf(ownedId), row: first.row, bar: barOf(first) ?? (shield === null ? null : { shield }) };
+  }
+
+  // What the table lists for the other hand and a tool that takes both hands would keep off: the first of it
+  // that is held and may be worn. null for a tool of one hand, and for one the table names itself.
+  function shieldBeside(ownedId) {
+    if (ctx.index.equipmentFor(ownedId)?.isTwoHanded !== true || weapons.some(({ alt }) => alt.ref.itemIds.includes(ownedId))) return null;
+    const isOpen = (condition) => answer(condition) !== 'unmet';
+    const mayWear = (id) => ctx.index.equipmentFor(id)?.slot === 'shield' && wearSkip(id, ctx.index.nameOf(id)) === null
+      && (ctx.conditionIndex?.rowsOf?.(id) ?? []).every((row) => isOpen(row.condition));
+    const alts = (call.variant?.gear?.slots?.shield ?? []).flatMap((cell) => cell.parts.flatMap((part) => part.tiers.flatMap((tier) => tier.alts)));
+    for (const { ref, conditions } of alts) {
+      const found = (conditions ?? []).every(isOpen) ? wholeCopy(ownership, ref.itemIds.filter(mayWear)) : null;
+      if (found !== null) return found.ownedId;
+    }
+    return null;
   }
 
   const tool = pickTool();
   const { bar = null } = tool ?? {};
+  const shield = bar?.shield ?? null;
   const packed = (params) => Object.freeze({ kind: tool.kind, ownedId: tool.ownedId, name: tool.name, reason: reason('TOOL_CARRY', params) });
-  const carried = bar === null ? null : packed(bar.plain === true ? {} : { skill: skillName(bar.skill), level: bar.level, have: bar.have });
+  const whyCarried = () => (bar.skill !== undefined ? { skill: skillName(bar.skill), level: bar.level, have: bar.have } : shield === null ? {} : { shield: ctx.index.nameOf(shield) });
+  const carried = bar === null ? null : packed(whyCarried());
 
   function beside(worn) {
-    if (tool === null || carried !== null || worn.some((id) => tools.toolOfId(id)?.kind === kind)) return rules;
+    if (tool === null || worn.some((id) => tools.toolOfId(id)?.kind === kind)) return rules;
     const inHand = worn.find((id) => ctx.index.equipmentFor(id)?.slot === 'weapon');
+    if (carried !== null && (shield === null || inHand === undefined)) return rules;
     return { ...rules, carried: packed(inHand === undefined ? {} : { worn: ctx.index.nameOf(inHand) }) };
   }
 
   function weaponSkip(ownedId, item, { tool: chosen = null, alt = null } = {}) {
     const row = tools.toolOfId(ownedId);
     if (row === null) {
+      // The one copy of what is worn in the other hand.
+      if (shield !== null && isOneCopy(ctx, ownedId, shield)) return { reason: null };
       if (chosen === null || asked === null) return null;
       const at = weapons.findIndex((each) => each.alt === alt);
       const leads = at >= 0 && weapons[at].row === topRow(weapons) && chosen.inRow !== weapons[at].row;
@@ -180,8 +206,6 @@ export function skillRulesOf(ctx, call) {
     if (unwielded === null) return chosen !== null && row.kind === kind && chosen.ownedId !== ownedId ? { reason: null } : null;
     return { reason: unwielded.plain === true ? null : cantWear(item, { t: 'skill', skill: unwielded.skill, level: unwielded.level }, ctx) };
   }
-
-  const wearSkip = (ownedId, item) => whyNot(item, index.wearsOf(ownedId));
 
   function marked(slot) {
     const ofTools = slot === 'weapon' && kind !== null ? tools.kinds[kind].rows.map((row) => ({ ids: row.itemIds, requires: toolAsks(row) })) : [];
@@ -250,7 +274,12 @@ export function skillRulesOf(ctx, call) {
     hits,
     whyOf: (why, conditions) => index.whyOf(why, ownership, { unknown: unknownOf({ t: 'all', of: conditions }) }),
     empty: () => ({ why: 'noHelp', skill }),
-    emptyWeapon: () => ({ why: 'toolCarried', weapon: carried.name, ...(bar.plain === true ? {} : { requirement: `${bar.level} ${skillName(bar.skill)}`, have: bar.have }) }),
+    emptyWeapon: () => ({
+      why: 'toolCarried',
+      weapon: carried.name,
+      ...(bar.skill === undefined ? {} : { requirement: `${bar.level} ${skillName(bar.skill)}`, have: bar.have }),
+      ...(shield === null ? {} : { shield: ctx.index.nameOf(shield) }),
+    }),
   };
   return rules;
 }

@@ -1363,7 +1363,7 @@ describe('validate-curated', () => {
     const lines = skillingLines(tables.skilling, pages);
     expect(lines).toEqual([
       'skilling: 23 axes (the page lists 23), 17 pickaxes (the page lists 17), 5 harpoons, 17 skills, 12 outfits, 19 places',
-      'skilling without a figure: level of Barb-tail harpoon, Infernal harpoon; Attack level of Harpoon, Infernal harpoon; '
+      'skilling without a figure: Attack level of Harpoon; '
         + 'speed of Blessed axe, Gilded axe, 3rd Age axe, 3rd Age felling axe; requirement of Tangleroot, Chaos Temple altar, Forestry',
     ]);
     expect(skillingLines({}, null)).toEqual(['skilling: 0 axes, 0 pickaxes, 0 harpoons, 0 skills, 0 outfits, 0 places', 'skilling: the pages are not saved']);

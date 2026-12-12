@@ -35,7 +35,7 @@ import { warmSwaps } from '../skilling/warm.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
-import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isGrapple, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
 const SKIPPED_SHOWN = 3;
@@ -453,6 +453,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state)
         ?? skillRules?.wearSkip(ownedId, item)
         ?? (skillRules !== null && state.weapon && isOneCopy(ctx, state.weapon.id, ownedId) ? { reason: null } : null)
+        // A grapple without its rope has the name of the other, and is nothing to wear.
+        ?? (skillRules !== null && isGrapple(ammoRowOfRef(ref)) && index.equipmentFor(ownedId) === null ? { reason: null } : null)
         ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
           ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
           : null)
@@ -470,14 +472,16 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     }
   }
 
-  // Adds an alternative to the few passed over that are named. In a skilling setup one the user marked
-  // stands first, in the place of one that was only not found.
+  // Adds an alternative to the few passed over that are named. In a skilling setup one that is held takes the
+  // place of one that was only not found, and one the user marked stands first.
   function passOver(passed, skip) {
-    if (skillRules !== null && isMarked(skip)) {
-      const notFound = passed.length < SKIPPED_SHOWN ? -1 : passed.findLastIndex((each) => each.reason.code === 'NOT_FOUND');
+    if (skillRules !== null && passed.length >= SKIPPED_SHOWN && skip.reason.code !== 'NOT_FOUND') {
+      const notFound = passed.findLastIndex((each) => each.reason.code === 'NOT_FOUND');
       if (notFound >= 0) passed.splice(notFound, 1);
-      if (passed.length < SKIPPED_SHOWN) passed.unshift(skip);
-    } else if (passed.length < SKIPPED_SHOWN) passed.push(skip);
+    }
+    if (passed.length >= SKIPPED_SHOWN) return;
+    if (skillRules !== null && isMarked(skip)) passed.unshift(skip);
+    else passed.push(skip);
   }
   const isMarked = (skip) => skip.reason.code === 'SKIP_MARKED_UNUSABLE';
 
@@ -694,7 +698,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const rule = skillRules?.warm ?? null;
     if (rule === null) return {};
     const allows = ladderAllows(state, null);
-    const mayWear = (id) => ctx.conditionIndex?.isTaskHeadgear(id) === true || allows(id, index.nameOf(id)) === null;
+    const mayWear = (id) => skillRules.wearSkip(id, index.nameOf(id)) === null && (ctx.conditionIndex?.isTaskHeadgear(id) === true || allows(id, index.nameOf(id)) === null);
     const held = (slot, ids) => wholeCopy(ids.filter((id) => ownership.qty(id) > 0 && index.equipmentFor(id)?.slot === slot && mayWear(id)));
     const picks = Object.fromEntries(Object.entries(slots).map(([slot, { pick }]) => [slot, pick?.ownedId ?? null]));
     return Object.fromEntries(warmSwaps(picks, rule, held).map(({ slot, found, preferred }) => {
@@ -1008,7 +1012,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     // dressed for, and one that gives a little defence instead is no reason to bring one.
     const best = wears === null ? null : fillSlot('weapon', [...heldOf.keys()], { cls: wornFor('weapon'), weaponRow: null });
     const worn = best?.metric === comparedMetrics(wornFor('weapon'))[0] ? best : null;
-    const filled = wears === null ? fillWeapon([...heldOf.keys()], fillEnv) : worn === null ? null : { row: worn.row, basis: 'slotStat', params: { metric: worn.metric, value: worn.value }, others: [] };
+    const underLimit = state.fillFilter === 'cheap' ? { limit } : {};
+    const filled = wears === null ? fillWeapon([...heldOf.keys()], fillEnv) : worn === null ? null : { row: worn.row, basis: 'slotStat', params: { metric: worn.metric, value: worn.value, ...underLimit }, others: [] };
     if (!filled) {
       // "Nothing for this slot was found" is true of a bank without a weapon-slot item. Where one
       // is held that is no weapon here (a greegree, a weapon of another class), nothing found
@@ -1065,6 +1070,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       if (!isCandidate(alt.ref)) return SILENT;
       const kind = ammoKindOfRef(alt.ref);
       if (kind === (takes ?? 'blessing') && (takes === null || ammoFits(ammoRowOfRef(alt.ref), weapon.row))) return null;
+      if (skillRules !== null && isGrapple(ammoRowOfRef(alt.ref)) && takes === 'bolt') return null;
       if (weaponName === null || kind === 'blessing') return SILENT;
       return passedOver(reason('SKIP_AMMO_KIND', { item: alt.ref.wikiName, weapon: weaponName }));
     };
@@ -1112,7 +1118,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const unverified = (wikiRow, found) => !ammoTierKnown(index.equipmentFor(found.ownedId), weapon.row)
       && (wikiRow === null || weapon.fill || (weapon.wikiRow !== null && wikiRow < weapon.wikiRow));
     const warningsOf = (found, wikiRow) => {
-      if (!explain || takes === null) return [];
+      if (!explain || takes === null || isGrapple(index.equipmentFor(found.ownedId))) return [];
       const name = index.nameOf(found.ownedId);
       return [
         ...(found.qty < LOW_QTY ? [reason('LOW_QTY', { item: name, qty: found.qty })] : []),

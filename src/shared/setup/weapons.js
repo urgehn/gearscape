@@ -84,6 +84,9 @@ export function ammoKindOf(row) {
   return 'other';
 }
 
+// Whether it is a grapple, which a crossbow shoots across a gap and no fight is fought with.
+export const isGrapple = (row) => /\bgrapple$/.test(lowerName(row));
+
 // The strongest arrow a wooden bow fires and the strongest bolt a crossbow fires, which no dataset
 // says, from the wiki's pages of the bows, the crossbows and their ammunition
 // (https://oldschool.runescape.wiki/w/Arrows, .../w/Bolts, .../w/Dragon_bolts, .../w/Rune_crossbow). Each row: the start of a name, its tier. A

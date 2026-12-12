@@ -43,12 +43,12 @@ export function countOf({ count }, ctx) {
 }
 
 // The held copy that does the job of a cell, and why it is packed: { found, why }, or null. A tool that is
-// carried works in the form that is held (swaps.js).
+// carried works in the form that is held, and one that is marked is marked in both (swaps.js).
 export function heldFor({ options }, ctx) {
   const ownership = ctx.ownership.asHeld ?? ctx.ownership;
   for (const { name, why } of options) {
     for (const ids of idsFor(name, options, ctx)) {
-      const found = wholeCopy(ownership, ids);
+      const found = wholeCopy(ownership, ids.filter((id) => !ctx.ownership.marked(id)));
       if (found !== null) return { found, why };
     }
   }

@@ -626,7 +626,7 @@ const CATALOGUE = {
   })],
   SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
   AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
-  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit skill requirement have', by('why', {
+  KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit skill requirement have shield', by('why', {
     twoHanded: 'Empty: {weapon} is two-handed.',
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
@@ -642,7 +642,9 @@ const CATALOGUE = {
     marked: 'Empty: you marked the {weapon} as something you cannot use.',
     toolCarried: (params) => (has(params.requirement)
       ? 'Empty: wielding the {weapon} needs {requirement} and you have {have}, so it is carried.'
-      : 'Empty: the {weapon} cannot be wielded, so it is carried.'),
+      : has(params.shield)
+        ? 'Empty: the {weapon} takes both hands and the {shield} is worn, so it is carried.'
+        : 'Empty: the {weapon} cannot be wielded, so it is carried.'),
   })],
   // A weapon the wiki lists for its special attack, worn as the main weapon. It is on a list of
   // the setup, so FILL_STAT ("not on the wiki's list") would be false of it. Which of the found
@@ -916,12 +918,14 @@ const CATALOGUE = {
   SKILL_NO_TABLE: ['WIKI', 'info', 'place skill', '', 'The wiki page has no gear table for {place} now. Use the general {skill} setup instead.'],
   SKILL_HOUSE: ['RULE', 'info', '', '', 'An outfit in the costume room of your player-owned house is not part of the sync.'],
   // Without a level the tool is no weapon at all (a Harpoon). worn: what the weapon slot holds in its place.
-  TOOL_CARRY: ['RULE', 'info', '', 'skill level have worn', refusing(
+  // shield: what is worn in the other hand, for a tool that takes both.
+  TOOL_CARRY: ['RULE', 'info', '', 'skill level have worn shield', refusing(
     (params) => ['skill', 'level', 'have'].find((name) => has(params[name]) !== has(params.level)) ?? null,
     (params) => (has(params.worn)
       ? 'Carried: the {worn} takes the weapon slot. The wiki says it also works from the inventory.'
       : has(params.level)
         ? 'Carried: wielding it needs {level} {skill} and you have {have}. The wiki says it also works from the inventory.'
+        : has(params.shield) ? 'Carried: it takes both hands, and the {shield} is worn. The wiki says it also works from the inventory.'
         : 'Carried: it cannot be wielded, and works from the inventory.'))],
   TOOL_BETTER: ['WIKI', 'info', 'tool level', 'price',
     plus('Usable at your level and not found in your synced bank: {tool} (level {level}).', 'price', ' About {price}.')],

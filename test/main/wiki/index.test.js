@@ -839,14 +839,14 @@ describe('registry', () => {
   // The app asks for every dataset at start, and the wiki's API is to be asked one request at
   // a time. The two tests below start the seven real loaders at once over the fixtures, with
   // limits that fit them: the thirteen golden pages with their 61 bucket rows, the item slice
-  // (3538 rows, 3544 ids, 3538 rows with a value) and the monster slice (289 rows, 35 categories); the tests of those
+  // (3543 rows, 3549 ids, 3543 rows with a value) and the monster slice (289 rows, 35 categories); the tests of those
   // two loaders show how the figures come about. The Boss pages, the money making guides and
   // the Combat Achievements are whole. The wiki lists the 85 Slayer task pages and holds nine
   // of them: the eight of the fixtures, of which "Slayer task/Dragons" has no Slayer infobox,
   // and the golden page "Slayer task/Trolls" (7 + 1 pages with the infobox).
   const LOADERS = {
     'gear-tables': (http, context) => loadGearTables(http, context, { ...GEAR_LIMITS, minTables: 61, minPages: 13, minAligned: 13 }),
-    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 3538, minIds: 3544, minValues: 3538 }),
+    'item-index': (http, context) => loadItemIndex(http, context, { ...ITEM_LIMITS, minRows: 3543, minIds: 3549, minValues: 3543 }),
     monsters: (http, context) => loadMonsters(http, context, { ...MONSTER_LIMITS, minRows: 289, minCategories: 35 }),
     'boss-pages': (http, context) => loadBossPages(http, context, BOSS_LIMITS),
     'money-making': (http, context) => loadMoneyMaking(http, context, BOSS_LIMITS),
@@ -913,7 +913,7 @@ describe('registry', () => {
 
     expect(values['gear-tables'].order).toHaveLength(13);
     expect(Object.values(values['gear-tables'].pages).every((page) => page.aligned)).toBe(true);
-    expect(values['item-index'].rows).toHaveLength(3538);
+    expect(values['item-index'].rows).toHaveLength(3543);
     // Downloaded with its values, so the copy is current and is not asked for again.
     expect(DATASETS['item-index'].current(values['item-index'])).toBe(true);
     expect(datasets.status().find((entry) => entry.name === 'item-index').stale).toBe(false);

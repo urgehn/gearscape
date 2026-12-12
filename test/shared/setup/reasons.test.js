@@ -418,6 +418,7 @@ const SENTENCES = [
     'Empty: wielding the Rune pickaxe needs 40 Attack and you have 30, so it is carried.',
   ],
   ['KEEP_EMPTY', { why: 'toolCarried', weapon: 'Harpoon' }, 'Empty: the Harpoon cannot be wielded, so it is carried.'],
+  ['KEEP_EMPTY', { why: 'toolCarried', weapon: 'Rune felling axe', shield: 'Bruma torch (off-hand)' }, 'Empty: the Rune felling axe takes both hands and the Bruma torch (off-hand) is worn, so it is carried.'],
   ['KEEP_EMPTY', { why: 'marked', weapon: 'Rune pickaxe' }, 'Empty: you marked the Rune pickaxe as something you cannot use.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],
@@ -1160,6 +1161,7 @@ const SENTENCES = [
   ],
   // A tool that is no weapon.
   ['TOOL_CARRY', {}, 'Carried: it cannot be wielded, and works from the inventory.'],
+  ['TOOL_CARRY', { shield: 'Bruma torch (off-hand)' }, 'Carried: it takes both hands, and the Bruma torch (off-hand) is worn. The wiki says it also works from the inventory.'],
   ['TOOL_CARRY', { worn: 'Steam battlestaff' }, 'Carried: the Steam battlestaff takes the weapon slot. The wiki says it also works from the inventory.'],
   ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41).'],
   ['TOOL_BETTER', { tool: 'Rune pickaxe', level: 41, price: 18650 }, 'Usable at your level and not found in your synced bank: Rune pickaxe (level 41). About 18.7K.'],
@@ -1903,7 +1905,7 @@ describe('reasons: the catalogue', () => {
     const optional = {
       WIKI_RANK: ['betterNotFound'],
       FILL_STAT: ['other', 'lists', 'shared', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
-      KEEP_EMPTY: ['weapon', 'limit', 'skill', 'requirement', 'have'],
+      KEEP_EMPTY: ['weapon', 'limit', 'skill', 'requirement', 'have', 'shield'],
       VARIANT_DEFAULT: ['weapon'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
@@ -1916,7 +1918,7 @@ describe('reasons: the catalogue', () => {
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
       SKILL_WARM: ['set', 'other'],
-      TOOL_CARRY: ['skill', 'level', 'have', 'worn'],
+      TOOL_CARRY: ['skill', 'level', 'have', 'worn', 'shield'],
       TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for
       // an item of none; the ammunition each side fires where it fires some.
