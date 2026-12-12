@@ -181,6 +181,14 @@ describe('packTrip: what is added first', () => {
     expect(result.cells[1].reason).toEqual(reason('TRIP_SLOT', { what: 'special', why: 'free' }));
     expect(result.lines.some((line) => line.reason.code === 'INV_SWITCH')).toBe(false);
     expect(check()).toEqual([]);
+
+    // Nor where the weapon held is a version of its page: Dragon dagger(p++) of the page Dragon dagger.
+    const DAGGER_PP = 5698;
+    const dagger = [{ ref: view('Dragon dagger', DAGGER_PP), ownedId: DAGGER_PP }];
+    const poisoned = packed(inventoryOf(['Shark']), holding([[SHARK, 100], [DAGGER_PP, 1]]), { special: dagger, wearing: [] });
+    expect(drawn(poisoned.result)[1]).toBe('Dragon dagger');
+    expect(poisoned.result.lines.filter((line) => line.ref?.wikiName === 'Dragon dagger').map((line) => line.status)).toEqual(['trip']);
+    expect(poisoned.check()).toEqual([]);
   });
 
   it('packs one boost of the style of the setup, a heart before a potion', () => {

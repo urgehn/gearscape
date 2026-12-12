@@ -1139,9 +1139,11 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
   }) : null;
   const cells = packed?.cells ?? layout.cells.map(annotate('cells'));
   if (packed !== null) {
-    const packedNames = packed.packed.map((id) => lower(index.nameOf(id)));
-    const special = lines.filter((line) => line.reason?.code === 'INV_SWITCH' && packed.packed.some((id) => lower(line.ref?.wikiName) === lower(index.nameOf(id)) || packedNames.includes(lower(line.ref?.wikiName))));
-    for (const line of special) lines.splice(lines.indexOf(line), 1);
+    // The line of a carried weapon names it by its page ("Dragon dagger"), the id the trip packs by its
+    // version ("Dragon dagger(p++)").
+    const packedNames = listOf(special).filter((entry) => packed.packed.includes(entry.ownedId)).map((entry) => lower(entry.ref?.wikiName));
+    const twice = lines.filter((line) => line.reason?.code === 'INV_SWITCH' && packedNames.includes(lower(line.ref?.wikiName)));
+    for (const line of twice) lines.splice(lines.indexOf(line), 1);
     // One line per item the trip adds, with how many slots it takes.
     for (const { ref, n } of listOf(packed.trip?.added)) {
       const first = packed.cells.find((cell) => cell?.status === 'trip' && lower(cell.chosen.wikiName) === lower(ref.wikiName));
