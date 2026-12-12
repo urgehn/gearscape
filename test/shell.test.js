@@ -36,12 +36,12 @@ function codeOf(file) {
 }
 
 describe('package metadata', () => {
-  it('names the app GearScape 2.0.0', () => {
+  it('names the app GearScape, with the version its list of releases begins with', () => {
     const pkg = require(fromRoot('package.json'));
 
     expect(pkg.name).toBe('gearscape');
     expect(pkg.productName).toBe('GearScape');
-    expect(pkg.version).toBe('2.0.0');
+    expect(pkg.version).toBe(require(fromRoot('src/shared/releases.json'))[0].version);
     expect(pkg.main).toBe('.webpack/main');
   });
 });
