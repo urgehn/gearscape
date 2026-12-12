@@ -134,12 +134,13 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   const isBrew = (id) => lower(pageOf(id)) === lower(BREW);
   const healsWith = (id) => jobOf(id) === FOOD || isBrew(id);
 
-  // What the bank still holds of an id: what the wiki's cells left, but the copies the setup wears.
+  // What the bank still holds of an id: what the wiki's cells left, but the copies the setup wears. Of an
+  // item the user marked "I can't use this", nothing.
   const used = new Map();
   const giveBack = (taken) => {
     for (const [id, n] of taken ?? []) used.set(id, (used.get(id) ?? 0) - n);
   };
-  const avail = (id) => leftOf(id) - listOf(worn).filter((each) => each === id).length - (used.get(id) ?? 0);
+  const avail = (id) => (ownership.marked(id) ? 0 : leftOf(id) - listOf(worn).filter((each) => each === id).length - (used.get(id) ?? 0));
   const take = (id) => used.set(id, (used.get(id) ?? 0) + 1);
   // The id of a list the bank has most of, the earlier of two; null where it has none.
   const mostOf = (ids) => ids.filter((id) => avail(id) > 0).reduce((best, id) => (best === null || avail(id) > avail(best) ? id : best), null);

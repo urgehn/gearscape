@@ -1945,7 +1945,8 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
 }
 
 // One slot of the full trip (trip.js), counted in `drawn` as the item it holds: asked for, one item of the
-// bank, said why, and in a slot the wiki leaves free or in one of the wiki's cells, which keeps its raw.
+// bank the user did not mark as unusable, said why, and in a slot the wiki leaves free or in one of the
+// wiki's cells, which keeps its raw.
 function checkTripCell(where, cell, shown, ctx, tripOn, drawn, fault) {
   if (!tripOn) fault(where, 'a slot of the trip where no trip was asked for');
   if (cell !== null && shown.raw !== cell.raw) fault(where, "the cell is not the wiki's");
@@ -1958,6 +1959,7 @@ function checkTripCell(where, cell, shown, ctx, tripOn, drawn, fault) {
     return;
   }
   const name = shown.chosen.wikiName ?? '';
+  if (ctx.ownership.marked(id)) fault(where, `the trip packs ${name}, which the user marked as something they cannot use`);
   const ids = [...ctx.index.idsOfPage(ctx.index.row(id)?.page ?? name), id];
   const sum = drawn.get(lower(name)) ?? { name, held: 0, ids: [] };
   drawn.set(lower(name), { name, held: sum.held + 1, ids: [...sum.ids, ...ids] });

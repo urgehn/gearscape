@@ -308,6 +308,22 @@ describe('packTrip: stand-ins and methods', () => {
   });
 });
 
+describe('packTrip: what the player cannot or may not take', () => {
+  it('packs nothing the user marked as something they cannot use: the next restore, food, boost and way out', () => {
+    const DIVINE_MAGIC_4 = 23745;
+    const marked = [SUPER_RESTORE_4, MANTA_RAY, IMBUED_HEART, TELEPORT_TO_HOUSE];
+    const held = [[SHARK, 100], [MANTA_RAY, 100], [SUPER_RESTORE_4, 50], [PRAYER_POTION_4, 50], [IMBUED_HEART, 1], [DIVINE_MAGIC_4, 5], [TELEPORT_TO_HOUSE, 5]];
+    const { result, check } = packed(inventoryOf(['Shark']), holding(held, { manual: { unusable: marked } }), { variant: { combatClass: 'magic' } });
+
+    const names = drawn(result);
+    expect(names.filter((name) => ['Super restore', 'Manta ray', 'Imbued heart', 'Teleport to house (tablet)'].includes(name))).toEqual([]);
+    expect(names[1]).toBe('Divine magic potion');
+    expect(names.filter((name) => name === 'Prayer potion')).toHaveLength(9);
+    expect(names.filter((name) => name === 'Shark')).toHaveLength(18);
+    expect(check()).toEqual([]);
+  });
+});
+
 describe('packTrip: its own entry point', () => {
   it('answers null where the setup packs no trip', () => {
     const ctx = contextFor(holding([[SHARK, 10]]));
@@ -384,6 +400,17 @@ describe('checkInventory: the full trip', () => {
     expect(check()).toEqual(expect.arrayContaining([
       'slot 6: restore is packed after food',
       'trip: 24 slots are packed, and the line says 23',
+    ]));
+  });
+
+  it('finds an item packed that the user marked as something they cannot use', () => {
+    const { result } = sound();
+    const ctx = contextFor(holding([[SHARK, 50], [MANTA_RAY, 40], [SUPER_RESTORE_4, 20], [TELEPORT_TO_HOUSE, 5]], { manual: { unusable: [MANTA_RAY] } }));
+    const anActivity = inventoryOf(times(4, 'Shark'));
+    const call = callFor(anActivity, anActivity.variants[0]);
+    const at = result.cells.findIndex((cell) => cell?.status === 'trip' && cell.chosen.wikiName === 'Manta ray');
+    expect(checkInventory(result, anActivity.variants[0].inventories[0], ctx, call, 'bank', { trip: true })).toEqual(expect.arrayContaining([
+      `slot ${at + 1}: the trip packs Manta ray, which the user marked as something they cannot use`,
     ]));
   });
 
