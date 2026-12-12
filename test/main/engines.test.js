@@ -1498,8 +1498,8 @@ describe('engines', () => {
       taskSwitch: false,
       unusable: [ABYSSAL_WHIP],
       missing: [],
-      // What to pray stands without a setup too: by rule, for the table has no row for Bryophyta.
-      prayer: expect.objectContaining({ parts: [expect.objectContaining({ from: 'rule', source: 'Bryophyta' })] }),
+      // What to pray stands without a setup too: the table's row for Bryophyta.
+      prayer: expect.objectContaining({ parts: [expect.objectContaining({ from: 'wiki', source: 'Bryophyta' })] }),
     });
     expect(buildSetup).not.toHaveBeenCalled();
   });
@@ -3390,7 +3390,10 @@ describe('engines: what to pray', () => {
 
     const bank = await engines.setup(id, ask(REX));
     expect(bank.result).not.toBeNull();
-    expect(bank.prayer.parts).toEqual([{ name: null, pray: [{ id: 'melee', level: 43, lacks: 5 }], text: expect.any(String), from: 'wiki', source: 'Dagannoth Kings/Strategies' }]);
+    expect(bank.prayer.parts).toEqual([
+      { name: 'Dagannoth Rex', pray: [{ id: 'melee', level: 43, lacks: 5 }], text: expect.any(String), from: 'wiki', source: 'Dagannoth Kings/Strategies' },
+      { name: 'Entering the lair', pray: [{ id: 'magic', level: 37, lacks: null }], text: expect.any(String), from: 'wiki', source: 'Dagannoth Kings/Strategies' },
+    ]);
     expect(bank.prayer.attacks.length).toBeGreaterThan(0);
     expect(bank.prayer.attacks.every((attack) => attack.kind === 'melee' && attack.prayer === 'melee')).toBe(true);
     expect(bank.prayer).toMatchObject({ note: null, missing: null });
@@ -3401,14 +3404,13 @@ describe('engines: what to pray', () => {
     expect(wiki.prayer).toEqual(bank.prayer);
   });
 
-  it('a boss without a row: the rule over its monsters; one without a setup says what to pray all the same', async () => {
+  it('a boss carries its row, with its monsters\' attacks beside it; one without a setup says what to pray all the same', async () => {
     const { engines, id } = world({ account: praying(70) });
 
     const vorkath = await engines.setup(id, ask(VORKATH));
-    expect(vorkath.prayer.parts).toHaveLength(1);
-    expect(vorkath.prayer.parts[0]).toMatchObject({ name: null, from: 'rule', source: 'Vorkath' });
-    expect(vorkath.prayer.parts[0].pray.length).toBeGreaterThan(1);
+    expect(vorkath.prayer.parts).toEqual([expect.objectContaining({ name: null, from: 'wiki', source: 'Vorkath/Strategies' })]);
     expect(praysOf(vorkath.prayer).every((pray) => pray.lacks === null)).toBe(true);
+    // The attacks line is still worked out from its monsters: Vorkath breathes dragonfire.
     expect(vorkath.prayer.attacks).toContainEqual(expect.objectContaining({ kind: 'dragonfire', prayer: null }));
 
     // The Kraken has no gear page in the fixtures, and a row of the table.
@@ -3444,13 +3446,20 @@ describe('engines: what to pray', () => {
     expect(knight.prayer.attacks.length).toBeGreaterThan(0);
   });
 
-  it('a monsters file of an older build: a row stands without its attacks, and the rule says why it says nothing', async () => {
+  it('a monsters file of an older build: a row stands without its attacks, and a rule-only activity says why it says nothing', async () => {
     const values = datasetValues();
     const old = { ...values, monsters: { ...values.monsters, rows: values.monsters.rows.map(({ attacks: _attacks, ...rest }) => rest) } };
     const { engines, id } = world({ values: old });
 
-    expect((await engines.setup(id, ask(REX))).prayer).toMatchObject({ parts: [expect.objectContaining({ from: 'wiki' })], attacks: [], missing: RULE_WORDS.oldData });
-    expect((await engines.setup(id, ask(VORKATH))).prayer).toEqual({ parts: [], attacks: [], note: null, missing: RULE_WORDS.oldData });
+    // A boss with a row: the row stands, with no attacks line and the note that it is coming.
+    for (const boss of [REX, VORKATH]) {
+      const answer = (await engines.setup(id, ask(boss))).prayer;
+      expect(answer.parts.every((part) => part.from === 'wiki'), boss).toBe(true);
+      expect(answer, boss).toMatchObject({ attacks: [], missing: RULE_WORDS.oldData });
+    }
+    // A monster page has no row: with the attacks gone, the rule can say nothing.
+    const slayer = world({ account: onTask('Basilisks'), values: old });
+    expect((await slayer.engines.setup(slayer.id, ask(BASILISK_KNIGHT))).prayer).toEqual({ parts: [], attacks: [], note: null, missing: RULE_WORDS.oldData });
   });
 
   it('without the table the rule speaks for every boss, and without the monster data only a row does', async () => {
@@ -3460,8 +3469,15 @@ describe('engines: what to pray', () => {
     expect((await bare.engines.setup(bare.id, ask(REX))).prayer.parts.map((part) => part.from)).toEqual(['rule']);
 
     const blind = world({ without: ['monsters'] });
-    expect((await blind.engines.setup(blind.id, ask(VORKATH))).prayer).toBeNull();
-    expect((await blind.engines.setup(blind.id, ask(REX))).prayer).toMatchObject({ parts: [expect.objectContaining({ from: 'wiki' })], attacks: [], missing: null });
+    // A row speaks without the monster data; its attacks line is simply empty.
+    for (const boss of [VORKATH, REX]) {
+      const answer = (await blind.engines.setup(blind.id, ask(boss))).prayer;
+      expect(answer.parts.every((part) => part.from === 'wiki'), boss).toBe(true);
+      expect(answer, boss).toMatchObject({ attacks: [], missing: null });
+    }
+    // With neither the table nor the monster data, a boss has nothing to say.
+    const mute = world({ without: ['monsters'], tables: others });
+    expect((await mute.engines.setup(mute.id, ask(REX))).prayer).toBeNull();
   });
 
   it('a skill has no prayer', async () => {
