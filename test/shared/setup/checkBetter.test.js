@@ -2,7 +2,7 @@
 // (src/shared/setup/checkBetter.js). The tables are written by hand, the items are those of the slices, the
 // banks invented.
 import { describe, expect, it } from 'vitest';
-import { gatesPassed, lessInNothing } from '../../../src/shared/setup/checkBetter.js';
+import { gatesPassed, lessInNothing, throughNone } from '../../../src/shared/setup/checkBetter.js';
 import { accountWith, callFor, contextFor, index, slayerEntry, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
@@ -95,7 +95,11 @@ describe('checkBetter: what took the place of an item may have', () => {
   });
 
   it('checkBetter: a listed pick stays in a table with a purpose of its own, for several styles, or of no one style', () => {
-    for (const label of ['Ranged Tank', 'Pure', 'Ranged (Void)', 'Defence', 'Ranged (Prayer bonus)']) expect(faultsOf({ label }), label).toEqual(['in a table with a purpose of its own']);
+    const own = [
+      'Ranged Tank', 'Tribrid (Solo)', 'Hybrid', 'Absorption', 'AFK', 'Ranged (1 Defence)', 'Bulwark', 'Low risk', 'Ranged BIS smuggle', 'Pure', 'Ranged (free-to-play)',
+      'Agility', 'Graceful', 'Diary kill', "Dharok's", 'Obsidian', 'Blood Moon weapon', 'Blue Moon weapon', 'Eclipse Moon weapon', 'Void flares', 'Crystals', 'Defence', 'Ranged (Prayer bonus)',
+    ];
+    for (const label of own) expect(faultsOf({ label }), label).toEqual(['in a table with a purpose of its own']);
     for (const label of ['Ranged & Prayer Budget', 'Ranged - Defence reduction']) expect(faultsOf({ label }), label).toEqual([]);
     const head = { ...RANGED, head: ['Torva full helm + Masori mask (f)'], body: ['Torva platebody + Masori body (f)'], legs: ['Torva platelegs + Masori chaps (f)'] };
     expect(faultsOf({ slots: head })).toEqual(['in a table for switching between styles']);
@@ -109,7 +113,7 @@ describe('checkBetter: what took the place of an item may have', () => {
     const first = { place: { row: 1, tier: 1 } };
     expect(faultsOf(first)).toEqual(["which is the wiki's first choice"]);
     expect(faultsOf({ place: { row: 1, tier: 2 } })).toEqual([]);
-    for (const label of ['Ranged (Budget)', 'Ranged (Low level)', 'Entry Mode']) expect(faultsOf({ ...first, label }), label).toEqual([]);
+    for (const label of ['Ranged (Budget)', 'Ranged (Low level)', 'Mid Level / Flinching 2', 'Entry level', 'Entry Mode', 'Early-game iron', 'Learner', 'First cape']) expect(faultsOf({ ...first, label }), label).toEqual([]);
     expect(faultsOf({ ...first, variant: { modest: true } })).toEqual([]);
   });
 
@@ -178,11 +182,48 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(wrongOf({ id: RUNE_FULL_HELM, instead: NEITIZNOT_FACEGUARD })).toEqual(expect.arrayContaining(['and has less strength bonus', 'and has less prayer bonus', 'and has less magic defence', 'and the reason gives other bonuses']));
   });
 
+  it('checkBetter: the higher row it is counted for is in the list, is there for its bonuses, and the lists of the two do not disagree', () => {
+    const [FIRE_CAPE, OTHER] = [6570, { shared: 11, aAbove: 3, bAbove: 7 }];
+    // counts: what the lists say of the item beside each other, by its id.
+    const wrongOf = ({ cape = ['Fire cape', 'Mythical cape', 'Imbued Saradomin cape'], place = { row: 3, tier: 1 }, counts = {}, said = {}, activity: id = 'boss:sarachnis', id: worn = INFERNAL_CAPE, instead = IMBUED_CAPE, slot = 'cape', slots = { weapon: ['Abyssal whip'], [slot]: cape } }) => {
+      const order = { [FIRE_CAPE]: { shared: 140, aAbove: 128, bAbove: 12 }, [IMBUED_CAPE]: OTHER, ...counts };
+      const ctx = contextFor(accountWith({ bank: [] }), { gearOrder: { compare: (_, a, b) => order[b] ?? { shared: 0, aAbove: 0, bAbove: 0 }, nameOf: () => null } });
+      const activity = { ...syntheticTables([{ label: 'Melee', slots }]), id };
+      return throughNone(ctx, callFor(activity, activity.variants[0]), { slot, id: worn, instead, place, said: { through: 'Fire cape', throughRow: 1, lists: 128, shared: 140, ...said } });
+    };
+    expect(wrongOf({})).toEqual([]);
+    // On the list, above the pick: in a higher row, or before it in its own.
+    expect(wrongOf({ said: { throughRow: 2 } })).toEqual(['and the list names no Fire cape above it']);
+    expect(wrongOf({ cape: ['Mythical cape', 'Imbued Saradomin cape', 'Fire cape'], place: { row: 2, tier: 1 }, said: { throughRow: 3 } })).toEqual(['and the list names no Fire cape above it']);
+    expect(wrongOf({ cape: ['Fire cape > Imbued Saradomin cape'], place: { row: 1, tier: 2 } })).toEqual([]);
+    expect(wrongOf({ cape: ['Imbued Saradomin cape > Fire cape'], place: { row: 1, tier: 1 } })).toEqual(['and the list names no Fire cape above it']);
+    // Counted right, and clear.
+    expect(wrongOf({ said: { lists: 127 } })).toEqual(['and it stands above Fire cape in 128 of 140 lists, not in 127 of 140']);
+    for (const [shared, aAbove, bAbove] of [[4, 4, 0], [20, 17, 3], [20, 10, 0]]) {
+      expect(wrongOf({ counts: { [FIRE_CAPE]: { shared, aAbove, bAbove } }, said: { lists: aAbove, shared } })).toEqual([`and it stands above Fire cape in ${aAbove} of ${shared} lists alone`]);
+    }
+    // A helm against venom, and what is worn at the boss for its effect, are no measure; nor is what gives the style nothing.
+    const feet = (name, id, more) => wrongOf({ slot: 'feet', cape: [name, 'Climbing boots'], id: PRIMORDIAL_BOOTS, instead: CLIMBING_BOOTS, place: { row: 2, tier: 1 }, counts: { [id]: { shared: 20, aAbove: 20, bAbove: 0 } }, said: { through: name, lists: 20, shared: 20 }, ...more });
+    const helm = { slot: 'head', cape: ['Serpentine helm', 'Neitiznot faceguard'], id: TORVA_FULL_HELM, instead: NEITIZNOT_FACEGUARD, place: { row: 2, tier: 1 }, counts: { [SERPENTINE_HELM]: { shared: 20, aAbove: 20, bAbove: 0 } } };
+    expect(wrongOf({ ...helm, said: { through: 'Serpentine helm', lists: 20, shared: 20 } })).toEqual(['and Serpentine helm is there for more than its bonuses']);
+    expect(feet('Aranea boots', ARANEA_BOOTS)).toEqual(['and Aranea boots is there for more than its bonuses']);
+    expect(feet('Aranea boots', ARANEA_BOOTS, { activity: 'boss:the-royal-titans' })).toEqual([]);
+    expect(feet('Ranger boots', 2577)).toEqual(['and Ranger boots gives the style nothing']);
+    // The lists of a pair of one style are asked, those of a god cape are not.
+    const disagree = (aAbove, bAbove) => feet('Dragon boots', DRAGON_BOOTS, { counts: { [DRAGON_BOOTS]: { shared: 20, aAbove: 20, bAbove: 0 }, [CLIMBING_BOOTS]: { shared: 20, aAbove, bAbove } } });
+    expect(disagree(8, 4)).toEqual([]);
+    expect(disagree(7, 4)).toEqual(['and of the lists that name both 4 place the second higher, and 7 the first']);
+  });
+
   it('checkBetter: what the monsters of the activity ask for stays, listed or not', () => {
     const shield = { ...fill, label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP, slot: 'shield', id: DRAGON_DEFENDER, instead: DRAGONFIRE_SHIELD, activity: { categories: ['Black Dragons'] } };
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD] })).toEqual(['which the monsters of the activity ask for']);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD, SUPER_ANTIFIRE] })).toEqual([]);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD], activity: { categories: ['Trolls'] } })).toEqual([]);
+    // Wyrms ask for the boots in one dungeon alone, and nothing says that the task is done there.
+    const boots = { ...shield, slot: 'feet', id: PRIMORDIAL_BOOTS, instead: BOOTS_OF_BRIMSTONE, held: [BOOTS_OF_BRIMSTONE] };
+    expect(faultsOf({ ...boots, activity: { categories: ['Wyrms'] } })).toEqual([]);
+    expect(faultsOf({ ...boots, activity: { categories: ['Drakes'] } })).toEqual(['which the monsters of the activity ask for']);
   });
 
   it('checkBetter: armour that is hardly of the style of its table stays', () => {

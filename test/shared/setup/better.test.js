@@ -3,7 +3,7 @@
 // counted over lists written by hand; the items are those of the slices, the banks invented.
 import { describe, expect, it } from 'vitest';
 import { listIdsOfName } from '../../../src/shared/items/wikiIndex.js';
-import { CLEAR, MOSTLY, asksOrder, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
+import { CLEAR, MOSTLY, asksOrder, betterHeld, buildGearOrder, isOfWholeSet, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
 import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -26,6 +26,9 @@ const PEGASIAN_BOOTS = 13237;
 const ETERNAL_BOOTS = 13235;
 const RANGER_BOOTS = 2577;
 const GUARDIAN_BOOTS = 21733;
+const BOOTS_OF_BRIMSTONE = 22951;
+const HELM_OF_NEITIZNOT = 10828;
+const GHRAZI_RAPIER = 22324;
 const DRAGON_CHAINBODY = 3140;
 const [TREADS, TREADS_PR, TREADS_MAX] = [31088, 31091, 31097];
 const BARROWS_GLOVES = 7462;
@@ -51,6 +54,7 @@ const TOKTZ_XIL_AK = 6523;
 const FIGHTER_TORSO = 10551;
 const BLOOD_MOON = [29028, 29022, 29025];
 const DUAL_MACUAHUITL = 28997;
+const ZOMBIE_HELMET = 30321;
 const TORVA_FULL_HELM = 26382;
 const MASORI_MASK_F = 27235;
 const ECLIPSE_ATLATL = 29000;
@@ -335,6 +339,20 @@ describe('better: what the bank holds above a lower row', () => {
     expect(worn(MELEE, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee (Prayer bonus)' }).slot('feet').pick.ownedId).toBe(CLIMBING_BOOTS);
   });
 
+  it('better: each word for modest gear opens the first choice of a table, and each word for a purpose of its own closes it', () => {
+    // As the tables of the wiki are called, where one has the word.
+    const modest = ['Melee (Budget)', 'Melee (Low level)', 'Mid Level / Flinching 1', 'Entry level', 'Entry Mode', 'Early-game iron', 'Learner', 'First cape'];
+    const gloves = [ABYSSAL_WHIP, BARROWS_GLOVES, FEROCIOUS_GLOVES];
+    for (const label of modest) expect(worn(MELEE, gloves, { label }).slot('hands').pick.ownedId, label).toBe(FEROCIOUS_GLOVES);
+    const own = [
+      'Melee Tank', 'Tribrid (Solo)', 'Hybrid', 'Absorption', 'AFK', 'Melee (1 Defence)', 'Bulwark', 'Low risk', 'Melee BIS smuggle', 'Pure', 'Melee (free-to-play)',
+      'Agility', 'Graceful', 'Diary kill', "Melee (Dharok's)", 'Obsidian', 'Blood Moon weapon', 'Blue Moon weapon', 'Eclipse Moon weapon', 'Void flares', 'Crystals', 'Prayer', 'Defence',
+    ];
+    const boots = [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS];
+    for (const label of own) expect(worn(MELEE, boots, { label }).slot('feet').pick.ownedId, label).toBe(CLIMBING_BOOTS);
+    expect(worn(MELEE, boots, { label: 'Melee' }).slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+  });
+
   it("better: a table that speaks of the monster's defence is open, and one for the defence of the account is closed", () => {
     const feet = (label) => worn(MELEE, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label }).slot('feet').pick.ownedId;
     for (const label of ['Melee - No defence reduction', 'Melee - Defence reduction']) expect(feet(label), label).toBe(PRIMORDIAL_BOOTS);
@@ -528,6 +546,13 @@ describe('better: what the bank holds above a lower row', () => {
     const { slot } = worn(table, held, { label: 'Magic', order });
     expect(slot('neck').pick.ownedId).toBe(FURY);
     expect(slot('shield').pick.ownedId).toBe(MALEDICTION_WARD);
+    // Each of them by its name, where the bank of the fixtures has it.
+    for (const [name, id] of [['Tome of Fire', TOME_OF_FIRE], ['Tome of Water', 25574], ['Tome of Earth', 30064]]) {
+      const tome = ordered([...lists(20, 'shield', name, 'Malediction ward'), ...lists(20, 'shield', name, 'Dragon defender')]);
+      const options = { label: 'Magic', order: tome };
+      expect(worn(table, [TRIDENT_OF_THE_SWAMP, MALEDICTION_WARD, id], options).slot('shield').pick.ownedId, name).toBe(MALEDICTION_WARD);
+      expect(worn({ ...table, shield: ["Elidinis' ward (f)", 'Dragon defender'] }, [TRIDENT_OF_THE_SWAMP, DRAGON_DEFENDER, id], options).slot('shield').pick.ownedId, name).toBe(DRAGON_DEFENDER);
+    }
     // It stays where the wiki lists it.
     const listed = { ...table, neck: ['Occult necklace', 'Elemental amulet'], shield: ['Tome of Fire'] };
     expect(worn(listed, held, { label: 'Magic', order }).slot('neck').pick.ownedId).toBe(ELEMENTAL_AMULET);
@@ -661,6 +686,56 @@ describe('better: what the bank holds above a lower row', () => {
     expect(checkSetup(result, ctx, call)).toEqual(['shield: the lists know Dragon defender (t) as Dragon defender, and the reason does not say so']);
   });
 
+  it('better: the name of an item is the one most lists write, and is said where it is not its own', () => {
+    const resolve = (name, slot) => listIdsOfName(index(), groups(), name, slot);
+    const capes = buildGearOrder([...lists(1, 'cape', 'Guthix cape'), ...lists(2, 'cape', 'God capes')], resolve);
+    expect(capes.nameOf('cape', SARADOMIN_CAPE)).toBe('God cape');
+    expect(capes.nameOf('cape', INFERNAL_CAPE)).toBeNull();
+    // The lists write "Blood Moon chestplate", the equipment "Blood moon chestplate": that is no other name.
+    const moon = buildGearOrder(lists(20, 'body', 'Blood Moon chestplate', "Karil's leathertop"), resolve);
+    const chest = worn({ ...MELEE, body: ['Torva platebody', "Karil's leathertop"] }, [ABYSSAL_WHIP, KARILS_LEATHERTOP, BLOOD_MOON[1]], { label: 'Melee', order: moon }).slot('body');
+    expect(chest.reason).toEqual(reason('WIKI_ABOVE', { other: "Karil's leathertop", row: 2, of: 2, lists: 20, shared: 20 }));
+    // What a fill took the slot from is called by the name of the lists as well.
+    const order = buildGearOrder(lists(20, 'cape', 'Ardougne cloak 4', 'Mythical cape'), resolve);
+    const { ctx, call, slot } = worn({ weapon: ['Ghrazi rapier'] }, [GHRAZI_RAPIER, MYTHICAL_MAX_CAPE, ARDOUGNE_CLOAK_4], { label: 'Melee', order });
+    expect(slot('cape').reason).toEqual(reason('FILL_STAT', { basis: 'slotOrder', other: 'Mythical cape', lists: 20, shared: 20 }));
+    expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
+  });
+
+  it('better: what the order is asked of is read from the table, the bank and the weapon', () => {
+    const { ctx, call } = worn(MELEE, [ABYSSAL_WHIP, DRAGON_BOOTS], { label: 'Melee' });
+    // A table whose gear agrees on no style has none of its own to count, and its fills are judged by the weapon.
+    expect(asksOrder(ctx, { ...call, variant: { ...call.variant, combatClass: null } }, 'shield')).toBe(true);
+    // Two items in one cell are a switch only in a table for several styles.
+    const gear = worn({ ...MELEE, ring: ['Berserker ring (i) + Warrior ring (i)'] }, [], { label: 'Melee' }).call.variant.gear;
+    for (const [multiStyle, given] of [[true, false], [false, true]]) expect(mayGiveWay({ ...call, variant: { ...call.variant, gear, multiStyle } }, { row: 2, tier: 1 }, 'Dragon boots')).toBe(given);
+    // Wyrms ask for boots against the heat in one dungeon alone, and nothing says that the task is done there.
+    const held = () => new Map([[index().equipmentFor(PRIMORDIAL_BOOTS), PRIMORDIAL_BOOTS]]);
+    const order = ordered(lists(20, 'feet', 'Primordial boots', 'Boots of Brimstone'));
+    const boots = (category) => {
+      const at = worn({ weapon: ['Abyssal whip'] }, [ABYSSAL_WHIP, BOOTS_OF_BRIMSTONE, PRIMORDIAL_BOOTS], { label: 'Melee', order, activity: { categories: [category] } });
+      return betterHeld(at.ctx, at.call, { slot: 'feet', pickId: BOOTS_OF_BRIMSTONE, held, cls: 'melee' })?.id ?? null;
+    };
+    expect(boots('Wyrms')).toBe(PRIMORDIAL_BOOTS);
+    expect(boots('Drakes')).toBeNull();
+  });
+
+  it('better: a whole set is known by any form of its weapon, and by what is worn', () => {
+    const { ctx } = worn(RANGED, []);
+    const armour = { head: 23971, body: 23975, legs: 23979 };
+    expect(isOfWholeSet(ctx, { ...armour, weapon: 23983 }, 'head')).toBe(true);
+    // The crystal bow of another version is in the family of the one the set names.
+    expect(isOfWholeSet(ctx, { ...armour, weapon: 24123 }, 'head')).toBe(true);
+    expect(isOfWholeSet(ctx, { ...armour, weapon: TOXIC_BLOWPIPE }, 'head')).toBe(false);
+    expect(isOfWholeSet(ctx, { ...armour, weapon: 23983, legs: undefined }, 'head')).toBe(false);
+    // A piece that only fills its slot stays with the others too.
+    const order = ordered(lists(20, 'head', 'Zombie helmet', 'Blood moon helm'));
+    const table = { weapon: ['Dual macuahuitl'], body: ['Blood Moon chestplate'], legs: ['Blood Moon tassets'] };
+    const head = (...held) => worn(table, [DUAL_MACUAHUITL, ZOMBIE_HELMET, ...held], { label: 'Melee', order }).slot('head').pick.ownedId;
+    expect(head(...BLOOD_MOON)).toBe(BLOOD_MOON[0]);
+    expect(head(...BLOOD_MOON.slice(0, 2))).toBe(ZOMBIE_HELMET);
+  });
+
   it('better: the list is covered as well with it as with the item it replaces', () => {
     const listed = { neck: { wikiRow: 2, wikiTier: 1 } };
     const above = { neck: { wikiRow: null, wikiTier: null, above: { row: 2, tier: 1 } } };
@@ -744,6 +819,17 @@ describe('better: what the bank holds above a lower row', () => {
     const bodyAt = (key) => worn(body, [ABYSSAL_WHIP, JUSTICIAR[1], OATHPLATE_CHEST], { label: 'Melee', order, activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
     expect(bodyAt('commander-zilyana')).toBe(JUSTICIAR[1]);
     expect(bodyAt('general-graardor')).toBe(OATHPLATE_CHEST);
+
+    // Whose followers are at each boss, by the body of each god.
+    const there = { kreearra: ['Armadyl', 'Zamorak'], 'general-graardor': ['Bandos', 'Zamorak'], 'commander-zilyana': ['Saradomin', 'Zamorak'], 'kril-tsutsaroth': ['Zamorak'], nex: ['Ancient'], vorkath: [] };
+    const bodies = { Ancient: 12492, Armadyl: 12508, Bandos: 12500, Saradomin: SARADOMIN_DHIDE_BODY, Zamorak: 10370 };
+    const masori = ordered(Object.keys(bodies).flatMap((god) => lists(20, 'body', 'Masori body', `${god} d'hide body`)));
+    for (const [key, gods] of Object.entries(there)) {
+      for (const [god, id] of Object.entries(bodies)) {
+        const { slot } = worn({ ...RANGED, body: ['Masori body (f)', `${god} d'hide body`] }, [TOXIC_BLOWPIPE, id, MASORI_BODY], { order: masori, activity: { id: `boss:${key}` } });
+        expect(slot('body').pick.ownedId, `${god} at ${key}`).toBe(gods.includes(god) ? id : MASORI_BODY);
+      }
+    }
   });
 
   it('better: what is worn at one boss for more than its bonuses stays there, listed and for a switch', () => {
@@ -856,6 +942,10 @@ describe('better: what the bank holds above a lower row', () => {
     const heads = { worn: TORVA_FULL_HELM, order: ordered(lists(20, 'head', 'Torva full helm', 'Blood moon helm')) };
     expect(switchOf(helms, "Inquisitor's great helm", { ...heads, held: [...BLOOD_MOON, DUAL_MACUAHUITL] })).toEqual(['listed', BLOOD_MOON[0]]);
     expect(switchOf(helms, "Inquisitor's great helm", { ...heads, held: [...BLOOD_MOON, ABYSSAL_WHIP] })).toEqual(['covered', TORVA_FULL_HELM, 'worn']);
+    // A helm that is no piece of the set is not brought for it, though the setup wears the set whole.
+    const beside = helms.map((table) => ({ ...table, slots: { ...table.slots, ...(table.slots.head ? { head: ["Inquisitor's great helm / Helm of Neitiznot", 'Blood Moon helm'] } : {}) } }));
+    const neitiznot = { worn: TORVA_FULL_HELM, order: ordered(lists(20, 'head', 'Torva full helm', 'Helm of Neitiznot', 'Blood moon helm')) };
+    expect(switchOf(beside, "Inquisitor's great helm", { ...neitiznot, held: [HELM_OF_NEITIZNOT, ...BLOOD_MOON, DUAL_MACUAHUITL] })).toEqual(['covered', TORVA_FULL_HELM, 'worn']);
     // Nor is what is brought for a weapon of no one style judged by a style.
     const bodies = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Ranged', slots: { weapon: ['Eclipse atlatl', 'Toxic blowpipe'], body: ['Masori body (f)', 'Eclipse Moon chestplate'], legs: ['Masori chaps (f)'], head: ['Masori mask (f)'], cape: ["Dizana's quiver"], feet: ['Avernic treads (max)'], hands: ['Zaryte vambraces'] } }];
     const chests = { worn: ARMADYL_CHESTPLATE, order: ordered(lists(20, 'body', 'Armadyl chestplate', 'Eclipse moon chestplate')) };
@@ -876,16 +966,46 @@ describe('better: what the bank holds above a lower row', () => {
     };
     expect(faults((slot) => { slot.reason.params.lists = 12; })).toEqual(['neck: Necklace of anguish is said to stand higher in 12 of 76 lists, and it does in 74 of 76']);
     expect(faults((slot) => { slot.pick.above = { ...slot.pick.above, ownedId: RUPTURE }; })[0]).toMatch(/^neck: Necklace of anguish is said to stand higher in 74 of 76 lists, and it does in 0 of 8$/);
+    // The reason must be the one for it, and name the item it was worn for and its row.
+    const silent = 'neck: Necklace of anguish is worn for Amulet of fury, and the reason does not say so';
+    expect(faults((slot) => { slot.reason = reason('WIKI_TOP'); })).toContain(silent);
+    expect(faults((slot) => { slot.reason.params.other = 'Amulet of glory'; })).toEqual([silent]);
+    expect(faults((slot) => { slot.reason.params.row = 3; })).toEqual([silent]);
+    // What replaces a listed item is on no list itself, and the listed one is held.
+    const alone = 'neck: Necklace of anguish is worn for Amulet of fury, and the list does not name the second alone, or it is not held';
+    const naming = worn({ ...RANGED, neck: ['Necklace of anguish', 'Amulet of fury', 'Amulet of glory'] }, [TOXIC_BLOWPIPE]).call;
+    expect(faults(() => {}, naming)).toContain(alone);
+    const without = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH]).ctx;
+    expect(checkSetup(structuredClone(sound), without, call)).toContain(alone);
     // The list names the fury in row 2, and not in row 3.
     expect(faults((slot) => { slot.pick.above = { ...slot.pick.above, row: 3 }; slot.reason.params.row = 3; })).toEqual(['neck: Necklace of anguish is worn for Amulet of fury, and the list does not name the second alone, or it is not held']);
     expect(faults((slot) => { delete slot.pick.above; })).toContain('neck: Necklace of anguish is said to replace a listed item, and the pick names none');
     expect(faults(() => {}, { ...call, wilderness: true })).toContain('neck: Necklace of anguish takes the place of Amulet of fury, in a setup for the Wilderness');
     expect(faults(() => {}, { ...call, activity: { ...call.activity, skilling: true } })).toEqual(['neck: Necklace of anguish takes the place of Amulet of fury, in a setup for a skilling activity']);
     expect(faults(() => {}, { ...call, variant: { ...call.variant, style: 'Tank' } })).toEqual(['neck: Necklace of anguish takes the place of Amulet of fury, in a table with a purpose of its own']);
+    // A higher row it is said to be counted for is in the list, above the pick, and the count is that one's.
+    const through = (changes) => faults((slot) => { Object.assign(slot.reason.params, { through: 'Necklace of rupture', throughRow: 1, lists: 20, shared: 20, ...changes }); });
+    const by = 'neck: Necklace of anguish is worn for Amulet of fury by what the list places higher, and';
+    expect(through({})).toEqual([`${by} it stands above Necklace of rupture in 0 of 8 lists, not in 20 of 20`, `${by} it stands above Necklace of rupture in 0 of 8 lists alone`]);
+    expect(through({ through: 'Amulet of glory', throughRow: 3 })).toEqual([`${by} the list names no Amulet of glory above it`]);
+    // A bonus it is said to be worn for.
+    expect(faults((slot) => { slot.reason = reason('HELD_BETTER', { other: 'Amulet of fury', row: 2, of: 3, metric: 'ranged strength', value: 5, than: 0 }); }))
+      .toEqual(expect.arrayContaining(['neck: Necklace of anguish is worn for Amulet of fury by its bonuses, and 76 lists name both, 2 of them the second higher']));
     // A fill is held to what holds for both.
     const filled = worn({ weapon: ['Abyssal whip'], shield: ['Avernic defender'] }, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER], { label: 'Melee' });
     const result = buildSetup(filled.ctx, filled.call, 'bank');
     expect(checkSetup(result, filled.ctx, { ...filled.call, variant: { ...filled.call.variant, style: 'Wilderness Slayer' } }).filter((line) => line.startsWith('shield')))
       .toEqual(['shield: Dragon defender takes the place of Dragonfire shield, in a setup for the Wilderness']);
+    // It names an item this setup can use, and the lists are as many, and as clear, as a fill asks for.
+    const fill = (change, tables = null) => {
+      const changed = structuredClone(result);
+      Object.assign(changed.slots.shield.reason.params, change);
+      return checkSetup(changed, tables === null ? filled.ctx : { ...filled.ctx, gearOrder: ordered(tables) }, filled.call).filter((line) => line.startsWith('shield'));
+    };
+    const [above, below] = [['Dragon defender', 'Dragonfire shield'], ['Dragonfire shield', 'Dragon defender']].map((names) => (n) => lists(n, 'shield', ...names));
+    expect(fill({ other: 'Rune defender' })).toEqual(['shield: Dragon defender is said to stand above Rune defender, which this setup cannot use']);
+    expect(fill({ lists: 9, shared: 9 }, above(9))).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 9 of 9 lists alone']);
+    expect(fill({ lists: 11, shared: 17 }, [...above(11), ...below(6)])).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 11 of 17 lists alone']);
+    expect(fill({ lists: 12, shared: 18 }, [...above(12), ...below(6)])).toEqual([]);
   });
 });

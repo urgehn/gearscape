@@ -342,8 +342,9 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
     .filter(({ by }) => by !== null);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
   if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant)) return null;
+  // What does the job gives the class something (doesItsJob()), so each of them has a place here.
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
-  const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
+  const placeOf = ({ row }) => byBonus.indexOf(row);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
   return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b) || a.id - b.id)
     .map(({ id, row, by }) => ({ id, row, ...by }))[0];
