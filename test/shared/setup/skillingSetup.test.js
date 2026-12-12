@@ -930,6 +930,15 @@ describe('a place that is no boss', () => {
     }
   });
 
+  it('names what the bank holds before what it has not', () => {
+    const account = { ...holding(['Mining gloves', 'Graceful gloves'], { ...HIGH, mining: 4 }), manual: { unusable: [idOf('Graceful gloves')] } };
+    const { hands } = setup(generalActivity('mining'), account).slots;
+    expect(hands.pick).toBeNull();
+    expect(hands.skipped.map((skip) => reasonSentence(skip.reason))).toEqual(expect.arrayContaining([
+      'Graceful gloves: you marked it as something you cannot use.', expect.stringMatching(/^Mining gloves: needs \d+ Mining\. You have 4\.$/),
+    ]));
+  });
+
   it('an empty slot under the limit says what keeps it empty', () => {
     const at = (page, held, limit) => {
       const activity = skillingActivity(page);

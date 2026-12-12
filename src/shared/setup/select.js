@@ -472,13 +472,15 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     }
   }
 
-  // Adds an alternative to the few passed over that are named. In a skilling setup one that is held takes the
-  // place of one that was only not found, and one the user marked stands first, once for all its colours.
+  // Adds an alternative to the few passed over that are named. In a skilling setup one takes the place of one
+  // that was only not found, one that is held the place of one that is not, and one the user marked stands first, once for all its colours.
   function passOver(passed, skip) {
     if (skillRules !== null && isMarked(skip) && passed.some((each) => isSameMark(each, skip))) return;
     if (skillRules !== null && passed.length >= SKIPPED_SHOWN && skip.reason.code !== 'NOT_FOUND') {
+      const isLacking = ({ alt }) => ownership.total(alt.ref.itemIds) === 0;
       const notFound = passed.findLastIndex((each) => each.reason.code === 'NOT_FOUND');
-      if (notFound >= 0) passed.splice(notFound, 1);
+      const least = notFound >= 0 || isLacking(skip) ? notFound : passed.findLastIndex(isLacking);
+      if (least >= 0) passed.splice(least, 1);
     }
     if (passed.length >= SKIPPED_SHOWN) return;
     if (skillRules !== null && isMarked(skip)) passed.unshift(skip);
