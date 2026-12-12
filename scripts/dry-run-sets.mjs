@@ -281,6 +281,12 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
   const mapping = isObject(values?.mapping) ? values.mapping : {};
   const nameOf = (id) => owner.get(id)?.name ?? gearById.get(id)?.name ?? (isObject(mapping[id]) ? mapping[id].name : null) ?? `Item ${id}`;
 
+  // The ids of an item without an equipment row: those of its page, else of its own name.
+  const plainIdsOf = (name) => {
+    const ofPage = idsOf(byPage.get(lower(name)));
+    return ofPage.length > 0 ? ofPage : idsOf(byName.get(lower(name)));
+  };
+
   // The group table: a name that stands for several items, with the equipment ids of its members;
   // and the table of equivalent items, a name and the items that count as it.
   const groups = new Map();
@@ -303,16 +309,19 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
       const members = membersOf(group.members);
       ids = () => members;
     }
+    // The items without an equipment row, by the slot they are worn in, stand behind the others.
+    const plain = isObject(group.items) ? group.items : {};
+    const withPlain = (slot) => distinct([...ids(slot), ...(asksNoSlot(slot) ? Object.values(plain).flat() : listOf(plain[slot])).filter(isText).flatMap(plainIdsOf)]);
     for (const spelling of spellings) {
       const key = lower(splitName(spelling).full);
-      if (!groups.has(key)) groups.set(key, ids);
+      if (!groups.has(key)) groups.set(key, withPlain);
     }
   }
   const equivalents = new Map();
   for (const row of listOf(tables?.itemEquivalents?.rows)) {
     if (!isText(row?.name)) continue;
     const key = lower(tidy(row.name));
-    if (!equivalents.has(key)) equivalents.set(key, distinct(listOf(row.also).filter(isText).flatMap(gearIdsOf)));
+    if (!equivalents.has(key)) equivalents.set(key, distinct([...listOf(row.also).filter(isText).flatMap(gearIdsOf), ...listOf(row.items).filter(isText).flatMap(plainIdsOf)]));
   }
 
   // A wiki name of a list or a cell → the ids it stands for: a group's members; else the item rows of

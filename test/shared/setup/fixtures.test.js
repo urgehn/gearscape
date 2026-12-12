@@ -263,7 +263,7 @@ describe('fixtures', () => {
       expect(rows[0].value, name).toBe(value);
       expect(rows[0].tradeable, name).toBe(false);
     }
-    // Every row with a numeric id carries one (README): 3306 of the 3370; the 64 without an id have
+    // Every row with a numeric id carries one (README): 3495 of the 3559; the 64 without an id have
     // none. (2140 of 2191 before the items of the progress fixtures' quests, 2026-10-15; 2830 of
     // 2894 before the quests of the milestones joined them, task 6; 2861 of 2925 before the Abyssal
     // Sire, whose page adds four rows with an id: Bloodbark gauntlets, Ash sanctifier and the two of
@@ -272,8 +272,8 @@ describe('fixtures', () => {
     // before the pages the classes of consumables name since the bank takes over the empty cells; 2879
     // of 2943 before the skilling gear pages and the items of the skilling table.)
     const withId = rawItemRows().filter((row) => (row.item_id ?? []).some((id) => /^\d+$/.test(id)));
-    expect(rawItemRows()).toHaveLength(3370);
-    expect(withId).toHaveLength(3306);
+    expect(rawItemRows()).toHaveLength(3559);
+    expect(withId).toHaveLength(3495);
     expect(withId.every((row) => Number.isFinite(row.value))).toBe(true);
     expect(rawItemRows().filter((row) => !withId.includes(row)).some((row) => Object.hasOwn(row, 'value'))).toBe(false);
   });
@@ -635,18 +635,19 @@ describe('fixtures', () => {
     expect(questNames()).toEqual(expect.arrayContaining(["Cook's Assistant", 'Dragon Slayer II', 'Desert Treasure II - The Fallen Empire']));
   });
 
-  it('the folder stays under 3.5 MB', () => {
+  it('the folder stays under 3.6 MB', () => {
     const bytes = readdirSync(FIXTURE_DIR, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .reduce((sum, entry) => sum + statSync(path.join(entry.parentPath, entry.name)).size, 0);
 
-    // 3.41 MB as cut on 2026-12-12 with the items of the skilling gear pages and the skilling table;
+    // 3.53 MB as cut on 2026-12-12 with the members of the groups of clothing (0.11 MB), 3.42 MB with
+    // the items of the skilling gear pages and the skilling table;
     // 3.20 MB as cut on 2026-10-16 with the set pages (0.13 MB) and the banks void and sets (3.07 MB
     // before them, with the Abyssal Sire; 2.99 MB before it, with the items of the progress fixtures'
     // quests, the list questItems); the README states the limit.
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(3_500_000);
-    expect(readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8')).toContain('keeps\nit under 3.5 MB');
+    expect(bytes).toBeLessThan(3_600_000);
+    expect(readFileSync(path.join(FIXTURE_DIR, 'README.md'), 'utf8')).toContain('keeps\nit under 3.6 MB');
   });
 
   it('hands out values that cannot be changed by a test', () => {
@@ -809,15 +810,16 @@ describe('skilling fixtures', () => {
     expect(filesOf(SKILLING_DIR).filter((entry) => !entry.name.endsWith('.json')).map((entry) => entry.name)).toEqual(['README.md']);
   });
 
-  it('skilling fixtures: the slices hold the items the gear tables name, but for the groups no table resolves yet', () => {
+  it('skilling fixtures: the slices hold the items the gear tables name', () => {
     const targets = new Set(skillingBucketRows().flatMap((row) => Object.values(JSON.parse(row.json)['Recommended Equipment'] ?? {}).flat()).flatMap(linkTargets));
     expect(targets.size).toBe(418);
-    // Wintertodt's "Warm clothing" by slot and the Desert clothing of the sandstone rocks are groups of
-    // the wiki that wiki-groups.json does not hold; Hunter camo and "Crossbow (weapon)" are pages no
-    // item row is on, and "Defence" is a link to the skill.
+    // Wintertodt's "Warm clothing" by slot, the Desert clothing of the sandstone rocks and Hunter camo are
+    // groups of wiki-groups.json. "Crossbow (weapon)" is a page no item row is on, and "Defence" is a
+    // link to the skill.
     const unknown = [...targets].filter((name) => resolveName(index(), groups(), name, null).kind === 'text').sort();
-    expect(unknown).toEqual([
-      'Crossbow (weapon)', 'Defence', 'Desert clothing', 'Hunter camo legs', 'Hunter camo top',
+    expect(unknown).toEqual(['Crossbow (weapon)', 'Defence']);
+    expect([...targets].filter((name) => resolveName(index(), groups(), name, null).kind === 'group' && /clothing|camo/.test(name)).sort()).toEqual([
+      'Desert clothing', 'Hunter camo legs', 'Hunter camo top',
       ...['Body', 'Cape', 'Feet', 'Hands', 'Head', 'Leg', 'Neck', 'Ring', 'Shield'].map((slot) => `Warm clothing#${slot} slot`),
     ]);
   });

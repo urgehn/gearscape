@@ -159,6 +159,18 @@
       "also": ["Slayer ring (eternal)"],
       "note": "The eternal ring is a Slayer ring that never runs out of charges.",
       "source": "https://oldschool.runescape.wiki/w/Slayer_ring_(eternal)"
+    },
+    {
+      "name": "Eternal teleport crystal",
+      "items": ["Teleport crystal"],
+      "note": "The plain crystal teleports to the same two places until its charges are used.",
+      "source": "https://oldschool.runescape.wiki/w/Eternal_teleport_crystal"
+    },
+    {
+      "name": "Teleport crystal",
+      "items": ["Teleport crystal", "Eternal teleport crystal"],
+      "note": "The eternal crystal is the same teleport without an end to its charges, and a page of The Gauntlet has an item of the same name.",
+      "source": "https://oldschool.runescape.wiki/w/Teleport_crystal"
     }
   ]
 }

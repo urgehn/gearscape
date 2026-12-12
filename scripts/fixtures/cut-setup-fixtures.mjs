@@ -43,6 +43,10 @@ const EXTRA_NAMES_FILE = path.join(HERE, 'setup-extra-names.json');
 const EQUIPMENT_SETS_FILE = path.resolve(HERE, '../../src/shared/data/equipment-sets.json');
 // The skilling table, whose items the fixtures hold (stage 3b part 2 plan, task 1).
 const SKILLING_FILE = path.resolve(HERE, '../../src/shared/data/skilling.json');
+// The group table, whose members the fixtures hold (stage 3b part 2 plan, task 2).
+const WIKI_GROUPS_FILE = path.resolve(HERE, '../../src/shared/data/wiki-groups.json');
+// And the equivalents, of which those without an equipment row are named by their item pages.
+const ITEM_EQUIVALENTS_FILE = path.resolve(HERE, '../../src/shared/data/item-equivalents.json');
 
 // The golden pages of amendment section 18.1, in its order.
 const GOLDEN = [
@@ -386,6 +390,14 @@ export function skillingNames(table) {
   return [...new Set(names)];
 }
 
+// table: wiki-groups.json. equivalents: item-equivalents.json. → every item a group names by itself,
+// each once: its members, its lists by slot and its items without an equipment row (a rule names
+// none); then the items of the rows of equivalents without one.
+export function groupNames(table, equivalents) {
+  const ofGroups = (table?.groups ?? []).flatMap((group) => [...(group.members ?? []), ...Object.values(group.bySlot ?? {}).flat(), ...Object.values(group.items ?? {}).flat()]);
+  return [...new Set([...ofGroups, ...(equivalents?.rows ?? []).flatMap((row) => row.items ?? [])])];
+}
+
 // saved: the saved data; sets: the sets table. → [{ title, revid, timestamp, content }] of every page
 // a quote of the table names, whole, in the order of their first quote; revid and timestamp are
 // null where the page was fetched without them. Throws for a page the saved data lacks.
@@ -481,7 +493,7 @@ function tabLabels(saved) {
   }));
 }
 
-function cut(saved, extra, sets, skillingTable) {
+function cut(saved, extra, sets, skillingTable, wikiGroups, equivalents) {
   // The item rows carry the wiki's value of each item (Wilderness plan, task 2), which the saved
   // rows of stage 2a lack: the saved data gives them from the Wilderness design's map.
   if (!(saved.itemValues instanceof Map)) {
@@ -532,9 +544,9 @@ function cut(saved, extra, sets, skillingTable) {
   const bankIds = new Set(Object.values(banks).flatMap((bank) => bank.items.map((item) => item.id)));
   // An equipment name is kept by the ids of its rows as well, whatever the item rows call the item.
   const equipmentNames = new Set(saved.equipment.map((row) => row.name));
-  const ofSkilling = skillingNames(skillingTable);
+  const ofSkilling = [...new Set([...skillingNames(skillingTable), ...groupNames(wikiGroups, equivalents)])];
   const unknown = ofSkilling.filter((name) => !equipmentNames.has(name) && !saved.itemRows.some((row) => nameKey(row.item_name ?? '') === nameKey(name) || nameKey(row.page_name) === nameKey(name)));
-  if (unknown.length > 0) throw new Error(`skilling.json names items no row of the saved data carries: ${JSON.stringify(unknown)}`);
+  if (unknown.length > 0) throw new Error(`skilling.json or wiki-groups.json names items no row of the saved data carries: ${JSON.stringify(unknown)}`);
   const extraEquipment = new Set([...(extra.equipment ?? []), ...ofSkilling.filter((name) => equipmentNames.has(name))]);
   const extraEquipmentIds = saved.equipment.filter((row) => extraEquipment.has(row.name)).map((row) => row.id);
 
@@ -655,10 +667,11 @@ behind the four of before; one that says \`like\` holds the items of the bank it
 Its list \`questItems\` holds the items the quests of \`test/fixtures/progress\` need (the item links of their
 \`items_required\` that the saved item rows carry): \`scripts/fixtures/cut-progress-fixtures.mjs\`
 cuts those quests and refuses to cut while the list differs from them. The items the skilling table
-(\`src/shared/data/skilling.json\`) names stand in no list: the cutter reads them off the table.
+(\`src/shared/data/skilling.json\`) and the groups (\`src/shared/data/wiki-groups.json\`) name stand in
+no list: the cutter reads them off the tables.
 
 As cut, with LF line ends, the folder holds ${size}. \`test/shared/setup/fixtures.test.js\` keeps
-it under 3.5 MB.
+it under 3.6 MB.
 
 The gear pages of stage 3a (the wiki's general Slayer setup and four more) lie in
 \`test/fixtures/slayer\`, those of the Wilderness (six strategy pages) with the three pages of
@@ -774,7 +787,10 @@ function main(argv) {
   const sets = JSON.parse(readFileSync(EQUIPMENT_SETS_FILE, 'utf8'));
   const skillingTable = JSON.parse(readFileSync(SKILLING_FILE, 'utf8'));
 
-  const data = cut(loadSaved(root), extra, sets, skillingTable);
+  const wikiGroups = JSON.parse(readFileSync(WIKI_GROUPS_FILE, 'utf8'));
+  const equivalents = JSON.parse(readFileSync(ITEM_EQUIVALENTS_FILE, 'utf8'));
+
+  const data = cut(loadSaved(root), extra, sets, skillingTable, wikiGroups, equivalents);
   const written = write(outDir, data);
 
   // Sizes in units of 1000, as the size limit of test/shared/setup/fixtures.test.js counts.

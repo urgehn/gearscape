@@ -701,13 +701,13 @@ describe('wildernessSetup: Recommended mode (ruling 9, D29)', () => {
   });
 
   it('wildernessSetup: an alternative that is no item has no risk, and without prices or the death table no alternative has one', () => {
-    const act = syntheticActivity({ weapon: ['Abyssal whip'], cape: ['Warm clothing', 'Fire cape'] });
+    const act = syntheticActivity({ weapon: ['Abyssal whip'], cape: ['Achievement cape of nothing', 'Fire cape'] });
     const call = withRisk(callFor(act, act.variants[0], { zone: 'in', wilderness: true }));
     const ctx = holding(held([ABYSSAL_WHIP]));
     const result = buildSetup(ctx, call, 'recommended');
 
     expect(checkSetup(result, ctx, call)).toEqual([]);
-    expect(altNamed(result.slots.cape, 'Warm clothing')).toMatchObject({ ref: { kind: 'text' }, risk: null });
+    expect(altNamed(result.slots.cape, 'Achievement cape of nothing')).toMatchObject({ ref: { kind: 'text' }, risk: null });
     // The Fire cape is not found: its price, and its repair of 150,000.
     expect(altNamed(result.slots.cape, 'Fire cape')).toMatchObject({ owned: false, risk: { basis: 'repair', loss: 150000 } });
     for (const more of [{ prices: null }, { deathIndex: null }]) {

@@ -230,10 +230,10 @@ export function curatedProblems(tables, {
   milestonePages = null, slayerUnlockNames = null, skillingPages = null, gearPages = null, bossKeys = null,
 }, { complete = true } = {}) {
   const found = {
-    wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment }),
+    wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment, index: complete ? index : null, pages: skillingPages }),
     itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, equipmentSets: tables.equipmentSets, pages: itemPages }),
     equipmentSets: validateEquipmentSets(tables.equipmentSets, { equipment, aliases, itemConditions: tables.itemConditions, pages: setPages }),
-    itemEquivalents: validateItemEquivalents(tables.itemEquivalents, { equipment, wikiGroups: tables.wikiGroups }),
+    itemEquivalents: validateItemEquivalents(tables.itemEquivalents, { equipment, wikiGroups: tables.wikiGroups, index: complete ? index : null }),
     variantRules: validateVariantRules(tables.variantRules, { questNames }),
     poweredStaffOrder: validatePoweredStaffOrder(tables.poweredStaffOrder, { equipment }),
     consumableClasses: validateConsumableClasses(tables.consumableClasses, { index }),

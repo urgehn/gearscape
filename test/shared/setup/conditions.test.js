@@ -120,9 +120,7 @@ describe('conditionIndex', () => {
   });
 
   it('a recolour reaches the row through its alias', () => {
-    // The alias file sends 21264 (black slayer helmet) to 11864 and 19641 to 11865. Neither has a
-    // row in the equipment slice.
-    expect(index().equipmentRow(21264)).toBeNull();
+    // The alias file sends 21264 (a purple slayer helmet) to 11864 and 19641 to 11865.
     expect(rowIds(21264)).toEqual([1]);
     expect(rowIds(19641)).toEqual([1]);
     expect(conditionIndex().isTaskHeadgear(21264)).toBe(true);

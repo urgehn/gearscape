@@ -17,7 +17,7 @@
 
 import { resolveItemSets } from '../items/ownership.js';
 import { questKey, sameQuest } from '../requirements/evaluate.js';
-import { directIdsOfName, familyIdsOfName, familyOwners, resolveGroups } from '../items/wikiIndex.js';
+import { directIdsOfName, familyIdsOfName, familyOwners, plainIdsOf, resolveGroups } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
 import { entryIds } from '../setup/required.js';
 import { plainText } from '../setup/wikitext.js';
@@ -30,7 +30,8 @@ const WIKI_PAGE = /^https:\/\/oldschool\.runescape\.wiki\/w\/[^\s?]+$/;
 
 const ROW_IDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 const GROUP_KINDS = ['members', 'rule', 'bySlot'];
-const GROUP_SLOTS = ['head', 'body', 'legs', 'shield'];
+const GROUP_SLOTS = ['head', 'cape', 'neck', 'body', 'legs', 'shield', 'hands', 'feet', 'ring'];
+const BY_SLOT = 'takes lists of item names for the worn slots, without the weapon and the ammunition';
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The sentences of an effect: one for every combat class, or one or both of the two by class.
 const EFFECT_FOR_ALL = 'any';
@@ -83,7 +84,12 @@ const spellingKey = (spelling) => spelling.replace(/_/g, ' ').replace(/\s+/g, ' 
 
 function groupShapeProblem(group) {
   const kinds = GROUP_KINDS.filter((kind) => group[kind] !== undefined);
-  if (kinds.length !== 1) return 'needs exactly one of members, rule and bySlot';
+  if (kinds.length > 1 || (kinds.length === 0 && group.items === undefined)) return 'needs exactly one of members, rule and bySlot';
+  if (group.items !== undefined) {
+    const lists = isObject(group.items) ? Object.entries(group.items) : [];
+    if (lists.length === 0 || !lists.every(([slot, names]) => GROUP_SLOTS.includes(slot) && isTextList(names))) return `items ${BY_SLOT}`;
+    if (kinds.length === 0) return null;
+  }
 
   if (kinds[0] === 'members') return isTextList(group.members) ? null : 'members must be a list of equipment names';
   if (kinds[0] === 'rule') {
@@ -94,10 +100,48 @@ function groupShapeProblem(group) {
   }
   const lists = isObject(group.bySlot) ? Object.entries(group.bySlot) : [];
   const sound = lists.length > 0 && lists.every(([slot, names]) => GROUP_SLOTS.includes(slot) && isTextList(names));
-  return sound ? null : 'bySlot takes lists of equipment names for head, body, legs and shield only';
+  return sound ? null : `bySlot ${BY_SLOT}`;
 }
 
-export function validateWikiGroups(table, { equipment }) {
+// The slots of the page Warmth under whose headings the clothing of Wintertodt stands. The table of
+// its weapons is left out: the page itself has the player hold an axe there.
+const WARM_HEADINGS = { head: 'Head', cape: 'Cape', neck: 'Neck', body: 'Body', legs: 'Leg', shield: 'Shield', hands: 'Hands', feet: 'Feet', ring: 'Ring' };
+const WARM_PAGE = 'Warmth';
+// Whether wikitext names an item by a table row or a link of its own.
+const namesItem = (text, name) => ['plinkt|', 'CostLine|', '[['].some((open) => ['|', '}', ']'].some((close) => text.includes(`${open}${name}${close}`)));
+
+// table: wiki-groups.json. pages: Map<title, wikitext> of the saved pages of stage 3b part 2, or null
+// to hold nothing to them. known(name): whether a name is an item the app could find.
+// → [string]: one line per member of a group whose source is one of those pages that the page does not
+// name, and per item the page Warmth lists for a slot, that the app could find and the group lacks.
+function groupPageProblems(groups, pages, known) {
+  if (!(pages instanceof Map)) return [];
+  const problems = [];
+  for (const group of groups) {
+    const title = String(group.source).split('/w/')[1]?.replaceAll('_', ' ') ?? '';
+    const text = pages.get(title);
+    if (text === undefined) continue;
+    const say = (problem) => problems.push(`group "${group.names[0]}": ${problem}`);
+    const lists = [group.bySlot, group.items].filter(isObject).flatMap((each) => Object.entries(each));
+    for (const [slot, names] of lists) {
+      const heading = title === WARM_PAGE ? WARM_HEADINGS[slot] : null;
+      const part = heading === null ? text : text.split(`=== ${heading} slot ===`)[1]?.split('\n==')[0] ?? '';
+      for (const name of names) {
+        if (!namesItem(part, name)) say(`the page "${title}" does not name "${name}"${heading === null ? '' : ` for the slot ${slot}`}`);
+      }
+      if (heading === null) continue;
+      const own = lists.filter(([other]) => other === slot).flatMap(([, each]) => each);
+      for (const [, name] of part.matchAll(/\{\{plinkt\|([^|}]+)/g)) {
+        if (known(name) && !own.includes(name)) say(`the page "${title}" names "${name}" for the slot ${slot}, and the group does not`);
+      }
+    }
+  }
+  return [...new Set(problems)];
+}
+
+// index: the item index, or nothing: an item without an equipment row is then taken as it is. pages:
+// as groupPageProblems() takes them.
+export function validateWikiGroups(table, { equipment, index = null, pages = null }) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
   if (!Array.isArray(table.groups)) return [...problems, 'groups must be a list'];
@@ -126,8 +170,17 @@ export function validateWikiGroups(table, { equipment }) {
     else sound.push(group);
   });
 
+  const gear = rowsByName(equipment);
+  const isItem = (name) => index !== null && plainIdsOf(index, name).length > 0;
+  for (const group of sound.filter((each) => each.items !== undefined)) {
+    for (const name of new Set(Object.values(group.items).flat())) {
+      if (gear.has(name)) problems.push(`group "${group.names[0]}": "${name}" has an equipment row and is no item without one`);
+      else if (index !== null && !isItem(name)) problems.push(`group "${group.names[0]}": "${name}" is no item page`);
+    }
+  }
+
   // Members and rules are looked up by the resolver the app uses, so the check cannot drift from it.
-  return [...problems, ...resolveGroups({ groups: sound }, equipment).problems];
+  return [...problems, ...resolveGroups({ groups: sound }, equipment).problems, ...groupPageProblems(sound, pages, (name) => gear.has(name) || isItem(name))];
 }
 
 // --- item-conditions.json ---------------------------------------------------------------------
@@ -538,10 +591,12 @@ export function validateEquipmentSets(table, { equipment, aliases, itemCondition
 // --- item-equivalents.json --------------------------------------------------------------------
 
 // table: { generatedAt, rows: [{ name, also: [string], note, source }] }. name is the item as
-// the wiki's gear lists link it, and an equipment.json name; also are equipment.json names.
+// the wiki's gear lists link it, and an equipment.json name; also are equipment.json names. A row of
+// an item without an equipment row has `items` in the place of `also`: the titles of item pages.
+// index: the item index, or nothing to take those titles as they are.
 // wikiGroups: the group table, or nothing: a name that is a spelling of a group would never be
 // read, because the group answers for it first.
-export function validateItemEquivalents(table, { equipment, wikiGroups = null } = {}) {
+export function validateItemEquivalents(table, { equipment, wikiGroups = null, index = null } = {}) {
   if (!isObject(table)) return [NOT_A_TABLE];
   const problems = dateProblems(table);
   if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
@@ -567,6 +622,12 @@ export function validateItemEquivalents(table, { equipment, wikiGroups = null } 
     if (!isText(row.note) || !row.note.trim().endsWith('.')) say('the note must be one sentence that ends with a full stop');
 
     const named = gear.get(row.name);
+    if (row.items !== undefined) {
+      if (named || row.also !== undefined) say('items is for an item without an equipment row, and stands alone');
+      if (!isTextList(row.items)) say('items must be a list of item pages');
+      else if (index !== null) for (const name of [row.name, ...row.items]) if (plainIdsOf(index, name).length === 0) say(`"${name}" is no item page`);
+      return;
+    }
     if (!named) say(`"${row.name}" has no equipment row`);
     if (!isTextList(row.also)) {
       say('also must be a list of equipment names');

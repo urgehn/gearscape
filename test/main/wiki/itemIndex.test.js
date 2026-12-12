@@ -9,19 +9,20 @@ import { buildWikiItemIndex, normaliseItemRows } from '../../../src/shared/items
 import { rawItemRows } from '../../shared/setup/data.js';
 import { fakeWiki } from './fakeWiki.js';
 
-// The slice: 3370 raw rows (the 1867 of stage 2a, 97 for the gear pages and the extra names of
+// The slice: 3559 raw rows (the 1867 of stage 2a, 97 for the gear pages and the extra names of
 // stage 3a, 227 for the six Wilderness pages and the names of the death table of the Wilderness
 // plan, 734 for the items the quests of the progress fixtures need, stage 3b part 1: 703 for
 // those of task 2 and 31 for the 21 items of the six quests the milestones of task 6 add, 4 for
 // the Abyssal Sire's page, the set alternative's task 1: Bloodbark gauntlets, Ash sanctifier and
 // the charged and the inert Sailors' amulet, one id each, 1 for the names of its sets table,
 // task 4: Tzhaar-ket-em, one id, 13 for the pages the classes of consumables name since the bank
-// takes over the empty cells, one id each, and 427 for the twenty-three skilling gear pages and the items
-// of the skilling table, stage 3b part 2, one id each); 64 of them have no numeric id, which leaves 3306
-// rows. They have 3306 ids: the two versions of the Keris partisan of amascut share one, and the charged Pharaoh's
-// sceptre carries two (26948, 26950). Every one of the 3306 carries the wiki's value (the cutter
-// gives a raw row the value of its first id that has one).
-const SMALL = { ...DEFAULT_LIMITS, pageSize: 700, minRows: 3306, minIds: 3306, minValues: 3306 };
+// takes over the empty cells, one id each, and for stage 3b part 2 427 for the twenty-three skilling
+// gear pages and the items of the skilling table and 189 for the groups of clothing and the teleport
+// crystals, one id each); 64 of them have no numeric id, which leaves 3495 rows. They have 3501 ids:
+// the two versions of the Keris partisan of amascut share one, the charged Pharaoh's sceptre carries
+// two (26948, 26950), a wolf mask two and the Oldschool jumper six. Every one of the 3495 carries the
+// wiki's value (the cutter gives a raw row the value of its first id that has one).
+const SMALL = { ...DEFAULT_LIMITS, pageSize: 700, minRows: 3495, minIds: 3501, minValues: 3495 };
 const SELECT = "bucket('infobox_item').select('page_name','page_name_sub','item_name','item_id','version_anchor','default_version','tradeable','value')";
 
 const wikiWith = (rows = rawItemRows(), options = {}) => fakeWiki({ buckets: { infobox_item: rows }, ...options });
@@ -42,17 +43,18 @@ describe('item-index', () => {
 
     const value = await loadItemIndex(wiki.http, { previous: null }, SMALL);
 
-    // 3370 rows in pages of 700: 700 + 700 + 700 + 700 + 570.
+    // 3559 rows in pages of 700: five of 700, and 59.
     expect(wiki.urls).toEqual([
       bucketUrl(`${SELECT}.limit(700).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(700).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(1400).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(2100).run()`),
       bucketUrl(`${SELECT}.limit(700).offset(2800).run()`),
+      bucketUrl(`${SELECT}.limit(700).offset(3500).run()`),
     ]);
     expect(value).toEqual(normaliseItemRows(rawItemRows()));
-    expect(value.stats).toEqual({ raw: 3370, noId: 64, nonNumeric: 64 });
-    expect(value.rows).toHaveLength(3306);
+    expect(value.stats).toEqual({ raw: 3559, noId: 64, nonNumeric: 64 });
+    expect(value.rows).toHaveLength(3495);
     expect(value.rows.find((row) => row.ids.includes(2434))).toEqual({
       page: 'Prayer potion', sub: 'Prayer potion#(4)', name: 'Prayer potion(4)', ids: [2434], anchor: '4 dose', isDefault: true, tradeable: true, value: 190,
     });
@@ -68,7 +70,7 @@ describe('item-index', () => {
     const value = await loadItemIndex(wiki.http, { previous: { rows: [], stats: {} } }, { ...SMALL, pageSize: 5000 });
 
     expect(wiki.urls).toEqual([bucketUrl(`${SELECT}.limit(5000).run()`)]);
-    expect(value.rows).toHaveLength(3306);
+    expect(value.rows).toHaveLength(3495);
   });
 
   it('fails without the anchors, with too few rows, on an error field', async () => {
@@ -83,10 +85,10 @@ describe('item-index', () => {
       'oldschool.runescape.wiki sent item rows without Shark as item 385',
     );
 
-    const fewRows = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minRows: 3307 }));
-    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 3306 item rows, expected at least 3307');
-    const fewIds = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minIds: 3307 }));
-    expect(fewIds.message).toBe('oldschool.runescape.wiki sent 3306 item ids, expected at least 3307');
+    const fewRows = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minRows: 3496 }));
+    expect(fewRows.message).toBe('oldschool.runescape.wiki sent 3495 item rows, expected at least 3496');
+    const fewIds = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minIds: 3502 }));
+    expect(fewIds.message).toBe('oldschool.runescape.wiki sent 3501 item ids, expected at least 3502');
 
     const refusing = fakeWiki();
     expect((await failure(loadItemIndex(refusing.http, { previous: null }, SMALL))).message).toBe('oldschool.runescape.wiki refused the bucket query');
@@ -122,25 +124,25 @@ describe('item-index', () => {
 
   it('item index loader: refuses an answer with fewer than 15,000 rows that carry a value', async () => {
     // One more than the slice holds.
-    const short = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minValues: 3307 }));
+    const short = await failure(loadItemIndex(wikiWith().http, { previous: null }, { ...SMALL, minValues: 3496 }));
     expect(short).toBeInstanceOf(WikiError);
     // An answer the wiki gave and that cannot be used: the registry keeps the last good copy and
     // waits an hour before it asks again.
     expect(short.kind).toBe('invalid');
-    expect(short.message).toBe('oldschool.runescape.wiki sent 3306 item rows with a value, expected at least 3307');
+    expect(short.message).toBe('oldschool.runescape.wiki sent 3495 item rows with a value, expected at least 3496');
 
     // An answer without the field, as a wiki that no longer had it would send: every row and id is
     // there, and no value. With the app's own limits it is refused at 15,000; here at the slice's.
     const bare = rawItemRows().map(({ value: _value, ...row }) => row);
     const none = await failure(loadItemIndex(wikiWith(bare).http, { previous: null }, SMALL));
-    expect(none.message).toBe('oldschool.runescape.wiki sent 0 item rows with a value, expected at least 3306');
+    expect(none.message).toBe('oldschool.runescape.wiki sent 0 item rows with a value, expected at least 3495');
     // A value that is no number counts as none.
     const texts = rawItemRows().map((row, i) => (i < 100 && Object.hasOwn(row, 'value') ? { ...row, value: String(row.value) } : row));
     const counted = (await loadItemIndex(wikiWith(texts).http, { previous: null }, { ...SMALL, minValues: 0 })).rows.filter((row) => row.value !== null).length;
     expect((await failure(loadItemIndex(wikiWith(texts).http, { previous: null }, SMALL))).message).toBe(
-      `oldschool.runescape.wiki sent ${counted} item rows with a value, expected at least 3306`,
+      `oldschool.runescape.wiki sent ${counted} item rows with a value, expected at least 3495`,
     );
-    expect(counted).toBeLessThan(3306);
+    expect(counted).toBeLessThan(3495);
   });
 
   it('item index: a cached copy without values is not current, one with values is', () => {

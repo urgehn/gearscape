@@ -159,6 +159,46 @@
         "shield": ["Ancient kiteshield", "Armadyl kiteshield", "Bandos kiteshield", "Guthix kiteshield", "Saradomin kiteshield", "Zamorak kiteshield"]
       },
       "source": "https://oldschool.runescape.wiki/w/Rune_god_armour"
+    },
+    {
+      "names": ["Warm clothing"],
+      "bySlot": {
+        "head": ["Santa mask", "Antisanta mask", "Bunnyman mask", "Larupia hat", "Graahk headdress", "Kyatt hat", "Chicken head", "Evil chicken head", "Pyromancer hood", "Santa hat", "Black santa hat", "Inverted santa hat", "Festive elf hat", "Festive games crown", "Bearhead", "Fire tiara", "Elemental tiara", "Lumberjack hat", "Forestry hat", "Snow goggles & hat", "Snowglobe helmet", "Firemaking hood", "Fire max hood", "Infernal max hood", "Bomber cap", "Cap and goggles", "Bobble hat", "Earmuffs", "Wolf mask", "Woolly hat", "Jester hat", "Tri-jester hat", "Slayer helmet", "Slayer helmet (i)", "Araxyte slayer helmet", "Araxyte slayer helmet (i)", "Black slayer helmet", "Black slayer helmet (i)", "Green slayer helmet", "Green slayer helmet (i)", "Hydra slayer helmet", "Hydra slayer helmet (i)", "Purple slayer helmet", "Purple slayer helmet (i)", "Red slayer helmet", "Red slayer helmet (i)", "Turquoise slayer helmet", "Turquoise slayer helmet (i)", "Twisted slayer helmet", "Twisted slayer helmet (i)", "Tzkal slayer helmet", "Tzkal slayer helmet (i)", "Tztok slayer helmet", "Tztok slayer helmet (i)", "Vampyric slayer helmet", "Vampyric slayer helmet (i)", "Hooded slayer helmet", "Hooded slayer helmet (i)"],
+        "cape": ["Firemaking cape", "Max cape", "Fire cape", "Fire max cape", "Infernal cape", "Infernal max cape", "Obsidian cape", "Obsidian cape (r)", "Accumulator max cape", "Ardougne max cape", "Assembler max cape", "Mythical max cape", "Imbued Guthix max cape", "Imbued Saradomin max cape", "Imbued Zamorak max cape", "Guthix max cape", "Saradomin max cape", "Zamorak max cape", "Wolf cloak", "Rainbow cape", "Clue hunter cloak"],
+        "neck": ["Jester scarf", "Tri-jester scarf", "Woolly scarf", "Bobble scarf", "Gnome scarf", "Rainbow scarf", "Festive scarf"],
+        "body": ["Santa jacket", "Antisanta jacket", "Bunny top", "Clue hunter garb", "Larupia top", "Graahk top", "Kyatt top", "Bomber jacket", "Yak-hide armour (top)", "Pyromancer garb", "Chicken wings", "Evil chicken wings", "Ugly halloween jumper", "Christmas jumper", "Oldschool jumper", "Rainbow jumper", "Icy jumper", "Beer belly sweater", "Jad jumper"],
+        "legs": ["Santa pantaloons", "Antisanta pantaloons", "Bunny legs", "Clue hunter trousers", "Larupia legs", "Graahk legs", "Kyatt legs", "Yak-hide armour (legs)", "Chicken legs", "Evil chicken legs", "Pyromancer robe"],
+        "shield": ["Tome of Fire", "Bruma torch (off-hand)"],
+        "hands": ["Santa gloves", "Antisanta gloves", "Bunny paws", "Clue hunter gloves", "Gloves of silence", "Fremennik gloves", "Warm gloves", "Grey gloves", "Red gloves", "Yellow gloves", "Teal gloves", "Purple gloves"],
+        "feet": ["Santa boots", "Antisanta boots", "Bunny feet", "Clue hunter boots", "Pyromancer boots", "Chicken feet", "Evil chicken feet", "Festive elf slippers", "Mole slippers", "Holy moleys", "Bear feet", "Demon feet", "Frog slippers", "Bob the cat slippers", "Jad slippers", "Cow slippers", "Brutus slippers"],
+        "ring": ["Ring of the elements"]
+      },
+      "items": {
+        "body": ["Polar camo top", "Wood camo top", "Jungle camo top", "Desert camo top"],
+        "legs": ["Polar camo legs", "Wood camo legs", "Jungle camo legs", "Desert camo legs"],
+        "shield": ["Lit bug lantern"]
+      },
+      "source": "https://oldschool.runescape.wiki/w/Warmth"
+    },
+    {
+      "names": ["Desert clothing"],
+      "bySlot": {
+        "head": ["Desert disguise"],
+        "body": ["Desert shirt"],
+        "legs": ["Desert robe"],
+        "feet": ["Desert boots"]
+      },
+      "source": "https://oldschool.runescape.wiki/w/Desert_clothing"
+    },
+    {
+      "names": ["Hunter camo top"],
+      "items": { "body": ["Polar camo top", "Wood camo top", "Desert camo top", "Jungle camo top"] },
+      "source": "https://oldschool.runescape.wiki/w/Hunter_camo_top"
+    },
+    {
+      "names": ["Hunter camo legs"],
+      "items": { "legs": ["Polar camo legs", "Wood camo legs", "Desert camo legs", "Jungle camo legs"] },
+      "source": "https://oldschool.runescape.wiki/w/Hunter_camo_legs"
     }
   ]
 }

@@ -629,6 +629,19 @@ describe('item equivalents', () => {
     expect(read('God blessing', 'ammo', groups)).toMatchObject({ kind: 'group', alsoIds: [] });
   });
 
+  it('finds an item that is not worn by the pages of its equivalents, and draws it as the item it was', () => {
+    const crystal = read('eternal teleport crystal', null);
+
+    // The eternal crystal, then the five with charges; the item of the same name of The Gauntlet (23904) is none.
+    expect(crystal).toMatchObject({ kind: 'item', exactIds: [23946], displayId: 23946 });
+    expect(crystal.itemIds[0]).toBe(23946);
+    expect([...crystal.alsoIds].sort((a, b) => a - b)).toEqual([6099, 6100, 6101, 6102, 13102]);
+    expect(read('Teleport crystal', null).itemIds).toEqual(expect.arrayContaining([6099, 13102, 23946]));
+    expect(withTable().alsoPages('Eternal teleport crystal')).toEqual(['Teleport crystal']);
+    expect(withTable().alsoPages('Abyssal whip')).toEqual([]);
+    expect(withTable().problems).toEqual([]);
+  });
+
   it('reports an equivalent that has no equipment row', () => {
     const broken = resolveGroups(null, equipment(), equivalents({ name: 'Abyssal whip', also: ['Abyssal wip', 'Dragon scimitar'] }));
 
@@ -692,6 +705,28 @@ describe('resolveGroups', () => {
     // Where no slot is asked (an inventory cell, a special-attack list) the name stands for every list.
     expect(group.ids(null)).toEqual([...group.ids('head'), ...group.ids('body')].sort((a, b) => a - b));
     expect(group.ids('special')).toEqual(group.ids(null));
+  });
+
+  it('items without an equipment row are found by their page, in the slot the table says they are worn in', () => {
+    const groups = resolveGroups(
+      table(
+        { names: ['Hunter camo top'], items: { body: ['Polar camo top', 'Wood camo top'] } },
+        { names: ['Warm clothing'], bySlot: { shield: ['Tome of Fire'], neck: ['Gnome scarf'] }, items: { shield: ['Lit bug lantern'] } },
+      ),
+      equipment(),
+    );
+    const read = (name, slot) => resolveName(index(), groups, name, slot);
+
+    expect(groups.problems).toEqual([]);
+    expect(groups.lookup('Hunter camo top').pages('body')).toEqual(['Polar camo top', 'Wood camo top']);
+    // Each camouflage top has an id in the inventory and one worn.
+    expect(read('Hunter camo top', 'body')).toMatchObject({ wikiName: 'Hunter camo top', kind: 'group', slotOk: true, displayId: 10065 });
+    expect([...read('Hunter camo top', 'body').itemIds].sort((a, b) => a - b)).toEqual([10053, 10065, 28839, 28857]);
+    expect(read('Hunter camo top', 'legs')).toMatchObject({ itemIds: [], slotOk: false });
+    // Behind the members with a row; an item whose page has another name by its own (7053).
+    expect(read('Warm clothing#Shield slot', 'shield').itemIds).toEqual([...idsNamed('Tome of Fire'), 7053]);
+    expect(read('Warm clothing#Neck slot', 'neck')).toMatchObject({ wikiName: 'Warm clothing', itemIds: idsNamed('Gnome scarf') });
+    expect(read('Warm clothing#Ring slot', 'ring')).toMatchObject({ itemIds: [], slotOk: false });
   });
 
   it('an unknown member is a problem', () => {

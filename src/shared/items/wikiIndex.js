@@ -407,14 +407,21 @@ const asksNoSlot = (tableSlot) => tableSlot === null || tableSlot === undefined 
 // names `name`: the corrupted Bow of Faerdhinen as the Bow of Faerdhinen, an imbued Salve
 // amulet as the plain one of its tier. Unlike a group, such a name stays the item it is: it is
 // shown, priced and ranked as before, and is found in more items. A row goes one way.
-// → { lookup(name) → { name, slotDependent, ids(tableSlot) → [int] } | null,
-//     also(name) → [int],   the ids of every version of every equivalent of a name; [] without a row
+// An item nobody fights with can be without an equipment row: a camouflage top, which is worn for
+// its looks, a teleport crystal, which is not worn. Both tables name such items apart, under
+// `items`: the titles of their item pages, or the item's own name where its page has another (a Lit
+// bug lantern), which resolveName() looks up in the item index; in a group by the slot the item is
+// worn in ({ body: ["Polar camo top"] }), in a row of equivalents as a list.
+// → { lookup(name) → { name, slotDependent, ids(tableSlot) → [int], pages(tableSlot) → [title] } | null,
+//     also(name) → [int],         the ids of every version of every equivalent of a name; [] without a row
+//     alsoPages(name) → [title],  the pages of its equivalents without an equipment row
 //     problems: [string] }
 export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
   const gear = indexEquipment(equipment);
   const problems = [];
   const groups = new Map(); // lower-case spelling, with its anchor → group
   const equivalents = new Map(); // lower-case name → ids
+  const plain = new Map(); // lower-case name → the pages of its equivalents without an equipment row
 
   for (const row of Array.isArray(itemEquivalents?.rows) ? itemEquivalents.rows : []) {
     if (!isText(row?.name)) continue;
@@ -425,6 +432,7 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
     }))].sort(byNumber);
     const key = lower(tidy(row.name));
     if (!equivalents.has(key)) equivalents.set(key, ids);
+    if (!plain.has(key)) plain.set(key, (Array.isArray(row.items) ? row.items : []).filter(isText));
   }
 
   for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
@@ -455,14 +463,17 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
       if (matching.length === 0) problems.push(`group "${label}": the rule matches no equipment row`);
       ids = () => matching;
     } else {
-      const members = idsOfMembers(group.members);
+      const members = group.members === undefined && group.items !== undefined ? [] : idsOfMembers(group.members);
       ids = () => members;
     }
+    const plainLists = group.items && typeof group.items === 'object' && !Array.isArray(group.items) ? group.items : {};
+    const pagesIn = (slot) => (Array.isArray(plainLists[slot]) ? plainLists[slot].filter(isText) : []);
+    const pages = (tableSlot) => (asksNoSlot(tableSlot) ? Object.keys(plainLists).flatMap(pagesIn) : Object.hasOwn(plainLists, tableSlot) ? pagesIn(tableSlot) : []);
 
     // A group is shown by a spelling that reads as a name: "Imbued god cape", not the link
     // "God capes#Imbuing" that the gear tables use for it.
     const name = spellings.find((spelling) => !spelling.includes('#')) ?? label;
-    const entry = { name, slotDependent: Boolean(group.bySlot), ids: (tableSlot) => [...ids(tableSlot)] };
+    const entry = { name, slotDependent: Boolean(group.bySlot), ids: (tableSlot) => [...ids(tableSlot)], pages };
     for (const spelling of spellings) {
       const key = lower(splitName(spelling).full);
       if (!groups.has(key)) groups.set(key, entry);
@@ -472,6 +483,7 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
   return {
     lookup: (name) => groups.get(lower(splitName(name).full)) ?? null,
     also: (name) => [...(equivalents.get(lower(splitName(name).name)) ?? [])],
+    alsoPages: (name) => [...(plain.get(lower(splitName(name).name)) ?? [])],
     problems,
   };
 }
@@ -481,6 +493,12 @@ function wornIn(index, ids, tableSlot) {
   if (asksNoSlot(tableSlot)) return true;
   const slot = tableSlot === 'twoHanded' ? 'weapon' : tableSlot;
   return ids.some((id) => index.equipmentFor(id)?.slot === slot);
+}
+
+// The ids of an item without an equipment row, by the title of its page, else by its own name.
+export function plainIdsOf(index, name) {
+  const ofPage = index.idsOfPage(name);
+  return ofPage.length > 0 ? ofPage : index.idsOfName(name);
 }
 
 // Amendment 6.2: a name as the wiki writes it → ItemRef
@@ -493,21 +511,23 @@ function wornIn(index, ids, tableSlot) {
 // counts as found.
 export function resolveName(index, groups, wikiName, tableSlot) {
   const { name, anchor, full } = splitName(wikiName);
-  const ref = (kind, itemIds, exactIds, displayId, alsoIds = [], shown = full) => ({
+  const ref = (kind, itemIds, exactIds, displayId, alsoIds = [], shown = full, worn = false) => ({
     wikiName: shown,
     kind,
     itemIds,
     exactIds,
     displayId,
-    slotOk: wornIn(index, itemIds, tableSlot),
+    slotOk: worn || wornIn(index, itemIds, tableSlot),
     alsoIds,
   });
 
   const group = (anchor === null ? null : groups?.lookup(full)) ?? groups?.lookup(name) ?? null;
   if (group) {
-    const ids = group.ids(tableSlot);
+    // The members without an equipment row stand behind the others. The table says where they are worn.
+    const plain = (typeof group.pages === 'function' ? group.pages(tableSlot) : []).flatMap((page) => plainIdsOf(index, page));
+    const ids = [...new Set([...group.ids(tableSlot), ...plain])];
     // A link with an #anchor is shown by the group's name; any other spelling as it is written.
-    return ref('group', ids, [...ids], ids[0] ?? null, [], anchor === null ? full : group.name);
+    return ref('group', ids, [...ids], ids[0] ?? null, [], anchor === null ? full : group.name, plain.length > 0);
   }
 
   let exactIds = index.idsOfName(name);
@@ -524,7 +544,10 @@ export function resolveName(index, groups, wikiName, tableSlot) {
 
   const own = [...new Set(exactIds.flatMap((id) => index.family(id)))];
   // The items that count as this one: each with every version of its page and its recolours.
-  const equivalent = typeof groups?.also === 'function' ? groups.also(name) : [];
+  const equivalent = [
+    ...(typeof groups?.also === 'function' ? groups.also(name) : []),
+    ...(typeof groups?.alsoPages === 'function' ? groups.alsoPages(name) : []).flatMap((page) => plainIdsOf(index, page)),
+  ];
   const alsoIds = [...new Set(equivalent.flatMap((id) => index.family(id)))].filter((id) => !own.includes(id));
   return ref('item', [...own, ...alsoIds], exactIds, index.displayId(index.row(exactIds[0])?.page), alsoIds);
 }

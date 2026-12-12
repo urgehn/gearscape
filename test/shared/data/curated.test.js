@@ -143,8 +143,9 @@ describe('curated', () => {
     expect(validate()).toEqual(problems);
   });
 
-  it('wiki-groups has the 30 rows of §6.4', () => {
-    expect(wikiGroups.groups).toHaveLength(30);
+  it('wiki-groups has the 30 rows of §6.4 and the four groups of clothing of the skilling pages', () => {
+    expect(wikiGroups.groups).toHaveLength(34);
+    expect(wikiGroups.groups.slice(30).map((group) => group.names)).toEqual([['Warm clothing'], ['Desert clothing'], ['Hunter camo top'], ['Hunter camo legs']]);
     expect(groupNamed('God blessing').names).toEqual(['God blessing', 'God blessings']);
     expect(groupNamed('Blessed chaps').names).toEqual(['Blessed chaps', "Blessed d'hide chaps", 'Blessed dragonhide chaps']);
     expect(groupNamed('God capes#Imbuing').names).toEqual(['God capes#Imbuing', 'Imbued god cape', 'Imbued god capes']);
@@ -153,8 +154,8 @@ describe('curated', () => {
     // Every spelling the amendment lists, counted row by row: 2+1+1+3+3+2+2+2+1+3+2 = 22 for the
     // first eleven rows, 6 for Mitre to Crozier, 2+1+1 = 4 for Halo, God book and Godsword, 3 for
     // the numbered series, 1+2 = 3 for the two capes, 1+4+2+1 = 8 for Barrows, 1 for Rune god
-    // armour: 22+6+4+3+3+8+1 = 47.
-    expect(wikiGroups.groups.flatMap((group) => group.names)).toHaveLength(47);
+    // armour: 22+6+4+3+3+8+1 = 47; then one for each group of clothing.
+    expect(wikiGroups.groups.flatMap((group) => group.names)).toHaveLength(51);
   });
 
   it('the six blessings are the members of God blessing', () => {
@@ -219,7 +220,7 @@ describe('curated', () => {
       shield: GODS.map((god) => `${god} kiteshield`),
     });
     expect(wikiGroups.groups.filter((group) => group.rule).length).toBe(2);
-    expect(wikiGroups.groups.filter((group) => group.bySlot).length).toBe(2);
+    expect(wikiGroups.groups.filter((group) => group.bySlot).map((group) => group.names[0])).toEqual(['Barrows equipment', 'Rune god armour', 'Warm clothing', 'Desert clothing']);
   });
 
   it('the group table resolves against the slices', () => {
@@ -242,7 +243,7 @@ describe('curated', () => {
 
   it('the equivalents are the items that count as another item of a gear list', () => {
     // The wiki's name, and the items that count as it besides its own versions and recolours.
-    expect(itemEquivalents.rows.map((row) => [row.name, row.also])).toEqual([
+    expect(itemEquivalents.rows.map((row) => [row.name, row.also ?? row.items])).toEqual([
       ['Bow of Faerdhinen', ['Bow of Faerdhinen (c)']],
       ['Blade of Saeldor', ['Blade of Saeldor (c)']],
       ['Trident of the Seas', ['Trident of the Seas (e)', 'Trident of the Seas (o)']],
@@ -275,6 +276,9 @@ describe('curated', () => {
         ],
       ],
       ['Slayer ring', ['Slayer ring (eternal)']],
+      // Two that are not worn, by their item pages: one teleport, with charges and without end.
+      ['Eternal teleport crystal', ['Teleport crystal']],
+      ['Teleport crystal', ['Teleport crystal', 'Eternal teleport crystal']],
     ]);
     for (const row of itemEquivalents.rows) expect(row.note, row.name).toMatch(/\.$/);
   });
@@ -288,7 +292,7 @@ describe('curated', () => {
     const usable = (name) => equipment().filter((row) => row.name === name && !['Broken', '0', 'Uncharged', 'Empty', 'Inactive', 'Unlit'].includes(row.version));
     const values = (row) => [...Object.values(row.offensive), ...Object.values(row.bonuses)];
     let compared = 0;
-    for (const row of itemEquivalents.rows) {
+    for (const row of itemEquivalents.rows.filter((each) => each.also !== undefined)) {
       const [named] = usable(row.name);
       expect(named, row.name).toBeDefined();
       for (const name of row.also) {
@@ -305,7 +309,7 @@ describe('curated', () => {
     const [plain] = usable('Barrows gloves');
     const [wrapped] = usable('Barrows gloves (wrapped)');
     expect(wrapped.defensive.stab).toBeLessThan(plain.defensive.stab);
-    expect(itemEquivalents.rows.flatMap((row) => row.also)).not.toContain('Barrows gloves (wrapped)');
+    expect(itemEquivalents.rows.flatMap((row) => row.also ?? [])).not.toContain('Barrows gloves (wrapped)');
   });
 
   it('the condition rows are rows 1 to 14 of §7.1', () => {
@@ -652,8 +656,8 @@ describe('curated', () => {
       itemSets.source,
     ];
 
-    // 30 groups, 14 rows, 14 sets, 1 rule, the staff order, 10 classes, the item sets.
-    expect(sources).toHaveLength(71);
+    // 34 groups, 14 rows, 14 sets, 1 rule, the staff order, 10 classes, the item sets.
+    expect(sources).toHaveLength(75);
     for (const source of sources) {
       const urls = Array.isArray(source) ? source : [source];
       expect(urls.length).toBeGreaterThan(0);
@@ -765,13 +769,42 @@ describe('validateWikiGroups', () => {
     expect(check.groups(group({ bySlot: { head: ["Dharok's helm"] } }))).toEqual(problem);
   });
 
-  it('takes bySlot lists for head, body, legs and shield only', () => {
-    const problem = ['group "God blessing": bySlot takes lists of equipment names for head, body, legs and shield only'];
+  it('takes lists by slot for what is worn beside a weapon and ammunition only', () => {
+    const problem = ['group "God blessing": bySlot takes lists of item names for the worn slots, without the weapon and the ammunition'];
 
     expect(check.groups(group({ members: undefined, bySlot: { head: ["Dharok's helm"], shield: ['Rune kiteshield'] } }))).toEqual([]);
-    expect(check.groups(group({ members: undefined, bySlot: { feet: ['Rune boots'] } }))).toEqual(problem);
+    expect(check.groups(group({ members: undefined, bySlot: { weapon: ['Rune scimitar'] } }))).toEqual(problem);
     expect(check.groups(group({ members: undefined, bySlot: {} }))).toEqual(problem);
     expect(check.groups(group({ members: undefined, bySlot: { head: [] } }))).toEqual(problem);
+    expect(check.groups(group({ items: { ammo: ['Polar camo top'] } }))).toEqual([problem[0].replace('bySlot', 'items')]);
+  });
+
+  it('takes items without an equipment row by slot, alone or beside the others, by their item page or their name', () => {
+    const items = { body: ['Polar camo top'], shield: ['Lit bug lantern'] };
+    const checked = (change) => validateWikiGroups(group(change), { equipment: equipment(), index: index() });
+
+    expect(checked({ members: undefined, items })).toEqual([]);
+    expect(checked({ items })).toEqual([]);
+    expect(checked({ items: { body: ['Polar camo topp'] } })).toEqual(['group "God blessing": "Polar camo topp" is no item page']);
+    // An item that has an equipment row stands among the others.
+    expect(checked({ items: { body: ['Fighter torso'] } })).toEqual(['group "God blessing": "Fighter torso" has an equipment row and is no item without one']);
+  });
+
+  it('holds the groups of clothing to the wiki page they are read from', () => {
+    const page = (text) => new Map([['Warmth', `=== Neck slot ===\n| {{plinkt|Gnome scarf}}\n${text}\n=== Ring slot ===\n| {{plinkt|Ring of the elements}}\n\n==Non-warm clothing==\n| {{plinkt|Burning amulet}}`]]);
+    const warm = { names: ['Warm clothing'], bySlot: { neck: ['Gnome scarf'], ring: ['Ring of the elements'] }, source: 'https://oldschool.runescape.wiki/w/Warmth' };
+    const checked = (pages, change = {}) => validateWikiGroups(groupsOf({ ...warm, ...change }), { equipment: equipment(), pages });
+
+    expect(checked(page(''))).toEqual([]);
+    expect(checked(page('| {{plinkt|Rainbow scarf}}'))).toEqual(['group "Warm clothing": the page "Warmth" names "Rainbow scarf" for the slot neck, and the group does not']);
+    // A name of the page the app has no item for is left out, as the Graceful of Fremennik is.
+    expect(checked(page('| {{plinkt|Scarf of nothing}}'))).toEqual([]);
+    expect(checked(page(''), { bySlot: { neck: ['Gnome scarf', 'Burning amulet'], ring: ['Ring of the elements'] } })).toEqual([
+      'group "Warm clothing": the page "Warmth" does not name "Burning amulet" for the slot neck',
+    ]);
+    const camo = { names: ['Hunter camo top'], bySlot: undefined, items: { body: ['Polar camo top'] }, source: 'https://oldschool.runescape.wiki/w/Hunter_camo_top' };
+    expect(checked(new Map([['Hunter camo top', '{{CostLine|Polar camo top}}']]), camo)).toEqual([]);
+    expect(checked(new Map([['Hunter camo top', '{{CostLine|Wood camo top}}']]), camo)).toEqual(['group "Hunter camo top": the page "Hunter camo top" does not name "Polar camo top"']);
   });
 
   it('reports a rule that is malformed or matches no row', () => {
@@ -1038,6 +1071,18 @@ describe('validateItemEquivalents', () => {
   it('accepts a row that names an item, the items that count as it, why, and a source', () => {
     expect(check.equivalents(tableOf(row()))).toEqual([]);
     expect(check.equivalents(tableOf(row({ source: [SOURCE, `${WIKI}Other_page`] })))).toEqual([]);
+  });
+
+  it('takes the item pages that count as an item without an equipment row', () => {
+    const crystal = { name: 'Eternal teleport crystal', also: undefined, items: ['Teleport crystal'] };
+    const checked = (change) => validateItemEquivalents(tableOf(row({ ...crystal, ...change })), { equipment: equipment(), index: index() });
+
+    expect(checked({})).toEqual([]);
+    expect(checked({ items: ['Teleport cristal'] })).toEqual(['row "Eternal teleport crystal": "Teleport cristal" is no item page']);
+    expect(checked({ items: [] })).toEqual(['row "Eternal teleport crystal": items must be a list of item pages']);
+    // What has an equipment row counts as another by `also`.
+    expect(checked({ name: 'Bow of Faerdhinen' })).toEqual(['row "Bow of Faerdhinen": items is for an item without an equipment row, and stands alone']);
+    expect(checked({ also: ['Dragon scimitar'] })).toEqual(['row "Eternal teleport crystal": items is for an item without an equipment row, and stands alone']);
   });
 
   it('reports a name or an equivalent without an equipment row, and an equivalent of another slot', () => {
