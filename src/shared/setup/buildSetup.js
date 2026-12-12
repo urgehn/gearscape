@@ -35,7 +35,7 @@ import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './selec
 import { piecesWithoutSet } from './setOfWeapon.js';
 import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
-import { ammoKindOf, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
@@ -1086,7 +1086,7 @@ export function checkSetup(result, ctx, call) {
 
   // 9c. A fill is an item the setup can use, it has what it is said to have the highest of,
   // and no other item the setup can use has more of it: the sentence speaks of those items,
-  // not of the whole bank. Ammunition is compared with ammunition of its kind. Under the
+  // not of the whole bank. Ammunition is compared with ammunition of its kind that the weapon fires. Under the
   // Wilderness rule the items the setup can use are those the fill was chosen from (W§6.4): a
   // keeper's and the weapon's among what may be worn at all; with the limit in its sentence,
   // among what costs the limit or less to lose and is not worth so much that the game might keep
@@ -1121,7 +1121,7 @@ export function checkSetup(result, ctx, call) {
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
-    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || (ammoKindOf(row) === ammoKindOf(worn) && (isOnlyTipped(worn.name) || !isOnlyTipped(row.name))));
+    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || (ammoKindOf(row) === ammoKindOf(worn) && (!fires || ammoFits(row, weaponRow)) && (isOnlyTipped(worn.name) || !isOnlyTipped(row.name))));
     const usable = (name === 'ammo' && ruled && fires ? stackPool(ofKind) : ofKind).map(([row]) => row);
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);

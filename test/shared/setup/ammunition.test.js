@@ -55,6 +55,12 @@ describe('ammunition: what the weapon in hand fires', () => {
     expect(broken((slot) => { delete slot.pick.above; })).toContain('ammo: Runite bolts is said to replace a listed item, and the pick names none');
   });
 
+  it('ammunition: the check does not hold bolts the crossbow cannot fire against those it does', () => {
+    const { ammo } = setup({ weapon: ['Rune crossbow'] }, ['Rune crossbow', 'Ruby bolts (e)', 'Ruby dragon bolts (e)']);
+    expect(ammo.pick.name).toBe('Ruby bolts (e)');
+    expect(ammo.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 103 }));
+  });
+
   it('ammunition: bolts that only have the tip of a gem are fired where there is nothing else', () => {
     // Nobody fires an Onyx bolt as it is, and no list of the wiki names one: it is made to be enchanted. The slices
     // hold none, so the strongest bolts of them take its name here.
