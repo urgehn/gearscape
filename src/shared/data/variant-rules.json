@@ -4,6 +4,14 @@
     "diary", "speed", "speedrun", "gm", "grandmaster", "flinch", "flinching", "safespot", "pure", "smuggle",
     "totems", "phase", "ranged switches", "stat draining"
   ],
+  "modest": [
+    {
+      "page": "The Mimic/Strategies",
+      "label": "Melee",
+      "reason": "The page gives this setup to ironmen and to accounts that cannot use a powered staff yet, and the first choice of eight of its nine worn slots (Helm of Neitiznot, Amulet of fury, Bandos armour, Dragon defender, Barrows gloves, Dragon boots, Berserker ring (i)) stands below a better item in at least 95 of 100 of the other lists that name both.",
+      "source": "https://oldschool.runescape.wiki/w/The_Mimic/Strategies"
+    }
+  ],
   "requires": [
     {
       "words": ["barrage", "burst", "ancient"],

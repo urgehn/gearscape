@@ -111,7 +111,8 @@ function tellApart(variants) {
 //     unresolved: [string]     the wiki names of the gear tables that are no item and no group
 //   }
 // Variant: the parsed variant, with source: 'wiki'|'wikiGeneric', combatClass, multiStyle,
-// special, requires: [Condition] and crossCheck. Each alternative of a gear cell has
+// special, modest (variant-rules.json names the table as one for modest gear), requires: [Condition]
+// and crossCheck. Each alternative of a gear cell has
 // ref: ItemRef and conditions: [Condition]. Each cell of an inventory has ref: ItemRef|null and
 // clsMembers: [itemId]; each rune of a pouch and each worn item of a loadout has ref.
 export function buildActivity(spec, env) {
@@ -297,6 +298,7 @@ export function buildActivity(spec, env) {
       combatClass: gear === null ? classOf([loadouts[0]?.worn.weapon?.ref]) : listsWeapon ? tableClass(firstRow) : gearTableClass(lists),
       multiStyle: worn.filter((cell) => cell.parts.length > 1).length >= MULTI_STYLE_CELLS,
       special: hasWord(variantRules?.specialWords, labels),
+      modest: listOf(variantRules?.modest).some((table) => table?.page === parsed.page && table.label === parsed.label),
       requires: listOf(variantRules?.requires)
         .filter((rule) => rule?.enabled === true && isObject(rule.requires) && hasWord(rule.words, labels))
         .map((rule) => {

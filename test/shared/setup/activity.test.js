@@ -571,6 +571,15 @@ describe('activity', () => {
     }
   });
 
+  it('a table the rules name as modest is marked, by its page and its label', () => {
+    const variantRules = { ...tables().variantRules, modest: [{ page: 'Synthetic', label: 'Melee', reason: 'Its first choices are modest.', source: `${WIKI}Synthetic` }] };
+    const modest = (tabLabel, rules = variantRules) => syntheticActivity({ head: ['Rune full helm'] }, { tabLabel }, { ...activityEnv(), variantRules: rules }).variants[0].modest;
+    expect(modest('Melee')).toBe(true);
+    expect(modest('Melee (Ranged)')).toBe(false);
+    expect(modest('Melee', { ...variantRules, modest: [{ ...variantRules.modest[0], page: 'Vorkath/Strategies' }] })).toBe(false);
+    expect(modest('Melee', null)).toBe(false);
+  });
+
   it('a disabled rule adds nothing', () => {
     const [rule] = tables().variantRules.requires;
     const variantRules = { ...tables().variantRules, requires: [{ ...rule, enabled: false }] };

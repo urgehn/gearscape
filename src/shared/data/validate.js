@@ -599,6 +599,22 @@ export function validateVariantRules(table, { questNames }) {
     }
   }
 
+  // The tables that are for modest gear by what they list and do not say so (better.js).
+  if (!Array.isArray(table.modest)) {
+    problems.push('modest must be a list of tables');
+  } else {
+    table.modest.forEach((modest, at) => {
+      const say = (problem) => problems.push(`modest table ${at + 1}: ${problem}`);
+      if (!isObject(modest)) {
+        say('is not an object');
+        return;
+      }
+      if (!isText(modest.page) || !isText(modest.label) || !isText(modest.reason) || !modest.reason.trim().endsWith('.')) say('needs a page, a label and a reason that ends with a full stop');
+      else if (table.modest.slice(0, at).some((other) => other?.page === modest.page && other.label === modest.label)) say(`"${modest.label}" of ${modest.page} stands twice`);
+      if (!isSource(modest.source)) say(NO_SOURCE);
+    });
+  }
+
   if (!Array.isArray(table.requires)) return [...problems, 'requires must be a list of rules'];
   table.requires.forEach((rule, at) => {
     const say = (problem) => problems.push(`rule ${at + 1}: ${problem}`);

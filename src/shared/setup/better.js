@@ -20,12 +20,16 @@
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
 //     alone (order-exceptions.js), nor one that is weaker in the strength or the attack of the style and
 //     stronger in neither.
-//   - The wiki's first choice of a row 1 stands, but in a table for modest gear ("Budget", "Low
-//     level"), whose first choice is modest too.
+//   - The wiki's first choice of a row 1 stands, but in a table for modest gear, whose first choice is
+//     modest too: one that says so ("Budget", "Low level"), or one variant-rules.json names for what it
+//     lists (the Mimic's "Melee").
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
-//     as it is, and so are those of a skilling boss, and every setup for the Wilderness, where cheap gear
-//     is listed to be lost: by its zone, the way through it (King Black Dragon) included, by the name of
-//     the table, or because its monsters live there alone (isOfWilderness()).
+//     as it is, and so is one for switching between styles: its Barrows gloves are chosen for all of them
+//     at once. Modest gear that also saves prayer stays open, and so does a table that speaks of the
+//     monster's defence.
+//   - The tables of a skilling boss are left as they are, and every setup for the Wilderness, where cheap
+//     gear is listed to be lost: by its zone, the way through it (King Black Dragon) included, by the name
+//     of the table, or because its monsters live there alone (isOfWilderness()).
 //   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
 //     salamander in hand.
@@ -49,14 +53,19 @@ export const MOSTLY = ({ shared, aAbove, bAbove }) => shared >= 10 && aAbove * 2
 export const ORDERED_SLOTS = Object.freeze(['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']);
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 
-// Tables for an account with modest gear: here even the first choice of the list gives way.
+// The words of a table for an account with modest gear: here even the first choice of the list gives way.
+// A table that is modest by what it lists, and does not say so, is named in variant-rules.json.
 const MODEST = ['budget', 'low level', 'mid level', 'entry level', 'entry mode', 'early-game', 'learner', 'first cape'];
 // Tables that are written for something else than the best gear of their style, or for an account that
-// is kept at a level.
+// is kept at a level. "Defence" alone closes only as the whole name: in "Melee - Defence reduction" it is
+// the monster's.
 const OWN_PURPOSE = [
-  'tank', 'tribrid', 'hybrid', 'prayer', 'absorption', 'afk', 'defence', 'bulwark', 'low risk', 'smuggle', 'pure', 'free-to-play',
+  'tank', 'tribrid', 'hybrid', 'absorption', 'afk', '1 defence', 'bulwark', 'low risk', 'smuggle', 'pure', 'free-to-play',
   'agility', 'graceful', 'diary', "dharok's", 'obsidian', 'blood moon', 'blue moon', 'eclipse moon', 'void', 'crystals',
 ];
+const DEFENCE = /^\s*defence\s*$/i;
+// Modest gear that also saves prayer ("Melee & Prayer Budget") is modest first.
+const PRAYER = ['prayer'];
 // Worn for what it keeps off: dragonfire, poison and venom, a gaze, a lava floor.
 const PROTECTS = /^(dragonfire|anti-dragon|ancient wyvern shield|elemental shield|mind shield|mirror shield|v's shield|serpentine helm|tanzanite helm|magma helm|insulated boots|granite boots|boots of|earmuffs|facemask|nose peg|spiny helmet|reinforced goggles|slayer helmet|black mask)/i;
 
@@ -90,6 +99,18 @@ export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
 }
 
 const labelsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style];
+
+const isModest = (variant) => variant.modest === true || hasWord(MODEST, labelsOf(variant));
+
+function hasOwnPurpose(variant) {
+  const labels = labelsOf(variant);
+  return hasWord(OWN_PURPOSE, labels) || labels.some((label) => DEFENCE.test(label ?? '')) || (hasWord(PRAYER, labels) && !isModest(variant));
+}
+
+// Whether the list of a table is written for switching what is worn: its gloves and boots are then chosen
+// for every style at once. Two weapons and what they fire (Nex "Ranged") are no such switch.
+const isForSwitching = (variant) => variant.multiStyle === true
+  && ORDERED_SLOTS.some((slot) => listOf(variant.gear?.slots?.[slot]).some((cell) => cell.parts.length > 1));
 
 // Whether a setup is for the Wilderness, where the cheap is worn: done there, or reached through it, by its
 // zone; in a table that says so; or against monsters that live there alone. Those are the monsters that no
@@ -135,10 +156,8 @@ const isOfGodThere = (activity, name) => listOf(GODS_AT[activity?.id?.replace(/^
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
   const { variant } = call;
-  if (variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
-  const labels = labelsOf(variant);
-  if (hasWord(OWN_PURPOSE, labels)) return false;
-  if (place.row === 1 && place.tier === 1 && !hasWord(MODEST, labels)) return false;
+  if (variant?.kind !== 'table' || !COMBAT_CLASSES.includes(variant.combatClass) || isForSwitching(variant) || hasOwnPurpose(variant)) return false;
+  if (place.row === 1 && place.tier === 1 && !isModest(variant)) return false;
   // An Ardougne cloak is carried for its teleport, and worn as a cape like any other.
   return !PROTECTS.test(name) && (jobOfItem(name) === null || /^ardougne cloak/i.test(name));
 }

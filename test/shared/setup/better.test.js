@@ -60,12 +60,13 @@ const ORDER = ordered([
 ]);
 
 const holding = (...ids) => accountWith({ bank: ids.map((id) => ({ id, qty: 1 })) });
-// One table of a page, with a bank. → { slot(name), result, problems }
-function worn(slots, held, { label = 'Ranged', order = ORDER, activity: changes = {}, call: more = {} } = {}) {
+// One table of a page, with a bank. style: the style of the table, where it says more than its label.
+// → { ctx, call, selection, slot(name) }
+function worn(slots, held, { label = 'Ranged', style = null, order = ORDER, activity: changes = {}, call: more = {} } = {}) {
   const made = syntheticTables([{ label, slots }]);
   const activity = { ...made, ...changes };
   const ctx = contextFor(holding(...held), { gearOrder: order });
-  const call = { ...callFor(activity, activity.variants[0]), ...more };
+  const call = { ...callFor(activity, { ...activity.variants[0], style }), ...more };
   const selection = selectSlots(ctx, call);
   return { ctx, call, selection, slot: (name) => selection.slots[name] };
 }
@@ -114,6 +115,43 @@ describe('better: what the bank holds above a lower row', () => {
     for (const label of ['Melee (Budget)', 'Melee (Low level)']) {
       expect(worn(MELEE, held, { label }).slot('hands').reason, label).toEqual(reason('WIKI_ABOVE', { other: 'Barrows gloves', row: 1, of: 1, lists: 20, shared: 20 }));
     }
+  });
+
+  it('better: a table for modest gear that also saves prayer is open like any other for modest gear', () => {
+    const held = [ABYSSAL_WHIP, BARROWS_GLOVES, FEROCIOUS_GLOVES];
+    const hands = (label, style = null) => worn(MELEE, held, { label, style }).slot('hands').pick.ownedId;
+    // The Giant Mole's "Melee (Budget)" has the style "Melee & Prayer Budget".
+    expect(hands('Melee (Budget)', 'Melee & Prayer Budget')).toBe(FEROCIOUS_GLOVES);
+    // Any other purpose closes it, and prayer closes a table that is not modest.
+    expect(hands('Melee (Budget)', 'Tank')).toBe(BARROWS_GLOVES);
+    expect(worn(MELEE, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee (Prayer bonus)' }).slot('feet').pick.ownedId).toBe(CLIMBING_BOOTS);
+  });
+
+  it("better: a table that speaks of the monster's defence is open, and one for the defence of the account is closed", () => {
+    const feet = (label) => worn(MELEE, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label }).slot('feet').pick.ownedId;
+    for (const label of ['Melee - No defence reduction', 'Melee - Defence reduction']) expect(feet(label), label).toBe(PRIMORDIAL_BOOTS);
+    for (const label of ['Defence', 'Melee (1 Defence)', 'Defence pure']) expect(feet(label), label).toBe(CLIMBING_BOOTS);
+  });
+
+  it('better: a table the curated rules call modest gives up its first choice too', () => {
+    const { ctx, call } = worn(MELEE, [ABYSSAL_WHIP, BARROWS_GLOVES, FEROCIOUS_GLOVES], { label: 'Melee' });
+    const hands = (modest) => selectSlots(ctx, { ...call, variant: { ...call.variant, modest } }).slots.hands.pick.ownedId;
+    expect(hands(false)).toBe(BARROWS_GLOVES);
+    expect(hands(true)).toBe(FEROCIOUS_GLOVES);
+  });
+
+  it('better: in a table for switching styles the list stands', () => {
+    // The gloves of such a table are chosen for every style at once.
+    const switching = { ...MELEE, head: ['Torva full helm + Masori mask (f)'], body: ['Torva platebody + Masori body (f)'], legs: ['Torva platelegs + Masori chaps (f)'] };
+    const held = [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS];
+    const { call, slot } = worn(switching, held, { label: 'Melee' });
+    expect(call.variant.multiStyle).toBe(true);
+    expect(slot('feet').pick.ownedId).toBe(CLIMBING_BOOTS);
+    // Two weapons and what they fire are no switch of what is worn (Nex "Ranged").
+    const weapons = { ...MELEE, weapon: ['Abyssal whip + Rune crossbow', 'Dragon scimitar + Magic shortbow'], ammo: ['Diamond bolts (e) + Rune arrow'] };
+    const open = worn(weapons, held, { label: 'Melee' });
+    expect(open.call.variant.multiStyle).toBe(true);
+    expect(open.slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
   });
 
   it('better: never in the Wilderness, for a skilling boss, or in a table of its own purpose', () => {
