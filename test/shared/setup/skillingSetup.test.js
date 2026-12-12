@@ -313,6 +313,18 @@ describe('the general setup of a skill', () => {
     expect(codes(setup(generalActivity('agility'), skiller()).notes)).not.toContain('INV_FREE');
   });
 
+  it('says nothing of items and slots that are not shown: the bank is not known, and the wiki\'s lists are not asked for', () => {
+    const unknown = accountWith({ skills: levels({ mining: 70 }) });
+    const notes = (activity, mode = 'bank') => codes(setup(activity, unknown, { mode }).notes);
+
+    expect(notes(generalActivity('mining'))).toEqual([]);
+    expect(notes(generalActivity('mining'), 'recommended')).toEqual(expect.arrayContaining(['SKILL_TABLE', 'INV_FREE']));
+    expect(notes(skillingActivity('Blast mine/Strategies'))).not.toContain('SKILL_PACK');
+    expect(notes(skillingActivity('Blast mine/Strategies'), 'recommended')).toContain('SKILL_PACK');
+    // That the wiki lists nothing for a skill is so whatever the bank holds.
+    expect(notes(generalActivity('sailing'))).toEqual(['SKILL_NONE']);
+  });
+
   it('its inventory holds what is found, each with what it is for, and lists nothing as missing', () => {
     const { inventories: [inventory] } = setup(generalActivity('mining'), holding(['Coal bag', 'Super energy(3)', 'Rune pickaxe'], HIGH));
 

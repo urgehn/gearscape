@@ -102,9 +102,10 @@ export function shownOfPage(view) {
 }
 
 // Whether an inventory draws anything: a cell, something past the 28, or a rune of its pouch.
-// One of which "From my bank" found nothing draws no grid, only its folded line.
+// One of which "From my bank" found nothing draws no grid, only its folded line. The inventory GearScape
+// packs for a skill is drawn whatever is in it: its free slots are for what the skill makes.
 export const drawsAnything = (inventory) =>
-  listOf(inventory?.cells).some(isRecord) || listOf(inventory?.overflow).length > 0 || isRecord(inventory?.runePouch);
+  inventory?.source === 'gearscape' || listOf(inventory?.cells).some(isRecord) || listOf(inventory?.overflow).length > 0 || isRecord(inventory?.runePouch);
 
 // What an item that was not found costs, as the Recommended lists say it: about its price, that
 // it cannot be traded, or nothing where neither is known. A price that is not known is no 0.

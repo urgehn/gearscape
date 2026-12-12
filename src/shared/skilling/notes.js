@@ -14,15 +14,16 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 export const isComposed = (call) => call?.variant?.source === 'gearscape';
 
 // ctx, call: the pair of setup/context.js. inventories: the InventoryResults of the setup. selection: its
-// Selection from the bank, or null where the wiki's lists are shown. → [Reason]
+// Selection from the bank, or null where the wiki's lists are shown. blank: the setup is one from a bank
+// that is not known, of which nothing is shown. → [Reason]
 //   of a general setup: SKILL_TABLE where an item is shown, or SKILL_NONE for a skill the wiki lists
 //   nothing for; and INV_FREE where the skill has something to fill the free slots with
 //   of a place with an inventory GearScape packs: SKILL_PACK, where something stands in it
-//   of every other setup: none
-export function skillNotes(ctx, call, inventories, selection = null) {
+//   of every other setup: none; and of a blank one only that the wiki lists nothing for the skill
+export function skillNotes(ctx, call, inventories, selection = null, blank = false) {
   const { activity, variant } = call;
   if (!isComposed(call)) {
-    const packs = listOf(variant?.inventories).some(isPacked) && inventories.some((inventory) => listOf(inventory?.cells).some((cell) => cell !== null));
+    const packs = !blank && listOf(variant?.inventories).some(isPacked) && inventories.some((inventory) => listOf(inventory?.cells).some((cell) => cell !== null));
     return packs ? [reason('SKILL_PACK', { place: activity.title })] : [];
   }
   const row = ctx.skilling?.table.skills.find((each) => each.skill === ctx.skilling.placeOf(activity)?.skills[0]);
@@ -31,9 +32,9 @@ export function skillNotes(ctx, call, inventories, selection = null) {
   const cells = listOf(inventories[0]?.cells);
   const free = cells.filter((cell) => cell === null).length;
   // "These items" is said of items that are there: not where the bank holds none of them.
-  const shown = selection === null || cells.length > free || Object.values(selection.slots).some((slot) => slot.pick !== null);
+  const shown = !blank && (selection === null || cells.length > free || Object.values(selection.slots).some((slot) => slot.pick !== null));
   return [
     ...(!lists ? [reason('SKILL_NONE', { skill }, SKILLING_PAGE)] : shown ? [reason('SKILL_TABLE', { skill })] : []),
-    ...(row?.product && free > 0 ? [reason('INV_FREE', { n: free, product: row.product })] : []),
+    ...(!blank && row?.product && free > 0 ? [reason('INV_FREE', { n: free, product: row.product })] : []),
   ];
 }

@@ -1703,6 +1703,21 @@ describe('setupPanel (Skilling)', () => {
     }
   });
 
+  it('an inventory with nothing in it is drawn empty: its free slots are what it shows', () => {
+    for (const details of [true, false]) {
+      for (const mode of ['bank', 'recommended']) {
+        const view = skillingSetupViewFor('cooking', { mode });
+        expect(view.result.inventories[0].cells.every((cell) => cell === null)).toBe(true);
+        const markup = draw(view, { details });
+        expect(count(markup, details ? '<div class="inv-cell inv-cell-empty"></div>' : '<div class="inv-slot inv-slot-empty"></div>'), `${mode} ${details}`).toBe(28);
+      }
+    }
+    // Where the bank is not known there is no setup to draw, and no line about one.
+    const unknown = draw(skillingSetupViewFor('mining', { bank: null }), { details: false });
+    expect(unknown).not.toContain('>Inventory<');
+    expect(unknown).not.toContain('setup-notes');
+  });
+
   it('a place is a page of the wiki, with its gear tables to pick from', () => {
     const markup = draw(skillingSetupViewFor('Volcanic Mine'));
     expect(markup).toMatch(/>From the wiki page Volcanic Mine, tab (Group|Solo), read [^<]*<\/button>/);
