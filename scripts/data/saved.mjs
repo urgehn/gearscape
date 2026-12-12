@@ -9,7 +9,8 @@
 // question Q1), the Wilderness design the folder wilderness (its pages and the wiki's item
 // values, Wilderness plan section 2.1), and task 2 of the stage 3b part 1 plan the folder
 // stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests), to
-// which task 1 of the part 2 plan added its four answers (scripts/data/fetch-3b2.mjs), and
+// which task 1 of the part 2 plan added its four answers (scripts/data/fetch-3b2.mjs) and its
+// Upgrades half the lead sections of the upgrade candidates (question S5 of the same script), and
 // task 4 of the set alternative plan the folder set-alternative (R1 of that plan, imported by
 // scripts/data/fetch-sets.mjs, and the log of its requests).
 // Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
@@ -57,6 +58,8 @@ const STAGE_3B_FILES = {
 // The answers the skilling table is written from, in the order their pages are listed.
 const SKILLING_ANSWERS = ['skillingPages', 'skillingTools', 'skillingOutfits', 'skillingGroups', 'trainingGuides'];
 const LEADS_FILE = /^leads_(\d+)\.json$/;
+// S5: the lead sections of the items the Upgrades part can offer (scripts/data/upgrade-pages.json).
+const UPGRADE_LEADS_FILE = /^upgrade_leads_(\d+)\.json$/;
 // The set alternative plan (2.3; the brief of 2026-10-16 names the folder, problem P2): the answer
 // of R1 (or R2) and the log of the plan's requests, both written by scripts/data/fetch-sets.mjs.
 const SET_ALTERNATIVE = 'set-alternative/data';
@@ -269,12 +272,15 @@ export function loadSaved(root) {
 
   // Stage 3b, each null until its file is saved.
   const stage3b = (name, read) => (isSaved(STAGE_3B_FILES[name]) ? read(STAGE_3B_FILES[name]) : null);
-  const leadFiles = isSaved(STAGE_3B)
+  // The answers of one question that took several requests, in the order of their numbers.
+  const numbered = (pattern) => (isSaved(STAGE_3B)
     ? readdirSync(path.join(root, STAGE_3B))
-      .filter((name) => LEADS_FILE.test(name))
-      .sort((a, b) => Number(LEADS_FILE.exec(a)[1]) - Number(LEADS_FILE.exec(b)[1]))
+      .filter((name) => pattern.test(name))
+      .sort((a, b) => Number(pattern.exec(a)[1]) - Number(pattern.exec(b)[1]))
       .map((name) => `${STAGE_3B}/${name}`)
-    : [];
+    : []);
+  const leadFiles = numbered(LEADS_FILE);
+  const upgradeLeadFiles = numbered(UPGRADE_LEADS_FILE);
   const questListOf = (file) => {
     const html = json(file).parse?.text;
     if (typeof html !== 'string') throw new Error(`saved data: ${path.join(root, file)} holds no rendered page`);
@@ -405,6 +411,9 @@ export function loadSaved(root) {
     // Map<title, { title, revid, timestamp, content }>, a page also under each title the wiki
     // normalised or redirected to it; null until scripts/data/fetch-3b2.mjs saved one of them.
     skillingPages: skillingAnswers.length > 0 ? pagesWithHops(skillingAnswers.map((name) => json(STAGE_3B_FILES[name]))) : null,
+    // The lead sections of S5, one page for each title of scripts/data/upgrade-pages.json, in the same
+    // shape; null until saved.
+    upgradeLeads: upgradeLeadFiles.length > 0 ? pagesWithHops(upgradeLeadFiles.map(json)) : null,
 
     // The set alternative plan (its 2.3), each null until scripts/data/fetch-sets.mjs saved it: the
     // pages the sets table quotes besides the gear pages and the docs pages of 3a, as a Map<title,

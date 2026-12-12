@@ -1437,6 +1437,28 @@ describe('saved.mjs', () => {
     }
   });
 
+  it('saved: loadSaved reads the lead sections of the upgrade candidates beside the other leads, null until saved', () => {
+    withSaved({ ...SAVED_FILES, ...STAGE_3B_FILES }, (dir) => {
+      expect(loadSaved(dir).upgradeLeads).toBeNull();
+    });
+    const lead = (n, hops) => wikiAnswer([wikiPage(`Test helm ${n}`, `It requires ${n} [[Defence]] to wear.`, { revid: 80 + n, timestamp: '2026-12-12T00:00:00Z' })], hops);
+    withSaved({
+      ...SAVED_FILES,
+      ...STAGE_3B_FILES,
+      'stage-3b/data/upgrade_leads_10.json': lead(10),
+      'stage-3b/data/upgrade_leads_2.json': lead(2, { redirects: [{ from: 'Old helm', to: 'Test helm 2' }] }),
+      'stage-3b/data/upgrade_leads_0.json': lead(0),
+    }, (dir) => {
+      const saved = loadSaved(dir);
+
+      // In the order of the numbers, a page also under the title that led to it.
+      expect([...saved.upgradeLeads.keys()]).toEqual(['Test helm 0', 'Test helm 2', 'Test helm 10', 'Old helm']);
+      expect(saved.upgradeLeads.get('Old helm')).toEqual({ title: 'Test helm 2', revid: 82, timestamp: '2026-12-12T00:00:00Z', content: 'It requires 2 [[Defence]] to wear.' });
+      // The leads of the milestones are another question's answer.
+      expect([...saved.milestoneLeads.keys()]).toEqual(['Test cape', 'Test prayer', 'Test capes']);
+    });
+  });
+
   // The set alternative plan (2.3, problem P2): R1 imported by scripts/data/fetch-sets.mjs, and the
   // set pages the Wilderness design saved.
   const SET_FILES = {
