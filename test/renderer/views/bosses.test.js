@@ -375,9 +375,9 @@ describe('bosses view', () => {
     // may never have been loaded, or last for another account.
     it('bosses view: opens the boss a navigation named', async () => {
       const merged = (state, accountId, key) => Object.assign(state, openBossPatch(accountId, key));
-      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined });
+      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined });
       // The fields it clears are written out, so that merging them takes the old values away.
-      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'expanded', 'inventoryTab', 'onTask', 'open', 'travelOpen']);
+      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'asked', 'expanded', 'inventoryTab', 'onTask', 'open', 'travelOpen']);
 
       // The first time the view is loaded: the boss is open, and its setup is asked for.
       const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
@@ -409,6 +409,41 @@ describe('bosses view', () => {
       await bosses.load(late, switched);
       expect(late.setup.get).not.toHaveBeenCalled();
       expect(switched).toEqual({ accountId: 'a2' });
+    });
+
+    // The Upgrades page opens a boss on the setup where an item would be worn: the table it names, which
+    // need not be the one the account chose. It is asked for while that boss stays open, and never stored.
+    it('bosses view: opens the boss on the setup a navigation names, until another is picked', async () => {
+      const ZULRAH_RANGED = 'Zulrah/Strategies#g1';
+      expect(openBossPatch('a1', 'zulrah', ZULRAH_RANGED)).toMatchObject({ accountId: 'a1', open: 'zulrah', asked: { boss: 'zulrah', variantId: ZULRAH_RANGED } });
+      const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+      const state = Object.assign({ accountId: 'a1', open: 'vorkath' }, openBossPatch('a1', 'zulrah', ZULRAH_RANGED));
+
+      await bosses.load(api, state);
+      // A slot opened, a switch turned: the view loads again, on the same setup.
+      await bosses.load(api, { ...state, expanded: { weapon: true }, onTask: { zulrah: true } });
+      expect(api.setup.get.mock.calls).toEqual([['boss:zulrah', ZULRAH_RANGED, { onTask: false }], ['boss:zulrah', ZULRAH_RANGED, { onTask: true }]]);
+      expect(api.setup.choose).not.toHaveBeenCalled();
+
+      // A setup asked for another boss is not sent for this one, and one of another form is none.
+      for (const asked of [{ boss: 'vorkath', variantId: ZULRAH_RANGED }, ZULRAH_RANGED, { boss: 'zulrah', variantId: 7 }]) {
+        const other = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));
+        await bosses.load(other, { accountId: 'a1', open: 'zulrah', asked });
+        expect(other.setup.get.mock.calls, JSON.stringify(asked)).toEqual([['boss:zulrah', null, { onTask: false }]]);
+      }
+
+      // Another setup picked: the account's choice is stored, and that choice shows from then on.
+      const ctx = fakeContext(vi, { api, state: { ...state }, data: { list: bossList({ accountId: 'a1' }), setup: setupView('bank') } });
+      await bosses.actions['setup-variant'](ctx, { variant: 'Zulrah/Strategies#g0' });
+      expect(ctx.state.asked).toBeUndefined();
+      // Another boss opened from the list, the list itself, and the entry of the navigation: none keeps it.
+      for (const [action, dataset] of [['open-boss', { boss: 'vorkath' }], ['close-boss', {}]]) {
+        const each = fakeContext(vi, { api, state: { ...state }, data: { list: bossList({ accountId: 'a1' }), setup: null } });
+        await bosses.actions[action](each, dataset);
+        expect(each.state.asked, action).toBeUndefined();
+      }
+      expect(bosses.home()).toMatchObject({ asked: undefined });
+      expect(Object.hasOwn(bosses.home(), 'asked')).toBe(true);
     });
   });
 
