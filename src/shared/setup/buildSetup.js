@@ -1144,7 +1144,8 @@ export function checkSetup(result, ctx, call) {
     const other = fillsOf(name, params).find(([, id]) => index.nameOf(id) === params.other)?.[1] ?? null;
     const { shared = 0, aAbove = 0, bAbove = 0 } = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
     if (other === null) fault(name, `${pick.name} is said to stand above ${params.other}, which this setup cannot use`);
-    else if (params.lists !== aAbove || params.shared !== shared || shared < 5 || aAbove < 2 * bAbove) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
+    else if (params.lists !== aAbove || params.shared !== shared) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
+    else if (shared < 10 || aAbove * 2 <= shared || aAbove < 2 * bAbove) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (call.wilderness === true) fault(name, `${pick.name} fills the slot by the wiki's order in the Wilderness`);
   }
 

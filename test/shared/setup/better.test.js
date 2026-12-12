@@ -26,8 +26,8 @@ const DRAGONFIRE_SHIELD = 11283;
 const DRAGON_DEFENDER = 12954;
 
 const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
-// n lists of one slot with these names, the best first.
-const lists = (n, slot, ...names) => Array.from({ length: n }, () => ({ slots: { [slot]: names.map(cell) } }));
+// n lists of one slot with these names, the best first; names in an array stand side by side.
+const lists = (n, slot, ...names) => Array.from({ length: n }, () => ({ slots: { [slot]: names.map((name) => [name].flat().map(cell).join(' / ')) } }));
 const ordered = (tables) => buildGearOrder(tables, (name) => index().equipmentIdsOfName(name));
 const ORDER = ordered([
   ...lists(66, 'neck', 'Necklace of anguish', 'Amulet of fury'),
@@ -133,6 +133,27 @@ describe('better: what the bank holds above a lower row', () => {
     // Without an order, and in the Wilderness, the bonus decides.
     expect(worn(table, held, { label: 'Melee', order: null }).slot('shield').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
     expect(worn(table, held, { label: 'Melee', call: { wilderness: true } }).slot('shield').reason.params.basis).toBe('slotStat');
+  });
+
+  it('better: a fill gives way to what most of at least ten lists place above it, and twice as many as below', () => {
+    const table = { weapon: ['Abyssal whip'], shield: ['Avernic defender'] };
+    const held = [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
+    const shield = (order) => worn(table, held, { label: 'Melee', order }).slot('shield').pick.ownedId;
+    const above = (n) => lists(n, 'shield', 'Dragon defender', 'Dragonfire shield');
+    const below = (n) => lists(n, 'shield', 'Dragonfire shield', 'Dragon defender');
+    const beside = (n) => lists(n, 'shield', ['Dragon defender', 'Dragonfire shield']);
+    expect(shield(ordered(above(10)))).toBe(DRAGON_DEFENDER);
+    expect(shield(ordered(above(9)))).toBe(DRAGONFIRE_SHIELD);
+    expect(shield(ordered([...above(9), ...beside(8)]))).toBe(DRAGON_DEFENDER);
+    expect(shield(ordered([...above(8), ...beside(8)]))).toBe(DRAGONFIRE_SHIELD);
+    expect(shield(ordered([...above(12), ...below(6)]))).toBe(DRAGON_DEFENDER);
+    expect(shield(ordered([...above(11), ...below(6)]))).toBe(DRAGONFIRE_SHIELD);
+    // checkSetup holds a fill to the same.
+    const { ctx, call } = worn(table, held, { label: 'Melee' });
+    const result = buildSetup(ctx, call, 'bank');
+    Object.assign(result.slots.shield.reason.params, { lists: 8, shared: 16 });
+    const weak = { ...ctx, gearOrder: ordered([...above(8), ...beside(8)]) };
+    expect(checkSetup(result, weak, call)).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 8 of 16 lists alone']);
   });
 
   it('better: the list is covered as well with it as with the item it replaces', () => {

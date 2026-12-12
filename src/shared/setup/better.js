@@ -8,7 +8,7 @@
 // count as its reason. Nothing here looks at damage.
 //
 // The rule is kept narrow, because a list can leave an item out on purpose:
-//   - The order must be clear (CLEAR), over at least MIN_LISTS lists that name both.
+//   - The order must be clear (CLEAR): over at least five lists that name both, in nine of ten of them.
 //   - Both do the same job: the item is of the combat class of the table, and what it replaces is
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
 //   - The wiki's first choice of a row 1 stands, but in a table for modest gear ("Budget", "Low
@@ -22,12 +22,12 @@ import { buildWeaponOrder, rankSlot } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { gearClass } from './weapons.js';
 
-export const MIN_LISTS = 5;
 // How clear the order must be, of { shared, aAbove, bAbove }: to set aside what the list of this very
-// setup names, nine lists of ten; to set aside a fill, which is an estimate by one bonus, twice as
-// many lists one way as the other.
-export const CLEAR = ({ shared, aAbove }) => aAbove * 10 >= shared * 9;
-export const MOSTLY = ({ aAbove, bAbove }) => aAbove > 0 && aAbove >= 2 * bAbove;
+// setup names, nine of ten of at least five lists; to set aside a fill, which is an estimate by one
+// bonus, more than half of at least ten lists, and twice as many as say the opposite. The rest of the
+// lists that name both name them side by side.
+export const CLEAR = ({ shared, aAbove }) => shared >= 5 && aAbove * 10 >= shared * 9;
+export const MOSTLY = ({ shared, aAbove, bAbove }) => shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
 // The worn slots the rule is asked for: all but the weapon and the ammunition.
 export const ORDERED_SLOTS = Object.freeze(['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']);
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
@@ -64,11 +64,11 @@ export function buildGearOrder(tables, resolveIds) {
 }
 
 // clear: CLEAR or MOSTLY. → in how many of the lists that name both the wiki places a above b, as
-// { lists, shared }; null where too few name both or the order is not as clear as that.
+// { lists, shared }; null where the order is not as clear as that.
 export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
   if (typeof gearOrder?.compare !== 'function') return null;
   const counted = gearOrder.compare(slot, aId, bId);
-  return counted.shared >= MIN_LISTS && clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
+  return clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
 }
 
 // Whether the rule is asked at all for a listed pick: call: the SetupCall, with its variant. slot: a
