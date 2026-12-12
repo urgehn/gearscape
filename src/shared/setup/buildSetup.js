@@ -19,7 +19,7 @@ import { onlyInWilderness, onlyThere } from '../slayer/onlyWilderness.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { isOnlyTipped } from './ammunition.js';
-import { listNameOf } from './better.js';
+import { isModest, listNameOf } from './better.js';
 import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone, unlikeUpgraded } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
@@ -32,6 +32,7 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { passedModest, pastFaults, pastParams } from './pastModest.js';
 import { piecesWithoutSet } from './setOfWeapon.js';
 import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
@@ -130,11 +131,13 @@ function taskFlags(ctx, variant, call) {
 
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
-//   { id, page, kind, label, tabLabel, style, source, special, partial, forced, avoid, preferred,
-//     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, higher, listed,
-//     weapon: { name, wikiRow }|null, isDefault }
+//   { id, page, kind, label, tabLabel, style, source, modest, combatClass, special, partial, forced, avoid,
+//     preferred, requires: [{ text, status }], missingRequired: [Reason], coverage, filled, higher, listed,
+//     weapon: { name, wikiRow, above? }|null, isDefault }
 // source: 'wiki' for a table or an example the wiki wrote for the activity, 'wikiGeneric' for a
 // table of its general Slayer setup.
+// modest: a gear table for modest gear (better.js, isModest()); combatClass: the variant's. Both are what
+// a bank past a modest table asks of the tables (pastModest.js).
 // partial: the gear table lists only a part of a setup (isPartialTable); false for an example
 // loadout. It is a fact of the table, and is known whatever the bank is.
 // forced, avoid, preferred: what the account's task says about the table (taskFlags).
@@ -142,7 +145,8 @@ function taskFlags(ctx, variant, call) {
 // it for the variant: the blockers its setup shows. [] while the bank is unknown.
 // coverage, filled, higher, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
-// list does not name. isDefault marks the one variant orderVariants() puts first.
+// list does not name; weapon.above names the listed weapon the bank holds below it, where it is worn
+// in that one's place (better.js). isDefault marks the one variant orderVariants() puts first.
 export function summariseVariants(ctx, call) {
   const bankKnown = ctx.ownership.bankKnown === true;
   const summaries = listOf(call?.activity?.variants).map((variant) => {
@@ -157,6 +161,9 @@ export function summariseVariants(ctx, call) {
       tabLabel: variant.tabLabel,
       style: variant.style,
       source: variant.source === GENERIC_SOURCE ? GENERIC_SOURCE : 'wiki',
+      // What a bank past a table for modest gear asks of it (pastModest.js).
+      modest: variant.kind === 'table' && isModest(variant),
+      combatClass: variant.combatClass ?? null,
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
       ...taskFlags(ctx, variant, call),
@@ -177,7 +184,8 @@ export function summariseVariants(ctx, call) {
     return {
       ...summary,
       ...coverageOf(picks, Object.keys(variant.gear?.slots ?? {}), twoHanded),
-      weapon: weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow },
+      // above: the listed weapon the bank holds below the one worn (better.js), where it is worn above one.
+      weapon: weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow, ...(weapon.above ? { above: weapon.above.name } : {}) },
     };
   });
 
@@ -221,9 +229,12 @@ export function readinessVariantId(summaries) {
 // → the id of the table that would be shown first if the task said nothing about the tables:
 // the order without what is forced and what is preferred. A table the task avoids stays where
 // it is: it is no table for this fight.
+const forBank = (summaries) => listOf(summaries).map((summary) => ({ ...summary, forced: false, preferred: false }));
 function firstForBank(summaries) {
-  return orderVariants(listOf(summaries).map((summary) => ({ ...summary, forced: false, preferred: false })))[0]?.id ?? null;
+  return orderVariants(forBank(summaries))[0]?.id ?? null;
 }
+// What the rule of a bank past a modest table changes of that order (pastModest.js): { past, opens } or null.
+const passedForBank = (summaries) => passedModest(orderVariants(forBank(summaries), { past: false }));
 
 // Why this variant is the one shown first: VARIANT_USER when the account chose it,
 // VARIANT_DEFAULT when it is the gear table that fits the bank best. Nothing where neither is
@@ -247,6 +258,8 @@ function variantReasonOf(ctx, call, mode, tab = null) {
   const summary = summaries.find((entry) => entry.id === variant.id);
   if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
   if (firstForBank(summaries) !== variant.id) return null;
+  const passed = passedForBank(summaries);
+  if (passed?.opens.id === variant.id) return reason('VARIANT_PAST', { ...pastParams(passed), ...countParams(summary) });
   // Where another table fills more of its lists, this one is first because of its weapon
   // (8.2), and the sentence says that instead of "fits your synced bank best".
   const fuller = fullerTable(summaries, summary);
@@ -1360,7 +1373,7 @@ export function checkSetup(result, ctx, call) {
   // Neither is said of a table that leads for the task alone: the Wilderness table on a task
   // of Krystilia's, a table named after the place of the task.
   const first = result.variantReason;
-  if (first?.code === 'VARIANT_DEFAULT' && result.context?.bankKnown === true) {
+  if (['VARIANT_DEFAULT', 'VARIANT_PAST'].includes(first?.code) && result.context?.bankKnown === true) {
     const summaries = call.summaries ?? summariseVariants(ctx, call);
     const own = summaries.find((entry) => entry.id === variant.id);
     // The count of the sentence is that of the slots below it, told apart as they are. Recommended
@@ -1373,7 +1386,12 @@ export function checkSetup(result, ctx, call) {
       fault('variant reason', `says that ${filled} of ${listed} slots are filled from the list, ${higher} of them with something better, and it is ${counts.filled} of ${counts.listed}, ${counts.higher} of them`);
     }
     const fuller = own ? fullerTable(summaries, own) : undefined;
-    if (firstForBank(summaries) !== variant.id) {
+    const passed = passedForBank(summaries);
+    if (first.code === 'VARIANT_PAST') {
+      for (const what of pastFaults(first.params, passed, variant.id)) fault('variant reason', what);
+    } else if (passed?.opens.id === variant.id) {
+      fault('variant reason', `said to be shown first for how it fits the bank, and it opens because the bank is past "${passed.past.label}"`);
+    } else if (firstForBank(summaries) !== variant.id) {
       fault('variant reason', 'said to be shown first for what the bank holds, and it is first for the task alone');
     } else if (first.params?.weapon === undefined && fuller) {
       fault('variant reason', `said to fit the bank best, and "${fuller.label}" fills more of its lists`);

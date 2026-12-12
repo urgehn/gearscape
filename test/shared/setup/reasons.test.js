@@ -63,6 +63,8 @@ const CATALOGUE = [
   'WEAPON_CANNOT_HARM RULE warn',
   // 9.5 Setup-level notes and blockers
   'VARIANT_DEFAULT RULE info',
+  // The table shown first where the bank is past a table for modest gear (the second round of the bank's best, ruling G).
+  'VARIANT_PAST RULE info',
   'VARIANT_USER ACCOUNT info',
   'VARIANT_GENERIC WIKI info',
   'VARIANT_REQUIRES RULE warn',
@@ -648,6 +650,21 @@ const SENTENCES = [
     'VARIANT_DEFAULT',
     { filled: 8, listed: 11, weapon: 'Rune crossbow', higher: 1 },
     "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something better.",
+  ],
+  [
+    'VARIANT_PAST',
+    { past: 'Ranged (Low Level)', above: 4, of: 11, filled: 9, listed: 11 },
+    "Shown first because your synced bank is past the Ranged (Low Level) setup: the wiki's lists place what it holds above 4 of its 11 picks. 9 of 11 slots are filled from the wiki's list here.",
+  ],
+  [
+    'VARIANT_PAST',
+    { past: 'Magic (Low level)', above: 3, of: 9, filled: 1, listed: 1, higher: 1 },
+    "Shown first because your synced bank is past the Magic (Low level) setup: the wiki's lists place what it holds above 3 of its 9 picks. 1 of 1 slot is filled from the wiki's list here, with something better.",
+  ],
+  [
+    'VARIANT_PAST',
+    { past: 'Entry level', above: 3, of: 10, filled: 10, listed: 10, higher: 2 },
+    "Shown first because your synced bank is past the Entry level setup: the wiki's lists place what it holds above 3 of its 10 picks. 10 of 10 slots are filled from the wiki's list here, 2 of them with something better.",
   ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
@@ -1970,8 +1987,9 @@ describe('reasons: the catalogue', () => {
     // 1 of the Slayer activities that are in the Wilderness throughout (WILDERNESS_ONLY, in 9.5).
     // 2 of the lesser forms of a listed item (LESSER_FORM, in 9.1, and SAME_FORM, in 9.2).
     // 1 of the held switch that gives way to a better item of the bank (INV_SWITCH_BETTER, in 9.6).
-    expect(codes).toHaveLength(253);
-    expect(new Set(codes).size).toBe(253);
+    // 1 of the bank past a table for modest gear (VARIANT_PAST, in 9b).
+    expect(codes).toHaveLength(254);
+    expect(new Set(codes).size).toBe(254);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2000,6 +2018,7 @@ describe('reasons: the catalogue', () => {
       FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon', 'higher'],
+      VARIANT_PAST: ['higher'],
       GEAR_OK: ['higher'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],

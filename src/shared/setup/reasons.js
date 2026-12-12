@@ -776,6 +776,14 @@ const CATALOGUE = {
     `: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
     ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list` +
     (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something better.` : '.')],
+  // The table shown first because the bank is past the table for modest gear the order put first
+  // (pastModest.js): its label, how many of its listed slots hold what the bank holds above the pick, of how
+  // many; then the count of this table, as VARIANT_DEFAULT says it.
+  VARIANT_PAST: ['RULE', 'info', 'past above of filled listed', 'higher', (params) =>
+    "Shown first because your synced bank is past the {past} setup: the wiki's lists place what it holds above" +
+    ` {above} of its {of} ${counted(params.of, 'pick', 'picks')}. {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
+    ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list here` +
+    (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something better.` : '.')],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],

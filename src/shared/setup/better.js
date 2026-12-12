@@ -143,7 +143,7 @@ export function listNameOf(ctx, slot, id) {
 
 const labelsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style];
 
-const isModest = (variant) => variant.modest === true || hasWord(MODEST, labelsOf(variant));
+export const isModest = (variant) => variant.modest === true || hasWord(MODEST, labelsOf(variant));
 
 const isForPrayer = (variant) => hasWord(PRAYER, labelsOf(variant)) && !isModest(variant);
 
