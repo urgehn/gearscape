@@ -39,7 +39,7 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes of what a skilling setup wears beside the wiki's list (skilling/place.js).
-const SKILL_CODES = ['SKILL_TOOL', 'SKILL_OUTFIT', 'SKILL_ITEM', 'SKILL_WEIGHT'];
+const SKILL_CODES = ['SKILL_TOOL', 'SKILL_OUTFIT', 'SKILL_ITEM', 'SKILL_WEIGHT', 'SKILL_WARM'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
 const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY', ...SKILL_CODES];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
@@ -1075,8 +1075,8 @@ export function checkSetup(result, ctx, call) {
 
   for (const [name, pick] of picked) {
     // 7. Task headgear only on a task, or where a row of required items locks it in: there it
-    // is worn for what it protects from.
-    if (conditionIndex?.isTaskHeadgear(pick.ownedId) && result.context?.onTask !== true && lockOf(name) === null) {
+    // is worn for what it protects from. At the Wintertodt it is worn for its warmth.
+    if (conditionIndex?.isTaskHeadgear(pick.ownedId) && result.context?.onTask !== true && lockOf(name) === null && slots[name].reason?.code !== 'SKILL_WARM') {
       fault(name, `${pick.name} is picked while the account is not known to be on a task`);
     }
     // 8. A piece of a set only with its set, for the class of the variant.

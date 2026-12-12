@@ -6,6 +6,7 @@ import { evaluateCondition } from '../setup/conditions.js';
 import { reason } from '../setup/reasons.js';
 import { isCheap, isWearable, riskOf } from '../setup/risk.js';
 import { skillName, toolAsks, toolWhy, usableTools, useState, wholeCopy, wieldBar } from './tools.js';
+import { warmRuleOf } from './warm.js';
 
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
 
@@ -112,6 +113,7 @@ function toolsInOrder(kind, weapons, where, tools, ctx, call) {
 //     hits(slot, allows) → { hits: [{ found, reason }], skips: [{ ownedId, reason }], vetoed }: the held
 //       items of the skill's ladder for a worn slot, the best first. allows(ownedId, name) → null, or
 //       { reason, veto? } for a copy the walk refuses
+//     warm: the WarmRule of a boss that is fought in warm items (warm.js), or null
 //     whyTool(row) → SKILL_TOOL of a tool, as it is said of one that is worn
 //     whyNot(item, requirement) → what of a requirement the account is known to miss, as { reason }, the
 //       reason null where the catalogue has no words for it; null where it misses nothing
@@ -241,6 +243,7 @@ export function skillRulesOf(ctx, call) {
     marked,
     wearSkip,
     weaponSkip,
+    warm: warmRuleOf(index.bringsOf(where).warm, call.variant, index),
     whyTool,
     whyNot,
     wornTools,

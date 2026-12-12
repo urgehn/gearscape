@@ -153,6 +153,7 @@ const CATALOGUE = [
   'SKILL_OUTFIT WIKI info',
   'SKILL_ITEM WIKI info',
   'SKILL_WEIGHT RULE info',
+  'SKILL_WARM WIKI info',
   'SKILL_ENERGY RULE info',
   'SKILL_TABLE RULE info',
   'SKILL_NONE WIKI info',
@@ -1127,6 +1128,9 @@ const SENTENCES = [
   ],
   ['SKILL_ITEM', { skill: 'Cooking', says: 'Food never burns while you wear it.' }, 'The wiki lists it for Cooking: Food never burns while you wear it.'],
   ['SKILL_WEIGHT', { skill: 'Mining' }, 'Nothing found in your synced bank helps Mining in this slot. Worn to save run energy.'],
+  ['SKILL_WARM', { count: 4 }, 'The wiki says to wear 4 warm items here.'],
+  ['SKILL_WARM', { count: 4, other: 'Graceful hood' }, 'The wiki says to wear 4 warm items here. This one takes the place of the Graceful hood.'],
+  ['SKILL_WARM', { count: 4, set: 'Pyromancer outfit' }, 'The wiki says to wear 4 warm items here, and prefers the Pyromancer outfit.'],
   ['SKILL_ENERGY', {}, 'Carried to restore run energy.'],
   ['SKILL_NONE', { skill: 'Sailing' }, "The wiki's list of skilling equipment has nothing for Sailing."],
   ['SKILL_PACK', { place: 'Blast mine' }, 'The wiki has no inventory for Blast mine. GearScape packs what the wiki says to bring.'],
@@ -1871,8 +1875,8 @@ describe('reasons: the catalogue', () => {
     // of the first plan that nothing used went out (KIT_TOOL_BEST, KIT_TOOL_NONE, KIT_OUTFIT,
     // GUIDE_COVERAGE, GUIDE_NONE): 245 + 9 - 5. Its task 3 adds four for what GearScape packs and
     // for a list or a table the wiki does not have, and one for other goods of the skill.
-    expect(codes).toHaveLength(254);
-    expect(new Set(codes).size).toBe(254);
+    expect(codes).toHaveLength(255);
+    expect(new Set(codes).size).toBe(255);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1909,6 +1913,7 @@ describe('reasons: the catalogue', () => {
       INV_MISSING: ['price'],
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
+      SKILL_WARM: ['set', 'other'],
       TOOL_CARRY: ['skill', 'level', 'have', 'worn'],
       TOOL_BETTER: ['price'],
       // The set alternative plan, 5.7: no slot nor class for a special-attack weapon, no class for

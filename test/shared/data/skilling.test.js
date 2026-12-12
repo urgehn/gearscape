@@ -421,7 +421,8 @@ describe('validateSkilling', () => {
     expect(boss((row) => { row.adds = []; })).toEqual([`${said}adds is left out or a list with an entry`]);
     expect(boss((row) => { row.adds[0].names = ['Tinder']; })).toEqual([`${said}no item of the item index is called "Tinder"`]);
     expect(boss((row) => { row.warm.count = 5; })).toEqual([`${said}warm: no quote gives 5 items`]);
-    expect(boss((row) => { row.warm.first = ['hand']; })).toEqual([`${said}warm must be { group, count, prefer, first, evidence }: a group of items, how many of it, an outfit of it and the worn slots to give up first`]);
+    expect(boss((row) => { row.warm.first = ['hand']; })).toEqual([`${said}warm must be { group, also, count, prefer, first, evidence }: a group of items, the weapons that count as it, how many are worn, an outfit of it and the worn slots to give up first`]);
+    expect(boss((row) => { row.warm.also = ['Dragon axe']; })).toEqual([`${said}warm: no quote names Dragon axe`]);
     expect(boss((row) => { row.warm.prefer = 'pyromancers'; })).toEqual([`${said}warm: there is no outfit "pyromancers"`]);
     expect(boss((row) => { row.warm.evidence[0].quote = 'Wear 4 coats.'; })).toEqual([`${said}warm: the page "Wintertodt/Strategies" does not hold the quote given for it`]);
   });

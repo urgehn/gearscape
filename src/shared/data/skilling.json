@@ -897,13 +897,16 @@
           ],
           "warm": {
             "group": "Warm clothing",
+            "also": ["Infernal axe", "Bruma torch"],
             "count": 4,
             "prefer": "pyromancer",
             "first": ["hands", "head"],
             "evidence": [
               { "page": "Wintertodt/Strategies", "quote": "4 warm items should be equipped at all times throughout the fight." },
               { "page": "Wintertodt/Strategies", "quote": "Pieces of the pyromancer outfit are preferred once the player has obtained them, as in addition to being warm clothing, they also offer an experience bonus." },
-              { "page": "Wintertodt/Strategies", "quote": "If you need to replace part of a graceful outfit with warm items to hit the 4-item requirement, opt to replace the gloves and hood first" }
+              { "page": "Wintertodt/Strategies", "quote": "If you need to replace part of a graceful outfit with warm items to hit the 4-item requirement, opt to replace the gloves and hood first" },
+              { "page": "Warmth", "quote": "| {{plinkt|Infernal axe}}s (will not use any charges when chopping [[bruma root]]s)" },
+              { "page": "Warmth", "quote": "| {{plinkt|Bruma torch}} (can be used instead of a [[Tinderbox]] to light braziers)" }
             ]
           }
         }

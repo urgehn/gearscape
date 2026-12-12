@@ -35,6 +35,8 @@ function namesFor(table, where, slot) {
 //       that is on, which leaves out what costs too much to lose
 //   K4  the tool of the place is worn, or something is there to pack it: an inventory, whose cells are
 //       checkToolPacked()'s to judge, the setup's own or one that stands `below` it
+//       nor is any worn slot of a boss that asks for warm items without one while too few are worn and
+//       the bank holds one for it
 //   K5  no tool is carried while one of its kind is worn
 export function checkSkilling(result, rules, ctx, call, fault, { below = false } = {}) {
   if (rules === null || rules === undefined) return;
@@ -71,6 +73,14 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
     if (slot !== 'weapon' || rules.tool === null || carried !== null) continue;
     const tool = tools.kinds[rules.tool.kind].rows.flatMap((row) => row.itemIds).find((each) => usable(each) && canUse(each) && wields(each));
     if (tool !== undefined) fault(slot, `K3: the slot is blank, and ${nameOf(tool)} can be used`);
+  }
+  if (rules.warm !== null && rules.warm !== undefined) {
+    const { count, idsIn } = rules.warm;
+    const isWarm = (slot) => idsIn(slot).includes(pickOf(slot));
+    const warm = WORN_SLOTS.filter(isWarm).length;
+    const left = WORN_SLOTS.filter((slot) => !['weapon', 'shield', 'ammo'].includes(slot) && !isWarm(slot)).flatMap(idsIn).find((id) => usable(id)
+      && (conditionIndex?.isTaskHeadgear(id) === true || listOf(conditionIndex?.rowsOf?.(id)).every((row) => isMet(row.condition))));
+    if (warm < count && left !== undefined) fault('slots', `K3: ${warm} warm items are worn of the ${count} the wiki asks for, and the bank holds ${nameOf(left)}`);
   }
   const isWorn = rules.tool !== null && tools.toolOfId(pickOf('weapon'))?.kind === rules.tool.kind;
   if (rules.tool !== null && !isWorn && !below && listOf(result.inventories).length === 0) fault('inventory', `K4: ${rules.tool.name} is neither worn nor packed`);

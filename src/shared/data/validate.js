@@ -2483,7 +2483,7 @@ const SKILLING_FIELDS = {
   job: ['job', 'says', 'evidence'],
   'packed item': ['names', 'says', 'requires', 'with', 'onlyWith', 'notWith', 'count', 'evidence'],
   boss: ['key', 'adds', 'warm', 'evidence'],
-  'warm rule': ['group', 'count', 'prefer', 'first', 'evidence'],
+  'warm rule': ['group', 'also', 'count', 'prefer', 'first', 'evidence'],
   place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack', 'adds', 'wears', 'goods'],
   goods: ['noun', 'page', 'column', 'items'],
   light: ['pieces', 'evidence'],
@@ -2855,12 +2855,13 @@ export function validateSkilling(table, { equipment = null, index = null, questN
   // How many items of a group a boss is fought in, whatever its gear table lists first.
   const warmOf = (warm) => {
     if (warm === undefined) return [];
-    if (!isObject(warm) || !isText(warm.group) || !isWhole(warm.count, 1, 11) || !isText(warm.prefer) || !isTextList(warm.first) || !warm.first.every((slot) => GROUP_SLOTS.includes(slot))) {
-      return ['warm must be { group, count, prefer, first, evidence }: a group of items, how many of it, an outfit of it and the worn slots to give up first'];
+    if (!isObject(warm) || !isText(warm.group) || !isWhole(warm.count, 1, 11) || !isText(warm.prefer) || !isTextList(warm.also) || !isTextList(warm.first) || !warm.first.every((slot) => GROUP_SLOTS.includes(slot))) {
+      return ['warm must be { group, also, count, prefer, first, evidence }: a group of items, the weapons that count as it, how many are worn, an outfit of it and the worn slots to give up first'];
     }
     const found = [...strayFields(warm, 'warm rule'), ...evidenceOf(warm)];
     if (!Object.hasOwn(outfits, warm.prefer)) found.push(`there is no outfit "${warm.prefer}"`);
     if (!namedInOne(quotesOf(warm), [[String(warm.count)]])) found.push(`no quote gives ${warm.count} items`);
+    for (const name of warm.also) if (!namedInOne(quotesOf(warm), [[name]])) found.push(`no quote names ${name}`);
     return found.map((problem) => `warm: ${problem}`);
   };
 

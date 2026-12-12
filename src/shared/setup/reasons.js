@@ -899,6 +899,10 @@ const CATALOGUE = {
     `Part of the {set}, which the wiki lists for {skill}. {found} of {total} ${counted(params.total, 'piece', 'pieces')} found in your synced bank.`],
   SKILL_ITEM: ['WIKI', 'info', 'skill says', '', 'The wiki lists it for {skill}: {says}'],
   SKILL_WEIGHT: ['RULE', 'info', 'skill', '', 'Nothing found in your synced bank helps {skill} in this slot. Worn to save run energy.'],
+  // A warm item at the Wintertodt. set: the outfit the page prefers, for a piece of it. other: what the list
+  // gave the slot.
+  SKILL_WARM: ['WIKI', 'info', 'count', 'set other', (params) =>
+    `The wiki says to wear {count} warm items here${params.set === undefined ? '' : ', and prefers the {set}'}.${params.other === undefined ? '' : ' This one takes the place of the {other}.'}`],
   SKILL_ENERGY: ['RULE', 'info', '', '', 'Carried to restore run energy.'],
   SKILL_TABLE: ['RULE', 'info', 'skill', '',
     "The wiki lists these items for {skill} but does not rank them. GearScape's order: tool, outfit, single items, then Graceful."],

@@ -483,7 +483,7 @@ export const SKILLING_GOLDEN = Object.freeze({
     'skilling:forestry': { worn: { weapon: 'Dragon axe', ...GRACEFUL } },
     'skilling:guardians-of-the-rift': { worn: { weapon: 'Rune pickaxe', head: 'Prospector helmet', body: 'Varrock armour 2', ...graceful('cape', 'hands', 'legs', 'feet') } },
     'skilling:volcanic-mine': { worn: { weapon: 'Rune pickaxe' }, cells: [['Crystal pickaxe', null]] },
-    'boss:wintertodt': { worn: { weapon: 'Dragon axe', ...GRACEFUL, ring: "Explorer's ring 2" }, cells: [['Fletching knife', 'Knife']] },
+    'boss:wintertodt': { worn: { weapon: 'Dragon axe', ...GRACEFUL, head: 'Slayer helmet (i)', cape: 'Fire cape', ring: "Explorer's ring 2" }, packed: ['Tinderbox'], cells: [['Fletching knife', 'Knife']] },
     'skilling:mining': {
       worn: { weapon: 'Rune pickaxe', head: 'Prospector helmet', body: 'Prospector jacket', hands: 'Mining gloves', neck: 'Amulet of glory(1)', ring: null, ...graceful('legs', 'feet', 'cape') },
       packed: ['Coal bag'],

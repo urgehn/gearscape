@@ -30,6 +30,7 @@ import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { skillRulesOf } from '../skilling/place.js';
+import { warmSwaps } from '../skilling/warm.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
@@ -680,6 +681,24 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       .map(({ ownedId }) => ({ view: heldView(ownedId), reason: reason('SKIP_MARKED_UNUSABLE', { item: index.nameOf(ownedId) }) }))];
     const why = marks.length === 0 ? skillRules.empty() : { why: 'marked', weapon: marks[0].reason.params.item };
     return { slot: slotOf({ reason: reason('KEEP_EMPTY', why), passed: [...marks, ...all.filter((skip) => !isMarked(skip))].slice(0, SKIPPED_SHOWN), state, explain }), vetoed };
+  }
+
+  // The slots of a boss that is fought in warm items, where the walk chose too few: what is warm takes the
+  // place of what it chose (warm.js). A Slayer helmet is warm with and without a task.
+  // → { [slot]: SlotBank }, the slots that change
+  function warmSlots(slots, state, explain) {
+    const rule = skillRules?.warm ?? null;
+    if (rule === null) return {};
+    const allows = ladderAllows(state, null);
+    const mayWear = (id) => ctx.conditionIndex?.isTaskHeadgear(id) === true || allows(id, index.nameOf(id)) === null;
+    const held = (slot, ids) => wholeCopy(ids.filter((id) => ownership.qty(id) > 0 && index.equipmentFor(id)?.slot === slot && mayWear(id)));
+    const picks = Object.fromEntries(Object.entries(slots).map(([slot, { pick }]) => [slot, pick?.ownedId ?? null]));
+    return Object.fromEntries(warmSwaps(picks, rule, held).map(({ slot, found, preferred }) => {
+      const entry = entriesOf(slot, 'all').find((each) => !each.none && each.alt.ref.itemIds.includes(found.ownedId)) ?? null;
+      const other = slots[slot].pick?.name;
+      const because = reason('SKILL_WARM', { count: rule.count, ...(preferred ? { set: rule.label } : {}), ...(other === undefined ? {} : { other }) }, rule.sourceUrl);
+      return [slot, { ...slotOf({ found, entry, reason: because, state, explain }), skipped: slots[slot].skipped }];
+    }));
   }
 
   // The weapon slot says which tool the setup carries in its place, where it carries one: the
@@ -2019,6 +2038,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       else if (ofNote) slots[slot] = ofNote;
       else slots[slot] = slot === 'ammo' ? pickAmmo(state, weapon, explain) : pickWorn(slot, state, weapon, explain);
     }
+    Object.assign(slots, warmSlots(slots, state, explain));
 
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
     const selection = {

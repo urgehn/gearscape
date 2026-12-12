@@ -562,6 +562,54 @@ describe('what the skilling table says of an inventory of the wiki', () => {
   });
 });
 
+describe('the warm items of the Wintertodt', () => {
+  const GRACEFUL = ['Graceful hood', 'Graceful top', 'Graceful legs', 'Graceful gloves', 'Graceful boots', 'Graceful cape'];
+  const PYROMANCER = ['Pyromancer hood', 'Pyromancer garb', 'Pyromancer robe', 'Pyromancer boots'];
+  const wintertodt = (held) => setup(skillingActivity('Wintertodt/Strategies'), holding(['Dragon axe', 'Tinderbox', ...held], HIGH));
+
+  it('four are worn: the gloves and the hood of Graceful give way first', () => {
+    const { slots } = wintertodt([...GRACEFUL, 'Santa hat', 'Warm gloves', 'Fire cape', 'Bruma torch (off-hand)', 'Yak-hide armour (legs)']);
+    expect(worn({ slots })).toEqual({
+      weapon: 'Dragon axe', shield: 'Bruma torch (off-hand)', head: 'Santa hat', hands: 'Warm gloves', cape: 'Fire cape', body: 'Graceful top', legs: 'Graceful legs', feet: 'Graceful boots',
+    });
+    expect(said(slots.hands)).toBe('The wiki says to wear 4 warm items here. This one takes the place of the Graceful gloves.');
+    expect(slots.hands.reason.sourceUrl).toBe('https://oldschool.runescape.wiki/w/Wintertodt/Strategies');
+    expect(slots.hands.pick.wikiRow).toBe(2);
+  });
+
+  it('pieces of the Pyromancer outfit are preferred to Graceful, and what is warm already stays', () => {
+    const { slots } = wintertodt([...GRACEFUL, ...PYROMANCER, 'Warm gloves']);
+    expect(worn({ slots })).toEqual({
+      weapon: 'Dragon axe', head: 'Pyromancer hood', body: 'Pyromancer garb', legs: 'Pyromancer robe', feet: 'Pyromancer boots', hands: 'Graceful gloves', cape: 'Graceful cape',
+    });
+    expect(said(slots.head)).toBe('The wiki says to wear 4 warm items here, and prefers the Pyromancer outfit. This one takes the place of the Graceful hood.');
+    // An Infernal axe in hand is one of the four.
+    expect(worn(wintertodt([...GRACEFUL, 'Infernal axe', 'Warm gloves', 'Santa hat', 'Bruma torch (off-hand)', 'Fire cape']))).toMatchObject({ weapon: 'Infernal axe', hands: 'Warm gloves', head: 'Santa hat', cape: 'Graceful cape' });
+  });
+
+  it('a Slayer helmet is warm without a task', () => {
+    const { slots } = wintertodt([...GRACEFUL, 'Slayer helmet (i)', 'Warm gloves']);
+    expect(worn({ slots })).toMatchObject({ head: 'Slayer helmet (i)', hands: 'Warm gloves' });
+    expect(worn(wintertodt(['Slayer helmet (i)']))).toEqual({ weapon: 'Dragon axe', head: 'Slayer helmet (i)' });
+  });
+
+  it('wears what is held where that is fewer, and Graceful alone as it was', () => {
+    expect(worn(wintertodt([...GRACEFUL, 'Warm gloves']))).toMatchObject({ hands: 'Warm gloves', head: 'Graceful hood', cape: 'Graceful cape' });
+    expect(worn(wintertodt(GRACEFUL))).toMatchObject({ hands: 'Graceful gloves', head: 'Graceful hood' });
+    const marked = wintertodt([...GRACEFUL, 'Santa hat']).slots.head.pick.ownedId;
+    const account = holding(['Dragon axe', ...GRACEFUL, 'Santa hat'], HIGH, { manual: { unusable: [marked] } });
+    expect(worn(setup(skillingActivity('Wintertodt/Strategies'), account)).head).toBe('Graceful hood');
+  });
+
+  it('the check counts them', () => {
+    const problems = doctored(skillingActivity('Wintertodt/Strategies'), holding(['Dragon axe', ...GRACEFUL, 'Warm gloves'], HIGH), (_, { slots }) => {
+      const id = idOf('Graceful gloves');
+      Object.assign(slots.hands.pick, { ownedId: id, itemId: id, name: 'Graceful gloves' });
+    });
+    expect(problems.join('\n')).toMatch(/K3: 0 warm items are worn of the 4 the wiki asks for, and the bank holds Warm gloves/);
+  });
+});
+
 describe('the Max cape, the light pieces and the rations', () => {
   it('a Max cape does the work of the skill capes the wiki lists it beside, and saves run energy where a skill moves', () => {
     const cape = (skill, held) => setup(generalActivity(skill), holding(held, HIGH)).slots.cape;
