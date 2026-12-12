@@ -1077,7 +1077,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function betterPick(slot, hit, state, explain) {
     const { entry, found, passed } = hit;
     if (setOf(found.ownedId) !== null) return null;
-    const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass });
+    const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass, weaponRow: state.weapon?.row ?? null });
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
     const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
@@ -1096,7 +1096,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
-    const better = betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon) });
+    const better = betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon), weaponRow: weapon.row });
     const primary = better === null
       ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
       : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });

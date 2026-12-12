@@ -24,6 +24,13 @@ const BARROWS_GLOVES = 7462;
 const FEROCIOUS_GLOVES = 22981;
 const DRAGONFIRE_SHIELD = 11283;
 const DRAGON_DEFENDER = 12954;
+const TRIDENT_OF_THE_SWAMP = 12899;
+const MALEDICTION_WARD = 11924;
+const TOME_OF_FIRE = 20714;
+const ELEMENTAL_AMULET = 34428;
+const DRAGONBONE_NECKLACE = 22111;
+const ARMADYL_HELMET = 11826;
+const SLAYER_HELMET_I = 11865;
 
 const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
 // n lists of one slot with these names, the best first; names in an array stand side by side.
@@ -154,6 +161,30 @@ describe('better: what the bank holds above a lower row', () => {
     Object.assign(result.slots.shield.reason.params, { lists: 8, shared: 16 });
     const weak = { ...ctx, gearOrder: ordered([...above(8), ...beside(8)]) };
     expect(checkSetup(result, weak, call)).toEqual(['shield: Dragon defender fills the slot for Dragonfire shield, which the wiki places below it in 8 of 16 lists alone']);
+  });
+
+  it('better: what helps the spells of one element alone replaces nothing', () => {
+    const held = [TRIDENT_OF_THE_SWAMP, FURY, ELEMENTAL_AMULET, MALEDICTION_WARD, TOME_OF_FIRE];
+    const table = { weapon: ['Trident of the Swamp'], neck: ['Occult necklace', 'Amulet of fury'], shield: ["Elidinis' ward (f)"] };
+    const order = ordered([...lists(20, 'neck', 'Elemental amulet', 'Amulet of fury'), ...lists(20, 'shield', 'Tome of Fire', 'Malediction ward')]);
+    const { slot } = worn(table, held, { label: 'Magic', order });
+    expect(slot('neck').pick.ownedId).toBe(FURY);
+    expect(slot('shield').pick.ownedId).toBe(MALEDICTION_WARD);
+    // It stays where the wiki lists it.
+    const listed = { ...table, neck: ['Occult necklace', 'Elemental amulet'], shield: ['Tome of Fire'] };
+    expect(worn(listed, held, { label: 'Magic', order }).slot('neck').pick.ownedId).toBe(ELEMENTAL_AMULET);
+    expect(worn(listed, held, { label: 'Magic', order }).slot('shield').pick.ownedId).toBe(TOME_OF_FIRE);
+  });
+
+  it('better: what is weaker than the item it would replace, and stronger in nothing a fight is won with, replaces nothing', () => {
+    // The Dragonbone necklace (2 strength, 12 prayer) stands above the fury (8 strength) for its prayer.
+    const order = ordered([...lists(20, 'neck', 'Dragonbone necklace', 'Amulet of fury'), ...lists(20, 'head', 'Slayer helmet (i)', 'Armadyl helmet')]);
+    expect(worn({ ...MELEE, neck: ['Amulet of torture', 'Amulet of fury'] }, [ABYSSAL_WHIP, FURY, DRAGONBONE_NECKLACE], { label: 'Melee', order }).slot('neck').pick.ownedId).toBe(FURY);
+    // An item with a condition of its own does more than its bonuses say: the Slayer helmet (i) has 3
+    // ranged attack, and on a task is worn before the 10 of the Armadyl helmet.
+    const onTask = { taskCtx: { onTask: true, taskName: 'Abyssal demons', category: null } };
+    const heads = { ...RANGED, head: ['Masori mask (f)', 'Armadyl helmet'] };
+    expect(worn(heads, [TOXIC_BLOWPIPE, ARMADYL_HELMET, SLAYER_HELMET_I], { order, call: onTask }).slot('head').pick.ownedId).toBe(SLAYER_HELMET_I);
   });
 
   it('better: the list is covered as well with it as with the item it replaces', () => {

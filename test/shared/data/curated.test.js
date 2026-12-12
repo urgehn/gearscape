@@ -7,10 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
-  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, pageTexts, questListPagesOf, questNamesLine,
-  questPagesOf, readTables, setPagesLine, setQuotePages,
+  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
+  questNamesLine, questPagesOf, readTables, setPagesLine, setQuotePages,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
+import { ONE_ELEMENT_ITEMS } from '../../../src/shared/data/order-exceptions.js';
 import {
   validateConsumableClasses,
   validateItemConditions,
@@ -1256,6 +1257,12 @@ describe('validate-curated', () => {
       'item-equivalents.json: row "Abyssal whip": "Abyssal wip" has no equipment row',
       'powered-staff-order.json: "Ancient staff" is not a Powered Staff (its category is Staff)',
     ]);
+  });
+
+  it('holds the names the order of the lists sets apart to the equipment', () => {
+    const rows = ONE_ELEMENT_ITEMS.map((name) => ({ name }));
+    expect(orderExceptionProblems(rows)).toEqual([]);
+    expect(orderExceptionProblems(rows.slice(1))).toEqual(['order-exceptions.js: "Tome of Fire" has no equipment row']);
   });
 
   it('asks for every set to resolve unless told otherwise', () => {

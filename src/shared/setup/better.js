@@ -11,14 +11,18 @@
 //   - The order must be clear (CLEAR): over at least five lists that name both, in nine of ten of them.
 //   - Both do the same job: the item is of the combat class of the table, and what it replaces is
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
+//   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
+//     alone (order-exceptions.js), nor one that is weaker in the strength or the attack of the style and
+//     stronger in neither.
 //   - The wiki's first choice of a row 1 stands, but in a table for modest gear ("Budget", "Low
 //     level"), whose first choice is modest too.
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
 //     as it is, and so is every table of the Wilderness, where cheap gear is listed to be lost.
 //   - The weapon is not judged: what is best there hangs on the monster.
 
+import { ONE_ELEMENT_ITEMS } from '../data/order-exceptions.js';
 import { hasWord } from './activity.js';
-import { buildWeaponOrder, rankSlot } from './fill.js';
+import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { gearClass } from './weapons.js';
 
@@ -88,20 +92,33 @@ export function mayGiveWay(call, place, name) {
   return !PROTECTS.test(name) && (jobOfItem(name) === null || /^ardougne cloak/i.test(name));
 }
 
+// row, other: the equipment rows of two items of a slot. cls: the combat class of the setup. weaponRow: the
+// weapon in hand, or null. → whether the first is weaker in the strength or the attack of the class and
+// stronger in neither. The wiki places a Bonecrusher necklace above an Amulet of glory for what it does
+// besides the fight.
+function isWeaker(row, other, cls, weaponRow) {
+  const [strength, attack] = comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
+  return Math.min(strength, attack) < 0 && Math.max(strength, attack) <= 0;
+}
+
 // ctx, call: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:
 // { row, tier } of a listed pick in its list; null for a fill, which gives way to a less clear order
 // (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield has 7
 // strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row, held
 // id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only where
-// the rule applies. cls: the combat class of the setup.
+// the rule applies. cls: the combat class of the setup. weaponRow: the weapon in hand, or null.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
 // best by its bonuses.
-export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls }) {
+export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   if (!asksOrder(ctx, call, slot) || (place !== null && !mayGiveWay(call, place, ctx.index.nameOf(pickId)))) return null;
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
-  const above = [...held()].filter(([row]) => gearClass(row) === cls)
+  const pickRow = ctx.index.equipmentFor(pickId);
+  // What an item with a condition of its own does is not in its bonuses (a Slayer helmet on a task).
+  const hasCondition = (id) => listOf(ctx.conditionIndex?.rowsOf(id)).length > 0;
+  const mayReplace = (row, id) => gearClass(row) === cls && !ONE_ELEMENT_ITEMS.includes(row.name) && (hasCondition(id) || !isWeaker(row, pickRow, cls, weaponRow));
+  const above = [...held()].filter(([row, id]) => mayReplace(row, id))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
   if (above.length === 0) return null;

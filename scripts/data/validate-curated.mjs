@@ -28,6 +28,8 @@
 // of R1 a line says so, "equipment sets: the pages are not saved", and only the figures of its
 // effect lines are held to its quotes.
 //
+// The names the rule of the wiki's order sets apart (order-exceptions.js) are held to the equipment.
+//
 // The milestones (milestones.json, stage 3b part 1 plan 5.5) are held to the saved pages their
 // quotes stand on (the lead sections of R5 and R6, the notable quest unlocks of R1, the page
 // "Unlockable content" and the sources of Getting there), to the quests of the bucket and the list,
@@ -41,6 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
+import { ONE_ELEMENT_ITEMS } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
   validateConsumableClasses,
@@ -227,6 +230,12 @@ export function curatedProblems(tables, {
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
 
+// → the names of order-exceptions.js that are no equipment name, each as a problem.
+export function orderExceptionProblems(equipment) {
+  const names = new Set(equipment.map((row) => row.name));
+  return ONE_ELEMENT_ITEMS.filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`);
+}
+
 // → the line that says the death table was not held to its pages, or null when it was.
 export function deathPagesLine(deathPages) {
   return deathPages instanceof Map ? null : 'death items: the pages are not saved';
@@ -271,7 +280,7 @@ export function notValidatedLine(itemConditions, itemPages) {
 function main(argv) {
   const tables = readTables();
   const data = savedData(loadSaved(savedRoot(argv)));
-  const problems = curatedProblems(tables, data);
+  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment)];
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);
