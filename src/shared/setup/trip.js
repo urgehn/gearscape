@@ -52,7 +52,7 @@ const PROTECT_PRAYER = 37;
 // A teleport tablet works up to this level of the Wilderness.
 const TABLET_LEVEL = 20;
 // What a player packs first: a slot's `what`, in the order the bag is packed.
-export const TRIP_ORDER = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
+const TRIP_ORDER = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
 // An item that takes the player out already: a tablet, a teleport, the jewellery and capes that teleport.
 const TELEPORTS = /\bteleport\b|\btablet\b|^(ring of (dueling|wealth|returning|the elements|shadows)|slayer ring|games necklace|skills necklace|combat bracelet|amulet of (eternal )?glory|burning amulet|digsite pendant|necklace of passage|xeric's talisman|drakan's medallion|pendant of ates|ectophial|royal seed pod|chronicle|enchanted lyre|giantsoul amulet|camulet|book of the dead|explorer's ring|ardougne cloak|desert amulet|morytania legs|varrock armour|kandarin headgear|fremennik sea boots|karamja gloves|falador shield|western banner|rada's blessing|(mythical )?max cape|construct\. cape|crafting cape)/i;
 const GAUNTLET = /gauntlet/i;
@@ -101,7 +101,7 @@ const weaponOf = (ctx, worn) => listOf(worn).map((id) => ctx.index.equipmentFor(
 
 // ctx, call: the pair of context.js. worn: the ownedIds the setup wears. → whether the setup casts spells
 // with runes: a staff that is no powered staff, or a label that names Barrage.
-export function needsRunes(ctx, call, worn) {
+function needsRunes(ctx, call, worn) {
   if (RUNES_BY_LABEL.test(String(call?.variant?.label ?? ''))) return true;
   const row = weaponOf(ctx, worn);
   return isObject(row) && itemClass(row) === 'magic' && !isPoweredStaff(row) && /staff|wand|sceptre/i.test(String(row.category ?? ''));
