@@ -4,7 +4,7 @@
 // The boss list and the setups are not written by hand: they are built from the fixtures of
 // the Setup Advisor with the same shared modules the main process uses, so a sample has the
 // shape and the sentences the app would send.
-import { canBeTask } from '../../../src/shared/bosses/onTask.js';
+import { canSwitchTask, setupTaskOf } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import { combatView } from '../../../src/shared/progress/combatView.js';
@@ -460,7 +460,7 @@ function viewOf({ activity, ctx, account, call: given, variant = null, mode = 'b
     chosen: { variantId: onScreen, by: shown.by === 'user' && shown.variantId === onScreen ? 'user' : isDefault ? 'default' : 'asked' },
     result,
     extras: otherInventories(ctx, { ...call, variant: chosen, ...(tab === null ? {} : { tab }) }, mode, { carried: bank ? result.special : [], worn: bank ? wornIds(result.slots) : [] }),
-    taskSwitch: boss !== null && canBeTask(boss) && listsTaskOnly(ctx, chosen),
+    taskSwitch: boss !== null && canSwitchTask(boss) && listsTaskOnly(ctx, chosen),
     unusable: [...account.manual.unusable],
     missing,
   };
@@ -487,7 +487,7 @@ export function setupViewFor(bossKey, { bank = 'mid', bankSource = 'exporter', v
     }, { bankSource });
     const own = fx.readinessCall(boss, account);
     // The switch, as the main process applies it.
-    const call = onTask === true ? { ...own, taskCtx: { onTask: true, taskName: boss.name, category: null } } : own;
+    const call = onTask === true && own.taskCtx.onTask !== true ? { ...own, taskCtx: { onTask: true, taskName: boss.name, category: null } } : own;
     return viewOf({ activity, ctx: fx.contextFor(account), account, call, variant, mode, boss });
   });
 }
@@ -667,7 +667,7 @@ function bossListOf(bosses) {
       // source of the levels); null for a boss that is not.
       wilderness: boss.wilderness === null ? null : { zone: boss.wilderness.zone, minLevel: boss.wilderness.minLevel, maxLevel: boss.wilderness.maxLevel },
       // Whether the account's Slayer task is a task for the boss, as the row's call has it.
-      onTask: call.taskCtx.onTask,
+      onTask: call.taskCtx.own ?? call.taskCtx.onTask,
     };
   });
   const { ownership } = ctx;
@@ -831,7 +831,7 @@ function chosenBossSetup(key, category, { bank = 'mid', variant = null } = {}) {
     const account = fixtureAccount({ bank: fx.bank(bank), slayer: slayerSection(category) });
     const call = {
       ...fx.readinessCall(boss, account),
-      taskCtx: { onTask: true, taskName: category, category },
+      taskCtx: setupTaskOf(boss, { onTask: true, taskName: category, category }),
       task: { name: category, tier: fx.slayerEntry(category).tier, master: 'Konar quo Maten', location: null, unknownName: null },
       monster: null,
     };

@@ -111,7 +111,7 @@ export function bossRowsFor(account) {
       name: entry.name,
       wikiPage: entry.wikiPage,
       activityId: `boss:${entry.key}`,
-      onTask: call.taskCtx.onTask,
+      onTask: call.taskCtx.own ?? call.taskCtx.onTask,
     };
   });
   rowsMade.set(account, rows);

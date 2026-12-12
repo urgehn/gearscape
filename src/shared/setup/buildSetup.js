@@ -617,8 +617,18 @@ function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], invent
   // Recommended picks nothing, so its two notes say what is known of the task and nothing of
   // items that are included or left out.
   const wording = mode === 'recommended' ? { mode } : {};
-  if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName, ...wording }));
-  if (taskOnly && task.onTask !== true && task.onTask !== false) notes.push(reason('ON_TASK_UNKNOWN', wording));
+  if (task.only === true) {
+    // A boss that is fought on no other time, whatever the lists hold: it is why there is no switch.
+    notes.push(reason('TASK_ONLY'));
+  } else if (taskOnly && task.own !== undefined) {
+    // A Slayer category the account is not known to be on; the unknown task has no name to say.
+    const name = [task.taskName, task.category].find(isText);
+    notes.push(reason('TASK_FOR', { ...(name === undefined ? {} : { task: name }), ...wording }));
+  } else if (taskOnly && task.onTask === true && taskName !== undefined) {
+    notes.push(reason('ON_TASK', { task: taskName, ...wording }));
+  } else if (taskOnly && task.onTask !== true && task.onTask !== false) {
+    notes.push(reason('ON_TASK_UNKNOWN', wording));
+  }
 
   // Recommended picks nothing to wear, so it has nothing to say of wearing it.
   if (bankKnown && mode === 'bank') notes.push(reason('WEAR_NOT_CHECKED'));
@@ -835,7 +845,9 @@ function namingTabs(ctx, call, selection, tab) {
 // mode: 'bank' | 'recommended'; any other throws a RangeError.
 // → SetupResult {
 //     activityId, variantId, mode,
-//     context: { onTask, taskName, bankKnown, bankAt, bankSource },
+//     context: { onTask, taskName, ownTask?, bankKnown, bankAt, bankSource },
+//                                           ownTask: false or 'unknown', what the account's own task says where
+//                                           the setup is for a task it is not known to be on; else left out
 //     variantReason: Reason|null,
 //     slots: in bank mode { [wornSlot]: SlotBank }, and {} while the bank is unknown;
 //            in Recommended { [gearSlot]: SlotRecommended }; {} in both for an example loadout
@@ -930,6 +942,7 @@ export function buildSetup(given, call, mode) {
     context: {
       onTask: task.onTask === true || task.onTask === false ? task.onTask : 'unknown',
       taskName: isText(task.taskName) ? task.taskName : null,
+      ...(task.own === undefined ? {} : { ownTask: task.own }),
       bankKnown,
       bankAt: ownership.bankAt,
       bankSource: ownership.bankSource,
@@ -1076,6 +1089,23 @@ export function checkSetup(result, given, call) {
       continue;
     }
     if (SAYS_OWN.test(sentence)) fault(where, `the sentence of ${entry.code} says what the user owns`);
+  }
+
+  // 7a. What is said of the task (the rulings of the full trip, A1 and A2): a setup that is for a task is
+  // built as on it; a boss that is only fought on one says so once, and every such setup says nothing
+  // of the task of an account that is not known to be on it.
+  const taskCtx = call.taskCtx ?? {};
+  const forOwn = taskCtx.own === undefined;
+  const onlyNotes = listOf(result.notes).filter((note) => note?.code === 'TASK_ONLY').length;
+  if (taskCtx.only === true && onlyNotes !== 1) fault('notes', 'the setup is for a task alone, and TASK_ONLY does not stand once');
+  if (taskCtx.only !== true && onlyNotes > 0) fault('notes', 'TASK_ONLY stands, and the boss is not only fought on a task');
+  if ((taskCtx.only === true || !forOwn) && result.context?.onTask !== true) fault('context', 'the setup is for a task, and is not built as on it');
+  for (const { code } of listOf(result.notes).filter((note) => ['ON_TASK', 'ON_TASK_UNKNOWN'].includes(note?.code))) {
+    if (taskCtx.only === true) fault('notes', `${code} stands, and the setup is for a task alone`);
+    else if (!forOwn) fault('notes', `${code} stands, and the account is not known to be on the task`);
+  }
+  for (const [where, entry] of forOwn ? [] : reasons) {
+    if (entry?.code === 'SKIP_NOT_ON_TASK' && entry.params?.state !== 'setup') fault(where, 'SKIP_NOT_ON_TASK speaks of the task of the account, and the setup is for a task');
   }
 
   // 12 to 15 and 17 to 19 hold the setup against the rows of required items (below). What they

@@ -2834,13 +2834,15 @@ describe('engines: the Slayer task', () => {
     });
     expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
 
-    // Asked for by an account that is on a task the data knows, it is the setup of no task.
+    // Asked for by an account that is on a task the data knows, it is for a task all the same (A2),
+    // which has no name, and nothing is said of the account's own.
     const banshees = world({ account: onTask('Banshees') });
     const other = await banshees.engines.setup(banshees.id, ask(UNKNOWN_TASK, GENERIC_MELEE));
-    expect(other.result.context).toMatchObject({ onTask: false, taskName: 'Banshees' });
+    expect(other.result.context).toMatchObject({ onTask: true, taskName: null, ownTask: false });
+    expect(headOf(other).pick).toMatchObject({ name: 'Slayer helmet (i)', wikiRow: 1 });
+    expect(other.result.notes).toContainEqual(reason('TASK_FOR', {}));
     expect(codesOf(other.result.notes)).not.toContain('SLAYER_UNKNOWN_TASK');
     expect(codesOf(other.result.notes)).not.toContain('ON_TASK');
-    expect(skipsOf(headOf(other))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Banshees' }));
     expect(vi.mocked(buildSetup).mock.calls.at(-1)[1]).toMatchObject({ task: null, wilderness: false });
   });
 
@@ -2911,28 +2913,92 @@ describe('engines: the Slayer task', () => {
     expect(vi.mocked(buildSetup).mock.calls[0][1].taskCtx).toEqual({ onTask: true, taskName: 'Kalphite', category: 'Kalphite' });
   });
 
-  it('engines: a Slayer setup asked for while the account is on another task is built off task', async () => {
+  it('engines: a Slayer setup is for its task, whatever task the account is on', async () => {
     const { engines, id } = world({ account: onTask('Banshees', null, { master: 'Krystilia', location: 'Slayer Tower' }) });
 
     const setup = await engines.setup(id, ask(TROLLS, TROLLS_MOUNTAIN));
 
-    expect(setup.result.context).toMatchObject({ onTask: false, taskName: 'Banshees' });
-    expect(headOf(setup).pick?.name).not.toBe('Slayer helmet (i)');
-    expect(skipsOf(headOf(setup))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Banshees' }));
+    expect(setup.result.context).toMatchObject({ onTask: true, taskName: 'Trolls', ownTask: false });
+    expect(headOf(setup).pick).toMatchObject({ name: 'Slayer helmet (i)' });
+    expect(codesOf(headOf(setup).details)).toContain('EFFECT');
+    expect(setup.result.notes).toContainEqual(reason('TASK_FOR', { task: 'Trolls' }));
     // Nothing of the account's task is said of a setup that is not shown for it.
-    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ taskCtx: { onTask: false, taskName: 'Banshees', category: null }, task: null, wilderness: false });
+    expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ taskCtx: { onTask: true, taskName: 'Trolls', category: 'Trolls', own: false }, task: null, wilderness: false, wildernessTask: false });
     expect(codesOf(setup.result.notes)).not.toContain('WILDERNESS_TASK');
+    expect(codesOf(setup.result.notes)).not.toContain('ON_TASK');
+    expect(setup.taskSwitch).toBe(false);
 
-    // Without a task at all the helmet is passed over for that.
+    // Without a task at all, and without a Slayer section, it is the same setup: the picks, the
+    // coverage of every table and the table shown first are those of the account on the task.
+    const trolls = world({ account: onTask('Trolls') });
+    const own = await trolls.engines.setup(trolls.id, ask(TROLLS, TROLLS_MOUNTAIN));
+    expect(own.result.context).toMatchObject({ onTask: true, taskName: 'Trolls' });
+    expect(own.result.context).not.toHaveProperty('ownTask');
+    expect(own.result.notes).toContainEqual(reason('ON_TASK', { task: 'Trolls' }));
+    for (const [account, ownTask] of [[holding('mid', { slayer: slayerTask(null) }), false], [holding('mid'), 'unknown']]) {
+      const idle = world({ account });
+      const view = await idle.engines.setup(idle.id, ask(TROLLS, TROLLS_MOUNTAIN));
+      expect(view.result.context).toMatchObject({ onTask: true, taskName: 'Trolls', ownTask });
+      expect(view.result.slots).toEqual(own.result.slots);
+      expect(view.variants).toEqual(own.variants);
+      expect(codesOf(view.result.notes)).not.toContain('ON_TASK_UNKNOWN');
+    }
+    // Recommended says the task the setup is for as well.
+    const wiki = world({ account: holding('mid', { slayer: slayerTask(null) }), mode: 'recommended' });
+    const recommended = await wiki.engines.setup(wiki.id, ask(TROLLS, TROLLS_MOUNTAIN));
+    expect(recommended.result.notes).toContainEqual(reason('TASK_FOR', { task: 'Trolls', mode: 'recommended' }));
+  });
+
+  it('engines: a boss that is only fought on a Slayer task has its setup for one, no switch, and a line that says why', async () => {
+    const accounts = [
+      [holding('mid', { slayer: slayerTask(null) }), false],
+      [onTask('Banshees'), false],
+      [holding('mid'), 'unknown'],
+    ];
+    for (const key of ['abyssal-sire', 'alchemical-hydra', 'grotesque-guardians']) {
+      for (const [account, ownTask] of accounts) {
+        for (const mode of ['bank', 'recommended']) {
+          const { engines, id } = world({ account, mode });
+          const first = await engines.setup(id, ask(`boss:${key}`));
+          if (first.result === null) continue;
+          for (const { id: variantId } of first.variants) {
+            // The switch on changes nothing: the setup is the one without it.
+            const view = await engines.setup(id, ask(`boss:${key}`, variantId));
+            expect(await engines.setup(id, ask(`boss:${key}`, variantId, true))).toEqual(view);
+            expect(view.taskSwitch, `${key} ${variantId}`).toBe(false);
+            expect(view.result.context).toMatchObject({ onTask: true, ownTask });
+            expect(view.result.notes.filter((note) => ['TASK_ONLY', 'TASK_FOR', 'ON_TASK', 'ON_TASK_UNKNOWN'].includes(note.code))).toEqual([reason('TASK_ONLY')]);
+            if (mode === 'bank') expect(codesOf(Object.values(view.result.slots).flatMap(skipsOf))).not.toContain('SKIP_NOT_ON_TASK');
+          }
+        }
+      }
+    }
+  });
+
+  it('engines: the list says of such a boss what the account lacks, and counts its gear as on a task', async () => {
     const idle = world({ account: holding('mid', { slayer: slayerTask(null) }) });
-    const none = await idle.engines.setup(idle.id, ask(TROLLS, TROLLS_MOUNTAIN));
-    expect(none.result.context).toMatchObject({ onTask: false, taskName: null });
-    expect(skipsOf(headOf(none))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'none' }));
-    // Without a Slayer section the task is not known, which is not "no task".
     const unsynced = world({ account: holding('mid') });
-    const unknown = await unsynced.engines.setup(unsynced.id, ask(TROLLS, TROLLS_MOUNTAIN));
-    expect(unknown.result.context).toMatchObject({ onTask: 'unknown', taskName: null });
-    expect(skipsOf(headOf(unknown))).toContainEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'unknown' }));
+    const list = await idle.engines.bosses(idle.id);
+    const onTheTask = world({ account: onTask('Boss', 'Abyssal Sire') });
+    const own = await onTheTask.engines.bosses(onTheTask.id);
+
+    for (const key of ['abyssal-sire', 'alchemical-hydra', 'grotesque-guardians']) {
+      const row = rowOf(list, key);
+      expect(row.onTask, key).toBe(false);
+      expect(row.hard.find((each) => each.req.t === 'slayerTask').status, key).toBe('unmet');
+      expect(row.state, key).toBe('locked');
+      expect(rowOf(await unsynced.engines.bosses(unsynced.id), key).onTask, key).toBe('unknown');
+      // The figure of the row is that of the setup on its page.
+      const view = await idle.engines.setup(idle.id, ask(`boss:${key}`));
+      if (view.result !== null) expect(row.gear.coverage, key).toBe(view.variants.find((variant) => variant.isDefault).coverage);
+    }
+    expect(rowOf(own, 'abyssal-sire').onTask).toBe(true);
+    expect(rowOf(own, 'abyssal-sire').gear).toEqual(rowOf(list, 'abyssal-sire').gear);
+    const sire = await onTheTask.engines.setup(onTheTask.id, ask('boss:abyssal-sire'));
+    expect(sire.result.context).toMatchObject({ onTask: true, taskName: 'Abyssal Sire' });
+    expect(sire.result.context).not.toHaveProperty('ownTask');
+    expect(sire.result.notes).toContainEqual(reason('TASK_ONLY'));
+    expect(await idle.engines.selfCheck(idle.id)).toEqual([]);
   });
 
   it('engines: the strategy page of a special monster is built on task when the task is its category', async () => {
@@ -3120,9 +3186,9 @@ describe('engines: the Slayer task', () => {
     expect(await engines.chooseSlayerSetup(id, 'generic')).toBe(false);
     // No category is known, so the task has no activity to ask for.
     expect(await engines.setup(id, ask(BLUE_DRAGONS))).toBeNull();
-    // The setup of a task without data is not this task's: what the task is cannot be told.
+    // The setup of a task without data is not known to be this task's: it is for a task without a name.
     const unknown = await engines.setup(id, ask(UNKNOWN_TASK, GENERIC_MELEE));
-    expect(unknown.result.context).toMatchObject({ onTask: 'unknown', taskName: null });
+    expect(unknown.result.context).toMatchObject({ onTask: true, taskName: null, ownTask: 'unknown' });
     expect(codesOf(unknown.result.notes)).not.toContain('SLAYER_UNKNOWN_TASK');
     expect(codesOf(unknown.result.notes)).not.toContain('ON_TASK');
     expect(vi.mocked(buildSetup).mock.calls[0][1]).toMatchObject({ task: null, wilderness: false });

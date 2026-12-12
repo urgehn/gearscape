@@ -56,6 +56,8 @@ function articleOf(name) {
   if (/^the\s/i.test(text)) return '';
   return /^[aeiou]/i.test(text) && !YOU_OR_WON.test(text) ? 'an ' : 'a ';
 }
+// The task a setup is for, with its article: "a Dust Devils task", "a Slayer task" without a name.
+const namedTask = (params) => (has(params.task) ? `${articleOf(params.task)}{task} task` : 'a Slayer task');
 
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
 const counted = (count, one, many) => (count === 1 ? one : many);
@@ -696,6 +698,10 @@ const CATALOGUE = {
   // A piece of a group of two (Elite void top, Void knight top) worn where the list names the other.
   SET_PIECE_FOR: ['RULE', 'info', 'ownedName wikiName set', '', "Your {ownedName} counts for the {set} set in the place of the wiki's {wikiName}."],
 
+  // A Slayer helmet worn where a row of required items locks the head slot and also names a plain item
+  // that protects (the rulings of the full trip, A3). It is not said of a bonus: off a task there is none.
+  HELMET_PROTECTS: ['RULE', 'info', 'helmet against item', '', 'The {helmet} protects against {against}, so this setup needs no {item}.'],
+
   // 9.3 Skip reasons (attached to passed-over items)
   NOT_FOUND: ['ACCOUNT', 'info', 'item', '', '{item}: not found in your synced bank.'],
   SKIP_CANT_WEAR: ['ACCOUNT', 'info', 'item requirement have', '', '{item}: needs {requirement}. You have {have}.'],
@@ -703,6 +709,8 @@ const CATALOGUE = {
     other: '{item}: only works on a matching Slayer task. Your task is {task}.',
     none: '{item}: only works on a Slayer task. You have none.',
     unknown: '{item}: only works on a matching Slayer task. Your task is not known.',
+    // The setup is for a task the account is not known to be on (forTask() of bosses/onTask.js).
+    setup: (params) => `{item}: only works on a matching Slayer task. This setup is for ${articleOf(params.task)}{task} task.`,
   })],
   SKIP_CONDITION: ['WIKI', 'info', 'item text', '',
     '{item}: the wiki lists it with the note \u201c{text}\u201d, which does not apply to this setup.'],
@@ -761,6 +769,14 @@ const CATALOGUE = {
   )],
   ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', 'mode',
     byMode('Your Slayer task is not known, so task-only items are left out.', 'Your Slayer task is not known.')],
+  // A setup that is for a task, whatever the account is on (the rulings of the full trip, A1 and A2): of
+  // a boss that is fought on no other time, and of a Slayer category. Where the account is known to be
+  // on the category's task, ON_TASK says so instead. Without a name the data has nothing for the task.
+  TASK_ONLY: ['WIKI', 'info', '', '', 'Only fought on a Slayer task, so this setup is for a task.'],
+  TASK_FOR: ['RULE', 'info', '', 'task mode', byMode(
+    (params) => `This setup is for ${namedTask(params)}, so task-only items are included.`,
+    (params) => `This setup is for ${namedTask(params)}.`,
+  )],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
     'Level and quest requirements for wearing these items are not checked unless a line says so.'],
   // `at` is shown as the time that has passed since. That is the bank's age only for a source
@@ -807,8 +823,8 @@ const CATALOGUE = {
   // With `item`, the set's enhancer, what the wiki says of the set worn with it.
   SET_EFFECT: ['WIKI', 'info', 'set effect', 'item', (params) => (has(params.item) ? 'The wiki on the {set} set with the {item}: {effect}' : 'The wiki on the {set} set: {effect}')],
   SET_CHARGE_FIRST: ['ACCOUNT', 'warn', 'set items', '', 'The {set} set gives its bonus only once these are made ready for use: {items}.'],
-  SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '',
-    'On your {task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.'],
+  SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '', (params) =>
+    `On ${articleOf(params.task)}{task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.`],
   // `sets` and `tabs`: one set for each tab, in the order the tabs stand.
   SET_OFFERED: ['ACCOUNT', 'info', 'sets tabs', '', setOffered],
   VOID_NOT_LISTED: ['WIKI', 'info', 'activity', '',

@@ -15,7 +15,7 @@ import { parseBossPage } from '../../../src/shared/bosses/bossPage.js';
 import { buildCatalogue } from '../../../src/shared/bosses/catalogue.js';
 import { parseLadder } from '../../../src/shared/bosses/ladder.js';
 import { mergeAttributes, monsterVersion, normaliseMonsterRows } from '../../../src/shared/bosses/monsters.js';
-import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
+import { bossOnTask, setupTaskOf } from '../../../src/shared/bosses/onTask.js';
 import { buildReadiness, killCount } from '../../../src/shared/bosses/readiness.js';
 import { createOwnership, resolveItemSets } from '../../../src/shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, normaliseItemRows, resolveGroups } from '../../../src/shared/items/wikiIndex.js';
@@ -718,18 +718,19 @@ export function contextFor(account, more = {}) {
 // ({ name, tier, master, location, unknownName }), monster: the monster page picked there; both
 // null where the setup is asked for without a task. wildernessTask: the task must be done in the
 // Wilderness, which the app says of a task that Krystilia assigned. zone and wilderness are what
-// callZone() makes of the activity and that, as in the app; a test may give either itself.
+// callZone() makes of the activity and that, as in the app; a test may give either itself. own, only:
+// those of a setup that is for a task the account is not on (forTask(), setupTaskOf()), else left out.
 export function callFor(anActivity, variant, {
-  onTask = false, category = null, taskName = null, task = null, monster = null, wildernessTask = false, zone = undefined, wilderness = undefined,
+  onTask = false, category = null, taskName = null, own = undefined, only = undefined, task = null, monster = null, wildernessTask = false, zone = undefined, wilderness = undefined,
 } = {}) {
-  const own = callZone(anActivity, wildernessTask);
+  const place = callZone(anActivity, wildernessTask);
   return {
     activity: anActivity,
     variant,
-    taskCtx: { onTask, taskName, category },
+    taskCtx: { onTask, taskName, category, ...(own === undefined ? {} : { own }), ...(only === undefined ? {} : { only }) },
     kcOf: () => null,
-    zone: zone === undefined ? own.zone : zone,
-    wilderness: wilderness === undefined ? own.wilderness : wilderness,
+    zone: zone === undefined ? place.zone : zone,
+    wilderness: wilderness === undefined ? place.wilderness : wilderness,
     wildernessTask,
     task,
     monster,
@@ -910,7 +911,7 @@ export function readinessCall(boss, account, bosses = catalogue().bosses) {
   return {
     activity: boss.activity,
     variant: null,
-    taskCtx: bossOnTask(boss, sectionValue(account, 'slayer')),
+    taskCtx: setupTaskOf(boss, bossOnTask(boss, sectionValue(account, 'slayer'))),
     kcOf: (key) => {
       const other = bosses.find((candidate) => candidate.key === key);
       return other ? killCount(other, account) : null;

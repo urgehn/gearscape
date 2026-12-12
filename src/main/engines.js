@@ -24,7 +24,7 @@ import { sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
-import { bossOnTask, canBeTask } from '../shared/bosses/onTask.js';
+import { bossOnTask, canSwitchTask, forTask, setupTaskOf } from '../shared/bosses/onTask.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool } from '../shared/items/owned.js';
@@ -439,8 +439,8 @@ function taskFacts(account, shared, onFault = null) {
   };
 }
 
-// The task context of a Slayer or monster activity: whether the account's own task is a task
-// for it (plan 5.8). A task for a category counts for the activity of that category and for
+// Whether the account's own task is a task for a Slayer or monster activity, as a task context
+// (plan 5.8). A task for a category counts for the activity of that category and for
 // the strategy page of each of its special monsters; a task without data counts for the setup
 // of an unknown task. As for a boss, a task that cannot be judged is not "another task".
 function taskCtxOf(task, activity) {
@@ -453,6 +453,16 @@ function taskCtxOf(task, activity) {
   if (resolved.kind !== 'category') return other;
   const category = listOf(activity.categories).find((candidate) => isText(candidate) && candidate.toLowerCase() === resolved.taskKey);
   return category === undefined ? other : { onTask: true, taskName: category, category };
+}
+
+// The task context a Slayer, monster or skilling activity is built with. The setup of a Slayer category
+// is for that task, whoever asks for it (forTask(); the rulings of the full trip, A2), and so is that of
+// a task without data, which has no name then; the page of a special monster is as the account has it.
+// entry: the category of the Slayer catalogue, or null.
+function taskOfSetup(task, { activity, entry }) {
+  if (activity.kind === 'skilling') return NO_TASK;
+  const own = taskCtxOf(task, activity);
+  return activity.kind === 'slayerTask' ? forTask(own, { taskName: entry?.category ?? null, category: entry?.category ?? null }) : own;
 }
 
 // datasets: the dataset registry. store: the account store. settings: the settings store.
@@ -740,15 +750,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   }
 
   // The call of an activity for the account of a build, without a variant: the one place a
-  // SetupCall is made. taskCtx: whether the account's own task is a task for the activity. Where
-  // it is (the activity is the task's own, one of its choices, or a boss the task counts for
-  // besides), the setup is told of the task: who gave it and where, and that it must be done
+  // SetupCall is made. taskCtx: the task the setup is built as on, of which `own` says that it is not
+  // known to be the account's. Where it is the account's (the activity is the task's own, one of its
+  // choices, or a boss the task counts for besides), the setup is told of the task: who gave it and where, and that it must be done
   // in the Wilderness when Krystilia gave it or its location names the Wilderness
   // (wildernessTask, of the task facts). Where the activity is done, in
   // the Wilderness or on the way through it, is its own zone, else that of such a task (callZone).
   function callOf(built, activity, taskCtx) {
-    const forTask = taskCtx.onTask === true;
-    const wildernessTask = forTask && built.task.wilderness;
+    const ownTask = taskCtx.onTask === true && taskCtx.own === undefined;
+    const wildernessTask = ownTask && built.task.wilderness;
     return {
       activity,
       variant: null,
@@ -756,7 +766,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       kcOf: built.kcOf,
       ...callZone(activity, wildernessTask),
       wildernessTask,
-      task: forTask ? built.task.call : null,
+      task: ownTask ? built.task.call : null,
       monster: null,
     };
   }
@@ -775,7 +785,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     if (!built.bosses.has(key)) {
       let stage;
       try {
-        const call = callOf(built, entry.activity, bossOnTask(entry, built.slayer, built.shared.taskLookups));
+        const call = callOf(built, entry.activity, setupTaskOf(entry, bossOnTask(entry, built.slayer, built.shared.taskLookups)));
         stage = { entry, call, summaries: entry.activity ? summariseVariants(built.ctx, call) : null, onTaskSummaries: null, failed: null };
       } catch (error) {
         stage = { entry, failed: failure(key, error) };
@@ -807,7 +817,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
             activityId: bossActivityId(entry.key),
             hasSetup: entry.activity !== null,
             wilderness: zoneOfEntry(entry),
-            onTask: stage.call.taskCtx.onTask,
+            // Of the account, also where the setup is for a task it is not on.
+            onTask: stage.call.taskCtx.own ?? stage.call.taskCtx.onTask,
           });
         } catch (error) {
           failed.push(failure(entry.key, error));
@@ -916,7 +927,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const picked = activity.kind === 'slayerTask' && listOf(entry?.monsterPages).some((page) => page.page === monster) ? monster : null;
     const key = JSON.stringify([activity.id, picked]);
     if (!built.stages.has(key)) {
-      const call = { ...callOf(built, activity, activity.kind === 'skilling' ? NO_TASK : taskCtxOf(built.task, activity)), monster: picked };
+      const call = { ...callOf(built, activity, taskOfSetup(built.task, subject)), monster: picked };
       built.stages.set(key, { call, summaries: summariseVariants(built.ctx, call) });
     }
     return built.stages.get(key);
@@ -927,7 +938,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   null: the data has no activity of that id. activity null: there is one, and no setup
   //   for it; call and summaries are then null too.
   //   switched: the task was switched on by hand (a boss alone). canSwitch: the activity is a
-  //   boss that can be a Slayer task.
+  //   boss that can be a Slayer task and can be fought without one (canSwitchTask()).
   // Throws for a boss whose row of the table, call or summaries could not be built, with the
   // line the log has; whatever else throws here is the fault itself.
   function stageOf(built, activityId, { onTask = false, monster = null } = {}) {
@@ -948,10 +959,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     if (boss.failed) throw new Error(failureLine(boss.failed));
 
     const { entry, call } = boss;
-    const subject = { id: bossActivityId(entry.key), kind: 'boss', title: entry.name, activity: entry.activity, canSwitch: canBeTask(entry) };
+    const subject = { id: bossActivityId(entry.key), kind: 'boss', title: entry.name, activity: entry.activity, canSwitch: canSwitchTask(entry) };
     if (!entry.activity) return { ...subject, call: null, summaries: null, switched: false };
     // The account's own task says more than the switch does (it may be matched through a
-    // Slayer category), so the switch only counts while the account is not on such a task.
+    // Slayer category), so the switch only counts while the account is not on such a task. A boss
+    // that is only fought on a task is on it already, and has no switch.
     const switched = onTask === true && call.taskCtx.onTask !== true;
     if (!switched) return { ...subject, call, summaries: boss.summaries, switched };
     const task = { ...call, taskCtx: { onTask: true, taskName: entry.name, category: null } };
@@ -1008,8 +1020,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   call offers (setTabsOf(); the set alternative plan, 5.5), none with a risk profile.
   // extras: the inventories of the wiki page that are shown below those of the variant, from
   //   otherInventories(). taskSwitch: whether the switch "I am on a Slayer task for this boss"
-  //   changes anything: the activity is a boss that can be a Slayer task and the variant lists a
-  //   task-only item.
+  //   changes anything: the activity is a boss that can be a Slayer task and can be fought without
+  //   one, and the variant lists a task-only item.
   // The variant is the one asked for when the activity has it, else the one the account chose,
   // else the default. A set tab is asked for and stored by its id (D22): in bank mode an offered
   // tab is built as the tab on its base, and chosen.variantId is the tab's id; in Recommended its
@@ -1017,8 +1029,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // tab is never the default. Each setup, and the inventories below it, is kept under the id of
   // the setup on screen, the tab's or the variant's (D31).
   // onTask true is the switch "I am on a Slayer task for this boss"; it counts
-  // for a boss alone. The task context of a Slayer or monster activity is the account's own:
-  // on task when its current task is a task for the activity. monster: the monster page picked
+  // for a boss alone. A Slayer activity is built as on its task, and so is a boss that is only fought on
+  // one; a monster activity is on task when the account's current task is a task for it. monster: the monster page picked
   // in the Slayer view; it counts for a task's own activity, when it is a monster of the task.
   // An activity without a setup (the wiki has no gear table for it, or the data is missing)
   // has result null. A setup that cannot be built rejects the call; nothing of it is kept.

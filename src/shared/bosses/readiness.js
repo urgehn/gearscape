@@ -202,7 +202,7 @@ function guideOf(entry) {
 }
 
 // entry: a BossEntry of the catalogue. ctx, call: the pair of setup/context.js; call.activity
-// is entry.activity, call.taskCtx the entry's own bossOnTask(), and call.kcOf answers a boss
+// is entry.activity, call.taskCtx the entry's own setupTaskOf(), and call.kcOf answers a boss
 // key with killCount(). summaries: summariseVariants(ctx, call), null for an entry without an
 // activity; they are made here when the entry has one and none are given.
 // → ReadinessResult {

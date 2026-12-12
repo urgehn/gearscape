@@ -4,6 +4,9 @@
 // answer is the task context of every setup of the boss: on a matching task the Slayer helmet
 // works, and a requirement "an active Slayer task for X" is met.
 //
+// setupTaskOf() then says what the setups are built as: a boss that is only fought on a task has no
+// setup for any other time.
+//
 // The section is read by currentTask(), so the task is the same one for every reader: a name
 // beside an amount of 0 is no task, and the boss a section names counts only beside the task
 // "Boss" or "Bosses".
@@ -31,6 +34,22 @@ const onCategoryTask = (category) => ({ onTask: true, taskName: category, catego
 export function canBeTask(entry) {
   return isText(entry?.slayerTaskName) || (Array.isArray(entry?.categories) && entry.categories.some(isText));
 }
+
+// Whether a hard requirement cannot be met without an active Slayer task.
+function asksForTask(req) {
+  if (req?.t === 'slayerTask') return true;
+  if (req?.t === 'all') return listOf(req.of).some(asksForTask);
+  return req?.t === 'any' && listOf(req.of).length > 0 && req.of.every(asksForTask);
+}
+
+// entry: a BossEntry. → whether the boss can only be fought on a Slayer task (Kraken, Cerberus and six
+// more): its hard requirements hold an active one. Without them (the wiki's page about bosses is
+// missing) it is not known, which is no such boss.
+export const onlyOnTask = (entry) => listOf(entry?.hard).some(asksForTask);
+
+// Whether the switch "I am on a Slayer task for this boss" has something to say of a boss: it can be a
+// task, and it can be fought without one.
+export const canSwitchTask = (entry) => canBeTask(entry) && !onlyOnTask(entry);
 
 // Without task lookups: the names are compared as they stand. The task is this boss's when it
 // carries the boss's name or its boss-task name; else a category of the boss's rows that
@@ -83,4 +102,21 @@ export function bossOnTask(entry, slayerValue, lookups = null) {
   const categories = Array.isArray(entry?.categories) ? entry.categories.filter(isText) : [];
   const match = lookups === null ? byNames(entry, task, categories) : byLookups(entry, task, categories, lookups);
   return match ?? { onTask: false, taskName: task.name, category: null };
+}
+
+// The task context of a setup that is for a task, whoever asks for it: that of a Slayer category (the
+// rulings of the full trip, A2), and of a boss that is only fought on a task (A1). own: what the
+// account's own task says, as bossOnTask() answers. taskName, category: the task the setup is for.
+// → own where the account is on it; else that task, with `own`: what the account's own task says
+// (false, or 'unknown'). It is what the hard requirement and the list read, which speak of the
+// account as it is (reqContext() of context.js), and nothing of the account's task (its master, its
+// place) is said of such a setup.
+export function forTask(own, { taskName = null, category = null } = {}) {
+  return own.onTask === true ? own : { onTask: true, taskName, category, own: own.onTask };
+}
+
+// entry: a BossEntry. own: its bossOnTask(). → the task context of every setup of the boss: own, but for
+// a boss that is only fought on a task, whose setups are all for one; `only` then says why.
+export function setupTaskOf(entry, own) {
+  return onlyOnTask(entry) ? { ...forTask(own, { taskName: entry.name }), only: true } : own;
 }

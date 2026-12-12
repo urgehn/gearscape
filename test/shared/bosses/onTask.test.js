@@ -6,9 +6,9 @@
 // stand. The second asks with them, as the engines do: the task is resolved first, through the
 // boss table, the alias table and the 118 categories of the whole monster data.
 import { describe, expect, it } from 'vitest';
-import { bossOnTask } from '../../../src/shared/bosses/onTask.js';
+import { bossOnTask, canBeTask, canSwitchTask, forTask, onlyOnTask, setupTaskOf } from '../../../src/shared/bosses/onTask.js';
 import { buildTaskLookups } from '../../../src/shared/slayer/taskName.js';
-import { categories, entry, tables } from '../setup/data.js';
+import { catalogue, categories, entry, tables } from '../setup/data.js';
 
 // A Slayer section as the sync stores it: a task, and the boss of a boss task.
 const slayer = (task, bossName = null, more = {}) => ({
@@ -259,5 +259,63 @@ describe('onTask through the task model', () => {
     expect(on({ name: 'Vorkath' }, slayer('Vorkath'))).toEqual({ onTask: false, taskName: 'Vorkath', category: null });
     expect(on(null, slayer('Blue dragons'))).toEqual({ onTask: false, taskName: 'Blue dragons', category: null });
     expect(on({ key: 'vorkath', name: 'Vorkath' }, slayer('Blue dragons')).onTask).toBe(false);
+  });
+});
+
+// The rulings of the full trip, A1 and A2: a setup that is for a task is built as on it, and what the
+// account's own task says is kept beside that, for the list and the hard requirement.
+describe('a setup that is for a task', () => {
+  const TASK_ONLY = ['abyssal-sire', 'alchemical-hydra', 'araxxor', 'cerberus', 'grotesque-guardians', 'kraken', 'shellbane-gryphon', 'thermonuclear-smoke-devil'];
+
+  it('onlyOnTask: the eight bosses whose hard requirements hold an active Slayer task, read from the entry', () => {
+    const bosses = catalogue().bosses;
+    expect(bosses.filter(onlyOnTask).map((boss) => boss.key).sort()).toEqual(TASK_ONLY);
+    // Read from the requirements, not from a list: without them it is not known, and another boss with one is such a boss.
+    expect(onlyOnTask({ ...entry('cerberus'), hard: null })).toBe(false);
+    expect(onlyOnTask({ ...entry('cerberus'), hard: entry('cerberus').hard.filter((req) => req.t !== 'slayerTask') })).toBe(false);
+    expect(onlyOnTask({ ...entry('vorkath'), hard: [{ t: 'slayerTask', monsters: ['Vorkath'] }] })).toBe(true);
+    for (const none of [null, undefined, {}, { hard: 'slayerTask' }]) expect(onlyOnTask(none)).toBe(false);
+  });
+
+  it('onlyOnTask: inside "all" the task is asked for, inside "any" only where every way asks for it', () => {
+    const task = { t: 'slayerTask', monsters: ['Kraken'] };
+    const level = { t: 'skill', skill: 'slayer', level: 87 };
+    const asks = (...hard) => onlyOnTask({ hard });
+    expect(asks({ t: 'all', of: [level, task] })).toBe(true);
+    expect(asks({ t: 'any', of: [level, task] })).toBe(false);
+    expect(asks({ t: 'any', of: [task, { t: 'all', of: [level, task] }] })).toBe(true);
+    expect(asks({ t: 'any', of: [] })).toBe(false);
+  });
+
+  it('canSwitchTask: a boss that can be a task and can be fought without one', () => {
+    for (const key of TASK_ONLY) {
+      expect(canBeTask(entry(key)), key).toBe(true);
+      expect(canSwitchTask(entry(key)), key).toBe(false);
+    }
+    expect(canSwitchTask(entry('vorkath'))).toBe(true);
+    expect(canSwitchTask(entry('chambers-of-xeric'))).toBe(false);
+  });
+
+  it('forTask: the own task where the account is on it, else that task, with what the own one says', () => {
+    const on = { onTask: true, taskName: 'Dust Devils', category: 'Dust Devils' };
+    expect(forTask(on, { taskName: 'Dust Devils', category: 'Dust Devils' })).toBe(on);
+    expect(forTask({ onTask: false, taskName: 'Trolls', category: null }, { taskName: 'Dust Devils', category: 'Dust Devils' })).toEqual({ ...on, own: false });
+    expect(forTask(NO_TASK, { taskName: 'Dust Devils', category: 'Dust Devils' })).toEqual({ ...on, own: false });
+    expect(forTask(UNKNOWN, { taskName: 'Dust Devils', category: 'Dust Devils' })).toEqual({ ...on, own: 'unknown' });
+    // The setup of a task the data has nothing for has no name of its own.
+    expect(forTask(NO_TASK)).toEqual({ onTask: true, taskName: null, category: null, own: false });
+  });
+
+  it('setupTaskOf: a boss that is only fought on a task is on it whatever the account has; any other is as the account has it', () => {
+    const cerberus = entry('cerberus');
+    for (const [section, own] of [[null, 'unknown'], [slayer(null), false], [slayer('Trolls'), false], [slayer('Boss', 'Zulrah'), false]]) {
+      expect(setupTaskOf(cerberus, bossOnTask(cerberus, section)), JSON.stringify(section)).toEqual({ onTask: true, taskName: 'Cerberus', category: null, own, only: true });
+    }
+    expect(setupTaskOf(cerberus, bossOnTask(cerberus, slayer('Cerberus')))).toEqual({ onTask: true, taskName: 'Cerberus', category: null, only: true });
+    const sire = { ...entry('abyssal-sire'), categories: ['Abyssal Demons'] };
+    expect(setupTaskOf(sire, bossOnTask(sire, slayer('Abyssal demons')))).toEqual({ onTask: true, taskName: 'Abyssal Demons', category: 'Abyssal Demons', only: true });
+
+    const own = bossOnTask(entry('vorkath'), slayer('Trolls'));
+    expect(setupTaskOf(entry('vorkath'), own)).toBe(own);
   });
 });

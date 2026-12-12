@@ -37,6 +37,8 @@ const CATALOGUE = [
   // The set alternative plan, 5.7, task 6: the details of a walk with one set forced on (§9.12).
   'SET_COMPANION WIKI info',
   'SET_PIECE_FOR RULE info',
+  // The rulings of the full trip, A3: a Slayer helmet in the place of a plain protective item.
+  'HELMET_PROTECTS RULE info',
   // 9.3 Skip reasons
   'NOT_FOUND ACCOUNT info',
   'SKIP_CANT_WEAR ACCOUNT info',
@@ -65,6 +67,9 @@ const CATALOGUE = [
   'MULTI_STYLE WIKI info',
   'ON_TASK ACCOUNT info',
   'ON_TASK_UNKNOWN ACCOUNT warn',
+  // The rulings of the full trip, A1 and A2: a setup that is for a task, whatever the account is on.
+  'TASK_ONLY WIKI info',
+  'TASK_FOR RULE info',
   'WEAR_NOT_CHECKED RULE info',
   'BANK_AGE ACCOUNT info',
   'BANK_UNKNOWN ACCOUNT block',
@@ -513,6 +518,11 @@ const SENTENCES = [
     { ownedName: 'Void knight top', wikiName: 'Elite void top', set: 'Void Knight' },
     "Your Void knight top counts for the Void Knight set in the place of the wiki's Elite void top.",
   ],
+  [
+    'HELMET_PROTECTS',
+    { helmet: 'Hydra slayer helmet', against: 'Smoke Devils', item: 'Facemask' },
+    'The Hydra slayer helmet protects against Smoke Devils, so this setup needs no Facemask.',
+  ],
   // 9.3
   ['NOT_FOUND', { item: 'Torva full helm' }, 'Torva full helm: not found in your synced bank.'],
   [
@@ -534,6 +544,11 @@ const SENTENCES = [
     'SKIP_NOT_ON_TASK',
     { item: 'Slayer helmet (i)', state: 'unknown' },
     'Slayer helmet (i): only works on a matching Slayer task. Your task is not known.',
+  ],
+  [
+    'SKIP_NOT_ON_TASK',
+    { item: 'Slayer helmet (i)', state: 'setup', task: 'Abyssal Demons' },
+    'Slayer helmet (i): only works on a matching Slayer task. This setup is for an Abyssal Demons task.',
   ],
   [
     'SKIP_CONDITION',
@@ -668,6 +683,12 @@ const SENTENCES = [
   ['ON_TASK', { task: 'Abyssal Demons' }, 'You are on an Abyssal Demons task, so task-only items are included.'],
   ['ON_TASK', { task: 'Aviansie', mode: 'recommended' }, 'You are on an Aviansie task.'],
   ['ON_TASK_UNKNOWN', { mode: 'recommended' }, 'Your Slayer task is not known.'],
+  ['TASK_ONLY', {}, 'Only fought on a Slayer task, so this setup is for a task.'],
+  ['TASK_FOR', { task: 'Dust Devils' }, 'This setup is for a Dust Devils task, so task-only items are included.'],
+  ['TASK_FOR', { task: 'Abyssal Demons', mode: 'recommended' }, 'This setup is for an Abyssal Demons task.'],
+  // A task the data has nothing for has no name.
+  ['TASK_FOR', {}, 'This setup is for a Slayer task, so task-only items are included.'],
+  ['TASK_FOR', { mode: 'recommended' }, 'This setup is for a Slayer task.'],
   [
     'WEAR_NOT_CHECKED',
     {},
@@ -863,7 +884,7 @@ const SENTENCES = [
   [
     'SET_TASK_HELM',
     { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Zulrah' },
-    'On your Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
+    'On a Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
   ],
   [
     'SET_OFFERED',
@@ -1943,8 +1964,9 @@ describe('reasons: the catalogue', () => {
     // for a list or a table the wiki does not have, and one for other goods of the skill. And two of
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
     // line (SKILL_NOT_FOUND, SKILL_GOAL).
-    expect(codes).toHaveLength(259);
-    expect(new Set(codes).size).toBe(259);
+    // 3 of the setups that are for a Slayer task (HELMET_PROTECTS, in 9.2; TASK_ONLY and TASK_FOR, in 9.5).
+    expect(codes).toHaveLength(262);
+    expect(new Set(codes).size).toBe(262);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1976,6 +1998,7 @@ describe('reasons: the catalogue', () => {
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
+      TASK_FOR: ['task', 'mode'],
       MISSING_REQUIRED: ['unless', 'all', 'held', 'immunity', 'withShield'],
       REQUIRED_NOTE: ['all', 'immunity', 'withShield'],
       SKIP_NOT_ON_TASK: ['task'],

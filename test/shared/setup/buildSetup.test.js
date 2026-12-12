@@ -234,6 +234,83 @@ describe('buildSetup', () => {
     expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid', { onTask: 'unknown' }).notes)).not.toContain('ON_TASK_UNKNOWN');
   });
 
+  it('a setup that is for a task says so, in either mode, and nothing of the task the account is on', () => {
+    const withHelmet = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const without = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Helm of Neitiznot'] });
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+    const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN', 'TASK_ONLY', 'TASK_FOR'];
+    const taskNotes = (table, task, mode) => setup(table, account, task, undefined, mode).notes.filter((note) => TASK_NOTES.includes(note.code));
+    const trolls = { onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false };
+
+    // A Slayer category the account is not on: where the lists hold task headgear, as ON_TASK.
+    for (const own of [false, 'unknown']) {
+      expect(taskNotes(withHelmet, { ...trolls, own })).toEqual([reason('TASK_FOR', { task: 'Dust Devils' })]);
+      expect(taskNotes(withHelmet, { ...trolls, own }, 'recommended')).toEqual([reason('TASK_FOR', { task: 'Dust Devils', mode: 'recommended' })]);
+      expect(taskNotes(without, { ...trolls, own })).toEqual([]);
+    }
+    // The task the data has nothing for has no name, and its setup does not make one up.
+    expect(taskNotes(withHelmet, { onTask: true, own: false })).toEqual([reason('TASK_FOR', {})]);
+
+    // A boss that is only fought on a task: why there is no switch, for every table and every task.
+    for (const own of [undefined, false, 'unknown']) {
+      for (const table of [withHelmet, without]) {
+        for (const mode of ['bank', 'recommended']) {
+          expect(taskNotes(table, { onTask: true, taskName: 'Synthetic boss', own, only: true }, mode)).toEqual([reason('TASK_ONLY')]);
+        }
+      }
+    }
+
+    // The helmet is worn for it, and the result says what the account's own task is beside that.
+    const result = setup(withHelmet, account, trolls);
+    expect(result.slots.head.pick.ownedId).toBe(SLAYER_HELMET_I);
+    expect(result.context).toMatchObject({ onTask: true, taskName: 'Dust Devils', ownTask: false });
+    expect(setup(withHelmet, account, { ...trolls, own: 'unknown' }).context.ownTask).toBe('unknown');
+    expect(setup(withHelmet, account, ON_TASK).context).not.toHaveProperty('ownTask');
+  });
+
+  it('a setup for a task passes over what works on another task alone, and does not call it the task of the account', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const cell = table.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0];
+    const other = { t: 'onTask', category: 'Trolls', text: 'Only on a troll task' };
+    const noted = JSON.parse(JSON.stringify(table), (key, value) => (key === 'alts' && value.some((alt) => alt.ref?.wikiName === cell.ref.wikiName) ? value.map((alt) => ({ ...alt, conditions: [other] })) : value));
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+    const skipOf = (task) => setup(noted, account, task).slots.head.skipped[0].reason;
+    expect(skipOf({ onTask: true, taskName: 'Dust Devils', category: 'Dust Devils' })).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Dust Devils' }));
+    expect(skipOf({ onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false })).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'setup', task: 'Dust Devils' }));
+  });
+
+  it('checkSetup: a setup that is for a task says it once, and calls it no task of the account', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const ctx = contextFor(holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]));
+    const of = (task, mode = 'bank') => {
+      const call = callFor(table, table.variants[0], task);
+      return { call, result: buildSetup(ctx, call, mode) };
+    };
+    const only = { onTask: true, taskName: 'Synthetic boss', own: false, only: true };
+    const assumed = { onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false };
+    for (const task of [only, { ...only, own: undefined }, assumed, ON_TASK, { onTask: false }, { onTask: 'unknown' }]) {
+      for (const mode of ['bank', 'recommended']) {
+        const { call, result } = of(task, mode);
+        expect(checkSetup(result, ctx, call), `${JSON.stringify(task)} ${mode}`).toEqual([]);
+      }
+    }
+    const wrong = (task, change) => {
+      const { call, result } = of(task);
+      return checkSetup({ ...result, ...change(result) }, ctx, call);
+    };
+    const notes = (code, params) => (result) => ({ notes: [...result.notes, reason(code, params)] });
+    expect(wrong(only, (result) => ({ notes: result.notes.filter((note) => note.code !== 'TASK_ONLY') }))).toEqual(['notes: the setup is for a task alone, and TASK_ONLY does not stand once']);
+    expect(wrong(ON_TASK, notes('TASK_ONLY'))).toEqual(['notes: TASK_ONLY stands, and the boss is not only fought on a task']);
+    expect(wrong(only, notes('ON_TASK', { task: 'Synthetic boss' }))).toEqual(['notes: ON_TASK stands, and the setup is for a task alone']);
+    expect(wrong(assumed, notes('ON_TASK', { task: 'Dust Devils' }))).toEqual(['notes: ON_TASK stands, and the account is not known to be on the task']);
+    expect(wrong(assumed, (result) => ({ context: { ...result.context, onTask: false } }))).toContain('context: the setup is for a task, and is not built as on it');
+    // What is passed over is not said to miss a task the setup is for.
+    const passed = (result) => ({
+      slots: { ...result.slots, head: { ...result.slots.head, skipped: [{ ref: { wikiName: 'Black mask (i)' }, reason: reason('SKIP_NOT_ON_TASK', { item: 'Black mask (i)', state: 'none' }) }] } },
+    });
+    expect(wrong(assumed, passed)).toEqual(['head skipped: SKIP_NOT_ON_TASK speaks of the task of the account, and the setup is for a task']);
+  });
+
   it('DOES_NOT_STACK when a salve and a Slayer helmet are both picked', () => {
     // Vorkath "Melee" with the late bank picks the Torva full helm and the Amulet of torture,
     // on task too, so the two never meet there. A table that lists both alone:
@@ -1859,7 +1936,7 @@ describe('buildSetup: set tabs', () => {
     // Last of the notes of the tab.
     const at = result.notes.findIndex((entry) => entry.code === 'SET_TAB');
     expect(codes(result.notes.slice(at, at + 4))).toEqual(['SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM']);
-    expect(reasonSentence(helm)).toBe('On your Synthetic boss task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.');
+    expect(reasonSentence(helm)).toBe('On a Synthetic boss task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.');
     // Off task the default wears no task headgear, and nothing is said.
     const offTask = tabsOf(zulrah(), ofBank('void'));
     expect(notesOf(offTask.build(ranged, { tab: offTask.tab(idOf(zulrah(), 'Ranged', 'void')) }), 'SET_TASK_HELM')).toEqual([]);

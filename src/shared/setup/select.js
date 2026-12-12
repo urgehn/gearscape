@@ -344,6 +344,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const task = call.taskCtx ?? {};
     if (task.onTask !== true && task.onTask !== false) return reason('SKIP_NOT_ON_TASK', { item, state: 'unknown' });
     const name = [task.taskName, task.category].find(isText);
+    // A setup for a task the account is not on (forTask() of bosses/onTask.js): nothing is said of its own.
+    if (task.own !== undefined && name !== undefined) return reason('SKIP_NOT_ON_TASK', { item, state: 'setup', task: name });
     return name === undefined
       ? reason('SKIP_NOT_ON_TASK', { item, state: 'none' })
       : reason('SKIP_NOT_ON_TASK', { item, state: 'other', task: name });
