@@ -15,6 +15,7 @@ const PREFIX = 'skilling:';
 //       activity that is fought or that the table does not know. tool: what the first of the skills
 //       works with ('pickaxe').
 //     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
+//     idsOf(name) → [id], every item a wiki name of the table stands for, in every version
 //     outfitFound(key, ownership) → { found, total, missing }: the slots of an outfit a piece of which
 //       is held whole
 //     whyOf(why, ownership, { unknown }) → Reason of a rung's `why`; unknown: what the item needs that is
@@ -75,5 +76,5 @@ export function buildSkillIndex(table, index) {
     return reason(why.code, params, why.sourceUrl);
   }
 
-  return Object.freeze({ table, tools, placeOf, ladder, outfitFound, whyOf });
+  return Object.freeze({ table, tools, placeOf, ladder, idsOf, outfitFound, whyOf });
 }
