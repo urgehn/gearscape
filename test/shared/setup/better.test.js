@@ -35,6 +35,7 @@ const DRAGONBONE_NECKLACE = 22111;
 const BONECRUSHER_NECKLACE = 22986;
 const ARMADYL_HELMET = 11826;
 const SLAYER_HELMET_I = 11865;
+const ARANEA_BOOTS = 29806;
 const SUPER_ANTIFIRE = 21978;
 const JUSTICIAR = [22326, 22327, 22328];
 const OATHPLATE_CHEST = 30753;
@@ -463,6 +464,21 @@ describe('better: what the bank holds above a lower row', () => {
     const bodyAt = (key) => worn(body, [ABYSSAL_WHIP, JUSTICIAR[1], OATHPLATE_CHEST], { label: 'Melee', order, activity: { id: `boss:${key}` } }).slot('body').pick.ownedId;
     expect(bodyAt('commander-zilyana')).toBe(JUSTICIAR[1]);
     expect(bodyAt('general-graardor')).toBe(OATHPLATE_CHEST);
+  });
+
+  it('better: what is worn for something a boss does stays there, listed and for a switch', () => {
+    // Aranea boots keep the player out of the webs of Sarachnis.
+    const order = ordered([...lists(20, 'feet', 'Primordial boots', 'Aranea boots'), ...lists(20, 'feet', 'Dragon boots', 'Aranea boots')]);
+    const at = (key) => ({ label: 'Melee (Low level)', order, activity: { id: `boss:${key}` } });
+    const held = [ABYSSAL_WHIP, ARANEA_BOOTS, PRIMORDIAL_BOOTS];
+    const listed = { ...MELEE, feet: ['Aranea boots', 'Dragon boots'] };
+    expect(worn(listed, held, at('sarachnis')).slot('feet').reason).toEqual(reason('WIKI_TOP'));
+    expect(worn(listed, held, at('the-royal-titans')).slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+    // As a switch they are brought, whatever boots are worn.
+    const boots = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Melee', slots: { weapon: ['Abyssal whip'], feet: ['Primordial boots', 'Aranea boots'] } }];
+    const packed = (key) => switchOf(boots, 'Primordial boots', { worn: DRAGON_BOOTS, held: [ARANEA_BOOTS], order, changes: { id: `boss:${key}` } });
+    expect(packed('sarachnis')).toEqual(['listed', ARANEA_BOOTS]);
+    expect(packed('vorkath')).toEqual(['covered', DRAGON_BOOTS, 'worn']);
   });
 
   it('better: an inventory switch follows the same order', () => {

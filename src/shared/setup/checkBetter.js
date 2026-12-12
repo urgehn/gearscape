@@ -5,7 +5,7 @@
 //
 // Not read again here: whether an item is of a god of the dungeon, and whether it is weaker in the fight.
 
-import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
+import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
@@ -81,6 +81,7 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
     styles.includes(gearClass(row)) ? null : 'and is of another style',
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
     asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
+    Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn for something the boss does' : null,
     breaksSet(ctx, before, slot) ? 'which is a piece of a set that would be worn whole' : null,
   ].filter((what) => what !== null);
 }

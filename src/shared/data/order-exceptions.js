@@ -16,6 +16,12 @@ export const ONE_ELEMENT_ITEMS = Object.freeze([
 // Wilderness". The categories that Krystilia alone assigns are read from the monsters.
 export const WILDERNESS_CATEGORIES = Object.freeze(['Revenants']);
 
+// What is worn for something one boss does, by its key of boss-keys.json. Wiki, Sarachnis/Strategies, of the
+// Aranea boots: they "allow the player to avoid Sarachnis' web attack".
+export const WORN_AT = Object.freeze({
+  sarachnis: ['Aranea boots'],
+});
+
 // The God Wars Dungeon, where the followers of a god leave a player alone who wears an item of that god
 // (wiki, God Wars Dungeon, God equipment). 'Ancient' stands for Zaros, as it does in the names of his items.
 // The gods whose followers are at each boss, by its key of boss-keys.json: the table "Protection required"

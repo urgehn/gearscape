@@ -23,6 +23,7 @@ const MASORI_MASK_F = 27235;
 const TORVA_FULL_HELM = 26382;
 const BOOTS_OF_BRIMSTONE = 22951;
 const PRIMORDIAL_BOOTS = 13239;
+const ARANEA_BOOTS = 29806;
 const LIGHTBEARER = 25975;
 const BERSERKER_RING_I = 11773;
 const SUPER_ANTIFIRE = 21978;
@@ -118,6 +119,14 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD] })).toEqual(['which the monsters of the activity ask for']);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD, SUPER_ANTIFIRE] })).toEqual([]);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD], activity: { categories: ['Trolls'] } })).toEqual([]);
+  });
+
+  it('checkBetter: what is worn for something the boss does stays there', () => {
+    const boots = { label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP, slot: 'feet', id: PRIMORDIAL_BOOTS, instead: ARANEA_BOOTS };
+    for (const how of [{}, fill]) {
+      expect(faultsOf({ ...boots, ...how, activity: { id: 'boss:sarachnis' } })).toEqual(['which is worn for something the boss does']);
+      expect(faultsOf({ ...boots, ...how, activity: { id: 'boss:the-royal-titans' } })).toEqual([]);
+    }
   });
 
   it('checkBetter: a piece of a set that would be worn whole stays', () => {

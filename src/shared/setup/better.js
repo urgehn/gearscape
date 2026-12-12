@@ -13,8 +13,8 @@
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
 //   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
 //     shield against dragons and wyverns (protectsHere(); elsewhere one that only fills the slot gives way
-//     to a defender), and in the God Wars Dungeon an item of a god whose followers are there
-//     (isOfGodThere()).
+//     to a defender), in the God Wars Dungeon an item of a god whose followers are there, and what is
+//     worn for something the boss does, as Aranea boots at Sarachnis (isForThePlace()).
 //   - A set works only whole: where the setup would wear one with every piece, and the weapon it needs,
 //     none of them gives way (isOfWholeSet(), asked when every slot of the walk has its item).
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
@@ -47,7 +47,7 @@
 // where what is worn or carried already stands no lower than what would be brought, nothing is brought
 // (doesAsWell()).
 
-import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
@@ -171,8 +171,12 @@ export function asksOrder(ctx, call, slot, weaponRow = null) {
 const protectsHere = (ctx, call, slot, id) => requiredFor(ctx, call).rows
   .some((row) => row.slot === slot && !row.conditional && row.state !== 'immune' && row.ids.includes(id));
 
-// Whether an item is of a god whose followers are at the boss of the activity, and leave its wearer alone.
-const isOfGodThere = (activity, name) => listOf(GODS_AT[activity?.id?.replace(/^boss:/, '')]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
+// Whether an item is worn for the boss of the activity: it is of a god whose followers are there, and leave
+// its wearer alone, or the wiki wears it for something the boss does.
+function isForThePlace(activity, name) {
+  const key = activity?.id?.replace(/^boss:/, '');
+  return listOf(WORN_AT[key]).includes(name) || listOf(GODS_AT[key]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
+}
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
 export function mayGiveWay(call, place, name) {
@@ -231,7 +235,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
-  if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isOfGodThere(call.activity, name)) return null;
+  if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
@@ -245,7 +249,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
 // id that is worn or carried. standIn: the held id that would be brought. cls: the style of the job.
 // wears: { [slot]: held id|undefined }, what the setup of that table wears.
 // → whether the wiki places the first no lower than the second, over at least five lists that name both,
-// and it does the job. What keeps off what the monsters there do, or is of a god of theirs, is brought,
+// and it does the job. What keeps off what the monsters there do, or is worn for the boss, is brought,
 // and so is a piece of a set that setup wears whole.
 export function doesAsWell(ctx, call, { slot, inUse, standIn, cls, wears = {} }) {
   if (!asksOrder(ctx, call, slot, ctx.index.equipmentFor(wears.weapon)) || (wears[slot] === standIn && isOfWholeSet(ctx, wears, slot))) return false;
@@ -253,5 +257,5 @@ export function doesAsWell(ctx, call, { slot, inUse, standIn, cls, wears = {} })
   if (shared < MIN_SHARED || aAbove < bAbove) return false;
   const row = ctx.index.equipmentFor(inUse);
   return doesItsJob(ctx, { row, id: inUse }, ctx.index.equipmentFor(standIn), cls, null)
-    && !protectsHere(ctx, call, slot, standIn) && !isOfGodThere(call.activity, ctx.index.nameOf(standIn));
+    && !protectsHere(ctx, call, slot, standIn) && !isForThePlace(call.activity, ctx.index.nameOf(standIn));
 }

@@ -44,7 +44,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
-import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS } from '../../src/shared/data/order-exceptions.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
   validateConsumableClasses,
@@ -238,8 +238,8 @@ export function orderExceptionProblems(equipment, bossKeys) {
   const names = new Set(equipment.map((row) => row.name));
   const keys = new Set(bossKeys.rows.map((row) => row.key));
   return [
-    ...[...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat()].filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`),
-    ...Object.keys(GODS_AT).filter((key) => !keys.has(key)).map((key) => `order-exceptions.js: "${key}" is no boss key`),
+    ...[...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat(), ...Object.values(WORN_AT).flat()].filter((name) => !names.has(name)).map((name) => `order-exceptions.js: "${name}" has no equipment row`),
+    ...[...Object.keys(GODS_AT), ...Object.keys(WORN_AT)].filter((key) => !keys.has(key)).map((key) => `order-exceptions.js: "${key}" is no boss key`),
   ];
 }
 

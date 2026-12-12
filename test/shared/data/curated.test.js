@@ -11,7 +11,7 @@ import {
   questNamesLine, questPagesOf, readTables, setPagesLine, setQuotePages,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
-import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS } from '../../../src/shared/data/order-exceptions.js';
+import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../../src/shared/data/order-exceptions.js';
 import {
   validateConsumableClasses,
   validateItemConditions,
@@ -1333,11 +1333,12 @@ describe('validate-curated', () => {
   });
 
   it('holds the names the order of the lists sets apart to the equipment', () => {
-    const rows = [...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat()].map((name) => ({ name }));
+    const rows = [...ONE_ELEMENT_ITEMS, ...Object.values(GOD_ITEMS).flat(), ...Object.values(WORN_AT).flat()].map((name) => ({ name }));
     expect(orderExceptionProblems(rows, tables.bossKeys)).toEqual([]);
-    expect(orderExceptionProblems(rows.slice(1), { rows: [] })).toEqual([
+    expect(orderExceptionProblems(rows.slice(1, -1), { rows: [] })).toEqual([
       'order-exceptions.js: "Tome of Fire" has no equipment row',
-      ...Object.keys(GODS_AT).map((key) => `order-exceptions.js: "${key}" is no boss key`),
+      'order-exceptions.js: "Aranea boots" has no equipment row',
+      ...[...Object.keys(GODS_AT), ...Object.keys(WORN_AT)].map((key) => `order-exceptions.js: "${key}" is no boss key`),
     ]);
   });
 
