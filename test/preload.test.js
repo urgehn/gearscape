@@ -62,6 +62,7 @@ describe('window.gearscape', () => {
       bosses: ['list'],
       setup: ['choose', 'get'],
       slayer: ['choose', 'get'],
+      skilling: ['get', 'list'],
       travel: ['get'],
       progress: ['combat', 'diaries', 'goal', 'next', 'quests'],
       settings: ['get', 'set'],
@@ -71,7 +72,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.travel, api.progress, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.travel, api.progress, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -86,6 +87,7 @@ describe('window.gearscape', () => {
     ['bank.get', () => api.bank.get('stray'), CHANNELS.bankGet],
     ['bosses.list', () => api.bosses.list('stray'), CHANNELS.bossesList],
     ['slayer.get', () => api.slayer.get('stray'), CHANNELS.slayerGet],
+    ['skilling.list', () => api.skilling.list('stray'), CHANNELS.skillingList],
     ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
     ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
     ['progress.diaries', () => api.progress.diaries('stray'), CHANNELS.progressDiaries],
@@ -247,6 +249,12 @@ describe('window.gearscape', () => {
       [CHANNELS.accountSetUnlock, { accountId: undefined, id: 'travel:poh:jewellery-box', have: true }],
       [CHANNELS.accountSetUnlock, { accountId: 'rsn:iron tester', id: 'travel:poh:jewellery-box', have: 'yes' }],
     ]);
+  });
+
+  it('preload: skilling.get packs the key of the skill', async () => {
+    expect(await api.skilling.get('mining', 'stray')).toBe(`answer to ${CHANNELS.skillingGet}`);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[CHANNELS.skillingGet, { skill: 'mining' }]]);
   });
 
   // Progress (the stage 3b part 1 plan, D21, 5.9): the page of one goal, and a quest's state set by

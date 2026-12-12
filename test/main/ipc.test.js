@@ -111,6 +111,8 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     chooseVariant: vi.fn(async (_id, _activityId, variantId) => variantId !== 'Vorkath/Strategies#gone'),
     slayer: vi.fn(async (id) => ({ accountId: id, state: 'noTask' })),
     chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
+    skills: vi.fn(async (id) => ({ accountId: id, skills: [] })),
+    skill: vi.fn(async (id, skill) => (skill === 'mining' ? { accountId: id, skill: { key: skill } } : null)),
     travel: vi.fn(async (id, asked) => ({ accountId: id, asked })),
     progress: vi.fn(async (id) => ({ accountId: id, groups: [] })),
     // A goal the data has: one of GOALS.
@@ -173,6 +175,8 @@ describe('channel names', () => {
       setupChoose: 'gs:setup:choose',
       slayerGet: 'gs:slayer:get',
       slayerChoose: 'gs:slayer:choose',
+      skillingList: 'gs:skilling:list',
+      skillingGet: 'gs:skilling:get',
       travelGet: 'gs:travel:get',
       progressNext: 'gs:progress:next',
       progressGoal: 'gs:progress:goal',
@@ -183,7 +187,7 @@ describe('channel names', () => {
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(29);
+    expect(Object.keys(CHANNELS)).toHaveLength(31);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -727,6 +731,41 @@ describe('account:setQuest', () => {
   });
 });
 
+// The skills of the active account (stage 3b part 2 plan, 5.1).
+describe('skilling', () => {
+  it('ipc: gs:skilling:list gives the skills of the active account and null without one', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS.skillingList, 'stray')).toEqual({ accountId: ID, skills: [] });
+    expect(engines.skills.mock.calls).toEqual([[ID]]);
+    expect(await nobody.call(CHANNELS.skillingList)).toBeNull();
+    expect(nobody.engines.skills).not.toHaveBeenCalled();
+  });
+
+  it('ipc: gs:skilling:get takes the key of a skill and nothing else', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS.skillingGet, { skill: 'mining', stray: 'left behind' })).toEqual({ accountId: ID, skill: { key: 'mining' } });
+    // A skill that is trained by fighting has no page: that is for the engines to say.
+    expect(await call(CHANNELS.skillingGet, { skill: 'attack' })).toBeNull();
+    expect(engines.skill.mock.calls).toEqual([[ID, 'mining'], [ID, 'attack']]);
+    expect(await nobody.call(CHANNELS.skillingGet, { skill: 'mining' })).toBeNull();
+    expect(nobody.engines.skill).not.toHaveBeenCalled();
+
+    engines.skill.mockClear();
+    const refused = ['Mining', 'skilling:mining', 'mining\n', '__proto__', '', 7, null, undefined, ['mining']];
+    for (const argument of [undefined, null, 'mining', ['mining'], {}, ...refused.map((skill) => ({ skill }))]) {
+      const what = String(JSON.stringify(argument));
+      await expect(call(CHANNELS.skillingGet, argument), what).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.skillingGet, argument), what).rejects.toThrow(CHANNELS.skillingGet);
+      await expect(nobody.call(CHANNELS.skillingGet, argument), what).rejects.toThrow(TypeError);
+    }
+    expect(engines.skill).not.toHaveBeenCalled();
+  });
+});
+
 // The progress views of the active account (the stage 3b part 1 plan, D21, 5.9).
 describe('progress', () => {
   const VIEWS = [
@@ -986,16 +1025,17 @@ describe('bosses and setups', () => {
     expect(engines.setup).not.toHaveBeenCalled();
   });
 
-  it('ipc: setup:get takes the three kinds of activity id and refuses any other', async () => {
+  it('ipc: setup:get takes the four kinds of activity id and refuses any other', async () => {
     const { call, engines } = setup();
     const asking = (activityId) => ({ activityId, variantId: null, onTask: false, monster: null });
-    // A boss, a Slayer category in lower case, the task without data, a special monster.
+    // A boss, a Slayer category in lower case, the task without data, a special monster, a skill or a place.
     const taken = [
       VORKATH, 'slayer:blue dragons', 'slayer:unknown', 'slayer:tzhaar', 'monster:basilisk-knight',
       `boss:${'a'.repeat(80)}`, `monster:${'a'.repeat(80)}`, `slayer:${'a'.repeat(80)}`,
+      'skilling:mining', 'skilling:shooting-stars', `skilling:${'a'.repeat(80)}`,
     ];
     const refused = [
-      'slayer:Blue Dragons', 'quest:x', `slayer:${'a'.repeat(81)}`, `monster:${'a'.repeat(81)}`, 'monster:a b', 'boss:a b',
+      'skilling:', 'skilling:Mining', 'skilling:shooting stars', `skilling:${'a'.repeat(81)}`, 'skill:mining', 'slayer:Blue Dragons', 'quest:x', `slayer:${'a'.repeat(81)}`, `monster:${'a'.repeat(81)}`, 'monster:a b', 'boss:a b',
       'slayer:blue-dragons', 'slayer:', 'monster:', 'slayer:blue dragons\n', ' slayer:trolls', 'generic', 'Slayer:trolls', "monster:k'ril",
     ];
 
@@ -1012,7 +1052,7 @@ describe('bosses and setups', () => {
     expect(engines.setup).not.toHaveBeenCalled();
     expect(engines.chooseVariant).not.toHaveBeenCalled();
 
-    // setup:choose takes the same three kinds.
+    // setup:choose takes the same four kinds.
     for (const activityId of taken) await call(CHANNELS.setupChoose, { accountId: ID, activityId, variantId: MELEE });
     expect(engines.chooseVariant.mock.calls).toEqual(taken.map((activityId) => [ID, activityId, MELEE]));
   });

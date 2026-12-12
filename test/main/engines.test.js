@@ -633,6 +633,9 @@ const GOLDEN_BOSS_PAGES = 12;
 // The variants of those bosses, in the order of GOLDEN_BOSSES (the Sire's eight tables first):
 // 8 + 2 + 20 + 3 × 7 + 5 + 6 + 5 + 6 + 5 + 3 + 14 + 9 = 104.
 const BOSS_VARIANTS = 104;
+// The general setups of the skills, one table each, which the app builds without a gear page: the self
+// check builds them too. The skilling places have none here, for the fixtures hold their pages apart.
+const GENERAL_SETUPS = 17;
 const READINESS_FIELDS = [
   'bossKey', 'state', 'stateReason', 'tier', 'hard', 'soft', 'gear', 'supplies', 'experience', 'guide',
   'positives', 'blockers', 'cautions', 'unknowns',
@@ -1133,7 +1136,7 @@ describe('engines', () => {
     expect(view.result.activityId).toBe(VORKATH);
     expect(lines).toEqual([]);
     // One catalogue (a call for each of its 71 rows) and one set of summaries, not four.
-    expect(built()).toMatchObject({ catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: GOLDEN_BOSSES.length });
+    expect(built()).toMatchObject({ catalogue: BOSS_COUNT, pages: GOLDEN_BOSS_PAGES, summaries: GOLDEN_BOSSES.length + GENERAL_SETUPS });
     expect(await engines.bosses(id)).toBe(list);
   });
 
@@ -1832,8 +1835,8 @@ describe('engines', () => {
     const { engines, id } = world();
 
     expect(await engines.selfCheck(id)).toEqual([`boss:zulrah ${ZULRAH_RANGED} recommended: the setup could not be built: planted fault`]);
-    // Every variant of the fourteen bosses, each in both modes.
-    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
+    // Every variant of the fourteen bosses and the skills, each in both modes.
+    expect(buildSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + GENERAL_SETUPS));
   });
 
   it('selfCheck reports what checkSetup finds, with the activity, the variant and the mode', async () => {
@@ -1860,7 +1863,7 @@ describe('engines', () => {
     const { engines, id } = world();
 
     expect(await engines.selfCheck(id)).toEqual([`${VORKATH} ${VORKATH_MELEE} bank: the setup could not be checked: planted fault`]);
-    expect(checkSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS);
+    expect(checkSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + GENERAL_SETUPS));
   });
 
   it('selfCheck also builds the inventories that belong to no variant', async () => {
@@ -1971,7 +1974,7 @@ describe('engines', () => {
 
     expect(await engines.selfCheck(id)).toEqual([]);
     expect((await engines.bosses(id)).errors).toBe(0);
-    expect(buildSetup).toHaveBeenCalledTimes(2 * BOSS_VARIANTS + TABS_OF_BANK[bankName]);
+    expect(buildSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + GENERAL_SETUPS) + TABS_OF_BANK[bankName]);
     expect(vi.mocked(buildSetup).mock.calls.filter(([, call]) => call.tab).length).toBe(TABS_OF_BANK[bankName]);
   });
 
@@ -3075,7 +3078,9 @@ describe('engines: the Slayer task', () => {
       expect(await engines.selfCheck(id), without[0]).toEqual([]);
     }
     expect(parsePage).not.toHaveBeenCalled();
-    expect(buildSetup).not.toHaveBeenCalled();
+    // The general setups of the skills need no gear page, only the equipment data.
+    expect(new Set(activitiesOf(buildSetup).map((activityId) => activityId.split(':')[0]))).toEqual(new Set(['skilling']));
+    expect(buildSetup).toHaveBeenCalledTimes(2 * GENERAL_SETUPS);
   });
 
   it('engines: without monsters a task is shown without a tier, is not called unknown and is not logged; a boss task still opens its boss', async () => {
@@ -3238,7 +3243,7 @@ describe('engines: the Slayer task', () => {
     const all = await engines.selfCheck(id);
     expect(all.filter((line) => line.endsWith(fault))).toEqual([`${VORKATH} ${VORKATH_MELEE} ${fault}`, `${BLUE_DRAGONS} ${GENERIC_MELEE} ${fault}`]);
     expect(sorted(all)).toEqual(sorted(lines));
-    expect(buildSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + 5));
+    expect(buildSetup).toHaveBeenCalledTimes(2 * (BOSS_VARIANTS + 5 + GENERAL_SETUPS));
     expect(await engines.selfCheck(id, { scope: 'all' })).toEqual(all);
     // An account without a task has nothing to check with scope 'task'.
     vi.mocked(buildSetup).mockClear();
@@ -3681,6 +3686,175 @@ const withScrolls = (more = {}) => fx.accountWith({ bank: [...fx.bank('mid'), { 
 // The rows of the Lizards task page, as the travel model reads them.
 const lizardRows = () => parseLocationTables(fx.slayerTasksValue().pages['Slayer task/Lizards'].content, {
   monsterPages: fx.slayerCatalogue().entry('Lizards').monsterPages.map((monster) => monster.page),
+});
+
+describe('engines: the skills', () => {
+  beforeEach(resetSpies);
+
+  // The gear tables with the twenty-three pages of the skilling fixtures among them.
+  const skillingValues = (pageOf = fx.skillingPageEntry) => {
+    const values = datasetValues();
+    const gear = values['gear-tables'];
+    return {
+      ...values,
+      'gear-tables': {
+        pages: { ...gear.pages, ...Object.fromEntries(fx.SKILLING_GOLDEN.map((title) => [title, pageOf(title)])) },
+        order: [...gear.order, ...fx.SKILLING_GOLDEN],
+      },
+    };
+  };
+  const skilling = (options = {}) => world({ account: holding('skiller'), values: skillingValues(), ...options });
+  const PLACES = fx.tables().skilling.places.map((place) => place.id);
+  const SKILLS_HERE = fx.tables().skilling.skills.map((row) => `skilling:${row.skill}`);
+
+  it('engines: skills() lists the seventeen skills, builds no setup, and knows no account the store does not hold', async () => {
+    const { engines, id } = skilling({ account: holding('skiller', { skills: levels({ mining: 72, attack: 60 }) }) });
+
+    const view = await engines.skills(id);
+
+    expect(Object.keys(view)).toEqual(['accountId', 'bank', 'missing', 'skills']);
+    expect(view).toMatchObject({ accountId: id, bank: { known: true, source: 'exporter' }, missing: [] });
+    expect(view.skills).toHaveLength(17);
+    expect(view.skills.find((row) => row.key === 'mining')).toMatchObject({ name: 'Mining', level: 72, places: 5, tool: { wikiName: 'Rune pickaxe' } });
+    expect(buildSetup).not.toHaveBeenCalled();
+    expect(summariseVariants).not.toHaveBeenCalled();
+    expect(await engines.skills('rsn:nobody')).toBeNull();
+    expect(await engines.skill('rsn:nobody', 'mining')).toBeNull();
+    // Without equipment data the grid is still there, and no setup is.
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const bare = skilling({ without: ['equipment', 'aliases'] });
+    expect(await bare.engines.skills(bare.id)).toMatchObject({ missing: ['equipment', 'aliases'], skills: { length: 17 } });
+    expect((await bare.engines.skill(bare.id, 'mining')).choices.filter((choice) => choice.state !== 'noTable')).toEqual([]);
+    expect((await bare.engines.setup(bare.id, ask('skilling:mining'))).result).toBeNull();
+  });
+
+  it('engines: every skill and place has a setup in both modes, under the id its skill offers it by', async () => {
+    const { engines, id, settings } = skilling();
+    const offered = [];
+    for (const { key } of (await engines.skills(id)).skills) {
+      const view = await engines.skill(id, key);
+      expect(view, key).toMatchObject({ accountId: id, skill: { key }, missing: [], methods: null });
+      expect(view.choices.filter((choice) => choice.state === 'noTable'), key).toEqual([]);
+      offered.push(...view.choices.map((choice) => choice.activityId));
+    }
+    expect(sorted(new Set(offered.filter((activityId) => activityId.startsWith('skilling:'))))).toEqual(sorted([...SKILLS_HERE, ...PLACES]));
+
+    for (const mode of MODES) {
+      settings.mode = mode;
+      for (const activityId of [...SKILLS_HERE, ...PLACES]) {
+        const view = await engines.setup(id, ask(activityId));
+        expect(view.activity, activityId).toMatchObject({ id: activityId, kind: 'skilling' });
+        expect(view.result, activityId).toMatchObject({ activityId, mode });
+        expect(view.chosen, activityId).toMatchObject({ by: 'default' });
+        expect(view.taskSwitch, activityId).toBe(false);
+      }
+    }
+  });
+
+  it('engines: a composed table is shown as one of GearScape, and none of its sentences speaks of a choice of the wiki', async () => {
+    const { engines, id, settings } = skilling();
+    for (const mode of MODES) {
+      settings.mode = mode;
+      for (const activityId of SKILLS_HERE) {
+        const view = await engines.setup(id, ask(activityId));
+        expect(view.activity.pages, activityId).toEqual([expect.objectContaining({ role: 'composed', revid: null, checkedAt: null })]);
+        expect(view.variants.map((variant) => variant.source), activityId).toEqual(['gearscape']);
+        expect(JSON.stringify(view), activityId).not.toMatch(/"WIKI_TOP"|"WIKI_RANK"|"WIKI_EQUAL_ALT"|"VARIANT_DEFAULT"|"FILL_STAT"/);
+      }
+    }
+  });
+
+  it('engines: selfCheck reports nothing for a skiller and reaches every skill and place, and with scope task none', async () => {
+    const { engines, id } = skilling({ account: holding('skiller', { skills: levels({ mining: 72, attack: 60, fishing: 50, woodcutting: 70 }) }) });
+
+    expect(await engines.selfCheck(id)).toEqual([]);
+    for (const activityId of [...SKILLS_HERE, ...PLACES]) expect(activitiesOf(buildSetup), activityId).toContain(activityId);
+    vi.mocked(buildSetup).mockClear();
+    expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('engines: chooseVariant stores the table of a place, and refuses an id that is none', async () => {
+    const { engines, store, id } = skilling();
+    const place = 'skilling:black-chinchompas';
+    const view = await engines.setup(id, ask(place));
+    const other = view.variants.find((variant) => variant.id !== view.chosen.variantId);
+
+    expect(await engines.chooseVariant(id, place, other.id)).toBe(true);
+    expect(store.setManual).toHaveBeenLastCalledWith(id, { variantChoice: { [place]: other.id } });
+    expect((await engines.setup(id, ask(place))).chosen).toEqual({ variantId: other.id, by: 'user' });
+
+    store.setManual.mockClear();
+    expect(await engines.chooseVariant(id, place, 'Hunter training#g99')).toBe(false);
+    for (const activityId of ['skilling:attack', 'skilling:nowhere', 'skilling:', 'skilling:Mining', 'skilling:__proto__']) {
+      expect(await engines.setup(id, ask(activityId)), activityId).toBeNull();
+      expect(await engines.chooseVariant(id, activityId, other.id), activityId).toBe(false);
+    }
+    expect(await engines.skill(id, 'attack')).toBeNull();
+    expect(store.setManual).not.toHaveBeenCalled();
+  });
+
+  it('engines: a place in the Wilderness is picked for risk, with a switch of its own', async () => {
+    const { engines, id, settings } = skilling({ account: holding('mid') });
+    const temple = await engines.setup(id, ask('skilling:chaos-temple'));
+
+    expect(temple.result.risk).toMatchObject({ zone: 'in', kept: 3, on: true });
+    expect(codesOf(temple.result.notes)).toContain('WILDERNESS_BOSS');
+    settings.more = { wildernessRiskOff: ['skilling:chaos-temple'] };
+    expect((await engines.setup(id, ask('skilling:chaos-temple'))).result.risk).toMatchObject({ on: false });
+    // Nowhere else is anything said of it.
+    const inWilderness = ['skilling:chaos-temple', 'skilling:black-chinchompas', 'skilling:rogues-castle'];
+    for (const activityId of PLACES.filter((each) => !inWilderness.includes(each))) {
+      const { result } = await engines.setup(id, ask(activityId));
+      if (result.risk !== null) expect([activityId, result.risk.zone]).toEqual(['skilling:abyss', 'approach']);
+    }
+  });
+
+  it('engines: a place whose page has lost its gear table says so, and its skill still has the general setup', async () => {
+    const values = skillingValues((title) => (title === 'Shooting Stars' ? { ...fx.skillingPageEntry(title), tables: [] } : fx.skillingPageEntry(title)));
+    const { engines, id } = skilling({ values });
+
+    const { choices } = await engines.skill(id, 'mining');
+
+    expect(choices.find((choice) => choice.activityId === 'skilling:shooting-stars')).toMatchObject({ state: 'noTable', note: reason('SKILL_NO_TABLE', { place: 'Shooting Stars', skill: 'Mining' }) });
+    expect(choices[0]).toMatchObject({ activityId: 'skilling:mining', state: 'open' });
+    expect(await engines.setup(id, ask('skilling:shooting-stars'))).toMatchObject({ activity: { kind: 'skilling', title: 'Shooting Stars' }, variants: [], result: null });
+    expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('engines: a page that cannot be read costs its place the setup, and no other choice', async () => {
+    vi.mocked(parsePage).mockImplementation((page) => {
+      if (page.title === 'Shooting Stars') throw new Error('planted fault');
+      return realPages.parsePage(page);
+    });
+    const { engines, id } = skilling();
+
+    const { choices } = await engines.skill(id, 'mining');
+
+    expect(choices.map((choice) => choice.state)).not.toContain('noTable');
+    await expect(engines.setup(id, ask('skilling:shooting-stars'))).rejects.toThrow('planted fault');
+    expect(await engines.selfCheck(id)).toEqual(['skilling:shooting-stars: the setups could not be built: planted fault']);
+  });
+
+  it('engines: skill() names what the next level completes once the progress data is there, and waits for none of it', async () => {
+    const values = { ...skillingValues(), ...progressDatasetValues() };
+    const account = goalAccount('mid', 'full');
+    const { engines, id } = skilling({ account, values });
+    const progressed = await engines.progress(id);
+    expect(progressed).not.toBeNull();
+
+    const goals = [];
+    for (const { key } of (await engines.skills(id)).skills) {
+      const { goal } = await engines.skill(id, key);
+      const row = await engines.goal(id, `skill:${key}`);
+      expect(goal, key).toEqual(row === null ? null : row.goal.extra.find((line) => line.code === 'GOAL_SKILL'));
+      if (goal !== null) goals.push(key);
+    }
+    expect(goals.length).toBeGreaterThan(0);
+    // The first copy of a progress dataset that never arrives holds nothing up.
+    const waiting = skilling({ account, values: skillingValues(), loads: { quests: () => new Promise(() => {}) } });
+    expect((await waiting.engines.skill(waiting.id, 'mining')).goal).toBeNull();
+  });
 });
 
 describe('engines: Getting there', () => {

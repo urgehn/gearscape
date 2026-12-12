@@ -71,6 +71,12 @@ contextBridge.exposeInMainWorld('gearscape', {
     // accountId: as for account.setManual.
     choose: (choice, accountId) => ipcRenderer.invoke(CHANNELS.slayerChoose, { accountId, choice }),
   },
+  skilling: {
+    // The grid of skills, and the page of one: the setups it offers, which setup.get then builds.
+    // skill: its key ('mining').
+    list: call(CHANNELS.skillingList),
+    get: (skill) => ipcRenderer.invoke(CHANNELS.skillingGet, { skill }),
+  },
   travel: {
     // Where a boss or a Slayer task is and the ways there (Getting there). activityId: 'boss:<key>'
     // or 'slayer:<category>'. options: { monster } with the wiki page of the monster picked for

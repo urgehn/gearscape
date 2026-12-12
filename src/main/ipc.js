@@ -33,6 +33,8 @@ export const CHANNELS = Object.freeze({
   setupChoose: 'gs:setup:choose',
   slayerGet: 'gs:slayer:get',
   slayerChoose: 'gs:slayer:choose',
+  skillingList: 'gs:skilling:list',
+  skillingGet: 'gs:skilling:get',
   travelGet: 'gs:travel:get',
   progressNext: 'gs:progress:next',
   progressGoal: 'gs:progress:goal',
@@ -105,11 +107,11 @@ function check(ok, channel, expected) {
 // A setup is asked for by the id of its activity and the id of one of its variants (a wiki
 // page title with the place of the table on it). An activity is a boss (`boss:` and the key of
 // a row of the boss table), a Slayer task (`slayer:` and the wiki's category in lower case, or
-// `slayer:unknown`) or the strategy page of a special monster (`monster:` and a key made like a
-// boss's). For a Slayer task the monster picked from its list can be sent along, by the title
+// `slayer:unknown`), the strategy page of a special monster (`monster:` and a key made like a
+// boss's), or a skill or skilling place (`skilling:` and such a key). For a Slayer task the monster picked from its list can be sent along, by the title
 // of its wiki page. All of them come from the page, so each has a form and a length it must
 // keep; whether the data has such an activity, variant or monster is for the engines to say.
-const ACTIVITY_ID = /^(?:boss|monster):[a-z0-9-]{1,80}$|^slayer:[a-z0-9 ]{1,80}$/;
+const ACTIVITY_ID = /^(?:boss|monster|skilling):[a-z0-9-]{1,80}$|^slayer:[a-z0-9 ]{1,80}$/;
 const MAX_VARIANT_ID = 200;
 const MAX_MONSTER = 120;
 const isActivityId = (value) => isString(value) && ACTIVITY_ID.test(value);
@@ -329,6 +331,20 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isAccountId(accountId), channel, 'an account id');
       check(isSlayerChoice(choice), channel, `"${OWN_SETUP}" or the id of an activity`);
       return accountId === activeId() ? engines.chooseSlayerSetup(accountId, choice) : false;
+    },
+
+    [CHANNELS.skillingList]() {
+      const id = activeId();
+      return id === null ? null : engines.skills(id);
+    },
+
+    [CHANNELS.skillingGet](asked) {
+      const channel = CHANNELS.skillingGet;
+      check(isPlainObject(asked), channel, 'an object');
+      const { skill } = asked;
+      check(SKILL_KEYS.includes(skill), channel, 'the key of a skill');
+      const id = activeId();
+      return id === null ? null : engines.skill(id, skill);
     },
 
     // Where a boss or a Slayer task is and the ways there for the active account. A fault of the

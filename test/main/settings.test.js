@@ -635,21 +635,22 @@ describe('the Wilderness settings', () => {
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
   });
 
-  it('settings: wildernessRiskOff keeps ids of the three forms without repeats, and refuses a 301st id and an id of another form', async () => {
+  it('settings: wildernessRiskOff keeps ids of the four forms without repeats, and refuses a 301st id and an id of another form', async () => {
     const settings = createSettings(file);
     await settings.load();
-    const ids = ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight', 'boss:vetion'];
+    const ids = ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight', 'skilling:chaos-temple', 'boss:vetion'];
+    const kept = ids.slice(0, 4);
 
     const answer = await settings.set({ wildernessRiskOff: ids });
 
-    expect(answer.wildernessRiskOff).toEqual(['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight']);
-    expect(await readFromDisk()).toEqual({ ...DEFAULTS, wildernessRiskOff: ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight'] });
-    await expect(createSettings(file).load()).resolves.toMatchObject({ wildernessRiskOff: ['boss:vetion', 'slayer:greater demons', 'monster:basilisk-knight'] });
+    expect(answer.wildernessRiskOff).toEqual(kept);
+    expect(await readFromDisk()).toEqual({ ...DEFAULTS, wildernessRiskOff: kept });
+    await expect(createSettings(file).load()).resolves.toMatchObject({ wildernessRiskOff: kept });
     // Neither the list passed in nor the one handed out changes the settings.
     ids.push('boss:callisto');
     expect(() => answer.wildernessRiskOff.push('boss:callisto')).toThrow(TypeError);
     expect(() => settings.get().wildernessRiskOff.push('boss:callisto')).toThrow(TypeError);
-    expect(settings.get().wildernessRiskOff).toHaveLength(3);
+    expect(settings.get().wildernessRiskOff).toHaveLength(4);
 
     // 300 ids are kept; a list of 301 is refused as a whole, as is a list with one id of another form.
     const many = Array.from({ length: 300 }, (_, i) => `boss:boss-${i}`);

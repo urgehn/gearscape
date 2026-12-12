@@ -195,14 +195,25 @@ export function usableTools(kind, ctx, call = null) {
 // The first tool of a kind, the best first, that the account may use and that is better than the one
 // it holds. Only a tool whose levels are known to be met, with a speed the wiki states, and faster
 // than that of the held one: a level alone promises nothing. held: a ToolRow or null. → ToolRow | null
-export function nextTool(kind, ctx, held = null, call = null) {
+export const nextTool = (kind, ctx, held = null, call = null) => fasterTools(kind, ctx, held).find((row) => useState(row, ctx, call) === 'met') ?? null;
+
+// The first tool above the account's level that is faster than the held one, by level: what to train for.
+// Only where the level is the one thing missing. held: a ToolRow or null. → ToolRow | null
+export function laterTool(kind, ctx, held = null, call = null) {
+  const above = fasterTools(kind, ctx, held).filter((row) => {
+    const have = levelIn(ctx, row.skill);
+    return have !== null && row.level > have && answerOf(row.needs ?? null, ctx, call) === 'met';
+  });
+  return above.reduce((first, row) => (first === null || row.level < first.level ? row : first), null);
+}
+
+// The tools of a kind that are better than the held one and faster, the best first.
+function fasterTools(kind, ctx, held) {
   const of = ctx.skilling?.tools.kinds[kind];
-  if (of === undefined) return null;
+  if (of === undefined) return [];
   const speedOf = (row) => row.speed ?? of.rows.find((other) => other.rank < row.rank && other.speed !== null && other.level === row.level)?.speed ?? null;
   const now = held === null ? null : speedOf(held);
-  return of.rows.find((row) => row.level !== null && row.speed !== null && !row.felling
-    && (held === null || (row.rank < held.rank && row.speed !== now))
-    && useState(row, ctx, call) === 'met') ?? null;
+  return of.rows.filter((row) => row.level !== null && row.speed !== null && !row.felling && (held === null || (row.rank < held.rank && row.speed !== now)));
 }
 
 // kind: 'pickaxe' | 'axe' | 'harpoon'. worn: only a tool the account can wield.

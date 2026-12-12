@@ -38,11 +38,11 @@ const MAX_HIDDEN = 500;
 const MAX_ACCOUNT_ID = 200;
 const MAX_NAME = 64;
 // What the list of switches that are off may hold: more Wilderness activities than the game has
-// (eleven bosses and some forty Slayer categories of Krystilia's, with the special monsters among
-// them), each the id of an activity of the engines, which is far shorter than this.
+// (eleven bosses, some forty Slayer categories of Krystilia's, with the special monsters among
+// them, and the skilling places), each the id of an activity of the engines, which is far shorter than this.
 const MAX_RISK_OFF = 300;
 const MAX_ACTIVITY_ID = 120;
-const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:'];
+const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:', 'skilling:'];
 const CONTROL = /\p{Cc}/u;
 
 const isStringOrNull = (value) => value === null || typeof value === 'string';
@@ -56,7 +56,7 @@ const isNameMap = (value) =>
   Object.keys(value).length <= MAX_HIDDEN &&
   Object.entries(value).every(([id, name]) => isText(id, MAX_ACCOUNT_ID) && isText(name, MAX_NAME));
 // The id of an activity as the engines write it ("boss:vetion", "slayer:greater demons",
-// "monster:basilisk-knight"): one of the three prefixes and something after it, no control
+// "monster:basilisk-knight", "skilling:chaos-temple"): one of the prefixes and something after it, no control
 // character, at most 120 characters in all.
 const isActivityId = (value) =>
   isText(value, MAX_ACTIVITY_ID) && ACTIVITY_PREFIXES.some((prefix) => value.startsWith(prefix) && value.length > prefix.length) && !CONTROL.test(value);

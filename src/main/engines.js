@@ -1,7 +1,8 @@
 // Engines: turn an account snapshot plus the wiki datasets into the view models the renderer
 // shows. That is the Bank view (owned gear grouped by slot), the boss list (one readiness row
-// per boss of the boss table), the account's Slayer task, the setup of one activity: a boss, a
-// Slayer task or the strategy page of a special monster, where a boss or a Slayer task is
+// per boss of the boss table), the account's Slayer task, the skills with the setups each offers,
+// the setup of one activity: a boss, a Slayer task, the strategy page of a special monster, a
+// skill or a skilling place, where a boss or a Slayer task is
 // with the ways there the account can use (Getting there), and the account's progress: Next steps,
 // the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
 // pure modules under src/shared do the work; this file decides when it has to be done again.
@@ -49,7 +50,9 @@ import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
 import { offeredTabOf, parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
 import { createRoleBook } from '../shared/setup/switches.js';
+import { buildSkilling } from '../shared/skilling/catalogue.js';
 import { buildSkillIndex } from '../shared/skilling/skillIndex.js';
+import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
@@ -93,6 +96,10 @@ const SETUP_MODES = ['bank', 'recommended'];
 const BOSS_PREFIX = 'boss:';
 // What every id of a task's own activity begins with: "slayer:blue dragons".
 const SLAYER_PREFIX = slayerActivityId('');
+// And what every id of a skill or a skilling place begins with: "skilling:mining".
+const SKILLING_PREFIX = 'skilling:';
+// The task context of what is not fought for a task: no Slayer task has anything to say of it.
+const NO_TASK = Object.freeze({ onTask: false, taskName: null, category: null });
 // The choice of a task that stands for the task's own setup, in the view and in the account.
 const OWN_CHOICE = 'generic';
 // What the task's own setup is called among its choices: its page has gear tables of its own
@@ -452,8 +459,8 @@ function taskCtxOf(task, activity) {
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop.
-// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel, progress, goal, quests,
-//     diaries, combat, questKnown }
+// → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, travel, progress,
+//     goal, quests, diaries, combat, questKnown }
 export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -577,7 +584,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // the Boss page, no Slayer category without the monster data), never guessed, and nothing
   // here throws for it.
   // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, skilling, weaponOrder, specialOrder, gearOrder,
-  //     monsters, taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null,
+  //     monsters, taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue,
+  //     skillCatalogue: buildSkilling(), bossPage: [BossPageRow]|null,
   //     failed: [{ key, message }] }
   //   bossPage: the rows of the page Boss, null without boss-pages. deathIndex: the death table read
   //   against the index (buildDeathIndex), null where the tables hold none (the app ships one).
@@ -688,7 +696,19 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       gonePages: curated.travelPages?.goneMonsterPages ?? null,
     });
 
-    return { ...lookups, weaponOrder, specialOrder, gearOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, bossPage: sources.bossPage, failed };
+    // The setups of the skills, each built when it is first asked for. Those GearScape puts together
+    // from its own table need no gear page, but as any setup they need the equipment data.
+    const skillCatalogue = buildSkilling({
+      table: curated.skilling ?? null,
+      skillIndex: lookups.skilling,
+      pages: sources.pages,
+      bossName: (key) => bosses.get(key)?.name ?? null,
+      env: equipment ? sources.env : null,
+    });
+
+    return {
+      ...lookups, weaponOrder, specialOrder, gearOrder, monsters: listOf(monsters?.rows), taskLookups, bosses, slayer, skillCatalogue, bossPage: sources.bossPage, failed,
+    };
   }
 
   // What hangs on the account as well. Built at once are its setup context and what its Slayer
@@ -867,12 +887,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return built.list.view;
   }
 
-  // What an activity id of a Slayer task or of a special monster names, over one build of the
-  // datasets. → { id, kind: 'slayerTask'|'monster', title, activity: Activity|null,
-  //               entry: SlayerEntry|null } | null (the data has no such activity)
+  // What an activity id of a Slayer task, of a special monster or of a skill names, over one build of
+  // the datasets. → { id, kind: 'slayerTask'|'monster'|'skilling', title, activity: Activity|null,
+  //                   entry: SlayerEntry|null } | null (the data has no such activity)
   // A task whose setup cannot be built (the gear tables or the wiki's general page are missing)
-  // is still that task, with activity null; the strategy page of a monster that cannot be built
-  // is no activity. An id is taken as the catalogue writes it and in no other spelling.
+  // is still that task, with activity null, and so is a skilling place whose page has no gear table;
+  // the strategy page of a monster that cannot be built is no activity. An id is taken as the
+  // catalogue writes it and in no other spelling.
   function subjectOf(shared, activityId) {
     if (typeof activityId !== 'string') return null;
     if (activityId === UNKNOWN_ACTIVITY) {
@@ -884,11 +905,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       if (entry === null || slayerActivityId(entry.category) !== activityId) return null;
       return { id: activityId, kind: 'slayerTask', title: entry.category, activity: entry.activity, entry };
     }
+    if (activityId.startsWith(SKILLING_PREFIX)) {
+      const found = shared.skillCatalogue.activity(activityId);
+      return found === null ? null : { id: activityId, kind: 'skilling', title: found.title, activity: found.activity, entry: null };
+    }
     const activity = shared.slayer.activity(activityId)?.activity ?? null;
     return activity === null || activity.id !== activityId ? null : { id: activityId, kind: 'monster', title: activity.title, activity, entry: null };
   }
 
-  // → TaskStage { call, summaries }: the call of a Slayer or monster activity for the account
+  // → TaskStage { call, summaries }: the call of a Slayer, monster or skilling activity for the account
   // and the summaries of its variants, made when a setup first asks, and kept. monster: the
   // monster page picked for a task. It counts for the activity of a task alone, and only when
   // it is a monster page of that task; what a task asks of a setup can hang on it, so the
@@ -898,7 +923,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const picked = activity.kind === 'slayerTask' && listOf(entry?.monsterPages).some((page) => page.page === monster) ? monster : null;
     const key = JSON.stringify([activity.id, picked]);
     if (!built.stages.has(key)) {
-      const call = { ...callOf(built, activity, taskCtxOf(built.task, activity)), monster: picked };
+      const call = { ...callOf(built, activity, activity.kind === 'skilling' ? NO_TASK : taskCtxOf(built.task, activity)), monster: picked };
       built.stages.set(key, { call, summaries: summariseVariants(built.ctx, call) });
     }
     return built.stages.get(key);
@@ -984,8 +1009,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
   //     unusable: [itemId], missing: [datasetName] }
-  // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown` or `monster:<slug>`.
-  // activity.kind is 'boss', 'slayerTask' or 'monster'.
+  // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown`, `monster:<slug>` or
+  // `skilling:<skill or place>`. activity.kind is 'boss', 'slayerTask', 'monster' or 'skilling'.
   // variants: the summaries of the activity's variants, then in "From my bank" the set tabs the
   //   call offers (setTabsOf(); the set alternative plan, 5.5), none with a risk profile.
   // extras: the inventories of the wiki page that are shown below those of the variant, from
@@ -1128,6 +1153,63 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     if (own(choices, task.key) === choice) return true;
     const stored = await store.setManual(accountId, { slayerVariant: { ...choices, [task.key]: choice } });
     return own(stored?.manual?.slayerVariant, task.key) === choice;
+  }
+
+  // --- The skills (stage 3b part 2 plan, 5.1) ----------------------------------------------------
+
+  // → SkillsView | null (no such account)
+  //   { accountId, bank: { known, at, source }, missing: [datasetName],
+  //     skills: [{ key, name, level, tool: RefView|null, places }] }: skillsView(). [] while the app has no
+  //   equipment data.
+  async function skills(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const data = await read(LIST_DATASETS);
+    const { ctx, shared } = await accountFor(account, data);
+    const { bankKnown, bankAt, bankSource } = ctx.ownership;
+    return {
+      accountId: account.id,
+      bank: { known: bankKnown, at: bankAt, source: bankSource },
+      missing: LIST_DATASETS.filter((name) => !data[name]),
+      ...skillsView({ catalogue: shared.skillCatalogue, ctx }),
+    };
+  }
+
+  // → SkillView | null (no such account, or no such skill)
+  //   { accountId, skill, level, choices, next, house, methods, goal: Reason|null, missing: [datasetName] }:
+  //   skillView(), with what the next level to train for completes (GOAL_SKILL).
+  async function skill(accountId, key) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const data = await read(SETUP_DATASETS);
+    const built = await accountFor(account, data);
+    const view = skillView(key, {
+      catalogue: built.shared.skillCatalogue,
+      ctx: contextOf(built, data.prices),
+      reqCtx: reqContext(built.ctx, { kcOf: built.kcOf }),
+      bossOf: (boss) => built.shared.bosses.get(boss) ?? null,
+      pagesHeld: Boolean(data['gear-tables'] && data.equipment),
+    });
+    if (view === null) return null;
+    return { accountId: account.id, ...view, goal: await skillGoalOf(account, data, key), missing: LIST_DATASETS.filter((name) => !data[name]) };
+  }
+
+  let saidSkillGoal = false; // a fault of the goals was said once
+
+  // What the next level of a skill completes, as Next steps says it; null without such a goal. The page
+  // of a skill has its setups to show: it does not wait for the first copy of the progress datasets, and
+  // progress failing costs it this one line.
+  async function skillGoalOf(account, data, key) {
+    try {
+      const held = await Promise.all(PROGRESS_DATASETS.map(async (name) => [name, await datasets.get(name, { wait: false })]));
+      if (held.some(([, entry]) => !entry)) return null;
+      const { goals } = await progressOf(account, { ...data, ...Object.fromEntries(held) });
+      return goals.find((each) => each.id === `skill:${key}`)?.extra.find((line) => line.code === 'GOAL_SKILL') ?? null;
+    } catch (error) {
+      if (!saidSkillGoal) console.error('Could not work out the goal of a skill:', messageOf(error));
+      saidSkillGoal = true;
+      return null;
+    }
   }
 
   // --- Getting there (plan 5.7) ----------------------------------------------------------------
@@ -1532,12 +1614,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   // Builds every setup of an account in both modes and checks each against the rules a setup
   // must keep: first the list and the setups of every boss, then those of the account's current
-  // Slayer task (its own activity and every choice it offers, the bosses among them). Each is
+  // Slayer task (its own activity and every choice it offers, the bosses among them), last those of
+  // every skill and skilling place. Each is
   // built from the call setup() makes for it, so a boss or a monster the task counts for is
   // checked on that task. Every set tab a call offers is built in bank mode, and the inventories
   // below it are checked with what it wears and carries ("<activity id> <tab id> bank: …" and
   // "<activity id> <tab id> other setups bank: …"). scope 'task' checks the current task alone: no
-  // row of the list is built, and no boss the task does not offer.
+  // row of the list is built, no boss the task does not offer, and no skill.
   // → [string]: one line per broken rule ("<activity id> <variant id> <mode>: …"), one per boss
   // whose row could not be built, one per activity of the task whose setups could not be built
   // and one per setup whose build threw; [] when all of it is sound. A line is for a log or a
@@ -1638,6 +1721,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     // bosses has checked was checked with this very call.
     const { task } = built;
     const offered = task.activityId === null ? [] : [task.activityId, ...task.choices.map((choice) => choice.activityId)];
+    if (scope !== 'task') offered.push(...built.shared.skillCatalogue.skills.flatMap((each) => each.choices.map((choice) => choice.activityId)));
     for (const activityId of new Set(offered)) {
       if (checked.has(activityId)) continue;
       let stage = null;
@@ -1653,5 +1737,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, travel, progress, goal, quests, diaries, combat, questKnown };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, travel, progress, goal, quests, diaries, combat, questKnown };
 }
