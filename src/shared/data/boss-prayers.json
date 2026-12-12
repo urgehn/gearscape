@@ -787,7 +787,7 @@
         {
           "name": null,
           "pray": [],
-          "text": "No protection prayer helps: its magic is typeless and goes straight through Protect from Magic.",
+          "text": "Its magic is typeless and goes straight through Protect from Magic.",
           "quote": "Both the Kraken and Enormous Tentacles use [[typeless]] Magic, and as such [[Protect from Magic]] does '''not''' provide any degree of damage reduction.",
           "source": "Kraken"
         }
@@ -839,7 +839,7 @@
         {
           "name": null,
           "pray": [],
-          "text": "No protection prayer helps against the three moons; good defence gear makes their hits miss instead.",
+          "text": "Good defence gear makes the three moons' hits miss instead.",
           "quote": "[[Protection prayers]] will not do anything against any of their attacks.",
           "source": "Moons of Peril"
         }
@@ -1433,7 +1433,7 @@
         {
           "name": "Xarpus",
           "pray": [],
-          "text": "No protection prayer helps; his poison pools and reflecting stare are avoided by moving, not prayed.",
+          "text": "His poison pools and reflecting stare are avoided by moving, not prayed.",
           "quote": "attack style = [[Typeless]] [[Ranged]], [[Poison]]",
           "source": "Xarpus"
         },
@@ -1513,7 +1513,7 @@
         {
           "name": "Xarpus",
           "pray": [],
-          "text": "No protection prayer helps; his poison pools and reflecting stare are avoided by moving, not prayed.",
+          "text": "His poison pools and reflecting stare are avoided by moving, not prayed.",
           "quote": "attack style = [[Typeless]] [[Ranged]], [[Poison]]",
           "source": "Xarpus"
         },
@@ -1554,7 +1554,7 @@
         {
           "name": null,
           "pray": [],
-          "text": "No protection prayer helps: its attack is typeless and goes straight through them.",
+          "text": "Its attack is typeless and goes straight through any protection prayer.",
           "quote": "The thermonuclear smoke devil only attacks with a [[typeless]] [[magical ranged]] attack:",
           "source": "Thermonuclear smoke devil/Strategies"
         }
