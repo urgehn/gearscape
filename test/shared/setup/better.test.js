@@ -17,6 +17,7 @@ const TOXIC_BLOWPIPE = 12926;
 const ANGUISH = 19547;
 const TORTURE = 19553;
 const FURY = 6585;
+const GLORY = 1712;
 const RUPTURE = 33639;
 const CLIMBING_BOOTS = 3105;
 const DRAGON_BOOTS = 11840;
@@ -111,6 +112,11 @@ describe('better: what the bank holds above a lower row', () => {
     // The amulet of torture stands above the fury too, in the lists of melee.
     expect(placedAbove(ORDER, 'neck', TORTURE, FURY)).toEqual({ lists: 40, shared: 40 });
     expect(worn(RANGED, [TOXIC_BLOWPIPE, TORTURE, FURY]).slot('neck').pick.ownedId).toBe(FURY);
+    // Nor is one that is no weaker by its bonuses: a fury has the ranged attack of a glory, and is of melee.
+    const order = ordered(lists(20, 'neck', 'Amulet of fury', 'Amulet of glory'));
+    const glory = { ...RANGED, neck: ['Necklace of rupture', 'Amulet of glory'] };
+    expect(worn(glory, [TOXIC_BLOWPIPE, FURY, GLORY], { order }).slot('neck').pick.ownedId).toBe(GLORY);
+    expect(worn({ ...glory, weapon: ['Abyssal whip'] }, [ABYSSAL_WHIP, FURY, GLORY], { label: 'Melee', order }).slot('neck').pick.ownedId).toBe(FURY);
   });
 
   it('better: the best of several, and only where the wiki is clear', () => {
@@ -121,6 +127,17 @@ describe('better: what the bank holds above a lower row', () => {
     const few = ordered(lists(4, 'neck', 'Necklace of anguish', 'Amulet of fury'));
     const split = ordered([...lists(8, 'neck', 'Necklace of anguish', 'Amulet of fury'), ...lists(2, 'neck', 'Amulet of fury', 'Necklace of anguish')]);
     for (const order of [few, split]) expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: of several the one the wiki places above the others, and where it places none, the best by its bonuses', () => {
+    const table = { ...MELEE, feet: ['Avernic treads (max)', 'Climbing boots'] };
+    const held = [ABYSSAL_WHIP, CLIMBING_BOOTS, DRAGON_BOOTS, PRIMORDIAL_BOOTS];
+    const feet = (...more) => worn(table, held, { label: 'Melee', order: ordered([...lists(20, 'feet', 'Primordial boots', 'Climbing boots'), ...lists(20, 'feet', 'Dragon boots', 'Climbing boots'), ...more]) }).slot('feet').pick.ownedId;
+    // The primordial boots have the higher bonuses, and the higher id.
+    expect(feet()).toBe(PRIMORDIAL_BOOTS);
+    expect(feet(...lists(20, 'feet', 'Dragon boots', 'Primordial boots'))).toBe(DRAGON_BOOTS);
+    // What is not as clear as the rule asks decides nothing between them either.
+    expect(feet(...lists(4, 'feet', 'Dragon boots', 'Primordial boots'))).toBe(PRIMORDIAL_BOOTS);
   });
 
   it("better: the wiki's first choice stands, but in a table for modest gear", () => {
@@ -152,6 +169,24 @@ describe('better: what the bank holds above a lower row', () => {
     const hands = (modest) => selectSlots(ctx, { ...call, variant: { ...call.variant, modest } }).slots.hands.pick.ownedId;
     expect(hands(false)).toBe(BARROWS_GLOVES);
     expect(hands(true)).toBe(FEROCIOUS_GLOVES);
+  });
+
+  it("better: what stands beside the wiki's first choice, or after it in its row, is no first choice", () => {
+    const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
+    const neck = (first) => worn({ ...RANGED, neck: [first, 'Amulet of glory'] }, held).slot('neck').pick;
+    expect(neck('Amulet of fury').ownedId).toBe(FURY);
+    expect(neck('Necklace of rupture / Amulet of fury').ownedId).toBe(FURY);
+    expect(neck('Necklace of rupture > Amulet of fury')).toMatchObject({ ownedId: ANGUISH, above: { ownedId: FURY, row: 1, tier: 2 } });
+  });
+
+  it('better: only a table of a style that can be judged gives a pick away', () => {
+    const { call } = worn(RANGED, [TOXIC_BLOWPIPE]);
+    const given = (changes) => mayGiveWay({ ...call, variant: { ...call.variant, ...changes } }, { row: 2, tier: 1 }, 'Amulet of fury');
+    expect(given({})).toBe(true);
+    // An example loadout has no lower rows, and a table whose gear does not agree has no style.
+    expect(given({ kind: 'example' })).toBe(false);
+    expect(given({ combatClass: null })).toBe(false);
+    expect(mayGiveWay({ ...call, variant: null }, { row: 2, tier: 1 }, 'Amulet of fury')).toBe(false);
   });
 
   it('better: in a table for switching styles the list stands', () => {
@@ -455,12 +490,13 @@ describe('better: what the bank holds above a lower row', () => {
 
   // What the bank answers to a switch while the setup wears an item of its slot. tables, packed: the page and
   // what its inventory names. → the kind and the id of what stands in, or 'covered' and the id that does its job.
-  const switchOf = (tables, packed, { worn: wearing, held = [], order = ORDER, changes = {} }) => {
+  const switchOf = (tables, packed, { worn: wearing, carried = [], held = [], order = ORDER, changes = {}, call: more = {} }) => {
     const activity = { ...syntheticTables(tables, [`{{Inventory|${packed}}}`]), ...changes };
-    const ctx = contextFor(holding(wearing, ...held), { gearOrder: order });
-    const call = callFor(activity, activity.variants[0]);
+    const ctx = contextFor(holding(wearing, ...carried, ...held), { gearOrder: order });
+    const call = { ...callFor(activity, activity.variants[0]), ...more };
     const { ref } = activity.extras[0].cells[0];
-    const answer = takeOver(ctx, call, ref, createRoleBook(ctx, call, { worn: [wearing], carried: [] }).roleOf(ref), (id) => (id === wearing ? 'worn' : null));
+    const use = (id) => (id === wearing ? 'worn' : carried.includes(id) ? 'carried' : null);
+    const answer = takeOver(ctx, call, ref, createRoleBook(ctx, call, { worn: [wearing], carried: [] }).roleOf(ref), use);
     return answer === null ? null : answer.covered ? ['covered', answer.covered.ownedId, answer.covered.by] : [answer.stand.kind, answer.stand.ownedId];
   };
   // The Corporeal Beast: one table without a shield list, whose setup wears the defender, and one that writes
@@ -478,6 +514,26 @@ describe('better: what the bank holds above a lower row', () => {
     for (const order of [other, few]) expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER, held: [DRAGONFIRE_SHIELD], order })).toEqual(['cell', DRAGONFIRE_SHIELD]);
   });
 
+  it('better: only what is in use covers a switch, the worn before the carried', () => {
+    const order = ordered([
+      ...lists(20, 'shield', 'Dragon defender', 'Dragonfire shield'),
+      ...lists(20, 'head', 'Slayer helmet (i)', 'Armadyl helmet'),
+    ]);
+    // A defender that lies in the bank does no job: what the wiki writes beside its own is brought.
+    expect(switchOf(BEAST, 'Avernic defender', { worn: MALEDICTION_WARD, held: [DRAGONFIRE_SHIELD, DRAGON_DEFENDER], order })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+    expect(switchOf(BEAST, 'Avernic defender', { worn: MALEDICTION_WARD, carried: [DRAGON_DEFENDER], held: [DRAGONFIRE_SHIELD], order })).toEqual(['covered', DRAGON_DEFENDER, 'grid']);
+    // Of two in use the worn one, though the other has the lower id.
+    const two = ordered(['Dragon defender', 'Dragon defender (t)'].flatMap((name) => lists(20, 'shield', name, 'Dragonfire shield')));
+    expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER_T, carried: [DRAGON_DEFENDER], held: [DRAGONFIRE_SHIELD], order: two })).toEqual(['covered', DRAGON_DEFENDER_T, 'worn']);
+    // What works on a task alone does no job without one.
+    const heads = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Ranged', slots: { weapon: ['Toxic blowpipe'], head: ['Masori mask (f)', 'Armadyl helmet'] } }];
+    const onTask = { taskCtx: { onTask: true, taskName: 'Abyssal demons', category: null } };
+    expect(switchOf(heads, 'Masori mask (f)', { worn: SLAYER_HELMET_I, held: [ARMADYL_HELMET], order })).toEqual(['listed', ARMADYL_HELMET]);
+    expect(switchOf(heads, 'Masori mask (f)', { worn: SLAYER_HELMET_I, held: [ARMADYL_HELMET], order, call: onTask })).toEqual(['covered', SLAYER_HELMET_I, 'worn']);
+    // Without an order nothing is covered by it.
+    expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER, held: [DRAGONFIRE_SHIELD], order: null })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+  });
+
   it('better: what is in use covers a switch only where it does the job', () => {
     const MAGES_BOOK = 6889;
     const order = ordered([
@@ -493,6 +549,11 @@ describe('better: what the bank holds above a lower row', () => {
     expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: DRAGON_DEFENDER, changes: { categories: ['Black Dragons'] } })).toEqual(['cell', DRAGONFIRE_SHIELD]);
     // Where the order is not asked, in the Wilderness, nothing is covered by it.
     expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: DRAGON_DEFENDER, changes: { categories: ['Revenants'] } })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+    // An item of the god of the place is brought for his followers.
+    const masks = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Ranged', slots: { weapon: ['Toxic blowpipe'], head: ["Karil's coif", 'Armadyl helmet'] } }];
+    const coif = { worn: MASORI_MASK_F, held: [ARMADYL_HELMET], order: ordered(lists(20, 'head', 'Masori mask (f)', 'Armadyl helmet')) };
+    expect(switchOf(masks, "Karil's coif", { ...coif, changes: { id: 'boss:kreearra' } })).toEqual(['listed', ARMADYL_HELMET]);
+    expect(switchOf(masks, "Karil's coif", { ...coif, changes: { id: 'boss:vorkath' } })).toEqual(['covered', MASORI_MASK_F, 'worn']);
     // A piece of a set the bank holds whole, with its weapon, is brought for the set: the order places the
     // piece alone. Without the weapon it is a helm like any other.
     const helms = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Melee', slots: { weapon: ['Dual macuahuitl', 'Abyssal whip'], head: ["Inquisitor's great helm", 'Blood Moon helm'], body: ['Blood Moon chestplate'], legs: ['Blood Moon tassets'], cape: ['Fire cape'], neck: ['Amulet of fury'], feet: ['Dragon boots'], hands: ['Barrows gloves'] } }];
