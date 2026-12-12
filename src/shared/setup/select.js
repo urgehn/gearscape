@@ -23,7 +23,7 @@
 // to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
-import { betterHeld } from './better.js';
+import { betterHeld, isOfWholeSet } from './better.js';
 import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
@@ -1073,10 +1073,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // The slot of a held item the list does not name and the wiki's own order places clearly above the
-  // one the list gave (better.js); null where there is none. A piece of a set the walk wears stays.
+  // one the list gave (better.js); null where there is none.
   function betterPick(slot, hit, state, explain) {
     const { entry, found, passed } = hit;
-    if (setOf(found.ownedId) !== null) return null;
     const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass, weaponRow: state.weapon?.row ?? null });
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
@@ -1085,10 +1084,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return slotOf({ found: heldCopy(better.id), reason: primary, passed, state, explain, above });
   }
 
-  // Step 8: any slot but the weapon and the ammunition.
-  function pickWorn(slot, state, weapon, explain) {
+  // Step 8: any slot but the weapon and the ammunition. byOrder: false leaves the wiki's own order of the
+  // items (better.js) unasked: the pick is the list's, or the fill by its bonuses.
+  function pickWorn(slot, state, weapon, explain, byOrder = true) {
     const hit = walkList(entriesOf(slot, partOfFor(state, weapon)), state);
-    if (hit.entry) return betterPick(slot, hit, state, explain) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
+    if (hit.entry) return (byOrder ? betterPick(slot, hit, state, explain) : null) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
     // Nothing of the list was found; whether another item of the bank would help is not asked.
     if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
@@ -1096,7 +1096,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
-    const better = betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon), weaponRow: weapon.row });
+    const better = !byOrder ? null : betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon), weaponRow: weapon.row });
     const primary = better === null
       ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
       : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });
@@ -1922,6 +1922,13 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       else if (ofNote) slots[slot] = ofNote;
       else slots[slot] = slot === 'ammo' ? pickAmmo(state, weapon, explain) : pickWorn(slot, state, weapon, explain);
     }
+
+    // What the wiki's order put in the place of a piece of a set goes again where the set would be worn
+    // whole without it.
+    const isByOrder = ({ reason: why }) => why.code === 'WIKI_ABOVE' || why.params?.basis === 'slotOrder';
+    const unasked = Object.fromEntries(WORN_SLOTS.filter((slot) => isByOrder(slots[slot])).map((slot) => [slot, pickWorn(slot, state, weapon, explain, false)]));
+    const before = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, (unasked[slot] ?? slots[slot]).pick?.ownedId]));
+    for (const slot of Object.keys(unasked)) if (isOfWholeSet(ctx, before, slot)) slots[slot] = unasked[slot];
 
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
     const selection = {

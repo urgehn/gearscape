@@ -13,6 +13,8 @@
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
 //   - What keeps off what the monsters of this very activity do keeps its slot, listed or not
 //     (protectsHere()). Elsewhere a dragonfire shield that only fills the slot gives way to a defender.
+//   - A set works only whole: where the setup would wear one with every piece, and the weapon it needs,
+//     none of them gives way (isOfWholeSet(), asked when every slot of the walk has its item).
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
 //     alone (order-exceptions.js), nor one that is weaker in the strength or the attack of the style and
 //     stronger in neither.
@@ -143,6 +145,19 @@ export function mayGiveWay(call, place, name) {
 function isWeaker(row, other, cls, weaponRow) {
   const [strength, attack] = comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
   return Math.min(strength, attack) < 0 && Math.max(strength, attack) <= 0;
+}
+
+// ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
+// slot: one of its slots. → whether the item there is a piece of a set that is worn whole, with the
+// companion weapon of a set that needs one: the walk then gives none of its pieces away.
+export function isOfWholeSet(ctx, worn, slot) {
+  const { index, conditionIndex } = ctx;
+  const setsOf = (id) => (Number.isInteger(id) ? listOf(conditionIndex?.setsOf?.(id)) : []);
+  return setsOf(worn[slot]).some((setId) => {
+    const { pieces, companion } = conditionIndex.allSets[setId];
+    return pieces.every((piece) => setsOf(worn[piece.slot]).includes(setId))
+      && (companion === null || listOf(index.family(worn[companion.slot])).some((id) => companion.ids.includes(id)));
+  });
 }
 
 // ctx, call, weaponRow: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:

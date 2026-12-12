@@ -32,6 +32,14 @@ const DRAGONBONE_NECKLACE = 22111;
 const ARMADYL_HELMET = 11826;
 const SLAYER_HELMET_I = 11865;
 const SUPER_ANTIFIRE = 21978;
+const JUSTICIAR = [22326, 22327, 22328];
+const OATHPLATE_CHEST = 30753;
+const OBSIDIAN = [21298, 21301, 21304];
+const TOKTZ_XIL_AK = 6523;
+const FIGHTER_TORSO = 10551;
+const BLOOD_MOON = [29028, 29022, 29025];
+const DUAL_MACUAHUITL = 28997;
+const TORVA_FULL_HELM = 26382;
 const ECLIPSE_ATLATL = 29000;
 const BLACK_SALAMANDER = 10148;
 
@@ -250,6 +258,35 @@ describe('better: what the bank holds above a lower row', () => {
     // Elsewhere the defender wins, and against dragons with a potion that gives immunity by itself.
     expect(against('Trolls').pick.ownedId).toBe(DRAGON_DEFENDER);
     expect(against('Black Dragons', [SUPER_ANTIFIRE]).pick.ownedId).toBe(DRAGON_DEFENDER);
+  });
+
+  it('better: no piece of a set that would be worn whole gives way', () => {
+    const order = ordered([
+      ...lists(20, 'body', 'Oathplate chest', ['Justiciar chestguard', 'Obsidian platebody', 'Blood moon chestplate']),
+      ...lists(20, 'body', 'Fighter torso', 'Obsidian platebody'),
+      ...lists(20, 'head', 'Torva full helm', 'Blood moon helm'),
+    ]);
+    const table = (weapon, helm, body, legs) => ({ weapon: [weapon], head: ['Inquisitor\'s great helm', helm], body: ['Inquisitor\'s hauberk', body], legs: ['Inquisitor\'s plateskirt', legs] });
+    const body = (slots, held) => worn(slots, held, { label: 'Melee', order }).slot('body').pick.ownedId;
+
+    const justiciar = table('Abyssal whip', 'Justiciar faceguard', 'Justiciar chestguard', 'Justiciar legguards');
+    expect(body(justiciar, [ABYSSAL_WHIP, OATHPLATE_CHEST, ...JUSTICIAR])).toBe(JUSTICIAR[1]);
+    // Without the faceguard the chestguard is an item like any other.
+    expect(body(justiciar, [ABYSSAL_WHIP, OATHPLATE_CHEST, ...JUSTICIAR.slice(1)])).toBe(OATHPLATE_CHEST);
+
+    // The obsidian armour works with a weapon of its own alone.
+    const obsidian = (weapon) => table(weapon, 'Obsidian helmet', 'Obsidian platebody', 'Obsidian platelegs');
+    expect(body(obsidian('Toktz-xil-ak'), [TOKTZ_XIL_AK, FIGHTER_TORSO, ...OBSIDIAN])).toBe(OBSIDIAN[1]);
+    expect(body(obsidian('Abyssal whip'), [ABYSSAL_WHIP, FIGHTER_TORSO, ...OBSIDIAN])).toBe(FIGHTER_TORSO);
+
+    // The weapon of the Blood Moon set is a piece of it. Where two pieces would give way, neither does.
+    const moon = (weapon) => table(weapon, 'Blood moon helm', 'Blood moon chestplate', 'Blood moon tassets');
+    const held = [OATHPLATE_CHEST, TORVA_FULL_HELM, ...BLOOD_MOON];
+    const { slot, ctx, call } = worn(moon('Dual macuahuitl'), [DUAL_MACUAHUITL, ...held], { label: 'Melee', order });
+    expect(['head', 'body', 'legs'].map((name) => slot(name).pick.ownedId)).toEqual(BLOOD_MOON);
+    expect(slot('body').reason.code).toBe('WIKI_RANK');
+    expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
+    expect(body(moon('Abyssal whip'), [ABYSSAL_WHIP, ...held])).toBe(OATHPLATE_CHEST);
   });
 
   it('better: an inventory switch follows the same order', () => {
