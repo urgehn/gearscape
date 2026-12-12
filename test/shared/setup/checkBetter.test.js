@@ -26,6 +26,7 @@ const PRIMORDIAL_BOOTS = 13239;
 const CLIMBING_BOOTS = 3105;
 const DRAGON_BOOTS = 11840;
 const [ECLIPSE_LEGS, KARILS_LEGS] = [29007, 4738];
+const KARILS_BODY = 4736;
 const [SARADOMIN_CAPE, IMBUED_CAPE, ARDOUGNE_CLOAK] = [2412, 21791, 13124];
 const BANDOS_BODY = 11832;
 const INQUISITORS_MACE = 24417;
@@ -130,6 +131,8 @@ describe('checkBetter: what took the place of an item may have', () => {
     for (const how of [{}, fill]) {
       expect(faultsOf({ ...melee, ...how, slot: 'feet', id: CLIMBING_BOOTS, instead: DRAGON_BOOTS })).toEqual(['and is weaker than it']);
       expect(faultsOf({ ...how, slot: 'legs', id: ECLIPSE_LEGS, instead: KARILS_LEGS })).toEqual(['and hits like it and keeps off less']);
+      expect(faultsOf({ ...how, slot: 'body', id: ECLIPSE_CHEST, instead: KARILS_BODY })).toEqual(['and is worth more in its set alone']);
+      expect(faultsOf({ ...how, slot: 'body', id: KARILS_BODY, instead: 2503 })).toEqual([]);
       const cape = { ...how, label: 'Magic', slots: { weapon: ['Trident of the Swamp'] }, weapon: 12899, slot: 'cape', instead: ARDOUGNE_CLOAK };
       expect(faultsOf({ ...cape, id: SARADOMIN_CAPE })).toEqual(['and takes prayer away for accuracy alone']);
       expect(faultsOf({ ...cape, id: IMBUED_CAPE })).toEqual([]);
@@ -160,10 +163,10 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...body, slots: { ...beast, body: ['Eclipse Moon chestplate', 'Bandos chestplate'] } })).toEqual([]);
   });
 
-  it('checkBetter: what is worn for something the boss does stays there', () => {
+  it('checkBetter: what is worn at the boss for more than its bonuses stays there', () => {
     const boots = { label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP, slot: 'feet', id: PRIMORDIAL_BOOTS, instead: ARANEA_BOOTS };
     for (const how of [{}, fill]) {
-      expect(faultsOf({ ...boots, ...how, activity: { id: 'boss:sarachnis' } })).toEqual(['which is worn for something the boss does']);
+      expect(faultsOf({ ...boots, ...how, activity: { id: 'boss:sarachnis' } })).toEqual(['which is worn there for more than its bonuses']);
       expect(faultsOf({ ...boots, ...how, activity: { id: 'boss:the-royal-titans' } })).toEqual([]);
     }
   });

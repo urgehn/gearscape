@@ -16,10 +16,12 @@ export const ONE_ELEMENT_ITEMS = Object.freeze([
 // Wilderness". The categories that Krystilia alone assigns are read from the monsters.
 export const WILDERNESS_CATEGORIES = Object.freeze(['Revenants']);
 
-// What is worn for something one boss does, by its key of boss-keys.json. Wiki, Sarachnis/Strategies, of the
-// Aranea boots: they "allow the player to avoid Sarachnis' web attack".
+// What is worn at one boss for more than its bonuses, by the key of boss-keys.json. Wiki, Sarachnis/Strategies,
+// of the Aranea boots: they "allow the player to avoid Sarachnis' web attack"; Abyssal Sire/Strategies, of the
+// Bloodbark armour: "with Ancient blood sceptre for additional healing".
 export const WORN_AT = Object.freeze({
   sarachnis: ['Aranea boots'],
+  'abyssal-sire': ['Bloodbark body', 'Bloodbark legs'],
 });
 
 // The God Wars Dungeon, where the followers of a god leave a player alone who wears an item of that god

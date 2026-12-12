@@ -78,7 +78,10 @@ function noBetter(ctx, variant, { slot, id, instead, cls, place, weaponRow }) {
   const more = (metric) => slotMetric(metric, weaponRow)(row) - slotMetric(metric, weaponRow)(other);
   const [strength, attack] = FIGHTS_WITH[cls].map(more);
   if (strength <= 0 && attack <= 0 && strength + attack < 0) return 'and is weaker than it';
-  if (strength === 0 && attack === 0 && more('total defence bonus') < 0) return 'and hits like it and keeps off less';
+  if (strength <= 0 && more('total defence bonus') < 0) {
+    if (strength === 0 && attack === 0) return 'and hits like it and keeps off less';
+    if (Object.keys(ctx.conditionIndex?.allSets ?? {}).some((set) => ctx.conditionIndex.setsOf(id).includes(set))) return 'and is worth more in its set alone';
+  }
   if (more('prayer bonus') >= 0) return null;
   if (slot === 'cape' && strength <= 0) return 'and takes prayer away for accuracy alone';
   return place === null && !isModest(variant) && textsOf(variant).some((text) => /\bprayer\b/i.test(text)) ? 'and saves less prayer in a table for it' : null;
@@ -113,7 +116,7 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
     wrong.includes(null) ? null : wrong.find((what) => !what.endsWith('style')) ?? 'and is of another style',
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
     asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
-    Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn for something the boss does' : null,
+    Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn there for more than its bonuses' : null,
     breaksSet(ctx, before, slot) ? 'which is a piece of a set that would be worn whole' : null,
   ].filter((what) => what !== null);
 }

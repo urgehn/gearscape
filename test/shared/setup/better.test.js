@@ -53,6 +53,8 @@ const TORVA_PLATEBODY = 26384;
 const TORVA_PLATELEGS = 26386;
 const ECLIPSE_TASSETS = 29007;
 const KARILS_LEATHERSKIRT = 4738;
+const KARILS_LEATHERTOP = 4736;
+const BLACK_DHIDE_BODY = 2503;
 const INQUISITORS_HAUBERK = 24420;
 const INQUISITORS_MACE = 24417;
 const BANDOS_CHESTPLATE = 11832;
@@ -137,6 +139,32 @@ describe('better: what the bank holds above a lower row', () => {
     const few = ordered(lists(4, 'neck', 'Necklace of anguish', 'Amulet of fury'));
     const split = ordered([...lists(8, 'neck', 'Necklace of anguish', 'Amulet of fury'), ...lists(2, 'neck', 'Amulet of fury', 'Necklace of anguish')]);
     for (const order of [few, split]) expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: a list that names two side by side speaks for neither', () => {
+    const above = (n) => lists(n, 'neck', 'Necklace of anguish', 'Amulet of fury');
+    const below = (n) => lists(n, 'neck', 'Amulet of fury', 'Necklace of anguish');
+    const beside = (n) => lists(n, 'neck', ['Necklace of anguish', 'Amulet of fury']);
+    const neck = (...tables) => {
+      const { ctx, call, slot } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order: ordered(tables.flat()) });
+      // checkSetup holds the pick to the same.
+      expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
+      return slot('neck').pick.ownedId;
+    };
+    expect(neck(above(50), below(1), beside(14))).toBe(ANGUISH);
+    expect(neck(above(5), beside(4))).toBe(ANGUISH);
+    // More than half of them must place it higher, and five of them must place the two at all.
+    expect(neck(above(5), beside(5))).toBe(FURY);
+    expect(neck(above(4), beside(2))).toBe(FURY);
+    expect(neck(above(9), below(1), beside(2))).toBe(ANGUISH);
+    expect(neck(above(17), below(2), beside(2))).toBe(FURY);
+    // What checkSetup says of an order that is not as clear.
+    const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order: ordered(above(9)) });
+    const result = buildSetup(ctx, call, 'bank');
+    for (const [tables, lists, shared] of [[[above(5), beside(5)], 5, 10], [[above(4)], 4, 4], [[above(17), below(2)], 17, 19]]) {
+      Object.assign(result.slots.neck.reason.params, { lists, shared });
+      expect(checkSetup(result, { ...ctx, gearOrder: ordered(tables.flat()) }, call)).toEqual([`neck: Necklace of anguish is worn for Amulet of fury, which the wiki places below it in ${lists} of ${shared} lists alone`]);
+    }
   });
 
   it('better: of several the one the wiki places above the others, and where it places none, the best by its bonuses', () => {
@@ -381,6 +409,18 @@ describe('better: what the bank holds above a lower row', () => {
     expect(body("Inquisitor's mace", INQUISITORS_MACE)).toBe(INQUISITORS_HAUBERK);
   });
 
+  it('better: a piece of a set, without the set, must hit harder or keep off as much', () => {
+    // An Eclipse Moon chestplate has 31 ranged attack to the 30 of Karil's leathertop, and 177 defence to 261.
+    const order = ordered(lists(20, 'body', 'Eclipse moon chestplate', "Karil's leathertop", "Black d'hide body"));
+    const body = (listed, ...held) => worn({ ...RANGED, body: ['Masori body (f)', listed] }, [TOXIC_BLOWPIPE, ...held], { order }).slot('body').pick.ownedId;
+    expect(body("Karil's leathertop", KARILS_LEATHERTOP, ECLIPSE_CHESTPLATE)).toBe(KARILS_LEATHERTOP);
+    expect(body("Black d'hide body", BLACK_DHIDE_BODY, KARILS_LEATHERTOP)).toBe(KARILS_LEATHERTOP);
+    // In melee the Blood Moon chestplate hits harder than the leathertop does.
+    const melee = ordered(lists(20, 'body', 'Blood moon chestplate', "Karil's leathertop"));
+    const table = { ...MELEE, body: ['Torva platebody', "Karil's leathertop"] };
+    expect(worn(table, [ABYSSAL_WHIP, KARILS_LEATHERTOP, BLOOD_MOON[1]], { label: 'Melee', order: melee }).slot('body').pick.ownedId).toBe(BLOOD_MOON[1]);
+  });
+
   it('better: a cape that saves prayer gives way to one that hits harder alone', () => {
     const order = buildGearOrder([...lists(20, 'cape', 'God capes#Imbuing', 'God capes', 'Ardougne cloak 4')], (name, slot) => listIdsOfName(index(), groups(), name, slot));
     const cape = (...held) => worn({ weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], cape: ['Soul cape', 'Ardougne cloak 4'] }, [TRIDENT_OF_THE_SWAMP, ARDOUGNE_CLOAK_4, ...held], { label: 'Magic', order }).slot('cape').pick.ownedId;
@@ -533,7 +573,7 @@ describe('better: what the bank holds above a lower row', () => {
     expect(bodyAt('general-graardor')).toBe(OATHPLATE_CHEST);
   });
 
-  it('better: what is worn for something a boss does stays there, listed and for a switch', () => {
+  it('better: what is worn at one boss for more than its bonuses stays there, listed and for a switch', () => {
     // Aranea boots keep the player out of the webs of Sarachnis.
     const order = ordered([...lists(20, 'feet', 'Primordial boots', 'Aranea boots'), ...lists(20, 'feet', 'Dragon boots', 'Aranea boots')]);
     const at = (key) => ({ label: 'Melee (Low level)', order, activity: { id: `boss:${key}` } });

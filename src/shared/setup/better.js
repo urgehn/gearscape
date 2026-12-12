@@ -8,13 +8,14 @@
 // count as its reason. Nothing here looks at damage.
 //
 // The rule is kept narrow, because a list can leave an item out on purpose:
-//   - The order must be clear (CLEAR): over at least five lists that name both, in nine of ten of them.
+//   - The order must be clear (CLEAR): at least five lists place the one above the other or below it, nine
+//     of ten of them above, and so do more than half of all that name both.
 //   - Both do the same job: the item is of the combat class of the table, and what it replaces is
 //     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
 //   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
 //     shield against dragons and wyverns (protectsHere(); elsewhere one that only fills the slot gives way
 //     to a defender), in the God Wars Dungeon an item of a god whose followers are there, and what is
-//     worn for something the boss does, as Aranea boots at Sarachnis (isForThePlace()).
+//     worn at one boss for more than its bonuses, as Aranea boots at Sarachnis (isForThePlace()).
 //   - A set works only whole: where the setup would wear one with every piece, and the weapon it needs,
 //     none of them gives way (isOfWholeSet(), asked when every slot of the walk has its item).
 //   - What replaces it is worth as much in the fight: never an item that helps the spells of one element
@@ -59,12 +60,14 @@ import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
 import { gearClass, weaponFacts } from './weapons.js';
 
-// How clear the order must be, of { shared, aAbove, bAbove }: to set aside what the list of this very
-// setup names, nine of ten of at least five lists; to set aside a fill, which is an estimate by one
-// bonus, more than half of at least ten lists, and twice as many as say the opposite. The rest of the
-// lists that name both name them side by side.
+// How clear the order must be, of { shared, aAbove, bAbove }. The lists that name both and place neither
+// higher name them side by side, and speak for neither: 14 of 65 name the Oathplate chest beside the Bandos
+// chestplate, 50 place it higher and one lower. To set aside what the list of this very setup names, nine of
+// ten of at least five lists that place the two, and more than half of all that name both; to set aside a
+// fill, which is an estimate by one bonus, more than half of at least ten lists, and twice as many as say
+// the opposite.
 const MIN_SHARED = 5;
-export const CLEAR = ({ shared, aAbove }) => shared >= MIN_SHARED && aAbove * 10 >= shared * 9;
+export const CLEAR = ({ shared, aAbove, bAbove }) => aAbove + bAbove >= MIN_SHARED && aAbove * 10 >= (aAbove + bAbove) * 9 && aAbove * 2 > shared;
 export const MOSTLY = ({ shared, aAbove, bAbove }) => shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
 // The worn slots the rule is asked for: all but the weapon and the ammunition.
 export const ORDERED_SLOTS = Object.freeze(['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']);
@@ -195,7 +198,7 @@ const protectsHere = (ctx, call, slot, id) => requiredFor(ctx, call).rows
   .some((row) => row.slot === slot && !row.conditional && row.state !== 'immune' && row.ids.includes(id));
 
 // Whether an item is worn for the boss of the activity: it is of a god whose followers are there, and leave
-// its wearer alone, or the wiki wears it for something the boss does.
+// its wearer alone, or the wiki wears it there for more than its bonuses.
 function isForThePlace(activity, name) {
   const key = activity?.id?.replace(/^boss:/, '');
   return listOf(WORN_AT[key]).includes(name) || listOf(GODS_AT[key]).some((god) => name.includes(god) || GOD_ITEMS[god].includes(name));
@@ -231,9 +234,11 @@ function doesItsJob(ctx, { row, id }, other, cls, weaponRow) {
 
 // Whether an item that can do the job is worth the change, where its lists place it higher for something that
 // is of no use here.
-//   - The pieces of a set stand where the set does: Eclipse Moon tassets have the ranged attack of Karil's
-//     leatherskirt and less of every defence but one, and Inquisitor's armour is no better than Bandos with a
-//     weapon that does not crush. Where the two hit alike the defence decides.
+//   - Where the two hit alike the defence decides: Inquisitor's armour is no better than Bandos with a weapon
+//     that does not crush.
+//   - A piece of a set that works whole stands in the lists where its set does. Alone it must hit harder than
+//     what it replaces, or keep off no less: an Eclipse Moon chestplate has 1 ranged attack more than Karil's
+//     leathertop, and 84 defence less.
 //   - A cape that gives accuracy alone (a plain god cape) takes no place from one that saves prayer: where a
 //     list names the Ardougne cloak, "a good combination of both magic and prayer bonuses" (wiki, Dagannoth
 //     Kings/Strategies), prayer is what it is worn for.
@@ -242,7 +247,7 @@ function isBetter(ctx, call, { slot, place, row, id, other, cls, weaponRow }) {
   if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return true;
   const [defence, prayer] = ['total defence bonus', 'prayer bonus'].map((metric) => slotMetric(metric)).map((read) => read(row) - read(other));
   const [strength, attack] = leadOf(row, other, cls, weaponRow);
-  if (strength === 0 && attack === 0 && defence < 0) return false;
+  if (strength <= 0 && defence < 0 && (attack === 0 || listOf(ctx.conditionIndex?.setsOf?.(id)).length > 0)) return false;
   return prayer >= 0 || !((slot === 'cape' && strength <= 0) || (place === null && isForPrayer(call.variant)));
 }
 

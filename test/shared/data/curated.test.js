@@ -1342,7 +1342,7 @@ describe('validate-curated', () => {
     expect(orderExceptionProblems(rows, tables.bossKeys)).toEqual([]);
     expect(orderExceptionProblems(rows.slice(1, -1), { rows: [] })).toEqual([
       'order-exceptions.js: "Tome of Fire" has no equipment row',
-      'order-exceptions.js: "Aranea boots" has no equipment row',
+      'order-exceptions.js: "Bloodbark legs" has no equipment row',
       ...[...Object.keys(GODS_AT), ...Object.keys(WORN_AT)].map((key) => `order-exceptions.js: "${key}" is no boss key`),
     ]);
   });

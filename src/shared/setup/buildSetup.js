@@ -1138,11 +1138,12 @@ export function checkSetup(result, ctx, call) {
     const cells = listOf(variant?.gear?.slots?.[name]);
     const names = (alts, id) => alts.some((alt) => alt.ref.itemIds.includes(id));
     const there = cells.filter((cell) => cell.row === pick.above.row).flatMap((cell) => cell.parts.flatMap((part) => listOf(part.tiers[pick.above.tier - 1]?.alts)));
-    const { shared = 0, aAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
+    const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
     const other = listNameOf(ctx, name, pick.above.ownedId) ?? pick.above.name;
     if (why?.code !== 'WIKI_ABOVE' || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
     else if (why.params.lists !== aAbove || why.params.shared !== shared) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
-    if (shared < 5 || aAbove * 10 < shared * 9) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
+    const placing = aAbove + bAbove;
+    if (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (names(altsOf(cells), pick.ownedId) || !names(there, pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
     replaced[name] = pick.above.ownedId;
   }
