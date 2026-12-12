@@ -13,7 +13,8 @@
 // table of required Slayer items at those categories, at monster pages and, for what is
 // carried, at item names and item pages. The table of the game's quest names points at quest
 // pages of the wiki and at the names of RuneLite's Quest enum. The skilling table holds equipment
-// names for what is worn, and item names for what is only carried.
+// names for what is worn, and item names for what is only carried. The table of wear requirements holds
+// the names the wiki's gear lists give the items, as the item index knows them.
 
 import { resolveItemSets } from '../items/ownership.js';
 import { questKey, sameQuest } from '../requirements/evaluate.js';
@@ -3005,5 +3006,104 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     if (place.goods !== undefined) goodsProblems(place.goods).forEach(say);
     [...broughtOf(place, 'pack'), ...broughtOf(place, 'adds')].forEach(say);
   }
+  return problems;
+}
+
+// --- wear-requirements.json -------------------------------------------------------------------
+
+// What the page of an item says of wearing it (stage 3b part 2 plan, 3.4): it asks for something, it
+// says outright that nothing is needed, or it does not speak of it.
+export const WEAR_SAYS = Object.freeze(['requirement', 'none', 'nothing']);
+const WEAR_FIELDS = ['names', 'requires', 'page', 'sentence', 'says', 'note', 'reviewed'];
+// What an item can ask of the one who wears it. Every one of a row holds: a row is one of them, or all
+// of several.
+const WEAR_LEAVES = ['skill', 'combat', 'quest'];
+// How a sentence says that nothing is needed: it speaks of requirements, or of requiring.
+const OF_REQUIREMENTS = /\brequir/i;
+
+// → what a problem calls a leaf of a wear requirement, and whether the sentence names it: a level as a
+// number of its own and the word of its skill, a quest by its name.
+function wearNaming(leaf, sentence) {
+  if (leaf.t === 'quest') return { said: `the quest "${leaf.quest}"`, named: sentence.includes(leaf.quest) };
+  const word = leaf.t === 'combat' ? 'combat' : leaf.skill;
+  const named = new RegExp(`\\b${word}\\b`, 'i').test(sentence) && new RegExp(`(?<![\\d.,])${leaf.level}(?!\\d|[.,]\\d)`).test(sentence);
+  return { said: leaf.t === 'combat' ? `combat level ${leaf.level}` : `${word} ${leaf.level}`, named };
+}
+
+// table: wear-requirements.json { generatedAt, about, rows }, each row { names, requires, page, sentence,
+// says, note?, reviewed }. What it is held to, each null or left out to hold nothing to it:
+//   questNames: the quests a requirement may name, as for the milestones;
+//   pages: Map<title, text> of the saved pages as a person reads them (wearText() of
+//     scripts/data/wear-sentences.mjs), on which the sentence and the note of a row must stand;
+//   index: the wiki item index, which must know every name where `complete` says it is whole.
+// That the sentence is the right one no check can tell: `reviewed` says that a person read it.
+// → the problems, each naming its row by its first name.
+export function validateWearRequirements(table, { index = null, questNames = null, pages = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!isText(table.about)) problems.push('about says in words what the table holds');
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const quests = Array.isArray(questNames) ? new Set(questNames.filter(isText)) : null;
+  const seen = new Set();
+  table.rows.forEach((row, at) => {
+    if (!isObject(row)) {
+      problems.push(`row ${at + 1}: is not an object`);
+      return;
+    }
+    const names = isTextList(row.names) ? row.names : [];
+    const title = names[0] ?? (isText(row.page) ? row.page : null);
+    const say = (problem) => problems.push(`${title === null ? `row ${at + 1}` : `row "${title}"`}: ${problem}`);
+    const extra = Object.keys(row).filter((field) => !WEAR_FIELDS.includes(field));
+    if (extra.length > 0) say(`${extra.join(', ')} is no field of a wear requirement`);
+    if (names.length === 0) say('names must be a list of item names');
+    for (const name of names) {
+      if (seen.has(name)) say(`"${name}" stands twice`);
+      seen.add(name);
+      if (complete && index !== null && index.idsOfName(name).length === 0 && index.idsOfPage(name).length === 0) say(`no item of the item index is called "${name}"`);
+    }
+    if (!isText(row.page)) say('the page is the title of a wiki page');
+    if (typeof row.reviewed !== 'boolean') say('reviewed must be true or false');
+    if (row.note !== undefined && !isText(row.note)) say('a note is words of the page');
+    if (!WEAR_SAYS.includes(row.says)) {
+      say(`says is ${WEAR_SAYS.slice(0, -1).join(', ')} or ${WEAR_SAYS.at(-1)}`);
+      return;
+    }
+    const asks = row.says === 'requirement';
+    const silent = row.says === 'nothing';
+    if (asks && row.requires === null) say('a row that says requirement has one');
+    if (!asks && row.requires !== null) say(`a row that says ${row.says} has no requirement`);
+    if (!silent && !isText(row.sentence)) say(`a row that says ${row.says} quotes its sentence`);
+    if (silent && row.sentence !== null) say('a row that says nothing has no sentence');
+    if (row.says === 'none' && isText(row.sentence) && !OF_REQUIREMENTS.test(row.sentence)) say('its sentence does not say that nothing is needed');
+
+    // Its words, on the saved page.
+    if (pages instanceof Map && isText(row.page)) {
+      const text = pages.get(row.page);
+      const lacks = (words) => isText(words) && !quoteKey(text).includes(quoteKey(words));
+      if (typeof text !== 'string') {
+        say(`its page "${row.page}" is not saved`);
+      } else {
+        if (!silent && lacks(row.sentence)) say(`the page "${row.page}" does not hold its sentence`);
+        if (lacks(row.note)) say(`the page "${row.page}" does not hold its note`);
+      }
+    }
+    if (!asks || row.requires === null) return;
+
+    const malformed = reqProblem(row.requires, new Set());
+    if (malformed !== null) {
+      say(malformed);
+      return;
+    }
+    const leaves = row.requires.t === 'all' ? row.requires.of : [row.requires];
+    const others = leaves.filter((leaf) => !WEAR_LEAVES.includes(leaf.t));
+    for (const { t } of others) say(`an item asks for levels, a combat level and quests, not for "${t}"`);
+    if (others.length > 0 || !isText(row.sentence)) return;
+    const namings = leaves.map((leaf) => wearNaming(leaf, row.sentence));
+    const twice = repeated(namings.map(({ said }) => said));
+    if (twice !== undefined) say(`${twice} stands twice`);
+    for (const { said, named } of namings) if (!named) say(`its sentence does not name ${said}`);
+    for (const leaf of leaves) if (leaf.t === 'quest' && quests !== null && !quests.has(leaf.quest)) say(`the quest "${leaf.quest}" is no quest of the quest bucket or the quest list`);
+  });
   return problems;
 }

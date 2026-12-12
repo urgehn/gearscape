@@ -22,7 +22,7 @@ const FOOTNOTE = /<ref\b[^<>]*\/>|<ref\b[^<>]*>[\s\S]*?<\/ref\s*>/gi;
 const TABLE = /^\{\|[\s\S]*?^\|\}/gm;
 
 // What a template shows a reader, where it belongs to the sentence: the icon with a level, an item's
-// name, the message of the game. The others (a picture, a price, the item's box) show no words of it.
+// name, the message of the game, how a word is said. The others (a picture, a price, the item's box) show no words of it.
 function shown({ name, named, positional }) {
   const [first = '', second = ''] = positional;
   switch (name.toLowerCase()) {
@@ -30,6 +30,7 @@ function shown({ name, named, positional }) {
     case 'plink':
     case 'plinkp': return named.txt || first;
     case 'mes': return `"${first}"`;
+    case 'respell': return positional.join('-');
     default: return '';
   }
 }
@@ -130,8 +131,8 @@ const TOGETHER = new RegExp(
 // "quest to equip", "or higher to wield", "skill to equip", "in order to wear".
 const ASKED_FOR = /^\s*(?:(?:or (?:higher|above)|quest|miniquest|skill)\s*)?,?\s*(?:(?:is|are)\s+required\s+)?(?:in order\s+)?to\s+(?:be\s+)?([a-z]+)/i;
 // The words that lead from the thing done to what it asks for: "must have", "requires", "by players
-// with", "worn at", "along with", "if the player has".
-const LEADS = /\brequir|\bmust\b|\bneeds?\b|\bby (?:a )?players? (?:with|who have)\b|\b(?:along|together) with\b|\bif (?:they|you|the player) ha(?:ve|s)\b|^\s*(?:with|at|by)\b/i;
+// with", "worn at", "along with", "if the player has", "after completing".
+const LEADS = /\brequir|\bmust\b|\bneeds?\b|\bby (?:a )?players? (?:with|who have)\b|\b(?:along|together) with\b|\bif (?:they|you|the player) ha(?:ve|s)\b|\bafter complet(?:ing|ion)\b|^\s*(?:with|at|by)\b/i;
 
 // before, after: the sentence around a group. → the word for what the group is asked for, or null.
 function endOf(before, after) {

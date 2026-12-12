@@ -27,6 +27,10 @@
 // validate-curated.mjs. skilling is what the skilling setups are made of (stage 3b part 2 plan, 3.4):
 // the tools with their levels, the outfits, what each of the seventeen skills wears and packs, and
 // the nineteen skilling places, every fact with a quote of a saved wiki page, held to it the same way.
+// wearRequirements is what each item the Upgrades part can offer asks of the one who wears it (the same
+// plan, 3.4), written by scripts/data/build-wear-requirements.mjs from the wiki page of the item, whose
+// sentence each row carries; a person read every row against it, and validate-curated.mjs holds it to
+// the saved page.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';
 import deathItems from './death-items.json';
@@ -44,6 +48,7 @@ import slayerTaskAliases from './slayer-task-aliases.json';
 import transports from './transports.json';
 import travelPages from './travel-pages.json';
 import variantRules from './variant-rules.json';
+import wearRequirements from './wear-requirements.json';
 import wikiGroups from './wiki-groups.json';
 
 export const tables = {
@@ -65,4 +70,5 @@ export const tables = {
   questNames,
   milestones,
   skilling,
+  wearRequirements,
 };

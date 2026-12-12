@@ -1,8 +1,8 @@
 // What a wiki page says of wearing its item (scripts/data/wear-sentences.mjs; the stage 3b part 2 plan,
 // 3.3 and 3.4): the forms the sentences of the 378 saved item pages have, and the traps among them. A
 // level to make, to buy, to catch or to mine with is no level to wear, and "no requirements" is not
-// silence. The sentences are those of the saved pages, some of them shortened, with their markup where the
-// markup is the trap.
+// silence. The sentences are those of the saved pages, some of them shortened or put in other words, with
+// their markup where the markup is the trap.
 import { describe, expect, it } from 'vitest';
 import { leadSentences, proposeWear, readWearSentence, wearText } from '../../scripts/data/wear-sentences.mjs';
 
@@ -74,6 +74,8 @@ describe('wear sentences: what a sentence asks of the wearer', () => {
     ['Climbing boots are a low-level piece of armour used in the troll quest series, requiring the completion of the Death Plateau quest to wear.', [done('Death Plateau')]],
     ['In order to wear the body, a player must first have completed the Dragon Slayer I quest and have level 40 Ranged and Defence.', [done('Dragon Slayer I'), skill('ranged', 40), skill('defence', 40)]],
     ['The heavy ballista is a two-handed crossbow that uses javelins as ammunition, requiring level 75 in Ranged and the completion of the quest Monkey Madness II to wield.', [skill('ranged', 75), done('Monkey Madness II')]],
+    ['Players may only equip the helm if they have completed The Fremennik Isles quest.', [done('The Fremennik Isles')]],
+    ['Players may only equip the helm after completing The Fremennik Isles.', [done('The Fremennik Isles')]],
     // The quest only has to be begun.
     ['It is tradeable, but can only be equipped if the player has started Dragon Slayer I.', [{ t: 'quest', quest: 'Dragon Slayer I', state: 'started' }]],
     // A section of a miniquest is a part of it, which the quest list does not show.
@@ -156,6 +158,7 @@ describe('wear sentences: the text of a page', () => {
     // plainText() alone drops the template, and "it requires to wield" is left.
     expect(wearText('Like most [[adamant weapons]], it requires {{SCP|Attack|30|link=yes}} to wield.')).toBe('Like most adamant weapons, it requires 30 Attack to wield.');
     expect(wearText('It will result in the message {{mes|The ring slips off.}}')).toBe('It will result in the message "The ring slips off."');
+    expect(wearText("The '''dual macuahuitl''' (roughly {{Respell|mah|KWAH|weetl}}) is")).toBe('The dual macuahuitl (roughly mah-KWAH-weetl) is');
     expect(wearText('A {{plink|Dragon dagger}} costs {{Coins|12}} each.')).toBe('A Dragon dagger costs each.');
     expect(wearText("It requires 70 [[Attack]]<ref>Some 75 [[Magic]] note.</ref> to ''wield''.<!-- 80 [[Attack]] -->")).toBe('It requires 70 Attack to wield.');
     expect(wearText('{{Infobox Item\n|name = X\n|quest = [[Imp Catcher]]\n}}\n[[File:X detail.png|left|130px]]\nOne.\n{|class="wikitable"\n!Amount\n|-\n|350\n|}\n\nTwo.')).toBe('One.\nTwo.');
