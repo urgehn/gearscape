@@ -194,10 +194,11 @@ describe('classIndex', () => {
     expect(classes.placeholder('Cheap food')).toBe('food');
     expect(classes.placeholder('Cheap prayer')).toBe('prayerRestore');
     expect(classes.placeholder('MinPrice')).toBeNull();
-    expect(classes.fallbacks('superAntifire')).toEqual([{ to: 'antifire', warn: 'INV_NEEDS_SHIELD', onlyIds: null }]);
-    expect(classes.fallbacks('antifire')).toEqual([{ to: 'superAntifire', warn: null, onlyIds: null }]);
-    // Of the poison cures only Antidote++ keeps venom away, in each of its doses.
-    expect(classes.fallbacks('antivenom')).toEqual([{ to: 'antipoison', warn: null, onlyIds: [5952, 5958, 5956, 5954] }]);
+    expect(classes.fallbacks('superAntifire')).toEqual([{ to: 'antifire', warn: 'INV_NEEDS_SHIELD', onlyIds: null, enoughIds: null }]);
+    expect(classes.fallbacks('antifire')).toEqual([{ to: 'superAntifire', warn: null, onlyIds: null, enoughIds: null }]);
+    // Two doses of any poison cure clear venom; only Antidote++ keeps it away, in each of its doses.
+    expect(classes.fallbacks('antivenom')).toEqual([{ to: 'antipoison', warn: 'INV_VENOM_TO_POISON', onlyIds: null, enoughIds: [5952, 5958, 5956, 5954] }]);
+    expect(classes.fallbacks('antipoison')).toEqual([{ to: 'antivenom', warn: null, onlyIds: null, enoughIds: null }]);
     expect(classes.fallbacks('food')).toEqual([]);
     // First found in the order of the class: the mid bank holds Shark, the late bank Manta ray and Anglerfish.
     expect(classes.firstFound('food', contextFor(ofBank('mid')).ownership)).toEqual({ name: 'Shark', page: 'Shark', id: SHARK, have: 200 });
@@ -468,18 +469,19 @@ describe('inventory', () => {
     });
   });
 
-  it('an anti-venom is replaced only by Antidote++', () => {
+  it('an anti-venom is replaced by the best poison cure held, which says that it takes two doses, and a poison cure by an anti-venom', () => {
     expect(cellOf('Anti-venom+(4)', holding([[ANTIDOTE_PP_4, 6], [SUPERANTIPOISON_4, 4]]))).toMatchObject({
       status: 'substitute',
       chosen: itemView('Antidote++', ANTIDOTE_PP_4),
       reason: reason('INV_SUB_CLASS', { wikiItem: 'Anti-venom+(4)', chosen: 'Antidote++', clsText: 'poison protection' }),
-      warning: null,
+      warning: reason('INV_VENOM_TO_POISON', { chosen: 'Antidote++' }),
     });
     expect(cellOf('Anti-venom+(4)', holding([[SUPERANTIPOISON_4, 4]]))).toMatchObject({
-      status: 'missing',
-      chosen: null,
-      reason: reason('INV_MISSING', { item: 'Anti-venom+(4)', price: midPrice(prices()[ANTI_VENOM_PLUS_4]) }),
+      status: 'substitute',
+      chosen: itemView('Superantipoison', SUPERANTIPOISON_4),
+      warning: reason('INV_VENOM_TO_POISON', { chosen: 'Superantipoison' }),
     });
+    expect(cellOf('Superantipoison(4)', holding([[ANTI_VENOM_PLUS_4, 4]]))).toMatchObject({ status: 'substitute', chosen: itemView('Anti-venom+', ANTI_VENOM_PLUS_4), warning: null });
     // The mid bank holds Antidote++(4).
     expect(cellOf('Extended anti-venom+', ofBank('mid'))).toMatchObject({ status: 'substitute', chosen: itemView('Antidote++', ANTIDOTE_PP_4) });
   });
@@ -549,11 +551,12 @@ describe('inventory', () => {
       need: 1, have: 1, status: 'covered', held: 0, coveredBy: { ownedId: ABYSSAL_WHIP, wikiName: 'Abyssal whip', by: 'worn' }, reason: reason('INV_COVERED', { wikiItem: 'Abyssal whip', by: 'Abyssal whip', how: 'worn' }),
     });
     expect(reasonSentence(found[1].reason)).toBe('This setup wears Abyssal whip.');
-    // A second whip is carried as the wiki packs it.
-    expect(annotate(table(), holding([[ABYSSAL_WHIP, 2], [DRAGON_CLAWS]])).cells[1]).toMatchObject({ status: 'owned', held: 1, reason: gearSwitch });
-    // Not found, and no list of the page names it: the bank's best weapon of the style is in use already.
-    expect(found[2]).toMatchObject({ have: 0, status: 'covered', chosen: null, coveredBy: { ownedId: ABYSSAL_WHIP, by: 'worn' } });
-    expect(reasonSentence(found[2].reason)).toBe('This setup wears Abyssal whip, the best you have for the job of Bandos godsword.');
+    // A second whip is not packed beside the one in the hand.
+    expect(annotate(table(), holding([[ABYSSAL_WHIP, 2], [DRAGON_CLAWS]])).cells[1]).toMatchObject({ status: 'covered', held: 0 });
+    // Not found, and packed for its special attack: the claws, which the grid holds, are the special-attack
+    // weapon the bank has for it.
+    expect(found[2]).toMatchObject({ have: 0, status: 'covered', chosen: null, coveredBy: { ownedId: DRAGON_CLAWS, by: 'grid' } });
+    expect(reasonSentence(found[2].reason)).toBe('Dragon claws is packed already and does the job of Bandos godsword.');
 
     // The claws are on the table's special list (row 1), and the Voidwaker of its row 2 is found.
     // The setup carries it (Selection.special), so it stands in as the weapon already carried
@@ -666,17 +669,27 @@ describe('inventory', () => {
     });
   });
 
-  it('the two-potion member is named as the amendment names it', () => {
-    const both = cellOf('Super combat potion(4)', holding([[SUPER_ATTACK_4, 4], [SUPER_STRENGTH_4, 4]]));
+  it('the two-potion member takes two cells, one for each potion, and is named as the amendment names it', () => {
+    const held = [[SUPER_ATTACK_4, 4], [SUPER_STRENGTH_4, 4]];
+    const cellsOf = (n, account) => annotate(activityWith(`{{Inventory|${Array.from({ length: n }, () => 'Super combat potion(4)').join('|')}}}`), holding(account)).cells.slice(0, n);
 
-    expect(both).toMatchObject({
-      have: 0,
-      status: 'substitute',
-      // The picture is the first of the two potions.
-      chosen: itemView('Super attack', SUPER_ATTACK_4),
-      reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super attack with Super strength', clsText: 'melee boost' }),
-      warning: null,
-    });
+    const both = cellsOf(3, held);
+    for (const cell of both) {
+      expect(cell).toMatchObject({
+        have: 0,
+        status: 'substitute',
+        held: 1,
+        reason: reason('INV_SUB_CLASS', { wikiItem: 'Super combat potion(4)', chosen: 'Super attack with Super strength', clsText: 'melee boost' }),
+        warning: null,
+      });
+    }
+    // Each cell holds one potion, by turns, and is drawn as it.
+    expect(both.map((cell) => cell.chosen)).toEqual([itemView('Super attack', SUPER_ATTACK_4), itemView('Super strength', SUPER_STRENGTH_4), itemView('Super attack', SUPER_ATTACK_4)]);
+    // Where one potion runs out the other fills the cells that are left.
+    expect(cellsOf(4, [[SUPER_ATTACK_4, 1], [SUPER_STRENGTH_4, 4]]).map((cell) => cell.chosen.wikiName)).toEqual(['Super attack', 'Super strength', 'Super strength', 'Super strength']);
+    // One cell cannot hold two potions: the next of the class, else the one that raises the damage.
+    expect(cellOf('Super combat potion(4)', holding([...held, [COMBAT_POTION_4, 1]])).chosen).toEqual(itemView('Combat potion', COMBAT_POTION_4));
+    expect(cellOf('Super combat potion(4)', holding(held)).chosen).toEqual(itemView('Super strength', SUPER_STRENGTH_4));
     // One of the two is no member. Super strength by itself is offered after every member of the class;
     // Super attack by itself raises no damage, and is not.
     expect(cellOf('Super combat potion(4)', holding([[SUPER_STRENGTH_4, 4]]))).toMatchObject({
@@ -930,7 +943,7 @@ describe('inventory', () => {
     expect(result.cells[0]).toMatchObject({
       status: 'spare', standIn: null, coveredBy: { ownedId: ABYSSAL_WHIP, by: 'worn' }, reason: reason('INV_SPARE', { wikiItem: 'Dragon claws', chosen: 'Shark', why: 'worn', by: 'Abyssal whip' }),
     });
-    expect(reasonSentence(result.cells[0].reason)).toBe('This setup wears Abyssal whip, the best you have for the job of Dragon claws. The free slot holds more healing: Shark.');
+    expect(reasonSentence(result.cells[0].reason)).toBe('This setup wears Abyssal whip, which does the job of Dragon claws. The free slot holds more healing: Shark.');
   });
 
   it('says nothing of a class the table does not have', () => {
@@ -1105,8 +1118,8 @@ describe('inventory: switches from the bank', () => {
           reason: reason('INV_SWITCH_ROLE', { wikiItem: name, chosen, kind, ...(gear ? { slot, cls } : {}), variant: table(from).label }),
           standIn: { kind, variantId: `${SIRE}#g${from}`, slot, cls, ownedId: id },
         });
-        // The blowpipe fires nothing from the ammunition slot, where the Scorching bow fires arrows.
-        expect(cell.warning, `${where}: ${name}`).toEqual(chosen === 'Toxic blowpipe' ? reason('INV_SWITCH_AMMO', { chosen, wikiItem: name, wikiFires: 'arrow' }) : null);
+        // Nothing to bring with any of them: the blowpipe fires nothing from the ammunition slot.
+        expect(cell.warning, `${where}: ${name}`).toBeNull();
       }
       // Bracelet of slaughter has no role, and the Dramen staff is found as itself.
       expect(cellNamed(result, 'Bracelet of slaughter'), where).toMatchObject({ status: 'spare', standIn: null, coveredBy: null });
@@ -1178,8 +1191,8 @@ describe('inventory: switches from the bank', () => {
       const { special, roles } = onScreen(ctx, call);
       return annotateInventory(page.extras[0], ctx, { ...call, variant: null }, { mode: 'bank', special: [], carried: special, roles });
     };
-    // The Twisted bow takes the blowpipe the Ranged table wears (row 3); the Zaryte crossbow finds
-    // it taken and takes the Armadyl crossbow of row 4; the bolts then take Ruby bolts (e) of
+    // The Twisted bow takes the blowpipe the Ranged table wears (row 3); the Zaryte crossbow, another
+    // kind of weapon beside it, takes the Armadyl crossbow of row 4; the bolts then take Ruby bolts (e) of
     // ammo row 2, which the Armadyl crossbow fires. Weapon cells are judged first, so the bolts
     // read the crossbow also where the wiki writes them before it.
     for (const cells of [['Twisted bow', 'Zaryte crossbow', 'Ruby dragon bolts (e)', 'Shark'], ['Ruby dragon bolts (e)', 'Twisted bow', 'Zaryte crossbow', 'Shark']]) {
@@ -2193,7 +2206,7 @@ describe('inventory: the grid of Void with switches', () => {
     expect(checkInventory(result, grid, ctx, call, 'bank', { special: [] })).toEqual(some(/^slot 1: the cell is not the wiki's/));
   });
 
-  it('inventory: a cell the tab wears with every held copy is dropped, and no other inventory has the keys of a switches grid', () => {
+  it('inventory: a cell the tab wears is dropped, and no other inventory has the keys of a switches grid', () => {
     // The tab wears the bank's one Elite void top: its cell is dropped, in no cell, line or folded list.
     const { result, check } = laid('Elite void top|Shark', holding([[ELITE_VOID_TOP], [SHARK, 2]]), [], [ELITE_VOID_TOP]);
     expect(result.dropped).toEqual([{ where: 'cells', at: 0, raw: 'Elite void top' }]);
@@ -2203,10 +2216,10 @@ describe('inventory: the grid of Void with switches', () => {
     expect(result.notFound).toEqual([]);
     expect(check()).toEqual([]);
     expect(check((copy) => { copy.dropped = []; })).toEqual(some(/^dropped: rule 22: Elite void top is worn with every held copy, and it is not dropped/));
-    // With a second top held, one is worn and the cell keeps the other.
+    // A second top held is not packed beside the one worn.
     const two = laid('Elite void top|Shark', holding([[ELITE_VOID_TOP, 2], [SHARK, 2]]), [], [ELITE_VOID_TOP]);
-    expect(two.result.dropped).toEqual([]);
-    expect(two.result.cells[0]).toMatchObject({ raw: 'Elite void top', status: 'owned', held: 1 });
+    expect(two.result.dropped).toEqual([{ where: 'cells', at: 0, raw: 'Elite void top' }]);
+    expect(two.check()).toEqual([]);
     // Any other inventory, and the switches option in Recommended, keep the wiki's grid.
     const plain = annotate(activityWith('{{Inventory|Elite void top|Shark}}'), holding([[ELITE_VOID_TOP], [SHARK, 2]]));
     for (const key of ['switches', 'pushed', 'switchesOver', 'dropped']) expect(plain, key).not.toHaveProperty(key);

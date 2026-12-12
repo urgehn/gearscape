@@ -731,7 +731,8 @@ describe('select', () => {
     expect(bow.weapon.pick).toMatchObject({ ownedId: VENATOR_BOW, wikiRow: 1 });
     expect(bow.ammo.pick).toMatchObject({ ownedId: DRAGON_ARROW, wikiRow: null });
     expect(bow.ammo.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 60 }));
-    expect(bow.ammo.warnings).toEqual([reason('AMMO_TIER_UNVERIFIED', { ammo: 'Dragon arrow', weapon: 'Venator bow' })]);
+    // The wiki's page of the arrows names the Venator bow among those that fire dragon arrows.
+    expect(bow.ammo.warnings).toEqual([]);
     expect(bow.ammo.skipped).toEqual([]);
     // Without arrows in the bank the slot is empty; the blessing is no ammunition for a bow.
     expect(select(table, holding([VENATOR_BOW, RADAS_BLESSING_4])).slots.ammo).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }) });
@@ -977,7 +978,7 @@ describe('select', () => {
     expect(filled.pick).toMatchObject({ ownedId: DIAMOND_BOLTS_E, wikiRow: null });
     // Diamond bolts (e) have ranged strength 105, Ruby bolts (e) 103.
     expect(filled.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 105 }));
-    expect(filled.warnings).toEqual([reason('AMMO_TIER_UNVERIFIED', { ammo: 'Diamond bolts (e)', weapon: 'Rune crossbow' })]);
+    expect(filled.warnings).toEqual([]);
     // Nothing of the kind at all.
     const none = select(table, holding([RUNE_CROSSBOW, arrows, HOLY_BLESSING])).slots.ammo;
     expect(none.pick).toBeNull();
@@ -1018,19 +1019,39 @@ describe('select', () => {
     expect(blessing.warnings).toEqual([]);
   });
 
-  it('AMMO_TIER_UNVERIFIED when the ammunition is listed above the weapon', () => {
+  it('a bow or a crossbow wears no ammunition above what it fires', () => {
     const table = syntheticActivity({ weapon: ['Dragon hunter crossbow', 'Rune crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)'] });
     const bolts = (id) => ({ id, qty: 2000 });
-    const warning = (ammo) => reason('AMMO_TIER_UNVERIFIED', { ammo, weapon: 'Rune crossbow' });
+
+    // A Rune crossbow fires up to runite bolts: the dragon bolts of row 1 are for the one above it.
+    const alone = select(table, holding([RUNE_CROSSBOW, bolts(21944)])).slots.ammo;
+    expect(alone.pick).toBeNull();
+    expect(skips(alone)).toEqual([['Ruby dragon bolts (e)', 'SKIP_AMMO_KIND'], ['Ruby bolts (e)', 'NOT_FOUND']]);
+    const both = select(table, holding([RUNE_CROSSBOW, bolts(21944), bolts(RUBY_BOLTS_E)])).slots.ammo;
+    expect(both.pick).toMatchObject({ ownedId: RUBY_BOLTS_E, wikiRow: 2 });
+    expect(both.warnings).toEqual([]);
+    // A Dragon hunter crossbow fires them.
+    expect(select(table, holding([21012, bolts(21944), bolts(RUBY_BOLTS_E)])).slots.ammo.pick).toMatchObject({ ownedId: 21944, wikiRow: 1 });
+    // The same for arrows, and for a fill: a Magic shortbow fires up to amethyst arrows.
+    const bow = select(syntheticActivity({ weapon: ['Magic shortbow'] }), holding([861, bolts(DRAGON_ARROW), bolts(RUNE_ARROW)])).slots.ammo;
+    expect(bow.pick).toMatchObject({ ownedId: RUNE_ARROW, wikiRow: null });
+  });
+
+  it('AMMO_TIER_UNVERIFIED when the ammunition is listed above a weapon whose ammunition is not known', () => {
+    // What a Phoenix crossbow fires is in no table of weapons.js.
+    const table = syntheticActivity({ weapon: ['Dragon hunter crossbow', 'Phoenix crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)'] });
+    const bolts = (id) => ({ id, qty: 2000 });
+    const warning = (ammo) => reason('AMMO_TIER_UNVERIFIED', { ammo, weapon: 'Phoenix crossbow' });
+    const PHOENIX_CROSSBOW = 767;
 
     // The weapon of row 2 with the bolts of row 1: the wiki wrote those for the crossbow above.
-    expect(select(table, holding([RUNE_CROSSBOW, bolts(21944)])).slots.ammo.warnings).toEqual([warning('Ruby dragon bolts (e)')]);
+    expect(select(table, holding([PHOENIX_CROSSBOW, bolts(21944)])).slots.ammo.warnings).toEqual([warning('Ruby dragon bolts (e)')]);
     // Row 2 with row 2.
-    expect(select(table, holding([RUNE_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots.ammo.warnings).toEqual([]);
+    expect(select(table, holding([PHOENIX_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots.ammo.warnings).toEqual([]);
     // A weapon the list does not name: nothing says the listed bolts are its bolts.
-    const fill = select(syntheticActivity({ weapon: ['Dragon hunter crossbow'], ammo: ['Ruby bolts (e)'] }), holding([RUNE_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots;
+    const fill = select(syntheticActivity({ weapon: ['Dragon hunter crossbow'], ammo: ['Ruby bolts (e)'] }), holding([PHOENIX_CROSSBOW, bolts(RUBY_BOLTS_E)])).slots;
     expect(fill.weapon.reason.code).toBe('FILL_STAT');
-    expect(fill.ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 1, of: 1 }));
+    expect(fill.ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Phoenix crossbow', row: 1, of: 1 }));
     expect(fill.ammo.warnings).toEqual([warning('Ruby bolts (e)')]);
   });
 
@@ -1105,13 +1126,13 @@ describe('select', () => {
     expect(onTask.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
 
     // Ammunition is compared with what the setup can use of its kind. The wiki lists the
-    // dragon arrows for another weapon; they are passed over, with the wiki's own words. The
+    // dragon arrows for another weapon, and the bow does not fire them: they are passed over. The
     // rune arrows (ranged strength 49) are the best arrows this setup can use, and are worn.
     const bow = syntheticActivity({ weapon: ['Magic shortbow (i)'], ammo: ['Dragon arrow {only if using a crossbow}'] });
     const MAGIC_SHORTBOW_I = 12788;
     const arrows = (id) => ({ id, qty: 500 });
     const weaker = select(bow, holding([MAGIC_SHORTBOW_I, arrows(DRAGON_ARROW), arrows(RUNE_ARROW)])).slots.ammo;
-    expect(skips(weaker)).toEqual([['Dragon arrow', 'SKIP_CONDITION']]);
+    expect(skips(weaker)).toEqual([['Dragon arrow', 'SKIP_AMMO_KIND']]);
     expect(weaker.pick).toMatchObject({ ownedId: RUNE_ARROW, wikiRow: null });
     expect(weaker.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged strength', value: 49 }));
     expect(reasonSentence(weaker.reason)).toBe("Not on the wiki's list for this setup. Highest ranged strength among the items found in your synced bank that this setup can use (49).");

@@ -10,15 +10,18 @@ import { annotateInventory, checkInventory } from '../../../src/shared/setup/inv
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
-import { hasOwnJob, otherStyle, swapFor, tableOfClass, takeOver } from '../../../src/shared/setup/takeover.js';
+import { otherStyle, swapFor, tableOfClass, takeOver } from '../../../src/shared/setup/takeover.js';
 import { accountWith, callFor, contextFor, index, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
+const AMULET_OF_GLORY = 1704;
+const ARMADYL_CROSSBOW = 11785;
 const AHRIMS_HOOD = 4708;
 const ARDOUGNE_CLOAK_2 = 13122;
 const ARDOUGNE_CLOAK_3 = 13123;
 const BANDOS_GODSWORD = 11804;
 const DHAROKS_HELM = 4716;
+const DRAGON_ARROW = 11212;
 const DRAGON_CLAWS = 13652;
 const DRAGON_DAGGER_P = 5698;
 const DRAGON_DEFENDER = 12954;
@@ -26,12 +29,16 @@ const ELYSIAN_SPIRIT_SHIELD = 12817;
 const FIRE_CAPE = 6570;
 const HELM_OF_NEITIZNOT = 10828;
 const LEATHER_GLOVES = 1059;
+const MAGIC_SHORTBOW = 861;
 const MASORI_BODY = 27229;
 const MYSTIC_HAT = 4089;
 const MYSTIC_ROBE_BOTTOM = 4093;
 const MYSTIC_ROBE_TOP = 4091;
+const RUBY_BOLTS_E = 9242;
+const RUNE_CROSSBOW = 9185;
 const SERPENTINE_HELM = 12931;
 const SHARK = 385;
+const STEEL_PICKAXE = 1269;
 const TOXIC_BLOWPIPE = 12926;
 const TRIDENT_OF_THE_SEAS = 11907;
 const TWISTED_BOW = 20997;
@@ -74,12 +81,11 @@ function below(names, held, n = 0) {
 }
 
 describe('takeover: what stands in for a wiki item', () => {
-  it('takeover: a version of the item itself comes first: without its upgrade, or of a lower diary tier', () => {
+  it('takeover: a version of the item itself comes first: without its upgrade, or of another diary tier', () => {
     expect(stood(answered('Masori body (f)', [MASORI_BODY, MYSTIC_ROBE_TOP]))).toEqual(['version', 'Masori body', null]);
-    // The highest tier held at or below the wiki's. A higher one is no version of a lower: it stands in
-    // as what the page's setup of the style wears.
+    // The highest tier held, above the wiki's too: a higher one does what a lower one does.
     expect(stood(answered('Ardougne cloak 4', [ARDOUGNE_CLOAK_2, ARDOUGNE_CLOAK_3]))).toEqual(['version', 'Ardougne cloak 3', null]);
-    expect(stood(answered('Ardougne cloak 1', [ARDOUGNE_CLOAK_2, ARDOUGNE_CLOAK_3]))).toEqual(['page', 'Ardougne cloak 3', 'Melee']);
+    expect(stood(answered('Ardougne cloak 1', [ARDOUGNE_CLOAK_2, ARDOUGNE_CLOAK_3]))).toEqual(['version', 'Ardougne cloak 3', null]);
     // In use, the version does the job.
     expect(answered('Masori body (f)', [MASORI_BODY], { use: { [MASORI_BODY]: 'worn' } })).toMatchObject({ covered: { ownedId: MASORI_BODY, by: 'worn' } });
     // A copy the user marked as unusable is none.
@@ -108,25 +114,69 @@ describe('takeover: what stands in for a wiki item', () => {
     expect(tableOfClass(activity, 'melee').label).toBe('Melee');
   });
 
-  it('takeover: a weapon that stands in for an earlier cell settles nothing, and a worn one does', () => {
-    const bows = [TWISTED_BOW, TOXIC_BLOWPIPE];
-    // Both ranged weapons of the list: the first free one, in the order of the tables.
-    expect(stood(answered('Bow of Faerdhinen (c)', bows))?.[0]).toBe('page');
-    expect(answered('Bow of Faerdhinen (c)', bows, { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW } });
-    expect(stood(answered('Bow of Faerdhinen (c)', bows, { use: { [TWISTED_BOW]: 'stood' } }))?.[1]).toBe('Toxic blowpipe');
+  it('takeover: a weapon in use does the job of another of its style, however it is in use', () => {
+    const bows = [TWISTED_BOW, TOXIC_BLOWPIPE, [DRAGON_ARROW, 200]];
+    // Both ranged weapons of the list: the first that is ready, in the order of the tables.
+    expect(stood(answered('Bow of Faerdhinen (c)', bows))).toEqual(['page', 'Twisted bow', 'Ranged']);
+    expect(answered('Bow of Faerdhinen (c)', bows, { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW, by: 'worn' } });
+    // Standing in for an earlier cell, it is packed already: the next best weapon is not packed as well.
+    expect(answered('Bow of Faerdhinen (c)', bows, { use: { [TWISTED_BOW]: 'grid' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW, by: 'grid' } });
+    // However many copies are held.
+    expect(answered('Bow of Faerdhinen (c)', [[TWISTED_BOW, 3], [DRAGON_ARROW, 200]], { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW } });
   });
 
-  it('takeover: an item of no style takes only what the wiki writes beside it, and one with a job of its own nothing', () => {
+  it('takeover: a second kind of weapon the wiki packs beside the one in use is packed too, where the page lists one the bank has free', () => {
+    const activity = syntheticTables([
+      { label: 'Melee', slots: { ...MELEE, weapon: ['Abyssal whip'] } },
+      { label: 'Ranged', slots: { ...RANGED, weapon: ['Twisted bow', 'Zaryte crossbow', 'Toxic blowpipe', 'Armadyl crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)'] } },
+    ], ['{{Inventory|Zaryte crossbow}}']);
+    const forCrossbow = (held) => {
+      const ctx = contextFor(holding(held));
+      const call = callFor(activity, activity.variants[0]);
+      const [cell] = activity.extras[0].cells;
+      const role = createRoleBook(ctx, call, { worn: [], carried: [] }).roleOf(cell.ref);
+      return takeOver(ctx, call, cell.ref, role, (id) => (id === TOXIC_BLOWPIPE ? 'grid' : null), { weapons: [TOXIC_BLOWPIPE] });
+    };
+    // The blowpipe is packed; the crossbow of the list is another kind of weapon, with its bolts.
+    expect(stood(forCrossbow([TOXIC_BLOWPIPE, ARMADYL_CROSSBOW, [RUBY_BOLTS_E, 200]]))).toEqual(['row', 'Armadyl crossbow', 'Ranged']);
+    // Without bolts it is of no use beside the blowpipe, and one the page does not list is not packed.
+    expect(forCrossbow([TOXIC_BLOWPIPE, ARMADYL_CROSSBOW])).toMatchObject({ covered: { ownedId: TOXIC_BLOWPIPE } });
+    expect(forCrossbow([TOXIC_BLOWPIPE, RUNE_CROSSBOW, [RUBY_BOLTS_E, 200]])).toMatchObject({ covered: { ownedId: TOXIC_BLOWPIPE } });
+  });
+
+  it('takeover: a weapon that is ready comes before one without its ammunition or its charges, and either says what it lacks', () => {
+    const bow = (held, options) => answered('Bow of Faerdhinen (c)', held, options);
+    // No arrows: the blowpipe of the next row is taken, and the Twisted bow alone stands in with a word.
+    expect(stood(bow([TWISTED_BOW, TOXIC_BLOWPIPE]))?.[1]).toBe('Toxic blowpipe');
+    expect(bow([TWISTED_BOW]).stand).toMatchObject({ ownedId: TWISTED_BOW, lacks: 'ammo' });
+    expect(bow([TWISTED_BOW, [DRAGON_ARROW, 200]]).stand).toMatchObject({ ownedId: TWISTED_BOW, lacks: null });
+    // Arrows it cannot fire are none.
+    expect(bow([MAGIC_SHORTBOW, [DRAGON_ARROW, 200]]).stand).toMatchObject({ ownedId: MAGIC_SHORTBOW, lacks: 'ammo' });
+    // In use it does the job all the same.
+    expect(bow([TWISTED_BOW, TOXIC_BLOWPIPE], { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW } });
+  });
+
+  it('takeover: a piece of another style stands in only where it gives the style something', () => {
+    // Fire cape: +1 of every attack. It is worn for melee, and is no ranged or magic cape.
+    expect(answered("Ava's assembler", [FIRE_CAPE])).toBeNull();
+    expect(answered('Imbued god cape', [FIRE_CAPE])).toBeNull();
+    // The Amulet of glory gives every style 10, and is what the Ranged table's setup wears.
+    const ranged = syntheticTables([{ label: 'Ranged', slots: { ...RANGED, weapon: ['Twisted bow'], neck: ['Necklace of anguish', 'Amulet of glory'] } }], ['{{Inventory|Necklace of anguish}}']);
+    const ctx = contextFor(holding([AMULET_OF_GLORY, TWISTED_BOW]));
+    const call = callFor(ranged, ranged.variants[0]);
+    const [cell] = ranged.extras[0].cells;
+    const role = createRoleBook(ctx, call, { worn: [], carried: [] }).roleOf(cell.ref);
+    expect(takeOver(ctx, call, cell.ref, role, () => null)?.stand).toMatchObject({ ownedId: AMULET_OF_GLORY });
+  });
+
+  it('takeover: an item of no style takes only what the wiki writes beside it, and one with a job of its own only what does that', () => {
     // Leather gloves give no style anything, and are no Expeditious bracelet.
     expect(answered('Expeditious bracelet', [LEATHER_GLOVES])).toBeNull();
     expect(answered('Spectral spirit shield', [DRAGON_DEFENDER, ELYSIAN_SPIRIT_SHIELD])).toBeNull();
-    // A tool is no weapon to fight with, whatever its bonuses.
-    expect(hasOwnJob('Rune pickaxe')).toBe(true);
-    expect(hasOwnJob('Dramen staff')).toBe(true);
-    expect(hasOwnJob('Abyssal whip')).toBe(false);
-    expect(hasOwnJob('Bandos godsword')).toBe(false);
-    expect(hasOwnJob(null)).toBe(false);
+    // A tool is no weapon to fight with, whatever its bonuses: only another pickaxe mines.
     expect(answered('Rune pickaxe', [ABYSSAL_WHIP])).toBeNull();
+    expect(stood(answered('Rune pickaxe', [ABYSSAL_WHIP, STEEL_PICKAXE]))).toEqual(['job', 'Steel pickaxe', null]);
+    expect(answered('Rune pickaxe', [STEEL_PICKAXE], { use: { [STEEL_PICKAXE]: 'worn' } })).toMatchObject({ covered: { ownedId: STEEL_PICKAXE } });
     // Guthan's heals as a whole set: no other helm does that.
     expect(answered("Guthan's helm", [DHAROKS_HELM])).toBeNull();
   });
@@ -216,8 +266,10 @@ describe('takeover: no slot of the wiki stands empty while the bank holds food',
     expect(result.cells.slice(0, 4).map((cell) => cell.held)).toEqual([1, 1, 1, 1]);
     expect(result.cells[0]).toMatchObject({ status: 'spare', chosen: { wikiName: 'Shark' }, coveredBy: { ownedId: HELM_OF_NEITIZNOT, by: 'worn' } });
     expect(result.cells[1]).toMatchObject({ status: 'spare', coveredBy: null });
-    // The whip of the setup does the job of the godsword, in both its cells.
-    for (const cell of result.cells.slice(2, 4)) expect(cell).toMatchObject({ status: 'spare', chosen: { wikiName: 'Shark' }, coveredBy: { ownedId: ABYSSAL_WHIP, by: 'worn' } });
+    // A godsword is packed for its special attack, which the whip does not have: the dagger takes its
+    // first cell, and the second holds food.
+    expect(result.cells[2]).toMatchObject({ status: 'substitute', chosen: { wikiName: 'Dragon dagger(p++)' }, standIn: { kind: 'anySpecial' } });
+    expect(result.cells[3]).toMatchObject({ status: 'spare', chosen: { wikiName: 'Shark' }, coveredBy: { ownedId: DRAGON_DAGGER_P, by: 'grid' } });
 
     // With two sharks one slot stays free, and the check says nothing: no food is left for it.
     const short = below(['Torva full helm', 'Guthix rest', 'Shark'], [HELM_OF_NEITIZNOT, ABYSSAL_WHIP, [SHARK, 2]]);

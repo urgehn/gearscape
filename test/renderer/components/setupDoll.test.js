@@ -208,8 +208,15 @@ describe('From my bank', () => {
     expect(markup).not.toContain('id="setup-slot-');
   });
 
-  it('the card of a slot says the name, the one reason and every warning, word for word', () => {
+  // The bank's setup with a warning on its ammunition, written in here.
+  const withWarning = () => {
     const view = setupView('bank');
+    view.result.slots.ammo.warnings = [reason('AMMO_TIER_UNVERIFIED', { ammo: 'Ruby bolts (e)', weapon: 'Rune crossbow' })];
+    return view;
+  };
+
+  it('the card of a slot says the name, the one reason and every warning, word for word', () => {
+    const view = withWarning();
     const markup = draw(view);
 
     for (const slot of WORN_SLOTS) {
@@ -226,7 +233,7 @@ describe('From my bank', () => {
   });
 
   it('marks a pick that is an estimate, one that is required and one with a warning, in words on its card', () => {
-    const markup = draw(setupView('bank'));
+    const markup = draw(withWarning());
     const marks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, marksIn(slotOf(markup, slot))]));
 
     // Vorkath for the mid bank: the helm, the boots and the ring are estimates; the shield is
@@ -305,7 +312,7 @@ describe('From my bank', () => {
     expect(closed).toContain('<button type="button" class="fold-toggle setup-key" id="fold-key" data-action="fold" data-fold="key" aria-expanded="false"><span class="fold-sign" aria-hidden="true"></span>Key</button>');
     expect(closed).not.toContain('doll-legend');
 
-    const markup = draw(setupView('bank'), { folds: { key: true } });
+    const markup = draw(withWarning(), { folds: { key: true } });
     const legend = elementOf(markup, '<div class="doll-legend">');
     expect(elementOf(markup, '<div class="doll-col doll-side">')).toContain('<p class="doll-hint">Hover: why it was chosen · Select: everything behind the choice</p><div class="doll-legend">');
     expect(markup).toContain('data-fold="key" aria-expanded="true">');

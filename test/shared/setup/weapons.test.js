@@ -9,6 +9,7 @@ import {
   LABEL_HINT_IGNORE,
   ammoFits,
   ammoKindOf,
+  ammoTierKnown,
   gearClass,
   isUsableWeapon,
   labelClass,
@@ -609,5 +610,47 @@ describe('labelClass', () => {
     const punish = activity('Doom of Mokhaiotl/Strategies').variants[2];
     expect(punish).toMatchObject({ label: 'Melee Punish', combatClass: null });
     expect(labelClass(punish)).toBe('melee');
+  });
+});
+
+describe('the tiers of ammunition', () => {
+  const named = (name) => {
+    const found = equipment().find((entry) => entry.name === name);
+    if (!found) throw new Error(`the equipment slice has no "${name}"`);
+    return found;
+  };
+  // A row the slice does not hold: of the weapons and the ammunition only the name and the kind count.
+  const bowLike = (name) => ({ ...named('Maple shortbow'), name });
+  const crossbowLike = (name) => ({ ...named('Rune crossbow'), name });
+  const ammo = (name) => ({ ...named('Rune arrow'), name });
+
+  it('a crossbow fires bolts up to its own metal, and dragon bolts need a dragon crossbow or better', () => {
+    for (const name of ['Runite bolts', 'Ruby bolts (e)', 'Diamond bolts (e)', 'Broad bolts', 'Dragonstone bolts (e)', 'Onyx bolts (e)']) expect(ammoFits(ammo(name), crossbowLike('Rune crossbow')), name).toBe(true);
+    for (const name of ['Dragon bolts', 'Ruby dragon bolts (e)', 'Diamond dragon bolts (e)']) {
+      expect(ammoFits(ammo(name), crossbowLike('Rune crossbow')), name).toBe(false);
+      for (const weapon of ['Dragon crossbow', 'Armadyl crossbow', 'Zaryte crossbow']) expect(ammoFits(ammo(name), crossbowLike(weapon)), `${name}, ${weapon}`).toBe(true);
+    }
+    expect(ammoFits(ammo('Ruby bolts (e)'), crossbowLike('Mithril crossbow'))).toBe(false);
+    expect(ammoFits(ammo('Ruby bolts (e)'), crossbowLike('Adamant crossbow'))).toBe(true);
+  });
+
+  it('a wooden bow fires arrows up to the metal of its wood, and dragon arrows need a Twisted or a Dark bow', () => {
+    expect(ammoFits(ammo('Rune arrow'), bowLike('Yew shortbow'))).toBe(true);
+    expect(ammoFits(ammo('Amethyst arrow'), bowLike('Yew shortbow'))).toBe(false);
+    expect(ammoFits(ammo('Amethyst arrow'), bowLike('Magic shortbow (i)'))).toBe(true);
+    expect(ammoFits(ammo('Dragon arrow'), bowLike('Magic shortbow (i)'))).toBe(false);
+    for (const weapon of ['Twisted bow', 'Dark bow', 'Venator bow']) expect(ammoFits(ammo('Dragon arrow'), bowLike(weapon)), weapon).toBe(true);
+    expect(ammoFits(ammo('Adamant arrow'), bowLike('Maple shortbow'))).toBe(true);
+    expect(ammoFits(ammo('Rune arrow'), bowLike('Maple shortbow'))).toBe(false);
+  });
+
+  it('another kind of ammunition never fits, and what is not known sets no limit', () => {
+    expect(ammoFits(ammo('Rune arrow'), crossbowLike('Rune crossbow'))).toBe(false);
+    expect(ammoFits(ammo('Runite bolts'), bowLike('Twisted bow'))).toBe(false);
+    expect(ammoTierKnown(ammo('Runite bolts'), crossbowLike('Rune crossbow'))).toBe(true);
+    expect(ammoTierKnown(ammo('Runite bolts'), crossbowLike('Phoenix crossbow'))).toBe(false);
+    expect(ammoFits(ammo('Runite bolts'), crossbowLike('Phoenix crossbow'))).toBe(true);
+    // A ballista fires javelins, which have no tiers here.
+    expect(ammoTierKnown({ ...named('Rune arrow'), name: 'Dragon javelin' }, row(HEAVY_BALLISTA))).toBe(true);
   });
 });

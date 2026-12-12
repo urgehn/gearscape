@@ -353,7 +353,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     views: 9500,
     pages: 155,
     threw: 0,
-    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, page: 31, bank: 20, anySpecial: 9, swap: 7 },
+    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7 },
     covered: 40,
     spare: 3100,
     empty: 5,
@@ -382,7 +382,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch views checked: 9500',
       'sets switch pages built as activities of their own: 155',
       'sets switch builds that threw: 0',
-      'sets switch cells stood in: 1330',
+      'sets switch cells stood in: 1344',
       'sets switch cells stood in cell: 206',
       'sets switch cells stood in listed: 613',
       'sets switch cells stood in row: 155',
@@ -390,6 +390,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch cells stood in special: 191',
       'sets switch cells stood in carried: 80',
       'sets switch cells stood in version: 12',
+      'sets switch cells stood in job: 14',
       'sets switch cells stood in page: 31',
       'sets switch cells stood in bank: 20',
       'sets switch cells stood in anySpecial: 9',
@@ -411,7 +412,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     const report = dryRunReport({ ...cleanStats(), switches: cleanSwitches() });
     for (const line of report) expect(line).toMatch(LINE);
     const own = report.filter((line) => line.startsWith('sets switch'));
-    expect(own).toHaveLength(27);
+    expect(own).toHaveLength(28);
     expect(report.slice(-own.length)).toEqual(own);
     expect(dryRunReport(cleanStats()).filter((line) => line.startsWith('sets'))).toEqual([]);
   });

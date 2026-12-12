@@ -103,6 +103,11 @@ const CATALOGUE = [
   // which the counts below cut by position.
   'INV_SWITCH_ROLE RULE info',
   'INV_SWITCH_AMMO RULE warn',
+  // What the review of the no-blank-cells work added: a stand-in without its ammunition, an item packed
+  // for a job of its own, and a poison cure for an anti-venom.
+  'INV_SWITCH_NO_AMMO RULE warn',
+  'INV_SWITCH_JOB RULE info',
+  'INV_VENOM_TO_POISON WIKI warn',
   // The bank takes over the cells the wiki's items leave (the no-blank-cells work).
   'INV_COVERED RULE info',
   'INV_SWITCH_SWAP RULE info',
@@ -929,8 +934,8 @@ const SENTENCES = [
     "Bandos godsword was not found in your synced bank. Dragon dagger(p++) stands in as the special-attack weapon: the wiki's gear tables list it as a special-attack weapon for other fights.",
   ],
   ['INV_COVERED', { wikiItem: 'Abyssal whip', by: 'Abyssal whip', how: 'worn' }, 'This setup wears Abyssal whip.'],
-  ['INV_COVERED', { wikiItem: 'Scorching bow', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, the best you have for the job of Scorching bow.'],
-  ['INV_COVERED', { wikiItem: 'Zaryte crossbow', by: 'Toxic blowpipe', how: 'grid' }, 'Toxic blowpipe is packed already, the best you have for the job of Zaryte crossbow.'],
+  ['INV_COVERED', { wikiItem: 'Scorching bow', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, which does the job of Scorching bow.'],
+  ['INV_COVERED', { wikiItem: 'Zaryte crossbow', by: 'Toxic blowpipe', how: 'grid' }, 'Toxic blowpipe is packed already and does the job of Zaryte crossbow.'],
   [
     'INV_SWITCH_SWAP',
     { worn: 'Twisted bow', chosen: 'Trident of the Seas', slot: 'weapon', style: 'magic', variant: 'Magic' },
@@ -942,8 +947,8 @@ const SENTENCES = [
     'Only 2 of 12 Anglerfish were found in your synced bank. Shark is the best food left there.',
   ],
   ['INV_SUB_SHORT', { wikiItem: 'Anglerfish', chosen: 'Shark', clsText: 'food' }, 'Anglerfish was not found in your synced bank. Shark is the best food left there.'],
-  ['INV_SPARE', { wikiItem: 'Scorching bow', chosen: 'Shark', why: 'worn', by: 'Twisted bow' }, 'This setup wears Twisted bow, the best you have for the job of Scorching bow. The free slot holds more healing: Shark.'],
-  ['INV_SPARE', { wikiItem: 'Zaryte crossbow', chosen: 'Shark', why: 'grid', by: 'Toxic blowpipe' }, 'Toxic blowpipe is packed already, the best you have for the job of Zaryte crossbow. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Scorching bow', chosen: 'Shark', why: 'worn', by: 'Twisted bow' }, 'This setup wears Twisted bow, which does the job of Scorching bow. The free slot holds more healing: Shark.'],
+  ['INV_SPARE', { wikiItem: 'Zaryte crossbow', chosen: 'Shark', why: 'grid', by: 'Toxic blowpipe' }, 'Toxic blowpipe is packed already and does the job of Zaryte crossbow. The free slot holds more healing: Shark.'],
   ['INV_SPARE', { wikiItem: 'Purple sweets', chosen: 'Shark', why: 'short', have: 3, need: 10 }, 'The wiki packs 10 Purple sweets, and 3 were found in your synced bank. The free slot holds more healing: Shark.'],
   ['INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }, 'Guthix rest was not found in your synced bank, and GearScape knows no stand-in for it there. The free slot holds more healing: Shark.'],
   [
@@ -982,6 +987,9 @@ const SENTENCES = [
     { chosen: 'Toxic blowpipe', wikiItem: 'Twisted bow', wikiFires: 'arrow' },
     'Toxic blowpipe takes no ammunition in the ammunition slot, where Twisted bow fires arrows.',
   ],
+  ['INV_SWITCH_NO_AMMO', { chosen: 'Twisted bow', fires: 'arrow' }, 'Twisted bow fires arrows, and none it can use were found in your synced bank.'],
+  ['INV_SWITCH_JOB', { wikiItem: 'Dragon pickaxe', chosen: 'Rune pickaxe' }, 'Dragon pickaxe was not found in your synced bank. Rune pickaxe does the same job.'],
+  ['INV_VENOM_TO_POISON', { chosen: 'Antidote++' }, 'One dose of Antidote++ turns venom into poison, and a second dose cures that.'],
   ['INV_REQUIRED', { against: 'Rockslugs' }, 'Needed for Rockslugs.'],
   ['INV_AUTOFINISH', { against: 'Rockslugs' }, 'Your account has the auto-finish unlock for Rockslugs.'],
   [
@@ -1792,9 +1800,10 @@ describe('reasons: the catalogue', () => {
     // INV_SWITCH_AMMO, in 9.6), 2 of its task 6 (SET_COMPANION and SET_PIECE_FOR, in 9.2), and 6
     // of its task 7 (SET_TAB to VOID_NOT_LISTED, in 9.5), and 5 of its task 8 (SWITCHES_TAB to
     // SWITCH_MISSING, in 9.5, and INV_SWITCH_STYLE, in 9.6): 220 + 2 + 2 + 6 + 5. And
-    // 4 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT and INV_SPARE, in 9.6).
-    expect(codes).toHaveLength(239);
-    expect(new Set(codes).size).toBe(239);
+    // 7 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
+    // INV_SWITCH_NO_AMMO, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
+    expect(codes).toHaveLength(242);
+    expect(new Set(codes).size).toBe(242);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

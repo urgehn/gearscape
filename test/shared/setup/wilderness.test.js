@@ -419,6 +419,8 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
   const LEAF_BLADED_SWORD = 11902;
   const ZAMORAKIAN_HASTA = 11889;
   const RUNE_CROSSBOW = 9185;
+  // It fires dragon bolts, which a Rune crossbow does not.
+  const DRAGON_CROSSBOW = 21902;
   const DIAMOND_BOLTS_E = 9243;
   const DIAMOND_DRAGON_BOLTS_E = 21946;
   const CROSSBOW = 'Crossbow & shield';
@@ -521,16 +523,16 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
   });
 
   it('wilderness: dear bolts give way to found bolts within the limit', () => {
-    // The King Black Dragon's crossbow table, the mid bank's Rune crossbow and Diamond bolts (e)
+    // The King Black Dragon's crossbow table, a Dragon crossbow in the mid bank and its Diamond bolts (e)
     // (127 each: 100 cost 12,700) and, added, Diamond dragon bolts (e) of row 1 (2,734 each: 100
     // cost 273,400, more than 25,000).
-    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
+    const ctx = holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]));
     const selection = wild(KING_BLACK_DRAGON, CROSSBOW, ctx);
     const { ammo } = selection.slots;
 
-    expect(pickOf(selection, 'weapon').ownedId).toBe(RUNE_CROSSBOW);
+    expect(pickOf(selection, 'weapon').ownedId).toBe(DRAGON_CROSSBOW);
     expect(ammo.pick.ownedId).toBe(DIAMOND_BOLTS_E);
-    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }));
+    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Dragon crossbow', row: 2, of: 4 }));
     expect(ammo.skipped.map((skip) => [skip.ref.wikiName, skip.reason])).toEqual([
       ['Diamond dragon bolts (e)', reason('SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: price(DIAMOND_DRAGON_BOLTS_E) * 100, stack: 100, limit: LIMIT })],
     ]);
@@ -546,11 +548,11 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
     // At 10,000 gp both bolts of the bank cost more for 100: the Diamond dragon bolts (e) of row 1
     // (273,400) and the Diamond bolts (e) of row 2 (12,700). The second costs less. (The antler
     // bolts of row 3 are for the Hunters' sunlight crossbow alone.)
-    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
+    const ctx = holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]));
     const { ammo } = wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { limit: 10000 }).slots;
 
     expect(ammo.pick.ownedId).toBe(DIAMOND_BOLTS_E);
-    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }));
+    expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Dragon crossbow', row: 2, of: 4 }));
     // What the list ranks above it, passed over for its stack.
     expect(ammo.skipped.map((skip) => skip.reason)).toEqual([reason('SKIP_RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 273400, stack: 100, limit: 10000 })]);
     const warning = ammo.warnings.find((entry) => entry.code === 'RISK_AMMO');
@@ -560,14 +562,14 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
     expect(warning.params.cheaper).toEqual(['Sunlight antler bolts', 'Runite bolts']);
     expect(said(warning)).toContain('so GearScape picks the one that costs least.');
     // With only the dragon bolts found they are worn all the same, over the limit.
-    const only = wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [DIAMOND_BOLTS_E], [DIAMOND_DRAGON_BOLTS_E])), { limit: 10000 }).slots.ammo;
+    const only = wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [RUNE_CROSSBOW, DIAMOND_BOLTS_E], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E])), { limit: 10000 }).slots.ammo;
     expect(only.pick.ownedId).toBe(DIAMOND_DRAGON_BOLTS_E);
     expect(only.skipped).toEqual([]);
     expect(only.warnings.find((entry) => entry.code === 'RISK_AMMO').params).toMatchObject({ over: true });
   });
 
   it('wilderness: an unpriced ammunition is passed over with SKIP_RISK_AMMO without gp; with none priced RISK_AMMO_NO_PRICE stands on today\'s pick', () => {
-    const items = swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]);
+    const items = swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]);
     // The dragon bolts without a price: they cannot be known to cost the limit or less.
     const one = wild(KING_BLACK_DRAGON, CROSSBOW, holding(items, { prices: pricesWithout([DIAMOND_DRAGON_BOLTS_E]) })).slots.ammo;
     expect(one.pick.ownedId).toBe(DIAMOND_BOLTS_E);
@@ -588,8 +590,8 @@ describe('wilderness: the weapon at kept 0 and the ammunition (the stage 3b part
   });
 
   it('wilderness: the ammunition rule does not run with the switch off or without prices', () => {
-    const ctx = holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]));
-    for (const [where, selection] of [['off', wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false })], ['no prices', wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [], [DIAMOND_DRAGON_BOLTS_E]), { prices: null }))]]) {
+    const ctx = holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]));
+    for (const [where, selection] of [['off', wild(KING_BLACK_DRAGON, CROSSBOW, ctx, { on: false })], ['no prices', wild(KING_BLACK_DRAGON, CROSSBOW, holding(swapped('mid', [RUNE_CROSSBOW], [DRAGON_CROSSBOW, DIAMOND_DRAGON_BOLTS_E]), { prices: null }))]]) {
       expect(selection.slots.ammo.pick.ownedId, where).toBe(DIAMOND_DRAGON_BOLTS_E);
       expect(codesOf(selection.slots.ammo).filter((code) => ['SKIP_RISK_AMMO', 'RISK_AMMO', 'RISK_AMMO_NO_PRICE'].includes(code)), where).toEqual([]);
     }

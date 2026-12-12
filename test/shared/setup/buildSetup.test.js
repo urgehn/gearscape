@@ -1161,8 +1161,8 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(one.special.map((entry) => entry.ownedId)).toEqual([VOIDWAKER]);
     expect(cells(one)).toEqual([['substitute', 'carried', 'Voidwaker'], ['covered', null, null]]);
     expect(one.inventories[0].cells[1].coveredBy).toEqual({ ownedId: ABYSSAL_WHIP, wikiName: 'Abyssal whip', by: 'worn' });
-    // Two whips: one is worn, the other stands in for the tentacle as the table's pick.
-    expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]]))).toEqual([['substitute', 'carried', 'Voidwaker'], ['substitute', 'listed', 'Abyssal whip']]);
+    // With two whips a second one is not packed: the one in the hand does the job.
+    expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]]))).toEqual([['substitute', 'carried', 'Voidwaker'], ['covered', null, null]]);
     // Recommended stays the wiki as written.
     expect(cells(built([[ABYSSAL_WHIP, 2], [VOIDWAKER]], 'recommended'))).toEqual([['missing', null, null], ['missing', null, null]]);
   });

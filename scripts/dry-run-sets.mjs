@@ -27,7 +27,7 @@ import { cheapUnder, wildernessCheckData } from './dry-run-wilderness.mjs';
 // does not read; a test holds the two equal): those the tables that name the wiki's item give (D3,
 // D4), then what else the bank puts there.
 const TABLE_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried']);
-export const SWITCH_KINDS = Object.freeze([...TABLE_KINDS, 'version', 'page', 'bank', 'anySpecial', 'swap']);
+export const SWITCH_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap']);
 // The kinds of a stand-in of a special-attack weapon, which one the setup carries may be.
 const SPECIAL_KINDS = Object.freeze(['special', 'carried', 'anySpecial']);
 
@@ -87,6 +87,11 @@ const POISONED = /\(p\+{0,2}\)\s*$/i;
 // A set worn for what it does whole, whose pieces nothing stands in for (takeover.js, SET_JOB), and the
 // sets whose pieces stand in for nothing by themselves, by their names.
 const WHOLE_SET = /^guthan's /i;
+// What the wiki packs for a job of its own, which a weapon or a ring worn for its bonuses does not do:
+// a tool, a teleport, an effect.
+const OWN_JOB = /pickaxe|^(phoenix necklace|explorer's ring|ring of (shadows|dueling)|lightbearer|soulflame horn|dinh's bulwark)/i;
+// Worn for what it does to the monster of a Slayer task, and for nothing without one.
+const TASK_HELM = /^(black mask|slayer helmet)/i;
 const SET_PIECE = /^(elite void|void|superior elite void|decorative|inquisitor's|justiciar|obsidian|guthan's|dharok's|verac's|torag's|karil's|ahrim's|bloodbark|swampbark) /i;
 // The statuses of a cell of which something was found, as the found-only rule reads them (10.6).
 const FOUND = Object.freeze(['owned', 'partial', 'otherDose', 'substitute', 'spare']);
@@ -149,6 +154,12 @@ function ammoKind(row) {
   if (name.includes('arrow')) return 'arrow';
   if (name.includes('javelin')) return 'javelin';
   return name === 'atlatl dart' ? 'atlatlDart' : 'other';
+}
+
+// The gem of an enchanted bolt ("Ruby dragon bolts (e)", "Ruby bolts (e)"), null for any other ammunition.
+function boltGem(row) {
+  const name = lower(row?.name);
+  return name.includes('bolt') && name.endsWith('(e)') ? name.split(' ')[0] : null;
 }
 
 // --- What the check reads ----------------------------------------------------------------------
@@ -643,6 +654,8 @@ export function switchCheck(view, own) {
         if (wiki.slot === 'ammo') {
           const kindOf = ammoKind(row);
           if (kindOf !== ammoKind(wiki) || kindOf === 'blessing') return `is ammunition of the kind ${kindOf}, the wiki item ${ammoKind(wiki)}`;
+          // An enchanted bolt is packed for what its gem does: Sapphire bolts drain prayer, Ruby bolts do not.
+          if (boltGem(row) !== boltGem(wiki)) return `is a bolt of ${boltGem(row) ?? 'no gem'}, the wiki item one of ${boltGem(wiki) ?? 'no gem'}`;
           if (!weapons.some((weapon) => firedBy(weapon) === kindOf)) return 'is fired by no weapon the setup wears or the grid holds';
         }
         return limit !== null && !data.cheap(id, limit) ? `costs more than ${limit} gp to lose` : null;
@@ -662,11 +675,11 @@ export function switchCheck(view, own) {
         const armour = wiki !== null && !['weapon', 'ammo'].includes(wiki.slot);
         const what = `${where} is stood in by ${name(id)} (${stand.kind}, ${stand.variantId})`;
         const wrong = (why) => fault('standInWrongRole', `${what}, and ${why}`);
-        const why = swap && row?.slot === 'shield' ? (held.qty(id) > 0 ? null : 'is not held') : refused(id, swap || stand.kind === 'version' || (armour && stand.kind !== 'bank'));
+        const why = swap && row?.slot === 'shield' ? (held.qty(id) > 0 ? null : 'is not held') : refused(id, swap || ['version', 'job'].includes(stand.kind) || (armour && stand.kind !== 'bank'));
         const places = stacks.has(id) ? Infinity : (uses.get(id) ?? 0) + (SPECIAL_KINDS.includes(stand.kind) ? 0 : carried.filter((each) => each === id).length);
         if (!SWITCH_KINDS.includes(stand.kind)) wrong(`the app has no kind ${stand.kind}`);
         else if (why !== null) wrong(`it ${why}`);
-        else if (places > held.qty(id)) wrong('it is taken: worn or carried by the setup, named by a cell, or the stand-in of another');
+        else if (places > 1) wrong('it is taken: worn or carried by the setup, named by a cell, or the stand-in of another');
         else if (stand.cls !== classOf(row) || stand.slot !== row.slot) wrong(`it says ${stand.cls} ${stand.slot}, its row ${classOf(row)} ${row.slot}`);
         else if (TABLE_KINDS.includes(stand.kind)) {
           if (role === null) wrong('no list of a table names the wiki item');
@@ -682,9 +695,9 @@ export function switchCheck(view, own) {
         continue;
       }
       if (group.row === null || role === null || !group.cells.every((cell) => ['missing', 'spare'].includes(cell.status))) continue;
-      if (total(data.resolve(group.ref.wikiName, null)) > 0 || WHOLE_SET.test(group.ref.wikiName) || (role.kind === 'special' && role.poisoned)) continue;
+      if (total(data.resolve(group.ref.wikiName, null)) > 0 || WHOLE_SET.test(group.ref.wikiName) || OWN_JOB.test(group.ref.wikiName) || (role.kind === 'special' && role.poisoned)) continue;
       // What fills the slot of a setup does nothing of what an item of no class is worn for.
-      const found = firstCandidate(role, setups, carried, (id, kind) => refused(id) === null && !(kind === 'fill' && role.cls === null) && !SET_PIECE.test(name(id)));
+      const found = firstCandidate(role, setups, carried, (id, kind) => refused(id) === null && !(kind === 'fill' && role.cls === null) && !SET_PIECE.test(name(id)) && !(result.context?.onTask !== true && TASK_HELM.test(name(id))));
       if (found) {
         const label = tables.labels.get(found.table) ?? found.table;
         fault(role.kind === 'special' ? 'specialLeftEmpty' : 'switchLeftEmpty', `${where} is left empty, and ${name(found.id)} (${found.kind}, ${label}) is held`);

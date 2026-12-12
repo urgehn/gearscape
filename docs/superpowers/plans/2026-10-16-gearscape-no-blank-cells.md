@@ -9,19 +9,32 @@
 ## The rules
 
 1. **A gear cell takes the bank's best item for its job** (`src/shared/setup/takeover.js`), in this order:
-   1. a version of the item itself: without its upgrade, its recolour or its charges, or a lower tier of a diary reward (`version`);
+   1. a version of the item itself: without its upgrade, its recolour or its charges, or another tier of a diary reward (`version`);
    2. what the tables that name the item give, in the order of the set alternative plan (`cell`, `listed`, `fill`, `row`);
    3. what the page's setup of the item's style wears in that slot (`page`);
    4. the bank's best of the slot and the style, by the estimate that fills a slot of a setup (`bank`).
 2. **A special-attack cell** takes a special-attack weapon of the page (`special`, `carried`), then one the wiki's tables list as such for other fights, the most listed first (`anySpecial`).
-3. **The job may be done already.** Where the best item for it is worn by the setup or packed in the same inventory, the cell is *covered* and takes no weaker second item.
+3. **The job may be done already.** Where the best item for it is worn by the setup or packed in the same inventory, the cell is *covered* and takes no weaker second item, however many copies are held. The one exception: where the wiki packs a second kind of weapon beside the one in use (a crossbow beside a bow) and its table lists one of that kind the bank has free and can load, that one is packed too.
 4. **An inventory written for another style.** Where the setup on screen wears the gear the inventory packs as switches, its cells carry the gear of another style the page has a whole table of, the first the inventory does not pack and the bank holds a weapon of (`INV_SWITCH_SWAP`).
 5. **Food and potions go on to the next of their class** when the wiki's runs out (`INV_SUB_SHORT`). The classes gained `also` (offered after every member) and `counts` (packed by the wiki for the job, never offered: what a raid or one boss gives out).
 6. **A slot nothing fills holds more to heal with** (`INV_SPARE`), in every fight. A skilling activity keeps its free slots.
 
+## The rules the review added
+
+Two reviewers read the first version against the rules and the wiki. What they found is fixed, and these rules came of it.
+
+- **An item with a job of its own** (`src/shared/setup/itemJobs.js`) is replaced only by what does that job: a pickaxe by the best pickaxe, a chinchompa by a chinchompa, Emberlight by Arclight (`job`, `INV_SWITCH_JOB`). The list is written by hand from the wiki's item pages. A special attack has a job too: a Dragon warhammer, packed to lower the defence, is replaced by what lowers it before anything that only hits hard.
+- **An enchanted bolt is packed for its gem.** Ruby bolts never stand in for Sapphire bolts.
+- **Ready before better.** A weapon with its ammunition and its charges comes before a better one without them. Where only the latter is held it is packed, and the slot says what is missing (`INV_SWITCH_NO_AMMO`).
+- **Ammunition has tiers.** A Rune crossbow fires no dragon bolts and a Magic shortbow no dragon arrows (`weapons.js`, from the wiki's Arrows and Bolts pages). This holds for the worn slots as well.
+- **A piece of another style** stands in only where it gives the style something: an attack bonus of at least 5 or any strength or damage bonus (`ALL_ROUND_ATTACK`). A Fire cape is no ranged cape.
+- **Super attack and Super strength** take turns over the cells of a Super combat potion. One cell alone takes what one potion can do.
+- **Venom.** Any poison cure takes the place of an anti-venom and says that it takes two doses (`INV_VENOM_TO_POISON`); for the count of supplies only Antidote++ is enough. An anti-venom takes the place of a poison cure.
+
 ## What stays without a stand-in
 
-- A tool, a teleport and other items carried for something of their own (`OWN_JOB`), a poisoned weapon, and pieces of Guthan's. The slot still holds food.
+- An item with an effect nothing else in the bank has (a holy book, a Lightbearer, a teleport), a poisoned weapon, and pieces of Guthan's. The slot still holds food.
+- Teleports out of a fight (a Royal seed pod, an Ectophial) do not stand in for each other yet.
 - A set piece of Void, crystal armour, Dharok's or Shayzien (5) is worn with its whole set or not at all. A bank whose only melee helm is Dharok's therefore still has an empty helm slot. That rule is older than this work and was left as it is.
 - In the Wilderness nothing over the user's limit is worn or packed, so a slot can stay empty there, and the slot says why.
 
@@ -29,6 +42,7 @@
 
 - `checkInventory()` fails on a slot left empty while food is left in the bank, on a covered cell whose item is not in use, on a spare slot that holds nothing to heal with, and on counts above what the bank holds.
 - The dry run (`scripts/dry-run-sets.mjs`) reads every inventory of every activity with a reading of its own: `slotLeftEmpty`, `switchLeftEmpty`, `specialLeftEmpty`, `coveredWrong`, `standInNotDrawn`, `standInWrongRole`, `standInInRecommended`. All are 0 for the four invented banks.
+- `standIns.test.js` walks every inventory of the golden pages with six banks, two of them with three copies of everything: nothing is packed twice or beside the one worn, and a job is done only by what its own hand-written list allows.
 - With the user's own bank 6 cells are still blank: the knife at Wintertodt and the teleport crystal at Zalcano (skilling), and the second Divine rune pouch the wiki writes in four inventories of the Phantom Muspah, of which a player has one.
 
 Recommended stays the wiki as written.

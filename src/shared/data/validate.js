@@ -765,13 +765,15 @@ export function validateConsumableClasses(table, { index }) {
       }
       // The warning is shown as a sentence of the reason catalogue.
       if (fallback.warn !== undefined && !Object.hasOwn(REASON_CODES, fallback.warn)) say(`"${fallback.warn}" is no reason code`);
-      if (fallback.onlyMembers === undefined) return;
-      if (!isTextList(fallback.onlyMembers)) {
-        say('onlyMembers must be a list of pages');
-        return;
-      }
-      for (const page of fallback.onlyMembers) {
-        if (!pagesOf.get(fallback.to)?.includes(page)) say(`"${page}" is no page of the class ${fallback.to}`);
+      for (const key of ['onlyMembers', 'enough']) {
+        if (fallback[key] === undefined) continue;
+        if (!isTextList(fallback[key])) {
+          say(`${key} must be a list of pages`);
+          continue;
+        }
+        for (const page of fallback[key]) {
+          if (!pagesOf.get(fallback.to)?.includes(page)) say(`"${page}" is no page of the class ${fallback.to}`);
+        }
       }
     });
   }

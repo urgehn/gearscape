@@ -226,7 +226,8 @@
   "fallbacks": [
     { "from": "superAntifire", "to": "antifire", "warn": "INV_NEEDS_SHIELD" },
     { "from": "antifire", "to": "superAntifire" },
-    { "from": "antivenom", "to": "antipoison", "onlyMembers": ["Antidote++"] }
+    { "from": "antivenom", "to": "antipoison", "warn": "INV_VENOM_TO_POISON", "enough": ["Antidote++"] },
+    { "from": "antipoison", "to": "antivenom" }
   ],
   "blightedPrefix": "Blighted "
 }

@@ -2166,7 +2166,7 @@ describe('engines: set tabs', () => {
     // "Ranged" wears the Twisted bow, which does the job of the Toxic blowpipe in "Ranged Only" and
     // leaves its slot to food; "Max Magic & Ranged" packs the Ranged gear that setup wears, so the slot of
     // the bow carries the weapon of the Magic setup. "Ranged · Crystal armour" wears the Bow of
-    // Faerdhinen: the Twisted bow is carried as the wiki packs it, and the Masori takes the Karil's pieces
+    // Faerdhinen, which covers the blowpipe in its turn: the Twisted bow is carried where the wiki packs it, and the Masori takes the Karil's pieces
     // that Ranged wears and the tab does not.
     const { engines, id } = world({ account: holding('sets') });
     const standsOf = (view, from) => view.extras.find((extra) => extra.from === from).cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName]);
@@ -2183,7 +2183,8 @@ describe('engines: set tabs', () => {
     expect(tab.result.slots.weapon.pick.name).toBe('Bow of Faerdhinen (inactive)');
     expect(standsOf(base, 'Ranged Only')).toEqual([]);
     expect(blowpipeOf(base, 'Ranged Only')).toEqual(['spare', 'Shark', 'Twisted bow']);
-    expect(standsOf(tab, 'Ranged Only')).toEqual([['Toxic blowpipe', 'Twisted bow']]);
+    expect(standsOf(tab, 'Ranged Only')).toEqual([]);
+    expect(blowpipeOf(tab, 'Ranged Only')).toEqual(['spare', 'Shark', 'Bow of Faerdhinen (inactive)']);
     expect(standsOf(base, 'Max Magic & Ranged')).toEqual([['Twisted bow', 'Sanguinesti staff']]);
     expect(standsOf(tab, 'Max Magic & Ranged')).toEqual([
       ['Masori body (f)', "Karil's leathertop"], ['Masori chaps (f)', "Karil's leatherskirt"], ['Masori mask (f)', "Karil's coif"],

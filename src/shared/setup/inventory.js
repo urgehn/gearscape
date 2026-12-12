@@ -26,8 +26,9 @@ import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { isCheap, riskOf } from './risk.js';
-import { STAND_IN_KINDS, heldRef, itemClass, layoutSwitches, takenOf, wornStack } from './switches.js';
-import { otherStyle, swapFor, takeOver } from './takeover.js';
+import { STAND_IN_KINDS, altsOfCell, cellsIn, heldRef, itemClass, layoutSwitches, tablesOf, wornStack } from './switches.js';
+import { jobRole, otherStyle, swapFor, takeOver } from './takeover.js';
+import { weaponFacts } from './weapons.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
 const SLOTS = 28;
@@ -67,7 +68,9 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 //                                 cell of the class, best first
 //     text(classId)             → the words the class is named with; '' for a class the table does not have
 //     placeholder(templateName) → the class a wiki placeholder template stands for, or null
-//     fallbacks(classId)        → [{ to: classId, warn: reason code|null, onlyIds: [itemId]|null }]
+//     fallbacks(classId)        → [{ to: classId, warn: reason code|null, onlyIds: [itemId]|null, enoughIds: [itemId]|null }]
+//                                 onlyIds: the members that may stand in; enoughIds: those that also do
+//                                 what the class is packed for; null for all of them
 //     unblighted(page)          → the page of the same item without "Blighted", or null
 //     firstFound(classId, ownership, onlyIds = null) → { name, page, id, have } | null
 //   }
@@ -106,6 +109,7 @@ export function buildClassIndex(consumableClasses, index) {
   }
 
   const shape = ({ ids, pages, all }) => ({ ids: [...ids], pages: [...pages], all });
+  const idsOfPages = (pages) => (Array.isArray(pages) ? [...new Set(pages.filter(isText).flatMap((page) => index.idsOfPage(page)))] : null);
   return {
     classOf: (itemId) => classOfId.get(itemId) ?? null,
     jobOf: (itemId) => classOfId.get(itemId) ?? jobOfId.get(itemId) ?? null,
@@ -120,7 +124,8 @@ export function buildClassIndex(consumableClasses, index) {
     fallbacks: (classId) => fallbacks.filter((entry) => entry.from === classId).map((entry) => ({
       to: entry.to,
       warn: isText(entry.warn) ? entry.warn : null,
-      onlyIds: Array.isArray(entry.onlyMembers) ? [...new Set(entry.onlyMembers.filter(isText).flatMap((page) => index.idsOfPage(page)))] : null,
+      onlyIds: idsOfPages(entry.onlyMembers),
+      enoughIds: idsOfPages(entry.enough),
     })),
     unblighted(page) {
       if (prefix === null || !lower(page).startsWith(lower(prefix))) return null;
@@ -267,12 +272,10 @@ const isWeaponCell = (cell, index) => cell?.kind === 'item' && Number.isInteger(
 // What the stand-ins of a grid are judged against (the set alternative plan, 5.1). cells: the
 // cells of the grid, the 28 and then past them, the switches GearScape added among them (8.4).
 // roles: the RoleBook of the setup on screen.
-// → { named, stacks, switched, switchStacks, weapons }: every id a wiki item cell names, once per
-// cell; the worn picks the setup wears as a stack, every held copy of which is in use (wornStack()
-// of switches.js); the held copy of every added switch, as often as it holds it, or, where it holds
-// every held copy, among switchStacks; and the weapons that fire a stand-in for an ammunition cell:
-// what the setup wears, then the held copy of every weapon cell of the grid that is found, in wiki
-// order, and of every weapon switch (the stand-ins add theirs).
+// → { named, switched, weapons }: every id a wiki item cell names; the held copy of every added
+// switch; and the weapons that fire a stand-in for an ammunition cell: what the setup wears, then the
+// held copy of every weapon cell of the grid that is found, in wiki order, and of every weapon switch
+// (the stand-ins add theirs).
 function switchesOf(cells, ctx, roles) {
   const { index, ownership } = ctx;
   const isWeapon = (id) => index.equipmentFor(id)?.slot === 'weapon';
@@ -283,45 +286,29 @@ function switchesOf(cells, ctx, roles) {
     .map((cell) => ownership.find(cell.ref)?.ownedId)
     .filter(Number.isInteger);
   const worn = listOf(roles?.worn);
-  const whole = (cell) => cell.qty >= ownership.qty(cell.switchOf.ownedId);
   return {
     named: wiki.flatMap((cell) => listOf(cell.ref.itemIds)),
-    stacks: worn.filter((id) => wornStack(ctx, id)),
-    switched: added.filter((cell) => !whole(cell)).flatMap((cell) => Array(cell.qty).fill(cell.switchOf.ownedId)),
-    switchStacks: added.filter(whole).map((cell) => cell.switchOf.ownedId),
+    switched: added.map((cell) => cell.switchOf.ownedId),
     weapons: [...worn.filter(isWeapon), ...found, ...added.map((cell) => cell.switchOf.ownedId).filter(isWeapon)],
   };
 }
 // Whether a cell is a switch GearScape added to the wiki's grid (switches.js, voidSwitches()).
 const isAdded = (cell) => cell?.origin === 'switches' && isObject(cell.switchOf);
 // worn: the ownedIds a switches tab wears. → (cell) → whether the tab wears the item of a wiki item
-// cell with every held copy: as many of the cell's ids are worn as are held, and at least one (D26).
-const wornCell = (ctx, worn) => (cell) => {
-  if (cell?.kind !== 'item' || isAdded(cell) || !isObject(cell.ref)) return false;
-  const ids = listOf(cell.ref.itemIds);
-  const wearing = listOf(worn).filter((id) => ids.includes(id)).length;
-  return wearing > 0 && ctx.ownership.total(ids) <= wearing;
-};
+// cell (D26): a second copy of it is not packed.
+const wornCell = (worn) => (cell) => cell?.kind === 'item' && !isAdded(cell) && isObject(cell.ref)
+  && listOf(worn).some((id) => listOf(cell.ref.itemIds).includes(id));
 // Whether a wiki cell holds a consumable: an item of a class of consumables, or a placeholder.
 const consumableCell = (ctx) => (cell) => cell?.kind === 'class'
   || (cell?.kind === 'item' && [cell.ref?.displayId, ...listOf(cell.ref?.itemIds)].some((id) => Number.isInteger(id) && classesOf(ctx).classOf(id) !== null));
-// The ids a stand-in of a role may not take (5.1): what the setup on screen wears, for a gear role
-// what it carries, what the grid names, the switches added, and the stand-ins chosen before.
-const takenFor = (role, book, against, stood) => takenOf(
-  [...book.worn, ...(role.kind === 'gear' ? book.carried.map((entry) => entry?.ownedId) : []), ...against.named, ...against.switched, ...stood],
-  { stacks: [...against.stacks, ...against.switchStacks] },
-);
-// By what every held copy of an id is in use, as takeOver() of takeover.js asks it: 'worn' by the
-// setup on screen, 'stood' in for another cell, 'carried' by the setup, 'grid' for one a cell names or
-// a switch was added of; null while a copy is free. role: as takenFor() reads it, null for a gear role.
-function useOf(ctx, role, book, against, stood) {
-  const taken = takenFor(role ?? { kind: 'gear' }, book, against, stood);
-  return (id) => {
-    if (ctx.ownership.qty(id) > taken.count(id)) return null;
-    if (book.worn.includes(id)) return 'worn';
-    if (stood.includes(id)) return 'stood';
-    return book.carried.some((entry) => entry?.ownedId === id) ? 'carried' : 'grid';
-  };
+// By what an id is in use, with any copy of it, as takeOver() of takeover.js asks it: 'worn' by the
+// setup on screen, 'grid' where a cell names it, it stands in for one or a switch was added of it, and
+// 'carried' by the setup, which is asked of a gear role alone; null where it is in no use. A second
+// copy is never packed: one of them does the job.
+function useOf(role, book, against, stood) {
+  const named = new Set([...against.named, ...against.switched, ...stood]);
+  const carried = role?.kind === 'special' ? [] : book.carried.map((entry) => entry?.ownedId);
+  return (id) => (book.worn.includes(id) ? 'worn' : named.has(id) ? 'grid' : carried.includes(id) ? 'carried' : null);
 }
 
 // Whether an inventory says what it carries to the Wilderness (W§7.5; the Wilderness plan's 5.7):
@@ -524,7 +511,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // The switches of a "Void with switches" grid, and the cells the tab wears.
   const laying = bankMode && isObject(switches);
   const added = laying ? listOf(switches.cells).filter(isAdded) : [];
-  const wornOf = laying ? wornCell(ctx, switches.worn) : () => false;
+  const wornOf = laying ? wornCell(switches.worn) : () => false;
 
   const cellView = (cell, verdict = null, held = null, heldAs = null) => ({
     raw: cell.raw,
@@ -597,11 +584,13 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   // or, for a member of a class that is two pages used together, the ids of each page.
   const sourceOf = (ids) => ({ pages: [ids], all: false });
   // The best item of a class of which there is any left, in the order of the class, then of the
-  // classes the table lets stand in for it. count(id): how many of an id there are to take.
+  // classes the table lets stand in for it. count(id): how many of an id there are to take. room: how
+  // many cells there are for it, which two potions used together need two of.
   // → { name, page, id, have, clsText, warn, source } | null
-  function nextOf(classId, count) {
+  function nextOf(classId, count, room = 1) {
     const among = (id, onlyIds, warn) => {
       for (const member of classIndex.standIns(id)) {
+        if (member.all && room < member.pages.length) continue;
         if (Array.isArray(onlyIds) && !member.ids.every((each) => onlyIds.includes(each))) continue;
         const source = member.all ? { pages: member.pages.map((page) => index.idsOfPage(page)), all: true } : sourceOf(member.ids);
         const have = Math.min(...source.pages.map((ids) => ids.reduce((sum, each) => sum + count(each), 0)));
@@ -628,11 +617,11 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     return null;
   }
 
-  function placeholder(cell) {
+  function placeholder(cell, need) {
     const clsText = placeholderText(cell, classIndex);
     if (clsText === null) return unresolved(cell);
     const job = jobOfCell(cell, ctx);
-    const found = (cell.cls === null ? firstListed(cell.clsNames) : null) ?? (job === null ? null : nextOf(job, ownership.qty));
+    const found = (cell.cls === null ? firstListed(cell.clsNames) : null) ?? (job === null ? null : nextOf(job, ownership.qty, need));
     if (!found) return said('placeholder', 0, reason('INV_PLACEHOLDER_NONE', { clsText }));
     return said('placeholder', found.have, reason('INV_PLACEHOLDER', { clsText, chosen: found.name }), { chosen: memberView(found), source: found.source });
   }
@@ -646,13 +635,17 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const against = book === null ? null : switchesOf([...added, ...all], ctx, book);
   const stood = [];
 
-  const useFor = (role) => useOf(ctx, role, book, against, stood);
+  // A copy without its charges is packed where the bank has no better one, and says so.
+  const notCharged = (id) => reason('VARIANT_UNCHARGED', { item: index.nameOf(id), version: index.equipmentRow(id)?.version || 'uncharged' });
+  const useFor = (role) => useOf(role, book, against, stood);
   // A stand-in as a verdict: it is taken from here on, and a weapon fires the stand-ins after it.
   function stoodIn(name, stand, because, have = 0) {
     stood.push(stand.ownedId);
     if (index.equipmentFor(stand.ownedId)?.slot === 'weapon') against.weapons.push(stand.ownedId);
     const chosen = stand.ref.wikiName;
-    const warning = stand.ammo === null ? null : reason('INV_SWITCH_AMMO', { chosen, wikiItem: name, fires: stand.ammo.standIn, wikiFires: stand.ammo.wiki });
+    const warning = stand.lacks === 'charges' ? notCharged(stand.ownedId)
+      : stand.lacks === 'ammo' ? reason('INV_SWITCH_NO_AMMO', { chosen, fires: weaponFacts(index.equipmentFor(stand.ownedId)).takes })
+        : stand.ammo === null ? null : reason('INV_SWITCH_AMMO', { chosen, wikiItem: name, fires: stand.ammo.standIn, wikiFires: stand.ammo.wiki });
     return said('substitute', have, because, {
       chosen: { ...stand.ref },
       warning,
@@ -669,6 +662,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     if (answer.covered) return coveredSaid(name, answer.covered, 0);
     const { stand } = answer;
     const { kind } = stand;
+    if (kind === 'job') return stoodIn(name, stand, reason('INV_SWITCH_JOB', { wikiItem: name, chosen: stand.ref.wikiName }));
     const gear = ['special', 'carried', 'anySpecial'].includes(kind) ? {} : { slot: stand.slot, cls: itemClass(index.equipmentFor(ref.displayId)) };
     const variant = stand.variantLabel === null ? {} : { variant: stand.variantLabel };
     return stoodIn(name, stand, reason('INV_SWITCH_ROLE', { wikiItem: name, chosen: stand.ref.wikiName, kind, ...gear, ...variant }));
@@ -678,12 +672,9 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   const coveredSaid = (name, { ref, by, ownedId }, have) => said('covered', have, reason('INV_COVERED', { wikiItem: name, by: ref.wikiName, how: by }), {
     coveredBy: { ownedId, wikiName: ref.wikiName, by },
   });
-  // The held copy of a gear switch that the setup on screen wears with every copy held; null otherwise.
-  function wornCopy(ref) {
-    const wearing = book === null ? [] : book.worn.filter((id) => ref.itemIds.includes(id));
-    if (wearing.length === 0) return null;
-    return wearing.some((id) => wornStack(ctx, id)) || ownership.total(ref.itemIds) <= wearing.length ? wearing[0] : null;
-  }
+  // The held copy of a gear switch that the setup on screen wears; null otherwise. A second copy of it
+  // is not packed.
+  const wornCopy = (ref) => (book === null ? null : book.worn.find((id) => ref.itemIds.includes(id)) ?? null);
 
   // One group of item cells, by the first rule of amendment 10.2 and 10.3 that applies. role: the
   // role of a gear switch of which nothing is found (switches.js), null for any other.
@@ -699,7 +690,10 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     if (isSwitch(ref, index)) {
       const worn = wornCopy(ref);
       if (worn !== null) return coveredSaid(name, { ref: { wikiName: name }, by: 'worn', ownedId: worn }, family);
-      if (family >= need) return said('owned', family, reason('INV_SWITCH'));
+      if (family >= need) {
+        const found = bankMode ? ownership.find(ref) : null;
+        return said('owned', family, reason('INV_SWITCH'), found?.cls === 'uncharged' ? { warning: notCharged(found.ownedId) } : {});
+      }
       if (family > 0) return said('partial', family, reason('INV_PARTIAL', { have: family, need }));
       const over = book === null ? null : takenOver(ref, role);
       if (over !== null) return over;
@@ -729,7 +723,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
 
     // Another item of its class; else one of a class the table lets stand in for it.
     const job = bankMode ? jobOfCell({ kind: 'item', ref }, ctx) : null;
-    const stand = job === null ? null : nextOf(job, ownership.qty);
+    const stand = job === null ? null : nextOf(job, ownership.qty, need);
     if (stand && isText(stand.clsText)) {
       const swapped = reason('INV_SUB_CLASS', { wikiItem: name, chosen: stand.name, clsText: stand.clsText });
       const warning = stand.warn === null ? null : reason(stand.warn, { chosen: stand.name });
@@ -779,7 +773,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   }
 
   const judge = (cell, need, role) => {
-    if (cell.kind === 'class') return placeholder(cell);
+    if (cell.kind === 'class') return placeholder(cell, need);
     return cell.kind === 'item' ? item(cell.ref, need, role) : unresolved(cell);
   };
 
@@ -792,7 +786,7 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
   }
   // The groups of a weapon first, then the others, each in wiki order: the role of a gear switch of
   // which nothing is found, where a role book is at hand.
-  const roleOf = (cell) => (book === null || cell.kind !== 'item' || !isSwitch(cell.ref, index) || ownership.total(cell.ref.itemIds) > 0 ? null : book.roleOf(cell.ref));
+  const roleOf = (cell) => (book === null || cell.kind !== 'item' || !isSwitch(cell.ref, index) || ownership.total(cell.ref.itemIds) > 0 ? null : jobRole(index, cell.ref, book.roleOf(cell.ref)));
   const judged = [...groups.values()].map((group) => ({ group, role: roleOf(group.cell) }));
   for (const first of [true, false]) {
     for (const { group, role } of judged.filter((entry) => (isWeaponRole(entry.role) || isWeaponCell(entry.group.cell, index)) === first)) {
@@ -840,14 +834,22 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       if (got >= amount) break;
     }
   }
+  // Pages used together fill the cells by turns, the one a cell has had least of first.
   // → { n, taken }: how much of the cell is filled, and from which ids.
   function fill(source, amount) {
     const taken = new Map();
     if (!isObject(source)) return { n: 0, taken };
-    const n = Math.min(amount, ...(source.all ? source.pages.map(leftIn) : [leftIn(source.pages.flat())]));
-    if (!(n > 0)) return { n: 0, taken };
-    for (const ids of source.all ? source.pages : [source.pages.flat()]) takeFrom(ids, n, taken);
-    return { n, taken };
+    const pool = source.all ? turnOf(source) : source.pages.flat();
+    takeFrom(pool, amount, taken);
+    return { n: [...taken.values()].reduce((sum, n) => sum + n, 0), taken };
+  }
+  const turns = new Map();
+  function turnOf(source) {
+    const had = turns.get(source) ?? source.pages.map(() => 0);
+    const open = source.pages.map((ids, i) => ({ ids, i })).filter(({ ids }) => leftIn(ids) > 0).sort((a, b) => had[a.i] - had[b.i] || a.i - b.i)[0];
+    if (open === undefined) return [];
+    turns.set(source, had.map((n, i) => (i === open.i ? n + 1 : n)));
+    return open.ids;
   }
   // An added switch takes its copy first of all (pass -1).
   const passOf = (verdict) => (verdict.status === 'switch' ? -1 : OWN_FOUND.includes(verdict.status) ? 0 : verdict.status === 'placeholder' ? 1 : verdict.status === 'substitute' ? 2 : null);
@@ -916,10 +918,16 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
     const [id] = [...taken.entries()].reduce((best, entry) => (entry[1] > best[1] ? entry : best));
     return { wikiName: index.nameOf(id), kind: 'item', id, image: index.imageOf(id) };
   };
+  // Of two potions used together a cell holds one, and is drawn as it.
+  const drawnAs = (verdict, taken) => {
+    const pages = verdict.source?.all === true && taken?.size > 0 ? verdict.source.pages : [];
+    const [page] = pages.filter((ids) => ids.some((id) => taken.has(id)));
+    return page === undefined ? verdict : { ...verdict, chosen: memberRef(index, { page: index.row(page[0])?.page ?? index.nameOf(page[0]), id: page[0] }) };
+  };
   const annotate = (where) => (cell, i) => {
     if (cell === null) return null;
-    const verdict = ownSaid[where].get(i) ?? verdictOf(cell);
     const got = filled[where].get(i);
+    const verdict = ownSaid[where].get(i) ?? drawnAs(verdictOf(cell), got?.taken);
     return cellView(cell, verdict, got?.n ?? 0, heldAsOf(cell, verdict, got?.taken));
   };
 
@@ -1000,7 +1008,7 @@ export function supplyGaps(ctx, call) {
     });
   };
   const covered = (classId) => classIndex.firstFound(classId, ownership) !== null
-    || classIndex.fallbacks(classId).some((fallback) => classIndex.firstFound(fallback.to, ownership, fallback.onlyIds) !== null);
+    || classIndex.fallbacks(classId).some((fallback) => classIndex.firstFound(fallback.to, ownership, fallback.enoughIds ?? fallback.onlyIds) !== null);
 
   return [
     ...PACKED_CLASSES.filter((classId) => packed(classId) && !covered(classId)),
@@ -1299,6 +1307,40 @@ function checkInventoryRisk(result, grid, ctx, call, mode, carried, fault) {
   }
 }
 
+// What may be drawn in the cell of some wiki items, written by hand for the check and apart from
+// itemJobs.js, which decides it: for a wiki name, the names that do what it is packed for.
+const ONLY_AS = [
+  [/pickaxe/i, /pickaxe/i],
+  [/^(bronze|iron|steel|black|mithril|adamant|rune|dragon|infernal|crystal) axe/i, /^(bronze|iron|steel|black|mithril|adamant|rune|dragon|infernal|crystal|3rd age|gilded) (felling )?axe/i],
+  [/^(dramen|lunar) staff/i, /^(dramen|lunar) staff/i],
+  [/chinchompa/i, /chinchompa/i],
+  [/^(pet rock|rune thrownaxe|book of the dead|ring of shadows|lightbearer|unholy book|soulflame horn|dinh's bulwark|drakan's medallion|xeric's talisman)/i, /^(pet rock|rune thrownaxe|book of the dead|ring of shadows|lightbearer|unholy book|soulflame horn|dinh's bulwark|drakan's medallion|xeric's talisman)/i],
+  [/^explorer's ring/i, /^explorer's ring/i],
+  [/^ruby.*\(e\)/i, /^ruby.*\(e\)/i],
+  [/^diamond.*\(e\)/i, /^diamond.*\(e\)/i],
+  [/^sapphire.*\(e\)/i, /^sapphire.*\(e\)/i],
+];
+// Whether a table of the page lists both items for the slot.
+const listedTogether = (activity, slot, wiki, id) => tablesOf(activity).some((variant) => {
+  const alts = cellsIn(variant, slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot]).flatMap(({ cell }) => altsOfCell(cell)).map(({ alt }) => listOf(alt.ref?.itemIds));
+  return alts.some((ids) => ids.includes(wiki)) && alts.some((ids) => ids.includes(id));
+});
+// The wrong job of an item in the cell of a wiki item, in words; null where it may stand there.
+function wrongJob(wikiName, name, wikiRow, row, activityId) {
+  if (ONLY_AS.some(([wiki, only]) => wiki.test(wikiName) && !only.test(name))) return 'does not do what it is packed for';
+  if (wikiRow?.slot === 'weapon' && itemClass(wikiRow) === 'melee' && activityId === 'boss:zulrah' && !/halberd/i.test(name)) return 'does not reach the monster';
+  if (row?.slot === 'weapon' && !/axe|harpoon/i.test(wikiName) && /^(bronze|iron|steel|black|mithril|adamant|rune|dragon|infernal|crystal) (pickaxe|axe|harpoon)/i.test(name)) return 'is a tool';
+  return null;
+}
+const givesMagic = (row) => row?.offensive?.magic > 0 || row?.bonuses?.magic_str > 0;
+// The same of what stands in a cell or covers it, by the item: a piece that gives magic nothing does the
+// job of a magic piece only where a table of the page lists both.
+function wrongFor(index, ref, id, activity) {
+  const [wikiRow, row] = [index.equipmentFor(ref.displayId), index.equipmentFor(id)];
+  return wrongJob(ref.wikiName, index.nameOf(id) ?? '', wikiRow, row, activity?.id)
+    ?? (itemClass(wikiRow) === 'magic' && !givesMagic(row) && !listedTogether(activity, wikiRow.slot, ref.displayId, id) ? 'gives magic nothing' : null);
+}
+
 // The stand-in lines of checkInventory() (the set alternative plan, 5.1). placed: [where, cell,
 // shown] of the wiki's cells and their annotated cells. roles: the RoleBook of the setup on
 // screen, or null; read in bank mode alone. fault(where, what) records one.
@@ -1314,6 +1356,7 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
   const stood = [...groups.values()].map((stand) => stand.ownedId);
   against.weapons.push(...stood.filter((id) => index.equipmentFor(id)?.slot === 'weapon'));
   const said = (cls) => cls ?? 'of no class';
+  const roleFor = (ref) => jobRole(index, ref, book.roleOf(ref));
 
   for (const [where, cell, shown] of placed) {
     const stand = isObject(shown.standIn) ? shown.standIn : null;
@@ -1323,9 +1366,11 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
       // The job is done: by a held item the setup wears, or that is packed or carried already.
       const doing = index.nameOf(covering.ownedId) ?? String(covering.ownedId);
       if (!['covered', 'spare'].includes(shown.status) || !switches) fault(where, `${doing} covers a cell that is ${shown.status}${switches ? '' : ' and no gear switch'}`);
+      const wrong = switches && !cell.ref.itemIds.includes(covering.ownedId) ? wrongFor(index, cell.ref, covering.ownedId, call?.activity) : null;
+      if (wrong !== null) fault(where, `${doing} covers ${cell.ref.wikiName}, and ${wrong}`);
       if (book === null) fault(where, 'a covered cell without the setup on screen');
       else if (!(ownership.qty(covering.ownedId) > 0)) fault(where, `${doing} covers the cell, and it is not held`);
-      else if (covering.by === 'worn' ? !book.worn.includes(covering.ownedId) : useOf(ctx, book.roleOf(cell.ref), book, against, stood)(covering.ownedId) === null) {
+      else if (covering.by === 'worn' ? !book.worn.includes(covering.ownedId) : useOf(roleFor(cell.ref), book, against, stood)(covering.ownedId) === null) {
         fault(where, `${doing} covers the cell, and it is ${covering.by === 'worn' ? 'not worn' : 'free'}`);
       }
       continue;
@@ -1335,8 +1380,8 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
       if (switches && shown.status === 'substitute') fault(where, `${cell.ref.wikiName} is a gear switch, and a substitute without a stand-in`);
       // Said to be without a stand-in while the bank holds an item for its job.
       if (book !== null && switches && ['missing', 'spare'].includes(shown.status) && ownership.total(cell.ref.itemIds) === 0) {
-        const role = book.roleOf(cell.ref);
-        const could = takeOver(ctx, call, cell.ref, role, useOf(ctx, role, book, against, stood), { weapons: against.weapons, carried: book.carried });
+        const role = roleFor(cell.ref);
+        const could = takeOver(ctx, call, cell.ref, role, useOf(role, book, against, stood), { weapons: against.weapons, carried: book.carried });
         if (could !== null) fault(where, `${cell.ref.wikiName} is left empty, and ${could.stand ? `${could.stand.ref.wikiName} stands in for it` : `${could.covered.ref.wikiName} covers it`}`);
       }
       continue;
@@ -1362,21 +1407,23 @@ function checkStandIns(placed, grid, ctx, call, mode, roles, fault) {
     const wiki = itemClass(wikiRow);
     const isSwap = stand.kind === 'swap';
     if (stand.slot !== row?.slot || (wikiRow !== null && row?.slot !== wikiRow.slot && !(isSwap && row?.slot === 'shield'))) fault(where, `the stand-in ${name} is of the slot ${row?.slot}, and ${cell.ref?.wikiName} of ${wikiRow?.slot}`);
-    const anyClass = isSwap || stand.kind === 'version' || (!['weapon', 'ammo'].includes(stand.slot) && stand.kind !== 'bank');
+    const anyClass = isSwap || ['version', 'job'].includes(stand.kind) || (!['weapon', 'ammo'].includes(stand.slot) && stand.kind !== 'bank');
     if (own !== wiki && !anyClass) fault(where, `the stand-in ${name} is ${said(own)}, and ${cell.ref?.wikiName} is ${said(wiki)}`);
+    const wrong = isSwap || !switches ? null : wrongFor(index, cell.ref, stand.ownedId, call?.activity);
+    if (wrong !== null) fault(where, `the stand-in ${name} is for ${cell.ref.wikiName}, and ${wrong}`);
     if (stand.cls !== own) fault(where, `the stand-in says it is ${said(stand.cls)}, and ${name} is ${said(own)}`);
-    // Worn, carried (for a gear switch), named by a cell or standing in for another besides, more often
-    // than held.
+    // Worn, carried (for a gear switch), named by a cell or standing in for another besides: one copy
+    // does the job, however many are held.
     if (book !== null && held > 0) {
-      const gear = !['special', 'carried', 'anySpecial'].includes(stand.kind);
-      const worn = against.stacks.includes(stand.ownedId) ? Infinity : book.worn.filter((id) => id === stand.ownedId).length;
-      const carried = gear ? book.carried.filter((entry) => entry?.ownedId === stand.ownedId).length : 0;
-      const switched = against.switchStacks.includes(stand.ownedId) ? Infinity : against.switched.filter((id) => id === stand.ownedId).length;
-      const named = against.named.filter((id) => id === stand.ownedId).length;
-      const uses = worn + carried + switched + named + stood.filter((id) => id === stand.ownedId).length;
-      const what = worn > 0 ? 'is worn by the setup on screen' : carried > 0 ? 'is carried by the setup on screen' : switched > 0 ? 'is a switch GearScape adds'
-        : named > 0 ? 'is named by another cell of the grid' : 'stands in for another cell as well';
-      if (uses > held) fault(where, `the stand-in ${name} ${what}, and ${held} ${held === 1 ? 'is' : 'are'} held`);
+      const gear = roleFor(cell.ref)?.kind !== 'special';
+      const uses = [
+        [book.worn.includes(stand.ownedId), 'is worn by the setup on screen'],
+        [gear && book.carried.some((entry) => entry?.ownedId === stand.ownedId), 'is carried by the setup on screen'],
+        [against.switched.includes(stand.ownedId), 'is a switch GearScape adds'],
+        [against.named.includes(stand.ownedId), 'is named by another cell of the grid'],
+        [stood.filter((id) => id === stand.ownedId).length > 1, 'stands in for another cell as well'],
+      ].filter(([yes]) => yes);
+      if (uses.length > 0) fault(where, `the stand-in ${name} ${uses[0][1]}`);
     }
   }
 }
@@ -1409,7 +1456,7 @@ function laidOut(result, grid, ctx) {
 function checkLayout(result, grid, ctx, worn, roles, fault) {
   const { index, ownership } = ctx;
   const line = (where, what) => fault(where, `rule 22: ${what}`);
-  const wornOf = wornCell(ctx, worn);
+  const wornOf = wornCell(worn);
   const placesOf = (cells, where) => cells.map((cell, at) => ({ where, at, cell })).filter(({ cell }) => cell !== null);
   const places = [...placesOf(grid.cells, 'cells'), ...placesOf(grid.overflow, 'overflow')];
   // Dropped: exactly the cells the tab wears with every held copy.

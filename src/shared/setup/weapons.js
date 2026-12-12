@@ -84,10 +84,32 @@ export function ammoKindOf(row) {
   return 'other';
 }
 
-// Whether the weapon fires this ammunition. Which tier of arrow or bolt a bow or crossbow can
-// fire is in no dataset and is not looked at.
+// The strongest arrow a wooden bow fires and the strongest bolt a crossbow fires, which no dataset
+// says, from the wiki's pages of the bows, the crossbows and their ammunition
+// (https://oldschool.runescape.wiki/w/Arrows, .../w/Bolts, .../w/Dragon_bolts, .../w/Rune_crossbow). Each row: the start of a name, its tier. A
+// name of no row sets no limit, and what it fires is not known (ammoTierKnown()).
+const BOW_TIERS = [[/^(training bow|shortbow|longbow)\b/, 1], [/^oak\b/, 2], [/^willow\b/, 3], [/^maple\b/, 4], [/^yew\b/, 5], [/^magic\b/, 6], [/^(twisted bow|dark bow|3rd age bow|venator bow|scorching bow)\b/, 7]];
+const ARROW_TIERS = [[/^(bronze|iron)\b/, 1], [/^steel\b/, 2], [/^mithril\b/, 3], [/^adamant\b/, 4], [/^(rune|ice)\b/, 5], [/^(amethyst|broad)\b/, 6], [/^dragon\b/, 7]];
+const CROSSBOW_TIERS = [[/^bronze\b/, 1], [/^blurite\b/, 2], [/^iron\b/, 3], [/^steel\b/, 4], [/^mithril\b/, 5], [/^adamant\b/, 6], [/^rune\b/, 7], [/^(dragon|armadyl|zaryte)\b/, 8]];
+const BOLT_TIERS = [[/\bdragon bolts\b/, 8], [/^(runite|broad|amethyst|dragonstone|onyx)\b/, 7], [/^(adamant|ruby|diamond)\b/, 6], [/^(mithril|sapphire|emerald)\b/, 5], [/^(steel|topaz)\b/, 4], [/^(iron|pearl)\b/, 3], [/^(blurite|jade)\b/, 2], [/^(bronze|opal)\b/, 1]];
+const tierOf = (tiers, row) => tiers.find(([name]) => name.test(lowerName(row)))?.[1] ?? null;
+
+// → { most, tier } of a weapon and ammunition of the kind it fires; null for a kind without tiers.
+function tiersOf(kind, ammoRow, weaponRow) {
+  if (kind !== 'arrow' && kind !== 'bolt') return null;
+  return { most: tierOf(kind === 'arrow' ? BOW_TIERS : CROSSBOW_TIERS, weaponRow), tier: tierOf(kind === 'arrow' ? ARROW_TIERS : BOLT_TIERS, ammoRow) };
+}
+// Whether the weapon fires this ammunition: of its kind, and of no tier known to be above it.
 export function ammoFits(ammoRow, weaponRow) {
-  return weaponFacts(weaponRow).takes === ammoKindOf(ammoRow);
+  const { takes: kind } = weaponFacts(weaponRow);
+  if (kind !== ammoKindOf(ammoRow)) return false;
+  const tiers = tiersOf(kind, ammoRow, weaponRow);
+  return tiers === null || tiers.most === null || tiers.tier === null || tiers.tier <= tiers.most;
+}
+// Whether it is known that the weapon fires ammunition of this tier.
+export function ammoTierKnown(ammoRow, weaponRow) {
+  const tiers = tiersOf(weaponFacts(weaponRow).takes, ammoRow, weaponRow);
+  return tiers === null || (tiers.most !== null && tiers.tier !== null);
 }
 
 // The class a piece of gear is worn for: the largest of its melee bonus (best of stab, slash

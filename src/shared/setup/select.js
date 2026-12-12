@@ -31,7 +31,7 @@ import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
-import { ammoKindOf, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
 const SKIPPED_SHOWN = 3;
@@ -933,8 +933,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   };
 
   // The kind of ammunition an alternative of the ammunition list names ('other' for none).
+  const ammoRowOfRef = (ref) => [ref.displayId, ...ref.itemIds].map((id) => (id === null ? null : index.equipmentFor(id))).find((each) => each?.slot === 'ammo') ?? null;
   const ammoKindOfRef = (ref) => {
-    const row = [ref.displayId, ...ref.itemIds].map((id) => (id === null ? null : index.equipmentFor(id))).find((each) => each?.slot === 'ammo');
+    const row = ammoRowOfRef(ref);
     return row ? ammoKindOf(row) : 'other';
   };
 
@@ -948,7 +949,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return (alt) => {
       if (!isCandidate(alt.ref)) return SILENT;
       const kind = ammoKindOfRef(alt.ref);
-      if (kind === (takes ?? 'blessing')) return null;
+      if (kind === (takes ?? 'blessing') && (takes === null || ammoFits(ammoRowOfRef(alt.ref), weapon.row))) return null;
       if (weaponName === null || kind === 'blessing') return SILENT;
       return passedOver(reason('SKIP_AMMO_KIND', { item: alt.ref.wikiName, weapon: weaponName }));
     };
@@ -961,7 +962,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const takes = weapon.row ? weaponFacts(weapon.row).takes : null;
     const ownedWeapon = weapon.found?.ownedId ?? null;
     if (!weaponRule || takes === null || ownedWeapon === null || namedByRule(ownedWeapon) || !admits(ownedWeapon)) return [];
-    return weaponRule.weapon.ammo.filter((found) => ammoKindOfId(found.ownedId) === takes);
+    return weaponRule.weapon.ammo.filter((found) => ammoFits(index.equipmentFor(found.ownedId), weapon.row));
   }
 
   // Step 7. weapon: what pickWeapon() answered.
@@ -990,15 +991,17 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       }
     }
     const { passed } = hit;
-    // Which arrows a bow can fire is in no dataset. The wiki's rows say it only side by side.
-    // A fill, a fill as the weapon, or bolts that the wiki writes for a weapon of a higher row.
-    const unverified = (wikiRow) => wikiRow === null || weapon.fill || (weapon.wikiRow !== null && wikiRow < weapon.wikiRow);
+    // Which arrows a bow can fire is in no dataset: weapons.js knows the common ones. For the others
+    // the wiki's rows say it only side by side, and it is open for a fill, a fill as the weapon, and
+    // bolts that the wiki writes for a weapon of a higher row.
+    const unverified = (wikiRow, found) => !ammoTierKnown(index.equipmentFor(found.ownedId), weapon.row)
+      && (wikiRow === null || weapon.fill || (weapon.wikiRow !== null && wikiRow < weapon.wikiRow));
     const warningsOf = (found, wikiRow) => {
       if (!explain || takes === null) return [];
       const name = index.nameOf(found.ownedId);
       return [
         ...(found.qty < LOW_QTY ? [reason('LOW_QTY', { item: name, qty: found.qty })] : []),
-        ...(unverified(wikiRow) ? [reason('AMMO_TIER_UNVERIFIED', { ammo: name, weapon: weaponName })] : []),
+        ...(unverified(wikiRow, found) ? [reason('AMMO_TIER_UNVERIFIED', { ammo: name, weapon: weaponName })] : []),
       ];
     };
 
@@ -1023,7 +1026,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
     // What the setup can use of the kind the weapon fires (else: of blessings).
     const held = fillRows('ammo', state);
-    const ofKind = [...held.keys()].filter((row) => ammoKindOf(row) === (takes ?? 'blessing'));
+    const ofKind = [...held.keys()].filter((row) => (takes === null ? ammoKindOf(row) === 'blessing' : ammoFits(row, weapon.row)));
     if (takes !== null) {
       // Ammunition is worn for its ranged strength, whatever else it has; under the rule the best
       // whose stack the veto lets through, else as stackChoice() (D2).
@@ -1785,7 +1788,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (listed.length > 0) return listed.map(({ found }) => view(found, true));
     if (noFill) return [];
     const held = fillRows('ammo', state);
-    return [...held.keys()].filter((row) => ammoKindOf(row) === takes).map((row) => view(heldCopy(held.get(row)), false));
+    return [...held.keys()].filter((row) => ammoFits(row, weapon.row)).map((row) => view(heldCopy(held.get(row)), false));
   }
 
   // The candidates of one slot under the rule, with the weapon the rule wears (W§7.9 invariant 10;

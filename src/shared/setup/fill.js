@@ -9,7 +9,7 @@
 // is the caller's business.
 
 import { parseBucketCell } from './gearCell.js';
-import { ammoKindOf, isUsableWeapon, weaponFacts } from './weapons.js';
+import { ammoFits, isUsableWeapon, weaponFacts } from './weapons.js';
 
 // Two weapons must share this many lists before the wiki's order between them counts.
 const MIN_SHARED_LISTS = 3;
@@ -182,7 +182,7 @@ export function bestAmmoStrOf(ownership, index) {
 
   return (weaponRow) => {
     const { takes } = weaponFacts(weaponRow);
-    if (takes !== null) return best(rowsIn('ammo').filter((row) => ammoKindOf(row) === takes));
+    if (takes !== null) return best(rowsIn('ammo').filter((row) => ammoFits(row, weaponRow)));
     if (lowerName(weaponRow).includes('blowpipe')) return best(rowsIn('weapon').filter((row) => lowerName(row).endsWith(' dart')));
     return 0;
   };

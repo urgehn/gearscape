@@ -178,8 +178,8 @@ const switchSwap = refusing(
 // The job of a gear switch is done: by what the setup wears (the wiki's own item, or another), or by
 // what is packed already.
 const coveredLead = (params) => (params.how === 'worn' || params.why === 'worn'
-  ? params.by === params.wikiItem ? 'This setup wears {wikiItem}.' : 'This setup wears {by}, the best you have for the job of {wikiItem}.'
-  : '{by} is packed already, the best you have for the job of {wikiItem}.');
+  ? params.by === params.wikiItem ? 'This setup wears {wikiItem}.' : 'This setup wears {by}, which does the job of {wikiItem}.'
+  : '{by} is packed already and does the job of {wikiItem}.');
 const covered = refusing((params) => (['worn', 'grid'].includes(params.how) ? null : 'how'), coveredLead);
 // A slot with nothing of its own to hold takes more to heal with, and says why it was free.
 const spare = refusing(
@@ -214,6 +214,12 @@ const switchAmmo = refusing(
     if (wikiFires !== null) return `{chosen} takes no ammunition in the ammunition slot, where {wikiItem} fires ${wikiFires}.`;
     return '{chosen} fires {fires}.';
   },
+);
+
+// A weapon that stands in and fires what the bank holds none of.
+const switchNoAmmo = refusing(
+  (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
+  (params) => `{chosen} fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`,
 );
 
 // --- Set tabs (the set alternative plan, 5.7, task 7; the amendment's 9.12) ---------------------
@@ -792,6 +798,10 @@ const CATALOGUE = {
   INV_SUB_SHORT: ['RULE', 'info', 'wikiItem chosen clsText', 'have need', subShort],
   INV_SPARE: ['RULE', 'info', 'wikiItem chosen why', 'by have need', spare],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],
+  INV_SWITCH_NO_AMMO: ['RULE', 'warn', 'chosen fires', '', switchNoAmmo],
+  // An item carried for something other than its bonuses: a tool, a weapon that alone harms a monster.
+  INV_SWITCH_JOB: ['RULE', 'info', 'wikiItem chosen', '', '{wikiItem} was not found in your synced bank. {chosen} does the same job.'],
+  INV_VENOM_TO_POISON: ['WIKI', 'warn', 'chosen', '', 'One dose of {chosen} turns venom into poison, and a second dose cures that.'],
   // A switch GearScape adds to the wiki's inventory of "Void with switches" (the set alternative
   // plan, D25): the weapon of a carried class the inventory lacks, its ammunition and its shield.
   INV_SWITCH_STYLE: ['RULE', 'info', 'item part style variant', 'weapon', switchStyle],
@@ -1443,7 +1453,9 @@ export function reasonSentence(reason, { now } = {}) {
   const params = isRecord(reason.params) ? reason.params : {};
   const template = templateOf(code, params);
   if (template === null) throw new RangeError(`${code} has no sentence for these parameters`);
-  return fill(code, template, params, now);
+  // The wiki writes some item names in lower case, and a sentence can start with one.
+  const sentence = fill(code, template, params, now);
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
 
 // What is wrong with a reason, as a list of problems; empty for a reason that is well formed and

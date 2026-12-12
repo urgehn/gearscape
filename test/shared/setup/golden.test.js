@@ -70,8 +70,8 @@ describe('golden', () => {
     expect(ammo.pick).toMatchObject({ name: 'Ruby bolts (e)', wikiRow: 2, rows: 2 });
     expect(ammo.reason).toEqual(reason('AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 2 }));
     expect(ammo.switches.map((entry) => [entry.ref.wikiName, entry.owned])).toEqual([['Diamond bolts (e)', true]]);
-    // The bolts of row 2 with the crossbow of row 5: the wiki does not say they go together.
-    expect(ammo.warnings).toEqual([reason('AMMO_TIER_UNVERIFIED', { ammo: 'Ruby bolts (e)', weapon: 'Rune crossbow' })]);
+    // The bolts of row 2 with the crossbow of row 5: a Rune crossbow fires up to runite bolts.
+    expect(ammo.warnings).toEqual([]);
 
     expect(worn(result)).toEqual({
       weapon: ['Rune crossbow', 5],

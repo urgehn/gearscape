@@ -251,9 +251,9 @@ describe('setupPanel (bank)', () => {
 
   it('warnings are visible without expanding', () => {
     const view = setupView('bank');
+    view.result.slots.ammo.warnings = [reason('AMMO_TIER_UNVERIFIED', { ammo: 'Ruby bolts (e)', weapon: 'Rune crossbow' })];
     const row = rowOf(draw(view), 'ammo');
 
-    expect(view.result.slots.ammo.warnings.map((warning) => warning.code)).toEqual(['AMMO_TIER_UNVERIFIED']);
     expect(row).toContain(
       '<div class="reason reason-warn"><span class="reason-text">GearScape has not checked that Rune crossbow can fire Ruby bolts (e).</span>',
     );
@@ -309,7 +309,7 @@ describe('setupPanel (bank)', () => {
     const row = rowOf(draw(setupView('bank'), { expanded: { ammo: true } }), 'ammo');
 
     expect(row).toContain('Wiki note: Use until 250-300 HP (33-40%).');
-    expect(row).toContain('Ruby dragon bolts (e): not found in your synced bank.');
+    expect(row).toContain('Ruby dragon bolts (e): Rune crossbow cannot use it.');
     expect(row).toContain('<span class="setup-item-name">Diamond bolts (e)</span><span class="tick" role="img" aria-label="found">');
     expect(row).toContain('data-action="setup-unusable" data-item="9242"');
   });

@@ -1401,13 +1401,13 @@ describe('invariants: the Wilderness (W§7.9)', () => {
   });
 
   it('invariants: risk 3 fails on 100 bolts over the limit where cheap listed ones are found; risk 8 fails on a weapon over the limit at kept 0 where a cheap listed one is found, and passes the role cheapest where none is', () => {
-    // The stage 3b part 1 plan, 5.1. 3: the King Black Dragon's crossbow table with the mid bank's
-    // Rune crossbow and Diamond bolts (e) (127 each: 100 cost 12,700) and Diamond dragon bolts (e)
+    // The stage 3b part 1 plan, 5.1. 3: the King Black Dragon's crossbow table with a Dragon
+    // crossbow in place of the mid bank's Rune crossbow, its Diamond bolts (e) (127 each: 100 cost 12,700) and Diamond dragon bolts (e)
     // (2,734 each: 100 cost 273,400). The rule brings the Diamond bolts (e).
     const DIAMOND_BOLTS_E = 9243;
     const DIAMOND_DRAGON_BOLTS_E = 21946;
     const kbd = () => wildCall('King Black Dragon/Strategies', 'Crossbow & shield');
-    const boltsCtx = contextFor(accountWith({ bank: [...bank('mid'), { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
+    const boltsCtx = contextFor(accountWith({ bank: [...bank('mid').filter((item) => item.id !== 9185), { id: 21902, qty: 1 }, { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
     const bolts = from(boltsCtx, kbd());
     const dragonBolts = (result) => {
       result.slots.ammo.pick = { ...result.slots.ammo.pick, itemId: DIAMOND_DRAGON_BOLTS_E, ownedId: DIAMOND_DRAGON_BOLTS_E, name: 'Diamond dragon bolts (e)' };
@@ -1419,7 +1419,7 @@ describe('invariants: the Wilderness (W§7.9)', () => {
       result.slots.ammo.warnings = [reason('RISK_AMMO', { item: 'Diamond dragon bolts (e)', gp: 2734, stack: 100, stackGp: 273400, limit: LIMIT, over: true })];
     })).toEqual(some(/^risk 3: ammo: .*Diamond bolts \(e\) .*the limit or less/));
     // With the dragon bolts alone, worn over the limit and said so, the setup is sound; unsaid, a fault.
-    const dearCtx = contextFor(accountWith({ bank: [...bank('mid').filter((item) => item.id !== DIAMOND_BOLTS_E), { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
+    const dearCtx = contextFor(accountWith({ bank: [...bank('mid').filter((item) => ![9185, DIAMOND_BOLTS_E].includes(item.id)), { id: 21902, qty: 1 }, { id: DIAMOND_DRAGON_BOLTS_E, qty: 100 }] }));
     const dear = from(dearCtx, kbd());
     expect(dear((result) => { result.slots.ammo.warnings = result.slots.ammo.warnings.filter((entry) => entry.code !== 'RISK_AMMO'); }))
       .toEqual(some(/^risk 3: ammo: 100 of Diamond dragon bolts \(e\) cost .*RISK_AMMO/));
@@ -1556,7 +1556,7 @@ describe('invariants: stand-ins', () => {
     expect(checked((copy) => {
       copy.cells[claws].standIn.ownedId = ABYSSAL_WHIP;
       copy.cells[claws].chosen = view('Abyssal whip', ABYSSAL_WHIP);
-    })).toEqual(some(new RegExp(`^slot ${claws + 1}: the stand-in Abyssal whip is worn by the setup on screen, and 1 is held`)));
+    })).toEqual(some(new RegExp(`^slot ${claws + 1}: the stand-in Abyssal whip is worn by the setup on screen`)));
     // Named by another cell: the bow cell drawn as the Dramen staff the grid packs, which is melee besides.
     const bow = at('Scorching bow');
     const dramen = checked((copy) => {

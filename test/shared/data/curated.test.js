@@ -601,7 +601,8 @@ describe('curated', () => {
     expect(consumableClasses.fallbacks).toEqual([
       { from: 'superAntifire', to: 'antifire', warn: 'INV_NEEDS_SHIELD' },
       { from: 'antifire', to: 'superAntifire' },
-      { from: 'antivenom', to: 'antipoison', onlyMembers: ['Antidote++'] },
+      { from: 'antivenom', to: 'antipoison', warn: 'INV_VENOM_TO_POISON', enough: ['Antidote++'] },
+      { from: 'antipoison', to: 'antivenom' },
     ]);
     expect(consumableClasses.blightedPrefix).toBe('Blighted ');
   });
@@ -1191,12 +1192,14 @@ describe('validateConsumableClasses', () => {
     expect(check.classes(withClasses({ fallbacks: null }))).toEqual(['fallbacks must be a list']);
   });
 
-  it('wants onlyMembers to be pages of the class the fallback leads to', () => {
+  it('wants onlyMembers and enough to be pages of the class the fallback leads to', () => {
     const fallback = (change) => check.classes(withClasses({ fallbacks: [{ from: 'antivenom', to: 'antipoison', ...change }] }));
 
     expect(fallback({ onlyMembers: ['Antidote++', 'Sanfew serum'] })).toEqual([]);
     expect(fallback({ onlyMembers: ['Anti-venom'] })).toEqual(['fallback antivenom → antipoison: "Anti-venom" is no page of the class antipoison']);
     expect(fallback({ onlyMembers: [] })).toEqual(['fallback antivenom → antipoison: onlyMembers must be a list of pages']);
+    expect(fallback({ enough: ['Anti-venom'] })).toEqual(['fallback antivenom → antipoison: "Anti-venom" is no page of the class antipoison']);
+    expect(fallback({ enough: 'Antidote++' })).toEqual(['fallback antivenom → antipoison: enough must be a list of pages']);
   });
 
   it('wants a warning to be a code of the reason catalogue', () => {

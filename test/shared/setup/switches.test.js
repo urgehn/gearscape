@@ -55,7 +55,6 @@ const ELYSIAN_SPIRIT_SHIELD = 12817;
 const EMBERLIGHT = 29589;
 const FIRE_CAPE = 6570;
 const LEAF_BLADED_BATTLEAXE = 20727;
-const MAGIC_SHORTBOW = 861;
 const MASORI_BODY = 27229;
 const MYSTIC_ROBE_BOTTOM = 4093;
 const MYSTIC_ROBE_TOP = 4091;
@@ -67,6 +66,7 @@ const SHARK = 385;
 const SUPER_RESTORE_4 = 3024;
 const TOXIC_BLOWPIPE = 12926;
 const TRIDENT_OF_THE_SEAS = 11907;
+const TWISTED_BOW = 20997;
 
 const holding = (held) => accountWith({ bank: held.map(([id, qty = 1]) => ({ id, qty })) });
 const ctxOf = (held) => contextFor(holding(held));
@@ -476,35 +476,35 @@ describe('switches: stand-ins on synthetic pages', () => {
     const stands = muspahStands([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW], [RUNE_CROSSBOW], [RUBY_BOLTS_E, 200]]);
 
     // The Ranged table picks the blowpipe (row 3): it stands in for the Twisted bow. The Zaryte
-    // crossbow then finds the blowpipe taken by the cell before it, and takes the first found
-    // alternative of the other rows: the Armadyl crossbow (row 4).
+    // crossbow is another kind of weapon beside it, and takes the first crossbow of the other rows
+    // that is found: the Armadyl crossbow (row 4).
     expect(shown(stands.get('Twisted bow').stand)).toEqual(['Toxic blowpipe', 'listed', 'Ranged']);
     expect(shown(stands.get('Zaryte crossbow').stand)).toEqual(['Armadyl crossbow', 'row', 'Ranged']);
   });
 
   it("switches: arrows and Rada's blessing never stand in for Ruby dragon bolts (e)", () => {
-    const crossbows = [[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW], [DRAGON_ARROW, 200], [RADAS_BLESSING_4]];
+    const crossbows = [[TRIDENT_OF_THE_SEAS], [ARMADYL_CROSSBOW], [DRAGON_ARROW, 200], [RADAS_BLESSING_4]];
 
     // Dragon arrows (an arrow) and Rada's blessing 4 (a blessing, of no class) are held; the grid
     // holds a crossbow (the Armadyl, standing in for the Zaryte): no bolt is held, none stands in.
     expect(muspahStands(crossbows).get('Ruby dragon bolts (e)').stand).toBeNull();
-    // With Ruby bolts (e) held the bolts stand in (row 2 of the Ranged ammunition list), fired by
-    // the Armadyl crossbow the grid now holds.
+    // With Ruby bolts (e) held the bolts stand in: the Ranged setup fires them from the Armadyl
+    // crossbow the grid now holds.
     const bolts = muspahStands([...crossbows, [RUBY_BOLTS_E, 200]]).get('Ruby dragon bolts (e)').stand;
-    expect(shown(bolts)).toEqual(['Ruby bolts (e)', 'row', 'Ranged']);
+    expect(shown(bolts)).toEqual(['Ruby bolts (e)', 'listed', 'Ranged']);
     expect(bolts).toMatchObject({ slot: 'ammo', cls: 'ranged' });
 
-    // Not even with a bow on screen that fires the arrows: the setup "Bow" wears the Magic
-    // shortbow, and the Dragon arrows of row 3 of the Ranged list would fit it, but they are no
-    // bolt.
+    // Not even with a bow on screen that fires the arrows: the setup "Bow" wears the Twisted bow,
+    // which does the job of the crossbow, and the Dragon arrows of row 3 of the Ranged list fit it,
+    // but they are no bolt.
     const page = syntheticTables([
-      { label: 'Bow', slots: { ...RANGED_ARMOUR, weapon: ['Magic shortbow'] } },
+      { label: 'Bow', slots: { ...RANGED_ARMOUR, weapon: ['Twisted bow'] } },
       { label: 'Ranged', slots: { ...RANGED_ARMOUR, weapon: ['Zaryte crossbow', 'Armadyl crossbow'], ammo: ['Ruby dragon bolts (e)', 'Ruby bolts (e)', 'Dragon arrow'] } },
     ], [grid('Zaryte crossbow', 'Ruby dragon bolts (e)', 'Shark')]);
-    const ctx = ctxOf([[MAGIC_SHORTBOW], [ARMADYL_CROSSBOW], [DRAGON_ARROW, 200], [RADAS_BLESSING_4]]);
+    const ctx = ctxOf([[TWISTED_BOW], [ARMADYL_CROSSBOW], [DRAGON_ARROW, 200], [RADAS_BLESSING_4]]);
     const onBow = standsOf(ctx, callFor(page, page.variants[0]), page.extras[0]);
-    expect(onScreen(ctx, callFor(page, page.variants[0])).worn).toContain(MAGIC_SHORTBOW);
-    expect(shown(onBow.get('Zaryte crossbow').stand)).toEqual(['Armadyl crossbow', 'listed', 'Ranged']);
+    expect(onScreen(ctx, callFor(page, page.variants[0])).worn).toContain(TWISTED_BOW);
+    expect(onBow.get('Zaryte crossbow').stand).toBeNull();
     expect(onBow.get('Ruby dragon bolts (e)').stand).toBeNull();
   });
 
@@ -543,11 +543,10 @@ describe('switches: stand-ins on synthetic pages', () => {
     expect(stand.ammo).toEqual({ wiki: 'arrow', standIn: 'bolt' });
   });
 
-  it('switches: … a blowpipe for a Twisted bow takes no ammunition in the slot', () => {
-    const stand = muspahStands([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE]]).get('Twisted bow').stand;
-    expect(stand.ammo).toEqual({ wiki: 'arrow', standIn: null });
+  it('switches: … a blowpipe for a Twisted bow takes no ammunition in the slot, so there is none to bring', () => {
+    expect(muspahStands([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE]]).get('Twisted bow').stand).toMatchObject({ ownedId: TOXIC_BLOWPIPE, ammo: null, lacks: null });
     // The Armadyl crossbow for the Zaryte crossbow fires what it fires: no facts.
-    expect(muspahStands([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW]]).get('Zaryte crossbow').stand.ammo).toBeNull();
+    expect(muspahStands([[TRIDENT_OF_THE_SEAS], [TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW], [RUBY_BOLTS_E, 200]]).get('Zaryte crossbow').stand).toMatchObject({ ammo: null, lacks: null });
   });
 
   it('switches: Dragon dagger(p++) gets no stand-in', () => {
@@ -876,10 +875,9 @@ describe('switches: Void with switches', () => {
     // In no cell, no line and not in the folded list.
     const names = (list) => list.map((entry) => entry?.ref?.wikiName ?? entry?.raw);
     for (const list of [grid.cells, grid.lines, grid.notFound]) expect(names(list)).not.toEqual(expect.arrayContaining(['Elite void top']));
-    // With a second Elite void top held, one is worn and its cell keeps the other.
+    // A second Elite void top held changes nothing: the one worn does the job.
     const second = switchesTab(barrows(), [...held, [ELITE_VOID_TOP]]);
-    expect(second.grid.dropped.map((entry) => entry.raw)).toEqual(['Elite void robe', 'Void knight gloves']);
-    expect(cellsShown(second.grid.cells.slice(0, 1))).toEqual([['Elite void top', 'owned', 1]]);
+    expect(second.grid.dropped.map((entry) => entry.raw)).toEqual(['Elite void top', 'Elite void robe', 'Void knight gloves']);
   });
 
   it('switches: the layout gives up empty cells, then cells drawn empty, then repeated copies, then consumables, and never the rune pouch or a teleport', () => {

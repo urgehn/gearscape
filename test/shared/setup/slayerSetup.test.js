@@ -365,7 +365,7 @@ describe('slayer setup', () => {
     expect(skips(mid.slots.weapon)).toEqual([["Hunters' sunlight crossbow", 'NOT_FOUND']]);
     expect(mid.slots.ammo.pick).toMatchObject({ ownedId: BROAD_BOLTS, wikiRow: null });
     expect(mid.slots.ammo.reason).toEqual(required('Turoth'));
-    expect(said(mid.slots.ammo.warnings)).toEqual(['GearScape has not checked that Rune crossbow can fire Broad bolts.']);
+    expect(mid.slots.ammo.warnings).toEqual([]);
     expect(mid.blockers).toEqual([]);
 
     // With broad arrows the bow of the wiki's row 3 is worn, for its wiki reason.
