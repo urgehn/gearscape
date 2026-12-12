@@ -159,6 +159,97 @@
       "also": ["Slayer ring (eternal)"],
       "note": "The eternal ring is a Slayer ring that never runs out of charges.",
       "source": "https://oldschool.runescape.wiki/w/Slayer_ring_(eternal)"
+    },
+    {
+      "name": "Fire cape",
+      "also": ["Fire max cape"],
+      "same": true,
+      "note": "The max cape made from the Fire cape changes how it looks; its bonuses are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Fire_cape"
+    },
+    {
+      "name": "Infernal cape",
+      "also": ["Infernal max cape"],
+      "same": true,
+      "note": "The max cape made from the Infernal cape changes how it looks; its bonuses are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Infernal_cape"
+    },
+    {
+      "name": "Ava's accumulator",
+      "also": ["Accumulator max cape"],
+      "same": true,
+      "note": "The max cape made from Ava's accumulator changes how it looks; its bonuses and the ammunition it saves are the same.",
+      "source": ["https://oldschool.runescape.wiki/w/Ava's_accumulator", "https://oldschool.runescape.wiki/w/Dizana's_quiver"]
+    },
+    {
+      "name": "Ava's assembler",
+      "also": ["Masori assembler", "Assembler max cape", "Masori assembler max cape"],
+      "same": true,
+      "note": "In the colours of Masori, as a max cape or as both, Ava's assembler looks different; its bonuses and the ammunition it saves are the same.",
+      "source": ["https://oldschool.runescape.wiki/w/Ava's_assembler", "https://oldschool.runescape.wiki/w/Dizana's_quiver"]
+    },
+    {
+      "name": "Ardougne cloak 4",
+      "also": ["Ardougne max cape"],
+      "same": true,
+      "note": "The max cape made from the cloak is a cosmetic version of it, with the same bonuses.",
+      "source": ["https://oldschool.runescape.wiki/w/Items_Kept_on_Death", "https://oldschool.runescape.wiki/w/Ardougne_max_cape"]
+    },
+    {
+      "name": "Mythical cape",
+      "also": ["Mythical max cape"],
+      "same": true,
+      "note": "The max cape made from the Mythical cape has the same bonuses.",
+      "source": ["https://oldschool.runescape.wiki/w/Mythical_cape", "https://oldschool.runescape.wiki/w/Mythical_max_cape"]
+    },
+    {
+      "name": "Dizana's quiver",
+      "also": ["Blessed Dizana's quiver", "Dizana's max cape"],
+      "same": true,
+      "note": "The blessed quiver needs no more charges, and the max cape is made from it; bonuses and effect are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Dizana's_quiver"
+    },
+    {
+      "name": "Blessed Dizana's quiver",
+      "also": ["Dizana's max cape"],
+      "note": "The max cape is made from the blessed quiver; bonuses and effect are the same.",
+      "source": "https://oldschool.runescape.wiki/w/Dizana's_quiver"
+    },
+    {
+      "name": "Imbued Guthix cape",
+      "also": ["Imbued Guthix max cape"],
+      "note": "The max cape made from the imbued Guthix cape has its bonuses, and counts as an item of Guthix.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
+    },
+    {
+      "name": "Imbued Saradomin cape",
+      "also": ["Imbued Saradomin max cape"],
+      "note": "The max cape made from the imbued Saradomin cape has its bonuses, and counts as an item of Saradomin.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
+    },
+    {
+      "name": "Imbued Zamorak cape",
+      "also": ["Imbued Zamorak max cape"],
+      "note": "The max cape made from the imbued Zamorak cape has its bonuses, and counts as an item of Zamorak.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
+    },
+    {
+      "name": "Guthix cape",
+      "also": ["Guthix max cape"],
+      "note": "The max cape made from the Guthix cape has its bonuses, and counts as an item of Guthix.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
+    },
+    {
+      "name": "Saradomin cape",
+      "also": ["Saradomin max cape"],
+      "note": "The max cape made from the Saradomin cape has its bonuses, and counts as an item of Saradomin.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
+    },
+    {
+      "name": "Zamorak cape",
+      "also": ["Zamorak max cape"],
+      "note": "The max cape made from the Zamorak cape has its bonuses, and counts as an item of Zamorak.",
+      "source": ["https://oldschool.runescape.wiki/w/God_capes", "https://oldschool.runescape.wiki/w/God_Wars_Dungeon"]
     }
   ]
 }

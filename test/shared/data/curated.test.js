@@ -191,8 +191,9 @@ describe('curated', () => {
       'Ancient halo', 'Armadyl halo', 'Bandos halo', 'Brassica halo', 'Guthix halo', 'Saradomin halo', 'Seren halo', 'Zamorak halo',
     ]);
     expect(groupNamed('God book').members).toEqual(['Holy book', 'Unholy book', 'Book of Balance', 'Book of War', 'Book of Law', 'Book of Darkness']);
-    expect(groupNamed('God capes').members).toEqual(['Guthix cape', 'Saradomin cape', 'Zamorak cape']);
-    expect(groupNamed('God capes#Imbuing').members).toEqual(['Imbued Guthix cape', 'Imbued Saradomin cape', 'Imbued Zamorak cape']);
+    const capesOf = (imbued) => [' cape', ' max cape'].flatMap((cape) => ['Guthix', 'Saradomin', 'Zamorak'].map((god) => `${imbued}${god}${cape}`));
+    expect(groupNamed('God capes').members).toEqual(capesOf(''));
+    expect(groupNamed('God capes#Imbuing').members).toEqual(capesOf('Imbued '));
   });
 
   it('the two Cape of Accomplishment rows are rules, Barrows equipment and Rune god armour go by slot', () => {
@@ -274,8 +275,38 @@ describe('curated', () => {
         ],
       ],
       ['Slayer ring', ['Slayer ring (eternal)']],
+      ['Fire cape', ['Fire max cape']],
+      ['Infernal cape', ['Infernal max cape']],
+      ["Ava's accumulator", ['Accumulator max cape']],
+      ["Ava's assembler", ['Masori assembler', 'Assembler max cape', 'Masori assembler max cape']],
+      ['Ardougne cloak 4', ['Ardougne max cape']],
+      ['Mythical cape', ['Mythical max cape']],
+      ["Dizana's quiver", ["Blessed Dizana's quiver", "Dizana's max cape"]],
+      ["Blessed Dizana's quiver", ["Dizana's max cape"]],
+      ['Imbued Guthix cape', ['Imbued Guthix max cape']],
+      ['Imbued Saradomin cape', ['Imbued Saradomin max cape']],
+      ['Imbued Zamorak cape', ['Imbued Zamorak max cape']],
+      ['Guthix cape', ['Guthix max cape']],
+      ['Saradomin cape', ['Saradomin max cape']],
+      ['Zamorak cape', ['Zamorak max cape']],
     ]);
     for (const row of itemEquivalents.rows) expect(row.note, row.name).toMatch(/\.$/);
+  });
+
+  it('the max capes are the cape they are made from, and the god capes one cape in three colours', () => {
+    // What the order of the wiki's lists takes for one item: a row or a group that says so.
+    expect(itemEquivalents.rows.filter((row) => row.same === true).map((row) => row.name)).toEqual([
+      'Fire cape', 'Infernal cape', "Ava's accumulator", "Ava's assembler", 'Ardougne cloak 4', 'Mythical cape', "Dizana's quiver",
+    ]);
+    expect(wikiGroups.groups.filter((group) => group.same === true).map((group) => group.names[0])).toEqual(['God capes#Imbuing', 'God capes']);
+    for (const name of ['God capes#Imbuing', 'God capes']) {
+      const { members } = groupNamed(name);
+      expect(members.filter((member) => / max cape$/.test(member)), name).toEqual(members.filter((member) => !/ max cape$/.test(member)).map((member) => member.replace(/ cape$/, ' max cape')));
+    }
+    // The cloaks of a diary differ, so their group is no one item; the max cape of the fourth counts.
+    expect(groupNamed('Ardougne cloak').members).toEqual(['Ardougne cloak 1', 'Ardougne cloak 2', 'Ardougne cloak 3', 'Ardougne cloak 4', 'Ardougne max cape']);
+    // The plain max cape has bonuses of its own and is made from no cape.
+    expect([...itemEquivalents.rows, ...wikiGroups.groups].flatMap((row) => row.also ?? row.members ?? [])).not.toContain('Max cape');
   });
 
   it('an equivalent is never weaker than the item it counts as', () => {
@@ -789,6 +820,14 @@ describe('validateWikiGroups', () => {
     expect(check.groups(groupsOf(null))).toEqual(['group 1: names must be a list of spellings']);
   });
 
+  it('takes a group for one item only where its members have the same bonuses', () => {
+    const capes = (change) => check.groups(group({ names: ['God cape'], members: ['Guthix cape', 'Saradomin cape'], same: true, ...change }));
+    expect(capes({})).toEqual([]);
+    expect(capes({ same: 'yes' })).toEqual(['group "God cape": same must be true or left out']);
+    expect(capes({ members: ['Guthix cape', 'Fire cape'] })).toEqual(['group "God cape": "Fire cape" does not have the bonuses of "Guthix cape", so they are not the same item']);
+    expect(capes({ members: undefined, bySlot: { head: ["Dharok's helm"] } })).toEqual(['group "God cape": same belongs to a group with members']);
+  });
+
   it('lets one group spell a name twice, in two cases', () => {
     // "Cape of Accomplishment" and "Cape of accomplishment" are both seen on the wiki.
     expect(check.groups(group({ names: ['God blessing', 'God Blessing'] }))).toEqual([]);
@@ -1061,6 +1100,26 @@ describe('validateItemEquivalents', () => {
     expect(check.equivalents(tableOf(null))).toEqual(['row at position 1: needs a name']);
     expect(check.equivalents({ generatedAt: '2026-10-13', rows: null })).toEqual(['rows must be a list']);
     expect(check.equivalents(null)).toEqual(['the table is not an object']);
+  });
+
+  it('takes a row for one item under several names only where the bonuses are equal, and a name in one such row', () => {
+    const cape = (change) => row({ name: 'Infernal cape', also: ['Infernal max cape'], same: true, ...change });
+    expect(check.equivalents(tableOf(cape()))).toEqual([]);
+    expect(check.equivalents(tableOf(cape({ same: false })))).toEqual(['row "Infernal cape": same must be true or left out']);
+    expect(check.equivalents(tableOf(cape({ also: ['Fire max cape'] })))).toEqual([
+      'row "Infernal cape": "Fire max cape" does not have the bonuses of "Infernal cape", so they are not the same item',
+    ]);
+    // An upgrade counts as the item without being the same.
+    expect(check.equivalents(tableOf(cape({ also: ['Fire max cape'], same: undefined })))).toEqual([]);
+    expect(check.equivalents(tableOf(cape(), cape({ name: 'Infernal max cape', also: ['Infernal cape'] })))).toEqual([
+      'row "Infernal max cape": "Infernal max cape" is the same item as "Infernal cape" already',
+      'row "Infernal max cape": "Infernal cape" is the same item as "Infernal cape" already',
+    ]);
+    // Nor what a group takes for one item.
+    expect(check.equivalents(tableOf(cape({ name: 'Imbued Guthix cape', also: ['Imbued Guthix max cape'] })))).toEqual([
+      'row "Imbued Guthix cape": "Imbued Guthix cape" is the same item as "God capes#Imbuing" already',
+      'row "Imbued Guthix cape": "Imbued Guthix max cape" is the same item as "God capes#Imbuing" already',
+    ]);
   });
 
   it('reports a name that is a spelling of a group: the group would answer for it', () => {

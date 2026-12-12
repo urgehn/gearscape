@@ -44,7 +44,7 @@ const JOBS = [
   { id: 'of its own', packs: /^(pet rock|rune thrownaxe|dinh's bulwark|soulflame horn|wilderness sword|slayer's staff|rod of ivandis|fletching knife|butterfly net|magic butterfly net)\b/, does: null, tool: true },
   { id: 'of its own', packs: /^((blisterwood|ivandis) (flail|sickle)|keris partisan of the sun|mith grapple)\b/, does: null },
   { id: 'of its own', packs: /^(book of the dead|unholy book|holy book|book of balance|book of law|book of war|lightbearer|phoenix necklace|ring of (shadows|dueling|wealth|recoil|returning|life)|slayer ring|games necklace|skills necklace|burning amulet|digsite pendant|drakan's medallion|necklace of passage|pendant of ates|giantsoul amulet|sailors' amulet|xeric's talisman|max cape|construct\. cape|crafting cape|ghommal's hilt|bracelet of slaughter|expeditious bracelet|cowbell amulet|insulated boots)/, does: null },
-  { id: 'of its own', packs: /^mythical cape\b/, does: null, gear: true },
+  { id: 'of its own', packs: /^mythical (max )?cape\b/, does: null, gear: true },
   { id: 'of its own', packs: /^(explorer's ring|ardougne cloak|karamja gloves|falador shield|desert amulet|morytania legs|varrock armour|kandarin headgear|fremennik sea boots|rada's blessing|western banner)\b/, does: null },
 ];
 

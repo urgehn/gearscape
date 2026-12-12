@@ -16,7 +16,7 @@
 
 import { resolveItemSets } from '../items/ownership.js';
 import { questKey, sameQuest } from '../requirements/evaluate.js';
-import { directIdsOfName, familyIdsOfName, familyOwners, resolveGroups } from '../items/wikiIndex.js';
+import { directIdsOfName, familyIdsOfName, familyOwners, resolveGroups, variantClass } from '../items/wikiIndex.js';
 import { REASON_CODES } from '../setup/reasons.js';
 import { entryIds } from '../setup/required.js';
 import { plainText } from '../setup/wikitext.js';
@@ -75,6 +75,18 @@ function wornProblem(gear, name, slot) {
   return rows.some((row) => row.slot === slot) ? null : `"${name}" is worn in the ${rows[0].slot} slot, not in ${slot}`;
 }
 
+// What is wrong with a table's word that the names of a list are one item under several names (same:
+// true): the wiki's lists are then counted as if they all wrote the first, so each must be worn in its
+// slot with its very bonuses. Only the versions worth wearing are read: an empty quiver has none.
+function sameProblems(gear, names) {
+  const worth = (name) => (gear.get(name) ?? []).filter((row) => variantClass(row) === 'usable');
+  const bonusesOf = ({ slot, offensive, defensive, bonuses }) => JSON.stringify([slot, offensive, defensive, bonuses].map((part) => (isObject(part) ? Object.entries(part).sort(([a], [b]) => (a < b ? -1 : 1)) : part)));
+  const [first] = names;
+  const [own] = worth(first).map(bonusesOf);
+  return names.filter((name) => gear.has(name) && worth(name).some((row) => bonusesOf(row) !== own))
+    .map((name) => `"${name}" does not have the bonuses of "${first}", so they are not the same item`);
+}
+
 // --- wiki-groups.json -------------------------------------------------------------------------
 
 // A spelling as the group table is looked up: '_' is a space, case does not count.
@@ -101,6 +113,7 @@ export function validateWikiGroups(table, { equipment }) {
   const problems = dateProblems(table);
   if (!Array.isArray(table.groups)) return [...problems, 'groups must be a list'];
 
+  const gear = rowsByName(equipment);
   const takenBy = new Map(); // spelling key → the group that has it
   const sound = [];
   table.groups.forEach((group, at) => {
@@ -123,6 +136,11 @@ export function validateWikiGroups(table, { equipment }) {
     const shape = groupShapeProblem(group);
     if (shape) problems.push(`${where}: ${shape}`);
     else sound.push(group);
+    // same: true: the members are one item in several colours, as the capes of the three gods are.
+    if (group.same === undefined) return;
+    if (group.same !== true) problems.push(`${where}: same must be true or left out`);
+    else if (group.members === undefined) problems.push(`${where}: same belongs to a group with members`);
+    else if (isTextList(group.members)) problems.push(...sameProblems(gear, group.members).map((problem) => `${where}: ${problem}`));
   });
 
   // Members and rules are looked up by the resolver the app uses, so the check cannot drift from it.
@@ -536,8 +554,9 @@ export function validateEquipmentSets(table, { equipment, aliases, itemCondition
 
 // --- item-equivalents.json --------------------------------------------------------------------
 
-// table: { generatedAt, rows: [{ name, also: [string], note, source }] }. name is the item as
-// the wiki's gear lists link it, and an equipment.json name; also are equipment.json names.
+// table: { generatedAt, rows: [{ name, also: [string], same?: true, note, source }] }. name is the item
+// as the wiki's gear lists link it, and an equipment.json name; also are equipment.json names. same: they
+// are the named item with another look, so the order of the wiki's lists takes them for one.
 // wikiGroups: the group table, or nothing: a name that is a spelling of a group would never be
 // read, because the group answers for it first.
 export function validateItemEquivalents(table, { equipment, wikiGroups = null } = {}) {
@@ -549,6 +568,11 @@ export function validateItemEquivalents(table, { equipment, wikiGroups = null } 
   const groupOf = new Map();
   for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
     for (const spelling of isTextList(group?.names) ? group.names : []) groupOf.set(spellingKey(spelling), group.names[0]);
+  }
+  // An item is one item once: equipment name → the row or the group that says what it is the same as.
+  const oneOf = new Map();
+  for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
+    if (group?.same === true && isTextList(group.members) && isTextList(group.names)) for (const member of group.members) oneOf.set(member, group.names[0]);
   }
 
   const seen = new Set();
@@ -578,6 +602,16 @@ export function validateItemEquivalents(table, { equipment, wikiGroups = null } 
     for (const name of new Set(row.also.filter((each) => each !== row.name))) {
       const problem = named ? wornProblem(gear, name, named[0].slot) : gear.has(name) ? null : `"${name}" has no equipment row`;
       if (problem) say(problem);
+    }
+    if (row.same === undefined) return;
+    if (row.same !== true) {
+      say('same must be true or left out');
+      return;
+    }
+    sameProblems(gear, [row.name, ...row.also]).forEach(say);
+    for (const name of new Set([row.name, ...row.also])) {
+      if (oneOf.has(name)) say(`"${name}" is the same item as "${oneOf.get(name)}" already`);
+      else oneOf.set(name, row.name);
     }
   });
 

@@ -407,14 +407,24 @@ const asksNoSlot = (tableSlot) => tableSlot === null || tableSlot === undefined 
 // names `name`: the corrupted Bow of Faerdhinen as the Bow of Faerdhinen, an imbued Salve
 // amulet as the plain one of its tier. Unlike a group, such a name stays the item it is: it is
 // shown, priced and ranked as before, and is found in more items. A row goes one way.
+// same: true on a row, or on a group with members, says that its items are one item under several
+// names, alike in bonuses and effect: a cape and the max cape made from it, the imbued capes of the
+// three gods.
 // → { lookup(name) → { name, slotDependent, ids(tableSlot) → [int] } | null,
 //     also(name) → [int],   the ids of every version of every equivalent of a name; [] without a row
+//     sameAs(name) → { name, ids: [int] } | null,   the one item a name is a name of, by the name the
+//       wiki's lists use: the ids of every version of all its names; null for any other name
 //     problems: [string] }
 export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
   const gear = indexEquipment(equipment);
   const problems = [];
   const groups = new Map(); // lower-case spelling, with its anchor → group
   const equivalents = new Map(); // lower-case name → ids
+  const oneItem = new Map(); // lower-case name or spelling → { name, ids } of the item it is a name of
+  const isOneItem = (names, name, ids) => {
+    const item = { name, ids: [...new Set(ids)].sort(byNumber) };
+    for (const key of names.map(lower)) if (!oneItem.has(key)) oneItem.set(key, item);
+  };
 
   for (const row of Array.isArray(itemEquivalents?.rows) ? itemEquivalents.rows : []) {
     if (!isText(row?.name)) continue;
@@ -425,6 +435,7 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
     }))].sort(byNumber);
     const key = lower(tidy(row.name));
     if (!equivalents.has(key)) equivalents.set(key, ids);
+    if (row.same === true) isOneItem([tidy(row.name), ...(Array.isArray(row.also) ? row.also : []).filter(isText)], row.name, [...(gear.idsByName.get(row.name) ?? []), ...ids]);
   }
 
   for (const group of Array.isArray(wikiGroups?.groups) ? wikiGroups.groups : []) {
@@ -467,11 +478,17 @@ export function resolveGroups(wikiGroups, equipment, itemEquivalents) {
       const key = lower(splitName(spelling).full);
       if (!groups.has(key)) groups.set(key, entry);
     }
+    if (group.same === true && Array.isArray(group.members)) {
+      // One item is spoken of by the shortest name without an anchor: "God cape", not "God capes".
+      const short = spellings.filter((spelling) => !spelling.includes('#')).sort((a, b) => a.length - b.length)[0] ?? name;
+      isOneItem([...spellings.map((spelling) => splitName(spelling).full), ...group.members.filter(isText)], short, ids(null));
+    }
   }
 
   return {
     lookup: (name) => groups.get(lower(splitName(name).full)) ?? null,
     also: (name) => [...(equivalents.get(lower(splitName(name).name)) ?? [])],
+    sameAs: (name) => oneItem.get(lower(splitName(name).full)) ?? oneItem.get(lower(splitName(name).name)) ?? null,
     problems,
   };
 }
@@ -527,4 +544,16 @@ export function resolveName(index, groups, wikiName, tableSlot) {
   const equivalent = typeof groups?.also === 'function' ? groups.also(name) : [];
   const alsoIds = [...new Set(equivalent.flatMap((id) => index.family(id)))].filter((id) => !own.includes(id));
   return ref('item', [...own, ...alsoIds], exactIds, index.displayId(index.row(exactIds[0])?.page), alsoIds);
+}
+
+// What a name of a gear list is to the order counted over the wiki's lists (buildWeaponOrder() of
+// fill.js): the ids of the one item it names, the ids that only count as that item, and the name it is
+// spoken of by. The names of one item (sameAs()) are one entry of the order, whichever of them a list
+// writes. A group of different items is no entry, and a name that is no item is none.
+// → { name, ids: [int], also: [int] } | null
+export function listIdsOfName(index, groups, wikiName, tableSlot) {
+  const one = typeof groups?.sameAs === 'function' ? groups.sameAs(wikiName) : null;
+  if (one !== null) return { name: one.name, ids: [...new Set(one.ids.flatMap((id) => index.family(id)))], also: [] };
+  const { kind, wikiName: name, itemIds, alsoIds } = resolveName(index, groups, wikiName, tableSlot);
+  return kind === 'item' ? { name, ids: itemIds.filter((id) => !alsoIds.includes(id)), also: alsoIds } : null;
 }

@@ -48,12 +48,14 @@
     },
     {
       "names": ["God capes#Imbuing", "Imbued god cape", "Imbued god capes"],
-      "members": ["Imbued Guthix cape", "Imbued Saradomin cape", "Imbued Zamorak cape"],
+      "members": ["Imbued Guthix cape", "Imbued Saradomin cape", "Imbued Zamorak cape", "Imbued Guthix max cape", "Imbued Saradomin max cape", "Imbued Zamorak max cape"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/God_capes#Imbuing"
     },
     {
       "names": ["God capes", "God cape"],
-      "members": ["Guthix cape", "Saradomin cape", "Zamorak cape"],
+      "members": ["Guthix cape", "Saradomin cape", "Zamorak cape", "Guthix max cape", "Saradomin max cape", "Zamorak max cape"],
+      "same": true,
       "source": "https://oldschool.runescape.wiki/w/God_capes"
     },
     {
@@ -103,7 +105,7 @@
     },
     {
       "names": ["Ardougne cloak"],
-      "members": ["Ardougne cloak 1", "Ardougne cloak 2", "Ardougne cloak 3", "Ardougne cloak 4"],
+      "members": ["Ardougne cloak 1", "Ardougne cloak 2", "Ardougne cloak 3", "Ardougne cloak 4", "Ardougne max cape"],
       "source": "https://oldschool.runescape.wiki/w/Ardougne_cloak"
     },
     {

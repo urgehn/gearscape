@@ -9,6 +9,7 @@ import {
   directIdsOfName,
   familyIdsOfName,
   familyOwners,
+  listIdsOfName,
   normaliseItemRows,
   resolveGroups,
   resolveName,
@@ -627,6 +628,53 @@ describe('item equivalents', () => {
     expect(read('Gnome hat', 'head')).toMatchObject({ kind: 'text', itemIds: [], alsoIds: [] });
     const groups = resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents);
     expect(read('God blessing', 'ammo', groups)).toMatchObject({ kind: 'group', alsoIds: [] });
+  });
+
+  it('a max cape counts as the cape it is made from', () => {
+    const groups = resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents);
+    const INFERNAL_CAPE = 21295;
+    const INFERNAL_MAX_CAPE = 21285;
+    const infernal = read('Infernal cape', 'cape', groups);
+    // Its locked and its broken version as well; the name stays the cape.
+    expect(infernal.alsoIds).toEqual(expect.arrayContaining(idsNamed('Infernal max cape')));
+    expect(infernal).toMatchObject({ wikiName: 'Infernal cape', kind: 'item', slotOk: true });
+    // Not the other way round: a list that names the max cape means that one.
+    expect(read('Infernal max cape', 'cape', groups).itemIds).not.toContain(INFERNAL_CAPE);
+    expect(read('Fire cape', 'cape', groups).itemIds).not.toContain(INFERNAL_MAX_CAPE);
+    for (const [name, max] of [["Ava's accumulator", 'Accumulator max cape'], ["Ava's assembler", 'Masori assembler max cape'], ['Mythical cape', 'Mythical max cape'], ["Dizana's quiver", "Dizana's max cape"]]) {
+      expect(read(name, 'cape', groups).itemIds, name).toEqual(expect.arrayContaining(idsNamed(max)));
+    }
+    // The god capes are groups, and their max capes are members.
+    expect(read('God capes#Imbuing', 'cape', groups)).toMatchObject({ wikiName: 'Imbued god cape', kind: 'group' });
+    expect(read('God capes#Imbuing', 'cape', groups).itemIds).toEqual(expect.arrayContaining(idsNamed('Imbued Zamorak max cape')));
+    expect(read('God cape', 'cape', groups).itemIds).toEqual(expect.arrayContaining(idsNamed('Guthix max cape')));
+  });
+
+  it('listIdsOfName: a list knows an item by one set of ids, under whichever of its names', () => {
+    const groups = resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents);
+    const read = (name, slot = 'cape') => listIdsOfName(index(), groups, name, slot);
+    const set = ({ ids }) => [...ids].sort((a, b) => a - b);
+    // The names of one item: the cape, its max cape, and for the quiver its blessing.
+    for (const names of [
+      ['Infernal cape', 'Infernal max cape'], ["Ava's assembler", 'Assembler max cape', 'Masori assembler'], ["Dizana's quiver", "Blessed Dizana's quiver", "Dizana's max cape"],
+      ['God capes#Imbuing', 'Imbued god cape', 'Imbued Saradomin cape', 'Imbued Guthix max cape'],
+    ]) {
+      for (const name of names.slice(1)) expect(set(read(name)), name).toEqual(set(read(names[0])));
+      expect(read(names[0]).also, names[0]).toEqual([]);
+    }
+    expect(set(read('Fire cape'))).not.toEqual(set(read('Infernal cape')));
+    // The name the sentence of an order says, without the anchor of the link.
+    expect(read('God capes#Imbuing').name).toBe('Imbued god cape');
+    expect(read('God capes').name).toBe('God cape');
+    expect(read('Infernal cape').name).toBe('Infernal cape');
+    // What only counts as the item stays beside it, and a group of different items is none.
+    const bow = read('Bow of Faerdhinen', 'weapon');
+    expect(bow.ids).toContain(BOW);
+    expect(bow.ids).not.toContain(BOW_C);
+    expect(bow.also).toEqual(expect.arrayContaining([BOW_C, BOW_C_IORWERTH]));
+    expect(read('God book', 'shield')).toBeNull();
+    expect(read('Ardougne cloak')).toBeNull();
+    expect(read('Gnome hat', 'head')).toBeNull();
   });
 
   it('reports an equivalent that has no equipment row', () => {
