@@ -8,7 +8,8 @@
 // folder getting-there (the saved Unlockable content and bucket schemas, then the answers of its
 // question Q1), the Wilderness design the folder wilderness (its pages and the wiki's item
 // values, Wilderness plan section 2.1), and task 2 of the stage 3b part 1 plan the folder
-// stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests), and
+// stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests), to
+// which task 1 of the part 2 plan added its four answers (scripts/data/fetch-3b2.mjs), and
 // task 4 of the set alternative plan the folder set-alternative (R1 of that plan, imported by
 // scripts/data/fetch-sets.mjs, and the log of its requests).
 // Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
@@ -46,7 +47,14 @@ const STAGE_3B_FILES = {
   commit: `${STAGE_3B}/rl_quest_commit.json`,
   questEnum: `${STAGE_3B}/rl_Quest.java`,
   requests: `${STAGE_3B}/requests.json`,
+  // Part 2 (Skilling and Upgrades), its questions S1 to S4.
+  skillingPages: `${STAGE_3B}/skilling_pages_0.json`,
+  skillingTools: `${STAGE_3B}/skilling_tools_0.json`,
+  skillingOutfits: `${STAGE_3B}/skilling_outfits_0.json`,
+  trainingGuides: `${STAGE_3B}/training_guides_0.json`,
 };
+// The answers the skilling table is written from, in the order their pages are listed.
+const SKILLING_ANSWERS = ['skillingPages', 'skillingTools', 'skillingOutfits', 'trainingGuides'];
 const LEADS_FILE = /^leads_(\d+)\.json$/;
 // The set alternative plan (2.3; the brief of 2026-10-16 names the folder, problem P2): the answer
 // of R1 (or R2) and the log of the plan's requests, both written by scripts/data/fetch-sets.mjs.
@@ -281,6 +289,9 @@ export function loadSaved(root) {
     if (typeof commit !== 'string') throw new Error(`saved data: ${path.join(root, STAGE_3B_FILES.commit)} names no commit`);
     return { commit, source: text(STAGE_3B_FILES.questEnum) };
   };
+  // The pages of the four answers of part 2 that are saved, one map over all of them; null while
+  // none is.
+  const skillingAnswers = SKILLING_ANSWERS.filter((name) => isSaved(STAGE_3B_FILES[name]));
   const stage3bRequests = stage3b('requests', json);
   if (stage3bRequests !== null && !Array.isArray(stage3bRequests)) throw new Error(`saved data: ${path.join(root, STAGE_3B_FILES.requests)} is no list of requests`);
 
@@ -387,6 +398,12 @@ export function loadSaved(root) {
     caCompletion: stage3b('completion', json) ?? stage3b('caBucket', json),
     questEnum: isSaved(STAGE_3B_FILES.commit) && isSaved(STAGE_3B_FILES.questEnum) ? questEnumOf() : null,
     stage3bRequests,
+
+    // Stage 3b part 2: the pages of its questions S1 to S4 (the pages of the skills and their
+    // methods, the tools and containers, the outfits and worn items, the training guides) as one
+    // Map<title, { title, revid, timestamp, content }>, a page also under each title the wiki
+    // normalised or redirected to it; null until scripts/data/fetch-3b2.mjs saved one of them.
+    skillingPages: skillingAnswers.length > 0 ? pagesWithHops(skillingAnswers.map((name) => json(STAGE_3B_FILES[name]))) : null,
 
     // The set alternative plan (its 2.3), each null until scripts/data/fetch-sets.mjs saved it: the
     // pages the sets table quotes besides the gear pages and the docs pages of 3a, as a Map<title,
