@@ -1,0 +1,341 @@
+// Upgrades: what the account should get next, over the bosses open to it (the stage 3b part 2 plan,
+// section 6, and the rulings of the project lead of 2026-12-12).
+//
+// The heart of it is ruling 1: an item is an upgrade at a boss only where GearScape itself would wear it
+// there if the bank held it. So the list is made in two steps. The wiki's lists are the filter: an item the
+// bank does not hold, named on a higher row than what is worn now, or where nothing is worn. Then every
+// claim the filter lets through is tried: the item is put in the bank, and the walk of "From my bank"
+// (selectSlots()) is asked again for that table. Whatever decides a pick there (a set that only works whole,
+// a mark "I can't use this", the bank's best above a lower row, the ammunition of a weapon, the limit of a
+// Wilderness setup) decides the claim with it, and no rule of it is written a second time here. A walk is a
+// third of a millisecond, so all claims are tried, and the number "23 bosses" is a count of setups that
+// wear the item.
+//
+// What the walk does not say is asked besides:
+//   - Where what is worn now is on no row of the list, the lists of the wiki must not place it above the
+//     item more often than below it (order.js).
+//   - The setup as a whole must gain. A weapon whose ammunition the bank has not may cost more in another
+//     slot than it gives, and a shield a page asks for may take the weapon for both hands away.
+//   - The item must be one the account can wear: the row of wear-requirements.json is met. An item whose row
+//     is unmet, not read, or not known of the account is counted and not shown.
+//
+// Each entry is measured against the bank as it is now, never against another entry. Nothing here looks at
+// damage: the order of the list is how much higher the wiki lists the item (the weights of coverage.js).
+
+import { IRON_MODES } from '../account.js';
+import { createOwnership } from '../items/ownership.js';
+import { describeReq, evaluateReq } from '../requirements/evaluate.js';
+import { hasWord } from '../setup/activity.js';
+import { Q_FILL, WEIGHTS, orderVariants, q } from '../setup/coverage.js';
+import { refView, reqContext, tradeOf } from '../setup/context.js';
+import { reason } from '../setup/reasons.js';
+import { selectSlots } from '../setup/select.js';
+import { losesTo } from './order.js';
+
+// How many walks are made between two turns of the event loop (ruling 10): about 8 ms of work.
+export const WALKS_A_TURN = 25;
+// The groups of the page, with what stands over each. `all` is the one list of an account whose cash is not
+// known, and of an ironman.
+export const HEADINGS = Object.freeze({
+  buy: 'You can buy now', save: 'Worth saving for', all: 'Gear to go for', unpriced: 'No price known', earn: 'To earn',
+});
+// How many entries of a group are shown before "Show more" (ruling 6).
+export const SHOWN = Object.freeze({ buy: 10, save: 5, all: 10, unpriced: 5, earn: 5 });
+// What the items of "Worth saving for" are parted by: a price up to each of these, and above.
+export const PRICE_BANDS = Object.freeze([1e6, 1e7, 1e8, null]);
+
+// The lists of a table that are no worn slot to improve: the special-attack weapons are carried, and
+// ammunition goes with the weapon.
+const NOT_OFFERED = ['special', 'ammo'];
+// A table the wiki writes for free-to-play names the best a free-to-play player can wear: at Brutus a Maple
+// shortbow, and no Toxic blowpipe.
+const FREE_TO_PLAY = ['free-to-play'];
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const wornSlot = (list) => (list === 'twoHanded' ? 'weapon' : list);
+const round = (value) => Math.round(value * 1e4) / 1e4;
+
+// --- The places ---------------------------------------------------------------------------------
+
+// bosses: [{ entry: BossEntry, state, call: SetupCall without a variant, summaries: [VariantSummary] }], one
+// per boss of the catalogue in its order, as the boss list works them out; `state` is the one of its row.
+// slayer: { call, summaries } of the wiki's general Slayer setup (the activity "slayer:hellhounds"), or null.
+// → [UpgradePlace { activityId, name, slayer, call, summaries }]: where an item can be an upgrade. A boss
+// counts with a setup, open to the account, and fought outside the Wilderness, where the risk mode says what
+// to wear. Bosses that share one page (the three Dagannoth Kings) share its tables, and are one place.
+export function placesOf(bosses, slayer = null) {
+  const open = listOf(bosses).filter(({ entry, state, call }) => entry.activity !== null && entry.activity.skilling !== true && state !== 'locked' && call.zone !== 'in');
+  const byPage = new Map();
+  for (const boss of open) {
+    const page = boss.entry.strategyPage ?? boss.entry.key;
+    byPage.set(page, [...(byPage.get(page) ?? []), boss]);
+  }
+  const places = [...byPage].map(([page, [first, ...others]]) => ({
+    activityId: first.entry.activity.id,
+    name: others.length > 0 ? page.replace(/\/Strategies$/, '') : first.entry.name,
+    slayer: false,
+    call: first.call,
+    summaries: first.summaries,
+  }));
+  return slayer === null ? places : [...places, { activityId: slayer.call.activity.id, name: 'Slayer', slayer: true, call: slayer.call, summaries: slayer.summaries }];
+}
+
+// The tables of a place that say what to wear: of each combat style the whole one that fits the bank best.
+// None written for a special purpose, for free-to-play, or for an account that has what this one lacks.
+function tablesOf(place) {
+  const byStyle = new Map();
+  for (const summary of orderVariants(place.summaries)) {
+    if (summary.kind !== 'table' || summary.partial || summary.special || summary.avoid || summary.requires.some(({ status }) => status === 'unmet')) continue;
+    const variant = place.call.activity.variants.find(({ id }) => id === summary.id);
+    if (variant === undefined || hasWord(FREE_TO_PLAY, [variant.label, variant.tabLabel, variant.style])) continue;
+    const style = variant.combatClass ?? 'mixed';
+    if (!byStyle.has(style)) byStyle.set(style, { place, variant, call: { ...place.call, variant } });
+  }
+  return [...byStyle.values()];
+}
+
+// --- What a setup is worth, by the rows of its list ------------------------------------------------
+
+// The place a pick has in the list: its own, or that of the listed item it is worn above (better.js).
+const placeOf = (pick) => (pick === null ? null : Number.isInteger(pick.wikiRow) ? { row: pick.wikiRow, tier: pick.wikiTier ?? 1 } : pick.above ?? null);
+// As coverageOf() counts a slot.
+function worthOf(pick) {
+  if (pick === null) return 0;
+  const place = placeOf(pick);
+  return place === null ? Q_FILL : q(place.row, place.tier ?? 1);
+}
+// The worth of every slot a table lists. A weapon for both hands gives up the shield by the wiki's own
+// order of the weapons, so the shield is no part of a comparison with one.
+const wholeWorth = (variant, slots, withShield) => [...new Set(Object.keys(variant.gear.slots).map(wornSlot))]
+  .filter((slot) => Object.hasOwn(WEIGHTS, slot) && (slot !== 'shield' || withShield))
+  .reduce((sum, slot) => sum + WEIGHTS[slot] * worthOf(slots[slot].pick), 0);
+
+// --- The filter ----------------------------------------------------------------------------------
+
+const isBlowpipe = (name) => /\bblowpipe\b/i.test(name);
+const isDart = (name) => /\bdart\b/i.test(name);
+
+// The items the lists of a table name above what is worn there now, and which the bank does not hold.
+// → [{ ref, slot, row, tier }], in the order of the lists. Of a cell "A + B" only the first part is the
+// wiki's choice: the other is brought beside it. A dart named with a blowpipe is what the blowpipe fires.
+function namedAbove(ctx, { variant }, worn) {
+  return Object.entries(variant.gear.slots).filter(([list]) => !NOT_OFFERED.includes(list)).flatMap(([list, cells]) => {
+    const slot = wornSlot(list);
+    const now = placeOf(worn[slot].pick)?.row ?? Infinity;
+    return cells.filter((cell) => cell.row < now && cell.parts.length > 0).flatMap(({ row, parts }) => {
+      const beside = parts.flatMap((part) => part.tiers).flatMap((tier) => tier.alts).some(({ ref }) => isBlowpipe(ref.wikiName));
+      return parts[0].tiers.flatMap(({ alts }, at) => alts
+        .filter(({ ref }) => ref.kind === 'item' && ref.slotOk && !(beside && isDart(ref.wikiName)) && ctx.ownership.find(ref) === null)
+        .map(({ ref }) => ({ ref, slot, row, tier: at + 1 })));
+    });
+  });
+}
+
+// What an item is to this page, whatever a list calls it: "Abyssal dagger" and "Abyssal dagger (p++)" are
+// two names of one item page, and buying either gives the item.
+const itemKey = (ctx, ref) => (ctx.index.row(ref.displayId)?.page ?? ref.wikiName).toLowerCase();
+
+// The id the item has once it is in the bank: one the name itself names, which can be worn in that slot as
+// it is. undefined where no version of it can.
+function wearableId(ctx, ref, slot) {
+  const fits = (id) => ctx.index.versionClass(id) === 'usable' && ctx.index.equipmentFor(id)?.slot === slot;
+  return listOf(ref.exactIds).find(fits) ?? ref.itemIds.filter((id) => !listOf(ref.alsoIds).includes(id)).find(fits);
+}
+
+// --- The proof -----------------------------------------------------------------------------------
+
+// The context of the same account with one more item in its bank. The account it is given stays as it is.
+function holding(ctx, id) {
+  const { account } = ctx;
+  const { bank } = account.sections;
+  const more = { ...account, sections: { ...account.sections, bank: { ...bank, value: { ...bank.value, items: [...bank.value.items, { id, qty: 1 }] } } } };
+  return { ...ctx, account: more, ownership: createOwnership({ account: more, index: ctx.index, sets: ctx.sets }) };
+}
+
+// ctx: the context as it is. table: { place, variant, call, worn }. found: { slot, places } of the item in
+// that table, places the Map<row, tier> of where its list names it. after: the walk with the item in the bank.
+// → { row, tier, from, current, gain } of the claim, or null where it does not hold.
+function claimOf(ctx, id, { variant, worn }, { slot, places }, after) {
+  const { pick } = after.slots[slot];
+  if (pick?.ownedId !== id || !places.has(pick.wikiRow)) return null;
+  const now = worn.slots[slot].pick;
+  if (now !== null && !Number.isInteger(now.wikiRow) && losesTo(ctx, slot, id, now.ownedId)) return null;
+  const withShield = !worn.twoHanded && !after.twoHanded;
+  if (round(wholeWorth(variant, after.slots, withShield) - wholeWorth(variant, worn.slots, withShield)) <= 0) return null;
+  return {
+    row: pick.wikiRow,
+    tier: pick.wikiTier ?? 1,
+    from: now?.wikiRow ?? null,
+    current: now === null ? null : { id: now.ownedId, name: now.name },
+    gain: round(WEIGHTS[slot] * (worthOf(pick) - worthOf(now))),
+  };
+}
+
+// → whether what an item is better at is worth a line: two places, or one for a weapon the wiki puts first
+// there. A Dragon hunter lance is worth its price for one dragon; the fourth staff of one list is not.
+const isWorthALine = (slot, at) => at.length >= 2 || (slot === 'weapon' && at.length === 1 && at[0].row === 1);
+
+// --- What can be worn, and what it costs -----------------------------------------------------------
+
+// wear: the table wear-requirements.json. → (names) → its reviewed row for the first of the names that has
+// one, or null: what it asks is then not read.
+function wearLookup(wear) {
+  const rows = new Map(listOf(wear?.rows).filter((row) => row.reviewed === true).flatMap((row) => row.names.map((name) => [name.toLowerCase(), row])));
+  return (names) => names.map((name) => rows.get(name.toLowerCase())).find((row) => row !== undefined) ?? null;
+}
+
+// The line of a met row under an entry (ruling 4).
+function wearReason({ requires, says, note }) {
+  const more = typeof note === 'string' ? { note } : {};
+  return requires === null ? reason('UPGRADE_WEAR_NONE', { says, ...more }) : reason('UPGRADE_WEAR', { requirement: describeReq(requires), ...more });
+}
+
+// What a milestone gives, as item ids: of alternatives the first alone. Its other ones are the better items
+// that take its place (an Avernic defender counts as the Dragon defender it is made from), and the milestone
+// is no way to those.
+function givenBy(have) {
+  if (have?.t === 'item') return listOf(have.anyOf);
+  if (have?.t === 'any') return givenBy(have.of[0]);
+  return have?.t === 'all' ? have.of.flatMap(givenBy) : [];
+}
+
+// The order inside a group: by the score, then at more bosses, then the cheaper, then by name.
+const byScore = (a, b) => b.score - a.score || b.at.length - a.at.length || (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name, 'en');
+
+// --- The list ------------------------------------------------------------------------------------
+
+// ctx: the SetupContext of the account. places: from placesOf(). wear: the table wear-requirements.json.
+// milestones: the rows of the progress catalogue ({ id, have } is read). gp: the coins of the account, null
+// where that is not known. yieldImpl: () → a promise, the turn the event loop gets after every place and
+// after WALKS_A_TURN walks; where it fails, so does this.
+// → UpgradesModel { state: 'ok'|'noBank', ironman, gp, order: Reason|null, groups, hidden: Reason|null,
+//     none: Reason|null }, plain data.
+//   groups: [{ key, heading, upTo?, shown, entries: [UpgradeEntry] }], none of them empty, in the order of
+//     the page: `buy`; `save` once per price band, with upTo its highest price or null; `unpriced`; or in
+//     their place `all`, without known cash, without prices, or for an ironman; then `earn`.
+//   UpgradeEntry { id, name, image, slot, price: number|null, score, bosses, slayer, reason, at, wear:
+//     Reason|null, goalId: string|null }. bosses: at how many it is better; slayer: whether for Slayer too.
+//     goalId: of an entry to earn, the goal of Next steps that gives it.
+//   at: [{ activityId, name, variantId, setup, row, tier, from, current: { id, name }|null, gain, reason }],
+//     every place it is better at, the most gained first, each the setup that wears it with it in the bank.
+//   hidden: what the page leaves out and why. none: said where there is no entry.
+export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = null, yieldImpl = async () => {} }) {
+  const ironman = IRON_MODES.includes(ctx.account?.mode);
+  if (ctx.ownership.bankKnown !== true) return { state: 'noBank', ironman, gp: null, order: null, groups: [], hidden: null, none: null };
+
+  // What every table wears now, and what its lists name above it.
+  const items = new Map();
+  for (const place of places) {
+    for (const table of tablesOf(place)) {
+      const worn = selectSlots(ctx, table.call, { explain: false });
+      for (const { ref, slot, row, tier } of namedAbove(ctx, table, worn.slots)) {
+        const key = itemKey(ctx, ref);
+        if (!items.has(key)) items.set(key, { slot, names: new Map(), tables: new Map() });
+        const item = items.get(key);
+        if (item.slot !== slot) continue;
+        item.names.set(ref.wikiName, { ref, times: (item.names.get(ref.wikiName)?.times ?? 0) + 1 });
+        if (!item.tables.has(table)) item.tables.set(table, { table: { ...table, worn }, slot, places: new Map() });
+        const rows = item.tables.get(table).places;
+        if (!rows.has(row)) rows.set(row, tier);
+      }
+    }
+    await yieldImpl();
+  }
+
+  // Each of them in the bank, and every table that named it walked again.
+  const better = [];
+  let walks = 0;
+  for (const { slot, names, tables } of items.values()) {
+    // Under the name the lists write most, of names written as often the first.
+    const written = [...names.values()].sort((a, b) => b.times - a.times).map(({ ref }) => ref);
+    const ref = written[0];
+    const id = wearableId(ctx, ref, slot);
+    if (id === undefined) continue;
+    const with1 = holding(ctx, id);
+    const byPlace = new Map();
+    for (const found of tables.values()) {
+      const claim = claimOf(ctx, id, found.table, found, selectSlots(with1, found.table.call, { explain: false }));
+      const { place, variant } = found.table;
+      // One table of a place counts, the one the item lifts the most.
+      if (claim !== null && claim.gain > (byPlace.get(place)?.gain ?? 0)) {
+        byPlace.set(place, { activityId: place.activityId, name: place.name, slayer: place.slayer, variantId: variant.id, setup: variant.label, ...claim });
+      }
+      walks += 1;
+      if (walks % WALKS_A_TURN === 0) await yieldImpl();
+    }
+    const at = [...byPlace.values()].sort((a, b) => b.gain - a.gain);
+    if (isWorthALine(slot, at)) better.push({ id, ref, names: written.map((each) => each.wikiName), slot, at, score: round(at.reduce((sum, { gain }) => sum + gain, 0)) });
+  }
+
+  return modelOf(ctx, better, { wear, milestones, gp: ironman ? null : gp, ironman });
+}
+
+// The items that are better, parted into what the page shows and what it counts.
+function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
+  const rowFor = wearLookup(wear);
+  const asked = reqContext(ctx, null);
+  const hidden = { unmet: 0, unread: 0, unknown: 0, noGoal: 0 };
+  const entries = [];
+  const earn = new Map();
+  for (const item of better) {
+    const { price, tradeable } = tradeOf(ctx, item.ref);
+    const row = rowFor(item.names);
+    const status = row === null ? 'unread' : row.requires === null ? 'met' : evaluateReq(row.requires, asked).status;
+    if (tradeable === false) {
+      const goal = milestones.find(({ have }) => givenBy(have).some((id) => item.ref.itemIds.includes(id)));
+      if (goal === undefined) hidden.noGoal += 1;
+      else if (status === 'unmet') hidden.unmet += 1;
+      // A goal stands once, with the item of it that lifts the account most.
+      else if ((earn.get(goal.id)?.score ?? 0) < item.score) earn.set(goal.id, { ...entryOf(ctx, item), price: null, wear: row === null || status !== 'met' ? null : wearReason(row), goalId: `unlock:${goal.id}` });
+    } else if (status !== 'met') hidden[status] += 1;
+    else entries.push({ ...entryOf(ctx, item), price: ironman ? null : price, wear: wearReason(row), goalId: null });
+  }
+
+  const groups = groupsOf(entries, { gp, split: !ironman && gp !== null && ctx.prices !== null });
+  if (earn.size > 0) groups.push(groupOf('earn', [...earn.values()]));
+  return {
+    state: 'ok',
+    ironman,
+    gp,
+    order: reason('UPGRADE_ORDER'),
+    groups,
+    hidden: Object.values(hidden).some((count) => count > 0) ? reason('UPGRADE_HIDDEN', Object.fromEntries(Object.entries(hidden).filter(([, count]) => count > 0))) : null,
+    none: groups.length === 0 ? reason('UPGRADE_NONE') : null,
+  };
+}
+
+function entryOf(ctx, { id, ref, slot, at, score }) {
+  const bosses = at.filter(({ slayer }) => !slayer).length;
+  const slayer = bosses < at.length;
+  return {
+    id,
+    name: ref.wikiName,
+    image: refView(ctx.index, ref).image,
+    slot,
+    score,
+    bosses,
+    slayer,
+    reason: reason('UPGRADE_IMPROVES', { ...(bosses > 0 ? { n: bosses } : {}), ...(slayer ? { slayer } : {}) }),
+    at: at.map(({ slayer: _, ...place }) => ({
+      ...place,
+      reason: reason('UPGRADE_AT', {
+        boss: place.name, setup: place.setup, row: place.row, ...(place.current === null ? {} : { current: place.current.name }), ...(place.from === null ? {} : { from: place.from }),
+      }),
+    })),
+  };
+}
+
+const groupOf = (key, entries, more = {}) => ({ key, heading: HEADINGS[key], ...more, shown: SHOWN[key], entries: [...entries].sort(byScore) });
+
+// What can be bought, by price. split: whether the cash and the prices are known.
+function groupsOf(entries, { gp, split }) {
+  if (!split) return entries.length === 0 ? [] : [groupOf('all', entries)];
+  const priced = entries.filter(({ price }) => price !== null);
+  const dear = priced.filter(({ price }) => price > gp);
+  const bandOf = (price) => PRICE_BANDS.find((upTo) => upTo === null || price <= upTo);
+  return [
+    groupOf('buy', priced.filter(({ price }) => price <= gp)),
+    ...PRICE_BANDS.map((upTo) => groupOf('save', dear.filter(({ price }) => bandOf(price) === upTo), { upTo })),
+    groupOf('unpriced', entries.filter(({ price }) => price === null)),
+  ].filter((group) => group.entries.length > 0);
+}
