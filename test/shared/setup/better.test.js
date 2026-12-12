@@ -69,6 +69,7 @@ const BLACK_SALAMANDER = 10148;
 const FIRE_CAPE = 6570;
 const ARDOUGNE_CLOAK_4 = 13124;
 const INFERNAL_MAX_CAPE = 21285;
+const INFERNAL_CAPE = 21295;
 const IMBUED_ZAMORAK_MAX_CAPE = 21780;
 const ACCUMULATOR_MAX_CAPE = 13337;
 const ASSEMBLER_MAX_CAPE = 21898;
@@ -501,6 +502,11 @@ describe('better: what the bank holds above a lower row', () => {
     expect(listed).toMatchObject({ pick: { ownedId: INFERNAL_MAX_CAPE, wikiRow: 1 }, reason: { code: 'WIKI_TOP' } });
     expect(listed.details).toContainEqual(reason('WIKI_EQUIVALENT', { ownedName: 'Infernal max cape', wikiName: 'Infernal cape' }));
     expect(magic(['God capes#Imbuing', 'God capes'], IMBUED_ZAMORAK_MAX_CAPE)).toMatchObject({ pick: { ownedId: IMBUED_ZAMORAK_MAX_CAPE, wikiRow: 1 } });
+
+    // With both held it is the cape itself, and no sentence says what counts as it.
+    const both = melee(['Infernal cape', 'Fire cape'], INFERNAL_MAX_CAPE, INFERNAL_CAPE);
+    expect(both.pick).toMatchObject({ ownedId: INFERNAL_CAPE, wikiRow: 1 });
+    expect(both.details.map((detail) => detail.code)).not.toContain('WIKI_EQUIVALENT');
 
     // Where it does not, the order places the max cape as the cape, and the sentence names the cape.
     const other = melee(['Max cape', 'Fire cape'], FIRE_CAPE, INFERNAL_MAX_CAPE);

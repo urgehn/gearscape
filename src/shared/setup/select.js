@@ -430,7 +430,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     let ids = admitted;
     let first = null;
     for (;;) {
-      const found = ownership.find({ itemIds: ids });
+      const found = ownership.find({ ...ref, itemIds: ids });
       if (!found || found.marked || found.cls === 'broken') {
         if (first) return first;
         if (!found) return passedOver(reason('NOT_FOUND', { item }));
@@ -675,7 +675,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const ordered = forcing === null ? named : tiers.flatMap((tier) => [...tier].sort((a, b) => rankOf(a.alt) - rankOf(b.alt)));
     for (const entry of ordered) {
       const pieces = entry.alt.ref.itemIds.filter((id) => ids.has(id));
-      const found = ownership.find({ itemIds: pieces });
+      const found = ownership.find({ ...entry.alt.ref, itemIds: pieces });
       if (found && !found.marked && found.cls !== 'broken') return { entry, found, standsFor: null };
     }
     if (forcing === null || !fallback || named.length === 0) return null;
