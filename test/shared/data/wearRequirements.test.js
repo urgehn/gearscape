@@ -65,7 +65,7 @@ describe('wear-requirements.json', () => {
     }).toEqual({ pages: 378, rows: 378, names: 380, withSkills: 320, withQuests: 28, none: 16, silent: 36 });
   });
 
-  it('wear: every sentence reads as its row says, but for the rows a person wrote', () => {
+  it('wear: every sentence reads as its row says, but for the rows an override wrote', () => {
     // 340 sentences of the wiki at once, each against the reading of the script.
     const read = (row) => {
       const { leaves, none } = readWearSentence(row.sentence, { quests: QUESTS });

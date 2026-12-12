@@ -1,7 +1,7 @@
 // What the page of an item says of wearing it (the stage 3b part 2 plan, 3.3 and 3.4): the text of a
 // page as it is read and quoted, the sentences of its lead section, and what each asks of the one who
 // wears the item. scripts/data/build-wear-requirements.mjs proposes the rows of
-// src/shared/data/wear-requirements.json with it, and a person reads each of them against its sentence;
+// src/shared/data/wear-requirements.json with it, and each of them is then read against its sentence;
 // scripts/data/validate-curated.mjs holds the table to the same text.
 //
 // A sentence names levels and quests for many ends: to wear the item, to make it, to catch it, to mine

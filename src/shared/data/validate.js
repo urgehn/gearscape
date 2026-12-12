@@ -3036,7 +3036,7 @@ function wearNaming(leaf, sentence) {
 //   pages: Map<title, text> of the saved pages as a person reads them (wearText() of
 //     scripts/data/wear-sentences.mjs), on which the sentence and the note of a row must stand;
 //   index: the wiki item index, which must know every name where `complete` says it is whole.
-// That the sentence is the right one no check can tell: `reviewed` says that a person read it.
+// That the sentence is the right one no check can tell: `reviewed` says that the row was read against it.
 // → the problems, each naming its row by its first name.
 export function validateWearRequirements(table, { index = null, questNames = null, pages = null, complete = false } = {}) {
   if (!isObject(table)) return [NOT_A_TABLE];

@@ -29,7 +29,7 @@
 // the nineteen skilling places, every fact with a quote of a saved wiki page, held to it the same way.
 // wearRequirements is what each item the Upgrades part can offer asks of the one who wears it (the same
 // plan, 3.4), written by scripts/data/build-wear-requirements.mjs from the wiki page of the item, whose
-// sentence each row carries; a person read every row against it, and validate-curated.mjs holds it to
+// sentence each row carries; every row was read against it one by one (reviewed), and validate-curated.mjs holds it to
 // the saved page.
 import bossKeys from './boss-keys.json';
 import consumableClasses from './consumable-classes.json';

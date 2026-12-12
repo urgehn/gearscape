@@ -1,6 +1,6 @@
 // The table of wear requirements as scripts/data/build-wear-requirements.mjs writes it from the saved
 // pages (the stage 3b part 2 plan, 3.4): one row for a page, what an override says over what the patterns
-// read, and the mark of the person who read a row, which a changed row loses. Invented pages; what the
+// read, and the mark of a row that was read against its sentence, which a changed row loses. Invented pages; what the
 // sentences of the real ones ask is the business of wearSentences.test.js and wearRequirements.test.js.
 import { describe, expect, it } from 'vitest';
 import { buildWearRequirements } from '../../scripts/data/build-wear-requirements.mjs';
@@ -21,7 +21,7 @@ const build = (more = {}) => buildWearRequirements({ candidates: CANDIDATES, pag
 const skill = (name, level) => ({ t: 'skill', skill: name, level });
 
 describe('build-wear-requirements', () => {
-  it('writes one row for a page with every name of its item, sorted by page, unread until a person read it', () => {
+  it('writes one row for a page with every name of its item, sorted by page, not reviewed until it was read', () => {
     const { table, also, unread } = build();
 
     expect(table.rows).toEqual([
@@ -62,7 +62,7 @@ describe('build-wear-requirements', () => {
 
     const renewed = new Map([...PAGES, page('Test whip', "The '''test whip''' requires 75 [[Attack]] to wield.")]);
     expect(build({ before, pages: renewed }).table.rows.map((row) => [row.page, row.reviewed])).toEqual([['Test amulet', true], ['Test cape', true], ['Test helm', true], ['Test whip', false]]);
-    // Another name for the item of the page changes nothing the person read.
+    // Another name for the item of the page changes nothing that was read.
     expect(build({ before, candidates: [...CANDIDATES, { name: 'Test whip (p)', page: 'Test whip' }] }).table.rows[3]).toMatchObject({ names: ['Test whip', 'Test whip (p++)', 'Test whip (p)'], reviewed: true });
   });
 });

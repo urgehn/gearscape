@@ -50,8 +50,8 @@
 // The wear requirements (wear-requirements.json, stage 3b part 2 plan 3.4) are held to the saved page of
 // each item, read by wear-sentences.mjs: every sentence and note stands on it, every level and quest is
 // named in the sentence, every name is an item, every title of upgrade-pages.json has a row, and a page
-// that is called silent holds no sentence the script reads. Lines count the rows and name those no person
-// has read; without the lead sections of the candidates a line says so, "wear requirements: the pages are
+// that is called silent holds no sentence the script reads. Lines count the rows and name those not yet
+// reviewed; without the lead sections of the candidates a line says so, "wear requirements: the pages are
 // not saved", and only the table's shape is held.
 
 import { readFileSync } from 'node:fs';
@@ -401,7 +401,7 @@ export function skillingLines(table, skillingPages) {
 
 // → the lines that describe wear-requirements.json: its rows and names, and how many rows ask for a level
 // or a combat level, how many for a quest, how many say that nothing is needed and how many pages do not
-// speak of it; then the rows no person has read (the app reads none of them), and that the pages are not
+// speak of it; then the rows not reviewed (the app is to read none of them), and that the pages are not
 // saved where they are not (wearPages null).
 export function wearLines(table, wearPages) {
   const rows = Array.isArray(table?.rows) ? table.rows : [];

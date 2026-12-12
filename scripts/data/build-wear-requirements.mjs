@@ -17,9 +17,10 @@
 //   says       'requirement', 'none' (the page says outright that nothing is needed) or 'nothing' (the
 //              page does not speak of it: the sentence is null)
 //   note       the page's words on something the model does not hold, where there are any
-//   reviewed   whether a person read the row against its sentence. A new row and one whose content
-//              changed say false: read them, then write true into the table. A run over the same data
-//              keeps the true of an unchanged row, so it writes the same file again.
+//   reviewed   whether the row was read against its sentence, one by one and not by the script. A new
+//              row and one whose content changed say false: read them, then write true into the table.
+//              A run over the same data keeps the true of an unchanged row, so it writes the same file
+//              again.
 //
 // wear-sentences.mjs proposes a row. Where its patterns cannot read the page, or where a second
 // sentence asks for more, OVERRIDES below says what the page says, and why. No level and no quest
