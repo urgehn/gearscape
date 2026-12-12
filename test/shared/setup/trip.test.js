@@ -301,6 +301,14 @@ describe('checkInventory: the full trip', () => {
     expect(check()).toEqual(expect.arrayContaining(['held: the setup holds 11 of Super restore, and 9 are in the bank']));
   });
 
+  it('counts a cell of the wiki’s own item by every id its name stands for, as the cell does', () => {
+    // The bank holds its coins under 617, the item "Coins" of the page Coins (Shilo Village).
+    const COINS_617 = 617;
+    const { result, check } = packed(inventoryOf(['Coins', 'Shark']), holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [COINS_617, 1000]]));
+    expect(drawn(result)[0]).toBe('Coins');
+    expect(check()).toEqual([]);
+  });
+
   it('finds a third slot of a boost that stands in', () => {
     const { result, check } = packed(inventoryOf([...times(4, 'Divine ranging potion(4)'), 'Shark']), holding([[SHARK, 100], [RANGING_POTION_4, 10], [SUPER_RESTORE_4, 50]]));
     result.cells[2] = { ...result.cells[1], raw: 'Divine ranging potion(4)' };

@@ -1991,15 +1991,18 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
     return;
   }
 
-  // What the setup holds of each page: drawn, worn, and carried where no cell draws it.
+  // What the setup holds of each page: drawn, worn, and carried where no cell draws it. A cell of the
+  // wiki's own item is held to every id its name stands for, as the cell counts them ("Coins" held as
+  // the item Coins of another page).
   const held = new Map();
-  const count = (id, n = 1) => {
+  const count = (id, n = 1, more = []) => {
     const page = pageOfId(id);
-    if (page !== null) held.set(page, { n: (held.get(page)?.n ?? 0) + n, ids: [...(held.get(page)?.ids ?? []), id] });
+    if (page !== null) held.set(page, { n: (held.get(page)?.n ?? 0) + n, ids: [...(held.get(page)?.ids ?? []), id, ...more] });
   };
-  for (const [, , shown] of placed) {
+  for (const [, cell, shown] of placed) {
     const id = idOf(shown);
-    if (id !== null) count(id, shown.held);
+    const own = cell?.kind === 'item' && !isObject(shown?.standIn) && !['substitute', 'placeholder', 'spare', 'trip'].includes(shown?.status);
+    if (id !== null) count(id, shown.held, own ? countedIds(cell, ctx) : []);
   }
   for (const id of worn) count(id);
   for (const entry of listOf(carried)) {
