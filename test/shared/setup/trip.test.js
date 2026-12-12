@@ -294,7 +294,8 @@ describe('packTrip: stand-ins and methods', () => {
 
     expect(result.trip.lines.map((line) => line.code)).not.toContain('TRIP_METHOD');
     expect(result.notFound.map((entry) => entry.raw)).toContain('Raw shark');
-    expect(drawn(result).slice(0, 6)).not.toContain('');
+    // Its slots are free ones the bank has nothing for, packed as a plain trip.
+    expect(result.cells.slice(0, 6).map((cell) => [cell.status, cell.reason.params.why])).toEqual(times(6, ['trip', 'none']));
     expect(check()).toEqual([]);
   });
 
