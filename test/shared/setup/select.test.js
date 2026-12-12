@@ -1248,9 +1248,14 @@ describe('select', () => {
     expect(ammo.reason).toEqual(reason('KEEP_EMPTY', { why: 'notNeeded', weapon: 'Bow of Faerdhinen (c)' }));
     // The amulet under its own name is preferred when both are held.
     expect(select(table, holding([BOW_C, SALVE_E, SALVE_EI])).slots.neck.pick).toMatchObject({ ownedId: SALVE_E });
-    // It goes one way: the plain (e) is no Salve amulet(ei).
+    // It goes one way: the plain (e) is no Salve amulet(ei). In melee alone it does the same (lesserForms.js).
     const imbued = syntheticActivity({ weapon: ['Abyssal whip'], neck: ['Salve amulet(ei)', 'Amulet of fury'] });
-    expect(skips(select(imbued, holding([ABYSSAL_WHIP, SALVE_E])).slots.neck)).toEqual([['Salve amulet(ei)', 'NOT_FOUND'], ['Amulet of fury', 'NOT_FOUND']]);
+    const plain = select(imbued, holding([ABYSSAL_WHIP, SALVE_E])).slots.neck;
+    expect(plain.pick).toMatchObject({ ownedId: SALVE_E, wikiRow: 1 });
+    expect(detail(plain, 'WIKI_EQUIVALENT')).toBeUndefined();
+    expect(detail(plain, 'SAME_FORM').params).toEqual({ ownedName: 'Salve amulet (e)', wikiName: 'Salve amulet(ei)', cls: 'melee', where: 'undead' });
+    const ranged = syntheticActivity({ weapon: ['Toxic blowpipe'], neck: ['Salve amulet(ei)', 'Amulet of fury'] });
+    expect(skips(select(ranged, holding([TOXIC_BLOWPIPE, SALVE_E])).slots.neck)).toEqual([['Salve amulet(ei)', 'NOT_FOUND'], ['Amulet of fury', 'NOT_FOUND']]);
   });
 
   it('the crystal set is worn with the corrupted bow', () => {

@@ -17,6 +17,7 @@ const CATALOGUE = [
   // 9.1 Primary pick reasons
   'WIKI_TOP WIKI info',
   'WIKI_RANK WIKI info',
+  'LESSER_FORM RULE info',
   'WIKI_ABOVE RULE info',
   'HELD_BETTER ESTIMATE info',
   'AMMO_ABOVE ESTIMATE info',
@@ -315,6 +316,12 @@ const SENTENCES = [
     'Wiki choice 2 of 4 for this slot. Not found in your synced bank: Amulet of rancour.',
   ],
   [
+    'LESSER_FORM',
+    { other: 'Masori body (f)', row: 2, of: 4, betterNotFound: ['Crystal body', 'Masori body (f)'] },
+    'A lesser form of Masori body (f), wiki choice 2 of 4 for this slot. Not found in your synced bank: Crystal body, Masori body (f).',
+  ],
+  ['LESSER_FORM', { other: 'Archers ring (i)', row: 1, of: 2 }, 'A lesser form of Archers ring (i), wiki choice 1 of 2 for this slot.'],
+  [
     'WIKI_ABOVE',
     { other: 'Amulet of fury', row: 2, of: 3, lists: 66, shared: 68 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Amulet of fury: the wiki places it higher in 66 of the 68 lists that name both.",
@@ -330,6 +337,12 @@ const SENTENCES = [
     'WIKI_ABOVE',
     { other: 'Imbued god cape', row: 3, of: 4, lists: 128, shared: 140, through: 'Fire cape', throughRow: 1 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Imbued god cape: the wiki places it higher than its choice 1 here, Fire cape, in 128 of the 140 lists that name both.",
+  ],
+  // What was counted is what the item becomes, which hits no harder.
+  [
+    'WIKI_ABOVE',
+    { other: 'Armadyl helmet', row: 2, of: 4, lists: 24, shared: 24, like: 'Masori mask (f)' },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Armadyl helmet: it hits as hard as Masori mask (f), which the wiki places higher in 24 of the 24 lists that name both.",
   ],
   // Where the lists do not settle it, the bonuses do.
   [
@@ -1913,9 +1926,9 @@ describe('reasons: the catalogue', () => {
     // 3 of the weapon that is worn with what it fires (AMMO_ABOVE, in 9.1, SKIP_NOT_READY, in 9.3, and
     // WEAPON_NO_AMMO, in 9.4).
     // 1 of the Slayer activities that are in the Wilderness throughout (WILDERNESS_ONLY, in 9.5).
-    // 1 of the lesser forms of a listed item (SAME_FORM, in 9.2).
-    expect(codes).toHaveLength(251);
-    expect(new Set(codes).size).toBe(251);
+    // 2 of the lesser forms of a listed item (LESSER_FORM, in 9.1, and SAME_FORM, in 9.2).
+    expect(codes).toHaveLength(252);
+    expect(new Set(codes).size).toBe(252);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1939,7 +1952,8 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      WIKI_ABOVE: ['as', 'through', 'throughRow'],
+      LESSER_FORM: ['betterNotFound'],
+      WIKI_ABOVE: ['as', 'like', 'through', 'throughRow'],
       FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon', 'higher'],

@@ -229,29 +229,82 @@ export function checkAmmunition(ctx, call, slots) {
   return found;
 }
 
+// The row of the table of lesser forms for two items, read by the names of their equipment rows. id: a held id.
+// of: the name of the listed form. → the row, or null.
+const formRow = ({ index }, id, of) => LESSER_FORMS.find((each) => each.of === of && index.equipmentIdsOfName(each.form).some((own) => own === id || index.aliasesOf(own).includes(id))) ?? null;
+
+// Why an item that was counted for what it becomes is not to be (the `like` of WIKI_ABOVE). id, instead, cls,
+// weaponRow: as lessInNothing() takes them. like: the name of that form. counted: what the lists say of the
+// item itself. → [what is wrong], as lessInNothing().
+export function unlikeUpgraded(ctx, { id, like, cls, weaponRow, counted }) {
+  const row = formRow(ctx, id, like);
+  if (row === null) return [`and is no lesser form of ${like}`];
+  const [own, upgraded] = [id, ctx.index.equipmentIdsOfName(like)[0]].map((each) => ctx.index.equipmentFor(each));
+  return [
+    counted.aAbove + counted.bAbove > 4 || counted.bAbove > counted.aAbove ? `and ${counted.shared} lists name the item itself` : null,
+    row.where !== undefined ? 'and is worn for an effect' : null,
+    ...listOf(FIGHTS_WITH[cls]).map((metric) => (slotMetric(metric, weaponRow)(own) === slotMetric(metric, weaponRow)(upgraded) ? null : `and has another ${metric} than ${like}`)),
+  ].filter((what) => what !== null);
+}
+
+// Which held items the list names below a lesser form stand above it: in a table for a tank or for prayer they
+// keep off or save more; or they alone give the style something; or more of the lists that place the two put them higher, or, where none
+// does, higher than the listed form. What is worn under a condition is left out, for it may be passed over for
+// that. → [name]
+function heldAbove(ctx, call, name, pick, listed, weaponRow, style) {
+  const { index, ownership, gearOrder } = ctx;
+  if (typeof gearOrder?.compare !== 'function') return [];
+  const helps = (id) => listOf(FIGHTS_WITH[style]).some((metric) => slotMetric(metric, weaponRow)(index.equipmentFor(id)) > 0);
+  const texts = textsOf(call.variant);
+  const wornFor = texts.some((text) => /\btank\b/i.test(text)) ? 'total defence bonus' : texts.some((text) => /\bprayer\b/i.test(text)) && !isModest(call.variant) ? 'prayer bonus' : null;
+  const isAbove = (id) => {
+    const [other, worn] = [id, pick.ownedId].map((each) => (wornFor === null ? 0 : slotMetric(wornFor)(index.equipmentFor(each))));
+    if (other !== worn) return other > worn;
+    if (!helps(id) && ![null, style].includes(gearClass(index.equipmentFor(id)))) return false;
+    if (helps(id) && !helps(pick.ownedId)) return true;
+    const [own, upgraded] = [pick.ownedId, listed.ref.displayId].map((each) => gearOrder.compare(name, id, each));
+    return own.aAbove === own.bAbove ? upgraded.aAbove > upgraded.bAbove : own.aAbove > own.bAbove;
+  };
+  return listOf(call.variant?.gear?.slots?.[name]).filter((cell) => cell.row > pick.wikiRow).flatMap((cell) => listOf(cell.parts).flatMap(altsOf))
+    .filter((alt) => alt.conditions.length === 0 && alt.ref.kind !== 'text').map((alt) => ownership.find(alt.ref))
+    .filter((found) => found && !found.marked && found.cls !== 'broken' && listOf(ctx.conditionIndex?.rowsOf(found.ownedId)).length === 0)
+    .filter(({ ownedId }) => !(weaponRow?.category === 'Powered Staff' && ONE_ELEMENT_ITEMS.includes(index.equipmentFor(ownedId).name)) && isAbove(ownedId))
+    .map(({ ownedId }) => index.nameOf(ownedId));
+}
+
 // ctx, call: as checkSetup() takes them. slots: the SlotBank of each worn slot. → [[slot, what is wrong]] of the
-// items that stand at a row of the list that does not name them: a lesser form of what it names, which does the
-// same here and says so (lesserForms.js), and nothing else but what a task or a set puts in the slot.
+// items that stand at a row of the list that does not name them. Such an item is a lesser form of what the row
+// names (lesserForms.js), and says so: it does the same here, or less and is worn for want of the other, with
+// nothing held that stands above it. What a task or a set puts in the slot is none of these.
 export function checkForms(ctx, call, slots) {
   const { index, ownership } = ctx;
   const weapon = slots.weapon?.pick ?? null;
-  const style = styleWorn(call.variant, weapon === null ? null : index.equipmentFor(weapon.ownedId));
+  const weaponRow = weapon === null ? null : index.equipmentFor(weapon.ownedId);
+  const style = styleWorn(call.variant, weaponRow);
   return WORN.flatMap((name) => {
     const { pick = null, details, reason: why } = slots[name] ?? {};
+    const isLesser = pick?.lesser !== undefined || why?.code === 'LESSER_FORM';
     if (!Number.isInteger(pick?.wikiRow) || ['REQUIRED', 'SET_PIECE'].includes(why?.code)) return [];
     const there = listOf(call.variant?.gear?.slots?.[name]).filter((cell) => cell.row === pick.wikiRow).flatMap((cell) => cell.parts).flatMap((part) => listOf(part.tiers[pick.wikiTier - 1]?.alts));
-    if (there.some((alt) => alt.ref.itemIds.includes(pick.ownedId))) return [];
+    if (!isLesser && there.some((alt) => alt.ref.itemIds.includes(pick.ownedId))) return [];
     const said = listOf(details).find((each) => each?.code === 'SAME_FORM')?.params;
-    const listed = there.find((alt) => alt.ref.wikiName === said?.wikiName);
+    const of = isLesser ? pick.lesser : said?.wikiName;
+    const listed = there.find((alt) => alt.ref.wikiName === of);
     if (listed === undefined) return [[name, `${pick.name} stands at wiki choice ${pick.wikiRow}, which does not name it`]];
-    const isOf = (form) => index.equipmentIdsOfName(form).some((id) => id === pick.ownedId || index.aliasesOf(id).includes(pick.ownedId));
-    const row = LESSER_FORMS.find((each) => isOf(each.form) && index.equipmentIdsOfName(each.of).some((id) => listed.ref.itemIds.includes(id)));
+    if (isLesser && (why?.code !== 'LESSER_FORM' || why.params.other !== of || why.params.row !== pick.wikiRow)) return [[name, `${pick.name} is worn as a lesser form, and the reason does not say of what`]];
+    const row = LESSER_FORMS.map(({ of: each }) => formRow(ctx, pick.ownedId, each)).find((each) => each !== null && index.equipmentIdsOfName(each.of).some((id) => listed.ref.itemIds.includes(id)));
     const better = ownership.find(listed.ref);
+    const undead = ctx.monstersOf(call.activity).map((monster) => monster.attributes?.some((each) => /^undead$/i.test(each)));
+    const above = isLesser && row?.where === undefined ? heldAbove(ctx, call, name, pick, listed, weaponRow, style) : [];
     return [
       row === undefined ? 'of which it is no form' : null,
-      said.cls !== style || (style !== 'melee' && !/\(i\)$/.test(row?.form ?? '')) ? `for ${said.cls}, and the setup fights for ${style}` : null,
-      call.taskCtx?.onTask !== true ? 'off task' : null,
-      better !== null && !better.marked && better.cls !== 'broken' ? 'which is held' : null,
-    ].filter((what) => what !== null).map((what) => [name, `${pick.name} counts as ${said.wikiName}, ${what}`]);
+      row !== undefined && !listOf(isLesser ? row.less : row.same).includes(style) ? `and the setup fights for ${style}` : null,
+      !isLesser && said.cls !== style ? `for ${said.cls}, and the setup fights for ${style}` : null,
+      isLesser && row?.where === undefined && ![null, style].includes(gearClass(index.equipmentFor(pick.ownedId))) && !gives(index.equipmentFor(pick.ownedId), style) ? `which gives ${style} nothing` : null,
+      row?.where === 'task' && call.taskCtx?.onTask !== true ? 'off task' : null,
+      row?.where === 'undead' && undead.length > 0 && undead.every((each) => each === false) ? 'and nothing there is undead' : null,
+      better !== null && !better.marked && better.cls !== 'broken' && ownership.qty(better.ownedId) > 0 ? 'which is held' : null,
+      ...above.map((each) => `and ${each} stands above it`),
+    ].filter((what) => what !== null).map((what) => [name, `${pick.name} ${isLesser ? 'is worn as a lesser form of' : 'counts as'} ${of}, ${what}`]);
   });
 }

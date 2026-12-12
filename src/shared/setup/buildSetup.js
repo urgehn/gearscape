@@ -20,7 +20,7 @@ import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { isOnlyTipped } from './ammunition.js';
 import { listNameOf } from './better.js';
-import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
+import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone, unlikeUpgraded } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -40,7 +40,7 @@ import { ammoFits, ammoKindOf, weaponFacts } from './weapons.js';
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'HELD_BETTER', 'AMMO_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'LESSER_FORM', 'WIKI_ABOVE', 'HELD_BETTER', 'AMMO_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
@@ -1143,8 +1143,9 @@ export function checkSetup(result, ctx, call) {
   // 9f. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
   // it replaces is on them where the pick says, and held, and the wiki's order of the two is as clear as
   // the sentence says, counted again here. Where it was counted for an item of a higher row, that one is on
-  // the list there (throughNone()); where the bonuses chose it, the order says nothing of the two and the
-  // bonuses say what the sentence does (lessInNothing()).
+  // the list there (throughNone()); where it was counted as what it becomes, it hits like that one
+  // (unlikeUpgraded()); where the bonuses chose it, the order says nothing of the two and the bonuses say what
+  // the sentence does (lessInNothing()).
   const replaced = {};
   for (const [name, pick] of picked) {
     const why = slots[name].reason;
@@ -1157,13 +1158,16 @@ export function checkSetup(result, ctx, call) {
     const cells = listOf(variant?.gear?.slots?.[name]);
     const names = (alts, id) => alts.some((alt) => alt.ref.itemIds.includes(id));
     const there = cells.filter((cell) => cell.row === pick.above.row).flatMap((cell) => cell.parts.flatMap((part) => listOf(part.tiers[pick.above.tier - 1]?.alts)));
-    const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
+    const like = why?.params?.like;
+    const countedId = like === undefined ? pick.ownedId : index.equipmentIdsOfName(like)[0];
+    const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, countedId, pick.above.ownedId) ?? {};
     const other = listNameOf(ctx, name, pick.above.ownedId) ?? pick.above.name;
     const byBonus = why?.code === 'HELD_BETTER';
     const byHigher = why?.params?.through !== undefined;
     if ((why?.code !== 'WIKI_ABOVE' && !byBonus) || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
     else if (!byBonus && !byHigher && (why.params.lists !== aAbove || why.params.shared !== shared)) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
     const placing = aAbove + bAbove;
+    if (like !== undefined) for (const what of unlikeUpgraded(ctx, { id: pick.ownedId, like, cls: style, weaponRow, counted: ctx.gearOrder.compare(name, pick.ownedId, pick.above.ownedId) })) fault(name, `${pick.name} is worn for ${pick.above.name} as ${like}, ${what}`);
     if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: style, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
     if (byHigher) for (const what of throughNone(ctx, call, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, place: pick.above, cls: style, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by what the list places higher, ${what}`);
     if (!byBonus && !byHigher && (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2)) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);

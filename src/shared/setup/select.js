@@ -24,13 +24,13 @@
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
 import { lacksOf, mayHoldAmmo, stacksFor, strongerStack } from './ammunition.js';
-import { betterHeld, isOfWholeSet, listNameOf } from './better.js';
+import { ORDERED_SLOTS, betterHeld, isOfWholeSet, listNameOf, standsAbove } from './better.js';
 import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
 import { bestAmmoStrOf, comparedMetrics, fillSlot, fillWeapon, lowersCompared, rankSlot, rankWeapons, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
-import { formAlt, formsFor } from './lesserForms.js';
+import { formAlt, formsFor, worksFor } from './lesserForms.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
@@ -270,14 +270,28 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return entries;
   }
 
-  // The same with the lesser forms of each alternative that the bank holds (lesserForms.js) behind it: what a
-  // worn slot is picked from. Not under the Wilderness rule, which gives the places by the bonuses of an item
-  // (planRisk()) and knows nothing of what a form is worn for: one that costs more than the limit to lose would
-  // leave the slot empty in which a listed item was kept.
-  const offeredBy = (slot, partOf) => entriesOf(slot, partOf).flatMap((entry) => (entry.none ? [entry] : [entry, ...formsOfEntry(slot, entry)]));
-  const formsOfEntry = (slot, entry) => formsFor(ctx, entry.alt.ref.itemIds, idsListedFor(slot))
-    .filter(({ ids, where }) => ids.some((id) => ownership.qty(id) > 0) && (where !== 'task' || call.taskCtx?.onTask === true))
-    .map((row) => ({ ...entry, alt: formAlt(index, entry.alt, row) }));
+  // The same with the lesser forms of each alternative that the bank holds (lesserForms.js): what a worn slot is
+  // picked from. One that does the same stands behind its alternative, and one that does less behind every
+  // alternative the wiki writes as equal to that. Not under the Wilderness rule, which gives the places by the
+  // bonuses of an item (planRisk()) and knows nothing of what a form is worn for: one that costs more than the
+  // limit to lose would leave the slot empty in which a listed item was kept.
+  function offeredBy(slot, partOf) {
+    const out = [];
+    let below = [];
+    let last = null;
+    for (const entry of entriesOf(slot, partOf)) {
+      if (last !== null && (entry.none || entry.tierAlts !== last.tierAlts)) out.push(...below.splice(0));
+      out.push(entry);
+      last = entry;
+      if (entry.none) continue;
+      const forms = formsFor(ctx, entry.alt.ref.itemIds, idsListedFor(slot))
+        .filter(({ ids, where }) => ids.some((id) => ownership.qty(id) > 0) && (where !== 'task' || call.taskCtx?.onTask === true))
+        .map((row) => ({ ...entry, alt: formAlt(index, entry.alt, row) }));
+      out.push(...forms.filter((form) => !isLesser(form)));
+      below = [...below, ...forms.filter(isLesser)];
+    }
+    return [...out, ...below];
+  }
 
   // The two weapon lists as one order: by row, then tier, then list, then as written.
   const weaponEntries = (partOf) => WEAPON_LISTS
@@ -490,7 +504,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
   // The same for a lesser form of a listed item. It is passed over without a word, for the listed one was spoken of.
   function judgeForm(alt, state) {
-    if (!alt.form.same.includes(fillClass({ row: state.weapon?.row ?? null }))) return SILENT;
+    if (!worksFor(ctx, alt.form, fillClass({ row: state.weapon?.row ?? null }))) return SILENT;
     const judged = judge({ ...alt, formOf: undefined }, state);
     return judged.ok ? judged : SILENT;
   }
@@ -501,9 +515,12 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return reason('SKIP_NOT_READY', { item, lacks, ...(lacks === 'ammo' ? { fires: weaponFacts(index.equipmentFor(ownedId)).takes } : {}) });
   };
 
-  // What was passed over before an entry that is worn. Where it is worn for the listed form, that one is not
+  // Whether an entry is a form that does less than the listed one, and stands below it.
+  const isLesser = (entry) => entry?.alt?.form?.less !== undefined;
+
+  // What was passed over before an entry that is worn. Where it does what the listed form does, that one is not
   // spoken of as missing.
-  const passedFor = ({ alt }, passed) => (alt.formOf === undefined ? passed : passed.filter((skip) => skip.alt !== alt.formOf));
+  const passedFor = (entry, passed) => (entry.alt.formOf === undefined || isLesser(entry) ? passed : passed.filter((skip) => skip.alt !== entry.alt.formOf));
 
   // Walks the entries of one list. `veto` may pass an alternative over before it is judged.
   // → { entry, found, passed } for the first that is accepted; { none: true, passed } when a
@@ -575,9 +592,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     });
   }
 
-  // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows, above? }
+  // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows, above?, lesser? }
   // above: of an item worn in the place of a listed one that is not as good (better.js), that
-  // one: { ownedId, name, row, tier, rows }, its place in the list.
+  // one: { ownedId, name, row, tier, rows }, its place in the list. lesser: of a lesser form of a listed item
+  // (lesserForms.js), the name of that one, whose row and tier it has.
   function pickOf(found, entry = null) {
     const itemId = shownId(found.ownedId);
     return {
@@ -589,14 +607,16 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       wikiRow: entry?.row ?? null,
       wikiTier: entry?.tier ?? null,
       rows: entry?.rows ?? null,
+      ...(isLesser(entry) ? { lesser: entry.alt.formOf.ref.wikiName } : {}),
     };
   }
 
   const heldCopy = (id) => ownership.find({ itemIds: [id] });
 
   function rankReason(entry, passed) {
-    if (entry.row === 1 && entry.tier === 1) return reason('WIKI_TOP');
+    if (entry.row === 1 && entry.tier === 1 && !isLesser(entry)) return reason('WIKI_TOP');
     const betterNotFound = passed.filter((skip) => skip.reason.code === 'NOT_FOUND').slice(0, BETTER_NAMED).map((skip) => skip.alt.ref.wikiName);
+    if (isLesser(entry)) return reason('LESSER_FORM', { other: entry.alt.formOf.ref.wikiName, row: entry.row, of: entry.rows, betterNotFound });
     return reason('WIKI_RANK', { row: entry.row, of: entry.rows, tier: entry.tier, betterNotFound });
   }
 
@@ -657,6 +677,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const ownedName = index.nameOf(found.viaSet ?? found.ownedId);
       if (pieceFor !== null) {
         slot.details.push(pieceFor);
+      } else if (isLesser(entry)) {
+        // The reason of the slot names the listed form.
       } else if (entry.alt.formOf !== undefined) {
         slot.details.push(reason('SAME_FORM', { ownedName, wikiName: entry.alt.formOf.ref.wikiName, cls: fillClass({ row: state.weapon?.row ?? null }), where: entry.alt.form.where }));
       } else if (found.viaSet !== null || !sameName(ownedName, ref.wikiName)) {
@@ -1180,15 +1202,33 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // What a sentence says of an item the order chose: the lists, and the name they know it by.
-  function countsOf(slot, { id, lists, shared, through, throughRow }) {
+  function countsOf(slot, { id, lists, shared, like, through, throughRow }) {
     const as = listNameOf(ctx, slot, id);
-    return { lists, shared, ...(as === null ? {} : { as }), ...(through === undefined ? {} : { through, throughRow }) };
+    return { lists, shared, ...(as === null ? {} : { as }), ...(like === undefined ? {} : { like }), ...(through === undefined ? {} : { through, throughRow }) };
+  }
+
+  // The slot of a lesser form of a listed item (lesserForms.js), the first of those the walk finds that nothing
+  // else of the bank stands above (standsAbove() of better.js). hit: what walkList() found with them all. One that
+  // is worn for an effect has it whatever the lists say. null where the slot is better without them.
+  function lesserPick(slot, hit, state, weapon, explain, byOrder) {
+    const { pick } = pickWorn(slot, state, weapon, false, byOrder, false);
+    const tried = [];
+    const gives = ({ entry, found }) => pick === null || pick.ownedId === found.ownedId || entry.alt.form.where !== undefined
+      || !standsAbove(ctx, call, { slot, id: pick.ownedId, formId: found.ownedId, listedId: entry.alt.formOf.ref.displayId, cls: fillClass(weapon), weaponRow: weapon.row });
+    for (let each = hit; isLesser(each.entry);) {
+      if (gives(each)) return slotOf({ ...each, reason: rankReason(each.entry, each.passed), state, explain });
+      tried.push(each.entry.alt.form);
+      each = walkList(offeredBy(slot, partOfFor(state, weapon)).filter(({ alt }) => !tried.includes(alt?.form)), state);
+    }
+    return null;
   }
 
   // Step 8: any slot but the weapon and the ammunition. byOrder: false leaves the wiki's own order of the
-  // items (better.js) unasked: the pick is the list's, or the fill by its bonuses.
-  function pickWorn(slot, state, weapon, explain, byOrder = true) {
-    const hit = walkList(offeredBy(slot, partOfFor(state, weapon)), state);
+  // items (better.js) unasked: the pick is the list's, or the fill by its bonuses. withForms: false leaves out the
+  // lesser forms that stand below a listed item.
+  function pickWorn(slot, state, weapon, explain, byOrder = true, withForms = state.withForms !== false) {
+    const hit = walkList(offeredBy(slot, partOfFor(state, weapon)).filter((entry) => withForms || !isLesser(entry)), state);
+    if (isLesser(hit.entry)) return lesserPick(slot, hit, state, weapon, explain, byOrder) ?? pickWorn(slot, state, weapon, explain, byOrder, false);
     if (hit.entry) return (byOrder ? betterPick(slot, hit, state, weapon, explain) : null) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
     // Nothing of the list was found; whether another item of the bank would help is not asked.
@@ -1939,9 +1979,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // One walk over all slots. → { selection, coverage, valid, wrongWeapon }; valid: every set
   // that is on is worn whole, from the lists, with the weapon it needs, and a set whose helm goes
   // by the class of the weapon (Void) with the helm of the weapon in hand. wrongWeapon: the sets
-  // that are on and worn whole, but not with their weapon.
-  function run(modes, explain) {
-    const state = { modes, weapon: null };
+  // that are on and worn whole, but not with their weapon. withForms: false leaves out the lesser forms that
+  // stand below a listed item.
+  function run(modes, explain, withForms = true) {
+    const state = { modes, weapon: null, withForms };
     // The gate sets that are on, and a bonus set a tab forces on, in the order of the sets table.
     const on = Object.keys(allSets).filter((setId) => isWorn(modes[setId]));
     // The slots of a set that a row of required items locks in are among the locked slots.
@@ -2078,9 +2119,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // tried on top of the sets already kept, and stays on when the lists are covered better
   // with it. A tie leaves it off. A set that a row of required items locks in is on from the
   // start, and a set one of whose slots a row has locked is not tried: it stays off.
+  // A lesser form of a listed item is none of this: the sets are decided as if the bank held none, so that a
+  // plain Masori body takes no place from the crystal armour of a Bow of Faerdhinen.
   // forced: the set a tab forces on (D17), on without a trial; the other gate sets are decided on
   // the slots it leaves free: not those of its pieces, of its companion and of a noted enhancer.
-  // → { modes, kept }; kept: the walk with those sets, without its explanations, when one was
+  // → { modes, kept }; kept: the walk with those sets, without its explanations and lesser forms, when one was
   // made on the way.
   function decideSets({ forced = forcedId } = {}) {
     const modeOf = (setId, status) => (setId === lockedSet ? 'on' : !status.complete && status.missing.length > 0 ? 'incomplete' : 'off');
@@ -2098,8 +2141,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       if (setId === lockedSet || setId === forced) continue;
       const taken = [...locks.keys(), ...forcedSlots, ...Object.keys(sets).filter((other) => modes[other] === 'on').flatMap(slotsOf)];
       if (!statuses[setId].complete || !listsHold(setId) || slotsOf(setId).some((slot) => taken.includes(slot))) continue;
-      kept ??= run(modes, false);
-      const trial = run({ ...modes, [setId]: 'on' }, false);
+      kept ??= run(modes, false, false);
+      const trial = run({ ...modes, [setId]: 'on' }, false, false);
       if (!trial.valid) {
         // Wearable from these lists, but not with the weapon in hand: that can be said.
         if (trial.wrongWeapon.includes(setId)) modes[setId] = 'noWeapon';
@@ -2113,7 +2156,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       }
     }
     if (forced === null && setsOfWeapons.length > 0) {
-      kept ??= run(modes, false);
+      kept ??= run(modes, false, false);
       return decideSetOfWeapon(modes, kept) ?? { modes, kept };
     }
     return { modes, kept };
@@ -2131,14 +2174,17 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     // Another set gives its slots up: one that a row of required items asks for has them locked.
     const others = Object.keys(allSets).filter((setId) => isWorn(modes[setId]) && allSets[setId].pieces.some(({ slot }) => taken.includes(slot)));
     const withSet = { ...modes, ...Object.fromEntries(others.map((setId) => [setId, 'notUsed'])), [set.id]: 'bank' };
-    const trial = run(withSet, false);
+    const trial = run(withSet, false, false);
     if (!trial.valid || trial.selection.slots.weapon.pick?.ownedId !== inHand.ownedId) return null;
     const isNamed = (slot) => trial.selection.slots[slot].pick.wikiRow !== null;
     const better = trial.coverage - kept.coverage > SAME_COVERAGE;
     return wearsSetOfWeapon(slots, taken, { isAsked: kept.asks.includes(set.id), isNamed, better }) ? { modes: withSet, kept: trial } : null;
   }
 
-  return { run, decideSets, runRule, withRisk, candidates };
+  // Whether a list names an item of which the bank holds a lesser form to stand below it.
+  const offersForms = () => ORDERED_SLOTS.some((slot) => offeredBy(slot, 'all').some(isLesser));
+
+  return { run, decideSets, offersForms, runRule, withRisk, candidates };
 }
 
 // ctx: the SetupContext. call: the SetupCall; call.variant is the variant that is walked.
@@ -2228,7 +2274,7 @@ export function selectSlots(ctx, call, { explain = true, required = null, force 
   const walk = createWalk(ctx, call, asked, null, force);
   const { modes, kept } = walk.decideSets();
   // Whether a set was left off as "not used" or as "off" changes a sentence, not a pick.
-  const selection = explain !== true && kept ? kept.selection : walk.run(modes, explain === true).selection;
+  const selection = explain !== true && kept && !walk.offersForms() ? kept.selection : walk.run(modes, explain === true).selection;
   return profile === null ? selection : walk.withRisk(selection, explain === true);
 }
 

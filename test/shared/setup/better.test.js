@@ -739,15 +739,15 @@ describe('better: what the bank holds above a lower row', () => {
 
   it("better: the blessed armour of the six gods is one armour to the order", () => {
     // No list names the body of Saradomin, and 20 name the Blessed body.
-    const order = buildGearOrder(lists(20, 'body', 'Masori body (f)', 'Masori body', 'Blessed body', "Black d'hide body"), (name, slot) => listIdsOfName(index(), groups(), name, slot));
+    const order = buildGearOrder(lists(20, 'body', 'Masori body (f)', 'Armadyl chestplate', 'Blessed body', "Black d'hide body"), (name, slot) => listIdsOfName(index(), groups(), name, slot));
     const body = (names, held) => {
       const { ctx, call, slot } = worn({ ...RANGED, body: names }, [TOXIC_BLOWPIPE, ...held], { order });
       expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call), names.join()).toEqual([]);
       return slot('body');
     };
-    const masori = body(['Masori body (f)', 'Blessed body'], [MASORI_BODY, SARADOMIN_DHIDE_BODY]);
-    expect(masori.pick).toMatchObject({ ownedId: MASORI_BODY, above: { ownedId: SARADOMIN_DHIDE_BODY, row: 2 } });
-    expect(masori.reason).toEqual(reason('WIKI_ABOVE', { other: 'Blessed body', row: 2, of: 2, lists: 20, shared: 20 }));
+    const armadyl = body(['Masori body (f)', 'Blessed body'], [ARMADYL_CHESTPLATE, SARADOMIN_DHIDE_BODY]);
+    expect(armadyl.pick).toMatchObject({ ownedId: ARMADYL_CHESTPLATE, above: { ownedId: SARADOMIN_DHIDE_BODY, row: 2 } });
+    expect(armadyl.reason).toEqual(reason('WIKI_ABOVE', { other: 'Blessed body', row: 2, of: 2, lists: 20, shared: 20 }));
     // It has the ranged attack of black d'hide, and more defence.
     expect(body(['Masori body (f)', "Black d'hide body"], [BLACK_DHIDE_BODY, SARADOMIN_DHIDE_BODY]).reason).toEqual(reason('WIKI_ABOVE', { other: "Black d'hide body", row: 2, of: 2, lists: 20, shared: 20, as: 'Blessed body' }));
   });

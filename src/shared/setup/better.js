@@ -50,6 +50,11 @@
 // the wiki gives both the same bonuses and the same effect. The curated tables say which ("same" in
 // item-equivalents.json and wiki-groups.json), and the sentence names the one the lists know (listNameOf()).
 //
+// A lesser form of an item (lesser-forms.js) is named by few lists, which name what it becomes. Where it hits as
+// hard as that one it is counted as it, and the sentence says so: a Masori mask takes the slot from an Armadyl
+// helmet by the lists that name the fortified mask (asUpgraded()). Worn for the form the list names, it stands
+// directly below that one, and gives way to what the wiki places higher (standsAbove()).
+//
 // Three places ask: the walk of a setup for a listed pick and for a fill (select.js), and the bank's best
 // for an inventory switch (takeover.js), all by betterHeld(). A switch asks once more, the other way round:
 // where what is worn or carried already stands no lower than what would be brought, nothing is brought
@@ -60,7 +65,8 @@ import { onlyInWilderness } from '../slayer/onlyWilderness.js';
 import { namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
-import { jobOfItem } from './itemJobs.js';
+import { isPoweredStaff, jobOfItem } from './itemJobs.js';
+import { upgradedLike } from './lesserForms.js';
 import { requiredFor } from './required.js';
 import { gearClass, gives, isOfNoOneStyle } from './weapons.js';
 
@@ -88,6 +94,7 @@ const OWN_PURPOSE = [
   'agility', 'graceful', 'diary', "dharok's", 'obsidian', 'blood moon', 'blue moon', 'eclipse moon', 'void', 'crystals',
 ];
 const DEFENCE = /^\s*defence\s*$/i;
+const TANK = ['tank'];
 // Modest gear that also saves prayer ("Melee & Prayer Budget") is modest first.
 const PRAYER = ['prayer'];
 // Worn for what it keeps off: dragonfire, poison and venom, a gaze, a lava floor.
@@ -216,9 +223,12 @@ export function mayGiveWay(call, place, name) {
   return isForBonuses(name);
 }
 
+// The bonuses a style hits by, its strength and its attack, each (equipment row) → number.
+const hitsOf = (cls, weaponRow) => comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow));
+
 // row, other: the equipment rows of two items of a slot. cls: the combat class of the setup. weaponRow: the
 // weapon in hand, or null. → by how much the first is ahead, in the strength of the class and in its attack.
-const leadOf = (row, other, cls, weaponRow) => comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
+const leadOf = (row, other, cls, weaponRow) => hitsOf(cls, weaponRow).map((read) => read(row) - read(other));
 
 // Whether an item can be worn for the job of another of its slot. other: the equipment row of the one whose
 // job it is.
@@ -302,6 +312,47 @@ function aboveHigher(ctx, { activity, variant }, slot, { id, pickId, place, cls 
   return null;
 }
 
+// The same for an item that too few lists name beside the pick, and that hits as hard as what it becomes: that
+// one is counted. → { lists, shared, like }: as placedAbove() counts them for the upgraded form, and its name;
+// null where the lists say something of the item itself, or nothing as clear of the other.
+function asUpgraded(ctx, slot, { id, pickId, cls, weaponRow }) {
+  const { aAbove, bAbove } = ctx.gearOrder.compare(slot, id, pickId);
+  if (aAbove + bAbove >= MIN_SHARED || bAbove > aAbove) return null;
+  const upgraded = upgradedLike(ctx, id, hitsOf(cls, weaponRow));
+  const counted = upgraded === null ? null : placedAbove(ctx.gearOrder, slot, upgraded, pickId);
+  return counted === null ? null : { ...counted, like: ctx.index.nameOf(upgraded) };
+}
+
+// The bank holds a lesser form of a listed item, and the slot would hold another item without it. id: that one.
+// formId: the lesser form. listedId: an id of the listed one. cls, weaponRow: as betterHeld() takes them.
+// → whether the other stands above the form:
+//   - it is worn for the place, or keeps off what the monsters there do;
+//   - the table is for a tank, or for prayer, and it keeps off more, or saves more: a plain Masori body has the
+//     ranged strength of the fortified one and a fifth of its defence;
+//   - it hits harder than nothing, and the form does not: the lists place an imbued Ring of the gods above a
+//     Brimstone ring for its prayer, and the plain one has half of that prayer and nothing else;
+//   - most of the lists that place the two put it higher, or, where none does, above the listed form itself:
+//     the plain Berserker and Archers rings stand below the Brimstone ring in every list that names them, and
+//     their imbued forms above it in nearly all;
+//   - or the lists say nothing of the two, and it is better in some bonus and worse in none.
+// What is for another style stands above nothing, and neither does what helps the spells of one element alone with
+// a powered staff in hand.
+export function standsAbove(ctx, call, { slot, id, formId, listedId, cls, weaponRow = null }) {
+  const [row, form] = [id, formId].map((each) => ctx.index.equipmentFor(each));
+  if (protectsHere(ctx, call, slot, id) || isForThePlace(call.activity, ctx.index.nameOf(id))) return true;
+  if (ONE_ELEMENT_ITEMS.includes(row.name) && isPoweredStaff(weaponRow)) return false;
+  const wornFor = hasWord(TANK, labelsOf(call.variant)) ? 'total defence bonus' : isForPrayer(call.variant) ? 'prayer bonus' : null;
+  const lead = wornFor === null ? 0 : slotMetric(wornFor)(row) - slotMetric(wornFor)(form);
+  if (lead !== 0) return lead > 0;
+  const [hits, formHits] = [row, form].map((each) => hitsOf(cls, weaponRow).some((read) => read(each) > 0));
+  if (!hits && ![null, cls].includes(gearClass(row))) return false;
+  if (hits && !formHits) return true;
+  if (typeof ctx.gearOrder?.compare !== 'function') return false;
+  const [direct, upgraded] = [formId, listedId].map((each) => ctx.gearOrder.compare(slot, id, each));
+  if (direct.aAbove !== direct.bAbove) return direct.aAbove > direct.bAbove;
+  return upgraded.aAbove > upgraded.bAbove || betterInAll(ctx, slot, { row, id }, formId, cls, weaponRow) !== null;
+}
+
 // ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
 // slot: one of its slots. → whether the item there is a piece of a set that is worn whole, with the
 // companion weapon of a set that needs one: the walk then gives none of its pieces away.
@@ -323,9 +374,10 @@ export function isOfWholeSet(ctx, worn, slot) {
 // where the rule applies. cls: the style the setup is worn for, that of the weapon in hand.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
-// best by its bonuses. A listed pick gives way to two more: to what stands above a higher row of its list
-// (aboveHigher(), with through and throughRow in the answer), and to what is better in all (betterInAll(),
-// with { metric, value, than } in the place of the lists).
+// best by its bonuses. A listed pick gives way to three more: to what hits like an upgraded form that stands
+// above it (asUpgraded(), with like in the answer), to what stands above a higher row of its list
+// (aboveHigher(), with through and throughRow), and to what is better in all (betterInAll(), with
+// { metric, value, than } in the place of the lists).
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   const name = ctx.index.nameOf(pickId);
   if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow, weaponRow === null ? undefined : cls)) return null;
@@ -334,7 +386,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const pickRow = ctx.index.equipmentFor(pickId);
   const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow) && isBetter(ctx, call, { slot, place, row, id, other: pickRow, cls, weaponRow }))
     .map(([row, id]) => ({ id, row, by: placed(id, pickId)
-      ?? (place === null ? null : aboveHigher(ctx, call, slot, { id, pickId, place, cls }) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
+      ?? (place === null ? null : asUpgraded(ctx, slot, { id, pickId, cls, weaponRow }) ?? aboveHigher(ctx, call, slot, { id, pickId, place, cls }) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
     .filter(({ by }) => by !== null);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
   if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant, cls)) return null;

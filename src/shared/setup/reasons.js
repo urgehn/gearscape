@@ -569,7 +569,7 @@ const diaryGap = refusing(
 
 // SAME_FORM: the style in which two forms of an item do the same, and where they work at all.
 const IN_STYLE = { melee: 'in melee', ranged: 'with Ranged', magic: 'with Magic' };
-const SAME_WHERE = { task: 'on a Slayer task' };
+const SAME_WHERE = { task: 'on a Slayer task', undead: 'against the undead' };
 
 // CA_TASK_DONE: true, false, or not given where the exporter's task list does not say.
 const caTaskDone = refusing(
@@ -588,12 +588,17 @@ const CATALOGUE = {
     'Wiki choice {row} of {of} for this slot.' +
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
+  // A lesser form of a listed item, which does less of the same (lesserForms.js). other: the listed one.
+  LESSER_FORM: ['RULE', 'info', 'other row of', 'betterNotFound', (params) =>
+    'A lesser form of {other}, wiki choice {row} of {of} for this slot.' +
+    (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '')],
   // A held item the list does not name, worn in the place of one it names further down (better.js).
-  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape. through,
-  // throughRow: the item of a higher row of the list, and that row, where the lists were counted for that one.
-  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as through throughRow', (params) =>
+  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape. like: the
+  // upgraded form it was counted for, which hits no harder. through, throughRow: the item of a higher row of the
+  // list, and that row, where the lists were counted for that one.
+  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as like through throughRow', (params) =>
     "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: " +
-    (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : 'the wiki places it higher') +
+    (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : has(params.like) ? 'it hits as hard as {like}, which the wiki places higher' : 'the wiki places it higher') +
     (has(params.through) ? ' than its choice {throughRow} here, {through},' : '') +
     ' in {lists} of the {shared} lists that name both.'],
   // The same where the wiki's lists do not settle it, and the bonuses do. metric: the bonus that is higher,

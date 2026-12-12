@@ -85,12 +85,12 @@ describe('golden', () => {
       body: ["Karil's leathertop", 4],
       legs: ["Karil's leatherskirt", 4],
       hands: ['Barrows gloves', 2],
-      // Snakeskin boots: ranged attack 3. Archers ring: ranged attack 4.
+      // Snakeskin boots: ranged attack 3. The plain Archers ring stands below the imbued one of row 2.
       feet: ['Snakeskin boots', null],
-      ring: ['Archers ring', null],
+      ring: ['Archers ring', 2],
     });
     // 3·0.2 + head 0.05 + neck 1 + cape 0.6 + body 0.4 + legs 0.4 + shield 0.8 + hands 0.8
-    // + ammo 0.5·0.8 + feet 0.75·0.05 + ring 0.75·0.05 = 5.125 of 12.
+    // + ammo 0.5·0.8 + feet 0.75·0.05 + ring 0.75·0.75 (a lesser form counts a tier less) = 5.65 of 12.
     // The Helm of Neitiznot stands first by the comparison (no ranged penalty; the Proselyte
     // sallet has prayer 4 against its 3, and ranged attack −3). What is said of it is said of
     // the helms this setup can use: it has the highest defences of them, 127. The Slayer helmet
@@ -103,10 +103,10 @@ describe('golden', () => {
     const helms = contextFor(ofBank('mid')).ownership.inSlot('head').map((id) => index().equipmentFor(id));
     expect(helms.map((helm) => helm.name)).toEqual(expect.arrayContaining(['Helm of Neitiznot', "Dharok's helm", 'Slayer helmet (i)', 'Proselyte sallet']));
     expect(result.slots.feet.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 3 }));
-    expect(result.slots.ring.reason).toEqual(reason('FILL_STAT', { basis: 'slotStat', metric: 'ranged attack', value: 4 }));
+    expect(result.slots.ring.reason).toEqual(reason('LESSER_FORM', { other: 'Archers ring (i)', row: 2, of: 5, betterNotFound: ['Venator ring', 'Lightbearer'] }));
     const [summary, melee] = summariesFor('Vorkath/Strategies', ofBank('mid'));
-    expect(summary).toMatchObject({ label: 'Ranged', filled: 8, listed: 11, isDefault: true, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
-    expect(summary.coverage).toBeCloseTo(5.125 / 12, 10);
+    expect(summary).toMatchObject({ label: 'Ranged', filled: 9, listed: 11, isDefault: true, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
+    expect(summary.coverage).toBeCloseTo(5.65 / 12, 10);
 
     // "Melee" fills more of its lists. The Salve amulet(ei) counts as the Salve amulet (e) that
     // it lists in row 1 of its neck list (item-equivalents.json):
@@ -115,18 +115,19 @@ describe('golden', () => {
     //   cape     Fire cape, row 2              0.8     neck    Salve amulet(ei), row 1     1
     //   ammo     Holy blessing, row 2    0.5 · 0.8     body    Fighter torso, row 4        0.4
     //   legs     Verac's plateskirt, row 4     0.4     hands   Barrows gloves, row 2       0.8
-    //   feet     Dragon boots, row 3    0.75 · 0.6     ring    a fill               0.75 · 0.05
-    // 5.6375 of 12 = 0.470 against 0.427. But its weapon is a fill, and "Ranged" holds a weapon
+    //   feet     Dragon boots, row 3    0.75 · 0.6
+    //   ring     the plain Berserker ring, a tier below the imbued one of row 2     0.75 · 0.75
+    // 6.1625 of 12 = 0.514 against 0.471. But its weapon is a fill, and "Ranged" holds a weapon
     // of its own list: a table with a found listed weapon comes before one without (8.2), so
     // "Ranged" with the Rune crossbow is the table that opens.
-    expect(melee).toMatchObject({ label: 'Melee', filled: 9, listed: 11, isDefault: false, weapon: { name: 'Abyssal whip', wikiRow: null } });
-    expect(melee.coverage).toBeCloseTo(5.6375 / 12, 10);
+    expect(melee).toMatchObject({ label: 'Melee', filled: 10, listed: 11, isDefault: false, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    expect(melee.coverage).toBeCloseTo(6.1625 / 12, 10);
     expect(orderVariants([summary, melee].map((entry) => ({ ...entry }))).map((entry) => entry.label)).toEqual(['Ranged', 'Melee']);
     // The sentence does not say that "Ranged" fits the bank best, which "Melee" does by the
     // count of its slots: it says what put it first.
-    expect(result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11, weapon: 'Rune crossbow' }));
+    expect(result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 9, listed: 11, weapon: 'Rune crossbow' }));
     expect(reasonSentence(result.variantReason)).toBe(
-      "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list.",
+      "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 9 of 11 slots are filled from the wiki's list.",
     );
     const neck = setupFor('Vorkath/Strategies', 'Melee', 'mid').slots.neck;
     expect(neck.pick).toMatchObject({ name: 'Salve amulet(ei)', wikiRow: 1 });
@@ -251,14 +252,16 @@ describe('golden', () => {
     // The other tabs, for the order.
     const byLabel = Object.fromEntries(summaries.filter((summary) => summary.kind === 'table').map((summary) => [summary.label, summary]));
     // "Magic" (twelve slots) lists none of the bank's staves: weapon 3·0.05 (the trident fills)
-    // + head 0.6 (Ahrim's hood, row 3) + neck 1 (Occult necklace) + cape 0.05 + body 0.6 + legs 0.6
-    // + shield 0.05 + hands 0.4 (Barrows gloves, row 4) + ammo 0.5·0.8 (Holy blessing for "God
-    // blessing", row 2) + feet 0.75·0.05 + ring 0.75·0.8 = 4.4875 of 12.
-    expect(byLabel.Magic.coverage).toBeCloseTo(4.4875 / 12, 10);
+    // + head 0.6 (Ahrim's hood, row 3) + neck 1 (Occult necklace) + cape 0.95 (the Saradomin cape,
+    // a tier below the imbued god cape of row 1) + body 0.6 + legs 0.6 + shield 0.05 + hands 0.4
+    // (Barrows gloves, row 4) + ammo 0.5·0.8 (Holy blessing for "God blessing", row 2) + feet
+    // 0.75·0.05 + ring 0.75·0.8 = 5.3875 of 12.
+    expect(byLabel.Magic.coverage).toBeCloseTo(5.3875 / 12, 10);
     // "Melee" (eleven slots, no shield) lists a Noxious halberd alone: weapon 3·0.05 + head 0.2
     // (Helm of Neitiznot, row 5) + neck 0.6 + cape 0.8 + body 0.4 + legs 0.05 + hands 0.8
-    // + ammo 0.5·0.05 + feet 0.75·0.6 + ring 0.75·0.2 = 3.625 of 11.
-    expect(byLabel.Melee.coverage).toBeCloseTo(3.625 / 11, 10);
+    // + ammo 0.5·0.05 + feet 0.75·0.6 + ring 0.75·0.55 (the plain Berserker ring, a tier below the
+    // imbued one of row 3) = 3.8875 of 11.
+    expect(byLabel.Melee.coverage).toBeCloseTo(3.8875 / 11, 10);
     // "Magic (Diary kill)" (ten slots with a shield, no ammo: 11.5) names the Trident of the
     // Seas in row 3: weapon 3·0.6 + head 1 + neck 0.8 + cape 0.8 (a god cape, row 2) + body 1
     // + legs 1 + shield 0.05 + hands 0.8 + feet 0.75·0.05 + ring 0.75·0.8 = 7.8875 of 11.5 = 0.686.
@@ -337,13 +340,13 @@ describe('golden', () => {
     expect(rangedFills(doom)).toEqual([]);
   });
 
-  it("K'ril Tsutsaroth — the default variant is \"Melee\", 8 of 11 slots, the weapon is a FILL_STAT pick", () => {
+  it("K'ril Tsutsaroth — the default variant is \"Melee\", 9 of 11 slots, the weapon is a FILL_STAT pick", () => {
     const title = "K'ril Tsutsaroth/Strategies";
     const summaries = summariesFor(title, ofBank('mid'));
     const [first] = orderVariants(summaries);
 
     expect(summaries.map((summary) => summary.label)).toEqual(['Ranged', 'Solo Melee', 'Melee Tank', 'Melee', 'Magic']);
-    expect(first).toMatchObject({ label: 'Melee', isDefault: true, filled: 8, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: null } });
+    expect(first).toMatchObject({ label: 'Melee', isDefault: true, filled: 9, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: null } });
     // The tab lists eleven slots. Off task, from the picks:
     //   weapon   none of Emberlight, Arclight, Osmumten's fang, Ghrazi rapier,
     //            Abyssal tentacle is found; the whip fills the slot                3 · 0.05
@@ -352,8 +355,9 @@ describe('golden', () => {
     //   legs     Verac's plateskirt, row 3         1 · 0.6     shield  Dragon defender, row 2    1 · 0.8
     //   hands    Barrows gloves, row 2             1 · 0.8     feet    Dragon boots, row 3       0.75 · 0.6
     //   ammo     Unholy blessing is not found; the Holy blessing fills           0.5 · 0.05
-    //   ring     no ring of the list; the Berserker ring fills                   0.75 · 0.05
-    // 5.2625 of 12 = 0.4385. The amendment's 0.42 (8.2) comes out when a fill counts nothing: 5.05 of 12.
+    //   ring     the plain Berserker ring, a tier below the imbued one of row 3  0.75 · 0.55
+    // 5.6375 of 12 = 0.4698. The amendment's 0.42 (8.2) came out when a fill counted nothing and the
+    // ring was a fill: 5.05 of 12.
     const melee = setupFor(title, 'Melee', 'mid');
     expect(worn(melee)).toEqual({
       weapon: ['Abyssal whip', null],
@@ -366,13 +370,13 @@ describe('golden', () => {
       legs: ["Verac's plateskirt", 3],
       hands: ['Barrows gloves', 2],
       feet: ['Dragon boots', 3],
-      ring: ['Berserker ring', null],
+      ring: ['Berserker ring', 3],
     });
-    expect(first.coverage).toBeCloseTo(5.2625 / 12, 10);
-    expect(first.coverage).toBeCloseTo(0.44, 2);
-    expect(Math.abs(first.coverage - 0.42)).toBeLessThan(0.05);
+    expect(first.coverage).toBeCloseTo(5.6375 / 12, 10);
+    expect(first.coverage).toBeCloseTo(0.47, 2);
+    expect(Math.abs(first.coverage - 0.42)).toBeLessThan(0.06);
     expect(melee.slots.weapon.reason).toEqual(reason('FILL_STAT', { basis: 'wikiOrder', other: 'Dragon scimitar', lists: 17 }));
-    expect(melee.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }));
+    expect(melee.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 9, listed: 11 }));
 
     // No tab lists a main weapon the mid bank holds. "Ranged" lists the Toxic blowpipe for its
     // special attack: worn as the main weapon it is said to be that, and no fill "not on the
@@ -419,14 +423,14 @@ describe('golden', () => {
     // Mid bank, "Melee": weapon Abyssal whip, row 5 (3 · 0.2) + shield Dragon defender, row 2
     // (0.8) + head Helm of Neitiznot, row 5 (0.2) + cape Fire cape, row 2 (0.8) + neck Amulet of
     // fury, row 3 (0.6) + body Fighter torso, row 2 (0.8) + hands Barrows gloves, row 2 (0.8)
-    // + feet Dragon boots, row 4 (0.75 · 0.4) + fills in legs (0.05), ammo (0.5 · 0.05) and
-    // ring (0.75 · 0.05) = 5.0125 of 12.
+    // + feet Dragon boots, row 4 (0.75 · 0.4) + ring the plain Berserker ring, a tier below the
+    // imbued one of row 3 (0.75 · 0.55) + fills in legs (0.05) and ammo (0.5 · 0.05) = 5.3875 of 12.
     const mid = defaultOf('mid');
-    expect(mid.first).toMatchObject({ label: 'Melee', partial: false, isDefault: true, filled: 8, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: 5 } });
-    expect(mid.first.coverage).toBeCloseTo(5.0125 / 12, 10);
+    expect(mid.first).toMatchObject({ label: 'Melee', partial: false, isDefault: true, filled: 9, listed: 11, weapon: { name: 'Abyssal whip', wikiRow: 5 } });
+    expect(mid.first.coverage).toBeCloseTo(5.3875 / 12, 10);
     // "Mage Vanguard" lists the bank's trident in row 1: 1 of 1, and no default.
     expect(mid.summaries.find((summary) => summary.label === 'Mage Vanguard')).toMatchObject({ partial: true, filled: 1, listed: 1, coverage: 1, isDefault: false });
-    expect(setupFor(title, 'Melee', 'mid').variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 8, listed: 11 }));
+    expect(setupFor(title, 'Melee', 'mid').variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 9, listed: 11 }));
     expect(setupFor(title, 'Mage Vanguard', 'mid').variantReason).toBeNull();
 
     // Late bank, "Ranged": weapon Twisted bow, row 1 (3) + head, body, legs and hands row 1 (4)

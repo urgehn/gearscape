@@ -2,11 +2,13 @@
 // upgrade, where the wiki's list names the upgraded one. The tables are written by hand, the banks invented.
 import { describe, expect, it } from 'vitest';
 import { LESSER_FORMS } from '../../../src/shared/data/lesser-forms.js';
+import { buildGearOrder } from '../../../src/shared/setup/better.js';
 import { buildSetup, checkSetup } from '../../../src/shared/setup/buildSetup.js';
+import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { formsFor } from '../../../src/shared/setup/lesserForms.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
-import { accountWith, callFor, contextFor, syntheticTables } from './data.js';
+import { accountWith, callFor, contextFor, index, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
 const TOXIC_BLOWPIPE = 12926;
@@ -23,8 +25,8 @@ const ANCESTRAL_HAT = 21018;
 const holding = (...ids) => accountWith({ bank: ids.map((id) => ({ id, qty: 1 })) });
 const ON_TASK = { onTask: true, taskName: 'Abyssal demons', category: 'Abyssal Demons' };
 // One table of a page with a bank, on a Slayer task. → { slot(name), result, problems }
-function worn(slots, held, { label = 'Melee', task = ON_TASK, order = null, risk = null } = {}) {
-  const activity = syntheticTables([{ label, slots }]);
+function worn(slots, held, { label = 'Melee', task = ON_TASK, order = null, risk = null, activity: changes = {} } = {}) {
+  const activity = { ...syntheticTables([{ label, slots }]), ...changes };
   const ctx = contextFor(Array.isArray(held) ? holding(...held) : held, order === null ? {} : { gearOrder: order });
   const call = callFor(activity, activity.variants[0], risk === null ? task : { ...task, zone: 'in', wilderness: true });
   if (risk !== null) call.risk = riskProfile(call, risk);
@@ -33,7 +35,7 @@ function worn(slots, held, { label = 'Melee', task = ON_TASK, order = null, risk
 }
 const MELEE = { weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Black mask (i)', 'Neitiznot faceguard'] };
 const RANGED = { weapon: ['Toxic blowpipe'], head: ['Slayer helmet (i)', 'Armadyl helmet'] };
-const MAGIC = { weapon: ['Trident of the swamp'], head: ['Slayer helmet (i)', 'Ancestral hat'] };
+const MAGIC = { weapon: ['Trident of the Swamp'], head: ['Slayer helmet (i)', 'Ancestral hat'] };
 const codesOf = (slot) => slot.details.map((detail) => detail.code);
 
 describe('lesser forms: the headgear of a Slayer task', () => {
@@ -130,6 +132,162 @@ describe('lesser forms: the headgear of a Slayer task', () => {
     head.reason = reason('WIKI_TOP');
     head.details = [reason('SAME_FORM', { ownedName: 'Slayer helmet', wikiName: 'Slayer helmet (i)', cls: 'ranged', where: 'task' })];
     expect(ranged.problems()).toEqual(expect.arrayContaining([expect.stringMatching(/^head: Slayer helmet counts as Slayer helmet \(i\), .*ranged/)]));
+  });
+});
+
+const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
+// n lists of one slot with these names, the best first.
+const lists = (n, slot, ...names) => Array.from({ length: n }, () => ({ slots: { [slot]: names.map(cell) } }));
+const ordered = (tables) => buildGearOrder(tables, (name) => index().equipmentIdsOfName(name));
+const ids = (...names) => names.map((name) => (typeof name === 'number' ? name : index().equipmentIdsOfName(name)[0]));
+const NO_TASK = { onTask: false };
+const form = (slots, held, more = {}) => worn(slots, ids(...held), { task: NO_TASK, label: 'Ranged', ...more });
+const MASORI = { weapon: ['Toxic blowpipe'], head: ['Masori mask (f)', 'Armadyl helmet'], body: ['Masori body (f)', 'Armadyl chestplate'], legs: ['Masori chaps (f)', 'Armadyl chainskirt'] };
+const BANK = ['Toxic blowpipe', 'Masori mask', 'Masori body', 'Masori chaps', 'Armadyl helmet', 'Armadyl chestplate', 'Armadyl chainskirt'];
+const ORDER = ordered([
+  ...lists(24, 'head', 'Masori mask (f)', 'Armadyl helmet'),
+  ...lists(4, 'head', 'Masori mask', 'Armadyl helmet'),
+  ...lists(16, 'shield', 'Arcane spirit shield', "Elidinis' ward"),
+  ...lists(3, 'shield', "Elidinis' ward", 'Arcane spirit shield'),
+  ...lists(6, 'shield', "Elidinis' ward", "Mage's book"),
+  ...lists(11, 'shield', 'Tome of Fire', "Elidinis' ward"),
+  ...lists(20, 'ring', 'Berserker ring (i)', 'Warrior ring (i)', 'Brimstone ring'),
+  ...lists(8, 'neck', 'Amulet of torture', 'Salve amulet'),
+]);
+
+describe('lesser forms: what an item was before its upgrade', () => {
+  it('stands directly below the listed form, above the next row, and says so', () => {
+    const { slot, result, problems } = form(MASORI, BANK, { order: ORDER });
+    for (const [name, lesser] of [['head', 'Masori mask'], ['body', 'Masori body'], ['legs', 'Masori chaps']]) {
+      expect(slot(name).pick).toMatchObject({ name: lesser, wikiRow: 1, wikiTier: 1, lesser: `${lesser} (f)` });
+      expect(slot(name).reason).toEqual(reason('LESSER_FORM', { other: `${lesser} (f)`, row: 1, of: 2, betterNotFound: [`${lesser} (f)`] }));
+      expect(slot(name).details).toEqual([]);
+    }
+    expect(reasonSentence(slot('body').reason)).toBe('A lesser form of Masori body (f), wiki choice 1 of 2 for this slot. Not found in your synced bank: Masori body (f).');
+    // It counts one tier less than the listed form.
+    const picks = Object.fromEntries(Object.entries(result.slots).map(([name, { pick }]) => [name, pick]));
+    const covered = coverageOf(picks, Object.keys(MASORI), true);
+    expect(covered).toMatchObject({ filled: 4, higher: 0, listed: 4 });
+    expect(covered.coverage).toBeCloseTo((3 + 3 * 0.95) / 6, 10);
+    expect(problems()).toEqual([]);
+  });
+
+  it('is checked against a list with a row of text below it', () => {
+    const { slot, problems } = form({ ...MASORI, body: ['Masori body (f)', "Black d'hide body", 'text:Any body with a ranged bonus'] }, BANK, { order: ORDER });
+    expect(slot('body').pick.name).toBe('Masori body');
+    expect(problems()).toEqual([]);
+  });
+
+  it('stands below what the wiki writes as equal to the listed form', () => {
+    const { slot, problems } = form({ ...MASORI, body: ['Masori body (f) / Armadyl chestplate', 'Black d\'hide body'] }, BANK, { order: ORDER });
+    expect(slot('body').pick).toMatchObject({ name: 'Armadyl chestplate', wikiRow: 1 });
+    expect(slot('legs').pick.name).toBe('Masori chaps');
+    expect(problems()).toEqual([]);
+  });
+
+  it('not where the listed form is held, nor in the place of one the list names itself', () => {
+    expect(form(MASORI, [...BANK, 'Masori body (f)']).slot('body').pick).toMatchObject({ name: 'Masori body (f)', wikiRow: 1 });
+    const own = form({ ...MASORI, body: ['Masori body (f)', 'Armadyl chestplate', 'Masori body'] }, BANK);
+    expect(own.slot('body').pick).toMatchObject({ name: 'Armadyl chestplate', wikiRow: 2 });
+    expect(own.problems()).toEqual([]);
+  });
+
+  it("gives way to what the wiki's order places above it, and to what is better in every bonus", () => {
+    const shield = ["Elidinis' ward (f)", 'Arcane spirit shield', 'Tome of Fire', "Mage's book"];
+    const inHand = (weapon, ...held) => {
+      const each = form({ weapon: [weapon], shield }, [weapon, "Elidinis' ward", ...held], { label: 'Magic', order: ORDER });
+      expect(each.problems()).toEqual([]);
+      return each.slot('shield').pick;
+    };
+    expect(inHand('Trident of the Swamp', 'Arcane spirit shield', "Mage's book")).toMatchObject({ name: 'Arcane spirit shield', wikiRow: 2 });
+    expect(inHand('Trident of the Swamp', "Mage's book")).toMatchObject({ name: "Elidinis' ward", wikiRow: 1 });
+    // The Tome of Fire helps the spells of fire alone, and a trident casts none.
+    expect(inHand('Trident of the Swamp', 'Tome of Fire').name).toBe("Elidinis' ward");
+    expect(inHand("Ahrim's staff", 'Tome of Fire').name).toBe('Tome of Fire');
+
+    const ring = ['Berserker ring (i)', 'Warrior ring (i)', 'Brimstone ring'];
+    const rings = (...held) => form({ weapon: ['Abyssal whip'], ring }, ['Abyssal whip', 'Berserker ring', ...held], { label: 'Melee', order: ORDER });
+    expect(rings('Warrior ring (i)').slot('ring').pick).toMatchObject({ name: 'Berserker ring', lesser: 'Berserker ring (i)' });
+    // As much strength, and accuracy besides: no list names the plain ring beside it.
+    expect(rings('Brimstone ring').slot('ring').pick).toMatchObject({ name: 'Brimstone ring', wikiRow: 3 });
+    expect(rings('Brimstone ring').problems()).toEqual([]);
+    // What has no bonuses at all is worn for what it does, and the lists say where that stands.
+    const light = (more) => form({ weapon: ['Abyssal whip'], ring: ['Berserker ring (i)', 'Lightbearer'] }, ['Abyssal whip', 'Berserker ring', 'Lightbearer'], { label: 'Melee', order: ordered(more) });
+    expect(light(lists(2, 'ring', 'Lightbearer', 'Berserker ring')).slot('ring').pick.name).toBe('Lightbearer');
+    expect(light(lists(9, 'ring', 'Berserker ring (i)', 'Lightbearer')).slot('ring').pick.name).toBe('Berserker ring');
+    // The plain Ring of the gods has half the prayer, and nothing for the fight, but a table for prayer asks for it.
+    const gods = (label) => form({ weapon: ['Abyssal whip'], ring: ['Ring of the gods (i)', 'Brimstone ring'] }, ['Abyssal whip', 'Ring of the gods', 'Brimstone ring'], { label, order: ORDER });
+    expect(gods('Melee').slot('ring').pick.name).toBe('Brimstone ring');
+    expect(gods('Melee (Prayer bonus)').slot('ring').pick).toMatchObject({ name: 'Ring of the gods', lesser: 'Ring of the gods (i)' });
+    expect([...gods('Melee').problems(), ...gods('Melee (Prayer bonus)').problems()]).toEqual([]);
+    // In a table for a tank the armour that keeps off more: the plates are what the plain Masori body lacks.
+    const tank = form(MASORI, BANK, { label: 'Ranged Tank', order: ORDER });
+    expect(tank.slot('body').pick.name).toBe('Armadyl chestplate');
+    expect(tank.problems()).toEqual([]);
+    // With a bow in hand a ring for melee is no lesser form of anything.
+    const bow = form({ weapon: ['Abyssal whip', 'Toxic blowpipe'], ring }, [TOXIC_BLOWPIPE, 'Berserker ring', 'Archers ring'], { label: 'Melee', order: ORDER });
+    expect(bow.slot('ring').pick).toMatchObject({ name: 'Archers ring', wikiRow: null });
+    expect(bow.problems()).toEqual([]);
+  });
+
+  it('takes no place from a set that is worn whole without it', () => {
+    const slots = { weapon: ['Bow of Faerdhinen (c)'], head: ['Masori mask (f)', 'Crystal helm'], body: ['Masori body (f)', 'Crystal body'], legs: ['Masori chaps (f)', 'Crystal legs'] };
+    const bow = ['Bow of Faerdhinen (c)', 'Crystal helm', 'Crystal body', 'Crystal legs', 'Masori mask', 'Masori body', 'Masori chaps'];
+    const { slot, problems } = form(slots, bow, { order: ORDER });
+    expect(['head', 'body', 'legs'].map((name) => slot(name).pick.name)).toEqual(['Crystal helm', 'Crystal body', 'Crystal legs']);
+    expect(problems()).toEqual([]);
+  });
+
+  it('the god of the dungeon comes first', () => {
+    const { slot, problems } = form(MASORI, BANK, { order: ORDER, activity: { id: 'boss:kreearra' } });
+    expect(['head', 'body', 'legs'].map((name) => slot(name).pick.name)).toEqual(['Armadyl helmet', 'Armadyl chestplate', 'Armadyl chainskirt']);
+    expect(problems()).toEqual([]);
+  });
+
+  it('a Salve amulet is worn for what it does against the undead, whatever the order of the amulets', () => {
+    const neck = ['Salve amulet(ei)', 'Amulet of torture'];
+    const undead = (label, weapon, ...held) => form({ weapon: [weapon], neck }, [weapon, 'Amulet of torture', 'Necklace of anguish', ...held], { label, order: ORDER });
+    expect(undead('Melee', 'Abyssal whip', 'Salve amulet').slot('neck').pick).toMatchObject({ name: 'Salve amulet', lesser: 'Salve amulet(ei)' });
+    const same = undead('Melee', 'Abyssal whip', 'Salve amulet (e)', 'Salve amulet(i)');
+    expect(same.slot('neck').reason).toEqual(reason('WIKI_TOP'));
+    expect(reasonSentence(same.slot('neck').details[0])).toBe("Your Salve amulet (e) counts as the wiki's Salve amulet(ei): against the undead it gives the same bonus in melee.");
+    expect(same.problems()).toEqual([]);
+    expect(undead('Ranged', 'Toxic blowpipe', 'Salve amulet (e)').slot('neck').pick.name).not.toMatch(/Salve/);
+    expect(undead('Ranged', 'Toxic blowpipe', 'Salve amulet(i)').slot('neck').pick).toMatchObject({ name: 'Salve amulet(i)', lesser: 'Salve amulet(ei)' });
+  });
+
+  it('checkSetup: a lesser form of what is held, of what the row does not name, or below what stands higher, is found', () => {
+    const say = (change, held = BANK, slots = MASORI) => {
+      const { result, problems } = form(slots, held, { order: ORDER });
+      change(result.slots);
+      return problems();
+    };
+    expect(say(({ body }) => { body.reason.params.row = 2; })).toEqual(expect.arrayContaining([expect.stringMatching(/^body: Masori body is worn as a lesser form, and the reason does not say of what/)]));
+    expect(say(({ body }) => { body.pick.wikiRow = 2; body.reason.params.row = 2; })).toEqual(expect.arrayContaining([expect.stringMatching(/^body: Masori body stands at wiki choice 2, which does not name it/)]));
+    expect(say(({ body }) => { body.pick.lesser = 'Masori mask (f)'; body.reason.params.other = 'Masori mask (f)'; })).not.toEqual([]);
+    const shield = { weapon: ['Trident of the Swamp'], shield: ["Elidinis' ward (f)", 'Arcane spirit shield'] };
+    expect(say((slots) => {
+      slots.shield = { ...slots.shield, reason: reason('LESSER_FORM', { other: "Elidinis' ward (f)", row: 1, of: 2, betterNotFound: ["Elidinis' ward (f)"] }), pick: { ...slots.shield.pick, name: "Elidinis' ward", ownedId: ids("Elidinis' ward")[0], itemId: ids("Elidinis' ward")[0], wikiRow: 1, wikiTier: 1, lesser: "Elidinis' ward (f)" } };
+    }, ['Trident of the Swamp', 'Arcane spirit shield', "Elidinis' ward"], shield)).toEqual(expect.arrayContaining([expect.stringMatching(/^shield: Elidinis' ward is worn as a lesser form of Elidinis' ward \(f\), and Arcane spirit shield stands above it/)]));
+  });
+});
+
+describe('lesser forms: in the place of a lower row', () => {
+  it('a form that hits like the upgraded one is counted as that one where too few lists name it', () => {
+    const slots = { weapon: ['Toxic blowpipe'], head: ['Crystal helm', 'Armadyl helmet'] };
+    const { slot, problems } = form(slots, ['Toxic blowpipe', 'Masori mask', 'Armadyl helmet'], { order: ORDER });
+    expect(slot('head').pick).toMatchObject({ name: 'Masori mask', wikiRow: null, above: { name: 'Armadyl helmet', row: 2 } });
+    expect(slot('head').reason).toEqual(reason('WIKI_ABOVE', { other: 'Armadyl helmet', row: 2, of: 2, lists: 24, shared: 24, like: 'Masori mask (f)' }));
+    expect(reasonSentence(slot('head').reason)).toBe("Not on the wiki's list for this setup. Worn instead of wiki choice 2, Armadyl helmet: it hits as hard as Masori mask (f), which the wiki places higher in 24 of the 24 lists that name both.");
+    expect(problems()).toEqual([]);
+    slot('head').reason.params.lists = 4;
+    expect(problems()).toEqual([expect.stringMatching(/^head: Masori mask is said to stand higher in 4 of 24 lists, and it does in 24 of 24/)]);
+  });
+
+  it('not a form that hits less hard', () => {
+    const slots = { weapon: ['Abyssal whip'], ring: ['Ultor ring', 'Warrior ring (i)'] };
+    const { slot } = form(slots, ['Abyssal whip', 'Berserker ring', 'Warrior ring (i)'], { label: 'Melee', order: ORDER });
+    expect(slot('ring').pick).toMatchObject({ name: 'Warrior ring (i)', wikiRow: 2 });
   });
 });
 
