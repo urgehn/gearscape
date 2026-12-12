@@ -38,6 +38,7 @@ import { STATUSES } from './inventoryGrid.js';
 import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
+import { prayerCard } from './prayerCard.js';
 import { itemIcon } from './itemIcon.js';
 import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
 import { slotSilhouette } from './slotIcon.js';
@@ -488,11 +489,17 @@ export function setupDoll(view, state, parts) {
   const tab = Number.isInteger(panelState.inventoryTab) && panelState.inventoryTab >= 0 && panelState.inventoryTab < inventories.length ? panelState.inventoryTab : 0;
   const legend = folds.key === true ? legendOf(equipment?.marks ?? [], statusesOf(bank ? foundOnly(inventories[tab]) : inventories[tab]), bank) : '';
   const hint = hintOf(hasSlots ? result.mode : null);
-  // Neither an equipment panel nor an inventory (a bank that is not known, and no wiki example):
-  // no layout, and no key of marks nothing shows. What stops the setup says why, above.
-  const layout = main === '' && inventories.length === 0
+  // What to pray against what the setup is fought for (P5), in the field between the equipment
+  // and the inventory; '' where the activity has no prayer answer (prayerCard.js).
+  const prayer = prayerCard(view);
+  // Neither an equipment panel nor an inventory nor a prayer answer (a bank that is not known,
+  // and no wiki example): no layout, and no key of marks nothing shows. What stops the setup
+  // says why, above.
+  const layout = main === '' && inventories.length === 0 && prayer === ''
     ? ''
-    : html`<div class="doll-layout">${main}${
+    : html`<div class="doll-layout${prayer === '' ? '' : ' has-prayer'}">${main}${
+        prayer === '' ? '' : column('doll-prayer', 'Prayer', prayer)
+      }${
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
       }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;
 

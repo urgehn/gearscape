@@ -36,6 +36,7 @@ import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from '
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
 import { itemIcon } from './itemIcon.js';
+import { prayerCard } from './prayerCard.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
 import { setupDoll } from './setupDoll.js';
 
@@ -663,7 +664,9 @@ function listBody(view, state) {
   const own = listOf(result.inventories).length > 0;
   const { loadouts, inventories, extras } = shownOfPage(view);
   const show = { now: state.now, bank: result.mode === 'bank', notFound: isRecord(state.folds) && state.folds.notFound === true };
-  return html`${slotsOf(result, state)}${carryBlock(result, state.now)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
+  // Prayer leads the list, as it leads the field between the doll and the inventory (P5).
+  const prayer = prayerCard(view);
+  return html`${prayer === '' ? '' : block('Prayer', prayer)}${slotsOf(result, state)}${carryBlock(result, state.now)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
     own ? inventoryBlock(inventories, state, show) : checklistBlock(result.checklist, state.now)
   }${extrasBlock(extras, own, show)}${leftOut(view, state.now, reasonLine)}`;
 }
