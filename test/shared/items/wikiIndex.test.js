@@ -663,6 +663,8 @@ describe('item equivalents', () => {
       expect(read(names[0]).also, names[0]).toEqual([]);
     }
     expect(set(read('Fire cape'))).not.toEqual(set(read('Infernal cape')));
+    // A copy the alias map sends to one of them is that item too.
+    expect(read('God capes#Imbuing').ids).toEqual(expect.arrayContaining([29613, 29615, 29617]));
     // The name the sentence of an order says, without the anchor of the link.
     expect(read('God capes#Imbuing').name).toBe('Imbued god cape');
     expect(read('God capes').name).toBe('God cape');
