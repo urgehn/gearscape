@@ -252,6 +252,7 @@ describe('curated', () => {
       ["Iban's staff (u)", ["Iban's staff"]],
       ['Magic shortbow', ['Magic shortbow (i)']],
       ["Slayer's staff", ["Slayer's staff (e)"]],
+      ['Forestry kit', ['Forestry basket']],
       ['Infernal axe', ['Infernal axe (or)', 'Infernal axe (or) (Trailblazer Reloaded)']],
       ['Infernal pickaxe', ['Infernal pickaxe (or)', 'Infernal pickaxe (or) (Trailblazer Reloaded)']],
       ['Infernal harpoon', ['Infernal harpoon (or)', 'Infernal harpoon (or) (Trailblazer Reloaded)']],
@@ -1347,8 +1348,11 @@ describe('validate-curated', () => {
     const pages = new Map([...toolPages(), ...SKILLING_GOLDEN.map((title) => [title, skillingRawPage(title).content])]);
     const problems = curatedProblems(tables, { ...data(), skillingPages: pages, gearPages: [...SKILLING_GOLDEN] }, { complete: false });
     // The cut page of the Prayer guide is an earlier revision than the answer the table was read from: its table has
-    // one kind of bones less.
-    expect(problems.filter((problem) => !/ is not saved$/.test(problem))).toEqual(['skilling.json: place "skilling:chaos-temple": goods: the table of the page does not list Strykewyrm bones']);
+    // one kind of bones less. That of the Hunter guide, an earlier one too, does not name the level of the box traps.
+    expect(problems.filter((problem) => !/ is not saved$/.test(problem))).toEqual([
+      'skilling.json: skill "hunter": the page "Hunter training" does not hold the quote given for it',
+      'skilling.json: place "skilling:chaos-temple": goods: the table of the page does not list Strykewyrm bones',
+    ]);
     const short = { ...tables, skilling: { ...tables.skilling, places: tables.skilling.places.map((place) => (place.id === 'skilling:blast-mine' ? { ...place, evidence: [{ page: place.page, quote: 'level 43 Mining' }] } : place)) } };
     expect(curatedProblems(short, { ...data(), skillingPages: pages, gearPages: ['Blast mine/Strategies'] }, { complete: false }).filter((problem) => problem.includes('blast-mine'))).toEqual([
       'skilling.json: place "skilling:blast-mine": the page "Blast mine/Strategies" does not hold the quote given for it',

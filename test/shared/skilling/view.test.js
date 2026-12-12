@@ -35,7 +35,7 @@ describe('skillView', () => {
     expect(shown).toMatchObject({ skill: { key: 'mining', name: 'Mining' }, level: 45, methods: null });
     expect(shown.choices[0]).toEqual({ activityId: 'skilling:mining', label: 'General', kind: 'general', state: 'open', requires: [], note: null, wilderness: null });
     expect(choice(shown, 'skilling:blast-mine')).toMatchObject({ kind: 'place', state: 'open', requires: [{ text: 'Mining 43', status: 'met' }] });
-    expect(choice(shown, 'skilling:volcanic-mine')).toMatchObject({ state: 'locked', requires: [{ text: 'Mining 50', status: 'unmet' }] });
+    expect(choice(shown, 'skilling:volcanic-mine')).toMatchObject({ state: 'locked', requires: [{ text: 'Mining 50', status: 'unmet' }, { text: 'Bone Voyage', status: 'unknown' }] });
     expect(choice(view('mining', holding('skiller')), 'skilling:blast-mine')).toMatchObject({ state: 'unknown', requires: [{ text: 'Mining 43', status: 'unknown' }] });
     // A requirement of several parts is a list of them; a place in the Wilderness has its zone.
     expect(choice(view('hunter', holding('skiller', { hunter: 80 })), 'skilling:black-chinchompas')).toMatchObject({

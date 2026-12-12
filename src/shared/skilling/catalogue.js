@@ -28,7 +28,7 @@ const trainingOf = ({ wears, goods }) => (wears === undefined ? null : { wears, 
 // A page without any inventory with the one GearScape packs, on each of its gear tables.
 function packed(page, place, table) {
   if (place.pack === undefined || page.extras.length > 0 || page.variants.some((variant) => variant.inventories.length > 0)) return page;
-  const inventories = [packGrid(place.pack, table, { label: place.label })];
+  const inventories = [packGrid(place.pack, table, { label: place.label, skill: place.skills[0] })];
   return { ...page, variants: page.variants.map((variant) => (isTable(variant) ? { ...variant, inventories } : variant)) };
 }
 

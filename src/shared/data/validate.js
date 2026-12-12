@@ -2476,16 +2476,24 @@ const SKILLING_UNSAID = /strongest|damage|\byou (?:do not |don't )?own\b/gi;
 const SKILLING_FIELDS = {
   tool: ['label', 'skill', 'speed', 'evidence', 'rows'],
   'tool row': ['name', 'level', 'attack', 'speed', 'speedOf', 'needs', 'wield', 'item', 'looks', 'felling', 'evidence'],
-  'hand tool': ['name', 'looks', 'with', 'standsIn', 'hasStandIn', 'says', 'evidence'],
+  'hand tool': ['name', 'looks', 'with', 'standsIn', 'hasStandIn', 'says', 'saysFor', 'evidence'],
   outfit: ['label', 'skill', 'page', 'pieces', 'says', 'scope', 'requires', 'requiresOf', 'evidence'],
   skill: ['skill', 'tool', 'outfits', 'items', 'pack', 'moves', 'product', 'bosses'],
   'worn item': ['slot', 'names', 'says', 'scope', 'requires', 'notAt', 'evidence'],
   job: ['job', 'says', 'evidence'],
-  'packed item': ['names', 'says', 'requires', 'notWith', 'evidence'],
-  boss: ['key', 'evidence'],
-  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack', 'wears', 'goods'],
+  'packed item': ['names', 'says', 'requires', 'with', 'onlyWith', 'notWith', 'count', 'evidence'],
+  boss: ['key', 'adds', 'warm', 'evidence'],
+  'warm rule': ['group', 'count', 'prefer', 'first', 'evidence'],
+  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack', 'adds', 'wears', 'goods'],
   goods: ['noun', 'page', 'column', 'items'],
+  light: ['pieces', 'evidence'],
+  swap: ['name', 'offHand', 'evidence'],
 };
+// What a packed item says of the others of its list: those it needs, one of those it is for, and those
+// that make it needless.
+const SKILLING_BESIDE = ['with', 'onlyWith', 'notWith'];
+// The number of an item that fills the slots nothing else takes.
+const FILLS_FREE = 'free';
 // What a place whose gear is for a fight is dressed for, and the words a quote of it says so with.
 const SKILLING_WEARS = { prayer: 'prayer bonus', defence: 'magic defence', ranged: 'ranged' };
 
@@ -2560,7 +2568,7 @@ function namedInOne(quotes, ways) {
   }));
 }
 
-// table: skilling.json { generatedAt, about, estimate, tools, handTools, outfits, skills, places }
+// table: skilling.json { generatedAt, about, estimate, tools, handTools, swaps, outfits, light, skills, places }
 // (stage 3b part 2 plan, 3.4). What it is held to, each null or left out to hold nothing to it:
 //   equipment: the equipment rows, in whose slot what is worn must be;
 //   index: the wiki item index, whose items the other names must be; held only where complete says
@@ -2634,6 +2642,14 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     : []);
   const pageSaved = (page) => (pages instanceof Map && isText(page) && typeof pages.get(page) !== 'string' ? [`its page "${page}" is not saved`] : []);
   const objectsOf = (list) => (Array.isArray(list) ? list.filter(isObject) : []);
+  // How many of a packed item the setup brings: as many as fit, or a number by the level of the skill.
+  const countOf = ({ names, count, ...entry }) => {
+    if (count === undefined || count === FILLS_FREE) return [];
+    const steps = Array.isArray(count) && count.length > 0 && count.every((step) => Array.isArray(step) && step.length === 2 && isWhole(step[0], 1, 99) && isWhole(step[1], 1, 28)) ? count : null;
+    if (steps === null || steps[0][0] !== 1 || steps.some(([level], i) => i > 0 && level <= steps[i - 1][0])) return [`"${names[0]}": count is "${FILLS_FREE}" or a list of [level, number], the levels rising from 1`];
+    const quotes = quotesOf(entry);
+    return steps.filter((step) => quotes.length > 0 && !namedInOne(quotes, [step.map(String)])).map(([level, number]) => `"${names[0]}": no quote gives ${number} from level ${level}`);
+  };
   // The goods of a place: the items of a column of a table of the wiki, the highest figure first.
   const goodsProblems = (goods) => {
     if (!isObject(goods) || ![goods.noun, goods.page, goods.column].every(isText) || !isTextList(goods.items) || goods.items.length < 2 || new Set(goods.items).size !== goods.items.length) {
@@ -2771,6 +2787,10 @@ export function validateSkilling(table, { equipment = null, index = null, questN
       }
       if (['standsIn', 'hasStandIn'].some((field) => row[field] !== undefined && row[field] !== false)) say('standsIn and hasStandIn are false or left out');
       [...strayFields(row, 'hand tool'), ...evidenceOf(row), ...saysOf(row), ...unknownItems(names)].forEach(say);
+      for (const [skill, says] of Object.entries(row.saysFor ?? {})) {
+        if (!objectsOf(table.skills).some((each) => each.skill === skill && objectsOf(each.pack).some((entry) => entry.job !== undefined))) say(`saysFor names ${skill}, which packs no hand tool`);
+        saysOf({ ...row, says }).forEach((problem) => say(`saysFor ${skill}: ${problem}`));
+      }
     }
   }
 
@@ -2799,6 +2819,16 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     if (!skills.some((row) => row.skill === outfit.skill && Array.isArray(row.outfits) && row.outfits.includes(id))) say(`the skill ${outfit.skill} does not list it`);
   }
 
+  // The two forms of a tool that goes from one hand to the other, and the pieces of no outfit that weigh
+  // less than nothing.
+  if (!Array.isArray(table.swaps) || table.swaps.length === 0) problems.push('swaps must be a list of the tools that go from one hand to the other');
+  for (const swap of objectsOf(table.swaps)) {
+    [...strayFields(swap, 'swap'), ...evidenceOf(swap), ...wornIn([swap.name], TOOL_SLOT), ...wornIn([swap.offHand], 'shield')].forEach((problem) => problems.push(`swap "${swap.name}": ${problem}`));
+  }
+  const light = isObject(table.light) && isObject(table.light.pieces) ? Object.entries(table.light.pieces) : [];
+  if (light.length === 0 || !light.every(([, names]) => isTextList(names))) problems.push('light must be { pieces, evidence }: the pieces of no outfit that weigh less than nothing');
+  else [...strayFields(table.light, 'light'), ...evidenceOf(table.light), ...light.flatMap(([slot, names]) => wornIn(names, slot))].forEach((problem) => problems.push(`light: ${problem}`));
+
   // What the entries of a skill and of a place share: what a hand tool of a job is called, and what is
   // said of an item.
   const jobsOf = (pack) => pack.filter((entry) => entry?.job !== undefined).flatMap((entry) => {
@@ -2808,7 +2838,31 @@ export function validateSkilling(table, { equipment = null, index = null, questN
   });
   const heldTo = (entry, kind) => [
     ...strayFields(entry, kind), ...evidenceOf(entry), ...saysOf(entry), ...requirementOf(entry.requires, 'requires', quotesOf(entry)), ...unknownItems(entry.names),
+    ...(kind === 'packed item' ? countOf(entry) : []),
   ];
+  // What a place or a boss packs: the `pack` of a page without an inventory, and what the inventories of
+  // the page leave out (`adds`).
+  const broughtOf = (entry, field) => {
+    const list = entry[field];
+    if (list === undefined) return [];
+    if (!Array.isArray(list) || list.length === 0) return [`${field} is left out or a list with an entry`];
+    return [...jobsOf(list), ...list.filter((each) => each?.job === undefined).flatMap((each) => {
+      if (!isObject(each) || !isTextList(each.names)) return ['a packed item needs a list of names'];
+      // What it goes with can be worn from the wiki's own list, which this table does not hold.
+      return [...heldTo(each, 'packed item'), ...SKILLING_BESIDE.flatMap((beside) => unknownItems(listOfReq(each[beside])))];
+    })];
+  };
+  // How many items of a group a boss is fought in, whatever its gear table lists first.
+  const warmOf = (warm) => {
+    if (warm === undefined) return [];
+    if (!isObject(warm) || !isText(warm.group) || !isWhole(warm.count, 1, 11) || !isText(warm.prefer) || !isTextList(warm.first) || !warm.first.every((slot) => GROUP_SLOTS.includes(slot))) {
+      return ['warm must be { group, count, prefer, first, evidence }: a group of items, how many of it, an outfit of it and the worn slots to give up first'];
+    }
+    const found = [...strayFields(warm, 'warm rule'), ...evidenceOf(warm)];
+    if (!Object.hasOwn(outfits, warm.prefer)) found.push(`there is no outfit "${warm.prefer}"`);
+    if (!namedInOne(quotesOf(warm), [[String(warm.count)]])) found.push(`no quote gives ${warm.count} items`);
+    return found.map((problem) => `warm: ${problem}`);
+  };
 
   // The skills.
   const places = objectsOf(table.places);
@@ -2832,7 +2886,8 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     if (row.product !== null && !isLowerWord(row.product)) say('the product is null or a word in lower case');
 
     const packed = row.pack.filter((entry) => entry?.job === undefined);
-    const held = [...objectsOf(row.items), ...objectsOf(packed)].flatMap((entry) => (Array.isArray(entry.names) ? entry.names : []));
+    const held = [...objectsOf(row.items), ...objectsOf(packed)].flatMap((entry) => (Array.isArray(entry.names) ? entry.names : []))
+      .concat(objectsOf(tools[row.tool]?.rows).map((tool) => tool.name));
     jobsOf(row.pack).forEach(say);
     for (const [entry, kind] of [...row.items.map((each) => [each, 'worn item']), ...packed.map((each) => [each, 'packed item'])]) {
       if (!isObject(entry) || !isTextList(entry.names)) {
@@ -2849,11 +2904,14 @@ export function validateSkilling(table, { equipment = null, index = null, questN
         const isThere = boss === undefined ? places.some((place) => place.id === id) : bosses === null || bosses.has(boss);
         if (!isThere) say(`notAt names "${id}", which is neither a place of the table nor a boss`);
       }
-      for (const name of listOfReq(entry.notWith)) if (!held.includes(name)) say(`notWith names "${name}", which the skill neither wears nor packs`);
+      for (const beside of SKILLING_BESIDE) {
+        for (const name of listOfReq(entry[beside])) if (!held.includes(name)) say(`${beside} names "${name}", which the skill neither wears nor packs`);
+      }
     }
     for (const boss of objectsOf(row.bosses)) {
       if (bosses !== null && !bosses.has(boss.key)) say(`"${boss.key}" is no key of the boss table`);
       [...strayFields(boss, 'boss'), ...evidenceOf(boss)].forEach(say);
+      [...broughtOf(boss, 'adds'), ...warmOf(boss.warm)].forEach((problem) => say(`"${boss.key}": ${problem}`));
     }
   }
   problems.push(...outfitProblems);
@@ -2890,23 +2948,7 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     else if (place.gear === 'combat' && quotes.length > 0 && !namedInOne(quotes, [[SKILLING_WEARS[place.wears]]])) say(`no quote says that it is dressed for "${SKILLING_WEARS[place.wears]}"`);
     if (place.gear === 'skill' && (place.wears !== undefined || place.goods !== undefined)) say('wears and goods belong to a place whose gear is for a fight');
     if (place.goods !== undefined) goodsProblems(place.goods).forEach(say);
-    // What is packed at a place whose page has a gear table and no inventory.
-    if (place.pack === undefined) continue;
-    if (!Array.isArray(place.pack) || place.pack.length === 0) {
-      say('pack is left out or a list with an entry');
-      continue;
-    }
-    jobsOf(place.pack).forEach(say);
-    const brought = place.pack.filter((entry) => entry?.job === undefined);
-    for (const entry of brought) {
-      if (!isObject(entry) || !isTextList(entry.names)) {
-        say('a packed item needs a list of names');
-        continue;
-      }
-      heldTo(entry, 'packed item').forEach(say);
-      // What makes it needless can be worn from the wiki's own list, which this table does not hold.
-      unknownItems(listOfReq(entry.notWith)).forEach(say);
-    }
+    [...broughtOf(place, 'pack'), ...broughtOf(place, 'adds')].forEach(say);
   }
   return problems;
 }

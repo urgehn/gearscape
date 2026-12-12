@@ -50,6 +50,12 @@
       "source": "https://oldschool.runescape.wiki/w/Slayer's_staff_(e)"
     },
     {
+      "name": "Forestry kit",
+      "also": ["Forestry basket"],
+      "note": "The basket is the kit with the functionality of the log basket added to it.",
+      "source": "https://oldschool.runescape.wiki/w/Forestry_basket"
+    },
+    {
       "name": "Infernal axe",
       "also": ["Infernal axe (or)", "Infernal axe (or) (Trailblazer Reloaded)"],
       "note": "The ornamented axes are recolours of the Infernal axe.",

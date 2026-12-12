@@ -56,7 +56,7 @@ const placeRow = (table, id) => table.places.find((row) => row.id === `skilling:
 describe('skilling.json', () => {
   it('skilling: the shipped table passes against the slices, the tool pages and its quotes', () => {
     expect(tables.skilling).toEqual(shipped);
-    expect(Object.keys(shipped)).toEqual(['generatedAt', 'about', 'estimate', 'tools', 'handTools', 'outfits', 'skills', 'places']);
+    expect(Object.keys(shipped)).toEqual(['generatedAt', 'about', 'estimate', 'tools', 'handTools', 'swaps', 'outfits', 'light', 'skills', 'places']);
     // What no quote backs is named, with its provenance.
     expect(shipped.estimate).toEqual(['moves', 'product', 'scope', 'order']);
     expect(shipped.about).toMatch(/provenance ESTIMATE/);
@@ -146,8 +146,15 @@ describe('skilling.json', () => {
       'boat-combat': ['Dragon cannonball', 'Rosewood repair kit'],
       'blast-furnace': ['Coal bag', 'Stamina potion(4)'],
       'sorceresss-garden': ['Pestle and mortar', 'Beer glass', 'Stamina potion(4)'],
-      forestry: ['Forestry basket', 'Log basket'],
+      forestry: ['Forestry basket', 'Log basket', "Forester's ration"],
     });
+    // What the inventory of a page leaves out, as its gear table wears it in the off-hand.
+    expect(shipped.places.filter((row) => row.adds !== undefined).map((row) => [row.id, row.adds.map((entry) => entry.job ?? entry.names[0])])).toEqual([['skilling:golem-crafting', ['hammer']]]);
+    expect(shipped.skills.flatMap((row) => row.bosses.filter((boss) => boss.adds !== undefined).map((boss) => [boss.key, boss.adds.map((entry) => entry.names[0]), boss.warm.count]))).toEqual([['wintertodt', ['Tinderbox'], 4]]);
+    // The traps a level of Hunter lays, one more in the Wilderness.
+    const traps = (pack) => pack.find((entry) => entry.names[0] === 'Box trap').count;
+    expect(traps(skillRow(shipped, 'hunter').pack)).toEqual([[1, 2], [40, 3], [60, 4], [80, 5]]);
+    expect(traps(placeRow(shipped, 'black-chinchompas').pack)).toEqual([[1, 3], [40, 4], [60, 5], [80, 6]]);
     // What the slots left free are for; agility yields nothing to carry, and the wiki lists nothing for Sailing.
     expect(Object.fromEntries(shipped.skills.map((row) => [row.skill, row.product]))).toEqual({
       agility: null, construction: 'materials', cooking: 'raw food', crafting: 'materials', farming: 'harvest', firemaking: 'logs', fishing: 'fish', fletching: 'materials', herblore: 'materials',
@@ -293,6 +300,8 @@ describe('validateSkilling', () => {
     ]);
     expect(problemsOf((table) => { skillRow(table, 'cooking').items[0].slot = 'neck'; })).toEqual(['skill "cooking": "Cooking cape" is worn in the cape slot, not in neck']);
     expect(problemsOf((table) => { skillRow(table, 'mining').pack[0].names = ['Coal sack']; })).toEqual(['skill "mining": no item of the item index is called "Coal sack"']);
+    expect(problemsOf((table) => { table.handTools.knife.rows[1].saysFor = { cooking: 'Cuts the food.' }; })).toEqual(['hand tool knife "Knife": saysFor names cooking, which packs no hand tool']);
+    expect(problemsOf((table) => { table.handTools.knife.rows[1].saysFor = { fletching: 'Cuts 5 logs.' }; })).toEqual(['hand tool knife "Knife": saysFor fletching: the figure 5 stands in no quote']);
     // A slice of the items says nothing about the names it lacks.
     expect(problemsOf((table) => { skillRow(table, 'mining').pack[0].names = ['Coal sack']; }, { complete: false })).toEqual([]);
   });
@@ -388,5 +397,40 @@ describe('validateSkilling', () => {
     expect(problemsOf((table) => { packOf(table)[2].evidence = []; })).toEqual(['place "skilling:blast-mine": evidence must be a list of { page, quote } with at least one']);
     expect(problemsOf((table) => { placeRow(table, 'forestry').pack[1].notWith = ['Basket']; })).toEqual(['place "skilling:forestry": no item of the item index is called "Basket"']);
     expect(problemsOf((table) => { placeRow(table, 'blast-mine').pack = []; })).toEqual(['place "skilling:blast-mine": pack is left out or a list with an entry']);
+    expect(problemsOf((table) => { placeRow(table, 'golem-crafting').adds[0].job = 'anvil'; })).toEqual(['place "skilling:golem-crafting": there is no hand tool "anvil"']);
+    expect(problemsOf((table) => { placeRow(table, 'golem-crafting').adds = []; })).toEqual(['place "skilling:golem-crafting": adds is left out or a list with an entry']);
+  });
+
+  it('skilling: what is packed only beside another item, and how many of it', () => {
+    const hunter = (change) => problemsOf((table) => change(skillRow(table, 'hunter').pack.find((entry) => entry.names[0] === 'Box trap'), skillRow(table, 'hunter').pack));
+    const counts = 'skill "hunter": "Box trap": count is "free" or a list of [level, number], the levels rising from 1';
+    expect(hunter((trap) => { trap.count = 5; })).toEqual([counts]);
+    expect(hunter((trap) => { trap.count = [[20, 2], [40, 3]]; })).toEqual([counts]);
+    expect(hunter((trap) => { trap.count = [[1, 2], [60, 4], [40, 3]]; })).toEqual([counts]);
+    expect(hunter((trap) => { trap.count = [[1, 2], [41, 3]]; })).toEqual(['skill "hunter": "Box trap": no quote gives 3 from level 41']);
+    expect(hunter((trap, pack) => { pack.find((entry) => entry.names[0] === 'Rope').onlyWith = ['Net trap']; })).toEqual(['skill "hunter": onlyWith names "Net trap", which the skill neither wears nor packs']);
+    expect(hunter((trap, pack) => { pack.find((entry) => entry.names[0] === 'Small fishing net').with = ['Ropes']; })).toEqual(['skill "hunter": with names "Ropes", which the skill neither wears nor packs']);
+    // The tools of a skill are worn by it: the rations are for the felling axes.
+    expect(problemsOf((table) => { skillRow(table, 'woodcutting').pack.find((entry) => entry.onlyWith).onlyWith = ['Felling axe']; })).toEqual(['skill "woodcutting": onlyWith names "Felling axe", which the skill neither wears nor packs']);
+    expect(problemsOf((table) => { placeRow(table, 'forestry').pack.find((entry) => entry.onlyWith).onlyWith = ['Felling axe']; })).toEqual(['place "skilling:forestry": no item of the item index is called "Felling axe"']);
+  });
+
+  it('skilling: what the gear of a boss that trains a skill is held to besides its table', () => {
+    const boss = (change) => problemsOf((table) => change(skillRow(table, 'firemaking').bosses[0]));
+    const said = 'skill "firemaking": "wintertodt": ';
+    expect(boss((row) => { row.adds = []; })).toEqual([`${said}adds is left out or a list with an entry`]);
+    expect(boss((row) => { row.adds[0].names = ['Tinder']; })).toEqual([`${said}no item of the item index is called "Tinder"`]);
+    expect(boss((row) => { row.warm.count = 5; })).toEqual([`${said}warm: no quote gives 5 items`]);
+    expect(boss((row) => { row.warm.first = ['hand']; })).toEqual([`${said}warm must be { group, count, prefer, first, evidence }: a group of items, how many of it, an outfit of it and the worn slots to give up first`]);
+    expect(boss((row) => { row.warm.prefer = 'pyromancers'; })).toEqual([`${said}warm: there is no outfit "pyromancers"`]);
+    expect(boss((row) => { row.warm.evidence[0].quote = 'Wear 4 coats.'; })).toEqual([`${said}warm: the page "Wintertodt/Strategies" does not hold the quote given for it`]);
+  });
+
+  it('skilling: the light pieces and the two forms of a tool', () => {
+    expect(problemsOf((table) => { delete table.light; })).toEqual(['light must be { pieces, evidence }: the pieces of no outfit that weigh less than nothing']);
+    expect(problemsOf((table) => { table.light.pieces.feet = ['Boots of light']; })).toEqual(['light: "Boots of light" has no equipment row']);
+    expect(problemsOf((table) => { table.light.evidence[0].quote = 'These weigh nothing.'; })).toHaveLength(1);
+    expect(problemsOf((table) => { table.swaps = {}; })).toEqual(['swaps must be a list of the tools that go from one hand to the other']);
+    expect(problemsOf((table) => { table.swaps[0].offHand = 'Bruma torch'; })).toEqual(['swap "Bruma torch": "Bruma torch" is worn in the weapon slot, not in shield']);
   });
 });

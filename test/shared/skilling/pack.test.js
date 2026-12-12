@@ -5,13 +5,13 @@ import { accountWith, contextFor, index, skillIndex, tables } from '../setup/dat
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
 const ctxWith = (names, { levels = {}, unusable = [] } = {}) => contextFor(accountWith({
-  bank: names.map((name) => ({ id: typeof name === 'number' ? name : idOf(name), qty: 1 })),
+  bank: names.map((each) => (Array.isArray(each) ? each : [each, 1])).map(([name, qty]) => ({ id: typeof name === 'number' ? name : idOf(name), qty })),
   skills: Object.fromEntries(Object.entries(levels).map(([skill, level]) => [skill, { level, xp: 0, rank: null }])),
   manual: { unusable: unusable.map(idOf) },
 }));
 const gridOf = (skill) => {
   const row = tables().skilling.skills.find((each) => each.skill === skill);
-  return packGrid(row.pack, tables().skilling, { label: skill, moves: row.moves });
+  return packGrid(row.pack, tables().skilling, { label: skill, skill, moves: row.moves });
 };
 const packed = (skill, ctx, more = {}) => packedGrid(gridOf(skill), ctx, { activity: null, variant: null }, { bank: true, ...more }).cells;
 const names = (cells) => cells.filter((cell) => cell !== null).map((cell) => cell.ref?.wikiName ?? cell.wikiName);
@@ -67,6 +67,55 @@ describe('packedGrid from the bank', () => {
     expect(names(packed('woodcutting', logs))).toEqual(['Log basket']);
   });
 
+  it('one rod, with the bait it takes, and what else the level is enough for', () => {
+    const fishing = (level, ...held) => names(packed('fishing', ctxWith(held, { levels: { fishing: level } })));
+
+    expect(fishing(20, 'Small fishing net', 'Fly fishing rod', ['Feather', 900], 'Fishing rod', ['Fishing bait', 300], 'Harpoon')).toEqual(['Fly fishing rod', 'Feather', 'Small fishing net']);
+    expect(fishing(99, 'Barbarian rod', ['Feather', 9000], 'Lobster pot', 'Big fishing net', 'Oily fishing rod', ['Fishing bait', 5])).toEqual(['Barbarian rod', 'Feather', 'Lobster pot', 'Big fishing net']);
+    expect(fishing(19, 'Fly fishing rod', ['Feather', 900], 'Fishing rod', ['Fishing bait', 300], 'Lobster pot')).toEqual(['Fishing rod', 'Fishing bait']);
+    // Bait without a rod it fits is of no use, and a worn rod is not packed as well.
+    expect(fishing(50, ['Feather', 900], ['Fishing bait', 300])).toEqual([]);
+    expect(names(packed('fishing', ctxWith(['Pearl fly fishing rod', ['Feather', 900], 'Fishing rod']), { worn: [idOf('Pearl fly fishing rod')] }))).toEqual(['Feather']);
+  });
+
+  it('a trap for each the level lays, as many as the bank holds, and a net trap with its rope', () => {
+    const hunter = (level, ...held) => names(packed('hunter', ctxWith(held, { levels: { hunter: level } })));
+    const times = (n, name) => Array(n).fill(name);
+
+    expect(hunter(80, ['Box trap', 20], ['Bird snare', 20], ['Small fishing net', 5], ['Rope', 5])).toEqual(times(5, 'Box trap'));
+    expect(hunter(59, ['Box trap', 20])).toEqual(times(3, 'Box trap'));
+    expect(hunter(80, ['Box trap', 2])).toEqual(times(2, 'Box trap'));
+    expect(hunter(26, ['Box trap', 20], ['Bird snare', 20])).toEqual(times(2, 'Bird snare'));
+    expect(hunter(60, ['Bird snare', 20], ['Small fishing net', 4], ['Rope', 9])).toEqual([...times(4, 'Small fishing net'), ...times(4, 'Rope')]);
+    expect(hunter(60, ['Bird snare', 20], ['Small fishing net', 4])).toEqual(times(4, 'Bird snare'));
+    expect(hunter(28, ['Small fishing net', 4], ['Rope', 9])).toEqual([]);
+    // A level that is not known lays the traps of level 1.
+    expect(names(packed('hunter', ctxWith([['Box trap', 20]])))).toEqual(times(2, 'Box trap'));
+  });
+
+  it('the best compost and a can, and the bucket in place of compost', () => {
+    const farming = (...held) => names(packed('farming', ctxWith(held)));
+
+    expect(farming(['Ultracompost', 300], ['Compost', 5], "Gricoller's can", 'Watering can(8)')).toEqual(['Ultracompost', "Gricoller's can"]);
+    expect(farming(['Supercompost', 4], 'Bottomless compost bucket', 'Watering can(3)')).toEqual(['Bottomless compost bucket', 'Watering can(3)']);
+  });
+
+  it('fills the free slots with what a place uses up, as many as the bank holds', () => {
+    const place = tables().skilling.places.find((row) => row.id === 'skilling:blast-mine');
+    const grid = packGrid(place.pack, tables().skilling, { label: place.label, skill: 'mining' });
+    const held = (more, ...given) => names(packedGrid(grid, ctxWith(given), { activity: null, variant: null }, { bank: true, ...more }).cells);
+    const all = ['Chisel', 'Tinderbox', ['Dynamite', 900], 'Stamina potion(4)'];
+
+    expect(held({}, ...all)).toEqual(['Chisel', 'Tinderbox', ...Array(25).fill('Dynamite'), 'Stamina potion(4)']);
+    expect(held({ carried: true }, ...all)).toEqual(['Chisel', 'Tinderbox', ...Array(24).fill('Dynamite'), 'Stamina potion(4)']);
+    expect(held({}, 'Chisel', ['Dynamite', 3])).toEqual(['Chisel', 'Dynamite', 'Dynamite', 'Dynamite']);
+  });
+
+  it('rations are for a felling axe', () => {
+    expect(names(packed('woodcutting', ctxWith([["Forester's ration", 100], 'Rune axe']), { worn: [idOf('Rune axe')] }))).toEqual([]);
+    expect(names(packed('woodcutting', ctxWith([["Forester's ration", 100], 'Rune felling axe']), { worn: [idOf('Rune felling axe')] }))).toEqual(["Forester's ration"]);
+  });
+
   it('keeps the first slot for a tool the setup carries', () => {
     const cells = packed('mining', ctxWith(['Coal bag']), { carried: true });
 
@@ -82,6 +131,9 @@ describe('packedGrid of the wiki', () => {
     expect(names(grid.cells)).toEqual(['Coal bag']);
     expect(grid.cells[0].why.code).toBe('SKILL_ITEM');
     expect(names(packedGrid(gridOf('runecraft'), ctxWith([]), { activity: null, variant: null }, { bank: false }).cells)).toEqual(['Colossal pouch', 'Stamina potion(4)']);
+    // The traps the level lays; what is for another item is named beside it.
+    const traps = packedGrid(gridOf('hunter'), ctxWith([], { levels: { hunter: 60 } }), { activity: null, variant: null }, { bank: false });
+    expect(names(traps.cells)).toEqual([...Array(4).fill('Box trap'), 'Large meat pouch', 'Large fur pouch', 'Stamina potion(4)']);
   });
 
   it('gives back a grid of the wiki as it is', () => {

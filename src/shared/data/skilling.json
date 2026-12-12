@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-12",
-  "about": "What helps each of the seventeen skills (stage 3b part 2 plan, 3.4 and 4.3): the tools with their levels and speeds, the hand tools of a job, the skilling outfits, what the general setup of a skill wears and packs, and the nineteen skilling places the wiki has gear tables for. Every fact stands in a quote of a saved wiki page (evidence), as the page's plain text or as its wikitext, which scripts/data/validate-curated.mjs holds to the saved pages. A figure the wiki does not state is null. The fields named under estimate are GearScape's judgement, provenance ESTIMATE: no quote backs them. moves says that the skill is trained on the move, product what the slots left free are for (what its work yields or uses up), scope whether an item helps the whole skill or a part of it, and order is the order of the items, the hand tools and the names of a piece, best first.",
+  "about": "What helps each of the seventeen skills (stage 3b part 2 plan, 3.4 and 4.3): the tools with their levels and speeds, the hand tools of a job, the skilling outfits, what the general setup of a skill wears and packs, and the nineteen skilling places the wiki has gear tables for. Every fact stands in a quote of a saved wiki page (evidence), as the page's plain text or as its wikitext, which scripts/data/validate-curated.mjs holds to the saved pages. A figure the wiki does not state is null. The fields named under estimate are GearScape's judgement, provenance ESTIMATE: no quote backs them. moves says that the skill is trained on the move, product what the slots left free are for (what its work yields or uses up), scope whether an item helps the whole skill or a part of it, and order is the order of the items, the hand tools and the names of a piece, best first. Of a packed item, with names what it needs beside it, onlyWith what it is for, notWith what makes it needless, and count how many of it are brought: a number from a level of the skill on, or free for what fills the free slots. adds is what the inventories of a page leave out, swaps are the two forms of a tool that goes from one hand to the other, light the pieces of no outfit that save weight, and warm how many warm items a boss is fought in.",
   "estimate": ["moves", "product", "scope", "order"],
   "tools": {
     "pickaxe": {
@@ -234,6 +234,7 @@
         {
           "name": "Hammer",
           "says": "The tool for anvils and furniture.",
+          "saysFor": { "construction": "Builds the furniture, with a saw.", "smithing": "Works the bars on an anvil." },
           "evidence": [{ "page": "Hammer", "quote": "A hammer is a tool used in the Smithing skill to make items at an Anvil and in the Construction skill to make furniture." }]
         },
         {
@@ -289,6 +290,7 @@
         {
           "name": "Knife",
           "says": "Cuts logs for Fletching, food for Cooking and webs.",
+          "saysFor": { "fletching": "Cuts the logs." },
           "evidence": [
             { "page": "Knife", "quote": "primarily used for fletching logs in the Fletching skill and cutting food in the Cooking skill" },
             { "page": "Knife", "quote": "it can be used to cut through webs and setup Hunter traps" }
@@ -310,6 +312,7 @@
         {
           "name": "Chisel",
           "says": "Cuts gems and limestone, and gems into bolt tips.",
+          "saysFor": { "crafting": "Cuts gems and limestone.", "fletching": "Cuts gems into bolt tips." },
           "evidence": [
             { "page": "Chisel", "quote": "used in the Crafting skill to cut and shape hard non-metals, mainly gems and limestone" },
             { "page": "Chisel", "quote": "Chisels are also used in Fletching to cut gems into bolt tips." }
@@ -340,6 +343,23 @@
       ]
     }
   },
+  "swaps": [
+    {
+      "name": "Bruma torch",
+      "offHand": "Bruma torch (off-hand)",
+      "evidence": [{ "page": "Wintertodt/Strategies", "quote": "an inventory space may be saved by wielding the torch in either hand" }]
+    },
+    {
+      "name": "Amy's saw",
+      "offHand": "Amy's saw (off-hand)",
+      "evidence": [{ "page": "Amy's saw", "quote": "The saw can be wielded in the shield slot by converting it to its off-hand variant via the \"Swap\" option" }]
+    },
+    {
+      "name": "Imcando hammer",
+      "offHand": "Imcando hammer (off-hand)",
+      "evidence": [{ "page": "Imcando hammer", "quote": "The hammer can be swapped via the \"Swap\" option, converting it to its off-hand variant so that it can be equipped in the shield slot." }]
+    }
+  ],
   "outfits": {
     "graceful": {
       "label": "Graceful outfit",
@@ -623,6 +643,13 @@
       ]
     }
   },
+  "light": {
+    "pieces": { "cape": ["Max cape", "Spottier cape"], "hands": ["Penance gloves"], "feet": ["Boots of lightness"] },
+    "evidence": [
+      { "page": "Hallowed Sepulchre/Strategies", "quote": "| cape1 = {{plink|Max cape}}/ {{plink|Agility cape}} / {{plink|Graceful cape}}" },
+      { "page": "Graceful outfit", "quote": "other items, such as the boots of lightness, spottier cape, and penance gloves, reduce more weight than their graceful counterparts, but they do not grant the run energy restoration bonus" }
+    ]
+  },
   "skills": [
     {
       "skill": "agility",
@@ -804,6 +831,23 @@
           "evidence": [{ "page": "Bottomless compost bucket", "quote": "With each bucket of compost added, it gains two charges, effectively doubling the use of a single bucket of compost." }]
         },
         {
+          "names": ["Ultracompost", "Supercompost", "Compost"],
+          "says": "Treats a patch, which keeps disease away and raises the yield.",
+          "notWith": ["Bottomless compost bucket"],
+          "evidence": [
+            { "page": "Farming training", "quote": "Always treat herb patches with ultracompost. This minimises the chance of disease, increases the expected yield" },
+            { "page": "Bottomless compost bucket", "quote": "can be filled with compost, supercompost, or ultracompost" }
+          ]
+        },
+        {
+          "names": ["Gricoller's can", "Watering can(8)", "Watering can(7)", "Watering can(6)", "Watering can(5)", "Watering can(4)", "Watering can(3)", "Watering can(2)", "Watering can(1)", "Watering can"],
+          "says": "Waters allotments, flowers, hops and seedlings.",
+          "evidence": [
+            { "page": "Watering can", "quote": "used in the Farming skill to water allotment, flower, and hops patches, as well as to water seedlings to grow saplings" },
+            { "page": "Watering can", "quote": "Gricoller's can, an untradeable reward from Tithe Farm, holds 1,000 charges." }
+          ]
+        },
+        {
           "names": ["Seed box"],
           "says": "Holds six kinds of seeds in one slot and plants straight from the box.",
           "evidence": [{ "page": "Seed box", "quote": "store up to 2,147,483,647 seeds of six different types" }, { "page": "Seed box", "quote": "This item can be used directly on a farming patch." }]
@@ -843,7 +887,25 @@
               "page": "Pay-to-play Firemaking training",
               "quote": "Subduing Wintertodt from level 50 Firemaking onwards is a slower, but profitable and low-effort alternative to burning logs."
             }
-          ]
+          ],
+          "adds": [
+            {
+              "names": ["Tinderbox", "Bruma torch", "Bruma torch (off-hand)"],
+              "says": "Lights the braziers.",
+              "evidence": [{ "page": "Wintertodt/Strategies", "quote": "A tinderbox or bruma torch is required to relight the braziers, and an inventory space may be saved by wielding the torch in either hand." }]
+            }
+          ],
+          "warm": {
+            "group": "Warm clothing",
+            "count": 4,
+            "prefer": "pyromancer",
+            "first": ["hands", "head"],
+            "evidence": [
+              { "page": "Wintertodt/Strategies", "quote": "4 warm items should be equipped at all times throughout the fight." },
+              { "page": "Wintertodt/Strategies", "quote": "Pieces of the pyromancer outfit are preferred once the player has obtained them, as in addition to being warm clothing, they also offer an experience bonus." },
+              { "page": "Wintertodt/Strategies", "quote": "If you need to replace part of a graceful outfit with warm items to hit the 4-item requirement, opt to replace the gloves and hood first" }
+            ]
+          }
         }
       ]
     },
@@ -874,7 +936,7 @@
         {
           "slot": "ammo",
           "names": ["Rada's blessing 4"],
-          "says": "Has a 8% chance to catch two fish at once.",
+          "says": "Has an 8% chance to catch two fish at once.",
           "scope": "everywhere",
           "requires": null,
           "notAt": ["boss:tempoross"],
@@ -921,6 +983,60 @@
         }
       ],
       "pack": [
+        {
+          "names": ["Pearl barbarian rod", "Barbarian rod"],
+          "says": "The tool for barbarian fishing.",
+          "requires": { "t": "skill", "skill": "fishing", "level": 48 },
+          "evidence": [
+            { "page": "Pay-to-play Fishing training", "quote": "Barbarian fishing: Barbarian rod and usable baits" },
+            { "page": "Pay-to-play Fishing training", "quote": "Even though Barbarian Fishing becomes available at level 48" }
+          ]
+        },
+        {
+          "names": ["Pearl fly fishing rod", "Fly fishing rod"],
+          "says": "The tool for fly fishing.",
+          "requires": { "t": "skill", "skill": "fishing", "level": 20 },
+          "notWith": ["Pearl barbarian rod", "Barbarian rod"],
+          "evidence": [
+            { "page": "Pay-to-play Fishing training", "quote": "Fly fishing: Fly fishing rod and feathers for bait." },
+            { "page": "Pay-to-play Fishing training", "quote": "Levels 20–47/58: Fly fishing" }
+          ]
+        },
+        {
+          "names": ["Pearl fishing rod", "Fishing rod", "Oily fishing rod"],
+          "says": "The tool for bait fishing.",
+          "notWith": ["Pearl barbarian rod", "Barbarian rod", "Pearl fly fishing rod", "Fly fishing rod"],
+          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Bait fishing: Fishing rod and some fishing bait." }]
+        },
+        {
+          "names": ["Feather"],
+          "says": "The bait for fly fishing and barbarian fishing.",
+          "onlyWith": ["Pearl barbarian rod", "Barbarian rod", "Pearl fly fishing rod", "Fly fishing rod"],
+          "evidence": [
+            { "page": "Pay-to-play Fishing training", "quote": "Fly fishing: Fly fishing rod and feathers for bait." },
+            { "page": "Pay-to-play Fishing training", "quote": "usable baits: fishing baits, feathers, fish offcuts, roe, or caviar" }
+          ]
+        },
+        {
+          "names": ["Fishing bait"],
+          "says": "The bait for a fishing rod.",
+          "onlyWith": ["Pearl fishing rod", "Fishing rod", "Oily fishing rod"],
+          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Bait fishing: Fishing rod and some fishing bait." }]
+        },
+        {
+          "names": ["Lobster pot"],
+          "says": "The tool for cage fishing.",
+          "requires": { "t": "skill", "skill": "fishing", "level": 40 },
+          "evidence": [
+            { "page": "Pay-to-play Fishing training", "quote": "Cage fishing: Lobster pot, not consumable." },
+            { "page": "Fishing Trawler", "quote": "{{plinkt|Raw lobster}} |{{SCP|Fishing|40}}" }
+          ]
+        },
+        {
+          "names": ["Small fishing net", "Big fishing net"],
+          "says": "The tool for net fishing.",
+          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Net fishing: Small fishing net, not consumable." }]
+        },
         {
           "names": ["Fish barrel"],
           "says": "Holds 28 raw fish.",
@@ -1056,6 +1172,28 @@
           ]
         },
         {
+          "slot": "weapon",
+          "names": ["Magic butterfly net", "Butterfly net"],
+          "says": "Catches butterflies and moths.",
+          "scope": "general",
+          "requires": { "t": "skill", "skill": "hunter", "level": 15 },
+          "evidence": [
+            { "page": "Hunter training", "quote": "to catch butterflies at levels 15–39" },
+            { "page": "Kourend Woodland", "quote": "The following [[Hunter]] creatures are found in this area: {| class=\"wikitable align-right-1 align-center-2\" !Level ! colspan=2 |Creature !Technique |- |9||{{plinkt|Copper longtail|pic=Copper longtail icon}}||[[Bird snare]] |- |15||{{plinkt|Ruby harvest|pic=Ruby harvest icon}}||[[Butterfly net]]" }
+          ]
+        },
+        {
+          "slot": "weapon",
+          "names": ["Noose wand"],
+          "says": "Catches the kebbits you track.",
+          "scope": "general",
+          "requires": { "t": "skill", "skill": "hunter", "level": 9 },
+          "evidence": [
+            { "page": "Hunter training", "quote": "to track kebbits at levels 9–15 and 49-73" },
+            { "page": "Hunter training", "quote": "After getting level 9 with the history quiz in Varrock, Follow the steps below. When getting close to the next level, the player may use Hunter potions to boost the Hunter level" }
+          ]
+        },
+        {
           "slot": "ring",
           "names": ["Ring of pursuit"],
           "says": "Shows the whole track of creatures caught with a noose wand.",
@@ -1076,6 +1214,55 @@
         }
       ],
       "pack": [
+        {
+          "names": ["Box trap"],
+          "says": "Catches chinchompas and jerboas. Bring one for each trap your level lets you lay.",
+          "requires": { "t": "all", "of": [{ "t": "skill", "skill": "hunter", "level": 27 }, { "t": "quest", "quest": "Eagles' Peak", "state": "partial" }] },
+          "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
+          "evidence": [
+            { "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" },
+            { "page": "Hunter training", "quote": "this may be the point to choose to start training Hunter normally. Otherwise, this quest rewards 5,000 XP for a minimum final level of 26, which unlocks [[Willow bird house|willow bird houses]] and [[Sapphire glacialis]]. The player will also be at most 230 XP (or a +1 boost) away from level 27 for [[Eagles' Peak]] to unlock [[Box trap|box traps]]" },
+            { "page": "Hunter training", "quote": "Requires partial completion of the Eagles' Peak quest to be able to set box traps." },
+            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
+            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+          ]
+        },
+        {
+          "names": ["Small fishing net"],
+          "says": "Catches salamanders, with a rope for each net.",
+          "requires": { "t": "skill", "skill": "hunter", "level": 29 },
+          "with": ["Rope"],
+          "notWith": ["Box trap"],
+          "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
+          "evidence": [
+            { "page": "Hunter training", "quote": "You need a rope and small fishing net for each trap." },
+            { "page": "Hunter training", "quote": "Two traps can be set at levels 29–39, and three traps can be set beginning at level 40. Drop the swamp lizards as soon as possible to reduce run energy consumption. Wearing [[weight-reducing clothing]] may be useful for maintaining run energy. Players can gain around 20,000–28,000 experience per hour at levels 29–37. With three traps, the experience rates are increased to around 40,000–45,000 experience per hour. Upon reaching level 37, it is strongly recommended to bring four [[hunter potion]]s to boost the Hunter level" },
+            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
+            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+          ]
+        },
+        {
+          "names": ["Rope"],
+          "says": "Holds a net trap, one for each.",
+          "onlyWith": ["Small fishing net"],
+          "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
+          "evidence": [
+            { "page": "Hunter training", "quote": "You need a rope and small fishing net for each trap." },
+            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
+            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+          ]
+        },
+        {
+          "names": ["Bird snare"],
+          "says": "Catches birds. Bring one for each trap your level lets you lay.",
+          "notWith": ["Box trap", "Small fishing net"],
+          "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
+          "evidence": [
+            { "page": "Feldip Hills", "quote": "Bird snares: Crimson swifts and Tropical wagtails" },
+            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
+            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+          ]
+        },
         {
           "names": ["Large meat pouch", "Small meat pouch"],
           "says": "Keeps hunter meat out of the inventory, up to 14 pieces or 28 in the large one.",
@@ -1193,11 +1380,14 @@
         },
         {
           "slot": "cape",
-          "names": ["Mining cape"],
+          "names": ["Mining cape", "Max cape"],
           "says": "Has a 5% chance of an extra ore, on ore up to adamantite.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Gives a 5% chance of receiving an extra ore while mining ore up to adamantite, granting experience for both ores mined" }]
+          "evidence": [
+            { "page": "Skilling equipment", "quote": "Gives a 5% chance of receiving an extra ore while mining ore up to adamantite, granting experience for both ores mined" },
+            { "page": "Golem crafting", "quote": "| cape1 = {{plink|Max cape}} / {{plink|Mining cape}}" }
+          ]
         },
         {
           "slot": "neck",
@@ -1247,6 +1437,14 @@
             { "page": "Skilling equipment", "quote": "Allows access to any runic altar without a talisman or tiara" },
             { "page": "Skilling equipment", "quote": "Prevents essence pouches from degrading when filling them" }
           ]
+        },
+        {
+          "slot": "cape",
+          "names": ["Max cape"],
+          "says": "Keeps essence pouches from wearing out.",
+          "scope": "everywhere",
+          "requires": null,
+          "evidence": [{ "page": "Runecraft cape", "quote": "Runecrafting pouches will no longer degrade if a Runecrafting skillcape or Max cape is worn while filling the pouch." }]
         },
         {
           "slot": "shield",
@@ -1356,6 +1554,14 @@
             { "page": "Skilling equipment", "quote": "Makes the coal bag capable of holding 36 coal instead of 27" },
             { "page": "Skilling equipment", "quote": "Acts as a pair of goldsmith gauntlets" }
           ]
+        },
+        {
+          "slot": "cape",
+          "names": ["Max cape"],
+          "says": "Works as goldsmith gauntlets.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [{ "page": "Smithing cape", "quote": "The Smithing skillcape and the [[max cape]] now provide the effect of the [[goldsmithing gauntlets]] when worn" }]
         },
         {
           "slot": "hands",
@@ -1549,6 +1755,12 @@
           "says": "Holds 28 logs.",
           "notWith": ["Forestry basket"],
           "evidence": [{ "page": "Log basket", "quote": "A log basket is an item that allows players to store a combined total of 28 logs of any type." }]
+        },
+        {
+          "names": ["Forester's ration"],
+          "says": "Gives 10% more experience with a felling axe.",
+          "onlyWith": ["Bronze felling axe", "Iron felling axe", "Steel felling axe", "Black felling axe", "Mithril felling axe", "Adamant felling axe", "Rune felling axe", "Dragon felling axe", "Crystal felling axe", "3rd Age felling axe"],
+          "evidence": [{ "page": "Axe", "quote": "Felling axes used with Forester's rations in their inventory or inside their Forestry kit offer 10% more Woodcutting experience than regular axes" }]
         }
       ],
       "moves": true,
@@ -1589,6 +1801,13 @@
         {
           "page": "Golem crafting",
           "quote": "a Crafting training method located on the island of Wyrmscraig that players learn to do upon completion of Fallen From Grace. As such, the activity itself requires level 60 Crafting to do."
+        }
+      ],
+      "adds": [
+        {
+          "job": "hammer",
+          "says": "Starts each golem, with a chisel and four sunstones.",
+          "evidence": [{ "page": "Golem crafting", "quote": "This requires a chisel, a hammer, and four sunstones per golem." }]
         }
       ]
     },
@@ -1636,7 +1855,12 @@
         {
           "names": ["Box trap"],
           "says": "Catches the chinchompas. Bring one for each trap your level lets you lay.",
-          "evidence": [{ "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" }]
+          "count": [[1, 3], [40, 4], [60, 5], [80, 6]],
+          "evidence": [
+            { "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" },
+            { "page": "Hunter training", "quote": "Training Hunter within the Wilderness allows players to deploy an extra trap." },
+            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+          ]
         },
         {
           "names": ["Royal seed pod", "Amulet of glory(6)", "Amulet of glory(5)", "Amulet of glory(4)", "Amulet of glory(3)", "Amulet of glory(2)", "Amulet of glory(1)"],
@@ -1657,9 +1881,13 @@
       "page": "Volcanic Mine",
       "skills": ["mining"],
       "gear": "skill",
-      "requires": { "t": "skill", "skill": "mining", "level": 50 },
+      "requires": { "t": "all", "of": [{ "t": "skill", "skill": "mining", "level": 50 }, { "t": "quest", "quest": "Bone Voyage", "state": "completed" }] },
       "wilderness": null,
-      "evidence": [{ "page": "Volcanic Mine", "quote": "To enter the mine, players must have level 50 Mining." }]
+      "evidence": [
+        { "page": "Volcanic Mine", "quote": "To enter the mine, players must have level 50 Mining." },
+        { "page": "Volcanic Mine", "quote": "underneath the Fossil Island Volcano" },
+        { "page": "Pay-to-play Woodcutting training", "quote": "To access Fossil Island, players must have completed Bone Voyage." }
+      ]
     },
     {
       "id": "skilling:shooting-stars",
@@ -1700,6 +1928,7 @@
         {
           "names": ["Dynamite"],
           "says": "Goes into the rock, one for each blasted ore.",
+          "count": "free",
           "evidence": [{ "page": "Blast mine/Strategies", "quote": "1 {{x}} [[dynamite]] for each [[blasted ore]] mined" }]
         },
         {
@@ -1874,7 +2103,8 @@
         },
         {
           "names": ["Beer glass"],
-          "says": "Holds the juice; the rest of the inventory is for more of them.",
+          "says": "Holds the juice, one for each.",
+          "count": "free",
           "evidence": [{ "page": "Sorceress's Garden", "quote": "one pestle and mortar, optional potions/boosters and the remaining space as beer glasses" }]
         },
         {
@@ -1919,6 +2149,12 @@
           "says": "Holds 28 logs.",
           "notWith": ["Forestry basket"],
           "evidence": [{ "page": "Log basket", "quote": "allows players to store a combined total of 28 logs of any type" }]
+        },
+        {
+          "names": ["Forester's ration"],
+          "says": "Gives 10% more experience with a felling axe.",
+          "onlyWith": ["Bronze felling axe", "Iron felling axe", "Steel felling axe", "Black felling axe", "Mithril felling axe", "Adamant felling axe", "Rune felling axe", "Dragon felling axe", "Crystal felling axe", "3rd Age felling axe"],
+          "evidence": [{ "page": "Axe", "quote": "Felling axes used with Forester's rations in their inventory or inside their Forestry kit offer 10% more Woodcutting experience than regular axes" }]
         }
       ]
     },

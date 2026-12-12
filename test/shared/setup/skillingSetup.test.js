@@ -10,7 +10,8 @@ import { SKILLING_GOLDEN, accountWith, activityEnv, bank, callFor, contextFor, g
 
 const idOf = (name) => index().equipmentIdsOfName(name)[0] ?? index().idsOfName(name)[0];
 const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: 0, rank: null }]));
-const items = (names) => names.map((name) => ({ id: typeof name === 'number' ? name : idOf(name), qty: 1 }));
+// names: a name, an id, or either with how many of it.
+const items = (names) => names.map((each) => (Array.isArray(each) ? each : [each, 1])).map(([name, qty]) => ({ id: typeof name === 'number' ? name : idOf(name), qty }));
 // An account that holds these items, with these levels (null: none are known).
 const holding = (names, skills = null, more = {}) => accountWith({ bank: Array.isArray(names) ? items(names) : bank(names), ...(skills === null ? {} : { skills: levels(skills) }), ...more });
 // A skilling place whose one table is written by hand, under the id of a place of skilling.json.
@@ -25,8 +26,17 @@ function setup(activity, account, { label = null, mode = 'bank' } = {}) {
   expect(checkOtherInventories(otherInventories(ctx, call, mode, below), ctx, call, mode, below)).toEqual([]);
   return result;
 }
+// The setup of an activity with its packed cells changed, as checkSetup() judges it.
+function doctored(activity, account, change) {
+  const ctx = contextFor(account);
+  const call = callFor(activity, activity.variants[0]);
+  const result = structuredClone(buildSetup(ctx, call, 'bank'));
+  change(result.inventories[0].cells, result);
+  return checkSetup(result, ctx, call);
+}
 const worn = (result) => Object.fromEntries(Object.entries(result.slots).filter(([, slot]) => slot.pick !== null).map(([name, slot]) => [name, slot.pick.name]));
 const said = (slot) => reasonSentence(slot.reason);
+const packed = (result) => result.inventories[0].cells.filter((cell) => cell !== null).map((cell) => cell.ref.wikiName);
 const skipped = (slot) => slot.skipped.map((skip) => [skip.ref.wikiName, reasonSentence(skip.reason)]);
 const HIGH = { mining: 99, woodcutting: 99, fishing: 99, attack: 99, agility: 99, defence: 99, firemaking: 99 };
 const PICKAXES = { weapon: ['Crystal pickaxe', 'Infernal pickaxe / Dragon pickaxe', 'Rune pickaxe'] };
@@ -364,7 +374,6 @@ describe('the inventory of a skilling setup', () => {
 
 describe('the general setup of a skill', () => {
   const codes = (reasons) => reasons.map((entry) => entry.code);
-  const packed = (result) => result.inventories[0].cells.filter((cell) => cell !== null).map((cell) => cell.ref.wikiName);
   const skiller = (skills = null) => holding('skiller', skills);
 
   it('Mining, skiller: the tool, the outfit and Graceful, and a ring that stays empty in one sentence', () => {
@@ -468,6 +477,37 @@ describe('the general setup of a skill', () => {
     const plain = setup(generalActivity('smithing'), holding(['Hammer'], HIGH));
     expect(packed(plain)).toEqual(['Hammer']);
     expect(plain.slots.weapon).toMatchObject({ pick: null, reason: { params: { why: 'noHelp' } } });
+  });
+});
+
+describe('the tools of Fishing, Hunter and Farming that are no harpoon', () => {
+  it('are shown where the bank holds them', () => {
+    const fishing = setup(generalActivity('fishing'), holding(['Small fishing net', 'Fly fishing rod', ['Feather', 900], 'Fishing rod', ['Fishing bait', 300], 'Harpoon'], { fishing: 20 }));
+    expect(packed(fishing)).toEqual(['Fly fishing rod', 'Feather', 'Small fishing net']);
+
+    const hunter = setup(generalActivity('hunter'), holding([['Box trap', 20], ['Bird snare', 20], 'Butterfly net', 'Magic butterfly net', 'Noose wand'], { hunter: 99 }));
+    expect(worn(hunter)).toEqual({ weapon: 'Magic butterfly net' });
+    expect(said(hunter.slots.weapon)).toBe('The wiki lists it for Hunter: Catches butterflies and moths.');
+    expect(packed(hunter)).toEqual(Array(5).fill('Box trap'));
+    expect(hunter.inventories[0].cells[4]).toMatchObject({ status: 'owned', held: 1 });
+    expect(worn(setup(generalActivity('hunter'), holding(['Butterfly net', 'Noose wand'], { hunter: 9 })))).toEqual({ weapon: 'Noose wand' });
+
+    const farming = setup(generalActivity('farming'), holding(['Spade', ['Ultracompost', 300], "Gricoller's can"], HIGH));
+    expect(packed(farming)).toEqual(['Spade', 'Ultracompost', "Gricoller's can"]);
+  });
+
+  it('a place packs a trap for each the level lays in the Wilderness, and dynamite in every free slot', () => {
+    const chins = (level) => packed(setup(skillingActivity('Hunter training'), holding([['Box trap', 30]], { hunter: level }))).length;
+    expect([chins(73), chins(80)]).toEqual([5, 6]);
+    const mine = setup(skillingActivity('Blast mine/Strategies'), holding(['Dragon pickaxe', 'Chisel', 'Tinderbox', ['Dynamite', 900]], HIGH));
+    expect(mine.inventories[0].cells.filter((cell) => cell?.ref.wikiName === 'Dynamite')).toHaveLength(26);
+  });
+
+  it('the check knows how many are used, and what is packed for another item', () => {
+    const traps = holding([['Box trap', 30]], { hunter: 60 });
+    const blank = (from) => (cells) => cells.forEach((_, i) => { if (i >= from) cells[i] = null; });
+    expect(doctored(generalActivity('hunter'), traps, () => {})).toEqual([]);
+    expect(doctored(generalActivity('hunter'), traps, blank(2)).filter((problem) => problem.includes('K4'))).toEqual(['inventory 1, slot 1: K4: 2 of Box trap are packed, and the bank holds more']);
   });
 });
 

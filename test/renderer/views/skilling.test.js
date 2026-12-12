@@ -177,19 +177,19 @@ describe('skilling view', () => {
 
       const open = shown('miningLow', OPEN);
       expect(inMore(open)).toEqual([
-        ['skilling-choice-1', 'skilling:volcanic-mine', 'false', 'Volcanic Mine needs Mining 50'],
+        ['skilling-choice-1', 'skilling:volcanic-mine', 'false', 'Volcanic Mine needs Mining 50 Bone Voyage: not known'],
         ['skilling-choice-5', 'boss:zalcano', 'false', 'Zalcano needs Mining 70 Song of the Elves: not known'],
       ]);
     });
 
     it('skilling view: a locked place that is on screen stands in the row, and once in the open list', () => {
       const closed = shown('volcanicLocked');
-      expect(inRow(closed)).toContainEqual(['skilling-choice-1', 'skilling:volcanic-mine', 'true', 'Volcanic Mine needs Mining 50']);
+      expect(inRow(closed)).toContainEqual(['skilling-choice-1', 'skilling:volcanic-mine', 'true', 'Volcanic Mine needs Mining 50 Bone Voyage: not known']);
       expect(closed).toContain(PANEL);
 
       const open = shown('volcanicLocked', OPEN);
       expect(inRow(open).map(([id]) => id)).not.toContain('skilling-choice-1');
-      expect(inMore(open)).toContainEqual(['skilling-choice-1', 'skilling:volcanic-mine', 'true', 'Volcanic Mine needs Mining 50']);
+      expect(inMore(open)).toContainEqual(['skilling-choice-1', 'skilling:volcanic-mine', 'true', 'Volcanic Mine needs Mining 50 Bone Voyage: not known']);
     });
 
     it('skilling view: what is not known of a place stands under the pointer until the place is picked', () => {
@@ -423,7 +423,7 @@ describe('skilling view', () => {
         skill: (key) => skillViewFor(key, { levels }),
         setup: (id) => {
           if (blank.includes(id)) return null;
-          const page = { 'skilling:volcanic-mine': 'Volcanic Mine', 'skilling:forestry': 'Forestry/Strategies' }[id];
+          const page = { 'skilling:shooting-stars': 'Shooting Stars', 'skilling:forestry': 'Forestry/Strategies' }[id];
           return skillingSetupViewFor(page ?? id.slice('skilling:'.length), { levels });
         },
       });
@@ -446,17 +446,17 @@ describe('skilling view', () => {
 
       expect(lines).toEqual([]);
       const opened = api.setup.get.mock.calls.map(([id]) => id).filter((id, i, all) => id !== all[i - 1]);
-      expect(opened).toEqual(['skilling:mining', 'skilling:volcanic-mine', 'skilling:woodcutting', 'skilling:forestry', 'skilling:cooking']);
+      expect(opened).toEqual(['skilling:mining', 'skilling:shooting-stars', 'skilling:woodcutting', 'skilling:forestry', 'skilling:cooking']);
       expect(api.settings.set.mock.calls.map(([patch]) => patch.setupMode)).toEqual(['recommended', 'bank', 'recommended', 'bank', 'recommended', 'bank']);
       expect(SMOKE_SKILLING_SIGHT).toBe('.setup-panel');
       expect(tiles(markup())).toHaveLength(17);
     });
 
     it('skilling view: the smoke steps say which page shows no setup and that no place was open, and do nothing without an account', async () => {
-      const blank = stage({ blank: ['skilling:cooking', 'skilling:volcanic-mine'] });
+      const blank = stage({ blank: ['skilling:cooking', 'skilling:shooting-stars'] });
       await blank.show();
       expect((await quietly(() => skilling.smoke(() => blank.ctx))).lines).toEqual([
-        'The smoke steps of Skilling failed: the place "Volcanic Mine" shows no setup',
+        'The smoke steps of Skilling failed: the place "Shooting Stars" shows no setup',
         'The smoke steps of Skilling failed: the page of the skill "cooking" shows no setup',
       ]);
       const low = stage({ levels: { mining: 1 } });

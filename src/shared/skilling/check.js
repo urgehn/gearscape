@@ -93,9 +93,10 @@ export function checkToolPacked(placed, rules, ctx, { worn = [] }, fault) {
 
 // An inventory GearScape packs (pack.js), from the bank, held to the cells it was made from. placed: [where,
 // cell, shown] of the grid as it is drawn. given: the grid with its kits. worn: [itemId]. fault: as above.
-//   K2  what is packed does the job of a cell, is held whole, and asks nothing the account is known to miss
+//   K2  what is packed does the job of a cell, is held whole, and asks nothing the account is known to miss;
+//       what is for another item is packed only beside that, and no more of it than the level is enough for
 //   K4  no cell is left out while the bank holds something for it, but where the setup wears that or
-//       something that makes it needless
+//       something that makes it needless, and no slot stands free that one more of what fills them could take
 export function checkPack(placed, given, ctx, call, { worn = [] }, fault) {
   const { index, ownership, classIndex } = ctx;
   const usable = (id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken' && !/\(0\)$/.test(index.nameOf(id) ?? '');
@@ -112,9 +113,22 @@ export function checkPack(placed, given, ctx, call, { worn = [] }, fault) {
     if (!isMet(kit.requires)) fault(where, `K2: ${name} is packed, and the account cannot use it`);
   }
   const inUse = (name) => idsOf(name).some((id) => worn.includes(id) || drawn.some((cell) => cell.ids.includes(id)));
+  const levelOf = (skill) => ctx.account?.sections?.skills?.value?.[skill]?.level ?? 1;
   for (const kit of listOf(given.cells).map((cell) => cell?.kit).filter((each) => each !== undefined)) {
-    if (kit.options.some(({ name }) => inUse(name)) || kit.notWith.some(inUse) || !isMet(kit.requires) || !kit.beside.every((name) => idsOf(name).some(usable))) continue;
-    const left = kit.options.flatMap(({ name }) => idsOf(name)).find(usable);
+    const isFor = kit.onlyWith.length === 0 || kit.onlyWith.some(inUse);
+    const ids = kit.options.flatMap(({ name }) => idsOf(name));
+    const packed = drawn.filter((cell) => cell.held > 0 && cell.ids.some((id) => ids.includes(id)));
+    if (packed.length > 0) {
+      const steps = kit.count === null ? [[1, 1]] : kit.count.steps ?? [];
+      const most = steps.filter(([level], i) => i === 0 || level <= levelOf(kit.count?.skill)).at(-1)?.[1] ?? placed.length;
+      const [{ where, name }] = packed;
+      const more = packed.length < Math.min(most, ...packed.map((cell) => ownership.total(cell.ids)));
+      if (!isFor) fault(where, `K2: ${name} is packed, and nothing it is for`);
+      if (packed.length > most) fault(where, `K2: ${packed.length} of ${name} are packed, and ${most} are used`);
+      if (more && (kit.count !== 'free' || placed.some(([, , shown]) => shown === null))) fault(where, `K4: ${packed.length} of ${name} are packed, and the bank holds more`);
+    }
+    if (kit.options.some(({ name }) => inUse(name)) || kit.notWith.some(inUse) || !isFor || !isMet(kit.requires) || !kit.beside.every((name) => idsOf(name).some(usable))) continue;
+    const left = ids.find(usable);
     if (left !== undefined) fault('inventory', `K4: ${index.nameOf(left)} is left out`);
   }
 }

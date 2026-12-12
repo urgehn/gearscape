@@ -378,15 +378,18 @@ export function setNames(sets) {
 }
 
 // table: the skilling table. → every item it names, each once, in the order of the table: the tools
-// and hand tools with their other looks and what they need beside them, the pieces of the outfits,
-// what a skill wears and packs, and what a place packs and trains with. A tool that names its equipment row gives that name.
+// and hand tools with their other looks and what they need beside them, the two forms of the tools
+// that swap hands, the pieces of the outfits and the light ones, what a skill wears and packs, what one
+// of its bosses packs, and what a place packs and trains with. A tool that names its equipment row gives
+// that name.
 export function skillingNames(table) {
   const names = [
     ...Object.values(table?.tools ?? {}).flatMap((tool) => tool.rows.flatMap((row) => [row.item?.name ?? row.name, ...(row.looks ?? [])])),
     ...Object.values(table?.handTools ?? {}).flatMap((tool) => tool.rows.flatMap((row) => [row.name, ...(row.looks ?? []), ...(row.with ?? [])])),
-    ...Object.values(table?.outfits ?? {}).flatMap((outfit) => Object.values(outfit.pieces).flat()),
-    ...(table?.skills ?? []).flatMap((row) => [...row.items, ...row.pack].flatMap((entry) => entry.names ?? [])),
-    ...(table?.places ?? []).flatMap((row) => [...(row.pack ?? []).flatMap((entry) => entry.names ?? []), ...(row.goods?.items ?? [])]),
+    ...(table?.swaps ?? []).flatMap((swap) => [swap.name, swap.offHand]),
+    ...[...Object.values(table?.outfits ?? {}), table?.light].flatMap((outfit) => Object.values(outfit?.pieces ?? {}).flat()),
+    ...(table?.skills ?? []).flatMap((row) => [...row.items, ...row.pack, ...(row.bosses ?? []).flatMap((boss) => boss.adds ?? [])].flatMap((entry) => entry.names ?? [])),
+    ...(table?.places ?? []).flatMap((row) => [...[...(row.pack ?? []), ...(row.adds ?? [])].flatMap((entry) => entry.names ?? []), ...(row.goods?.items ?? [])]),
   ];
   return [...new Set(names)];
 }

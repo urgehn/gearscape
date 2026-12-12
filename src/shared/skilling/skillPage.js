@@ -5,10 +5,12 @@
 //
 // An alternative of the table has, beside what a parsed one has, why: the `why` of its rung, and
 // requires: a Condition on wearing it, or null. A cell of the inventory has
-//   kit: { options: [{ name, why }], requires, beside, notWith }
+//   kit: { options: [{ name, why }], requires, beside, onlyWith, notWith, count }
 //     options: what does the job of the cell, the best first, each with why it is packed; the cell names
-//     the first. beside: what must be held for it to work; notWith: what makes it needless. pack.js
-//     reads the options against the bank.
+//     the first. beside: what must be held for it to work; onlyWith: the items it is for, one of which the
+//     setup wears or packs; notWith: what makes it needless. count: 'free' for what fills the free slots,
+//     { skill, steps: [[level, number]] } for a number by the level, null for one. pack.js reads the
+//     options against the bank.
 
 import { WORN_SLOTS } from '../setup/gearCell.js';
 import { wikiUrl } from './ladder.js';
@@ -48,10 +50,14 @@ function gearList(rungs) {
 const packedCell = (kit) => ({ raw: kit.options[0].name, kind: 'item', wikiName: kit.options[0].name, anchor: null, noted: false, qty: null, cls: null, clsNames: [], kit });
 
 // What one entry of a `pack` list puts in the inventory: an item, or the hand tools of a job, of which
-// the one that only helps beside another has a cell of its own. A place says itself what the job is there.
-function kitsOf(entry, table, label) {
-  const whyOf = (each) => ({ code: 'SKILL_ITEM', params: { skill: label, says: each.says }, sourceUrl: wikiUrl(each.evidence[0].page) });
-  const kit = (options, more = {}) => ({ options, requires: more.requires ?? null, beside: [...listOf(more.with)], notWith: [...listOf(more.notWith)] });
+// the one that only helps beside another has a cell of its own. What the job is says the entry of a place,
+// else the tool for the skill, else the tool.
+function kitsOf(entry, table, { label, skill }) {
+  const whyOf = (each) => ({ code: 'SKILL_ITEM', params: { skill: label, says: each.saysFor?.[skill] ?? each.says }, sourceUrl: wikiUrl(each.evidence[0].page) });
+  const countOf = (count) => (Array.isArray(count) ? { skill, steps: count } : count ?? null);
+  const kit = (options, more = {}) => ({
+    options, requires: more.requires ?? null, beside: [...listOf(more.with)], onlyWith: [...listOf(more.onlyWith)], notWith: [...listOf(more.notWith)], count: countOf(more.count),
+  });
   if (entry.job === undefined) return [kit(entry.names.map((name) => ({ name, why: whyOf(entry) })), entry)];
   const optionsOf = (row) => [row.name, ...listOf(row.looks)].map((name) => ({ name, why: whyOf(entry.says === undefined ? row : entry) }));
   const { rows } = table.handTools[entry.job];
@@ -59,15 +65,16 @@ function kitsOf(entry, table, label) {
   return [...rows.filter((row) => listOf(row.with).length > 0).map((row) => kit(optionsOf(row), row)), kit(alone.flatMap(optionsOf))];
 }
 
-// pack: the `pack` of a skill or of a place in skilling.json. table: that file. label: what the items are
-// said to be for, the name of the skill or the place. moves: a run energy potion is packed last.
-// → an inventory of 28 slots as a parsed page holds it, its source 'gearscape'.
-export function packGrid(pack, table, { label, moves = false }) {
-  const kits = [
-    ...listOf(pack).flatMap((entry) => kitsOf(entry, table, label)),
-    ...(moves ? [{ options: [{ name: ENERGY, why: { code: 'SKILL_ENERGY', params: {} } }], requires: null, beside: [], notWith: [] }] : []),
-  ];
-  const cells = kits.map(packedCell);
+// pack: the `pack` of a skill or of a place in skilling.json, or the `adds` of a place or a boss. table:
+// that file. label: what the items are said to be for, the name of the skill or the place. skill: the key
+// of the skill. → [cell with a kit], in the order of the list.
+export const packCells = (pack, table, { label, skill = null }) => listOf(pack).flatMap((entry) => kitsOf(entry, table, { label, skill })).map(packedCell);
+
+// moves: a run energy potion is packed last. → an inventory of 28 slots as a parsed page holds it, its
+// source 'gearscape'.
+export function packGrid(pack, table, { label, skill = null, moves = false }) {
+  const energy = { options: [{ name: ENERGY, why: { code: 'SKILL_ENERGY', params: {} } }], requires: null, beside: [], onlyWith: [], notWith: [], count: null };
+  const cells = [...packCells(pack, table, { label, skill }), ...(moves ? [packedCell(energy)] : [])];
   return { label: 'Inventory', headingPath: [], source: 'gearscape', orient: 'v', cells: [...cells, ...Array(SLOTS - cells.length).fill(null)], overflow: [], runePouch: null };
 }
 
@@ -95,7 +102,7 @@ export function skillPage(row, skillIndex) {
       headingPath: [],
       gear: { slots: Object.fromEntries(lists) },
       loadouts: [],
-      inventories: [packGrid(row.pack, skillIndex.table, { label: title, moves: row.moves })],
+      inventories: [packGrid(row.pack, skillIndex.table, { label: title, skill: row.skill, moves: row.moves })],
     }],
     extras: [],
   };

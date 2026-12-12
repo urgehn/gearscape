@@ -59,13 +59,21 @@ describe('skillPage', () => {
     expect(packs('mining')).toEqual(['Coal bag', 'Gem sack', 'Stamina potion(4)']);
     expect(packs('construction')).toEqual(['Imcando hammer', 'Crystal saw', 'Plank sack']);
     expect(packs('fletching')).toEqual(['Fletching knife', 'Knife', "Jeweller's chisel", 'Bow string spool']);
-    expect(packs('farming')).toEqual(['Magic secateurs', 'Spade', 'Seed dibber', 'Rake', 'Bottomless compost bucket', 'Seed box', 'Silklined herb sack', 'Stamina potion(4)']);
+    expect(packs('farming')).toEqual(['Magic secateurs', 'Spade', 'Seed dibber', 'Rake', 'Bottomless compost bucket', 'Ultracompost', "Gricoller's can", 'Seed box', 'Silklined herb sack', 'Stamina potion(4)']);
     expect(packs('agility')).toEqual(['Stamina potion(4)']);
     expect(packs('cooking')).toEqual([]);
     // The cells of the grid are cells of a parsed page.
     const [cell] = cellsOf(pageOf('mining').variants[0].inventories[0]);
     expect(cell).toMatchObject({ raw: 'Coal bag', kind: 'item', wikiName: 'Coal bag', anchor: null, noted: false, qty: null, cls: null, clsNames: [] });
-    expect(cell.kit).toEqual({ options: [{ name: 'Coal bag', why: { code: 'SKILL_ITEM', params: { skill: 'Mining', says: 'Holds up to 27 coal, 36 with a Smithing cape on.' }, sourceUrl: 'https://oldschool.runescape.wiki/w/Coal_bag' } }], requires: null, beside: [], notWith: [] });
+    expect(cell.kit).toEqual({ options: [{ name: 'Coal bag', why: { code: 'SKILL_ITEM', params: { skill: 'Mining', says: 'Holds up to 27 coal, 36 with a Smithing cape on.' }, sourceUrl: 'https://oldschool.runescape.wiki/w/Coal_bag' } }], requires: null, beside: [], onlyWith: [], notWith: [], count: null });
+  });
+
+  it('says of a hand tool what it does in this skill', () => {
+    const saidOf = (skill, name) => cellsOf(pageOf(skill).variants[0].inventories[0]).flatMap((cell) => cell.kit.options).find((option) => option.name === name).why.params.says;
+
+    expect([saidOf('fletching', 'Knife'), saidOf('fletching', 'Chisel'), saidOf('crafting', 'Chisel')]).toEqual(['Cuts the logs.', 'Cuts gems into bolt tips.', 'Cuts gems and limestone.']);
+    expect([saidOf('construction', 'Hammer'), saidOf('smithing', 'Hammer')]).toEqual(['Builds the furniture, with a saw.', 'Works the bars on an anvil.']);
+    expect(saidOf('smithing', 'Imcando hammer')).toBe('Does everything a hammer does, worn or carried.');
   });
 
   it('a hand tool that does not do the job of its kind is no choice, and one that needs another beside it says so', () => {
