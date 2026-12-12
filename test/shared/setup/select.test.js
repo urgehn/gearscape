@@ -527,7 +527,7 @@ describe('select', () => {
 
   it('the label hint passes a better weapon over with SKIP_LABEL and offers it as the alternative', () => {
     const table = syntheticActivity({ weapon: ['Toxic blowpipe', 'Rune crossbow'] }, { style: 'Ranged (crossbow)' });
-    const selection = select(table, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW]));
+    const selection = select(table, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW, RUBY_BOLTS_E]));
     const { weapon } = selection.slots;
 
     expect(weapon.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 2 });
@@ -560,7 +560,7 @@ describe('select', () => {
 
     // A crossbow the list does not name is what the label asks for: it fills the slot, the
     // hint stays, and the blowpipe is the alternative.
-    const filled = select(table, holding([TOXIC_BLOWPIPE, 21902]));
+    const filled = select(table, holding([TOXIC_BLOWPIPE, 21902, RUBY_BOLTS_E]));
     expect(filled.slots.weapon.pick).toMatchObject({ ownedId: 21902, name: 'Dragon crossbow', wikiRow: null });
     expect(filled.slots.weapon.reason.code).toBe('FILL_STAT');
     expect(filled.slots.weapon.alternative.reason).toEqual(reason('ALTERNATIVE', { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 2 }));
@@ -664,7 +664,7 @@ describe('select', () => {
 
     // The label hint is asked of a later part as of a first one.
     const crossbows = syntheticActivity({ weapon: ['Twisted bow + Toxic blowpipe', 'Armadyl crossbow + Rune crossbow'] }, { style: 'Ranged (crossbow)' });
-    const hinted = select(crossbows, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW])).slots.weapon;
+    const hinted = select(crossbows, holding([TOXIC_BLOWPIPE, RUNE_CROSSBOW, RUBY_BOLTS_E])).slots.weapon;
     expect(hinted.pick).toMatchObject({ ownedId: RUNE_CROSSBOW, wikiRow: 2 });
     expect(hinted.alternative.reason).toEqual(reason('ALTERNATIVE', { item: 'Toxic blowpipe', kind: 'notLabel', row: 1, of: 2 }));
   });
@@ -735,7 +735,7 @@ describe('select', () => {
     expect(bow.ammo.warnings).toEqual([]);
     expect(bow.ammo.skipped).toEqual([]);
     // Without arrows in the bank the slot is empty; the blessing is no ammunition for a bow.
-    expect(select(table, holding([VENATOR_BOW, RADAS_BLESSING_4])).slots.ammo).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noneFound' }) });
+    expect(select(table, holding([VENATOR_BOW, RADAS_BLESSING_4])).slots.ammo).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noAmmo', weapon: 'Venator bow' }) });
   });
 
   it('a label that names a class restricts the fill only while a weapon of that class is found', () => {
@@ -768,7 +768,7 @@ describe('select', () => {
     expect(melee.variants[0].combatClass).toBe('melee');
     expect(select(melee, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE])).slots.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP });
     // A listed weapon of the other class is still the wiki's pick: the label decides fills only.
-    expect(select(magic, holding([TWISTED_BOW, TRIDENT])).slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW, wikiRow: 1 });
+    expect(select(magic, holding([TWISTED_BOW, TRIDENT, DRAGON_ARROW])).slots.weapon.pick).toMatchObject({ ownedId: TWISTED_BOW, wikiRow: 1 });
   });
 
   it("a fill is never an item of the slot's wiki list", () => {
@@ -986,7 +986,7 @@ describe('select', () => {
     // Nothing of the kind at all.
     const none = select(table, holding([RUNE_CROSSBOW, arrows, HOLY_BLESSING])).slots.ammo;
     expect(none.pick).toBeNull();
-    expect(none.reason).toEqual(reason('KEEP_EMPTY', { why: 'noneFound' }));
+    expect(none.reason).toEqual(reason('KEEP_EMPTY', { why: 'noAmmo', weapon: 'Rune crossbow' }));
   });
 
   it('a weapon without ammunition takes a blessing, and KEEP_EMPTY notNeeded without one', () => {
@@ -2162,11 +2162,12 @@ describe('select: the forced walk', () => {
 
   it('select: the forced walk wears every piece, the companion with SET_COMPANION, and the other slots by the normal walk', () => {
     const sets = ofBank('sets');
-    // Without a force the sets bank wears the Twisted bow (Zulrah Ranged weapon row 1) and leaves
-    // crystal off: the trial wears the Twisted bow, which the set does not pay off with.
+    // Without a force the sets bank wears Karil's crossbow and leaves crystal off: the Twisted bow (Zulrah
+    // Ranged weapon row 1) has no arrows there, and the Bow of Faerdhinen no charges.
     const plain = select(zulrah(), sets, { onTask: false }, ranged());
     expect(plain.usedSets).toEqual([]);
-    expect(plain.slots.weapon.pick.ownedId).toBe(TWISTED_BOW);
+    expect(plain.slots.weapon.pick.ownedId).toBe(KARILS_CROSSBOW);
+    expect(skips(plain.slots.weapon)).toContainEqual(['Twisted bow', 'SKIP_NOT_READY']);
     expect(plain).not.toHaveProperty('forced');
 
     const crystal = forced(zulrah(), sets, ranged(), 'crystal');

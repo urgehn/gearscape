@@ -34,7 +34,7 @@ describe('setOfWeapon: the armour a bow is worn with', () => {
     expect(room.result.slots.body.reason).toEqual(reason('SET_PIECE', { set: 'crystal armour' }));
     expect(room.result.slots.body.pick).toMatchObject({ wikiRow: null });
     // With another weapon in hand the armour has no bonus, and with a piece missing the bank has no set.
-    expect(armourOf(setup({ weapon: ['Twisted bow'] }, ['Twisted bow', ...held]))).toEqual(['Masori mask (f)', 'Masori body (f)', 'Masori chaps (f)']);
+    expect(armourOf(setup({ weapon: ['Twisted bow'] }, ['Twisted bow', 'Dragon arrow', ...held]))).toEqual(['Masori mask (f)', 'Masori body (f)', 'Masori chaps (f)']);
     expect(armourOf(setup({ weapon: [BOW] }, held.filter((name) => name !== 'Crystal legs')))).toEqual(['Masori mask (f)', 'Masori body (f)', 'Masori chaps (f)']);
   });
 

@@ -31,6 +31,7 @@ import {
 } from './data.js';
 
 const TWISTED_BOW = 20997;
+const DRAGON_ARROW = 11212;
 const ELITE_VOID_TOP = 13072;
 const ELITE_VOID_TOP_BROKEN = 20467;
 const VOID_RANGER_HELM = 11664;
@@ -276,10 +277,12 @@ describe('setTabs', () => {
 
   it("setTabs: no Karil's tab at Zulrah without the Amulet of the Damned", () => {
     // Zulrah's Ranged table notes on Karil's crossbow "With Karil's crossbow, full set of Karil's
-    // armour, and Amulet of the Damned"; the sets bank holds the four pieces and bolt racks.
+    // armour, and Amulet of the Damned"; the sets bank holds the four pieces and bolt racks. With arrows
+    // for its Twisted bow the default wears that.
     const karil = setTab(zulrah(), 'Ranged', 'karil');
-    expect(idsOf(offer(zulrah(), ofBank('sets')).tabs)).not.toContain(karil);
-    const withAmulet = offer(zulrah(), holding([...bank('sets'), AMULET_OF_THE_DAMNED])).tabs;
+    const armed = [...bank('sets'), { id: DRAGON_ARROW, qty: 500 }];
+    expect(idsOf(offer(zulrah(), holding(armed)).tabs)).not.toContain(karil);
+    const withAmulet = offer(zulrah(), holding([...armed, AMULET_OF_THE_DAMNED])).tabs;
     expect(idsOf(withAmulet)).toContain(karil);
     expect(withAmulet.find((tab) => tab.id === karil).label).toBe("Ranged · Karil's");
   });
@@ -291,7 +294,7 @@ describe('setTabs', () => {
     const cox = activity('Chambers of Xeric/Strategies');
     const eclipse = setTab(cox, 'Ranged', 'eclipseMoon');
     expect(idsOf(offer(cox, ofBank('sets')).tabs)).not.toContain(eclipse);
-    expect(idsOf(offer(cox, holding([...bank('sets'), { id: ATLATL_DART, qty: 500 }])).tabs)).toContain(eclipse);
+    expect(idsOf(offer(cox, holding([...bank('sets'), { id: DRAGON_ARROW, qty: 500 }, { id: ATLATL_DART, qty: 500 }])).tabs)).toContain(eclipse);
   });
 
   it("setTabs: no Inquisitor's tab", () => {

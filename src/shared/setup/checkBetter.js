@@ -7,10 +7,11 @@
 
 import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
+import { isOnlyTipped } from './ammunition.js';
 import { rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
-import { gearClass, gives, labelClass, weaponFacts } from './weapons.js';
+import { ammoFits, ammoTierKnown, gearClass, gives, labelClass, weaponFacts } from './weapons.js';
 
 const PURPOSE = /\b(tank|tribrid|hybrid|absorption|afk|1 defence|bulwark|low risk|smuggle|pure|free-to-play|agility|graceful|diary|dharok's|obsidian|(blood|blue|eclipse) moon|void|crystals)\b|^\s*defence\s*$/i;
 const MODEST = /\b(budget|(low|mid|entry) level|entry mode|early-game|learner|first cape)\b/i;
@@ -188,4 +189,41 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
     Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn there for more than its bonuses' : null,
     breaksSet(ctx, before, slot) ? 'which is a piece of a set that would be worn whole' : null,
   ].filter((what) => what !== null);
+}
+
+// ctx, call: the pair of context.js. slots: the SlotBank of each worn slot. → [[slot, what is wrong]] of the
+// weapon and what it fires: a weapon without ammunition says so, and only where the bank holds none for it; and
+// a stack the list does not name is worn for one it names that is weaker and is worn for nothing else.
+export function checkAmmunition(ctx, call, slots) {
+  const { index, ownership } = ctx;
+  const [weapon, ammo] = [slots.weapon?.pick ?? null, slots.ammo?.pick ?? null];
+  const weaponRow = weapon === null ? null : index.equipmentFor(weapon.ownedId);
+  const strength = (id) => index.equipmentFor(id)?.bonuses?.ranged_str ?? 0;
+  const found = [];
+  if (weaponRow && weaponFacts(weaponRow).takes !== null) {
+    const held = ownership.inSlot('ammo').find((id) => ownership.qty(id) > 0 && !ownership.marked(id) && index.versionClass(id) !== 'broken' && ammoFits(index.equipmentFor(id), weaponRow));
+    const says = listOf(slots.weapon.warnings).some((each) => each?.code === 'WEAPON_NO_AMMO');
+    if (held === undefined && !says) found.push(['weapon', `${weapon.name} is worn without ammunition, and does not say so`]);
+    if (held !== undefined && says) found.push(['weapon', `${weapon.name} is said to have no ammunition, and ${index.nameOf(held)} is held`]);
+    if (ammo !== null && isOnlyTipped(ammo.name) && ownership.inSlot('ammo').some((id) => ownership.qty(id) > 0 && !ownership.marked(id) && !isOnlyTipped(index.nameOf(id)) && ammoFits(index.equipmentFor(id), weaponRow))) {
+      found.push(['ammo', `${ammo.name} is fired as it is, and the bank holds bolts that are made to be`]);
+    }
+    if (held !== undefined && ammo === null) found.push(['ammo', `${weapon.name} fires ${index.nameOf(held)}, which is held, and the slot is empty`]);
+  }
+  const { code, params } = slots.ammo?.reason ?? {};
+  if (code !== 'AMMO_ABOVE') return found;
+  const say = (what) => found.push(['ammo', what]);
+  const { above } = ammo;
+  if (above === undefined) return [...found, ['ammo', `${ammo.name} is said to replace a listed item, and the pick names none`]];
+  const cells = listOf(call.variant?.gear?.slots?.ammo);
+  const named = (id, row = null) => cells.filter((cell) => row === null || cell.row === row).flatMap((cell) => cell.parts.flatMap(altsOf)).some((alt) => alt.ref.itemIds.includes(id));
+  const [value, than] = [strength(ammo.ownedId), strength(above.ownedId)];
+  if (params.other !== above.name || params.row !== above.row) say(`${ammo.name} is worn for ${above.name}, and the reason does not say so`);
+  if (params.value !== value || params.than !== than) say(`${ammo.name} is said to have ${params.value} ranged strength against ${params.than} of ${above.name}, and they have ${value} and ${than}`);
+  if (value <= than) say(`${ammo.name} is worn for ${above.name}, and is no stronger`);
+  if (!ammoTierKnown(index.equipmentFor(ammo.ownedId), weaponRow)) say(`${ammo.name} is worn for ${above.name}, and it is not known that ${weapon.name} fires it`);
+  if (/\(/.test(above.name)) say(`${ammo.name} is worn for ${above.name}, which does more than its strength`);
+  if (named(ammo.ownedId) || !named(above.ownedId, above.row) || !(ownership.qty(above.ownedId) > 0)) say(`${ammo.name} is worn for ${above.name}, and the list does not name the second alone, or it is not held`);
+  if (call.wilderness === true) say(`${ammo.name} is worn for ${above.name}, in a setup for the Wilderness`);
+  return found;
 }

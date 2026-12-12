@@ -1879,7 +1879,7 @@ describe('buildSetup: set tabs', () => {
 
   it("buildSetup: a tab with the Amulet of the Damned says what the Karil set does, then what it does with the amulet, each with its page", () => {
     const ranged = variantNamed(zulrah(), 'Ranged');
-    const { build, tab } = tabsOf(zulrah(), accountWith({ bank: [...bank('sets'), { id: 12851, qty: 1 }] }));
+    const { build, tab } = tabsOf(zulrah(), accountWith({ bank: [...bank('sets'), { id: 11212, qty: 500 }, { id: 12851, qty: 1 }] }));
     expect(notesOf(build(ranged, { tab: tab(idOf(zulrah(), 'Ranged', 'karil')) }), 'SET_EFFECT')).toEqual([
       reason('SET_EFFECT', { set: 'Karil', effect: "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." }, 'https://oldschool.runescape.wiki/w/Barrows_equipment'),
       reason('SET_EFFECT', { set: 'Karil', item: 'Amulet of the Damned', effect: '25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.' }, 'https://oldschool.runescape.wiki/w/Amulet_of_the_Damned'),

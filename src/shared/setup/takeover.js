@@ -20,6 +20,7 @@
 //   - A piece of a set that only works whole (Guthan's, Void) is never stood in for, or taken, piece
 //     by piece.
 
+import { stacksFor, lacksOf as whatLacks } from './ammunition.js';
 import { betterHeld, doesAsWell } from './better.js';
 import { evaluateCondition } from './conditions.js';
 import { bestAmmoStrOf, rankSlot, rankWeapons } from './fill.js';
@@ -133,13 +134,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   const reaches = isWeapon && cls === 'melee' && needsHalberd(call?.activity?.id) ? jobOfItem('halberd').does : () => true;
 
   // What a weapon is not ready for: its charges, or ammunition of which the bank holds none.
-  function lacksOf(id) {
-    if (!isWeapon) return null;
-    if (index.versionClass(id) === 'uncharged') return 'charges';
-    const row = index.equipmentFor(id);
-    if (weaponFacts(row).takes === null) return null;
-    return ownership.inSlot('ammo').some((each) => usable(each) && ammoFits(index.equipmentFor(each), row)) ? null : 'ammo';
-  }
+  const lacksOf = (id) => (isWeapon ? whatLacks(ctx, id) : null);
 
   // Whether a held copy can do the job at all, in use or not. named: the variant whose table names it
   // for the job, or null. beside: it stands in a cell that names the wiki's item. listed: the wiki
@@ -371,13 +366,11 @@ export function otherStyle(ctx, call, cls, packed) {
 // null. left(id): how many copies no cell has taken. → the held id of what the setup of that table
 // fires, where the weapon fires it, else of the strongest it fires; null where none is left.
 export function ammoFor(ctx, call, weaponId, { variantId = null, left }) {
-  const { index, ownership } = ctx;
+  const { index } = ctx;
   const weaponRow = index.equipmentFor(weaponId);
   if (!isObject(weaponRow) || weaponFacts(weaponRow).takes === null) return null;
   const limit = isObject(call?.risk) && call.risk.on === true ? call.risk.limit : null;
-  const strength = (id) => index.equipmentFor(id)?.bonuses?.ranged_str ?? 0;
-  const free = ownership.inSlot('ammo').filter((id) => left(id) > 0 && !ownership.marked(id) && ammoFits(index.equipmentFor(id), weaponRow)
-    && (limit === null || isCheap(riskOf(ctx, id), limit))).sort((a, b) => strength(b) - strength(a) || a - b);
+  const free = stacksFor(ctx, weaponRow).filter((id) => left(id) > 0 && (limit === null || isCheap(riskOf(ctx, id), limit)));
   const table = tablesOf(call?.activity).find((variant) => variant.id === variantId) ?? null;
   const fired = table === null ? null : selectionOf(ctx, call, table).slots?.ammo?.pick?.ownedId ?? null;
   return free.includes(fired) ? fired : free[0] ?? null;
@@ -394,5 +387,5 @@ export function swapFor(ctx, call, table, slot, use) {
   // What fills the slot of that setup without giving its style anything is no switch to it.
   if (!isObject(row) || (own !== table.combatClass && (slot === 'weapon' || !gives(row, table.combatClass)))) return null;
   if (isObject(call?.risk) && call.risk.on === true && !isCheap(riskOf(ctx, pick.ownedId), call.risk.limit)) return null;
-  return { ownedId: pick.ownedId, ref: heldView(ctx.index, pick.ownedId), kind: 'swap', variantId: table.id, variantLabel: table.label, slot, cls: own, ammo: null, lacks: null };
+  return { ownedId: pick.ownedId, ref: heldView(ctx.index, pick.ownedId), kind: 'swap', variantId: table.id, variantLabel: table.label, slot, cls: own, ammo: null, lacks: slot === 'weapon' ? whatLacks(ctx, pick.ownedId) : null };
 }

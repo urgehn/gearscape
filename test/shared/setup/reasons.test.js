@@ -19,6 +19,7 @@ const CATALOGUE = [
   'WIKI_RANK WIKI info',
   'WIKI_ABOVE RULE info',
   'HELD_BETTER ESTIMATE info',
+  'AMMO_ABOVE ESTIMATE info',
   'FILL_STAT ESTIMATE info',
   'REQUIRED RULE info',
   'SET_PIECE WIKI info',
@@ -48,12 +49,14 @@ const CATALOGUE = [
   'SKIP_MARKED_UNUSABLE ACCOUNT info',
   'SKIP_TWO_HANDED RULE info',
   'SKIP_LABEL WIKI info',
+  'SKIP_NOT_READY ACCOUNT info',
   'SKIP_AMMO_KIND RULE info',
   'SKIP_RULE RULE info',
   // 9.4 Warnings on a picked item
   'VARIANT_UNCHARGED ACCOUNT warn',
   'VARIANT_DEGRADED ACCOUNT warn',
   'LOW_QTY ACCOUNT warn',
+  'WEAPON_NO_AMMO ACCOUNT warn',
   'AMMO_TIER_UNVERIFIED RULE warn',
   'WEAPON_CANNOT_HARM RULE warn',
   // 9.5 Setup-level notes and blockers
@@ -416,6 +419,12 @@ const SENTENCES = [
   ['REQUIRED', { against: 'Vorkath', strength: 'recommended' }, 'Recommended against Vorkath.'],
   ['SET_PIECE', { set: 'Void Knight' }, 'Part of the Void Knight set, which was found complete in your synced bank.'],
   ['AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }, 'Ammunition for Rune crossbow. Wiki choice 2 of 4.'],
+  [
+    'AMMO_ABOVE',
+    { weapon: 'Rune crossbow', other: 'Broad bolts', row: 2, of: 4, value: 115, than: 100 },
+    "Ammunition for Rune crossbow, not on the wiki's list for this setup. Worn instead of wiki choice 2, Broad bolts: its ranged strength is higher (115, against 100).",
+  ],
+  ['KEEP_EMPTY', { why: 'noAmmo', weapon: 'Rune crossbow' }, 'Empty: no ammunition that Rune crossbow can use was found in your synced bank.'],
   ['KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }, 'Empty: Toxic blowpipe is two-handed.'],
   ['KEEP_EMPTY', { why: 'noneFound' }, 'Empty: nothing for this slot was found in your synced bank.'],
   [
@@ -548,6 +557,8 @@ const SENTENCES = [
     { item: 'Toxic blowpipe', label: 'a crossbow' },
     'Toxic blowpipe: the wiki wrote this setup for a crossbow.',
   ],
+  ['SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'ammo', fires: 'bolt' }, 'Rune crossbow: it fires bolts, and none it can use were found in your synced bank.'],
+  ['SKIP_NOT_READY', { item: 'Bow of Faerdhinen', lacks: 'charges' }, 'Bow of Faerdhinen: it is not charged.'],
   ['SKIP_AMMO_KIND', { item: 'Amethyst arrow', weapon: 'Rune crossbow' }, 'Amethyst arrow: Rune crossbow cannot use it.'],
   [
     'SKIP_RULE',
@@ -561,6 +572,7 @@ const SENTENCES = [
     'Your Trident of the swamp is Uncharged. Make it ready before use.',
   ],
   ['VARIANT_DEGRADED', { item: "Ahrim's robetop", version: '25' }, "Your Ahrim's robetop is degraded (25)."],
+  ['WEAPON_NO_AMMO', { weapon: 'Twisted bow', fires: 'arrow' }, 'Twisted bow fires arrows, and none it can use were found in your synced bank.'],
   ['LOW_QTY', { item: 'Ruby bolts (e)', qty: 40 }, 'Only 40 Ruby bolts (e) found in your synced bank.'],
   [
     'AMMO_TIER_UNVERIFIED',
@@ -630,6 +642,11 @@ const SENTENCES = [
     'LABEL_MISMATCH',
     { label: 'a crossbow' },
     'The wiki wrote this setup for a crossbow. None was found in your synced bank.',
+  ],
+  [
+    'LABEL_MISMATCH',
+    { label: 'a crossbow', lacks: 'ammo' },
+    'The wiki wrote this setup for a crossbow. None with its ammunition was found in your synced bank.',
   ],
   [
     'MULTI_STYLE',
@@ -1879,8 +1896,10 @@ describe('reasons: the catalogue', () => {
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
     // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
     // 2 of the rule that better held gear replaces a lower row (WIKI_ABOVE and HELD_BETTER, in 9.1).
-    expect(codes).toHaveLength(246);
-    expect(new Set(codes).size).toBe(246);
+    // 3 of the weapon that is worn with what it fires (AMMO_ABOVE, in 9.1, SKIP_NOT_READY, in 9.3, and
+    // WEAPON_NO_AMMO, in 9.4).
+    expect(codes).toHaveLength(249);
+    expect(new Set(codes).size).toBe(249);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1954,6 +1973,9 @@ describe('reasons: the catalogue', () => {
       RISK_GONE_WORN: ['figure'],
       RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over', 'fill'],
       SKIP_RISK_AMMO: ['gp'],
+      // What a weapon lacks: the kind it fires, and none for charges.
+      SKIP_NOT_READY: ['fires'],
+      LABEL_MISMATCH: ['lacks'],
       RISK_KEPT_FREE: ['also'],
       // The stage 3b part 1 plan, 5.8.
       GOAL_MISSING: ['more'],
@@ -2248,6 +2270,10 @@ describe('reasons: reason()', () => {
   it('needs the parameters of the sentence the selector chooses', () => {
     expect(() => reason('KEEP_EMPTY', { why: 'twoHanded' })).toThrow(TypeError);
     expect(() => reason('KEEP_EMPTY', { why: 'notNeeded' })).toThrow(TypeError);
+    expect(() => reason('KEEP_EMPTY', { why: 'noAmmo' })).toThrow(TypeError);
+    expect(() => reason('SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'ammo' })).toThrow(RangeError);
+    expect(() => reason('SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'quest' })).toThrow(RangeError);
+    expect(() => reason('WEAPON_NO_AMMO', { weapon: 'Rune crossbow', fires: 'stones' })).toThrow(RangeError);
     expect(() => reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet', state: 'other' })).toThrow(TypeError);
     expect(() => reason('FILL_STAT', { basis: 'wikiOrder', other: 'Whip' })).toThrow(TypeError);
     expect(() => reason('FILL_STAT', { basis: 'index', cls: 'melee', a: 82, s: 82 })).toThrow(TypeError);

@@ -217,6 +217,11 @@ const switchAmmo = refusing(
   },
 );
 
+// Why a weapon that was found is passed over for one that is ready: lacks 'ammo', with what it fires, or 'charges'.
+const notReady = refusing(
+  (params) => (params.lacks === 'charges' || (params.lacks === 'ammo' && Object.hasOwn(AMMO_WORDS, params.fires)) ? null : 'lacks'),
+  (params) => (params.lacks === 'charges' ? '{item}: it is not charged.' : `{item}: it fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`),
+);
 // A weapon that stands in and fires what the bank holds none of.
 const switchNoAmmo = refusing(
   (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
@@ -623,10 +628,13 @@ const CATALOGUE = {
   })],
   SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
   AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
+  // A stack the list does not name, worn for plain ammunition it does (ammunition.js).
+  AMMO_ABOVE: ['ESTIMATE', 'info', 'weapon other row of value than', '', "Ammunition for {weapon}, not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: its ranged strength is higher ({value}, against {than})."],
   KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit', by('why', {
     twoHanded: 'Empty: {weapon} is two-handed.',
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
+    noAmmo: 'Empty: no ammunition that {weapon} can use was found in your synced bank.',
     nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
     // A weapon was kept out only because what the monsters are is not known: it may help.
     notKnown: 'Empty: nothing found in your synced bank is known to help in this slot.',
@@ -693,6 +701,8 @@ const CATALOGUE = {
   SKIP_TWO_HANDED: ['RULE', 'info', 'item shield against', '',
     '{item}: two-handed, and {shield} is needed against {against}.'],
   SKIP_LABEL: ['WIKI', 'info', 'item label', '', '{item}: the wiki wrote this setup for {label}.'],
+  // A weapon without its ammunition or its charges, where another is ready. fires: an AmmoKind.
+  SKIP_NOT_READY: ['ACCOUNT', 'info', 'item lacks', 'fires', notReady],
   SKIP_AMMO_KIND: ['RULE', 'info', 'item weapon', '', '{item}: {weapon} cannot use it.'],
   // `rule` is the sentence of a row of the condition table, for an item that row passes over
   // where the wiki wrote no note of its own that could be quoted.
@@ -702,6 +712,10 @@ const CATALOGUE = {
   VARIANT_UNCHARGED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is {version}. Make it ready before use.'],
   VARIANT_DEGRADED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is degraded ({version}).'],
   LOW_QTY: ['ACCOUNT', 'warn', 'item qty', '', 'Only {qty} {item} found in your synced bank.'],
+  WEAPON_NO_AMMO: ['ACCOUNT', 'warn', 'weapon fires', '', refusing(
+    (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
+    (params) => `{weapon} fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`,
+  )],
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
   // A weapon worn as on any table where a weapon row of the task counts and nothing of it was
   // found (the row's MISSING_REQUIRED is among the blockers): it does not harm the monsters.
@@ -725,7 +739,8 @@ const CATALOGUE = {
     unmet: 'This setup needs {requirement}, which your account does not have.',
     unknown: 'This setup needs {requirement}. GearScape does not know whether your account has it.',
   })],
-  LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
+  // lacks 'ammo': one was found, and nothing it fires.
+  LABEL_MISMATCH: ['WIKI', 'warn', 'label', 'lacks', (params) => `The wiki wrote this setup for {label}. ${params.lacks === 'ammo' ? 'None with its ammunition was found in your synced bank.' : NONE_FOUND}`],
   MULTI_STYLE: ['WIKI', 'info', '', '',
     'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
   ON_TASK: ['ACCOUNT', 'info', 'task', 'mode', byMode(

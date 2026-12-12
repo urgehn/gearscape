@@ -22,6 +22,7 @@
 import { sectionValue } from '../account.js';
 import { resolveName } from '../items/wikiIndex.js';
 import { midPrice } from '../prices.js';
+import { lacksOf } from './ammunition.js';
 import { clearForFill } from './checkBetter.js';
 import { namedId, refView, tradeOf, tradeOfId } from './context.js';
 import { reason } from './reasons.js';
@@ -641,6 +642,9 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
 
   // A copy without its charges is packed where the bank has no better one, and says so.
   const notCharged = (id) => reason('VARIANT_UNCHARGED', { item: index.nameOf(id), version: index.equipmentRow(id)?.version || 'uncharged' });
+  // A weapon of which the bank holds nothing it fires is packed, and says so; null for any other item.
+  const noAmmo = (id) => (index.equipmentFor(id)?.slot !== 'weapon' || lacksOf(ctx, id) !== 'ammo' ? null
+    : reason('INV_SWITCH_NO_AMMO', { chosen: index.nameOf(id), fires: weaponFacts(index.equipmentFor(id)).takes }));
   const useFor = (role) => useOf(role, book, against, stood);
   // A stand-in as a verdict: it is taken from here on, and a weapon fires the stand-ins after it.
   function stoodIn(name, stand, because, have = 0) {
@@ -696,7 +700,8 @@ export function annotateInventory(grid, ctx, call, { mode = 'bank', special = []
       if (worn !== null) return coveredSaid(name, { ref: { wikiName: name }, by: 'worn', ownedId: worn }, family);
       if (family >= need) {
         const found = bankMode ? ownership.find(ref) : null;
-        return said('owned', family, reason('INV_SWITCH'), found?.cls === 'uncharged' ? { warning: notCharged(found.ownedId) } : {});
+        const warning = found === null ? null : found.cls === 'uncharged' ? notCharged(found.ownedId) : noAmmo(found.ownedId);
+        return said('owned', family, reason('INV_SWITCH'), warning === null ? {} : { warning });
       }
       if (family > 0) return said('partial', family, reason('INV_PARTIAL', { have: family, need }));
       const over = book === null ? null : takenOver(ref, role);

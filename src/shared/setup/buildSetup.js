@@ -17,8 +17,9 @@ import { describeReq } from '../requirements/evaluate.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
+import { isOnlyTipped } from './ammunition.js';
 import { listNameOf } from './better.js';
-import { clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
+import { checkAmmunition, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -38,7 +39,7 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'HELD_BETTER', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'HELD_BETTER', 'AMMO_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
@@ -1111,7 +1112,7 @@ export function checkSetup(result, ctx, call) {
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
-    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || (ammoKindOf(row) === ammoKindOf(worn) && (isOnlyTipped(worn.name) || !isOnlyTipped(row.name))));
     const usable = (name === 'ammo' && ruled && fires ? stackPool(ofKind) : ofKind).map(([row]) => row);
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);
@@ -1138,6 +1139,8 @@ export function checkSetup(result, ctx, call) {
   const replaced = {};
   for (const [name, pick] of picked) {
     const why = slots[name].reason;
+    // Of ammunition, see 9k.
+    if (why?.code === 'AMMO_ABOVE') continue;
     if (pick.above === undefined) {
       if (['WIKI_ABOVE', 'HELD_BETTER'].includes(why?.code)) fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
       continue;
@@ -1188,6 +1191,9 @@ export function checkSetup(result, ctx, call) {
 
   // 9j. A piece that comes from the bank and not from a list is worn with its whole set and its weapon.
   for (const { slot, what } of piecesWithoutSet(ctx, slots)) fault(slot, what);
+
+  // 9k. A weapon fires what the bank holds for it, or says that it holds nothing (checkAmmunition()).
+  for (const [name, what] of checkAmmunition(ctx, call, slots)) fault(name, what);
 
   // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.
   const weaponWhy = slots.weapon?.reason;
