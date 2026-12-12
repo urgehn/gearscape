@@ -162,14 +162,20 @@
     },
     {
       "name": "Pegasian boots",
-      "also": ["Avernic treads (pe)", "Avernic treads (pr)(pe)", "Avernic treads (pe)(et)", "Avernic treads (max)"],
-      "note": "The treads with the pegasian crystal have every bonus of the Pegasian boots, or more.",
+      "also": [
+        "Avernic treads", "Avernic treads (pr)", "Avernic treads (pe)", "Avernic treads (et)", "Avernic treads (pr)(pe)",
+        "Avernic treads (pr)(et)", "Avernic treads (pe)(et)", "Avernic treads (max)"
+      ],
+      "note": "The treads have every bonus of the Pegasian boots, or more, with any of their crystals and without one.",
       "source": ["https://oldschool.runescape.wiki/w/Avernic_treads", "https://oldschool.runescape.wiki/w/Pegasian_boots"]
     },
     {
       "name": "Eternal boots",
-      "also": ["Avernic treads (et)", "Avernic treads (pr)(et)", "Avernic treads (pe)(et)", "Avernic treads (max)"],
-      "note": "The treads with the eternal crystal have every bonus of the Eternal boots, or more.",
+      "also": [
+        "Avernic treads", "Avernic treads (pr)", "Avernic treads (pe)", "Avernic treads (et)", "Avernic treads (pr)(pe)",
+        "Avernic treads (pr)(et)", "Avernic treads (pe)(et)", "Avernic treads (max)"
+      ],
+      "note": "The treads have every bonus of the Eternal boots, or more, with any of their crystals and without one.",
       "source": ["https://oldschool.runescape.wiki/w/Avernic_treads", "https://oldschool.runescape.wiki/w/Eternal_boots"]
     },
     {

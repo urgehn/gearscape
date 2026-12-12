@@ -25,7 +25,7 @@ const PRIMORDIAL_BOOTS = 13239;
 const PEGASIAN_BOOTS = 13237;
 const ETERNAL_BOOTS = 13235;
 const RANGER_BOOTS = 2577;
-const [TREADS_PR, TREADS_MAX] = [31091, 31097];
+const [TREADS, TREADS_PR, TREADS_MAX] = [31088, 31091, 31097];
 const BARROWS_GLOVES = 7462;
 const FEROCIOUS_GLOVES = 22981;
 const DRAGONFIRE_SHIELD = 11283;
@@ -162,7 +162,9 @@ describe('better: what the bank holds above a lower row', () => {
     const feet = (name, held, label = 'Melee') => worn({ feet: [name] }, held, { label }).slot('feet');
     expect(feet('Primordial boots', [TREADS_PR]).pick).toMatchObject({ ownedId: TREADS_PR, wikiRow: 1 });
     for (const name of ['Primordial boots', 'Pegasian boots', 'Eternal boots']) expect(feet(name, [TREADS_MAX]).pick).toMatchObject({ ownedId: TREADS_MAX, wikiRow: 1 });
-    for (const name of ['Pegasian boots', 'Eternal boots']) expect(feet(name, [TREADS_PR]).pick?.wikiRow ?? null).toBe(null);
+    // Every form of them has the bonuses of the other two, and only the crystal brings those of the Primordial boots.
+    for (const name of ['Pegasian boots', 'Eternal boots']) expect(feet(name, [TREADS]).pick).toMatchObject({ ownedId: TREADS, wikiRow: 1 });
+    expect(feet('Primordial boots', [TREADS]).pick.wikiRow).toBe(null);
     // The boots themselves come first where both are held.
     expect(feet('Primordial boots', [PRIMORDIAL_BOOTS, TREADS_PR]).pick.ownedId).toBe(PRIMORDIAL_BOOTS);
     expect(feet('Pegasian boots', [PEGASIAN_BOOTS, TREADS_MAX], 'Ranged').pick.ownedId).toBe(PEGASIAN_BOOTS);

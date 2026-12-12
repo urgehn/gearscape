@@ -275,8 +275,13 @@ describe('curated', () => {
         ],
       ],
       ['Primordial boots', ['Avernic treads (pr)', 'Avernic treads (pr)(pe)', 'Avernic treads (pr)(et)', 'Avernic treads (max)']],
-      ['Pegasian boots', ['Avernic treads (pe)', 'Avernic treads (pr)(pe)', 'Avernic treads (pe)(et)', 'Avernic treads (max)']],
-      ['Eternal boots', ['Avernic treads (et)', 'Avernic treads (pr)(et)', 'Avernic treads (pe)(et)', 'Avernic treads (max)']],
+      ...['Pegasian boots', 'Eternal boots'].map((boots) => [
+        boots,
+        [
+          'Avernic treads', 'Avernic treads (pr)', 'Avernic treads (pe)', 'Avernic treads (et)', 'Avernic treads (pr)(pe)', 'Avernic treads (pr)(et)',
+          'Avernic treads (pe)(et)', 'Avernic treads (max)',
+        ],
+      ]),
       ['Slayer ring', ['Slayer ring (eternal)']],
       ['Fire cape', ['Fire max cape']],
       ['Infernal cape', ['Infernal max cape']],
