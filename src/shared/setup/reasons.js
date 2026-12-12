@@ -1338,7 +1338,7 @@ const CATALOGUE = {
   // the choice that one is; without from it is on no row of the list, without current nothing fills the slot.
   UPGRADE_AT: ['WIKI', 'info', 'boss setup row', 'current from', refusing(
     (params) => (has(params.from) && !(has(params.current) && params.from > params.row) ? 'from' : null),
-    (params) => `{boss}, {setup}: wiki choice {row}. ${!has(params.current) ? 'Nothing you have fills that slot.'
+    (params) => `{boss}, {setup}: wiki choice {row}. ${!has(params.current) ? 'That slot is empty now.'
       : has(params.from) ? 'You have {current}, choice {from}.' : 'You have {current}, which is not on that list.'}`,
   )],
   UPGRADE_ORDER: ['RULE', 'info', '', '',

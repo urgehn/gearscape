@@ -1933,7 +1933,7 @@ const SENTENCES = [
     { boss: 'Vorkath', setup: 'Ranged', row: 2, current: 'Amulet of strength' },
     'Vorkath, Ranged: wiki choice 2. You have Amulet of strength, which is not on that list.',
   ],
-  ['UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2 }, 'Vorkath, Ranged: wiki choice 2. Nothing you have fills that slot.'],
+  ['UPGRADE_AT', { boss: 'Vorkath', setup: 'Ranged', row: 2 }, 'Vorkath, Ranged: wiki choice 2. That slot is empty now.'],
   [
     'UPGRADE_ORDER',
     {},

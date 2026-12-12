@@ -120,7 +120,7 @@ describe('upgrades: what is offered', () => {
     expect(entryOf(model, 'Amulet of glory').at[0]).toMatchObject({ row: 2, from: null, current: null });
     // The glory with charges left is the one to wear; the bare one is the first version of its page.
     expect(entryOf(model, 'Amulet of glory').id).toBe(1712);
-    expect(reasonSentence(entryOf(model, 'Amulet of glory').at[0].reason)).toBe('Alpha, Melee: wiki choice 2. Nothing you have fills that slot.');
+    expect(reasonSentence(entryOf(model, 'Amulet of glory').at[0].reason)).toBe('Alpha, Melee: wiki choice 2. That slot is empty now.');
   });
 
   it('an item better at one boss only is offered as a weapon the wiki puts first there, and in no other slot', async () => {
