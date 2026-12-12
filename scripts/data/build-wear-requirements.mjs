@@ -36,7 +36,8 @@ import { createHttp } from '../../src/main/http.js';
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { describeReq } from '../../src/shared/requirements/evaluate.js';
-import { normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
+import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
+import { fitsList, offeredSlot } from '../../src/shared/upgrades/upgrades.js';
 import { offlineNetwork, syntheticAccount } from '../dry-run.mjs';
 import { readBossKeys } from './build-boss-keys.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
@@ -48,13 +49,12 @@ const DEFAULT_OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 const ABOUT = 'What an item asks of the one who wears it (stage 3b part 2 plan, 3.4), one row for each wiki page of an item the Upgrades part can offer. says is requirement, none (the page says outright that nothing is needed) or nothing (the page does not speak of it); requires is null for the last two. sentence is the page\'s own words, which scripts/data/validate-curated.mjs holds to the saved page. A level to make, to buy, to catch or to charge an item is no requirement to wear it. The app reads only the rows that say reviewed: true. Written by scripts/data/build-wear-requirements.mjs.';
 
-// The lists hold 402 pages of such items today whose page is saved. Far fewer means that the selection broke, and the
+// The lists hold 393 pages of such items today whose page is saved. Far fewer means that the selection broke, and the
 // table that is already there is worth more than what would be written.
 const MIN_PAGES = 300;
 
-// The activities whose lists are read besides the bosses, and the slots an upgrade is never offered for.
+// The activities whose lists are read besides the bosses.
 const ALSO = ['slayer:hellhounds'];
-const NOT_OFFERED = ['ammo', 'special'];
 
 const skill = (name, level) => ({ t: 'skill', skill: name, level });
 const quest = (name, state = 'completed') => ({ t: 'quest', quest: name, state });
@@ -120,15 +120,20 @@ export const OVERRIDES = {
 // The names of the items a milestone is had by, at any depth of its requirement.
 const namesHad = (have) => [...(have?.names ?? []), ...(have?.of ?? []).flatMap(namesHad)];
 
-// saved: loadSaved()'s answer. → [{ name, page }], every single item of the worn lists that can be traded
-// or that a milestone gives, by the name the lists give it and the page the item index gives it, sorted by
-// name. An item can be traded when any version of its page can: the wiki names a Toxic blowpipe by its
-// charged version, and what is bought is the empty one (tradeOf() of context.js). The lists are the app's
-// own, built for an invented account over the saved data; which items they hold does not hang on the account.
+// saved: loadSaved()'s answer. → [{ name, page }], every single item of the worn lists that the Upgrades
+// list could offer (offeredSlot() and fitsList() of src/shared/upgrades/upgrades.js: no ammunition, and no
+// weapon spent as it is used) and that can be traded or that a milestone gives, by the name the lists give
+// it and the page the item index gives it, sorted by name. Every part of a cell is read, not only the first
+// one the list offers today: a cell the wiki writes anew can put the second first. An item can be traded
+// when any version of its page can: the wiki names a Toxic blowpipe by its charged version, and what is
+// bought is the empty one (tradeOf() of context.js). The lists are the app's own, built for an invented
+// account over the saved data; which items they hold does not hang on the account.
 export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'gearscape-wear-requirements-'));
   try {
-    await writeDatasetCache(folder, await datasetValues(saved, { now }), now);
+    const values = await datasetValues(saved, { now });
+    await writeDatasetCache(folder, values, now);
+    const index = buildWikiItemIndex({ itemRows: values['item-index']?.rows ?? null, equipment: values.equipment, aliases: values.aliases, mapping: values.mapping });
     const datasets = createDatasets({
       http: createHttp({ fetchImpl: offlineNetwork().fetchImpl, userAgent: 'offline' }),
       cache: createCache(folder),
@@ -153,11 +158,13 @@ export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
       const first = await engines.setup(account.id, { activityId });
       for (const { id: variantId } of first?.variants ?? []) {
         const view = await engines.setup(account.id, { activityId, variantId });
-        for (const [slot, list] of Object.entries(view?.result?.slots ?? {})) {
-          if (NOT_OFFERED.includes(slot)) continue;
-          for (const { ref } of (list.rows ?? []).flatMap((row) => row.parts ?? []).flatMap((part) => part.tiers ?? []).flatMap((tier) => tier.alts ?? [])) {
+        for (const [list, { rows: cells }] of Object.entries(view?.result?.slots ?? {})) {
+          if (offeredSlot(list) === null) continue;
+          for (const { ref } of (cells ?? []).flatMap((cell) => cell.parts ?? []).flatMap((part) => part.tiers ?? []).flatMap((tier) => tier.alts ?? [])) {
+            // The view names an item by the id it is shown by, which need not be the version that is worn.
             const item = ref?.kind === 'item' ? rowOf.get(ref.id) : undefined;
-            if (item !== undefined && (traded.has(item.page) || given.has(item.page.toLowerCase()))) found.set(ref.wikiName, item.page);
+            if (item === undefined || !index.idsOfPage(item.page).some((id) => fitsList(index, list, id))) continue;
+            if (traded.has(item.page) || given.has(item.page.toLowerCase())) found.set(ref.wikiName, item.page);
           }
         }
       }

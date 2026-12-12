@@ -47,6 +47,10 @@ export const PRICE_BANDS = Object.freeze([1e6, 1e7, 1e8, null]);
 // The lists of a table that are no worn slot to improve: the special-attack weapons are carried, and
 // ammunition goes with the weapon.
 const NOT_OFFERED = ['special', 'ammo'];
+// The weapons that are spent as they are used, by their category in the equipment data: what is thrown,
+// and chinchompas. One costs little and a trip takes hundreds, so like ammunition they are no gear to get
+// once. A blowpipe is filed under Thrown too, and fires darts: it is no such weapon.
+const SPENT = ['Thrown', 'Chinchompas'];
 // A table the wiki writes for free-to-play names the best a free-to-play player can wear: at Brutus a Maple
 // shortbow, and no Toxic blowpipe.
 const FREE_TO_PLAY = ['free-to-play'];
@@ -54,6 +58,41 @@ const FREE_TO_PLAY = ['free-to-play'];
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const wornSlot = (list) => (list === 'twoHanded' ? 'weapon' : list);
 const round = (value) => Math.round(value * 1e4) / 1e4;
+const isBlowpipe = (name) => /\bblowpipe\b/i.test(name);
+const isDart = (name) => /\bdart\b/i.test(name);
+
+// --- What a list offers ---------------------------------------------------------------------------
+// The rules of what a list of the wiki can offer at all, whatever the bank holds. The table of wear
+// requirements is written for the same items (scripts/data/build-wear-requirements.mjs), so it reads them
+// from here.
+
+// list: the key of a list of a gear table. → the worn slot it offers an item for (a weapon for both hands is
+// a weapon), or null for a list that offers none.
+export const offeredSlot = (list) => (NOT_OFFERED.includes(list) ? null : wornSlot(list));
+
+// index: the wiki item index. list: the key of a list. id: an item id. → whether the list can offer that
+// item: it is worn in the slot of the list, and it is not spent as it is used. A wiki cell can name a weapon
+// and its ammunition together ("Karil's crossbow + Bolt rack"), or bolts on a row of their own in the list
+// of the weapons: those are worn in the ammunition slot.
+export function fitsList(index, list, id) {
+  const slot = offeredSlot(list);
+  const row = index.equipmentFor(id);
+  if (slot === null || row?.slot !== slot) return false;
+  return !SPENT.includes(row.category) || isBlowpipe(String(row.name ?? ''));
+}
+
+// cell: a cell of a list, { parts: [{ tiers: [{ alts: [{ ref }] }] }] }, as the gear table or a setup view
+// holds it. → [{ ref, tier }]: the alternatives it offers, with the tier (from 1) each stands in. Of a cell
+// "A + B" only the first part is the wiki's choice: the other is brought beside it. A dart named with a
+// blowpipe is what the blowpipe fires.
+export function offeredOf(cell) {
+  const parts = listOf(cell?.parts);
+  if (parts.length === 0) return [];
+  const beside = parts.flatMap((part) => listOf(part.tiers)).flatMap((tier) => listOf(tier.alts)).some(({ ref }) => isBlowpipe(String(ref?.wikiName ?? '')));
+  return listOf(parts[0].tiers).flatMap(({ alts }, at) => listOf(alts)
+    .filter(({ ref }) => !(beside && isDart(String(ref?.wikiName ?? ''))))
+    .map(({ ref }) => ({ ref, tier: at + 1 })));
+}
 
 // --- The places ---------------------------------------------------------------------------------
 
@@ -112,22 +151,15 @@ const wholeWorth = (variant, slots, withShield) => [...new Set(Object.keys(varia
 
 // --- The filter ----------------------------------------------------------------------------------
 
-const isBlowpipe = (name) => /\bblowpipe\b/i.test(name);
-const isDart = (name) => /\bdart\b/i.test(name);
-
-// The items the lists of a table name above what is worn there now, and which the bank does not hold.
-// → [{ ref, slot, row, tier }], in the order of the lists. Of a cell "A + B" only the first part is the
-// wiki's choice: the other is brought beside it. A dart named with a blowpipe is what the blowpipe fires.
+// The items the lists of a table name above what is worn there now, which the lists offer (offeredOf(),
+// fitsList()) and the bank does not hold. → [{ ref, slot, row, tier }], in the order of the lists.
 function namedAbove(ctx, { variant }, worn) {
-  return Object.entries(variant.gear.slots).filter(([list]) => !NOT_OFFERED.includes(list)).flatMap(([list, cells]) => {
-    const slot = wornSlot(list);
+  return Object.entries(variant.gear.slots).filter(([list]) => offeredSlot(list) !== null).flatMap(([list, cells]) => {
+    const slot = offeredSlot(list);
     const now = placeOf(worn[slot].pick)?.row ?? Infinity;
-    return cells.filter((cell) => cell.row < now && cell.parts.length > 0).flatMap(({ row, parts }) => {
-      const beside = parts.flatMap((part) => part.tiers).flatMap((tier) => tier.alts).some(({ ref }) => isBlowpipe(ref.wikiName));
-      return parts[0].tiers.flatMap(({ alts }, at) => alts
-        .filter(({ ref }) => ref.kind === 'item' && ref.slotOk && !(beside && isDart(ref.wikiName)) && ctx.ownership.find(ref) === null)
-        .map(({ ref }) => ({ ref, slot, row, tier: at + 1 })));
-    });
+    return cells.filter((cell) => cell.row < now).flatMap((cell) => offeredOf(cell)
+      .filter(({ ref }) => ref.kind === 'item' && listOf(ref.itemIds).some((id) => fitsList(ctx.index, list, id)) && ctx.ownership.find(ref) === null)
+      .map(({ ref, tier }) => ({ ref, slot, row: cell.row, tier })));
   });
 }
 

@@ -8,7 +8,7 @@ import { buildGearOrder } from '../../../src/shared/setup/better.js';
 import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { SKILL_KEYS } from '../../../src/shared/skills.js';
-import { PRICE_BANDS, SHOWN, WALKS_A_TURN, buildUpgrades, placesOf } from '../../../src/shared/upgrades/upgrades.js';
+import { PRICE_BANDS, SHOWN, WALKS_A_TURN, buildUpgrades, fitsList, offeredSlot, placesOf } from '../../../src/shared/upgrades/upgrades.js';
 import { accountWith, callFor, contextFor, groups, index, questNames, syntheticTables, tables } from '../setup/data.js';
 
 const WHIP = 4151;
@@ -169,6 +169,34 @@ describe('upgrades: what is offered', () => {
     expect(await upgradesOf(holding([...FILLED, MAGIC_SHORTBOW, RUNE_ARROW]), { Alpha: bow, Beta: bow })).toMatchObject({ groups: [], hidden: null });
   });
 
+  it('a list offers what is worn in its own slot: the ammunition a weapon cell names is none, here or in the table of wear requirements', async () => {
+    expect(['weapon', 'twoHanded', 'shield', 'neck', 'ammo', 'special'].map(offeredSlot)).toEqual(['weapon', 'weapon', 'shield', 'neck', null, null]);
+    const BOLT_RACK = 4740;
+    const RUBY_BOLTS_E = 21944;
+    // The ids of the lists of scripts/data/build-wear-requirements.mjs, which sees the setups as the page shows them.
+    expect([BOLT_RACK, RUBY_BOLTS_E, BLOWPIPE, SCYTHE, RUNE_CROSSBOW].map((id) => fitsList(index(), 'weapon', id))).toEqual([false, false, true, true, true]);
+    expect(fitsList(index(), 'twoHanded', SCYTHE)).toBe(true);
+    expect(fitsList(index(), 'ammo', BOLT_RACK)).toBe(false);
+    expect(fitsList(index(), 'legs', SCYTHE)).toBe(false);
+    // As the wiki writes it at Araxxor: the bolts beside the crossbow, and on a row of their own.
+    const weapon = ["Karil's crossbow + Bolt rack", 'Ruby dragon bolts (e)', 'Rune crossbow'];
+    const bow = { label: 'Ranged', slots: { ...WHOLE, weapon } };
+    expect(namesOf(await upgradesOf(holding([...FILLED.filter((id) => id !== WHIP), RUNE_CROSSBOW]), { Alpha: bow, Beta: bow }))).toEqual(["Karil's crossbow"]);
+  });
+
+  it('a weapon spent as it is used is no more offered than ammunition: what is thrown, and chinchompas, but not a blowpipe', async () => {
+    const BLACK_CHINCHOMPA = 11959;
+    const AMETHYST_DART = 25849;
+    const RUNE_KNIFE = 868;
+    expect([BLACK_CHINCHOMPA, AMETHYST_DART, RUNE_KNIFE, BLOWPIPE].map((id) => fitsList(index(), 'weapon', id))).toEqual([false, false, false, true]);
+    // Priced by the piece, one would stand under "You can buy now" for the price of one chinchompa.
+    const thrown = { label: 'Ranged', slots: { ...WHOLE, weapon: ['Black chinchompa', 'Amethyst dart', 'Rune knife', 'Toxic blowpipe', 'Rune crossbow'] } };
+    const model = await upgradesOf(holding([...FILLED, RUNE_CROSSBOW]), { Alpha: thrown, Beta: thrown });
+    expect(namesOf(model)).toEqual(['Toxic blowpipe']);
+    // Neither offered nor counted as left out.
+    expect(model.hidden).toBeNull();
+  });
+
   it('the second part of a cell is brought beside the first, and is no choice of its own', async () => {
     const neck = ['Amulet of torture + Necklace of anguish', 'Amulet of fury'];
     expect(namesOf(await upgradesOf(holding([...FILLED, FURY]), { Alpha: melee({ neck }), Beta: melee({ neck }) }))).toEqual(['Amulet of torture']);
@@ -179,9 +207,6 @@ describe('upgrades: what is offered', () => {
     const model = await upgradesOf(holding([...FILLED, RUNE_CROSSBOW]), { Alpha: { label: 'Ranged', slots: { ...WHOLE, weapon } }, Beta: { label: 'Ranged', slots: { ...WHOLE, weapon } } });
 
     expect(namesOf(model)).toEqual(['Toxic blowpipe', 'Twisted bow']);
-    // On its own a thrown weapon is one.
-    const thrown = { label: 'Ranged', slots: { ...WHOLE, weapon: ['Amethyst dart', 'Rune crossbow'] } };
-    expect(namesOf(await upgradesOf(holding([...FILLED, RUNE_CROSSBOW]), { Alpha: thrown, Beta: thrown }))).toEqual(['Amethyst dart']);
   });
 
   it('two names of one item are one entry, under the name the lists write most', async () => {

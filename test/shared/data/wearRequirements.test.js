@@ -62,7 +62,7 @@ describe('wear-requirements.json', () => {
       withQuests: count((row) => leaves(row).some((leaf) => leaf.t === 'quest')),
       none: count((row) => row.says === 'none'),
       silent: count((row) => row.says === 'nothing'),
-    }).toEqual({ pages: 402, rows: 402, names: 404, withSkills: 337, withQuests: 32, none: 17, silent: 41 });
+    }).toEqual({ pages: 393, rows: 393, names: 394, withSkills: 331, withQuests: 32, none: 17, silent: 38 });
   });
 
   it('wear: every sentence reads as its row says, but for the rows an override wrote', () => {
@@ -151,7 +151,7 @@ describe('validateWearRequirements', () => {
   it('every name is one the item index knows, by its name or by its page, where the index is whole', () => {
     const empty = { idsOfName: () => [], idsOfPage: () => [] };
     expect(check(shipped, { index: empty, complete: false })).toEqual([]);
-    expect(check(shipped, { index: empty })).toHaveLength(404);
+    expect(check(shipped, { index: empty })).toHaveLength(394);
     expect(check(shipped, { index: empty })[0]).toBe('row "Abyssal bludgeon": no item of the item index is called "Abyssal bludgeon"');
   });
 });
