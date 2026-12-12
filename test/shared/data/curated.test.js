@@ -1515,7 +1515,7 @@ describe('validate-curated', () => {
     ]);
     expect(wearGaps({ rows: [row('Test whip')] }, { pages: null, titles: ['Test whip'] })).toEqual([]);
 
-    expect(wearLines(tables.wearRequirements, pages)).toEqual(['wear requirements: 378 pages with 380 names; 320 ask for a level, 28 for a quest, 16 say that nothing is needed, 36 do not speak of it']);
+    expect(wearLines(tables.wearRequirements, pages)).toEqual(['wear requirements: 402 pages with 404 names; 337 ask for a level, 32 for a quest, 17 say that nothing is needed, 41 do not speak of it']);
     expect(wearLines({ rows: [whip, row('Test cape', { reviewed: false })] }, null)).toEqual([
       'wear requirements: 2 pages with 2 names; 1 ask for a level, 0 for a quest, 0 say that nothing is needed, 1 do not speak of it',
       'wear requirements not reviewed: Test cape',

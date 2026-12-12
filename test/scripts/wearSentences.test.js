@@ -1,5 +1,5 @@
 // What a wiki page says of wearing its item (scripts/data/wear-sentences.mjs; the stage 3b part 2 plan,
-// 3.3 and 3.4): the forms the sentences of the 378 saved item pages have, and the traps among them. A
+// 3.3 and 3.4): the forms the sentences of the 402 saved item pages have, and the traps among them. A
 // level to make, to buy, to catch or to mine with is no level to wear, and "no requirements" is not
 // silence. The sentences are those of the saved pages, some of them shortened or put in other words, with
 // their markup where the markup is the trap.

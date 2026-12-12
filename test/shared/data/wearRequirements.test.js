@@ -20,8 +20,8 @@ const rowOf = (name, table = shipped) => table.rows.find((row) => row.names.incl
 
 // The quests the table names, as the quest bucket and the quest list would give them.
 const QUESTS = [
-  'Barbarian Training', 'Death Plateau', 'Desert Treasure I', 'Desert Treasure II - The Fallen Empire', 'Dragon Slayer I', 'Grim Tales', "Heroes' Quest", "Legends' Quest",
-  'Lost City', 'Monkey Madness I', 'Monkey Madness II', 'Recruitment Drive', 'The Fremennik Isles', 'The Fremennik Trials', 'The Slug Menace',
+  'Barbarian Training', 'Death Plateau', 'Desert Treasure I', 'Desert Treasure II - The Fallen Empire', 'Dragon Slayer I', 'Dragon Slayer II', 'Grim Tales', "Heroes' Quest", "Legends' Quest",
+  'Lost City', 'Monkey Madness I', 'Monkey Madness II', 'Recruitment Drive', 'The Fremennik Exiles', 'The Fremennik Isles', 'The Fremennik Trials', 'The Slug Menace',
 ];
 // A page for every page the table names: its sentence between two others, broken over lines.
 const quotePages = () => new Map(shipped.rows.map((row) => [row.page, `The first line.\n${(row.sentence ?? 'Nothing is said of it.').replaceAll(' ', '  ')}\n${row.note ?? ''}\nThe last.`]));
@@ -62,7 +62,7 @@ describe('wear-requirements.json', () => {
       withQuests: count((row) => leaves(row).some((leaf) => leaf.t === 'quest')),
       none: count((row) => row.says === 'none'),
       silent: count((row) => row.says === 'nothing'),
-    }).toEqual({ pages: 378, rows: 378, names: 380, withSkills: 320, withQuests: 28, none: 16, silent: 36 });
+    }).toEqual({ pages: 402, rows: 402, names: 404, withSkills: 337, withQuests: 32, none: 17, silent: 41 });
   });
 
   it('wear: every sentence reads as its row says, but for the rows an override wrote', () => {
@@ -83,6 +83,11 @@ describe('wear-requirements.json', () => {
     expect(said('Archer helm')).toBe('Defence 45 and The Fremennik Trials');
     expect(said('Helm of Neitiznot')).toBe('Defence 55 and The Fremennik Isles');
     expect(said('Anti-dragon shield')).toBe('Dragon Slayer I (started)');
+    // What is sold without its charges, and what a milestone gives.
+    expect(said('Toxic blowpipe')).toBe('Ranged 75');
+    expect(said('Dragonfire ward')).toBe('Ranged 70 and Defence 75 and Dragon Slayer I (started)');
+    expect(said('Ferocious gloves')).toBe('Attack 80 and Defence 80');
+    expect(rowOf('Barrows gloves')).toMatchObject({ requires: null, says: 'none' });
     expect(said('Dragon hunter lance')).toBe('Attack 78 and Barbarian Training (partial completion)');
     expect(said('Black mask')).toBe('Strength 20 and Defence 10 and Combat level 40');
     for (const row of shipped.rows) if (row.requires !== null) expect(describeReq(row.requires), row.page).toMatch(/\S/);
@@ -146,7 +151,7 @@ describe('validateWearRequirements', () => {
   it('every name is one the item index knows, by its name or by its page, where the index is whole', () => {
     const empty = { idsOfName: () => [], idsOfPage: () => [] };
     expect(check(shipped, { index: empty, complete: false })).toEqual([]);
-    expect(check(shipped, { index: empty })).toHaveLength(380);
+    expect(check(shipped, { index: empty })).toHaveLength(404);
     expect(check(shipped, { index: empty })[0]).toBe('row "Abyssal bludgeon": no item of the item index is called "Abyssal bludgeon"');
   });
 });

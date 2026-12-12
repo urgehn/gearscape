@@ -6,9 +6,9 @@
 //
 // <dir> is the stable copy of the saved data; --out defaults to the file in src/shared/data.
 // Nothing is fetched. The items are those of the worn lists the app builds for the bosses outside the
-// Wilderness and for Hellhounds, as far as one can buy them: the titles of upgrade-pages.json and the
-// items whose page was saved before. One row stands for a page, with every name its item has in the
-// lists ("Abyssal dagger" and "Abyssal dagger (p++)").
+// Wilderness and for Hellhounds, as far as one can buy them or a milestone gives them: the titles of
+// upgrade-pages.json and the items whose page was saved before. One row stands for a page, with every
+// name its item has in the lists ("Abyssal dagger" and "Abyssal dagger (p++)").
 //
 // A row holds
 //   requires   the requirement of the app's model (src/shared/requirements/evaluate.js), null where
@@ -48,7 +48,7 @@ const DEFAULT_OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 
 const ABOUT = 'What an item asks of the one who wears it (stage 3b part 2 plan, 3.4), one row for each wiki page of an item the Upgrades part can offer. says is requirement, none (the page says outright that nothing is needed) or nothing (the page does not speak of it); requires is null for the last two. sentence is the page\'s own words, which scripts/data/validate-curated.mjs holds to the saved page. A level to make, to buy, to catch or to charge an item is no requirement to wear it. The app reads only the rows that say reviewed: true. Written by scripts/data/build-wear-requirements.mjs.';
 
-// The lists hold 378 pages of tradeable items today. Far fewer means that the selection broke, and the
+// The lists hold 402 pages of such items today whose page is saved. Far fewer means that the selection broke, and the
 // table that is already there is worth more than what would be written.
 const MIN_PAGES = 300;
 
@@ -76,6 +76,22 @@ export const OVERRIDES = {
     requires: all(skill('defence', 55), quest('The Fremennik Isles')),
     sentence: 'The Helm of Neitiznot is a helmet awarded to players upon completing The Fremennik Isles quest and requires a Defence level of 55 to wear. While it is tradeable, players may only equip the helm if they have completed The Fremennik Isles quest.',
   },
+  // The quest stands behind the two levels: "as well as having started Dragon Slayer I".
+  'Ancient wyvern shield': {
+    requires: all(skill('magic', 70), skill('defence', 75), quest('Dragon Slayer I', 'started')),
+    sentence: 'The ancient wyvern shield is a magical shield requiring a Magic level of 70 and a Defence level of at least 75 to equip, as well as having started Dragon Slayer I.',
+  },
+  'Dragonfire ward': {
+    requires: all(skill('ranged', 70), skill('defence', 75), quest('Dragon Slayer I', 'started')),
+    sentence: 'The dragonfire ward is a ranged shield requiring a Ranged level of 70 and a Defence level of 75 to equip, as well as having started Dragon Slayer I.',
+  },
+  // The page speaks of what getting them asks, the levels of Recipe for Disaster among it. That is the
+  // business of the milestone; once they are there, nothing is asked to put them on.
+  'Barrows gloves': {
+    requires: null,
+    sentence: 'While these gloves lack a Defence requirement, they cannot be acquired at 1 Defence due to the levels required to complete and experience gained from completing the necessary quests to complete Recipe for Disaster.',
+    says: 'none',
+  },
   // The sentence that asks for the level has no word for wearing. The Barbarian Training before it is what
   // making the hasta needs, and the page asks for none to wield it, unlike that of the Dragon hasta.
   'Zamorakian hasta': { requires: skill('attack', 70), sentence: 'Like the Zamorakian spear, the hasta requires an Attack level of 70.', says: 'requirement' },
@@ -101,10 +117,14 @@ export const OVERRIDES = {
 
 // --- the items --------------------------------------------------------------------------------
 
-// saved: loadSaved()'s answer. → [{ name, page }], every tradeable single item of the worn lists, by
-// the name the lists give it and the page the item index gives it, sorted by name. The lists are the
-// app's own, built for an invented account over the saved data; which items they hold does not hang on
-// the account.
+// The names of the items a milestone is had by, at any depth of its requirement.
+const namesHad = (have) => [...(have?.names ?? []), ...(have?.of ?? []).flatMap(namesHad)];
+
+// saved: loadSaved()'s answer. → [{ name, page }], every single item of the worn lists that can be traded
+// or that a milestone gives, by the name the lists give it and the page the item index gives it, sorted by
+// name. An item can be traded when any version of its page can: the wiki names a Toxic blowpipe by its
+// charged version, and what is bought is the empty one (tradeOf() of context.js). The lists are the app's
+// own, built for an invented account over the saved data; which items they hold does not hang on the account.
 export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'gearscape-wear-requirements-'));
   try {
@@ -122,7 +142,10 @@ export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
       tables: { ...readTables(), bossKeys: readBossKeys() },
     });
 
-    const rowOf = new Map(normaliseItemRows(saved.itemRows).rows.flatMap((row) => row.ids.map((id) => [id, row])));
+    const itemRows = normaliseItemRows(saved.itemRows).rows;
+    const rowOf = new Map(itemRows.flatMap((row) => row.ids.map((id) => [id, row])));
+    const traded = new Set(itemRows.filter((row) => row.tradeable === true).map((row) => row.page));
+    const given = new Set(readTables().milestones.rows.flatMap(({ have }) => namesHad(have)).map((name) => name.toLowerCase()));
     const { rows } = await engines.bosses(account.id);
     const activities = [...rows.filter((row) => row.hasSetup && (row.wilderness?.zone ?? null) !== 'in').map((row) => row.activityId), ...ALSO];
     const found = new Map();
@@ -134,7 +157,7 @@ export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
           if (NOT_OFFERED.includes(slot)) continue;
           for (const { ref } of (list.rows ?? []).flatMap((row) => row.parts ?? []).flatMap((part) => part.tiers ?? []).flatMap((tier) => tier.alts ?? [])) {
             const item = ref?.kind === 'item' ? rowOf.get(ref.id) : undefined;
-            if (item?.tradeable === true) found.set(ref.wikiName, item.page);
+            if (item !== undefined && (traded.has(item.page) || given.has(item.page.toLowerCase()))) found.set(ref.wikiName, item.page);
           }
         }
       }
