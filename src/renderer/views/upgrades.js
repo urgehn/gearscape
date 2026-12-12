@@ -127,7 +127,7 @@ function placeLine(entry, at, now) {
 }
 
 // What an opened row holds: the places, five at first, then what it takes to wear the item, and for an
-// entry to earn the way to its goal.
+// entry to earn where its goal stands in Next steps and the way to it.
 function moreOf(entry, state) {
   const all = records(entry.at);
   const toggle = all.length > PLACES_SHOWN
@@ -136,7 +136,7 @@ function moreOf(entry, state) {
   const goal = isText(entry.goalId) ? html`<button type="button" class="btn btn-sm upgrade-goal" data-action="upgrade-goal" data-item="${entry.id}">${GOAL_LABEL}</button>` : '';
   return html`<div class="upgrade-more-of" id="upgrade-of-${entry.id}"><div class="upgrade-places-list">${placesOf(state, entry).map((at) => placeLine(entry, at, state.now))}</div>${toggle}${
     quietReasonLine(entry.wear, state.now)
-  }${goal}</div>`;
+  }${isRecord(entry.step) ? quietReasonLine(entry.step, state.now) : ''}${goal}</div>`;
 }
 
 // One entry: its head is the one control that opens it, and reads as the item, its slot and its price,

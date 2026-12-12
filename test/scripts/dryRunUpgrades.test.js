@@ -8,7 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { datasetValues, writeDatasetCache } from '../../scripts/data/seed-cache.mjs';
 import {
-  UPGRADE_BANKS, UPGRADE_FAULTS, UPGRADE_GOLDEN, appProblem, firstLines, goldenProblems, measureUpgrades, pageLines, upgradesAccount, upgradesArgs, upgradesFor, upgradesReport, upgradesVerdict,
+  UPGRADE_BANKS, UPGRADE_FAULTS, UPGRADE_GOLDEN, appProblem, firstLines, goldenProblems, measureUpgrades, pageLines, stepsOf, upgradesAccount, upgradesArgs, upgradesFor, upgradesReport, upgradesVerdict,
   upgradesWorld,
 } from '../../scripts/dry-run-upgrades.mjs';
 import { fixtureRaw } from '../../scripts/smoke-profile.mjs';
@@ -98,6 +98,16 @@ describe('dry run, upgrades: the golden cases', () => {
     expect(lines).not.toContain('  Dearer | weapon | 900K | 9 bosses | score 1');
     expect(lines.slice(-5)).toEqual(Array.from({ length: 5 }, (_, i) => `  Goal ${i} | weapon | to earn | 1 boss and Slayer | score 1`));
     expect(firstLines({ groups: [], none: reason('UPGRADE_NONE') })).toEqual(['Nothing was found that the wiki lists above your gear and that you can wear now.']);
+  });
+
+  it('dryRunUpgrades: the items to earn are put in the order of Next steps as the app shows it, as the engines put them', () => {
+    const view = {
+      pinned: { id: 'unlock:b', group: 'almost' },
+      groups: [{ id: 'now', goals: [{ id: 'unlock:a', group: 'now' }] }, { id: 'almost', goals: [] }, { id: 'later', goals: [{ id: 'unlock:c', group: 'later' }] }, { id: 'unknown', goals: [{ id: 'unlock:e', group: 'unknown' }] }],
+    };
+    expect(['unlock:a', 'unlock:b', 'unlock:c', 'unlock:e', 'unlock:d'].map(stepsOf(view))).toEqual(['now', 'almost', 'later', 'unknown', null]);
+    // Without Next steps, no goal stands anywhere.
+    expect(stepsOf(null)('unlock:a')).toBeNull();
   });
 
   it('dryRunUpgrades: the list the app shows is the one made here, entry by entry and claim by claim', () => {

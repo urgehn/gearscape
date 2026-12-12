@@ -307,6 +307,8 @@ const CATALOGUE = [
   'UPGRADE_WEAR_NONE WIKI info',
   'UPGRADE_HIDDEN ACCOUNT info',
   'UPGRADE_NONE ACCOUNT info',
+  // The review of the Upgrades page: where an item to earn stands in Next steps.
+  'UPGRADE_EARN_STEP ACCOUNT info',
 ].map((line) => line.split(' '));
 
 // The codes of the progress sentences (the plan's 5.8).
@@ -1970,6 +1972,11 @@ const SENTENCES = [
     '46 items are left out because they cannot be traded and GearScape has no goal that leads to them.',
   ],
   ['UPGRADE_NONE', {}, 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
+  // The groups of Next steps under their headings there.
+  ['UPGRADE_EARN_STEP', { step: 'now' }, 'Its goal stands in Next steps under Do now.'],
+  ['UPGRADE_EARN_STEP', { step: 'almost' }, 'Its goal stands in Next steps under Almost there.'],
+  ['UPGRADE_EARN_STEP', { step: 'later' }, 'Its goal stands in Next steps under Longer term.'],
+  ['UPGRADE_EARN_STEP', { step: 'unknown' }, 'Its goal stands in Next steps under State not known.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -1999,9 +2006,10 @@ describe('reasons: the catalogue', () => {
     // GUIDE_COVERAGE, GUIDE_NONE): 246 + 9 - 5. Its task 3 adds four for what GearScape packs and
     // for a list or a table the wiki does not have, and one for other goods of the skill. And two of
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
-    // line (SKILL_NOT_FOUND, SKILL_GOAL). Upgrades (its task 6) adds the six of 9.13 that were not there.
-    expect(codes).toHaveLength(265);
-    expect(new Set(codes).size).toBe(265);
+    // line (SKILL_NOT_FOUND, SKILL_GOAL). Upgrades (its task 6) adds the six of 9.13 that were not there,
+    // and the review of it one, for where the goal of an item to earn stands (UPGRADE_EARN_STEP).
+    expect(codes).toHaveLength(266);
+    expect(new Set(codes).size).toBe(266);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

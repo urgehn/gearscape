@@ -8,7 +8,7 @@ import { buildGearOrder } from '../../../src/shared/setup/better.js';
 import { summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { SKILL_KEYS } from '../../../src/shared/skills.js';
-import { PRICE_BANDS, SHOWN, WALKS_A_TURN, buildUpgrades, fitsList, offeredSlot, placesOf } from '../../../src/shared/upgrades/upgrades.js';
+import { PRICE_BANDS, SHOWN, WALKS_A_TURN, buildUpgrades, earnInSteps, fitsList, offeredSlot, placesOf } from '../../../src/shared/upgrades/upgrades.js';
 import { accountWith, callFor, contextFor, groups, index, questNames, syntheticTables, tables } from '../setup/data.js';
 
 const WHIP = 4151;
@@ -568,6 +568,29 @@ describe('upgrades: to earn', () => {
     // The Dragon gloves, the Avernic defender and the faceguard: a milestone that takes the better item for
     // its own is no way to that item.
     expect(reasonSentence(model.hidden)).toBe('3 items are left out because they cannot be traded and GearScape has no goal that leads to them.');
+  });
+
+  it('what can be earned now stands first, in the order of the groups of Next steps, and says where its goal stands', async () => {
+    const steps = { 'unlock:infernal-cape': 'now', 'unlock:barrows-gloves': 'later', 'unlock:helm-of-neitiznot': 'unknown' };
+    const stepOf = (goalId) => steps[goalId] ?? null;
+    const model = await upgradesOf(holding([...FILLED, RUNE_DEFENDER]), bosses, { milestones: MILESTONES, stepOf });
+
+    // By the score alone the gloves stand first and the cape last. A goal Next steps does not list (done, or
+    // not one of its goals) comes after those it lists, with nothing said of it.
+    expect(entriesOf(model).map(({ name, step }) => [name, step === null ? null : reasonSentence(step)])).toEqual([
+      ['Infernal cape', 'Its goal stands in Next steps under Do now.'],
+      ['Barrows gloves', 'Its goal stands in Next steps under Longer term.'],
+      ['Dragon defender', null],
+    ]);
+    // Without the groups, the order is the score's, and nothing is said.
+    const plain = await upgradesOf(holding([...FILLED, RUNE_DEFENDER]), bosses, { milestones: MILESTONES });
+    expect(entriesOf(plain).map(({ name, step }) => [name, step])).toEqual([['Barrows gloves', null], ['Dragon defender', null], ['Infernal cape', null]]);
+    // What can be bought says nothing of it.
+    const bought = await upgradesOf(holding(FILLED), { Alpha: melee({ neck: ['Amulet of torture'] }), Beta: melee({ neck: ['Amulet of torture'] }) }, { stepOf });
+    expect(entriesOf(bought).map(({ step }) => step)).toEqual([null]);
+    // earnInSteps() orders a list that was made without them, as the engines do with Next steps of now.
+    expect(earnInSteps(plain, stepOf)).toEqual(model);
+    expect(earnInSteps(model, () => null)).toEqual(plain);
   });
 
   it('what the account could not wear is not to earn yet, and is counted like any other', async () => {

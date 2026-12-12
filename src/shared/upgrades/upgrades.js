@@ -243,24 +243,29 @@ function givenBy(have) {
 // The order inside a group: by the score, then at more bosses, then the cheaper, then by name.
 const byScore = (a, b) => b.score - a.score || b.at.length - a.at.length || (a.price ?? Infinity) - (b.price ?? Infinity) || a.name.localeCompare(b.name, 'en');
 
+// The groups of Next steps (STEP_GROUPS and the unknown one of src/shared/progress/rank.js), in their order.
+const STEPS = ['now', 'almost', 'later', 'unknown'];
+const stepRank = (entry) => (entry.step === null ? STEPS.length : STEPS.indexOf(entry.step.params.step));
+
 // --- The list ------------------------------------------------------------------------------------
 
 // ctx: the SetupContext of the account. places: from placesOf(). wear: the table wear-requirements.json.
 // milestones: the rows of the progress catalogue ({ id, have } is read). gp: the coins of the account, null
-// where that is not known. yieldImpl: () → a promise, the turn the event loop gets after every place and
-// after WALKS_A_TURN walks; where it fails, so does this.
+// where that is not known. stepOf: see earnInSteps(), or null. yieldImpl: () → a promise, the turn the event
+// loop gets after every place and after WALKS_A_TURN walks; where it fails, so does this.
 // → UpgradesModel { state: 'ok'|'noBank', ironman, gp, order: Reason|null, groups, hidden: Reason|null,
 //     none: Reason|null }, plain data.
 //   groups: [{ key, heading, upTo?, shown, entries: [UpgradeEntry] }], none of them empty, in the order of
 //     the page: `buy`; `save` once per price band, with upTo its highest price or null; `unpriced`; or in
 //     their place `all`, without known cash, without prices, or for an ironman; then `earn`.
 //   UpgradeEntry { id, name, image, slot, price: number|null, score, bosses, slayer, reason, at, wear:
-//     Reason, goalId: string|null }. bosses: at how many it is better; slayer: whether for Slayer too.
-//     goalId: of an entry to earn, the goal of Next steps that gives it.
+//     Reason, goalId: string|null, step: Reason|null }. bosses: at how many it is better; slayer: whether
+//     for Slayer too. goalId: of an entry to earn, the goal of Next steps that gives it; step: where that
+//     goal stands there (earnInSteps()).
 //   at: [{ activityId, name, variantId, setup, row, tier, from, current: { id, name }|null, gain, reason }],
 //     every place it is better at, the most gained first, each the setup that wears it with it in the bank.
 //   hidden: what the page leaves out and why. none: said where there is no entry.
-export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = null, yieldImpl = async () => {} }) {
+export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = null, stepOf = null, yieldImpl = async () => {} }) {
   const ironman = IRON_MODES.includes(ctx.account?.mode);
   if (ctx.ownership.bankKnown !== true) return { state: 'noBank', ironman, gp: null, order: null, groups: [], hidden: null, none: null };
 
@@ -308,7 +313,26 @@ export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = n
     if (isWorthALine(slot, at)) better.push({ id, ref, names: written.map((each) => each.wikiName), slot, at, score: round(at.reduce((sum, { gain }) => sum + gain, 0)) });
   }
 
-  return modelOf(ctx, better, { wear, milestones, gp: ironman ? null : gp, ironman });
+  const model = modelOf(ctx, better, { wear, milestones, gp: ironman ? null : gp, ironman });
+  return stepOf === null ? model : earnInSteps(model, stepOf);
+}
+
+// model: from buildUpgrades(). stepOf: (goalId) → the group of Next steps the goal stands in ('now',
+// 'almost', 'later' or 'unknown'), or null where Next steps does not list it. → the model with the items to
+// earn in the order of those groups, the score's within each, and each with the line that says where its
+// goal stands; those whose goal is not listed come last, with no line. A goal the account cannot reach yet
+// is no better a way to an item than one it can (the review of the Upgrades page). The engines order the
+// list the same way with Next steps as it is when the page is asked for, which the list is not built again
+// for. A new object; the model it is given stays as it is.
+export function earnInSteps(model, stepOf) {
+  const at = model.groups.findIndex((group) => group.key === 'earn');
+  if (at === -1) return model;
+  const stepped = model.groups[at].entries.map((entry) => {
+    const step = stepOf(entry.goalId);
+    return { ...entry, step: STEPS.includes(step) ? reason('UPGRADE_EARN_STEP', { step }) : null };
+  });
+  const earn = { ...model.groups[at], entries: stepped.sort((a, b) => stepRank(a) - stepRank(b) || byScore(a, b)) };
+  return { ...model, groups: model.groups.map((group, k) => (k === at ? earn : group)) };
 }
 
 // The items that are better, parted into what the page shows and what it counts.
@@ -325,9 +349,9 @@ function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
     const goal = tradeable === false ? milestones.find(({ have }) => givenBy(have).some((id) => item.ref.itemIds.includes(id))) : null;
     if (goal === undefined) hidden.noGoal += 1;
     else if (status !== 'met') hidden[status] += 1;
-    else if (goal === null) entries.push({ ...entryOf(ctx, item), price: ironman ? null : price, wear: wearReason(row), goalId: null });
+    else if (goal === null) entries.push({ ...entryOf(ctx, item), price: ironman ? null : price, wear: wearReason(row), goalId: null, step: null });
     // A goal stands once, with the item of it that lifts the account most.
-    else if ((earn.get(goal.id)?.score ?? 0) < item.score) earn.set(goal.id, { ...entryOf(ctx, item), price: null, wear: wearReason(row), goalId: `unlock:${goal.id}` });
+    else if ((earn.get(goal.id)?.score ?? 0) < item.score) earn.set(goal.id, { ...entryOf(ctx, item), price: null, wear: wearReason(row), goalId: `unlock:${goal.id}`, step: null });
   }
 
   const groups = groupsOf(entries, { gp, split: !ironman && gp !== null && ctx.prices !== null });

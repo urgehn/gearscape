@@ -10,7 +10,7 @@ import { reason } from '../../../src/shared/setup/reasons.js';
 import { listIdsOfName } from '../../../src/shared/items/wikiIndex.js';
 import { SKILL_KEYS } from '../../../src/shared/skills.js';
 import { checkUpgrades } from '../../../src/shared/upgrades/check.js';
-import { buildUpgrades, placesOf } from '../../../src/shared/upgrades/upgrades.js';
+import { buildUpgrades, earnInSteps, placesOf } from '../../../src/shared/upgrades/upgrades.js';
 import {
   GOLDEN, SLAYER_GOLDEN, WILDERNESS_GOLDEN, accountWith, bank, catalogue, contextFor, groups, index, pageEntry, prices, questNames, slayerCatalogue, slayerPageEntry, tables, wildernessPageEntry,
 } from '../setup/data.js';
@@ -187,6 +187,20 @@ describe('upgrades: each check finds its fault', () => {
     const armless = async (...asked) => ({ ...(await sound.own.setupOf(...asked)), weapon: null });
     const entry = entriesOf(sound.model).find((each) => each.slot !== 'weapon');
     expect(await faultsOf(() => {}, sound, { setupOf: armless })).toContainEqual(`U7: ${entry.name} at ${entry.at[0].name}, ${entry.at[0].setup} is worn where no weapon is`);
+  }, 60_000);
+
+  it('U8: the items to earn stand by the groups of Next steps, and by the score within each', async () => {
+    const early = await world('early');
+    const earn = early.model.groups.find((group) => group.key === 'earn');
+    expect(earn.entries.length).toBeGreaterThan(1);
+    // The last of them is the one goal that can be done now.
+    const last = earn.entries.at(-1).goalId;
+    const stepped = { ...early, model: earnInSteps(early.model, (goalId) => (goalId === last ? 'now' : 'later')) };
+    expect(stepped.model.groups.at(-1).entries[0].goalId).toBe(last);
+    expect(await faultsOf(() => {}, stepped)).toEqual([]);
+    expect(await marksOf((model) => { model.groups.at(-1).entries.reverse(); }, stepped)).toContain('U8');
+    // Only an item to earn has a goal to stand in Next steps.
+    expect(await faultsOf((model) => { model.groups[0].entries[0].step = model.groups.at(-1).entries[0].step; }, stepped)).toContainEqual(expect.stringMatching(/ says where a goal stands, and is no item to earn$/));
   }, 60_000);
 
   it('U8: a count, an order or a sentence that is not true', async () => {

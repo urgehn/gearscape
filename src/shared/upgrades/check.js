@@ -21,6 +21,8 @@ import { reasonSentence } from '../setup/reasons.js';
 
 const SLAYER = /^slayer:/;
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
+// The groups of Next steps, in their order.
+const STEPS = ['now', 'almost', 'later', 'unknown'];
 const OF_BUYING = /\b(buy|buys|buying|bought|price|prices|cost|costs|cash|coins|gp)\b/i;
 // What no sentence of the page may say. Its one sentence about the order says that damage is no part of it.
 const FORBIDDEN = /\b(damage|dps|strongest|you (do not )?own)\b/i;
@@ -41,7 +43,7 @@ function rowsNaming(variant, slot, id, { first = false } = {}) {
 // Every sentence of the model with the words that stand over a group.
 const sentencesOf = (model) => [
   ...[model.hidden, model.none].filter((each) => each !== null).map(reasonSentence),
-  ...model.groups.flatMap((group) => [group.heading, ...group.entries.flatMap((entry) => [entry.reason, entry.wear, ...entry.at.map((each) => each.reason)].filter((each) => each !== null).map(reasonSentence))]),
+  ...model.groups.flatMap((group) => [group.heading, ...group.entries.flatMap((entry) => [entry.reason, entry.wear, entry.step ?? null, ...entry.at.map((each) => each.reason)].filter((each) => each !== null).map(reasonSentence))]),
 ];
 
 // model: from buildUpgrades(). The rest is what it is held to: ctx, the SetupContext of the account; wear,
@@ -117,7 +119,11 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
       if (entry.bosses !== bosses || entry.slayer !== (bosses < places.size)) fault('U8', `${name} counts ${entry.bosses} bosses, and names ${bosses}`);
       if ((entry.reason.params.n ?? 0) !== bosses || (entry.reason.params.slayer === true) !== entry.slayer) fault('U8', `${name} says "${reasonSentence(entry.reason)}", and names ${bosses} bosses`);
       if (!near(entry.score, entry.at.reduce((sum, at) => sum + at.gain, 0)) || entry.at.some((at) => !(at.gain > 0))) fault('U8', `${name} has the score ${entry.score}, which its places do not give`);
-      if (k > 0 && entry.score > group.entries[k - 1].score) fault('U8', `${name} stands below ${group.entries[k - 1].name}, which scores less`);
+      // The items to earn stand by the group of Next steps their goal is in (earnInSteps()), and by the score within it.
+      const stepOf = (each) => (each.step ?? null) === null ? STEPS.length : STEPS.indexOf(each.step.params?.step);
+      if ((entry.step ?? null) !== null && group.key !== 'earn') fault('U8', `${name} says where a goal stands, and is no item to earn`);
+      if (k > 0 && stepOf(entry) < stepOf(group.entries[k - 1])) fault('U8', `${name} stands below ${group.entries[k - 1].name}, whose goal stands later in Next steps`);
+      else if (k > 0 && stepOf(entry) === stepOf(group.entries[k - 1]) && entry.score > group.entries[k - 1].score) fault('U8', `${name} stands below ${group.entries[k - 1].name}, which scores less`);
       const page = ctx.index.row(id)?.page ?? name;
       if (seen.has(page)) fault('U8', `${name} is offered twice`);
       seen.add(page);

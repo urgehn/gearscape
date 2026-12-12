@@ -52,7 +52,7 @@ import { buildSkillIndex } from '../src/shared/skilling/skillIndex.js';
 import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { buildTaskLookups } from '../src/shared/slayer/taskName.js';
 import { checkUpgrades } from '../src/shared/upgrades/check.js';
-import { buildUpgrades, placesOf } from '../src/shared/upgrades/upgrades.js';
+import { buildUpgrades, earnInSteps, placesOf } from '../src/shared/upgrades/upgrades.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { loadSaved, savedRoot } from './data/saved.mjs';
 import { datasetValues, writeDatasetCache } from './data/seed-cache.mjs';
@@ -233,6 +233,14 @@ function appWears({ engines, held, settings }, accountWith) {
 
 // --- The list of the app -----------------------------------------------------------------------------
 
+// view: the NextStepsView of engines.progress(), or null. → (goalId) → the group of Next steps the goal
+// stands in, or null: what the engines order the items to earn by (earnInSteps()).
+export function stepsOf(view) {
+  const goals = [view?.pinned ?? null, ...(Array.isArray(view?.groups) ? view.groups : []).flatMap((group) => (Array.isArray(group.goals) ? group.goals : []))];
+  const steps = new Map(goals.filter((goal) => goal !== null).map((goal) => [goal.id, goal.group]));
+  return (goalId) => steps.get(goalId) ?? null;
+}
+
 const groupKey = (group) => `${group.key}${group.upTo === undefined ? '' : ` ${group.upTo}`}`;
 const groupKeys = (model) => model.groups.map(groupKey).join(', ') || 'none';
 const namesOf = (group) => group.entries.map(({ name }) => name).join(', ');
@@ -310,11 +318,13 @@ export async function measureUpgrades(world, bankName, { now = Date.now() } = {}
   const listFor = async (label, given) => {
     const accountWith = (more) => upgradesAccount(bankName, now, { ...given, more });
     const account = accountWith([]);
-    const { model, ctx, places, bosses, ms, stretch } = await upgradesFor(world, account);
+    const { model: made, ctx, places, bosses, ms, stretch } = await upgradesFor(world, account);
     stats.ms.slowestList = Math.max(stats.ms.slowestList, ms);
     stats.ms.longestStretch = Math.max(stats.ms.longestStretch, stretch);
     held.clear();
     held.set(account.id, account);
+    // The items to earn in the order of Next steps, as the engines put them.
+    const model = earnInSteps(made, stepsOf(await engines.progress(account.id)));
     const rows = new Map((await engines.bosses(account.id)).rows.map((row) => [row.key, row.state]));
     for (const { entry, state } of bosses) if (rows.get(entry.key) !== state) fault('places', `${label}: ${entry.key} is ${state}, and ${rows.get(entry.key)} in the boss list`);
     const differs = appProblem(model, await engines.upgrades(account.id));
@@ -384,6 +394,7 @@ export function pageLines(model) {
         `${[entry.name, entry.slot, priceOf(entry)].join(' · ')}   ${reasonSentence(entry.reason)}`,
         ...entry.at.slice(0, 5).map((at) => `      ${reasonSentence(at.reason)}`),
         ...say(entry.wear).map((line) => `      ${line}`),
+        ...say(entry.step ?? null).map((line) => `      ${line}`),
       ]),
     ]),
     '', ...say(model.hidden), ...say(model.none),

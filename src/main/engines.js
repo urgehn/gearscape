@@ -57,7 +57,7 @@ import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
-import { buildUpgrades, placesOf } from '../shared/upgrades/upgrades.js';
+import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
 export const SLOT_ORDER = Object.freeze([
@@ -742,6 +742,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       setups: { pricesAt: null, built: new Map(), ctx: null }, // the setups built with the prices of one fetch, and their context
       progress: null, // { key, promise }: the progress build, once progress was asked for (progressOf)
       upgrades: null, // { key, promise }: the list of Upgrades, once it was asked for (upgrades)
+      upgradesShown: null, // { view, made, shown }: that list in the order of a progress build (inSteps)
     };
   }
 
@@ -1281,10 +1282,29 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
   }
 
+  // The list of a build with its items to earn in the order of Next steps as it is now (earnInSteps()). The
+  // progress build is kept under a key of its own, which holds the experience too: a sync that changes no
+  // more than that orders the list again, and does not build it again. The same object while neither
+  // changes. Where Next steps cannot be made, the items to earn stand by their score and say nothing of it.
+  async function inSteps(account, built, view) {
+    let made = null;
+    try {
+      made = await progressOf(account, await read(PROGRESS_READ));
+    } catch (error) {
+      console.error('Could not read Next steps for Upgrades:', messageOf(error));
+    }
+    if (built.upgradesShown?.view !== view || built.upgradesShown.made !== made) {
+      const stepOf = made === null ? () => null : (goalId) => made.listed.get(goalId)?.group ?? null;
+      built.upgradesShown = { view, made, shown: earnInSteps(view, stepOf) };
+    }
+    return built.upgradesShown.shown;
+  }
+
   // → UpgradesView | null (no such account)
   //   { accountId, bank: { known, at, source }, missing: [datasetName], pricesAt: ms|null, places: number,
-  //     ...UpgradesModel }: buildUpgrades() over the places of placesFor(). places: how many the list was
-  //   made over (0 for a bank that is not known). The list is the same object until something it reads changes.
+  //     ...UpgradesModel }: buildUpgrades() over the places of placesFor(), the items to earn in the order of
+  //   Next steps (inSteps()). places: how many the list was made over (0 for a bank that is not known). The
+  //   list is the same object until something it reads changes.
   async function upgrades(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -1299,7 +1319,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       });
       built.upgrades = { key, promise };
     }
-    return built.upgrades.promise;
+    return inSteps(account, built, await built.upgrades.promise);
   }
 
   // --- Getting there (plan 5.7) ----------------------------------------------------------------

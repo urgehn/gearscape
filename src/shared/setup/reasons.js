@@ -1353,6 +1353,15 @@ const CATALOGUE = {
   })],
   UPGRADE_HIDDEN: ['ACCOUNT', 'info', '', 'unmet unread unknown noGoal', upgradeHidden],
   UPGRADE_NONE: ['ACCOUNT', 'info', '', '', 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
+
+  // The review of the Upgrades page. step: the group of Next steps the goal of an item to earn stands in,
+  // under the heading it has there.
+  UPGRADE_EARN_STEP: ['ACCOUNT', 'info', 'step', '', by('step', {
+    now: 'Its goal stands in Next steps under Do now.',
+    almost: 'Its goal stands in Next steps under Almost there.',
+    later: 'Its goal stands in Next steps under Longer term.',
+    unknown: 'Its goal stands in Next steps under State not known.',
+  })],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));

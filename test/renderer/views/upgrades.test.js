@@ -165,6 +165,12 @@ describe('upgrades view', () => {
       // An entry that can be bought has no goal.
       const bought = entriesOf(data, 'buy')[0];
       expect(opened(render(data, { opened: { [bought.id]: true } }), bought.id)).not.toContain('upgrade-goal');
+
+      // Where its goal stands in Next steps, said before the way to it.
+      earn[0].step = reason('UPGRADE_EARN_STEP', { step: 'almost' });
+      const own = opened(render(data, { opened: { [earn[0].id]: true } }), earn[0].id);
+      expect(own).toContain(sentence(earn[0].step));
+      expect(own.indexOf(sentence(earn[0].step))).toBeLessThan(own.indexOf('upgrade-goal'));
     });
 
     it('upgrades view: nothing to offer says so, without an empty card', () => {

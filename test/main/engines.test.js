@@ -3955,8 +3955,8 @@ describe('engines: upgrades', () => {
   });
 
   it('engines: the milestones of Next steps give the items to earn, each with the goal that leads to it', async () => {
-    const tables = { ...fx.tables(), milestones: milestones(), questNames: questNames() };
-    const { engines, id } = world({ account: { ...withCash('early', 1_000_000), mode: 'ironman' }, tables });
+    // With the datasets of Next steps, which orders them.
+    const { engines, id } = world({ account: { ...withCash('early', 1_000_000), mode: 'ironman' }, tables: progressTables(), values: progressValues() });
     const known = new Set(milestones().rows.map((row) => `unlock:${row.id}`));
 
     const view = await engines.upgrades(id);
@@ -3969,6 +3969,17 @@ describe('engines: upgrades', () => {
       expect(entry.price, entry.name).toBeNull();
     }
     expect(earn.map((entry) => entry.name)).toContain('Barrows gloves');
+
+    // Each says where its goal stands in Next steps as the account is now, and those that can be done first
+    // stand first.
+    const steps = new Map((await engines.progress(id)).groups.flatMap((group) => group.goals.map((goal) => [goal.id, group.id])));
+    const order = ['now', 'almost', 'later', 'unknown'];
+    const rank = (entry) => (entry.step === null ? order.length : order.indexOf(entry.step.params.step));
+    for (const entry of earn) expect(entry.step, entry.name).toEqual(steps.has(entry.goalId) ? reason('UPGRADE_EARN_STEP', { step: steps.get(entry.goalId) }) : null);
+    expect(earn.some((entry) => entry.step !== null)).toBe(true);
+    expect(earn.map(rank)).toEqual(earn.map(rank).sort((a, b) => a - b));
+    // Asked again while nothing changed: the same list.
+    expect(await engines.upgrades(id)).toBe(view);
   });
 
   it('engines: a bank that is not known gives no list, and builds no boss', async () => {
