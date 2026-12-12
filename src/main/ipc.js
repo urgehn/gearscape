@@ -9,6 +9,7 @@
 
 import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
+import { isRuneLiteText } from '../shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../shared/skills.js';
 
 // Renderer to main, request and answer (ipcRenderer.invoke).
@@ -31,6 +32,7 @@ export const CHANNELS = Object.freeze({
   bossesList: 'gs:bosses:list',
   setupGet: 'gs:setup:get',
   setupChoose: 'gs:setup:choose',
+  setupCopy: 'gs:setup:copy',
   slayerGet: 'gs:slayer:get',
   slayerChoose: 'gs:slayer:choose',
   travelGet: 'gs:travel:get',
@@ -185,7 +187,7 @@ function deriveLevels(account) {
   };
 }
 
-export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal }) {
+export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText }) {
   const activeId = () => sync.state().activeId;
   // The subjects whose way could not be worked out, said once each.
   const loggedTravel = new Set();
@@ -315,6 +317,18 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isActivityId(activityId), channel, 'the id of an activity');
       check(isVariantId(variantId), channel, 'a variant id');
       return accountId === activeId() ? engines.chooseVariant(accountId, activityId, variantId) : false;
+    },
+
+    // A setup as text for RuneLite, put on the clipboard: only the two forms exportSetup.js writes.
+    // Never throws for a clipboard that refuses: the renderer gets false.
+    [CHANNELS.setupCopy](text) {
+      check(isRuneLiteText(text), CHANNELS.setupCopy, 'a setup as text for RuneLite');
+      try {
+        copyText(text);
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     [CHANNELS.slayerGet]() {

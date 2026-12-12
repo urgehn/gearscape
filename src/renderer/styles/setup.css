@@ -88,6 +88,20 @@
   margin-left: auto;
 }
 
+/* "Copy to RuneLite", opened: the two plugins, and what to do there. */
+.setup-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.setup-copy-said {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 /* The on-task switch and the switch "Wilderness risk mode" of a Wilderness setup, and beside each,
    quiet, the lines that say what it is set to mean. */
 .setup-task,

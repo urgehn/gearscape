@@ -60,7 +60,7 @@ describe('window.gearscape', () => {
       data: ['refresh', 'status'],
       bank: ['get'],
       bosses: ['list'],
-      setup: ['choose', 'get'],
+      setup: ['choose', 'copy', 'get'],
       slayer: ['choose', 'get'],
       travel: ['get'],
       progress: ['combat', 'diaries', 'goal', 'next', 'quests'],
@@ -179,6 +179,11 @@ describe('window.gearscape', () => {
       [CHANNELS.accountSetManual, { accountId: id, patch: { unusable: [4151] } }],
       [CHANNELS.setupChoose, { accountId: id, activityId: 'boss:vorkath', variantId: 'Vorkath/Strategies#g1' }],
     ]);
+  });
+
+  it('preload: setup.copy sends the text alone', async () => {
+    expect(await api.setup.copy('banktags,1,x', 'stray')).toBe(`answer to ${CHANNELS.setupCopy}`);
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[CHANNELS.setupCopy, 'banktags,1,x']]);
   });
 
   it('account.setManual and setup.choose send no account id of their own making', async () => {

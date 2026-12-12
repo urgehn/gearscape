@@ -16,6 +16,7 @@ import { isUnlockId } from '../../shared/account.js';
 import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
+import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks } from '../components/goalPanel.js';
@@ -503,6 +504,11 @@ const view = {
 
     'setup-risk'(ctx) {
       return toggleRiskMode(ctx, shownSetup(ctx.data, ctx.state));
+    },
+
+    // "Copy to RuneLite" of the setup on screen (copySetup.js).
+    'setup-copy'(ctx, dataset) {
+      return copySetup(ctx, shownSetup(ctx.data, ctx.state), dataset.format);
     },
 
     // Getting there of a page: the other ways of a place, and "I have this" (gettingThere.js).

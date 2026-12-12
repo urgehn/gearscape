@@ -202,6 +202,8 @@ const STATES = [
   { open: 'vorkath' },
   { open: 'vorkath', goal: NEXT_GOALS.boss, expanded: { weapon: true }, inventoryTab: 1, onTask: { vorkath: true } },
   { open: 'zulrah', goal: NEXT_GOALS.zulrah, onTask: { vorkath: true } },
+  // "Copy to RuneLite" opened at the head of a setup.
+  { open: 'vorkath', goal: NEXT_GOALS.boss, shared: { folds: { copy: true } } },
   // A boss of the Wilderness.
   { open: 'vetion', goal: NEXT_GOALS.vetion },
   // Next steps: the page of a step of each kind, and the groups shown further.
@@ -226,7 +228,7 @@ const STATES = [
   { order: 'name', caShown: 20 },
   { shared: { folds: { diaryArea: { morytania: true, 'kourend-and-kebos': true }, caGroup: { 'aberrant-spectre': true, 'abyssal-sire': true }, diaryRewards: true } } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
+  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
 ];
 
 function deepFreeze(value) {

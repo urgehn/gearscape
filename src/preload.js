@@ -64,6 +64,8 @@ contextBridge.exposeInMainWorld('gearscape', {
       }),
     // accountId: as for account.setManual.
     choose: (activityId, variantId, accountId) => ipcRenderer.invoke(CHANNELS.setupChoose, { accountId, activityId, variantId }),
+    // text: a setup as exportSetup.js writes it for RuneLite. → whether it is on the clipboard now.
+    copy: callWith(CHANNELS.setupCopy),
   },
   slayer: {
     get: call(CHANNELS.slayerGet),

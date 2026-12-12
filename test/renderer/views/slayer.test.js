@@ -63,7 +63,7 @@ describe('slayer view', () => {
     expect(slayer.title).toBe('Slayer');
     expect(slayer.reloadOn).toEqual(['data-status']);
     expect(Object.keys(slayer.actions)).toEqual([
-      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-risk', 'slayer-choose', 'slayer-monster',
+      'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-risk', 'setup-copy', 'slayer-choose', 'slayer-monster',
       'travel-place', 'travel-have',
     ]);
     expect(slayer.inputs).toEqual({});

@@ -16,6 +16,7 @@ export const FOLDS = Object.freeze([
   'why', // the lines that say why a setup is the one shown (setupPanel.js)
   'key', // what the marks of a setup mean (setupDoll.js)
   'examples', // the wiki's other examples of a setup's page, and its other inventories beside one of the setup's own (setupDoll.js)
+  'copy', // the setup as text for two RuneLite plugins (copySetup.js)
   'setups', // the setups of a page that are not whole gear tables (setupPanel.js)
   'positives', // what speaks for a boss that is ready (views/bosses.js)
   'filters', // the filters of the boss list that are not its state (views/bosses.js)

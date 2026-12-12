@@ -15,6 +15,7 @@ import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
+import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
@@ -717,6 +718,11 @@ const view = {
     // is shown again even when saving failed (toggleRiskMode).
     'setup-risk'(ctx) {
       return toggleRiskMode(ctx, shownSetup(ctx));
+    },
+
+    // "Copy to RuneLite" of the setup on screen (copySetup.js).
+    'setup-copy'(ctx, dataset) {
+      return copySetup(ctx, shownSetup(ctx), dataset.format);
     },
 
     // The order of the list is a setting of the app: it holds for every account and is there

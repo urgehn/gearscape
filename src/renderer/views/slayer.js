@@ -11,6 +11,7 @@ import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
+import { copySetup } from '../components/copySetup.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
@@ -333,6 +334,11 @@ const view = {
     // view keeps it for a boss. The view is shown again even when saving failed (toggleRiskMode).
     'setup-risk'(ctx) {
       return toggleRiskMode(ctx, shownSetup(ctx.data));
+    },
+
+    // "Copy to RuneLite" of the setup on screen (copySetup.js).
+    'setup-copy'(ctx, dataset) {
+      return copySetup(ctx, shownSetup(ctx.data), dataset.format);
     },
 
     // Shows another of the setups the task offers, stored for the account and the task. Only a
