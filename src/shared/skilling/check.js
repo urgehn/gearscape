@@ -28,8 +28,8 @@ function namesFor(table, where, slot) {
 // result: a SetupResult of bank mode with a known bank. rules: the SkillRules of its call (place.js), or
 // null, which answers for no skilling setup. fault(where, what) records a broken rule:
 //   K1  no slot is filled or judged by what it gives in a fight
-//   K2  no tool above the levels, and none the account cannot wield, is worn; the tool the weapon slot
-//       says is carried can be used, and cannot be wielded
+//   K2  no tool above the levels, and none the account cannot wield, is worn, nor a piece of an outfit below
+//       its level; the tool the weapon slot says is carried can be used, and cannot be wielded
 //   K3  no worn slot is blank while the bank holds a usable item that helps the skill in it, but where
 //       the wiki says to wear none or a two-handed weapon takes the hand; not asked under a risk profile
 //       that is on, which leaves out what costs too much to lose
@@ -46,6 +46,7 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
   const wields = (id) => wieldBar(tools.toolOfId(id), id, ctx, call) === null;
   const pickOf = (slot) => result.slots?.[slot]?.pick?.ownedId ?? null;
   const carried = result.slots?.weapon?.tool ?? null;
+  const everywhere = { place: null, skills: table.skills.map((row) => row.skill) };
 
   for (const slot of WORN_SLOTS) {
     const shown = result.slots?.[slot];
@@ -53,6 +54,8 @@ export function checkSkilling(result, rules, ctx, call, fault, { below = false }
     if (OF_A_FIGHT.includes(shown.reason?.code)) fault(slot, `K1: ${shown.reason.code} stands in a skilling setup`);
     const id = pickOf(slot);
     if (id !== null) {
+      const asks = namesFor(table, everywhere, slot).filter(({ requires }) => !isMet(requires)).flatMap(({ name }) => index.equipmentIdsOfName(name));
+      if (asks.includes(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wear it`);
       if (tools.toolOfId(id) === null) continue;
       if (!canUse(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot use it`);
       if (!wields(id)) fault(slot, `K2: ${nameOf(id)} is worn, and the account cannot wield it`);

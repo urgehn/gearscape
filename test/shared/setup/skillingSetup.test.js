@@ -181,6 +181,56 @@ describe('what a skilling setup wears where the wiki list is open', () => {
   });
 });
 
+describe('what a skilling setup passes over', () => {
+  it('a piece below the level it is worn at, on a list of the wiki too', () => {
+    const low = { ...HIGH, woodcutting: 30, farming: 30, fishing: 30 };
+    const forestry = { weapon: ['Rune axe'], head: ['Forestry hat / Lumberjack hat', 'Graceful hood'] };
+    const { head } = setup(placeOf(forestry, 'skilling:forestry'), holding(['Lumberjack hat', 'Graceful hood'], low)).slots;
+    expect(head).toMatchObject({ pick: { name: 'Graceful hood', wikiRow: 2 } });
+    expect(skipped(head)).toContainEqual(['Lumberjack hat', 'Lumberjack hat: needs 44 Woodcutting. You have 30.']);
+    // A Spirit angler piece asks for one level more than an Angler one.
+    const tempoross = { head: ['Spirit angler headband', 'Angler hat'] };
+    expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'], { fishing: 34 })).slots.head.pick.name).toBe('Angler hat');
+    expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'], { fishing: 33 })).slots.head).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'noHelp', skill: 'Fishing' }) });
+    // A level that is not known blocks nothing.
+    expect(setup(placeOf(tempoross, 'boss:tempoross'), holding(['Angler hat'])).slots.head.pick.name).toBe('Angler hat');
+  });
+
+  it('each item once', () => {
+    const low = { ...HIGH, woodcutting: 30 };
+    const names = (activity, held) => setup(activity, holding(held, low)).slots.head.skipped.map((skip) => skip.ref.wikiName);
+
+    expect(names(generalActivity('woodcutting'), ['Lumberjack hat']).filter((name) => name === 'Lumberjack hat')).toHaveLength(1);
+    expect(names(placeOf({ head: ['Lumberjack hat'] }, 'skilling:forestry'), ['Lumberjack hat'])).toEqual(['Lumberjack hat']);
+  });
+
+  it('what the user marked, first, and the empty slot says that it is why', () => {
+    const marking = (held, marked) => accountWith({ bank: items(held), skills: levels(HIGH), manual: { unusable: marked.map(idOf) } });
+    const list = { weapon: ['3rd Age pickaxe', 'Crystal pickaxe', 'Infernal pickaxe / Dragon pickaxe', 'Rune pickaxe'] };
+    const { weapon } = setup(placeOf(list), marking(['Rune pickaxe'], ['Rune pickaxe'])).slots;
+    expect(weapon).toMatchObject({ pick: null, reason: reason('KEEP_EMPTY', { why: 'marked', weapon: 'Rune pickaxe' }) });
+    expect(said(weapon)).toBe('Empty: you marked the Rune pickaxe as something you cannot use.');
+    expect(weapon.skipped).toHaveLength(3);
+    expect(skipped(weapon)[0]).toEqual(['Rune pickaxe', 'Rune pickaxe: you marked it as something you cannot use.']);
+    // One that stands on no list of the wiki is named as well, in the weapon slot and in any other.
+    const off = setup(placeOf({ weapon: ['Crystal pickaxe'] }), marking(['Iron pickaxe', 'Graceful hood'], ['Iron pickaxe', 'Graceful hood'])).slots;
+    expect(off.weapon.reason.params).toEqual({ why: 'marked', weapon: 'Iron pickaxe' });
+    expect(off.head.reason.params).toEqual({ why: 'marked', weapon: 'Graceful hood' });
+    // Beside another that is worn it is passed over, and the slot is not empty.
+    const other = setup(placeOf(list), marking(['Rune pickaxe', 'Iron pickaxe'], ['Rune pickaxe'])).slots.weapon;
+    expect(other).toMatchObject({ pick: { name: 'Iron pickaxe' } });
+    expect(skipped(other)[0][0]).toBe('Rune pickaxe');
+  });
+
+  it('a tool that cannot be wielded is offered for no special attack', () => {
+    const list = { weapon: ['Dragon axe', 'Rune axe'], special: ['Dragon axe'] };
+    const held = ['Dragon axe', 'Rune axe'];
+
+    expect(setup(placeOf(list, 'skilling:fishing-trawler'), holding(held, { ...HIGH, attack: 30 })).special).toEqual([]);
+    expect(setup(placeOf({ weapon: ['Rune axe'], special: ['Dragon axe'] }, 'skilling:fishing-trawler'), holding(held, HIGH)).special).toMatchObject([{ ref: { wikiName: 'Dragon axe' } }]);
+  });
+});
+
 describe('a composed table and the groups of the skilling pages', () => {
   it('an alternative that carries its own reason is worn for it, and is passed over for its level', () => {
     const activity = structuredClone(placeOf({ head: ['Prospector helmet', 'Graceful hood'] }, 'skilling:mining'));
@@ -549,6 +599,11 @@ describe('checkSetup() of a skilling setup', () => {
     expect(broken(placeOf(PICKAXES), account, ({ slots }) => Object.assign(slots.weapon, { pick: pickOf('Dragon pickaxe') }))).toEqual(['weapon: K2: Dragon pickaxe is worn, and the account cannot use it']);
     const weak = holding(['Rune pickaxe'], { mining: 45, attack: 30 });
     expect(broken(placeOf(PICKAXES), weak, ({ slots }) => Object.assign(slots.weapon, { pick: pickOf('Rune pickaxe'), tool: undefined }))).toContain('weapon: K2: Rune pickaxe is worn, and the account cannot wield it');
+  });
+
+  it('K2: no piece of an outfit below the level it is worn at', () => {
+    const account = holding(['Rune axe', 'Lumberjack hat', 'Graceful hood'], { ...HIGH, woodcutting: 43 });
+    expect(broken(placeOf({ head: ['Lumberjack hat'] }, 'skilling:forestry'), account, ({ slots }) => Object.assign(slots.head, { pick: pickOf('Lumberjack hat') }))).toEqual(['head: K2: Lumberjack hat is worn, and the account cannot wear it']);
   });
 
   it('K3: no blank slot while the bank holds something that helps', () => {

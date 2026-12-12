@@ -449,6 +449,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       const { ownedId } = found;
       // What a copy's own row says is true of the copy, not of every item of the wiki's name.
       const copy = failing(copyConditions(alt, ownedId), [ownedId], index.nameOf(ownedId), state)
+        ?? skillRules?.wearSkip(ownedId, item)
         ?? (asWeapon && shieldLock !== null && takesBothHands(ownedId)
           ? { reason: reason('SKIP_TWO_HANDED', { item, shield: shieldName, against: shieldLock.state.against }) }
           : null)
@@ -466,6 +467,17 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     }
   }
 
+  // Adds an alternative to the few passed over that are named. In a skilling setup one the user marked
+  // stands first, in the place of one that was only not found.
+  function passOver(passed, skip) {
+    if (skillRules !== null && isMarked(skip)) {
+      const notFound = passed.length < SKIPPED_SHOWN ? -1 : passed.findLastIndex((each) => each.reason.code === 'NOT_FOUND');
+      if (notFound >= 0) passed.splice(notFound, 1);
+      if (passed.length < SKIPPED_SHOWN) passed.unshift(skip);
+    } else if (passed.length < SKIPPED_SHOWN) passed.push(skip);
+  }
+  const isMarked = (skip) => skip.reason.code === 'SKIP_MARKED_UNUSABLE';
+
   // Walks the entries of one list. `veto` may pass an alternative over before it is judged.
   // → { entry, found, passed } for the first that is accepted; { none: true, passed } when a
   // "None" row comes first; else { passed }. `passed`: the first few passed over with a reason.
@@ -475,7 +487,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       if (entry.none) return { none: true, passed };
       const judged = veto?.(entry.alt) ?? judge(entry.alt, state);
       if (judged.ok) return { entry, found: judged.found, passed };
-      if (judged.reason && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: judged.reason });
+      if (judged.reason) passOver(passed, { alt: entry.alt, reason: judged.reason });
     }
     return { passed };
   }
@@ -659,10 +671,15 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   function ladderSlot(slot, passed, state, explain, veto = null) {
     if (skillRules === null) return { slot: emptySlot('noneFound', passed, state, explain), vetoed: false };
     const { hits: [hit], skips, vetoed } = skillRules.hits(slot, ladderAllows(state, veto));
-    const own = skips.slice(0, SKIPPED_SHOWN).map((skip) => ({ view: heldView(skip.ownedId), reason: skip.reason }));
+    const unsaid = ({ ownedId }) => !passed.some((skip) => skip.alt?.ref.itemIds.includes(ownedId) === true);
+    const own = skips.filter(unsaid).slice(0, SKIPPED_SHOWN).map((skip) => ({ view: heldView(skip.ownedId), reason: skip.reason }));
     const all = [...passed.slice(0, SKIPPED_SHOWN - Math.min(1, own.length)), ...own].slice(0, SKIPPED_SHOWN);
     if (hit !== undefined) return { slot: slotOf({ found: hit.found, reason: hit.reason, passed: all, state, explain }), vetoed: false };
-    return { slot: slotOf({ reason: reason('KEEP_EMPTY', skillRules.empty()), passed: all, state, explain }), vetoed };
+    // Empty because of what the user marked, where something is marked that would help.
+    const marks = [...all.filter(isMarked), ...skillRules.marked(slot).map((ownedId) => ({ ownedId })).filter(unsaid)
+      .map(({ ownedId }) => ({ view: heldView(ownedId), reason: reason('SKIP_MARKED_UNUSABLE', { item: index.nameOf(ownedId) }) }))];
+    const why = marks.length === 0 ? skillRules.empty() : { why: 'marked', weapon: marks[0].reason.params.item };
+    return { slot: slotOf({ reason: reason('KEEP_EMPTY', why), passed: [...marks, ...all.filter((skip) => !isMarked(skip))].slice(0, SKIPPED_SHOWN), state, explain }), vetoed };
   }
 
   // The weapon slot says which tool the setup carries in its place, where it carries one: the
@@ -682,6 +699,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (tool !== undefined) return worn(slotOf({ found: tool.found, reason: tool.reason, passed: [...refused, ...passed].slice(0, SKIPPED_SHOWN), state, explain }), tool.found);
     const { slot } = ladderSlot('weapon', passed, state, explain, state.veto ?? null);
     if (slot.pick !== null) return worn(slot, heldCopy(slot.pick.ownedId));
+    if (skillRules.carried === null) return { ...none, slot };
     return { ...none, slot: slotOf({ reason: reason('KEEP_EMPTY', skillRules.emptyWeapon()), passed, state, explain }) };
   }
 
@@ -814,7 +832,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
         // A weapon the wiki writes in several rows ("Tumeken's shadow + …" three times) is
         // passed over once.
         const said = passed.some((skip) => skip.alt.ref.wikiName === entry.alt.ref.wikiName && skip.reason.code === judged.reason?.code);
-        if (!one && !two && judged.reason && !said && passed.length < SKIPPED_SHOWN) passed.push({ alt: entry.alt, reason: judged.reason });
+        if (!one && !two && judged.reason && !said) passOver(passed, { alt: entry.alt, reason: judged.reason });
       }
       if (one || two) break;
     }
@@ -1182,6 +1200,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       if (alt.ref.kind === 'text' || special.some((entry) => entry.ref.wikiName === alt.ref.wikiName)) continue;
       const found = ownership.find({ itemIds: alt.ref.itemIds.filter((id) => ownership.qty(id) > used(id)) });
       if (!found || found.marked || found.cls === 'broken') continue;
+      // A tool the account cannot wield strikes with no special attack.
+      if (skillRules !== null && skillRules.weaponSkip(found.ownedId, alt.ref.wikiName) !== null) continue;
       special.push({ ref: refView(alt.ref), owned: true, ownedId: found.ownedId });
     }
     return special;

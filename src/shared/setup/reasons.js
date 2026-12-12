@@ -637,8 +637,9 @@ const CATALOGUE = {
     // A Wilderness setup (W§6.4): nothing found may be worn here under the limit.
     riskLimit: 'Empty: nothing found for this slot in your synced bank may be worn under your limit of {limit} gp.',
     // A skilling setup (the stage 3b part 2 plan, section 7): nothing of the skill was found for the
-    // slot, or its tool is carried.
+    // slot, the user marked what was, or its tool is carried.
     noHelp: 'Empty: nothing found in your synced bank helps {skill} in this slot.',
+    marked: 'Empty: you marked the {weapon} as something you cannot use.',
     toolCarried: (params) => (has(params.requirement)
       ? 'Empty: wielding the {weapon} needs {requirement} and you have {have}, so it is carried.'
       : 'Empty: the {weapon} cannot be wielded, so it is carried.'),

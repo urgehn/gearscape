@@ -92,6 +92,9 @@ function toolsInOrder(kind, weapons, where, tools, ctx, call) {
 //     weaponSkip(ownedId, item, { tool, alt }) → null, or { reason: Reason|null } for an item the weapon slot
 //       does not wear: a tool whose level is too low, that cannot be wielded, or another than `tool`, the one
 //       toolFor() chose; and what is no tool, where it stands behind that tool on a list that is for one
+//     wearSkip(ownedId, item) → the same for an item of any slot whose outfit asks for a level the account
+//       is known to miss, whatever list names it; null where it misses none
+//     marked(slot) → [ownedId]: the held items that would help in the slot, were they not marked
 //     toolFor(veto) → { ownedId, at, inRow } of the first tool the weapon slot may wear, or null
 //     wornTools(veto) → [{ found, reason, refused }]: the tools of the kind the weapon slot may wear, in their
 //       order; refused: what veto(ownedId) says of it, or null. [] where one is carried
@@ -104,7 +107,7 @@ function toolsInOrder(kind, weapons, where, tools, ctx, call) {
 //     whyOf(why, conditions) → the Reason of an alternative of a composed list (alt.why), with what of
 //       its conditions is not known of the account
 //     empty() → the params of KEEP_EMPTY for a slot nothing helps in
-//     emptyWeapon() → the same for the weapon slot, which says where the tool went
+//     emptyWeapon() → the same for the weapon slot where the tool is carried
 //   }
 export function skillRulesOf(ctx, call) {
   const index = ctx?.skilling ?? null;
@@ -165,6 +168,16 @@ export function skillRulesOf(ctx, call) {
     return { reason: unwielded.plain === true ? null : cantWear(item, { t: 'skill', skill: unwielded.skill, level: unwielded.level }, ctx) };
   }
 
+  const wearSkip = (ownedId, item) => whyNot(item, index.wearsOf(ownedId));
+
+  function marked(slot) {
+    const ofTools = slot === 'weapon' && kind !== null ? tools.kinds[kind].rows.map((row) => ({ ids: row.itemIds, requires: toolAsks(row) })) : [];
+    const ofLadder = index.ladder(where, slot).filter((rung) => rung.kind !== 'tool')
+      .flatMap((rung) => rung.names.map((name) => ({ ids: rung.itemIds[name].filter((id) => ctx.index.equipmentFor(id)?.slot === slot), requires: rung.requiresOf[name] ?? rung.requires })));
+    return [...ofTools, ...ofLadder].filter(({ requires }) => leavesOf(requires).every((condition) => answer(condition) !== 'unmet'))
+      .flatMap(({ ids }) => ids.filter((id) => ownership.qty(id) > 0 && ownership.marked(id)).slice(0, 1));
+  }
+
   // What of a requirement is not known of the account, in words; null where all of it is known.
   function unknownOf(condition) {
     const open = leavesOf(condition).find((leaf) => ['skill', 'quest'].includes(leaf.t) && answer(leaf) === 'unknown');
@@ -214,6 +227,8 @@ export function skillRulesOf(ctx, call) {
     carried,
     beside,
     toolFor,
+    marked,
+    wearSkip,
     weaponSkip,
     whyTool,
     whyNot,
@@ -221,9 +236,7 @@ export function skillRulesOf(ctx, call) {
     hits,
     whyOf: (why, conditions) => index.whyOf(why, ownership, { unknown: unknownOf({ t: 'all', of: conditions }) }),
     empty: () => ({ why: 'noHelp', skill }),
-    emptyWeapon: () => (carried === null
-      ? { why: 'noHelp', skill }
-      : { why: 'toolCarried', weapon: carried.name, ...(bar.plain === true ? {} : { requirement: `${bar.level} ${skillName(bar.skill)}`, have: bar.have }) }),
+    emptyWeapon: () => ({ why: 'toolCarried', weapon: carried.name, ...(bar.plain === true ? {} : { requirement: `${bar.level} ${skillName(bar.skill)}`, have: bar.have }) }),
   };
   return rules;
 }

@@ -15,6 +15,7 @@ const PREFIX = 'skilling:';
 //       activity that is fought or that the table does not know. tool: what the first of the skills
 //       works with ('pickaxe').
 //     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
+//     wearsOf(id) → a Condition on wearing an item of the outfits and the single items, or null for none
 //     idsOf(name) → [id], every item a wiki name of the table stands for, in every version
 //     outfitFound(key, ownership) → { found, total, missing }: the slots of an outfit a piece of which
 //       is held whole
@@ -50,6 +51,16 @@ export function buildSkillIndex(table, index) {
     return idsOfNames.get(name);
   }
 
+  let asked = null;
+  function wearsOf(id) {
+    if (asked === null) {
+      const pieces = Object.values(table.outfits).flatMap((outfit) => Object.values(outfit.pieces).flat().map((name) => [name, outfit.requiresOf?.[name] ?? outfit.requires]));
+      const items = table.skills.flatMap((row) => row.items.flatMap((item) => item.names.map((name) => [name, item.requires])));
+      asked = new Map([...items, ...pieces].filter(([, requires]) => requires !== null).flatMap(([name, requires]) => idsOf(name).map((each) => [each, requires])));
+    }
+    return asked.get(id) ?? null;
+  }
+
   const ladders = new Map();
   function ladder(where, slot) {
     const key = `${where.skills.join()} ${where.place} ${slot}`;
@@ -76,5 +87,5 @@ export function buildSkillIndex(table, index) {
     return reason(why.code, params, why.sourceUrl);
   }
 
-  return Object.freeze({ table, tools, placeOf, ladder, idsOf, outfitFound, whyOf });
+  return Object.freeze({ table, tools, placeOf, ladder, wearsOf, idsOf, outfitFound, whyOf });
 }

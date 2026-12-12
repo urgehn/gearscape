@@ -416,6 +416,7 @@ const SENTENCES = [
     'Empty: wielding the Rune pickaxe needs 40 Attack and you have 30, so it is carried.',
   ],
   ['KEEP_EMPTY', { why: 'toolCarried', weapon: 'Harpoon' }, 'Empty: the Harpoon cannot be wielded, so it is carried.'],
+  ['KEEP_EMPTY', { why: 'marked', weapon: 'Rune pickaxe' }, 'Empty: you marked the Rune pickaxe as something you cannot use.'],
   ['SPECIAL_MAIN', { why: 'noneFound' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because none of the listed main weapons was found in your synced bank."],
   ['SPECIAL_MAIN', { why: 'passedOver' }, "On the wiki's special-attack list for this setup. Worn as the main weapon because the listed main weapons found in your synced bank were passed over."],
   // 9.2
