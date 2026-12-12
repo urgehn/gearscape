@@ -12,7 +12,7 @@
 // The rule is kept narrow, because a list can leave an item out on purpose:
 //   - The order must be clear (CLEAR): at least five lists place the one above the other or below it, nine
 //     of ten of them above, and so do more than half of all that name both.
-//   - Both do the same job: the item is of the combat class of the table, or gives that class more than what
+//   - Both do the same job: the item is of the style of the weapon in hand, or gives that style more than what
 //     it replaces (Avernic treads (max) for Dragon boots), and what it replaces is worn for its bonuses, not
 //     for an effect (PROTECTS, itemJobs.js, WORN_FOR_BONUSES).
 //   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
@@ -39,7 +39,7 @@
 //   - The tables of a skilling boss are left as they are, and every setup for the Wilderness, where cheap
 //     gear is listed to be lost: by its zone, the way through it (King Black Dragon) included, by the name
 //     of the table, or because its monsters live there alone (isOfWilderness()).
-//   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
+//   - Where the gear is not all for the style of the weapon nothing is judged by that style: in a table
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
 //     salamander in hand. Where it is the body and the legs alone that are hardly of it (ranged armour worn
 //     in melee, for its magic defence), the listed armour stays, and the other slots are judged.
@@ -61,7 +61,7 @@ import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
-import { gearClass, gives, weaponFacts } from './weapons.js';
+import { gearClass, gives, isOfNoOneStyle } from './weapons.js';
 
 // How clear the order must be, of { shared, aAbove, bAbove }. The lists that name both and place neither
 // higher name them side by side, and speak for neither: 14 of 65 name the Oathplate chest beside the Bandos
@@ -158,42 +158,41 @@ function isOfWilderness(ctx, { activity, variant, zone = null, wilderness }) {
   return masters.length > 0 && masters.every(isWildernessMaster);
 }
 
-// How many of the items a table lists in some slots are of its own class, and how many are of any.
-function ownOf(ctx, variant, slots) {
-  const classes = slots.flatMap((slot) => altsOf(variant.gear?.slots?.[slot])).map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
-  return { own: classes.filter((cls) => cls === variant.combatClass).length, all: classes.length };
+// How many of the items a table lists in some slots are of a class, and how many are of any.
+function ownOf(ctx, variant, slots, cls) {
+  const classes = slots.flatMap((slot) => altsOf(variant.gear?.slots?.[slot])).map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((each) => each !== null);
+  return { own: classes.filter((each) => each === cls).length, all: classes.length };
 }
 
-// Whether the worn gear of a table is of another style than the table: fewer than one in four of the
-// items that are of a class are of the table's own. The Abyssal Sire's table with a bow for the first
-// phase has 2 of 24. A count of one half would not do: what every style wears (an Amulet of fury, Barrows
-// gloves) is of the melee class by its bonuses, and a modest magic table (Barrows, 8 of 27) lists much of it.
-function isOfOtherStyle(ctx, variant) {
+// Whether the worn gear of a table is of another style than the setup is worn for: fewer than one in four
+// of the items that are of a class are of that style. The Abyssal Sire's table with a bow for the first
+// phase has 2 of 24, and a table for magic names little for who brings the bow of its third row. A count of
+// one half would not do: what every style wears (an Amulet of fury, Barrows gloves) is of the melee class by
+// its bonuses, and a modest magic table (Barrows, 8 of 27) lists much of it.
+function isOfOtherStyle(ctx, variant, cls) {
   if (!COMBAT_CLASSES.includes(variant?.combatClass)) return false;
-  const { own, all } = ownOf(ctx, variant, ORDERED_SLOTS);
+  const { own, all } = ownOf(ctx, variant, ORDERED_SLOTS, cls);
   return own * 4 < all;
 }
 
 // Whether the armour of a table is listed for what it keeps off: of the items of the body no more than one
-// in three is of the table's style, and no more of those of the legs. Against the Corporeal Beast, K'ril
+// in three is of the style of the setup, and no more of those of the legs. Against the Corporeal Beast, K'ril
 // Tsutsaroth, Sarachnis and the Waterfiends a melee list names Masori, Moon and Karil's armour for its magic
 // defence, which the armour of melee lowers; the order of all lists knows nothing of that. One of the two
 // slots alone says nothing: a list for modest gear names what little there is (the Royal Titans, one in
 // three of the legs).
 const ARMOUR = ['body', 'legs'];
-const isArmourForDefence = (ctx, variant) => ARMOUR.every((slot) => {
-  const { own, all } = ownOf(ctx, variant, [slot]);
+const isArmourForDefence = (ctx, variant, cls) => ARMOUR.every((slot) => {
+  const { own, all } = ownOf(ctx, variant, [slot], cls);
   return all > 0 && own * 3 <= all;
 });
 
-// An atlatl shoots by the strength bonus of melee gear, and a salamander fights in any of the three styles.
-const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || weaponFacts(weaponRow).takes === 'atlatlDart';
-
 // ctx: the SetupContext. call: the SetupCall, with its variant. weaponRow: the weapon in hand, or null.
+// cls: the style of that weapon; without one the table is held against its own.
 // → whether the order is asked at all in a slot of the setup, of a listed pick and of a fill alike.
-export function asksOrder(ctx, call, slot, weaponRow = null) {
+export function asksOrder(ctx, call, slot, weaponRow = null, cls = call.variant?.combatClass) {
   return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call.activity?.skilling !== true
-    && call.variant?.closed !== true && !isOfWilderness(ctx, call) && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant);
+    && call.variant?.closed !== true && !isOfWilderness(ctx, call) && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call.variant, cls);
 }
 
 // Whether an item keeps off what the monsters of the activity do, by the table of required items: a
@@ -324,7 +323,7 @@ export function isOfWholeSet(ctx, worn, slot) {
 // order (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield
 // has 7 strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row,
 // held id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only
-// where the rule applies. cls: the combat class of the setup.
+// where the rule applies. cls: the style the setup is worn for, that of the weapon in hand.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
 // best by its bonuses. A listed pick gives way to two more: to what stands above a higher row of its list
@@ -332,7 +331,7 @@ export function isOfWholeSet(ctx, worn, slot) {
 // with { metric, value, than } in the place of the lists).
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   const name = ctx.index.nameOf(pickId);
-  if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow)) return null;
+  if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow, weaponRow === null ? undefined : cls)) return null;
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
@@ -341,7 +340,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
       ?? (place === null ? null : aboveHigher(ctx, call, slot, { id, pickId, place, cls }) ?? betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
     .filter(({ by }) => by !== null);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
-  if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant)) return null;
+  if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant, cls)) return null;
   // What does the job gives the class something (doesItsJob()), so each of them has a place here.
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => byBonus.indexOf(row);

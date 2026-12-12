@@ -52,6 +52,19 @@ export function weaponFacts(row) {
   return { cls: classOf(row), twoHanded: row?.isTwoHanded === true, takes: takes(row) };
 }
 
+// Whether a weapon is of no one style: an atlatl shoots by the strength bonus of melee gear, and a salamander
+// fights in any of the three.
+export const isOfNoOneStyle = (row) => row?.category === 'Salamander' || takes(row) === 'atlatlDart';
+
+// The style a setup fights in, by the weapon in hand. cls: the class of its table, or null.
+// → 'melee'|'ranged'|'magic': that of the weapon, whatever row 1 of the table names. A staff that deals magic
+// damage casts in a table for magic, however hard it hits (Ahrim's staff, the Staff of the Dead). null without
+// a weapon, and with one of no one style: the table then says what the setup is worn for.
+export function styleInHand(row, cls = null) {
+  if (row === null || typeof row !== 'object' || isOfNoOneStyle(row)) return null;
+  return cls === 'magic' && STAFF_CATEGORIES.has(row.category) && num(row.bonuses?.magic_str) > 0 ? 'magic' : classOf(row);
+}
+
 // The fewest ticks an attack takes. equipment.json gives every weapon a speed of 3 to 9; the
 // weapon-slot items that are none (greegrees, crates, flags, toys) have 0 or -1.
 const MIN_ATTACK_TICKS = 2;

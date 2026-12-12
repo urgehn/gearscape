@@ -32,7 +32,7 @@ import { WORN_SLOTS } from './gearCell.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
 import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
-import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isUsableWeapon, labelClass, labelHint, listedWeaponRows, styleInHand, weaponFacts } from './weapons.js';
 
 // How many passed-over items a slot keeps, and how many of them a WIKI_RANK sentence names.
 const SKIPPED_SHOWN = 3;
@@ -717,7 +717,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     if (hit === null) return null;
     const details = [reason('SET_COMPANION', { set: forcedSet.label, need: 'weapon' })];
     const slot = slotOf({ entry: hit.entry, found: hit.found, reason: rankReason(hit.entry, hit.passed), passed: hit.passed, state, explain, details });
-    return { slot, found: hit.found, row: index.equipmentFor(hit.found.ownedId), wikiRow: hit.entry.row, fill: false, mismatch: null, switched: hit.entry.part > 0 };
+    return { slot, found: hit.found, row: index.equipmentFor(hit.found.ownedId), wikiRow: hit.entry.row, fill: false, mismatch: null };
   }
 
   // The enhancer a note of the table asks for (D14, D17), worn from its slot's list as any listed
@@ -787,7 +787,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const details = choice ? [choice] : [];
     const slot = slotOf({ ...winner, reason: rankReason(winner.entry, passed), passed, state, explain, details, alternative });
     // A weapon of a later part is one the wiki lists as a switch of the setup.
-    return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch, switched: winner.entry.part > 0 };
+    return { slot, found: winner.found, row: winner.row, wikiRow: winner.entry.row, fill: false, mismatch };
   }
 
   // Steps 4 and 5 with the label hint of 8.4. → { slot, found, row, wikiRow, fill, mismatch }
@@ -930,14 +930,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     return { slot, found, row: filled.row, wikiRow: null, fill: true, mismatch };
   }
 
-  // The class the open slots are filled for: the setup's, else the one its label names, else
-  // that of the weapon in hand. Where the weapon in hand is one the wiki lists as a switch (a
-  // blowpipe behind "Scythe of Vitur +"), the setup is worn in that weapon's style, and the
-  // open slots follow it, as the parts of a table written for switching do.
-  const fillClass = (weapon) => {
-    const inHand = weapon.row ? weaponFacts(weapon.row).cls : null;
-    return weapon.switched === true ? inHand : cls ?? namedClass ?? inHand;
-  };
+  // The class the open slots are filled for, and the wiki's order is asked for: that of the weapon
+  // in hand (styleInHand()), whatever row 1 of the table names. A bow of row 2 under Tumeken's shadow
+  // is worn with ranged gear, and so is a blowpipe behind "Scythe of Vitur +". Without a weapon, and
+  // with one of no one style, the class of the setup, else the one its label names.
+  const fillClass = (weapon) => styleInHand(weapon.row, cls ?? namedClass) ?? cls ?? namedClass ?? (weapon.row ? weaponFacts(weapon.row).cls : null);
 
   // The kind of ammunition an alternative of the ammunition list names ('other' for none).
   const ammoRowOfRef = (ref) => [ref.displayId, ...ref.itemIds].map((id) => (id === null ? null : index.equipmentFor(id))).find((each) => each?.slot === 'ammo') ?? null;
@@ -1062,7 +1059,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // part is read without the Wilderness rule's veto: it says which part is for the weapon, not
   // which item of it may be worn.
   function partOfFor(state, weapon) {
-    const weaponClass = weapon.row ? weaponFacts(weapon.row).cls : null;
+    const weaponClass = weapon.row ? styleInHand(weapon.row, cls ?? namedClass) ?? weaponFacts(weapon.row).cls : null;
     const plain = { ...state, veto: null };
     return variant?.multiStyle === true && weaponClass !== null
       ? (cell) => Math.max(0, cell.parts.findIndex((part) => part.tiers.some((tier) => tier.alts.some((alt) => {
@@ -1075,9 +1072,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // The slot of a held item the list does not name that is better than the one the list gave: the wiki's own
   // order places it clearly above that one or above a higher row, or says nothing and the item loses in no
   // bonus (better.js); null where there is none.
-  function betterPick(slot, hit, state, explain) {
+  function betterPick(slot, hit, state, weapon, explain) {
     const { entry, found, passed } = hit;
-    const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass, weaponRow: state.weapon?.row ?? null });
+    const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: fillClass(weapon), weaponRow: weapon.row });
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
     const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
@@ -1097,7 +1094,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // items (better.js) unasked: the pick is the list's, or the fill by its bonuses.
   function pickWorn(slot, state, weapon, explain, byOrder = true) {
     const hit = walkList(entriesOf(slot, partOfFor(state, weapon)), state);
-    if (hit.entry) return (byOrder ? betterPick(slot, hit, state, explain) : null) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
+    if (hit.entry) return (byOrder ? betterPick(slot, hit, state, weapon, explain) : null) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
     // Nothing of the list was found; whether another item of the bank would help is not asked.
     if (noFill) return emptySlot('noneFound', hit.passed, state, explain);

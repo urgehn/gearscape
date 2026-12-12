@@ -7,10 +7,10 @@
 
 import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES, WORN_AT } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
-import { slotMetric } from './fill.js';
+import { rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
-import { gearClass, gives, weaponFacts } from './weapons.js';
+import { gearClass, gives, labelClass, weaponFacts } from './weapons.js';
 
 const PURPOSE = /\b(tank|tribrid|hybrid|absorption|afk|1 defence|bulwark|low risk|smuggle|pure|free-to-play|agility|graceful|diary|dharok's|obsidian|(blood|blue|eclipse) moon|void|crystals)\b|^\s*defence\s*$/i;
 const MODEST = /\b(budget|(low|mid|entry) level|entry mode|early-game|learner|first cape)\b/i;
@@ -22,9 +22,32 @@ const altsOf = (part) => part.tiers.flatMap((tier) => tier.alts);
 const textsOf = (variant) => [variant?.label, variant?.tabLabel, variant?.style].filter((text) => typeof text === 'string');
 const isModest = (variant) => variant?.modest === true || textsOf(variant).some((text) => MODEST.test(text));
 
-// Where the order is asked for nothing at all. → what is wrong, in words that follow the two items; null
-// where the setup is open to it.
-function closedSetup(ctx, call, weaponRow) {
+// The style a setup is worn for: that of the weapon in hand, where it is of one, and else that of the table or
+// of its label. A staff that gives magic damage is for casting in a table for magic. null where none says.
+export function styleWorn(variant, weaponRow) {
+  const ofTable = ['melee', 'ranged', 'magic'].includes(variant?.combatClass) ? variant.combatClass : labelClass(variant);
+  if (!weaponRow) return ofTable;
+  const { cls, takes } = weaponFacts(weaponRow);
+  if (ofTable !== null && (weaponRow.category === 'Salamander' || takes === 'atlatlDart')) return ofTable;
+  return ofTable === 'magic' && /\bstaff$/i.test(weaponRow.category) && weaponRow.bonuses.magic_str > 0 ? 'magic' : cls;
+}
+
+// Whether a fill was chosen for another style than the setup fights in. row: its equipment row. metric: the
+// bonus its reason names. usable: the rows of what the setup can use in the slot. style: as styleWorn()
+// gives it. → what is wrong, in words that follow the name of the item; null for a fill of the style, and for
+// one with a bonus of no style (its defence, its prayer) that is still the best of them for the style.
+export function ofOtherStyle(slot, row, { metric, usable, style, weaponRow }) {
+  const own = FIGHTS_WITH[style];
+  if (own === undefined || own.includes(metric)) return null;
+  const inHand = weaponRow === null ? 'nothing' : weaponRow.name;
+  if (Object.values(FIGHTS_WITH).flat().includes(metric)) return `fills the slot for its ${metric}, and the setup fights with ${inHand}, for ${style}`;
+  const [best] = rankSlot(slot, usable, { cls: style, weaponRow });
+  return best === row || best === undefined ? null : `fills the slot for its ${metric}, and the setup fights with ${inHand}, for which ${best.name} is better`;
+}
+
+// Where the order is asked for nothing at all. cls: the style of the setup. → what is wrong, in words that
+// follow the two items; null where the setup is open to it.
+function closedSetup(ctx, call, weaponRow, cls) {
   const { activity, variant } = call;
   const texts = textsOf(variant);
   const masters = ctx.monstersOf(activity).flatMap((row) => listOf(row.assignedBy));
@@ -35,9 +58,9 @@ function closedSetup(ctx, call, weaponRow) {
   if (variant?.closed === true) return 'in a table whose items are chosen for something else';
   if (weaponRow?.category === 'Salamander' || (weaponRow && weaponFacts(weaponRow).takes === 'atlatlDart')) return `beside ${weaponRow.name}, which is of no one style`;
   const classes = WORN.flatMap((slot) => listOf(variant?.gear?.slots?.[slot])).flatMap((cell) => cell.parts).flatMap(altsOf)
-    .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
-  const own = classes.filter((cls) => cls === variant?.combatClass).length;
-  if (['melee', 'ranged', 'magic'].includes(variant?.combatClass) && own / classes.length < 0.25) return `in a table with ${own} of ${classes.length} worn items of its own style`;
+    .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((each) => each !== null);
+  const own = classes.filter((each) => each === cls).length;
+  if (['melee', 'ranged', 'magic'].includes(variant?.combatClass) && own / classes.length < 0.25) return `in a table with ${own} of ${classes.length} worn items of the style it is worn for`;
   return null;
 }
 
@@ -54,10 +77,10 @@ function closedTable(variant, place) {
 
 // Whether the list of a table names its armour for the defence it gives: no more than a third of the items of
 // the body, and of the legs, are of its style. → as closedSetup().
-function closedArmour(ctx, variant, slot) {
+function closedArmour(ctx, variant, slot, cls) {
   const [body, legs] = ['body', 'legs'].map((each) => {
     const classes = listOf(variant?.gear?.slots?.[each]).flatMap((cell) => cell.parts).flatMap(altsOf).map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId)));
-    return { own: classes.filter((cls) => cls === variant.combatClass).length, all: classes.filter(Boolean).length };
+    return { own: classes.filter((of) => of === cls).length, all: classes.filter(Boolean).length };
   });
   return ['body', 'legs'].includes(slot) && [body, legs].every(({ own, all }) => all > 0 && own / all < 0.34)
     ? `in a table whose armour is for its defence, ${body.own} of ${body.all} of body and ${legs.own} of ${legs.all} of legs for the style` : null;
@@ -90,7 +113,7 @@ function noBetter(ctx, variant, { slot, id, instead, cls, place, weaponRow }) {
   return place === null && !isModest(variant) && textsOf(variant).some((text) => /\bprayer\b/i.test(text)) ? 'and saves less prayer in a table for it' : null;
 }
 
-// id, instead, weaponRow: as gatesPassed() takes them. cls: the class of the table. said: the parameters of the
+// id, instead, weaponRow: as gatesPassed() takes them. cls: the style of the setup. said: the parameters of the
 // reason (HELD_BETTER). → [why the bonuses do not settle it], each a text that follows the names of the two: a
 // list that does settle it, a bonus that is lower, or a reason that says other than the bonuses do.
 export function lessInNothing(ctx, { slot, id, instead, cls, weaponRow, said }) {
@@ -109,8 +132,8 @@ export function lessInNothing(ctx, { slot, id, instead, cls, weaponRow, said }) 
 
 // id, instead, place: as gatesPassed() takes them. said: the parameters of the reason, which names an item of
 // a higher row of the list (through, throughRow). → [why that row does not settle it], as lessInNothing().
-export function throughNone(ctx, call, { slot, id, instead, place, said }) {
-  const { combatClass: cls, gear } = call.variant;
+export function throughNone(ctx, call, { slot, id, instead, place, cls, said }) {
+  const { gear } = call.variant;
   const isUsed = (each) => gearClass(ctx.index.equipmentFor(each)) === cls || gives(ctx.index.equipmentFor(each), cls);
   const through = listOf(gear?.slots?.[slot]).filter((cell) => cell.row === said.throughRow).flatMap((cell) => cell.parts)
     .flatMap((part) => (said.throughRow < place.row ? part.tiers : part.tiers.slice(0, said.throughRow === place.row ? place.tier - 1 : 0))).flatMap((tier) => tier.alts)
@@ -142,18 +165,15 @@ function breaksSet({ index, conditionIndex }, before, slot) {
 export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, before }) {
   const row = ctx.index.equipmentFor(id);
   const name = ctx.index.nameOf(instead);
-  const { combatClass } = call.variant ?? {};
-  // A fill is worn for the style of the weapon in hand, where that is not the table's.
-  const styles = (place === null && weaponRow ? [combatClass, weaponFacts(weaponRow).cls] : [combatClass]).filter((cls) => cls !== null);
+  const cls = styleWorn(call.variant, weaponRow);
   const asked = requiredFor(ctx, call).rows.filter((each) => each.slot === slot && each.conditional !== true && each.state !== 'immune');
-  const wrong = styles.map((cls) => noBetter(ctx, call.variant, { slot, id, instead, cls, place, weaponRow }));
   return [
     WORN.includes(slot) ? null : 'in a slot the order is not asked for',
-    closedSetup(ctx, call, weaponRow),
+    closedSetup(ctx, call, weaponRow, cls),
     place === null ? null : closedTable(call.variant, place),
-    place === null ? null : closedArmour(ctx, call.variant, slot),
+    place === null ? null : closedArmour(ctx, call.variant, slot, cls),
     place !== null && hasOtherJob(ctx, instead, name) ? 'which is worn for more than its bonuses' : null,
-    wrong.includes(null) ? null : wrong.find((what) => what !== 'and is of another style') ?? 'and is of another style',
+    noBetter(ctx, call.variant, { slot, id, instead, cls, place, weaponRow }),
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
     asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
     Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn there for more than its bonuses' : null,

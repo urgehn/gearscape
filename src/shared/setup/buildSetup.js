@@ -18,7 +18,7 @@ import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { listNameOf } from './better.js';
-import { gatesPassed, lessInNothing, throughNone } from './checkBetter.js';
+import { gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -1104,6 +1104,7 @@ export function checkSetup(result, ctx, call) {
     const least = Math.min(...priced.map(priceOf));
     return priced.filter((entry) => priceOf(entry) === least);
   };
+  const style = styleWorn(variant, weaponRow);
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
@@ -1122,6 +1123,9 @@ export function checkSetup(result, ctx, call) {
       if (read(most) > params.value) {
         fault(name, `${pick.name} is said to have the highest ${params.metric} among what this setup can use (${params.value}), and ${most.name} has ${read(most)}`);
       }
+      // 9i. An open slot is filled for the style of the weapon the setup fights with.
+      const other = name === 'ammo' ? null : ofOtherStyle(name, worn, { metric: params.metric, usable, style, weaponRow });
+      if (other !== null) fault(name, `${pick.name} ${other}`);
     }
   }
 
@@ -1147,8 +1151,8 @@ export function checkSetup(result, ctx, call) {
     if ((why?.code !== 'WIKI_ABOVE' && !byBonus) || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
     else if (!byBonus && !byHigher && (why.params.lists !== aAbove || why.params.shared !== shared)) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
     const placing = aAbove + bAbove;
-    if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: variant?.combatClass, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
-    if (byHigher) for (const what of throughNone(ctx, call, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, place: pick.above, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by what the list places higher, ${what}`);
+    if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: style, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
+    if (byHigher) for (const what of throughNone(ctx, call, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, place: pick.above, cls: style, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by what the list places higher, ${what}`);
     if (!byBonus && !byHigher && (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2)) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (names(altsOf(cells), pick.ownedId) || !names(there, pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
     replaced[name] = pick.above.ownedId;

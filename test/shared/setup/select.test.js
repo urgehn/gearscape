@@ -749,14 +749,12 @@ describe('select', () => {
     expect(select(magic, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE, TRIDENT])).slots.weapon.pick).toMatchObject({ ownedId: TRIDENT, wikiRow: null });
     // Without any magic weapon the label has nothing to choose among, and every class competes
     // (amendment 8.3 step 5): the whip, which stands before a blowpipe without darts. The open
-    // slots are still filled for what the setup is written for: the Seers ring, a magic ring,
-    // not the Berserker ring (strength bonus 4).
+    // slots go with the whip that is fought with: the Berserker ring, not the Seers ring.
     const SEERS_RING = 6731;
     const rings = [SEERS_RING, BERSERKER_RING];
     const none = select(magic, holding([ABYSSAL_WHIP, TOXIC_BLOWPIPE, ...rings])).slots;
     expect(none.weapon.pick).toMatchObject({ ownedId: ABYSSAL_WHIP, wikiRow: null });
-    expect(none.ring.pick).toMatchObject({ ownedId: SEERS_RING, name: 'Seers ring' });
-    expect(none.ring.reason.params.metric).toMatch(/^magic /);
+    expect(none.ring.pick).toMatchObject({ ownedId: BERSERKER_RING, name: 'Berserker ring' });
 
     // A label without a class word leaves every class in, and the open slots follow the
     // weapon in hand, as before.
@@ -835,7 +833,8 @@ describe('select', () => {
     // item-conditions.json to equipment-sets.json (the set alternative plan, task 5): every variant
     // of the thirteen golden pages, off task, with each of the four banks of stage 2a and the two
     // of task 4, as "slot=ownedId:reason" for the eleven worn slots, the sets worn and the
-    // special-attack weapons carried. 91 variants, six banks.
+    // special-attack weapons carried. 91 variants, six banks. One of them was changed since: the open
+    // slots of a ranged table go with the staff in hand (inHand.test.js).
     const before = JSON.parse(readFileSync(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/sets/golden-picks.json'), 'utf8'));
     expect(PICK_BANKS).toEqual(['early', 'mid', 'late', 'edge', 'void', 'sets']);
     expect(Object.keys(before)).toEqual(GOLDEN);

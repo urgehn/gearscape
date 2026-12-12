@@ -236,7 +236,7 @@
    "late": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=27235:FILL_STAT cape=22109:FILL_STAT neck=19547:FILL_STAT ammo=22947:FILL_STAT body=27238:FILL_STAT legs=27241:FILL_STAT hands=26235:FILL_STAT feet=13237:FILL_STAT ring=28310:FILL_STAT sets= special=",
    "edge": "weapon=-:KEEP_EMPTY shield=1201:FILL_STAT head=-:KEEP_EMPTY cape=-:KEEP_EMPTY neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=28067:FILL_STAT legs=-:KEEP_EMPTY hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
    "void": "weapon=12926:WIKI_TOP shield=-:KEEP_EMPTY head=21298:FILL_STAT cape=10499:FILL_STAT neck=12851:FILL_STAT ammo=-:KEEP_EMPTY body=21301:FILL_STAT legs=21304:FILL_STAT hands=7462:FILL_STAT feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special=",
-   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=29010:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=29004:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
+   "sets": "weapon=22323:WIKI_RANK shield=-:KEEP_EMPTY head=4732:FILL_STAT cape=10499:FILL_STAT neck=-:KEEP_EMPTY ammo=-:KEEP_EMPTY body=4736:FILL_STAT legs=4738:FILL_STAT hands=-:KEEP_EMPTY feet=-:KEEP_EMPTY ring=-:KEEP_EMPTY sets= special="
   },
   "Chambers of Xeric/Strategies#g11": {
    "early": "weapon=861:FILL_STAT shield=-:KEEP_EMPTY head=1169:FILL_STAT cape=10498:FILL_STAT neck=1731:FILL_STAT ammo=892:FILL_STAT body=1135:FILL_STAT legs=1099:FILL_STAT hands=1065:FILL_STAT feet=3105:FILL_STAT ring=-:KEEP_EMPTY sets= special=",
