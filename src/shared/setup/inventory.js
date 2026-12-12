@@ -266,6 +266,10 @@ function goodsOf(call, name) {
   return goods !== null && goods.items.some((item) => lower(item) === lower(name)) ? goods : null;
 }
 
+// The goods a count has the most experience of: { item, ids }, or null. By their pages, as everywhere: the
+// blessed Dagannoth bones share the name of the bones and not their page.
+const bestOf = (goods, index, countOf) => goods?.items.map((item) => ({ item, ids: index.idsOfPage(item) })).find(({ ids }) => countOf(ids) > 0) ?? null;
+
 // The ids a cell may count as held: every version of its item, for a pouch also the other
 // pouch, and for a placeholder everything that may fill a cell of its class.
 function countedIds(cell, ctx) {
@@ -789,8 +793,12 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
 
     // Other goods of the skill that is trained: bones for the bones the wiki packs.
     const goods = bankMode ? goodsOf(call, name) : null;
-    const other = goods === null ? null : firstListed(goods.items);
-    if (other !== null) return said('substitute', 0, reason('SKILL_GOODS', { wikiItem: name, chosen: other.name, noun: goods.noun }), { chosen: memberView(other), source: other.source });
+    const other = bestOf(goods, index, ownership.total);
+    if (other !== null) {
+      return said('substitute', 0, reason('SKILL_GOODS', { wikiItem: name, chosen: other.item, noun: goods.noun }), {
+        chosen: memberRef(index, { page: other.item, id: other.ids[0] }), source: sourceOf(other.ids),
+      });
+    }
 
     // Another item of its class; else one of a class the table lets stand in for it.
     const job = bankMode ? jobOfCell({ kind: 'item', ref }, ctx) : null;
@@ -944,7 +952,7 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     const { need, have, warning } = groups.get(groupKey(cell)).verdict;
     // Of the goods of the skill a place trains the best that is left, in the order of the table.
     const goods = cell.kind === 'item' ? goodsOf(call, cell.ref.wikiName) : null;
-    const other = goods?.items.map((item) => ({ item, ids: index.idsOfPage(item) })).find(({ ids }) => leftIn(ids) > 0) ?? null;
+    const other = bestOf(goods, index, leftIn);
     if (other !== null) {
       filled[where].set(i, fill(sourceOf(other.ids), cell.qty ?? 1));
       const why = reason('SKILL_GOODS', { wikiItem: cell.ref.wikiName, chosen: other.item, noun: goods.noun, left: true, ...(have > 0 ? { have, need } : {}) });
@@ -1820,9 +1828,8 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   checkStandIns(placed.filter(([, cell, shown]) => cell !== null && isObject(shown) && shown.raw === cell.raw), grid, ctx, call, mode, roles, fault);
   if (mode === 'bank' && isObject(call?.activity?.training)) {
     // Nor does one for the goods of the skill, while the bank holds any of them.
-    const goods = call.activity.training.goods?.items ?? [];
-    const held = goods.find((item) => ownership.total(ctx.index.idsOfPage(item)) > 0);
-    for (const [where, cell, shown] of held === undefined ? [] : placed) {
+    const held = bestOf(call.activity.training.goods, ctx.index, ownership.total)?.item ?? null;
+    for (const [where, cell, shown] of held === null ? [] : placed) {
       if (cell?.kind === 'item' && shown?.status === 'missing' && goodsOf(call, cell.ref.wikiName) !== null) fault(where, `K4: ${cell.ref.wikiName} is left empty, and the bank holds ${held}`);
     }
   }

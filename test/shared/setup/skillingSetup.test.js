@@ -30,6 +30,8 @@ const said = (slot) => reasonSentence(slot.reason);
 const skipped = (slot) => slot.skipped.map((skip) => [skip.ref.wikiName, reasonSentence(skip.reason)]);
 const HIGH = { mining: 99, woodcutting: 99, fishing: 99, attack: 99, agility: 99, defence: 99, firemaking: 99 };
 const PICKAXES = { weapon: ['Crystal pickaxe', 'Infernal pickaxe / Dragon pickaxe', 'Rune pickaxe'] };
+// The ids of the uncharged crystal tools.
+const INACTIVE = { pickaxe: 23682, harpoon: 23764 };
 
 describe('the tool of a skilling setup', () => {
   it('is the first of the list the level allows', () => {
@@ -91,8 +93,6 @@ describe('the tool of a skilling setup', () => {
 
 describe('the order of the tools the wiki does not list', () => {
   const weaponOf = (slots, held, id, skills = HIGH) => setup(placeOf(slots, id), holding(held, skills)).slots.weapon;
-  // The ids of the uncharged crystal tools.
-  const INACTIVE = { pickaxe: 23682, harpoon: 23764 };
 
   it('a held tool stands where the wiki lists one of its speed, and ahead of a slower one', () => {
     const list = { weapon: ['Crystal pickaxe / Dragon pickaxe', 'Rune pickaxe', 'Adamant pickaxe'] };
@@ -327,6 +327,12 @@ describe('the inventory of a skilling setup', () => {
     expect(none.notFound).toEqual([]);
   });
 
+  it('packs the dragon tool for a crystal one that is inactive', () => {
+    const low = { ...HIGH, attack: 30 };
+    const { cells } = first(withGrids(PICKAXES, [['Crystal pickaxe']]), holding([INACTIVE.pickaxe, 'Dragon pickaxe'], low));
+    expect(cells[0]).toMatchObject({ status: 'substitute', held: 1, chosen: { wikiName: 'Dragon pickaxe' } });
+  });
+
   it('a hand tool does the job of another of its kind, and a Fletching knife does not do the job of a Knife', () => {
     const at = (cells, held) => first(withGrids({}, [cells], 'boss:wintertodt'), holding(held, HIGH)).cells;
 
@@ -554,6 +560,14 @@ describe('a place that is no boss', () => {
       ['Superior dragon bones', 'Bones', 1], ['Superior dragon bones', 'Bones', 1],
     ]);
     expect(few).toHaveLength(18);
+    // The blessed Dagannoth bones share the name and not the page: they are no bones of the table.
+    const blessed = accountWith({ bank: [{ id: 29376, qty: 30 }, { id: idOf('Dragon bones'), qty: 5 }] });
+    const ctx = contextFor(blessed);
+    const call = callFor(altar, altar.variants.find((each) => each.label === 'High Magic defence'));
+    const result = buildSetup(ctx, call, 'bank');
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    expect(filled(result.inventories[0].cells.filter((cell) => cell !== null))).toEqual([['Superior dragon bones', 'Dragon bones', 5]]);
+    expect(checkSetup(buildSetup(contextFor(accountWith({ bank: [{ id: 29376, qty: 30 }] })), call, 'bank'), contextFor(accountWith({ bank: [{ id: 29376, qty: 30 }] })), call)).toEqual([]);
   });
 
   it('has the set tabs of a fight where its gear is for one, and none where it is not', () => {

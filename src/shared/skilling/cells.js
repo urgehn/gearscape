@@ -135,7 +135,8 @@ export function checkToolCells(placed, rules, ctx, call, { worn = [] } = {}, fau
         if (stand.kind !== 'tool' || shown.status !== 'substitute') fault(where, `${nameOf(stand.ownedId)} does the job of ${name} as a ${stand.kind} in a cell that is ${shown.status}`);
         if (!does(stand.ownedId)) fault(where, `${nameOf(stand.ownedId)} stands in for ${name}, and is no ${kind}`);
         if (!usable(stand.ownedId)) fault(where, `K2: ${nameOf(stand.ownedId)} stands in for ${name}, and the account cannot use it`);
-        if (listOf(cell.ref.itemIds).some(usable)) fault(where, `${nameOf(stand.ownedId)} stands in for ${name}, which can be used itself`);
+        // A crystal tool that is inactive works as a dragon one: another may do its job.
+        if (listOf(cell.ref.itemIds).some((id) => usable(id) && index.versionClass(id) !== 'uncharged')) fault(where, `${nameOf(stand.ownedId)} stands in for ${name}, which can be used itself`);
       }
     } else if (shown.status === 'covered') {
       const by = shown.coveredBy ?? {};
