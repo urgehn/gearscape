@@ -1,0 +1,404 @@
+// The Upgrades view: what the account should get next for the bosses open to it, a short list of items
+// that GearScape would wear if the bank held them (stage 3b part 2 plan, 6.4, task 7; the rulings of the
+// project lead for Upgrades, 5 to 11).
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { initialsOf } from '../../../src/renderer/components/itemIcon.js';
+import { focusSelector } from '../../../src/renderer/frame.js';
+import { escapeHtml, toString } from '../../../src/renderer/html.js';
+import { openBossPatch } from '../../../src/renderer/views/bosses.js';
+import { nextGoalPatch } from '../../../src/renderer/views/next.js';
+import upgrades, { SMOKE_UPGRADES_SIGHTS } from '../../../src/renderer/views/upgrades.js';
+import { formatGp, formatNumber } from '../../../src/shared/format.js';
+import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
+import { PRICE_BANDS } from '../../../src/shared/upgrades/upgrades.js';
+import { HOSTILE, HOSTILE_ESCAPED, NOW, UPGRADES_KINDS, count, fakeContext, upgradesSample, upgradesViewFor } from './samples.js';
+
+// The id of the sample account, which every sample is built for.
+const ACCOUNT = '-1234567890123456789';
+
+const render = (data, state = {}) => toString(upgrades.render(data, { now: NOW, ...state }));
+const sentence = (given) => escapeHtml(reasonSentence(given, { now: NOW }));
+const words = (markup) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+// The heads of the rows on screen: [item id, opened, the words of the head].
+const heads = (markup) => [...markup.matchAll(/<button type="button" class="upgrade-head" id="upgrade-(\d+)" data-action="upgrade-open" data-item="\d+" aria-expanded="(true|false)">([\s\S]*?)<\/button>/g)]
+  .map(([, id, open, body]) => [Number(id), open === 'true', words(body)]);
+// The card of a group, from its heading to the end of the card.
+const cardOf = (markup, heading) => {
+  const start = markup.indexOf(`<div class="card-title">${heading}`);
+  return start < 0 ? '' : markup.slice(start, markup.indexOf('</section>', start));
+};
+// What one opened row holds below its head: up to the next row, or the end of its card.
+const opened = (markup, id) => {
+  const start = markup.indexOf(`<div class="upgrade-more-of" id="upgrade-of-${id}">`);
+  if (start < 0) return '';
+  const ends = [markup.indexOf('<div class="upgrade-row">', start), markup.indexOf('</section>', start)].filter((at) => at >= 0);
+  return markup.slice(start, Math.min(...ends));
+};
+
+// window.gearscape as far as the view uses it: upgrades.get answers with `view`, or throws it.
+function fakeApi(view) {
+  return { upgrades: { get: vi.fn(async () => { if (view instanceof Error) throw view; return view; }) } };
+}
+
+const SAMPLES = {};
+beforeAll(async () => {
+  for (const kind of UPGRADES_KINDS) SAMPLES[kind] = await upgradesSample(kind);
+}, 60_000);
+const sample = (kind) => structuredClone(SAMPLES[kind]);
+const entriesOf = (data, key) => data.upgrades.groups.filter((group) => group.key === key).flatMap((group) => group.entries);
+// The entries a sample shows at first.
+const onList = (data) => data.upgrades.groups.flatMap((group) => group.entries.slice(0, group.shown));
+
+describe('upgrades view', () => {
+  it('is the view the contract describes', () => {
+    expect(upgrades.id).toBe('upgrades');
+    expect(upgrades.title).toBe('Upgrades');
+    // The list is built from the wiki datasets, so it changes when those arrive; the account's own
+    // changes arrive with it, which every view is loaded again for.
+    expect(upgrades.reloadOn).toEqual(['data-status']);
+    expect(Object.keys(upgrades.actions)).toEqual(['upgrade-open', 'upgrade-places', 'upgrade-more', 'upgrade-setup', 'upgrade-goal']);
+    expect(upgrades.inputs).toEqual({});
+    expect(upgrades.smoke).toBeTypeOf('function');
+  });
+
+  describe('every state of the page', () => {
+    it('upgrades view: no account', () => {
+      const markup = render(sample('noAccount'));
+
+      expect(markup).toContain('<div class="note-box connect-pointer">What to get next for your gear is shown here once an account is connected.');
+      expect(markup).toContain('data-action="nav" data-view="dashboard"');
+      expect(markup).not.toMatch(/upgrade-head|card-title/);
+    });
+
+    it('upgrades view: a bank nobody synced says how to have it read, and lists nothing', () => {
+      const markup = render(sample('noBank'));
+
+      expect(markup).toContain('<div class="empty-title">Bank not known</div>');
+      expect(markup).toContain('Open your bank once in RuneLite, then log out or install Account Data Exporter.');
+      expect(markup).not.toMatch(/upgrade-head|card-title|Cash|Prices/);
+    });
+
+    it('upgrades view: the list, by what can be bought now, what is worth saving for, and what is earned', () => {
+      const data = sample('list');
+      const markup = render(data);
+
+      // One card a group: the price bands of "Worth saving for" are quiet headings inside one card, so no
+      // heading stands twice.
+      const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<span class="card-count">([^<]*)<\/span>/g)].map(([, title, n]) => [title, n]);
+      expect(titles).toEqual([['You can buy now', '9'], ['Worth saving for', '8'], ['To earn', '8']]);
+      expect([...markup.matchAll(/<div class="upgrade-band-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Up to 1M', 'Up to 10M']);
+      // The cash the split is made by, and the age of the prices, as facts above the list.
+      expect(markup).toContain(`<span class="upgrades-fact-label">Cash</span><span class="upgrades-fact-val" title="${formatNumber(350_000)} gp in coins and platinum tokens">350K</span>`);
+      expect(markup).toContain('<span class="upgrades-fact-label">Prices</span><span class="upgrades-fact-val">3 min ago</span>');
+      // How the list is ordered, once and quietly, and what it leaves out, at the foot.
+      expect(count(markup, sentence(reason('UPGRADE_ORDER')))).toBe(1);
+      expect(markup).toContain('<div class="reason reason-quiet reason-info"><span class="reason-text">Ordered by how much higher the wiki lists');
+      expect(markup.indexOf(sentence(data.upgrades.hidden))).toBeGreaterThan(markup.lastIndexOf('upgrade-head'));
+      expect(markup).not.toContain(sentence(reason('UPGRADE_NONE')));
+    });
+
+    it('upgrades view: a row reads as the item, its slot and its price, and at how many bosses it is better', () => {
+      const data = sample('list');
+      const first = entriesOf(data, 'buy')[0];
+      const markup = render(data);
+      const [id, open, text] = heads(markup)[0];
+
+      expect([id, open]).toEqual([first.id, false]);
+      expect(first.name).toBe('Dragon boots');
+      expect(text).toBe(`DB Dragon boots · Feet · ${formatGp(first.price)} ${reasonSentence(first.reason)}`);
+      expect(text).toContain('Better than what you have at 5 bosses and for Slayer.');
+      // The exact price under the pointer, and the wiki's picture beside the name.
+      expect(markup).toContain(`<span class="upgrade-price" title="${formatNumber(first.price)} gp">${formatGp(first.price)}</span>`);
+      expect(markup).toContain('<img class="item-icon" src="https://oldschool.runescape.wiki/images/Dragon_boots.png"');
+      // Nothing of a row is opened at first.
+      expect(markup).not.toContain('upgrade-place');
+    });
+
+    it('upgrades view: at most ten to buy and five a band, then "Show more"', () => {
+      const data = sample('many');
+      const markup = render(data);
+      const buy = entriesOf(data, 'buy');
+      expect(buy.length).toBeGreaterThan(10);
+
+      expect(heads(cardOf(markup, 'You can buy now')).map(([id]) => id)).toEqual(buy.slice(0, 10).map((entry) => entry.id));
+      const saving = cardOf(markup, 'Worth saving for');
+      expect(heads(saving)).toHaveLength(10);
+      expect([...markup.matchAll(/<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-([a-z0-9-]+)" data-action="upgrade-more" data-group="\1">Show more<\/button>/g)].map((match) => match[1]))
+        .toEqual(['buy', 'save-100000000', 'save-top']);
+      expect(markup).toContain('<div class="upgrade-band-title">Above 100M</div>');
+
+      // Shown further: ten more to buy, five more of a band.
+      const more = render(data, { shown: { buy: 20, 'save-top': 10 } });
+      expect(heads(cardOf(more, 'You can buy now'))).toHaveLength(20);
+      expect(heads(cardOf(more, 'Worth saving for'))).toHaveLength(5 + 8);
+      expect(more).not.toContain('id="upgrade-more-save-top"');
+    });
+
+    it('upgrades view: the band above the highest is named by the highest of PRICE_BANDS', () => {
+      expect(PRICE_BANDS.at(-1)).toBeNull();
+      expect(`Above ${formatGp(PRICE_BANDS.at(-2))}`).toBe('Above 100M');
+    });
+
+    it('upgrades view: an ironman reads no price, no cash and no word of buying', () => {
+      const markup = render(sample('ironman'));
+
+      expect([...markup.matchAll(/<div class="card-title">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
+      expect(markup).not.toMatch(/upgrade-price|upgrades-fact|\bbuy\b|\bbought\b|\bsav(e|ing)\b|\bprices?\b|\bcash\b|\bgp\b|\bcoins\b/i);
+      expect(heads(markup)[0][2]).toBe(`L Lightbearer · Ring ${reasonSentence(sample('ironman').upgrades.groups[0].entries[0].reason)}`);
+    });
+
+    it('upgrades view: cash that is not known gives one list with prices, and says the cash is not known', () => {
+      const markup = render(sample('noCash'));
+
+      expect([...markup.matchAll(/<div class="card-title">([^<]*)</g)].map((match) => match[1])).toEqual(['Gear to go for', 'To earn']);
+      expect(markup).toContain('<span class="upgrades-fact-label">Cash</span><span class="upgrades-fact-val">not known</span>');
+      expect(heads(markup)[0][2]).toMatch(/^L Lightbearer · Ring · 4\.47M Better than/);
+    });
+
+    it('upgrades view: an entry to earn has no price, and is earned as a goal of Next steps', () => {
+      const data = sample('list');
+      const earn = entriesOf(data, 'earn');
+      const markup = render(data, { opened: { [earn[0].id]: true } });
+
+      expect(heads(cardOf(markup, 'To earn')).map(([, , text]) => text.split(' Better')[0])).toEqual(earn.slice(0, 5).map((entry) => `${initialsOf(entry.name)} ${entry.name} · ${slotName(entry.slot)}`));
+      expect(opened(markup, earn[0].id)).toContain(`<button type="button" class="btn btn-sm upgrade-goal" data-action="upgrade-goal" data-item="${earn[0].id}">Open in Next steps</button>`);
+      // An entry that can be bought has no goal.
+      const bought = entriesOf(data, 'buy')[0];
+      expect(opened(render(data, { opened: { [bought.id]: true } }), bought.id)).not.toContain('upgrade-goal');
+    });
+
+    it('upgrades view: nothing to offer says so, without an empty card', () => {
+      const markup = render(sample('nothing'));
+
+      expect(markup).toContain(`<div class="empty-title">No upgrades found</div><div class="empty-desc">${sentence(reason('UPGRADE_NONE'))}</div>`);
+      expect(markup).not.toMatch(/card-title|upgrade-head/);
+      expect(markup).not.toContain(sentence(reason('UPGRADE_ORDER')));
+    });
+
+    it('upgrades view: without the gear tables it says what has not arrived, not that nothing was found', () => {
+      const markup = render(sample('noTables'));
+
+      expect(markup).toContain('<div class="note-box">Some wiki data is not downloaded yet: ');
+      expect(markup).toContain('Check the connection, then use Update wiki data under Settings.');
+      expect(markup).not.toContain(sentence(reason('UPGRADE_NONE')));
+      expect(markup).not.toMatch(/card-title|upgrade-head|empty-state/);
+    });
+
+    it('upgrades view: says how old a bank of more than a day is, and what wiki data is missing', () => {
+      const markup = render(sample('listOld'));
+
+      expect(markup).toContain('<div class="chip-row">');
+      expect(markup).toContain('2 d ago');
+      expect(markup).toContain('<div class="note-box">Some wiki data is not downloaded yet: ');
+      expect(render(sample('list'))).not.toMatch(/chip-row|note-box/);
+    });
+
+    it('upgrades view: escapes what comes from the wiki', () => {
+      const data = sample('hostile');
+      const id = data.upgrades.groups[0].entries[0].id;
+      const markup = render(data, { opened: { [id]: true } });
+
+      expect(markup).not.toContain(HOSTILE);
+      expect(markup).toContain(HOSTILE_ESCAPED);
+    });
+  });
+
+  describe('a row opened', () => {
+    it('upgrades view: names the bosses and the wiki choice, five at first, each with the way to its setup', () => {
+      const data = sample('list');
+      // One better at more than five places, the general Slayer setup among the first five.
+      const entry = onList(data).find((each) => each.at.length > 5 && each.at.slice(0, 5).some((at) => at.activityId.startsWith('slayer:')));
+      expect(entry).toBeDefined();
+      const markup = render(data, { opened: { [entry.id]: true } });
+      const own = opened(markup, entry.id);
+
+      expect(heads(markup).find(([id]) => id === entry.id)[1]).toBe(true);
+      expect(count(own, '<div class="upgrade-place">')).toBe(5);
+      for (const at of entry.at.slice(0, 5)) {
+        expect(own).toContain(`<div class="upgrade-place"><div class="reason reason-quiet reason-info"><span class="reason-text">${sentence(at.reason)}</span>`);
+        // A boss opens on the setup the item is worn in; the general Slayer setup has no page of its own.
+        if (at.activityId.startsWith('boss:')) {
+          expect(own).toContain(`<button type="button" class="btn btn-sm upgrade-setup" data-action="upgrade-setup" data-item="${entry.id}" data-place="${at.activityId}" aria-label="Setup at ${escapeHtml(at.name)}: ${escapeHtml(at.setup)}">Setup</button>`);
+        } else expect(own).not.toContain(`data-place="${at.activityId}"`);
+      }
+      for (const at of entry.at.slice(5)) expect(own).not.toContain(sentence(at.reason));
+      expect(own).toContain(`<button type="button" class="btn btn-sm upgrade-places" id="upgrade-places-${entry.id}" data-action="upgrade-places" data-item="${entry.id}" aria-expanded="false">Show all ${entry.at.length}</button>`);
+      // What it takes to wear it, last.
+      expect(own.lastIndexOf(sentence(entry.wear))).toBeGreaterThan(own.lastIndexOf('upgrade-place'));
+      // No number of damage anywhere.
+      expect(words(own)).not.toMatch(/\d\s*(?:damage|dps|max hit)/i);
+
+      // All of them, and back.
+      const all = opened(render(data, { opened: { [entry.id]: true }, places: { [entry.id]: true } }), entry.id);
+      expect(count(all, '<div class="upgrade-place">')).toBe(entry.at.length);
+      expect(all).toContain('aria-expanded="true">Show fewer</button>');
+    });
+
+    it('upgrades view: an entry better at five places or fewer has no "Show all"', () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'buy').find((each) => each.at.length <= 5);
+      const own = opened(render(data, { opened: { [entry.id]: true } }), entry.id);
+
+      expect(count(own, '<div class="upgrade-place">')).toBe(entry.at.length);
+      expect(own).not.toContain('data-action="upgrade-places"');
+    });
+
+    it('upgrades view: an opened row of another account, or of an entry not on screen, opens nothing', () => {
+      const data = sample('many');
+      const hidden = entriesOf(data, 'buy')[12];
+      const markup = render(data, { opened: { [hidden.id]: true, 'no-such': true } });
+
+      expect(markup).not.toContain('upgrade-place');
+    });
+  });
+
+  describe('load', () => {
+    it('asks for the list of the active account, and ties what was opened to that account', async () => {
+      const view = await upgradesViewFor();
+      const api = fakeApi(view);
+      const state = { accountId: 'other', opened: { 1: true }, shown: { buy: 20 }, places: { 1: true } };
+
+      const data = await upgrades.load(api, state);
+
+      expect(api.upgrades.get).toHaveBeenCalledTimes(1);
+      expect(data).toEqual({ upgrades: view });
+      expect(state).toEqual({ accountId: ACCOUNT });
+      // The same account keeps it.
+      Object.assign(state, { opened: { 1: true } });
+      await upgrades.load(api, state);
+      expect(state.opened).toEqual({ 1: true });
+      // No account clears it as well.
+      await upgrades.load(fakeApi(null), state);
+      expect(state).toEqual({ accountId: null });
+    });
+
+    it('fails as a whole when the list cannot be loaded', async () => {
+      const failure = new Error('no list');
+      await expect(upgrades.load(fakeApi(failure), {})).rejects.toBe(failure);
+    });
+  });
+
+  describe('the actions', () => {
+    it('upgrades view: a row opens and closes by its head, and only a row on screen', async () => {
+      const data = sample('many');
+      const [first, eleventh] = [entriesOf(data, 'buy')[0], entriesOf(data, 'buy')[10]];
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT } });
+
+      await upgrades.actions['upgrade-open'](ctx, { item: String(first.id) });
+      expect(ctx.state.opened).toEqual({ [first.id]: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      await upgrades.actions['upgrade-open'](ctx, { item: String(first.id) });
+      expect(ctx.state.opened).toEqual({});
+
+      for (const item of [String(eleventh.id), 'x', undefined, '999999999']) await upgrades.actions['upgrade-open'](ctx, { item });
+      expect(ctx.state.opened).toEqual({});
+      expect(ctx.reload).toHaveBeenCalledTimes(2);
+      // The head keeps the keyboard focus: it is written anew with its id.
+      expect(focusSelector({ id: `upgrade-${first.id}`, dataset: {} })).toBe(`[id="upgrade-${first.id}"]`);
+    });
+
+    it('upgrades view: "Show more" shows as many again of its group, and the focus goes to the first of them', async () => {
+      const data = sample('many');
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT } });
+
+      await upgrades.actions['upgrade-more'](ctx, { group: 'buy' });
+      await upgrades.actions['upgrade-more'](ctx, { group: 'save-top' });
+      expect(ctx.state.shown).toEqual({ buy: 20, 'save-top': 10 });
+      expect(ctx.focus).toHaveBeenLastCalledWith(`[id="upgrade-${entriesOf(data, 'save').filter((entry) => entry.price > 1e8)[5].id}"]`);
+      // A group that shows all it holds, and one that is not there, are left as they are.
+      await upgrades.actions['upgrade-more'](ctx, { group: 'save-top' });
+      await upgrades.actions['upgrade-more'](ctx, { group: 'earn' });
+      await upgrades.actions['upgrade-more'](ctx, { group: 'nothing' });
+      expect(ctx.state.shown).toEqual({ buy: 20, 'save-top': 10 });
+    });
+
+    it('upgrades view: "Show all" turns over the places of an opened row', async () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'save').find((each) => each.at.length > 5);
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
+
+      await upgrades.actions['upgrade-places'](ctx, { item: String(entry.id) });
+      expect(ctx.state.places).toEqual({ [entry.id]: true });
+      await upgrades.actions['upgrade-places'](ctx, { item: String(entry.id) });
+      expect(ctx.state.places).toEqual({});
+      // Not of a row that is closed.
+      const closed = entriesOf(data, 'save').find((each) => each.at.length > 5 && each.id !== entry.id);
+      await upgrades.actions['upgrade-places'](ctx, { item: String(closed.id) });
+      expect(ctx.state.places).toEqual({});
+    });
+
+    it('upgrades view: "Setup" opens the boss in the Bosses view on the setup where the item is worn', async () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'buy')[0];
+      const at = entry.at.find((place) => place.activityId.startsWith('boss:'));
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
+
+      await upgrades.actions['upgrade-setup'](ctx, { item: String(entry.id), place: at.activityId });
+
+      expect(ctx.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, at.activityId.slice('boss:'.length), at.variantId)]]);
+      expect(ctx.navigate.mock.calls[0][1].asked).toEqual({ boss: at.activityId.slice('boss:'.length), variantId: at.variantId });
+    });
+
+    it('upgrades view: "Setup" of a place not on screen, of the Slayer setup or of a closed row goes nowhere', async () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'buy')[0];
+      const slayer = entry.at.find((place) => place.activityId.startsWith('slayer:'));
+      expect(slayer).toBeDefined();
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
+
+      await upgrades.actions['upgrade-setup'](ctx, { item: String(entry.id), place: slayer.activityId });
+      await upgrades.actions['upgrade-setup'](ctx, { item: String(entry.id), place: 'boss:no-such-boss' });
+      await upgrades.actions['upgrade-setup'](ctx, { item: String(entriesOf(data, 'buy')[1].id), place: entriesOf(data, 'buy')[1].at[0].activityId });
+      expect(ctx.navigate).not.toHaveBeenCalled();
+    });
+
+    it('upgrades view: an entry to earn opens its goal in Next steps', async () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'earn')[0];
+      const ctx = fakeContext(vi, { data, state: { accountId: ACCOUNT, opened: { [entry.id]: true } } });
+
+      await upgrades.actions['upgrade-goal'](ctx, { item: String(entry.id) });
+      await upgrades.actions['upgrade-goal'](ctx, { item: String(entriesOf(data, 'buy')[0].id) });
+
+      expect(ctx.navigate.mock.calls).toEqual([['next', nextGoalPatch(ACCOUNT, entry.goalId)]]);
+    });
+  });
+
+  describe('a smoke run', () => {
+    it('upgrades view: opens the first entry better at a boss, and that boss on its setup', async () => {
+      const data = sample('list');
+      const entry = entriesOf(data, 'buy')[0];
+      const at = entry.at.find((place) => place.activityId.startsWith('boss:'));
+      let context = fakeContext(vi, { data, state: { accountId: ACCOUNT } });
+      const seen = [];
+      const bosses = { data: { setup: { chosen: { variantId: at.variantId } } }, seen: (selector) => { seen.push(selector); return true; } };
+      context.reload.mockImplementation(async () => { context = { ...context, data, seen: (selector) => { seen.push(selector); return selector === SMOKE_UPGRADES_SIGHTS.places; } }; });
+      context.navigate.mockImplementation(async () => { context = bosses; });
+
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await upgrades.smoke(() => context);
+        expect(logged).not.toHaveBeenCalled();
+      } finally {
+        logged.mockRestore();
+      }
+      expect(seen).toEqual([SMOKE_UPGRADES_SIGHTS.places, SMOKE_UPGRADES_SIGHTS.setup]);
+    });
+
+    it('upgrades view: a smoke run fails where no entry is better at a boss, and does nothing without an account', async () => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await upgrades.smoke(() => fakeContext(vi, { data: sample('noAccount') }));
+        expect(logged).not.toHaveBeenCalled();
+        await upgrades.smoke(() => fakeContext(vi, { data: sample('nothing') }));
+        expect(logged.mock.calls.map((call) => call.join(' '))).toEqual(['The smoke steps of Upgrades failed: no entry is better at a boss']);
+      } finally {
+        logged.mockRestore();
+      }
+    });
+  });
+});
+
+function slotName(slot) {
+  return { weapon: 'Weapon', shield: 'Shield', head: 'Head', cape: 'Cape', neck: 'Neck', ammo: 'Ammunition', body: 'Body', legs: 'Legs', hands: 'Hands', feet: 'Feet', ring: 'Ring' }[slot];
+}

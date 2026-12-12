@@ -115,10 +115,11 @@ export function pageTitle(view, crumb = null) {
 // The groups of the navigation, by the ids of their views, in the order they stand in: the
 // Dashboard on top without a label, then what the player has, what the player fights, and how
 // the account progresses (Next steps; Quests & Diaries, the one view of the quests, the
-// Achievement Diaries and the Combat Achievements; and Skilling; the stage 3b part 1 plan, D22). A view the app
-// does not have (yet) is left out, and so is a group that is left without a view: the room is kept
-// for Upgrades, and no entry leads to nothing. A view that no group names stands at the end of the
-// list. Eleven items today, labels counted; twelve with the one that is kept room for.
+// Achievement Diaries and the Combat Achievements; and Skilling; the stage 3b part 1 plan, D22). Upgrades,
+// what to get next for the bosses, stands with what the player fights, in the place the rail kept for it
+// (the rulings of the project lead for Upgrades, 11). A view the app does not have is left out, and so is
+// a group that is left without a view, so that no entry leads to nothing. A view that no group names
+// stands at the end of the list. Twelve items, labels counted.
 export const NAV_GROUPS = Object.freeze([
   Object.freeze({ label: null, views: Object.freeze(['dashboard']) }),
   Object.freeze({ label: 'You', views: Object.freeze(['account', 'bank']) }),

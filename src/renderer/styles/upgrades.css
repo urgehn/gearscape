@@ -1,0 +1,164 @@
+/* Upgrades view: the list of what the account should get next. The cards, their counts and "Show more" are
+   those of Next steps (progress.css), the reason lines the setup's (setup.css). A row is a raised surface
+   (theme.css, "RAISED SURFACES"), and its head the one control that opens it; the headings of the price
+   bands are section labels (theme.css, "SECTION LABELS"). Only what those do not give is styled here. */
+
+/* === THE TOP OF THE PAGE === */
+.upgrades-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 28px;
+}
+
+.upgrades-fact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.upgrades-fact-label {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.upgrades-fact-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.upgrades-order .reason,
+.upgrades-hidden .reason { max-width: 100%; margin-top: 0; }
+
+/* === THE ROWS === */
+.upgrade-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.upgrade-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+/* The head: the picture, the item with its slot and price on one line, and at how many bosses it is
+   better under it; at the right edge the mark that it opens. The whole head is the control. */
+.upgrade-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 12px;
+  border: none;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.upgrade-icon {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.upgrade-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.upgrade-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  min-width: 0;
+}
+
+.upgrade-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-white);
+  overflow-wrap: anywhere;
+  transition: color var(--dur-1) var(--ease-out);
+}
+
+.upgrade-head:hover .upgrade-name { color: var(--accent-bright); }
+
+.upgrade-dot { color: var(--text-muted); }
+.upgrade-slot { font-size: 13px; color: var(--text-secondary); }
+
+.upgrade-price {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.upgrade-improves { font-size: 12px; color: var(--text-secondary); }
+
+/* A small chevron, drawn by two borders: down while the row is closed, up while it is open. */
+.upgrade-chevron {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 3px;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: rotate(45deg);
+  transition: transform var(--dur-1) var(--ease-out);
+}
+
+.upgrade-head[aria-expanded='true'] .upgrade-chevron { margin-bottom: -3px; transform: rotate(-135deg); }
+
+/* What an opened row holds, under its head and in line with its words. */
+.upgrade-more-of {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 2px 12px 10px 60px;
+}
+
+.upgrade-places-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-self: stretch;
+}
+
+/* One place: what the wiki lists the item as there, and the way to that setup at the right. */
+.upgrade-place {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.upgrade-place .reason { margin-top: 0; }
+.upgrade-setup { flex-shrink: 0; }
+.upgrade-more-of > .reason { margin-top: 2px; }
+
+/* === THE BANDS OF "WORTH SAVING FOR" === */
+.upgrade-band + .upgrade-band { margin-top: 14px; }
+.upgrade-band-title { margin-bottom: 6px; }
+
+.upgrade-more {
+  align-self: flex-start;
+  margin-top: 8px;
+}

@@ -1,0 +1,318 @@
+// Upgrades view (stage 3b part 2 plan, 6.4; the rulings of the project lead for Upgrades): what the account
+// should get next for the bosses open to it, as a short list. Each row is an item, its slot and its price,
+// and at how many bosses it is better than what the bank gives; opened, it names those bosses with the
+// wiki's choice it is there, each with the way to that boss's setup in the Bosses view, and what it takes
+// to wear it. The main process sends the finished list (an UpgradesView of engines.js); this file lays it
+// out and keeps which rows are open and how much of each group is shown. Every sentence about the account
+// is a reason of the catalogue; what the view writes itself are headings, labels of controls and notices
+// about the app's own data. An ironman reads no price and no word of buying (ruling 5).
+import '../styles/blocks.css';
+import '../styles/progress.css';
+import '../styles/upgrades.css';
+import { formatAge, formatGp, formatNumber } from '../../shared/format.js';
+import { emptyState } from '../components/emptyState.js';
+import { staleChip } from '../components/freshnessChip.js';
+import { connectPointer } from '../components/getConnected.js';
+import { itemIcon } from '../components/itemIcon.js';
+import { quietReasonLine, reasonText } from '../components/reasonLine.js';
+import { datasetLabel } from '../datasetLabels.js';
+import { html } from '../html.js';
+import { openBossPatch } from './bosses.js';
+import { nextGoalPatch } from './next.js';
+
+// What load() ties to the account the list came back for: the rows opened, how much of each group is
+// shown, and the rows whose every place is shown.
+const ACCOUNT_FIELDS = ['opened', 'shown', 'places'];
+// Without one of these two the main process has no table to look in, whatever the wiki has.
+const SETUP_SOURCES = ['gear-tables', 'equipment'];
+// How many places of an opened row are named before "Show all".
+const PLACES_SHOWN = 5;
+// The band of "Worth saving for" above the highest price of PRICE_BANDS (shared/upgrades/upgrades.js).
+const ABOVE_BANDS = 'Above 100M';
+
+const NO_ACCOUNT_TEXT = 'What to get next for your gear is shown here once an account is connected.';
+const BANK_UNKNOWN_TITLE = 'Bank not known';
+// The words of the Bank view: the list is the bank's, so it is asked for the same way.
+const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+const NONE_TITLE = 'No upgrades found';
+const MORE_LABEL = 'Show more';
+const SETUP_LABEL = 'Setup';
+const GOAL_LABEL = 'Open in Next steps';
+
+// The slot an item is worn in, by the key of the list.
+const SLOT_LABELS = {
+  weapon: 'Weapon',
+  shield: 'Shield',
+  head: 'Head',
+  cape: 'Cape',
+  neck: 'Neck',
+  ammo: 'Ammunition',
+  body: 'Body',
+  legs: 'Legs',
+  hands: 'Hands',
+  feet: 'Feet',
+  ring: 'Ring',
+};
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const records = (value) => listOf(value).filter(isRecord);
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value !== '';
+const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
+const isPrice = (value) => typeof value === 'number' && Number.isFinite(value);
+const flagsOf = (state, name) => (isRecord(state?.[name]) ? state[name] : {});
+const slotLabel = (slot) => (Object.hasOwn(SLOT_LABELS, slot) ? SLOT_LABELS[slot] : String(slot));
+const bossKeyOf = (activityId) => (isText(activityId) && activityId.startsWith('boss:') ? activityId.slice('boss:'.length) : null);
+
+// --- What the view holds ------------------------------------------------------------------------
+
+// The id a group goes by in the state and in the ids of its controls: its key, and for a band of "Worth
+// saving for" the highest price of the band ("save-10000000"), or "save-top" above the highest.
+const groupId = (group) => (group.key === 'save' ? `save-${Number.isInteger(group.upTo) ? group.upTo : 'top'}` : group.key);
+const groupsOf = (view) => records(view?.groups).filter((group) => isText(group.key));
+const entriesOf = (group) => records(group.entries);
+// How many entries a group shows: what the main process says at first, as many again for each "Show more".
+function shownOf(state, group) {
+  const first = Number.isInteger(group.shown) && group.shown > 0 ? group.shown : entriesOf(group).length;
+  const shown = flagsOf(state, 'shown')[groupId(group)];
+  return Number.isInteger(shown) && shown >= first ? shown : first;
+}
+const shownEntries = (state, group) => entriesOf(group).slice(0, shownOf(state, group));
+
+// The entries on screen, and the one of them an id names (a data-item); null for one not on screen.
+const onScreen = (view, state) => groupsOf(view).flatMap((group) => shownEntries(state, group));
+const entryOf = (view, state, item) => (isDigits(item) ? onScreen(view, state).find((entry) => String(entry.id) === item) ?? null : null);
+const isOpen = (state, entry) => flagsOf(state, 'opened')[String(entry.id)] === true;
+const allPlaces = (state, entry) => flagsOf(state, 'places')[String(entry.id)] === true;
+// The places of an opened row that are named: five, or all of them.
+const placesOf = (state, entry) => (allPlaces(state, entry) ? records(entry.at) : records(entry.at).slice(0, PLACES_SHOWN));
+
+// --- The top of the page ------------------------------------------------------------------------
+
+// What the app says about its own data: which wiki datasets have not arrived.
+function notices(view) {
+  const missing = listOf(view.missing).map(datasetLabel).join(', ');
+  return missing === '' ? '' : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. The list may be incomplete. Check the connection, then use Update wiki data under Settings.</div>`;
+}
+
+// How old the bank the list is judged by is, where it is older than a day.
+function bankChip(bank, now) {
+  if (bank?.known !== true) return '';
+  const chip = staleChip({ label: 'Bank', source: bank.source, at: bank.at }, now);
+  return chip === '' ? '' : html`<div class="chip-row">${chip}</div>`;
+}
+
+const fact = (label, value, title = '') => html`<span class="upgrades-fact"><span class="upgrades-fact-label">${label}</span><span class="upgrades-fact-val"${title === '' ? '' : html` title="${title}"`}>${value}</span></span>`;
+
+// The cash the list is parted by and how old the prices are. Nothing for an ironman, who buys nothing.
+function facts(view, now) {
+  if (view.ironman === true) return '';
+  const cash = isPrice(view.gp) ? fact('Cash', formatGp(view.gp), `${formatNumber(view.gp)} gp in coins and platinum tokens`) : fact('Cash', 'not known');
+  const prices = isPrice(view.pricesAt) ? fact('Prices', formatAge(view.pricesAt, now)) : '';
+  return html`<div class="upgrades-facts">${cash}${prices}</div>`;
+}
+
+// --- The rows -----------------------------------------------------------------------------------
+
+// The price of an entry, with the exact amount under the pointer; nothing for an ironman's or one not known.
+const priceOf = (entry) => (isPrice(entry.price) ? html`<span class="upgrade-dot" aria-hidden="true">·</span><span class="upgrade-price" title="${formatNumber(entry.price)} gp">${formatGp(entry.price)}</span>` : '');
+
+// One place an entry is better at: the boss, the setup and the wiki's choice it is there, and the way to
+// that setup. The wiki's general Slayer setup is no page of the app, so it has none.
+function placeLine(entry, at, now) {
+  const button = bossKeyOf(at.activityId) === null
+    ? ''
+    : html`<button type="button" class="btn btn-sm upgrade-setup" data-action="upgrade-setup" data-item="${entry.id}" data-place="${at.activityId}" aria-label="Setup at ${at.name}: ${at.setup}">${SETUP_LABEL}</button>`;
+  return html`<div class="upgrade-place">${quietReasonLine(at.reason, now)}${button}</div>`;
+}
+
+// What an opened row holds: the places, five at first, then what it takes to wear the item, and for an
+// entry to earn the way to its goal.
+function moreOf(entry, state) {
+  const all = records(entry.at);
+  const toggle = all.length > PLACES_SHOWN
+    ? html`<button type="button" class="btn btn-sm upgrade-places" id="upgrade-places-${entry.id}" data-action="upgrade-places" data-item="${entry.id}" aria-expanded="${allPlaces(state, entry) ? 'true' : 'false'}">${allPlaces(state, entry) ? 'Show fewer' : `Show all ${formatNumber(all.length)}`}</button>`
+    : '';
+  const goal = isText(entry.goalId) ? html`<button type="button" class="btn btn-sm upgrade-goal" data-action="upgrade-goal" data-item="${entry.id}">${GOAL_LABEL}</button>` : '';
+  return html`<div class="upgrade-more-of" id="upgrade-of-${entry.id}"><div class="upgrade-places-list">${placesOf(state, entry).map((at) => placeLine(entry, at, state.now))}</div>${toggle}${
+    quietReasonLine(entry.wear, state.now)
+  }${goal}</div>`;
+}
+
+// One entry: its head is the one control that opens it, and reads as the item, its slot and its price,
+// with at how many bosses it is better under it.
+function entryRow(entry, state) {
+  const open = isOpen(state, entry);
+  return html`<div class="upgrade-row"><button type="button" class="upgrade-head" id="upgrade-${entry.id}" data-action="upgrade-open" data-item="${entry.id}" aria-expanded="${open ? 'true' : 'false'}"><span class="upgrade-icon" aria-hidden="true">${
+    itemIcon({ name: entry.name, image: entry.image })
+  }</span><span class="upgrade-words"><span class="upgrade-line"><span class="upgrade-name">${entry.name}</span><span class="upgrade-dot" aria-hidden="true">·</span><span class="upgrade-slot">${
+    slotLabel(entry.slot)
+  }</span>${priceOf(entry)}</span><span class="upgrade-improves">${reasonText(entry.reason, state.now)}</span></span><span class="upgrade-chevron" aria-hidden="true"></span></button>${open ? moreOf(entry, state) : ''}</div>`;
+}
+
+// The rows a group shows, and "Show more" where it holds more.
+function rowsOf(group, state) {
+  const shown = shownEntries(state, group);
+  const id = groupId(group);
+  return html`<div class="upgrade-rows">${shown.map((entry) => entryRow(entry, state))}</div>${
+    entriesOf(group).length > shown.length ? html`<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-${id}" data-action="upgrade-more" data-group="${id}">${MORE_LABEL}</button>` : ''
+  }`;
+}
+
+// The quiet heading of a band of "Worth saving for".
+const bandTitle = (group) => (Number.isInteger(group.upTo) ? `Up to ${formatGp(group.upTo)}` : ABOVE_BANDS);
+
+const card = (key, heading, n, content) => html`<section class="card upgrades-group" id="upgrades-group-${key}"><div class="card-header"><div class="card-title">${heading}<span class="card-count">${formatNumber(n)}</span></div></div>${content}</section>`;
+
+// The groups as cards, in the order the main process sends them. The bands of "Worth saving for" stand
+// in one card under quiet headings, so that no heading stands twice.
+function cards(view, state) {
+  const groups = groupsOf(view).filter((group) => entriesOf(group).length > 0);
+  const bands = groups.filter((group) => group.key === 'save');
+  return groups.map((group) => {
+    if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state));
+    if (group !== bands[0]) return '';
+    const total = bands.reduce((sum, band) => sum + entriesOf(band).length, 0);
+    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band"><div class="upgrade-band-title">${bandTitle(band)}</div>${rowsOf(band, state)}</div>`));
+  });
+}
+
+// Where there is no entry: that nothing was found, unless the tables it is found in have not arrived,
+// which the notice above says.
+function noneOf(view, now) {
+  if (groupsOf(view).some((group) => entriesOf(group).length > 0) || listOf(view.missing).some((name) => SETUP_SOURCES.includes(name))) return '';
+  const text = reasonText(view.none, now);
+  return text === '' ? '' : emptyState(NONE_TITLE, text);
+}
+
+function listView(view, state) {
+  const listed = groupsOf(view).some((group) => entriesOf(group).length > 0);
+  return html`<div class="stack upgrades">
+    ${notices(view)}
+    ${bankChip(view.bank, state.now)}
+    ${facts(view, state.now)}
+    ${listed ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
+    ${cards(view, state)}
+    ${noneOf(view, state.now)}
+    ${listed ? html`<div class="upgrades-hidden">${quietReasonLine(view.hidden, state.now)}</div>` : ''}
+  </div>`;
+}
+
+// --- The view -----------------------------------------------------------------------------------
+
+// What a smoke run looks for: the places of an opened row, and the setup the Bosses view opens.
+export const SMOKE_UPGRADES_SIGHTS = Object.freeze({ places: '.upgrade-place', setup: '.setup-panel' });
+const smokeFailed = (what) => console.error(`The smoke steps of Upgrades failed: ${what}`);
+
+// Turns over the flag of an entry in a map of the state ('opened', 'places').
+function toggle(state, name, entry) {
+  const flags = { ...flagsOf(state, name) };
+  if (flags[String(entry.id)] === true) delete flags[String(entry.id)];
+  else flags[String(entry.id)] = true;
+  state[name] = flags;
+}
+
+const view = {
+  id: 'upgrades',
+  title: 'Upgrades',
+  // The list is built from the wiki datasets, so it changes when those arrive; the account's own changes
+  // arrive with it, which every view is loaded again for.
+  reloadOn: ['data-status'],
+
+  // Resolves to { upgrades: UpgradesView|null }, null while no account is active. The main process builds
+  // the list when it is first asked for and keeps it until what it is made of changes.
+  async load(api, state) {
+    const upgrades = await api.upgrades.get();
+    // The view state lives for the session. It is tied to an account here: the rows opened and how much
+    // was shown are gone before the list of another account is shown.
+    const accountId = isRecord(upgrades) && isText(upgrades.accountId) ? upgrades.accountId : null;
+    if (state.accountId !== accountId) {
+      for (const field of ACCOUNT_FIELDS) delete state[field];
+      state.accountId = accountId;
+    }
+    return { upgrades };
+  },
+
+  // state: { now, accountId?, opened?: { [itemId]: true }, shown?: { [groupId]: n }, places?: { [itemId]: true } }
+  render(data, state) {
+    const upgrades = data?.upgrades ?? null;
+    if (!isRecord(upgrades)) return connectPointer(NO_ACCOUNT_TEXT);
+    if (upgrades.state === 'noBank') return html`<div class="stack upgrades">${notices(upgrades)}${emptyState(BANK_UNKNOWN_TITLE, BANK_UNKNOWN_TEXT)}</div>`;
+    return listView(upgrades, state);
+  },
+
+  actions: {
+    // The head of a row opens it, and closes it again. Only a row on screen is taken. The head keeps the
+    // keyboard focus, as it is written anew with its id.
+    'upgrade-open'(ctx, dataset) {
+      const entry = entryOf(ctx.data?.upgrades, ctx.state, dataset.item);
+      if (entry === null) return undefined;
+      toggle(ctx.state, 'opened', entry);
+      return ctx.reload();
+    },
+
+    // "Show all 9" and "Show fewer" of the places of an opened row.
+    'upgrade-places'(ctx, dataset) {
+      const entry = entryOf(ctx.data?.upgrades, ctx.state, dataset.item);
+      if (entry === null || !isOpen(ctx.state, entry) || records(entry.at).length <= PLACES_SHOWN) return undefined;
+      toggle(ctx.state, 'places', entry);
+      return ctx.reload();
+    },
+
+    // "Show more" of a group: as many again as it showed at first. The focus goes to the first of them.
+    async 'upgrade-more'(ctx, dataset) {
+      const group = groupsOf(ctx.data?.upgrades).find((each) => groupId(each) === dataset.group);
+      if (group === undefined) return;
+      const before = shownOf(ctx.state, group);
+      const entries = entriesOf(group);
+      if (entries.length <= before) return;
+      ctx.state.shown = { ...flagsOf(ctx.state, 'shown'), [groupId(group)]: before + (Number.isInteger(group.shown) && group.shown > 0 ? group.shown : entries.length) };
+      await ctx.reload();
+      ctx.focus(`[id="upgrade-${entries[before].id}"]`);
+    },
+
+    // "Setup" of a place of an opened row: that boss in the Bosses view, on the setup the item is worn in.
+    'upgrade-setup'(ctx, dataset) {
+      const upgrades = ctx.data?.upgrades;
+      const entry = entryOf(upgrades, ctx.state, dataset.item);
+      if (entry === null || !isOpen(ctx.state, entry)) return undefined;
+      const at = placesOf(ctx.state, entry).find((place) => place.activityId === dataset.place);
+      const key = bossKeyOf(at?.activityId);
+      if (key === null || !isText(at.variantId)) return undefined;
+      return ctx.navigate('bosses', openBossPatch(upgrades.accountId, key, at.variantId));
+    },
+
+    // The goal an entry to earn is given by, on its page in Next steps.
+    'upgrade-goal'(ctx, dataset) {
+      const upgrades = ctx.data?.upgrades;
+      const entry = entryOf(upgrades, ctx.state, dataset.item);
+      if (entry === null || !isOpen(ctx.state, entry) || !isText(entry.goalId)) return undefined;
+      return ctx.navigate('next', nextGoalPatch(upgrades.accountId, entry.goalId));
+    },
+  },
+
+  inputs: {},
+
+  // What a smoke run does once the view is on screen: it opens the first entry that is better at a boss,
+  // where the page must name its places, and opens that boss on the setup the item is worn in, where the
+  // Bosses view must draw that setup. What is not drawn is logged, which fails the run. Nothing is done
+  // while no account is active, or for a bank nobody synced. getContext() gives the handler context of
+  // the moment; it is read again after every step, because every step loads a view anew.
+  async smoke(getContext) {
+    const upgrades = getContext().data?.upgrades;
+    if (!isRecord(upgrades) || upgrades.state !== 'ok') return;
+    const entry = onScreen(upgrades, getContext().state).find((each) => records(each.at).slice(0, PLACES_SHOWN).some((at) => bossKeyOf(at.activityId) !== null));
+    if (entry === undefined) {
+      smokeFailed('no entry is better at a boss');
+      return;
+    }
+    await view.actions['upgrade-open'](getContext(), { item: String(entry.id) });
+    if (getContext().seen?.(SMOKE_UPGRADES_SIGHTS.places) !== true) smokeFailed(`the row of "${entry.name}" names no place`);
+    const at = records(entry.at).slice(0, PLACES_SHOWN).find((place) => bossKeyOf(place.activityId) !== null);
+    await view.actions['upgrade-setup'](getContext(), { item: String(entry.id), place: at.activityId });
+    if (getContext().seen?.(SMOKE_UPGRADES_SIGHTS.setup) !== true) smokeFailed(`"${at.name}" shows no setup`);
+    else if (getContext().data?.setup?.chosen?.variantId !== at.variantId) smokeFailed(`"${at.name}" is not shown on the setup "${at.setup}"`);
+  },
+};
+
+export default view;
