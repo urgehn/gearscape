@@ -47,6 +47,7 @@ const DRAGON_CROSSBOW = 21902;
 const BLOWPIPE = 12926;
 const COMBAT_BRACELET = 11118;
 const INFERNAL_CAPE_BROKEN = 21287;
+const FEROCIOUS_GLOVES = 22981;
 
 // A whole table for melee, and the bank that fills every slot of it with the first choice: only the lists a
 // test puts over it can be improved.
@@ -177,7 +178,7 @@ describe('upgrades: what is offered', () => {
     const weapon = ['Toxic blowpipe / Amethyst dart', 'Twisted bow', 'Rune crossbow'];
     const model = await upgradesOf(holding([...FILLED, RUNE_CROSSBOW]), { Alpha: { label: 'Ranged', slots: { ...WHOLE, weapon } }, Beta: { label: 'Ranged', slots: { ...WHOLE, weapon } } });
 
-    expect(namesOf(model)).toEqual(['Twisted bow']);
+    expect(namesOf(model)).toEqual(['Toxic blowpipe', 'Twisted bow']);
     // On its own a thrown weapon is one.
     const thrown = { label: 'Ranged', slots: { ...WHOLE, weapon: ['Amethyst dart', 'Rune crossbow'] } };
     expect(namesOf(await upgradesOf(holding([...FILLED, RUNE_CROSSBOW]), { Alpha: thrown, Beta: thrown }))).toEqual(['Amethyst dart']);
@@ -509,14 +510,26 @@ describe('upgrades: to earn', () => {
 
     expect(model.groups).toHaveLength(1);
     expect(model.groups[0]).toMatchObject({ key: 'earn', heading: 'To earn', shown: 5 });
-    expect(entriesOf(model).map(({ name, goalId, price, wear }) => [name, goalId, price, wear])).toEqual([
-      ['Barrows gloves', 'unlock:barrows-gloves', null, null],
-      ['Dragon defender', 'unlock:dragon-defender', null, null],
-      ['Infernal cape', 'unlock:infernal-cape', null, null],
+    expect(entriesOf(model).map(({ name, goalId, price, wear }) => [name, goalId, price, reasonSentence(wear)])).toEqual([
+      ['Barrows gloves', 'unlock:barrows-gloves', null, "The item's wiki page says that nothing is needed to wear it."],
+      ['Dragon defender', 'unlock:dragon-defender', null, 'To wear it: Defence 60. Met.'],
+      ['Infernal cape', 'unlock:infernal-cape', null, "The item's wiki page names no requirement to wear it."],
     ]);
     // The Dragon gloves, the Avernic defender and the faceguard: a milestone that takes the better item for
     // its own is no way to that item.
     expect(reasonSentence(model.hidden)).toBe('3 items are left out because they cannot be traded and GearScape has no goal that leads to them.');
+  });
+
+  it('what the account could not wear is not to earn yet, and is counted like any other', async () => {
+    const milestones = [...MILESTONES, { id: 'ferocious-gloves', have: item(FEROCIOUS_GLOVES) }];
+    const hands = ['Ferocious gloves', 'Barrows gloves', 'Combat bracelet'];
+    const gloves = { Alpha: melee({ hands }), Beta: melee({ hands }) };
+    const low = holding([...FILLED, COMBAT_BRACELET], { skills: { ...levels(99), attack: { level: 79, xp: 0, rank: null } } });
+
+    expect(namesOf(await upgradesOf(holding([...FILLED, COMBAT_BRACELET]), gloves, { milestones }))).toEqual(['Ferocious gloves', 'Barrows gloves']);
+    const model = await upgradesOf(low, gloves, { milestones });
+    expect(namesOf(model)).toEqual(['Barrows gloves']);
+    expect(model.hidden.params).toEqual({ unmet: 1 });
   });
 
   it('an ironman has the same list to earn', async () => {

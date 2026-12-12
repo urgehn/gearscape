@@ -28,11 +28,12 @@ const listOf = (value) => (Array.isArray(value) ? value : []);
 const near = (a, b) => Math.abs(a - b) < 1e-3;
 
 // The rows of a table that name an item in a slot, as the wiki counts them: each list from its top, the
-// two-handed weapons in one of their own. Of a cell "A + B" the wiki's choice is A.
-function rowsNaming(variant, slot, id) {
+// two-handed weapons in one of their own. first: only where a cell "A + B" names it as A, the wiki's choice;
+// B is what one switches to, and is worn now where the bank holds no A.
+function rowsNaming(variant, slot, id, { first = false } = {}) {
   const slots = variant?.gear?.slots ?? {};
   return (slot === 'weapon' ? ['weapon', 'twoHanded'] : [slot]).flatMap((list) => listOf(slots[list])
-    .filter((cell) => listOf(cell.parts[0]?.tiers).some((tier) => tier.alts.some(({ ref }) => ref.slotOk && listOf(ref.itemIds).includes(id))))
+    .filter((cell) => (first ? cell.parts.slice(0, 1) : cell.parts).some((part) => part.tiers.some((tier) => tier.alts.some(({ ref }) => ref.slotOk && listOf(ref.itemIds).includes(id)))))
     .map((cell) => cell.row));
 }
 
@@ -70,18 +71,18 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
       else if (group.key === 'buy' && entry.price > model.gp) fault('U3', `${name} costs ${entry.price}, and the account has ${model.gp}`);
       else if (group.key === 'save' && (entry.price <= model.gp || (group.upTo !== null && entry.price > group.upTo))) fault('U3', `${name} costs ${entry.price}, with ${model.gp} in cash, in the band up to ${group.upTo}`);
 
-      // U5. An entry to earn tells the way to the item, and needs no row; one that has a row is held to it.
+      // U5.
       const row = rows.get(name) ?? [...rows].find(([other]) => other.toLowerCase() === name.toLowerCase())?.[1] ?? null;
       const status = row === null ? 'unread' : row.requires === null ? 'met' : evaluateReq(row.requires, asked).status;
-      if (entry.goalId === null ? status !== 'met' : status === 'unmet') fault('U5', `what ${name} asks to be worn is ${status}`);
-      if (entry.goalId === null && entry.wear === null) fault('U5', `${name} does not say what it asks to be worn`);
+      if (status !== 'met') fault('U5', `what ${name} asks to be worn is ${status}`);
+      if (entry.wear === null) fault('U5', `${name} does not say what it asks to be worn`);
 
       const what = (at) => `${name} at ${at.name}, ${at.setup}`;
       for (const at of entry.at) {
         const variant = listOf(activityOf(at.activityId)?.variants).find((each) => each.id === at.variantId) ?? null;
 
         // U2. Of what is worn now any row that names it: a row may be closed to the account.
-        const own = rowsNaming(variant, slot, id);
+        const own = rowsNaming(variant, slot, id, { first: true });
         if (!own.includes(at.row)) fault('U2', `${what(at)} is wiki choice ${at.row}, and the table names it on ${own.join(', ') || 'no row'}`);
         if (at.current !== null) {
           const others = rowsNaming(variant, slot, at.current.id);

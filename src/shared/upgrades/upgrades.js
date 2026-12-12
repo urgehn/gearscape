@@ -214,7 +214,7 @@ const byScore = (a, b) => b.score - a.score || b.at.length - a.at.length || (a.p
 //     the page: `buy`; `save` once per price band, with upTo its highest price or null; `unpriced`; or in
 //     their place `all`, without known cash, without prices, or for an ironman; then `earn`.
 //   UpgradeEntry { id, name, image, slot, price: number|null, score, bosses, slayer, reason, at, wear:
-//     Reason|null, goalId: string|null }. bosses: at how many it is better; slayer: whether for Slayer too.
+//     Reason, goalId: string|null }. bosses: at how many it is better; slayer: whether for Slayer too.
 //     goalId: of an entry to earn, the goal of Next steps that gives it.
 //   at: [{ activityId, name, variantId, setup, row, tier, from, current: { id, name }|null, gain, reason }],
 //     every place it is better at, the most gained first, each the setup that wears it with it in the bank.
@@ -281,14 +281,12 @@ function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
     const { price, tradeable } = tradeOf(ctx, item.ref);
     const row = rowFor(item.names);
     const status = row === null ? 'unread' : row.requires === null ? 'met' : evaluateReq(row.requires, asked).status;
-    if (tradeable === false) {
-      const goal = milestones.find(({ have }) => givenBy(have).some((id) => item.ref.itemIds.includes(id)));
-      if (goal === undefined) hidden.noGoal += 1;
-      else if (status === 'unmet') hidden.unmet += 1;
-      // A goal stands once, with the item of it that lifts the account most.
-      else if ((earn.get(goal.id)?.score ?? 0) < item.score) earn.set(goal.id, { ...entryOf(ctx, item), price: null, wear: row === null || status !== 'met' ? null : wearReason(row), goalId: `unlock:${goal.id}` });
-    } else if (status !== 'met') hidden[status] += 1;
-    else entries.push({ ...entryOf(ctx, item), price: ironman ? null : price, wear: wearReason(row), goalId: null });
+    const goal = tradeable === false ? milestones.find(({ have }) => givenBy(have).some((id) => item.ref.itemIds.includes(id))) : null;
+    if (goal === undefined) hidden.noGoal += 1;
+    else if (status !== 'met') hidden[status] += 1;
+    else if (goal === null) entries.push({ ...entryOf(ctx, item), price: ironman ? null : price, wear: wearReason(row), goalId: null });
+    // A goal stands once, with the item of it that lifts the account most.
+    else if ((earn.get(goal.id)?.score ?? 0) < item.score) earn.set(goal.id, { ...entryOf(ctx, item), price: null, wear: wearReason(row), goalId: `unlock:${goal.id}` });
   }
 
   const groups = groupsOf(entries, { gp, split: !ironman && gp !== null && ctx.prices !== null });
