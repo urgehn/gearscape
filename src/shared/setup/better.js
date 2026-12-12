@@ -10,8 +10,9 @@
 // The rule is kept narrow, because a list can leave an item out on purpose:
 //   - The order must be clear (CLEAR): at least five lists place the one above the other or below it, nine
 //     of ten of them above, and so do more than half of all that name both.
-//   - Both do the same job: the item is of the combat class of the table, and what it replaces is
-//     worn for its bonuses, not for an effect (PROTECTS, itemJobs.js).
+//   - Both do the same job: the item is of the combat class of the table, or gives that class more than what
+//     it replaces (Avernic treads (max) for Dragon boots), and what it replaces is worn for its bonuses, not
+//     for an effect (PROTECTS, itemJobs.js).
 //   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
 //     shield against dragons and wyverns (protectsHere(); elsewhere one that only fills the slot gives way
 //     to a defender), in the God Wars Dungeon an item of a god whose followers are there, and what is
@@ -58,7 +59,7 @@ import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
-import { gearClass, weaponFacts } from './weapons.js';
+import { gearClass, gives, weaponFacts } from './weapons.js';
 
 // How clear the order must be, of { shared, aAbove, bAbove }. The lists that name both and place neither
 // higher name them side by side, and speak for neither: 14 of 65 name the Oathplate chest beside the Bandos
@@ -217,19 +218,19 @@ export function mayGiveWay(call, place, name) {
 // weapon in hand, or null. → by how much the first is ahead, in the strength of the class and in its attack.
 const leadOf = (row, other, cls, weaponRow) => comparedMetrics(cls).slice(0, 2).map((metric) => slotMetric(metric, weaponRow)).map((read) => read(row) - read(other));
 
-// Whether the first is weaker in the strength or the attack of the class and stronger in neither. The wiki
-// places a Bonecrusher necklace above an Amulet of glory for what it does besides the fight.
-function isWeaker(row, other, cls, weaponRow) {
-  const lead = leadOf(row, other, cls, weaponRow);
-  return Math.min(...lead) < 0 && Math.max(...lead) <= 0;
-}
-
-// Whether an item can be worn for the job of another of its slot: it is of the class the job is of, and
-// it is no weaker in the fight. What an item with a condition of its own does (a Slayer helmet on a task)
-// is not in its bonuses. other: the equipment row of the one whose job it is.
+// Whether an item can be worn for the job of another of its slot. other: the equipment row of the one whose
+// job it is.
+//   - One of the class the job is of is no weaker in the strength and the attack of the class, or stronger in
+//     one of them: the wiki places a Bonecrusher necklace above an Amulet of glory for what it does besides
+//     the fight. What an item with a condition of its own does (a Slayer helmet on a task) is not in its
+//     bonuses.
+//   - One that is better at another class must give this one something, and more than the other does: the
+//     Avernic treads (max) have more magic than anything else, and more strength than Dragon boots.
 function doesItsJob(ctx, { row, id }, other, cls, weaponRow) {
-  return gearClass(row) === cls && !ONE_ELEMENT_ITEMS.includes(row.name)
-    && (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0 || !isWeaker(row, other, cls, weaponRow));
+  if (ONE_ELEMENT_ITEMS.includes(row.name)) return false;
+  const lead = leadOf(row, other, cls, weaponRow);
+  if (gearClass(row) !== cls) return gives(row, cls) && Math.min(...lead) >= 0 && Math.max(...lead) > 0;
+  return listOf(ctx.conditionIndex?.rowsOf(id)).length > 0 || Math.min(...lead) >= 0 || Math.max(...lead) > 0;
 }
 
 // Whether an item that can do the job is worth the change, where its lists place it higher for something that
@@ -239,6 +240,9 @@ function doesItsJob(ctx, { row, id }, other, cls, weaponRow) {
 //   - A piece of a set that works whole stands in the lists where its set does. Alone it must hit harder than
 //     what it replaces, or keep off no less: an Eclipse Moon chestplate has 1 ranged attack more than Karil's
 //     leathertop, and 84 defence less.
+//   - What a list names though it gives the class nothing is worn for its defence or its prayer. An item that
+//     is better at another class must have as much of both: no Eclipse Moon chestplate for the Karil's
+//     leathertop of a table for melee.
 //   - A cape that gives accuracy alone (a plain god cape) takes no place from one that saves prayer: where a
 //     list names the Ardougne cloak, "a good combination of both magic and prayer bonuses" (wiki, Dagannoth
 //     Kings/Strategies), prayer is what it is worn for.
@@ -247,6 +251,7 @@ function isBetter(ctx, call, { slot, place, row, id, other, cls, weaponRow }) {
   if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return true;
   const [defence, prayer] = ['total defence bonus', 'prayer bonus'].map((metric) => slotMetric(metric)).map((read) => read(row) - read(other));
   const [strength, attack] = leadOf(row, other, cls, weaponRow);
+  if (gearClass(row) !== cls && !gives(other, cls) && Math.min(defence, prayer) < 0) return false;
   if (strength <= 0 && defence < 0 && (attack === 0 || listOf(ctx.conditionIndex?.setsOf?.(id)).length > 0)) return false;
   return prayer >= 0 || !((slot === 'cape' && strength <= 0) || (place === null && isForPrayer(call.variant)));
 }

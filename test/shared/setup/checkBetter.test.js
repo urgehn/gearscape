@@ -10,6 +10,7 @@ const TOXIC_BLOWPIPE = 12926;
 const ANGUISH = 19547;
 const TORTURE = 19553;
 const FURY = 6585;
+const GLORY = 1712;
 const ECLIPSE_ATLATL = 29000;
 const BLACK_SALAMANDER = 10148;
 const DRAGONFIRE_SHIELD = 11283;
@@ -25,6 +26,7 @@ const BOOTS_OF_BRIMSTONE = 22951;
 const PRIMORDIAL_BOOTS = 13239;
 const CLIMBING_BOOTS = 3105;
 const DRAGON_BOOTS = 11840;
+const TREADS_MAX = 31097;
 const [ECLIPSE_LEGS, KARILS_LEGS] = [29007, 4738];
 const KARILS_BODY = 4736;
 const [SARADOMIN_CAPE, IMBUED_CAPE, ARDOUGNE_CLOAK] = [2412, 21791, 13124];
@@ -137,6 +139,11 @@ describe('checkBetter: what took the place of an item may have', () => {
       expect(faultsOf({ ...cape, id: SARADOMIN_CAPE })).toEqual(['and takes prayer away for accuracy alone']);
       expect(faultsOf({ ...cape, id: IMBUED_CAPE })).toEqual([]);
     }
+    // An item of another style gives this one more than what it replaces, and where that gives it nothing, as much besides.
+    expect(faultsOf({ ...melee, slot: 'feet', id: TREADS_MAX, instead: DRAGON_BOOTS })).toEqual([]);
+    expect(faultsOf({ ...melee, slot: 'feet', id: TREADS_MAX, instead: ARANEA_BOOTS })).toEqual([]);
+    expect(faultsOf({ slot: 'neck', id: FURY, instead: GLORY })).toEqual(['and is of another style']);
+    expect(faultsOf({ ...melee, slot: 'body', id: ECLIPSE_CHEST, instead: KARILS_BODY })).toEqual(['and is of another style, with less of the defence or the prayer it is worn for']);
     // What a Slayer helmet does on a task is not in its bonuses.
     expect(faultsOf({ slot: 'head', id: SLAYER_HELMET_I, instead: MASORI_MASK_F })).toEqual([]);
     // A table for prayer holds a fill to it.

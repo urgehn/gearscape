@@ -155,6 +155,24 @@
       "source": "https://oldschool.runescape.wiki/w/Avernic_treads"
     },
     {
+      "name": "Primordial boots",
+      "also": ["Avernic treads (pr)", "Avernic treads (pr)(pe)", "Avernic treads (pr)(et)", "Avernic treads (max)"],
+      "note": "The treads with the primordial crystal have more strength and more attack than the Primordial boots.",
+      "source": ["https://oldschool.runescape.wiki/w/Avernic_treads", "https://oldschool.runescape.wiki/w/Primordial_boots"]
+    },
+    {
+      "name": "Pegasian boots",
+      "also": ["Avernic treads (pe)", "Avernic treads (pr)(pe)", "Avernic treads (pe)(et)", "Avernic treads (max)"],
+      "note": "The treads with the pegasian crystal have every bonus of the Pegasian boots, or more.",
+      "source": ["https://oldschool.runescape.wiki/w/Avernic_treads", "https://oldschool.runescape.wiki/w/Pegasian_boots"]
+    },
+    {
+      "name": "Eternal boots",
+      "also": ["Avernic treads (et)", "Avernic treads (pr)(et)", "Avernic treads (pe)(et)", "Avernic treads (max)"],
+      "note": "The treads with the eternal crystal have every bonus of the Eternal boots, or more.",
+      "source": ["https://oldschool.runescape.wiki/w/Avernic_treads", "https://oldschool.runescape.wiki/w/Eternal_boots"]
+    },
+    {
       "name": "Slayer ring",
       "also": ["Slayer ring (eternal)"],
       "note": "The eternal ring is a Slayer ring that never runs out of charges.",

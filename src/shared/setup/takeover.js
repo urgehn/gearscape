@@ -27,7 +27,7 @@ import { gemOf, isPackedForSpecial, isPoweredStaff, jobOfItem, needsHalberd, spe
 import { isCheap, riskOf } from './risk.js';
 import { fillCandidates } from './select.js';
 import { altsOfCell, cellsIn, heldView, itemClass, selectionOf, tablesOf } from './switches.js';
-import { ammoFits, ammoKindOf, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, gives, weaponFacts } from './weapons.js';
 import { isPartialTable } from './coverage.js';
 
 const WEAPON_LISTS = ['weapon', 'twoHanded'];
@@ -62,17 +62,6 @@ function versionOf(name) {
     if (next === base) return { base, tier };
     base = next;
   }
-}
-
-// The least attack bonus of a style an all-round piece has to do a job of that style with: Barrows
-// gloves and an Amulet of power have it, a Fire cape (+1 of everything) does not.
-const ALL_ROUND_ATTACK = 5;
-// Whether a piece of another class gives a style something: a strength bonus of it, or an attack bonus
-// of some size.
-function gives(row, cls) {
-  const attack = cls === 'ranged' ? [row?.offensive?.ranged] : cls === 'magic' ? [row?.offensive?.magic] : [row?.offensive?.stab, row?.offensive?.slash, row?.offensive?.crush];
-  const strength = cls === 'ranged' ? row?.bonuses?.ranged_str : cls === 'magic' ? row?.bonuses?.magic_str : row?.bonuses?.str;
-  return strength > 0 || attack.some((value) => value >= ALL_ROUND_ATTACK);
 }
 
 // index: the item index. ref: the ItemRef of an inventory cell. role: its Role (cellRole() of

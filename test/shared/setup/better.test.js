@@ -22,6 +22,10 @@ const RUPTURE = 33639;
 const CLIMBING_BOOTS = 3105;
 const DRAGON_BOOTS = 11840;
 const PRIMORDIAL_BOOTS = 13239;
+const PEGASIAN_BOOTS = 13237;
+const ETERNAL_BOOTS = 13235;
+const RANGER_BOOTS = 2577;
+const [TREADS_PR, TREADS_MAX] = [31091, 31097];
 const BARROWS_GLOVES = 7462;
 const FEROCIOUS_GLOVES = 22981;
 const DRAGONFIRE_SHIELD = 11283;
@@ -55,6 +59,7 @@ const ECLIPSE_TASSETS = 29007;
 const KARILS_LEATHERSKIRT = 4738;
 const KARILS_LEATHERTOP = 4736;
 const BLACK_DHIDE_BODY = 2503;
+const BLACK_DHIDE_VAMBRACES = 2491;
 const INQUISITORS_HAUBERK = 24420;
 const INQUISITORS_MACE = 24417;
 const BANDOS_CHESTPLATE = 11832;
@@ -124,11 +129,43 @@ describe('better: what the bank holds above a lower row', () => {
     // The amulet of torture stands above the fury too, in the lists of melee.
     expect(placedAbove(ORDER, 'neck', TORTURE, FURY)).toEqual({ lists: 40, shared: 40 });
     expect(worn(RANGED, [TOXIC_BLOWPIPE, TORTURE, FURY]).slot('neck').pick.ownedId).toBe(FURY);
-    // Nor is one that is no weaker by its bonuses: a fury has the ranged attack of a glory, and is of melee.
+    // Nor is one of another style that gives this one no more: a fury has the ranged attack of a glory.
     const order = ordered(lists(20, 'neck', 'Amulet of fury', 'Amulet of glory'));
     const glory = { ...RANGED, neck: ['Necklace of rupture', 'Amulet of glory'] };
     expect(worn(glory, [TOXIC_BLOWPIPE, FURY, GLORY], { order }).slot('neck').pick.ownedId).toBe(GLORY);
     expect(worn({ ...glory, weapon: ['Abyssal whip'] }, [ABYSSAL_WHIP, FURY, GLORY], { label: 'Melee', order }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: an item worn for two styles is judged by what it gives this one', () => {
+    // The Avernic treads (max) have more magic than anything else, and more strength than Dragon boots.
+    const order = ordered([...lists(20, 'feet', 'Avernic treads (max)', 'Ranger boots', 'Dragon boots'), ...lists(20, 'feet', 'Ranger boots', 'Dragon boots')]);
+    const table = { ...MELEE, feet: ['Guardian boots', 'Dragon boots'] };
+    const { ctx, call, slot } = worn(table, [ABYSSAL_WHIP, DRAGON_BOOTS, TREADS_MAX, RANGER_BOOTS], { label: 'Melee', order });
+    expect(slot('feet').pick).toMatchObject({ ownedId: TREADS_MAX, above: { ownedId: DRAGON_BOOTS } });
+    expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
+    // What the list names for its defence stays: neither chestplate is of melee, and the Eclipse Moon's has 3 strength.
+    const chests = ordered(lists(20, 'body', 'Eclipse moon chestplate', "Karil's leathertop"));
+    expect(worn({ ...MELEE, body: ['Torva platebody', "Karil's leathertop"] }, [ABYSSAL_WHIP, KARILS_LEATHERTOP, ECLIPSE_CHESTPLATE], { label: 'Melee', order: chests }).slot('body').pick.ownedId).toBe(KARILS_LEATHERTOP);
+    // Aranea boots are no boots of melee either, and are there for their strength: 1 prayer does not hold them.
+    const boots = ordered(lists(20, 'feet', 'Avernic treads (max)', 'Aranea boots'));
+    expect(worn({ ...MELEE, feet: ['Guardian boots', 'Aranea boots'] }, [ABYSSAL_WHIP, ARANEA_BOOTS, TREADS_MAX], { label: 'Melee', order: boots }).slot('feet').pick.ownedId).toBe(TREADS_MAX);
+    // Ranger boots give melee nothing.
+    expect(worn(table, [ABYSSAL_WHIP, DRAGON_BOOTS, RANGER_BOOTS], { label: 'Melee', order }).slot('feet').pick.ownedId).toBe(DRAGON_BOOTS);
+    // Barrows gloves are gloves of melee, and have 1 ranged attack more than the vambraces.
+    const gloves = ordered(lists(20, 'hands', 'Barrows gloves', "Black d'hide vambraces"));
+    const ranged = { ...RANGED, hands: ['Zaryte vambraces', "Black d'hide vambraces"] };
+    expect(worn(ranged, [TOXIC_BLOWPIPE, BLACK_DHIDE_VAMBRACES, BARROWS_GLOVES], { order: gloves }).slot('hands').pick.ownedId).toBe(BARROWS_GLOVES);
+  });
+
+  it('better: the treads count as the boots that are in them', () => {
+    const feet = (name, held, label = 'Melee') => worn({ feet: [name] }, held, { label }).slot('feet');
+    expect(feet('Primordial boots', [TREADS_PR]).pick).toMatchObject({ ownedId: TREADS_PR, wikiRow: 1 });
+    for (const name of ['Primordial boots', 'Pegasian boots', 'Eternal boots']) expect(feet(name, [TREADS_MAX]).pick).toMatchObject({ ownedId: TREADS_MAX, wikiRow: 1 });
+    for (const name of ['Pegasian boots', 'Eternal boots']) expect(feet(name, [TREADS_PR]).pick?.wikiRow ?? null).toBe(null);
+    // The boots themselves come first where both are held.
+    expect(feet('Primordial boots', [PRIMORDIAL_BOOTS, TREADS_PR]).pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+    expect(feet('Pegasian boots', [PEGASIAN_BOOTS, TREADS_MAX], 'Ranged').pick.ownedId).toBe(PEGASIAN_BOOTS);
+    expect(feet('Eternal boots', [ETERNAL_BOOTS, TREADS_MAX], 'Magic').pick.ownedId).toBe(ETERNAL_BOOTS);
   });
 
   it('better: the best of several, and only where the wiki is clear', () => {

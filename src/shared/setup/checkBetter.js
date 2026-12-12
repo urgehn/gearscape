@@ -10,7 +10,7 @@ import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
 import { requiredFor } from './required.js';
-import { gearClass, weaponFacts } from './weapons.js';
+import { gearClass, gives, weaponFacts } from './weapons.js';
 
 const PURPOSE = /\b(tank|tribrid|hybrid|absorption|afk|1 defence|bulwark|low risk|smuggle|pure|free-to-play|agility|graceful|diary|dharok's|obsidian|(blood|blue|eclipse) moon|void|crystals)\b|^\s*defence\s*$/i;
 const MODEST = /\b(budget|(low|mid|entry) level|entry mode|early-game|learner|first cape)\b/i;
@@ -73,15 +73,17 @@ const hasOtherJob = (ctx, id, name) => AGAINST_VENOM.test(name) || ctx.condition
 // with a condition of its own (a Slayer helmet on a task) does more than they say. → as closedSetup().
 const FIGHTS_WITH = { melee: ['strength bonus', 'attack bonus'], ranged: ['ranged strength', 'ranged attack'], magic: ['magic damage', 'magic attack'] };
 function noBetter(ctx, variant, { slot, id, instead, cls, place, weaponRow }) {
-  if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return null;
   const [row, other] = [id, instead].map((each) => ctx.index.equipmentFor(each));
   const more = (metric) => slotMetric(metric, weaponRow)(row) - slotMetric(metric, weaponRow)(other);
-  const [strength, attack] = FIGHTS_WITH[cls].map(more);
+  const [strength, attack] = listOf(FIGHTS_WITH[cls]).map(more);
+  if (gearClass(row) !== cls && (FIGHTS_WITH[cls] === undefined || !gives(row, cls) || strength < 0 || attack < 0 || strength + attack === 0)) return 'and is of another style';
+  if (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0) return null;
   if (strength <= 0 && attack <= 0 && strength + attack < 0) return 'and is weaker than it';
   if (strength <= 0 && more('total defence bonus') < 0) {
     if (strength === 0 && attack === 0) return 'and hits like it and keeps off less';
     if (Object.keys(ctx.conditionIndex?.allSets ?? {}).some((set) => ctx.conditionIndex.setsOf(id).includes(set))) return 'and is worth more in its set alone';
   }
+  if (gearClass(row) !== cls && !gives(other, cls) && ['total defence bonus', 'prayer bonus'].some((metric) => more(metric) < 0)) return 'and is of another style, with less of the defence or the prayer it is worn for';
   if (more('prayer bonus') >= 0) return null;
   if (slot === 'cape' && strength <= 0) return 'and takes prayer away for accuracy alone';
   return place === null && !isModest(variant) && textsOf(variant).some((text) => /\bprayer\b/i.test(text)) ? 'and saves less prayer in a table for it' : null;
@@ -106,14 +108,14 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
   // A fill is worn for the style of the weapon in hand, where that is not the table's.
   const styles = (place === null && weaponRow ? [combatClass, weaponFacts(weaponRow).cls] : [combatClass]).filter((cls) => cls !== null);
   const asked = requiredFor(ctx, call).rows.filter((each) => each.slot === slot && each.conditional !== true && each.state !== 'immune');
-  const wrong = styles.map((cls) => (gearClass(row) === cls ? noBetter(ctx, call.variant, { slot, id, instead, cls, place, weaponRow }) : 'and is of another style'));
+  const wrong = styles.map((cls) => noBetter(ctx, call.variant, { slot, id, instead, cls, place, weaponRow }));
   return [
     WORN.includes(slot) ? null : 'in a slot the order is not asked for',
     closedSetup(ctx, call, weaponRow),
     place === null ? null : closedTable(call.variant, place),
     place === null ? null : closedArmour(ctx, call.variant, slot),
     place !== null && hasOtherJob(ctx, instead, name) ? 'which is worn for more than its bonuses' : null,
-    wrong.includes(null) ? null : wrong.find((what) => !what.endsWith('style')) ?? 'and is of another style',
+    wrong.includes(null) ? null : wrong.find((what) => what !== 'and is of another style') ?? 'and is of another style',
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
     asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
     Object.entries(WORN_AT).some(([key, names]) => call.activity?.id === `boss:${key}` && names.includes(name)) ? 'which is worn there for more than its bonuses' : null,
