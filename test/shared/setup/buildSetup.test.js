@@ -1192,9 +1192,11 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       ['Dragon dagger', 1, 'special'], ['Super combat potion', 1, 'boost'], ['Super restore', 10, 'restore'], ['Prayer potion', 3, 'restore'], ['Shark', 12, 'food'],
       ['Teleport to house (tablet)', 1, 'out'],
     ]);
-    const borrowed = of(ofBank('mid'), banshees, 'Ranged');
-    expect(borrowed.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([[WILDERNESS, 'wiki', reason('TRIP_NO_WIKI', { borrowed: true })]]);
-    expect(borrowed.checklist).toBeNull();
+    // The general Ranged table borrows nothing of the Wilderness table off a Wilderness task: its cannon,
+    // its antipoison and its seed pod are for that place.
+    const ranged = of(ofBank('mid'), banshees, 'Ranged');
+    expect(ranged.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([['Packed by GearScape', 'gearscape', reason('TRIP_NO_WIKI', {})]]);
+    expect(ranged.checklist).toBeNull();
 
     for (const mode of ['recommended']) {
       const melee = of(ofBank('mid'), banshees, 'Melee', { mode });
@@ -1335,6 +1337,48 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(fishing.inventories).toEqual([]);
     expect(fishing.checklist).toBeNull();
     expect(checkSetup(fishing, ctx, callFor(skilling, skilling.variants[0]))).toEqual([]);
+  });
+
+  it('buildSetup: a setup the wiki packs nothing for borrows the grid named for it, else for its style, and never one for the Wilderness elsewhere', () => {
+    const MELEE = { weapon: ['Abyssal whip'] };
+    const MAGIC = { weapon: ['Trident of the seas'] };
+    const RANGED = { weapon: ['Armadyl crossbow'] };
+    // A raid's page: the grids of its roles stand under two tables of other styles (the Theatre of Blood's
+    // "Scythe considerations" under Mage and Range), and Entry Mode packs one of its own.
+    const roles = [
+      { label: 'Equipment › Learner/Void', cells: ['Void ranger helm', 'Shark'] },
+      { label: 'Equipment › Melee Role', cells: ['Dragon claws', 'Shark'] },
+      { label: 'Equipment › Mage/Freezer Role', cells: ['Imbued heart', 'Shark'] },
+    ];
+    const raid = syntheticLoadouts([
+      { label: 'Entry Mode', slots: MELEE, grids: [{ label: 'Entry Mode', cells: ['Void mage helm', 'Shark'] }] },
+      { label: 'Melee', slots: MELEE },
+      { label: 'Learner', slots: MELEE },
+      { label: 'Maiden', slots: MELEE },
+      { label: 'Mage', slots: MAGIC, grids: roles },
+      { label: 'Range', slots: RANGED, grids: roles },
+      { label: 'Mage Nylocas', slots: MAGIC },
+    ]);
+    const ctx = contextFor(ofBank('mid'));
+    const packedFor = (anActivity, label, options) => {
+      const call = callFor(anActivity, variantNamed(anActivity, label), options);
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call), label).toEqual([]);
+      return result.inventories.map((each) => each.label);
+    };
+    // The grid whose name holds every word of the setup's, else one named for its style alone.
+    expect(packedFor(raid, 'Melee')).toEqual(['Equipment › Melee Role']);
+    expect(packedFor(raid, 'Learner')).toEqual(['Equipment › Learner/Void']);
+    expect(packedFor(raid, 'Maiden')).toEqual(['Equipment › Melee Role']);
+    expect(packedFor(raid, 'Mage Nylocas')).toEqual(['Equipment › Mage/Freezer Role']);
+
+    // The general Ranged table borrows nothing of the Wilderness table but on a task there.
+    const general = syntheticLoadouts([
+      { label: 'Ranged', slots: RANGED },
+      { label: 'Ranged (Wilderness Slayer)', slots: RANGED, grids: [{ label: 'Ranged (Wilderness Slayer)', cells: ['Cannon base', 'Royal seed pod', 'Shark'] }] },
+    ]);
+    expect(packedFor(general, 'Ranged')).toEqual(['Packed by GearScape']);
+    expect(packedFor(general, 'Ranged', { wildernessTask: true })).toEqual(['Ranged (Wilderness Slayer)']);
   });
 
   it('buildSetup: a general table says that the wiki has no gear table for the task', () => {

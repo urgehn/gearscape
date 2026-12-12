@@ -361,25 +361,45 @@ function ownGrids(call, roles) {
   const grids = listOf(call.variant?.inventories);
   if (grids.length > 0 || otherGrids(call.activity, call.variant).length > 0) return grids;
   if ((roles?.skill?.carried ?? null) !== null) return [TOOL_GRID];
-  return roles !== null && tripKind(call) !== null ? tripGrids(call.activity, call.variant) : grids;
+  return roles !== null && tripKind(call) !== null ? tripGrids(call) : grids;
 }
 
 // The grid GearScape packs a whole trip in, where the wiki gives none for a setup.
 const TRIP_GRID = Object.freeze({ ...TOOL_GRID, label: 'Packed by GearScape', composed: true });
-// The page's inventories for a setup that has none (the rulings of part B, 6): those of the first other
-// setup of the same style that has some; else those that setups of two styles share, which hold for the
-// whole activity (a raid's for its rooms); else GearScape's own. A borrowed grid says so (`borrowed`).
-function tripGrids(activity, variant) {
-  const holding = listOf(activity?.variants).filter((each) => each.id !== variant?.id && listOf(each.inventories).length > 0);
+// The words that name each combat class in a label ("Range Role", "Mage/Freezer Role").
+const CLASS_WORDS = { melee: ['melee'], ranged: ['ranged', 'range'], magic: ['magic', 'mage'] };
+// The page's inventories for a setup that has none (the rulings of part B, 6), in this order: the grid
+// whose label holds every word of the setup's ("Learner/Void" for "Learner"); the one named for its
+// combat class and no other ("Melee Role" for a melee room of a raid, not Entry Mode's grid with its Void
+// helms); those of the first other setup of the same class; those that setups of two classes share,
+// which hold for the whole activity (a raid's for its rooms); else GearScape's own. A grid of the
+// Wilderness is borrowed only for a fight there: the general Slayer "Ranged" table packs nothing of
+// "Ranged (Wilderness Slayer)", whose cannon, antipoison and seed pod are for that place. A borrowed
+// grid says so (`borrowed`).
+function tripGrids(call) {
+  const { activity, variant } = call;
+  const there = call.wilderness === true || call.wildernessTask === true || hasWord(WILDERNESS_WORDS, [variant?.label, variant?.tabLabel, variant?.style]);
+  const lendable = (each, grid) => there || !hasWord(WILDERNESS_WORDS, [each.label, each.tabLabel, each.style, grid.label]);
+  const holding = listOf(activity?.variants)
+    .filter((each) => each.id !== variant?.id)
+    .map((each) => ({ ...each, inventories: listOf(each.inventories).filter((grid) => lendable(each, grid)) }))
+    .filter((each) => each.inventories.length > 0);
   const style = variant?.combatClass ?? null;
-  const same = style === null ? undefined : holding.find((each) => each.combatClass === style);
   const keyOf = (grid) => JSON.stringify([grid.label, listOf(grid.cells).map((cell) => cell?.raw ?? null)]);
+  const grids = [...new Map(holding.flatMap((each) => each.inventories).map((grid) => [keyOf(grid), grid])).values()];
+  const wordsOf = (text) => (isText(text) ? text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) : []);
+  const own = wordsOf(variant?.label);
+  const named = own.length === 0 ? undefined : grids.find((grid) => own.every((word) => wordsOf(grid.label).includes(word)));
+  const others = Object.entries(CLASS_WORDS).filter(([cls]) => cls !== style).flatMap(([, words]) => words);
+  const forClass = style === null ? undefined : grids.find((grid) => hasWord(CLASS_WORDS[style], [grid.label]) && !hasWord(others, [grid.label]));
+  const same = style === null ? undefined : holding.find((each) => each.combatClass === style);
   const styles = new Map();
   for (const each of holding) {
     for (const grid of each.inventories) styles.set(keyOf(grid), new Set([...(styles.get(keyOf(grid)) ?? []), each.combatClass ?? null]));
   }
   const shared = holding.length === 0 ? [] : holding[0].inventories.filter((grid) => (styles.get(keyOf(grid))?.size ?? 0) >= 2);
-  const borrowed = same !== undefined ? same.inventories : shared;
+  const pick = named ?? forClass;
+  const borrowed = pick === undefined ? (same?.inventories ?? shared) : [pick];
   return borrowed.length > 0 ? borrowed.map((grid) => ({ ...grid, borrowed: true })) : [TRIP_GRID];
 }
 
