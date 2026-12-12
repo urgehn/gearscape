@@ -35,7 +35,7 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
@@ -1116,6 +1116,36 @@ export function checkSetup(result, ctx, call) {
         fault(name, `${pick.name} is said to have the highest ${params.metric} among what this setup can use (${params.value}), and ${most.name} has ${read(most)}`);
       }
     }
+  }
+
+  // 9e. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
+  // it replaces is on them and held, and the wiki's order of the two is as clear as the sentence says,
+  // counted again here. Never in the Wilderness, and never the weapon or the ammunition.
+  for (const [name, pick] of picked) {
+    const why = slots[name].reason;
+    if (pick.above === undefined) {
+      if (why?.code === 'WIKI_ABOVE') fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
+      continue;
+    }
+    const listed = altsOf(variant?.gear?.slots?.[name]);
+    const names = (id) => listed.some((alt) => alt.ref.itemIds.includes(id));
+    const { shared = 0, aAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
+    if (why?.code !== 'WIKI_ABOVE' || why.params.other !== pick.above.name || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
+    else if (why.params.lists !== aAbove || why.params.shared !== shared) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
+    if (shared < 5 || aAbove * 10 < shared * 9) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
+    if (names(pick.ownedId) || !names(pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
+    if (name === 'weapon' || name === 'ammo' || call.wilderness === true || call.activity?.skilling === true) fault(name, `${pick.name} replaces ${pick.above.name} where no listed item gives way`);
+  }
+
+  // 9f. The same of a fill the wiki's order chose: the item it names is held and usable here too.
+  for (const [name, pick] of picked) {
+    const { code, params } = slots[name].reason ?? {};
+    if (code !== 'FILL_STAT' || params?.basis !== 'slotOrder') continue;
+    const other = fillsOf(name, params).find(([, id]) => index.nameOf(id) === params.other)?.[1] ?? null;
+    const { shared = 0, aAbove = 0, bAbove = 0 } = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
+    if (other === null) fault(name, `${pick.name} is said to stand above ${params.other}, which this setup cannot use`);
+    else if (params.lists !== aAbove || params.shared !== shared || shared < 5 || aAbove < 2 * bAbove) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
+    if (call.wilderness === true) fault(name, `${pick.name} fills the slot by the wiki's order in the Wilderness`);
   }
 
   // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.

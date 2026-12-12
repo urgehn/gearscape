@@ -23,6 +23,7 @@
 // to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
+import { MOSTLY, betterHeld, mayGiveWay, mayOutrankFill } from './better.js';
 import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
@@ -524,7 +525,9 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     });
   }
 
-  // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows }
+  // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows, above? }
+  // above: of an item worn in the place of a listed one the wiki ranks below it (better.js), that
+  // one: { ownedId, name, row, tier, rows }, its place in the list.
   function pickOf(found, entry = null) {
     const itemId = shownId(found.ownedId);
     return {
@@ -584,13 +587,13 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // One SlotBank. given: { found?, entry?, reason, passed?, state, explain, details?, warnings?,
-  // alternative?, pieceFor? }. Without `found` the slot is empty; without `entry` the pick is a fill.
+  // alternative?, pieceFor?, above? }. Without `found` the slot is empty; without `entry` the pick is a fill.
   // passed: [{ alt, reason }] for an alternative of a wiki list, and [{ view, reason }] for a
   // held item that no list names (keptOutSkips). pieceFor: SET_PIECE_FOR of a piece worn in the
   // place of the other of its group, which it says in the place of WIKI_EQUIVALENT.
   function slotOf(given) {
-    const { found = null, entry = null, passed = [], state, explain, details = [], warnings = [], alternative = null, pieceFor = null } = given;
-    const pick = found === null ? null : pickOf(found, entry);
+    const { found = null, entry = null, passed = [], state, explain, details = [], warnings = [], alternative = null, pieceFor = null, above = null } = given;
+    const pick = found === null ? null : { ...pickOf(found, entry), ...(above === null ? {} : { above }) };
     const slot = { pick, reason: given.reason, details: [], warnings: [], skipped: [], switches: [], alternative: null };
     if (!explain) return slot;
 
@@ -1069,10 +1072,23 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       : () => 0;
   }
 
+  // The slot of a held item the list does not name and the wiki's own order places clearly above the
+  // one the list gave (better.js); null where there is none. A piece of a set the walk wears stays.
+  function betterPick(slot, hit, state, explain) {
+    const { entry, found, passed } = hit;
+    if (ctx.gearOrder === null || setOf(found.ownedId) !== null || !mayGiveWay(call, slot, entry, index.nameOf(found.ownedId))) return null;
+    const better = betterHeld(ctx.gearOrder, variant.combatClass, slot, found.ownedId, fillRows(slot, state));
+    if (better === null) return null;
+    const name = index.nameOf(found.ownedId);
+    const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
+    const primary = reason('WIKI_ABOVE', { other: name, row: entry.row, of: entry.rows, lists: better.lists, shared: better.shared });
+    return slotOf({ found: heldCopy(better.id), reason: primary, passed, state, explain, above });
+  }
+
   // Step 8: any slot but the weapon and the ammunition.
   function pickWorn(slot, state, weapon, explain) {
     const hit = walkList(entriesOf(slot, partOfFor(state, weapon)), state);
-    if (hit.entry) return slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
+    if (hit.entry) return betterPick(slot, hit, state, explain) ?? slotOf({ ...hit, reason: rankReason(hit.entry, hit.passed), state, explain });
     if (hit.none) return emptySlot('wikiNone', hit.passed, state, explain);
     // Nothing of the list was found; whether another item of the bank would help is not asked.
     if (noFill) return emptySlot('noneFound', hit.passed, state, explain);
@@ -1080,8 +1096,11 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
-    const primary = reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value });
-    return slotOf({ found: heldCopy(held.get(filled.row)), reason: primary, passed: hit.passed, state, explain });
+    const better = mayOutrankFill(call, slot) ? betterHeld(ctx.gearOrder, fillClass(weapon), slot, held.get(filled.row), held, MOSTLY) : null;
+    const primary = better === null
+      ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
+      : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });
+    return slotOf({ found: heldCopy(better?.id ?? held.get(filled.row)), reason: primary, passed: hit.passed, state, explain });
   }
 
   // Step 9: the special-attack weapons that are found. They are carried, not worn.

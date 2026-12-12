@@ -58,8 +58,10 @@ export function isPartialTable(listedSlots) {
   return slots.size < MIN_FULL_SLOTS || !slots.has('body') || !slots.has('legs');
 }
 
-// picks: { [wornSlot]: { wikiRow, wikiTier } | null }, the pick of each slot. wikiRow is null
-//   for a FILL_STAT pick, and a slot without a pick is null or left out.
+// picks: { [wornSlot]: { wikiRow, wikiTier, above? } | null }, the pick of each slot. wikiRow is null
+//   for a FILL_STAT pick, and a slot without a pick is null or left out. A pick worn in the place
+//   of a listed item the wiki ranks below it (`above`, better.js) counts as that item does: the
+//   list is covered as well with it.
 // listedSlots: the slots the table has a list for; its two weapon lists are the one slot
 //   `weapon`. twoHanded: the picked weapon takes both hands.
 // → { coverage, filled, listed }: Σ w·value / Σ w over the listed slots, where a wiki pick is
@@ -77,9 +79,10 @@ export function coverageOf(picks, listedSlots, twoHanded) {
     weight += WEIGHTS[slot];
     const pick = picks?.[slot] ?? null;
     if (pick === null) continue;
-    const fromWiki = Number.isInteger(pick.wikiRow);
+    const { row, tier } = Number.isInteger(pick.wikiRow) ? { row: pick.wikiRow, tier: pick.wikiTier } : pick.above ?? { row: null };
+    const fromWiki = Number.isInteger(row);
     if (fromWiki) filled += 1;
-    value += WEIGHTS[slot] * (fromWiki ? q(pick.wikiRow, pick.wikiTier ?? 1) : Q_FILL);
+    value += WEIGHTS[slot] * (fromWiki ? q(row, tier ?? 1) : Q_FILL);
   }
   return { coverage: weight === 0 ? 0 : value / weight, filled, listed: slots.length };
 }

@@ -47,3 +47,18 @@ Two reviewers read the first version against the rules and the wiki. What they f
 - With the user's own bank 6 cells are still blank: the knife at Wintertodt and the teleport crystal at Zalcano (skilling), and the second Divine rune pouch the wiki writes in four inventories of the Phantom Muspah, of which a player has one.
 
 Recommended stays the wiki as written.
+
+## Better than a lower row (2026-12-12)
+
+A blank slot was one way the bank lost to the wiki's list. The other was a slot filled with the wrong item: at the Abyssal Sire the ranged necks are Necklace of rupture, Amulet of fury, Amulet of glory, so a bank with a Necklace of anguish wore the fury. On the user's own bank 45 slots were like that: Climbing boots beside Primordial boots, Barrows gloves beside Ferocious gloves, Ava's accumulator beside Dizana's quiver.
+
+`better.js` settles it by the wiki's own order, counted over the lists of a slot in all gear tables, as the order of weapons always was: an item the list does not name replaces the listed pick where at least five lists name both and nine of ten place it higher (`WIKI_ABOVE`, with the count in its sentence). It is kept narrow, because a list can leave an item out on purpose:
+
+- The wiki's first choice stands, but in a table for modest gear ("Budget", "Low level", "Mid level", "Entry level"), whose first choice is modest too.
+- Never in the Wilderness or on the way through it, where cheap gear is listed to be lost; never for a skilling activity; never in a table of its own purpose (a tank, prayer, a pure, a tribrid, one set).
+- Never against an item worn for an effect or a protection (Serpentine helm, dragonfire shields, Lightbearer, task headgear), and never with an item of another style.
+- Never the weapon: what is best there hangs on the monster.
+
+A slot filled from outside the list has the same fault in small: a fill is chosen by one bonus, so the Dragonfire shield (7 strength) was worn before the Dragon defender (6) in 40 setups of that bank. There the wiki's order decides as well, and twice as many lists one way as the other are enough, since what it sets aside is an estimate (`FILL_STAT` with the basis `slotOrder`, check 9f).
+
+The table counts as covered as with the item it replaces, so which setup opens first does not change. `checkSetup` counts the order again (9e).

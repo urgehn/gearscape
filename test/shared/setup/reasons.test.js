@@ -17,6 +17,7 @@ const CATALOGUE = [
   // 9.1 Primary pick reasons
   'WIKI_TOP WIKI info',
   'WIKI_RANK WIKI info',
+  'WIKI_ABOVE RULE info',
   'FILL_STAT ESTIMATE info',
   'REQUIRED RULE info',
   'SET_PIECE WIKI info',
@@ -307,6 +308,11 @@ const SENTENCES = [
     { row: 2, of: 4, tier: 1, betterNotFound: ['Amulet of rancour'] },
     'Wiki choice 2 of 4 for this slot. Not found in your synced bank: Amulet of rancour.',
   ],
+  [
+    'WIKI_ABOVE',
+    { other: 'Amulet of fury', row: 2, of: 3, lists: 66, shared: 68 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Amulet of fury: the wiki places it higher in 66 of the 68 lists that name both.",
+  ],
   ['WIKI_RANK', { row: 1, of: 4, tier: 3 }, 'Wiki choice 1 of 4 for this slot. It is preference 3 within that row.'],
   [
     'FILL_STAT',
@@ -337,6 +343,11 @@ const SENTENCES = [
     'FILL_STAT',
     { basis: 'slotStat', metric: 'prayer bonus', value: 0 },
     "Not on the wiki's list for this setup. Highest prayer bonus among the items found in your synced bank that this setup can use (0).",
+  ],
+  [
+    'FILL_STAT',
+    { basis: 'slotOrder', other: 'Dragonfire shield', lists: 34, shared: 49 },
+    "Not on the wiki's list for this setup. Chosen because the wiki places it above Dragonfire shield in 34 of the 49 lists that name both.",
   ],
   [
     'FILL_STAT',
@@ -906,7 +917,7 @@ const SENTENCES = [
   [
     'INV_SWITCH_ROLE',
     { wikiItem: "Ava's assembler", chosen: "Ava's accumulator", kind: 'fill', slot: 'cape', cls: 'ranged', variant: 'Ranged' },
-    "Ava's assembler was not found in your synced bank. Ava's accumulator stands in as the ranged cape switch: the Ranged setup of this page wears it from your synced bank, as GearScape's estimate where the wiki's list holds nothing found.",
+    "Ava's assembler was not found in your synced bank. Ava's accumulator stands in as the ranged cape switch: the Ranged setup of this page wears it from your synced bank, though the wiki does not list it there.",
   ],
   [
     'INV_SWITCH_ROLE',
@@ -1817,8 +1828,9 @@ describe('reasons: the catalogue', () => {
     // 8 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
     // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
-    expect(codes).toHaveLength(244);
-    expect(new Set(codes).size).toBe(244);
+    // 1 of the rule that better held gear replaces a lower row (WIKI_ABOVE, in 9.1).
+    expect(codes).toHaveLength(245);
+    expect(new Set(codes).size).toBe(245);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -1842,7 +1854,7 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      FILL_STAT: ['other', 'lists', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
+      FILL_STAT: ['other', 'lists', 'shared', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
       VARIANT_DEFAULT: ['weapon'],
       CLASS_CANNOT_HARM: ['except'],

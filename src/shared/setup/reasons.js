@@ -139,7 +139,7 @@ const STAND_IN_WHY = Object.freeze({
   cell: 'the wiki lists it beside {wikiItem} for the {variant} setup of this page.',
   listed: 'the {variant} setup of this page wears it from your synced bank, and the wiki lists it there.',
   row: 'the wiki lists it for the {variant} setup of this page.',
-  fill: "the {variant} setup of this page wears it from your synced bank, as GearScape's estimate where the wiki's list holds nothing found.",
+  fill: "the {variant} setup of this page wears it from your synced bank, though the wiki does not list it there.",
 });
 // The further kinds of the bank's own takeover (takeover.js): of these only `page` names a setup.
 const TAKEOVER_WHY = Object.freeze({
@@ -579,9 +579,12 @@ const CATALOGUE = {
     'Wiki choice {row} of {of} for this slot.' +
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
+  // A held item the list does not name, worn in the place of one it names further down (better.js).
+  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', '',
+    "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: the wiki places it higher in {lists} of the {shared} lists that name both."],
   // noList: true for the weapon of a table that has no weapon list at all. limit: the slot of a
   // Wilderness setup is filled from what costs at most the limit to lose (W§6.4).
-  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists cls a s t metric value noList limit', by('basis', {
+  FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists shared cls a s t metric value noList limit', by('basis', {
     // `lists` counts weapon lists, of which a page can have several. Neither weapon stands on
     // a list of this setup (both are fills), so every one of them is another list.
     wikiOrder: (params) => `${unlisted(params)} Chosen because the wiki places it above {other} in {lists} of its other weapon lists.`,
@@ -597,6 +600,8 @@ const CATALOGUE = {
     slotStat: (params) => `${NOT_ON_LIST} Highest {metric} among the items found in your synced bank that this setup can use` +
       (has(params.limit) ? ' and that cost {limit} gp or less to lose' : '') +
       ` ({value}${params.metric === 'magic damage' ? '%' : ''}).`,
+    // The best by its bonus gave way to one the wiki places higher (better.js).
+    slotOrder: (params) => `${NOT_ON_LIST} Chosen because the wiki places it above {other} in {lists} of the {shared} lists that name both.`,
   })],
   REQUIRED: ['RULE', 'info', 'against strength', '', by('strength', {
     required: 'Required against {against}.',

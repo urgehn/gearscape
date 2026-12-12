@@ -20,6 +20,7 @@
 //   - A piece of a set that only works whole (Guthan's, Void) is never stood in for, or taken, piece
 //     by piece.
 
+import { MOSTLY, betterHeld, mayOutrankFill } from './better.js';
 import { evaluateCondition } from './conditions.js';
 import { bestAmmoStrOf, rankSlot, rankWeapons } from './fill.js';
 import { gemOf, isPackedForSpecial, isPoweredStaff, jobOfItem, needsHalberd, specialJobOf } from './itemJobs.js';
@@ -281,17 +282,19 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   if (role !== null && !setless) {
     const picks = naming.map((variant) => ({ variant, pick: pickOf(variant) })).filter(({ pick }) => pick !== null);
     // What fills the slot of a setup does nothing of what an item of no class is worn for.
-    const ofPicks = (kind) => (kind === 'fill' && cls === null ? [] : picks).filter(({ pick }) => Number.isInteger(pick.wikiRow) === (kind === 'listed'))
-      .map(({ variant, pick }) => ({ id: pick.ownedId, kind, variant, named: variant, listed: kind === 'listed', judged: true, wields: true }));
+    // What a setup wears in the place of a listed item (pick.above, better.js) comes with the listed.
+    const isListed = (pick) => Number.isInteger(pick.wikiRow);
+    const ofPicks = (strong) => picks.filter(({ pick }) => (isListed(pick) || pick.above !== undefined) === strong && (isListed(pick) || cls !== null))
+      .map(({ variant, pick }) => ({ id: pick.ownedId, kind: isListed(pick) ? 'listed' : 'fill', variant, named: variant, listed: isListed(pick), judged: true, wields: true }));
     // A weapon that fills the slot of such a table comes before the other rows of its list only where
     // it is of the category of the wiki's weapon (an axe for an axe).
     const sameKind = ({ id }) => !isWeapon || index.equipmentFor(id)?.category === wikiRow.category;
     const listed = [
       ...naming.flatMap((variant) => ofCells(cellsIn(variant, lists).filter(({ cell, list }) => isNamingRow(variant, list, cell.row)).map(({ cell }) => cell), 'cell', variant)),
-      ...ofPicks('listed'),
-      ...ofPicks('fill').filter(sameKind),
+      ...ofPicks(true),
+      ...ofPicks(false).filter(sameKind),
       ...naming.flatMap((variant) => ofCells(cellsIn(variant, lists).filter(({ cell, list }) => !isNamingRow(variant, list, cell.row)).map(({ cell }) => cell), 'row', variant)),
-      ...ofPicks('fill').filter((each) => !sameKind(each)),
+      ...ofPicks(false).filter((each) => !sameKind(each)),
     ];
     ofTables = listed;
   }
@@ -309,6 +312,11 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     const ranked = isWeapon
       ? rankWeapons(rows.filter((row) => itemClass(row) === cls), { order: ctx.weaponOrder, staffOrder: ctx.staffOrder, bestAmmoStr: bestAmmoStrOf(ownership, index), wilderness: call?.wilderness === true })
       : rankSlot(slot, rows, { cls, weaponRow: null }).filter((row) => itemClass(row) === cls);
+    // By one bonus a dragonfire shield stands before a dragon defender: the wiki's order says which of
+    // the two is worn, as it does where a slot is filled (better.js).
+    const [first] = ranked;
+    const better = first === undefined || !mayOutrankFill(call, slot) ? null : betterHeld(ctx.gearOrder, cls, slot, pool.get(first), new Map(ranked.map((row) => [row, pool.get(row)])), MOSTLY);
+    if (better !== null) ranked.unshift(...ranked.splice(ranked.indexOf(better.row), 1));
     return [
       ...(pagePick === null ? [] : [{ id: pagePick.ownedId, kind: 'page', variant: table, named: table, judged: true }]),
       ...ranked.map((row) => ({ id: pool.get(row), kind: 'bank', judged: true })),

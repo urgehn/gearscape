@@ -41,7 +41,8 @@ function isNamed(row, monster) {
 // input: { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
 //          weaponOrder, staffOrder, sets, prices: { [id]: { high, low } }|null, monsters: [MonsterRow] }
 // account may be null. classIndex, weaponOrder and staffOrder are null until they are built, and so
-// is specialOrder (a WeaponOrder counted over the special-attack lists);
+// is specialOrder (a WeaponOrder counted over the special-attack lists) and gearOrder (the order of
+// the other worn slots, buildGearOrder() of better.js; without it no listed pick gives way);
 // requiredIndex (the table of required Slayer items, from buildRequiredIndex()) is null where
 // no row is to be applied; combatClasses (slayer-combat-classes.json) is null where no category
 // is to be held against it; sets (the resolved Grand Exchange sets), prices and monsters may be
@@ -62,6 +63,7 @@ export function createSetupContext(input) {
     combatClasses = null,
     weaponOrder = null,
     specialOrder = null,
+    gearOrder = null,
     staffOrder = null,
     sets = null,
     prices = null,
@@ -87,6 +89,7 @@ export function createSetupContext(input) {
     combatClasses,
     weaponOrder,
     specialOrder,
+    gearOrder,
     staffOrder,
     sets,
     prices,

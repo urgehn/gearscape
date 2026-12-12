@@ -1,0 +1,181 @@
+// The rule that what the bank holds replaces an item the wiki's list names further down, where the
+// wiki's other lists clearly place the held item higher (src/shared/setup/better.js). The order is
+// counted over lists written by hand; the items are those of the slices, the banks invented.
+import { describe, expect, it } from 'vitest';
+import { CLEAR, MOSTLY, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
+import { buildSetup, checkSetup } from '../../../src/shared/setup/buildSetup.js';
+import { coverageOf } from '../../../src/shared/setup/coverage.js';
+import { reason } from '../../../src/shared/setup/reasons.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import { takeOver } from '../../../src/shared/setup/takeover.js';
+import { accountWith, callFor, contextFor, index, syntheticTables } from './data.js';
+
+const ABYSSAL_WHIP = 4151;
+const TOXIC_BLOWPIPE = 12926;
+const ANGUISH = 19547;
+const TORTURE = 19553;
+const FURY = 6585;
+const RUPTURE = 33639;
+const CLIMBING_BOOTS = 3105;
+const DRAGON_BOOTS = 11840;
+const PRIMORDIAL_BOOTS = 13239;
+const BARROWS_GLOVES = 7462;
+const FEROCIOUS_GLOVES = 22981;
+const DRAGONFIRE_SHIELD = 11283;
+const DRAGON_DEFENDER = 12954;
+
+const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
+// n lists of one slot with these names, the best first.
+const lists = (n, slot, ...names) => Array.from({ length: n }, () => ({ slots: { [slot]: names.map(cell) } }));
+const ordered = (tables) => buildGearOrder(tables, (name) => index().equipmentIdsOfName(name));
+const ORDER = ordered([
+  ...lists(66, 'neck', 'Necklace of anguish', 'Amulet of fury'),
+  ...lists(2, 'neck', 'Amulet of fury', 'Necklace of anguish'),
+  ...lists(40, 'neck', 'Amulet of torture', 'Amulet of fury'),
+  ...lists(8, 'neck', 'Necklace of rupture', 'Necklace of anguish', 'Amulet of fury'),
+  ...lists(21, 'feet', 'Primordial boots', 'Dragon boots', 'Climbing boots'),
+  ...lists(20, 'hands', 'Ferocious gloves', 'Barrows gloves'),
+  ...lists(34, 'shield', 'Dragon defender', 'Dragonfire shield'),
+  ...lists(10, 'shield', 'Dragonfire shield', 'Dragon defender'),
+]);
+
+const holding = (...ids) => accountWith({ bank: ids.map((id) => ({ id, qty: 1 })) });
+// One table of a page, with a bank. → { slot(name), result, problems }
+function worn(slots, held, { label = 'Ranged', order = ORDER, activity: changes = {}, call: more = {} } = {}) {
+  const made = syntheticTables([{ label, slots }]);
+  const activity = { ...made, ...changes };
+  const ctx = contextFor(holding(...held), { gearOrder: order });
+  const call = { ...callFor(activity, activity.variants[0]), ...more };
+  const selection = selectSlots(ctx, call);
+  return { ctx, call, selection, slot: (name) => selection.slots[name] };
+}
+const RANGED = { weapon: ['Toxic blowpipe'], neck: ['Necklace of rupture', 'Amulet of fury', 'Amulet of glory'] };
+const MELEE = { weapon: ['Abyssal whip'], feet: ['Avernic treads (max)', 'Dragon boots', 'Climbing boots'], hands: ['Barrows gloves'] };
+
+describe('better: what the bank holds above a lower row', () => {
+  it('better: a held item the list does not name replaces a listed one the wiki clearly places below it', () => {
+    const { slot, ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY]);
+    expect(slot('neck').pick).toMatchObject({ name: 'Necklace of anguish', ownedId: ANGUISH, wikiRow: null, above: { ownedId: FURY, name: 'Amulet of fury', row: 2, tier: 1, rows: 3 } });
+    expect(slot('neck').reason).toEqual(reason('WIKI_ABOVE', { other: 'Amulet of fury', row: 2, of: 3, lists: 74, shared: 76 }));
+    // What the list names higher and the bank lacks is still said.
+    expect(slot('neck').skipped.map((skip) => skip.ref.wikiName)).toEqual(['Necklace of rupture']);
+    // The whole setup is sound, and its check counts the order again.
+    const result = buildSetup(ctx, call, 'bank');
+    expect(result.slots.neck.pick.ownedId).toBe(ANGUISH);
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+  });
+
+  it('better: what the list names is worn as it says: a higher row held, or nothing better held', () => {
+    expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY, RUPTURE]).slot('neck').pick).toMatchObject({ ownedId: RUPTURE, wikiRow: 1 });
+    expect(worn(RANGED, [TOXIC_BLOWPIPE, FURY]).slot('neck').pick).toMatchObject({ ownedId: FURY, wikiRow: 2 });
+    // Without an order nothing gives way.
+    expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order: null }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: an item of another style is no better', () => {
+    // The amulet of torture stands above the fury too, in the lists of melee.
+    expect(placedAbove(ORDER, 'neck', TORTURE, FURY)).toEqual({ lists: 40, shared: 40 });
+    expect(worn(RANGED, [TOXIC_BLOWPIPE, TORTURE, FURY]).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: the best of several, and only where the wiki is clear', () => {
+    expect(worn(MELEE, [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee' }).slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+    const unlisted = { ...MELEE, feet: ['Avernic treads (max)', 'Climbing boots'] };
+    expect(worn(unlisted, [ABYSSAL_WHIP, CLIMBING_BOOTS, DRAGON_BOOTS, PRIMORDIAL_BOOTS], { label: 'Melee' }).slot('feet').pick.ownedId).toBe(PRIMORDIAL_BOOTS);
+    // Four lists are too few, and eight of ten are not clear.
+    const few = ordered(lists(4, 'neck', 'Necklace of anguish', 'Amulet of fury'));
+    const split = ordered([...lists(8, 'neck', 'Necklace of anguish', 'Amulet of fury'), ...lists(2, 'neck', 'Amulet of fury', 'Necklace of anguish')]);
+    for (const order of [few, split]) expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it("better: the wiki's first choice stands, but in a table for modest gear", () => {
+    const held = [ABYSSAL_WHIP, BARROWS_GLOVES, FEROCIOUS_GLOVES];
+    expect(worn(MELEE, held, { label: 'Melee' }).slot('hands').reason).toEqual(reason('WIKI_TOP'));
+    for (const label of ['Melee (Budget)', 'Melee (Low level)']) {
+      expect(worn(MELEE, held, { label }).slot('hands').reason, label).toEqual(reason('WIKI_ABOVE', { other: 'Barrows gloves', row: 1, of: 1, lists: 20, shared: 20 }));
+    }
+  });
+
+  it('better: never in the Wilderness, for a skilling boss, or in a table of its own purpose', () => {
+    const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
+    expect(worn(RANGED, held, { call: { wilderness: true } }).slot('neck').pick.ownedId).toBe(FURY);
+    expect(worn(RANGED, held, { activity: { skilling: true } }).slot('neck').pick.ownedId).toBe(FURY);
+    for (const label of ['Ranged Tank', 'Ranged (Prayer bonus)', 'Pure', 'Tribrid (Solo)', 'Ranged (Void)']) expect(worn(RANGED, held, { label }).slot('neck').pick.ownedId, label).toBe(FURY);
+  });
+
+  it('better: what protects from something is not given up, nor what is worn for an effect', () => {
+    const table = { weapon: ['Abyssal whip'], shield: ['Dragonfire ward', 'Dragonfire shield'] };
+    expect(worn(table, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER], { label: 'Melee' }).slot('shield').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
+    const { call } = worn(RANGED, [TOXIC_BLOWPIPE]);
+    const at = { row: 2, tier: 1 };
+    for (const name of ['Serpentine helm', 'Dragonfire shield', 'Lightbearer', 'Slayer helmet (i)']) expect(mayGiveWay(call, 'head', at, name), name).toBe(false);
+    for (const name of ['Amulet of fury', 'Ardougne cloak 4']) expect(mayGiveWay(call, 'neck', at, name), name).toBe(true);
+    // The weapon and what it fires are never judged.
+    for (const slot of ['weapon', 'ammo']) expect(mayGiveWay(call, slot, at, 'Magic shortbow')).toBe(false);
+  });
+
+  it("better: a slot filled from outside the list goes by the wiki's order before a bonus", () => {
+    // The dragonfire shield has 7 strength, the dragon defender 6.
+    const table = { weapon: ['Abyssal whip'], shield: ['Avernic defender'] };
+    const held = [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER];
+    const { slot, ctx, call } = worn(table, held, { label: 'Melee' });
+    expect(slot('shield').pick).toMatchObject({ ownedId: DRAGON_DEFENDER, wikiRow: null });
+    expect(slot('shield').pick.above).toBeUndefined();
+    expect(slot('shield').reason).toEqual(reason('FILL_STAT', { basis: 'slotOrder', other: 'Dragonfire shield', lists: 34, shared: 44 }));
+    const result = buildSetup(ctx, call, 'bank');
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    result.slots.shield.reason.params.lists = 29;
+    expect(checkSetup(result, ctx, call)).toEqual(['shield: Dragon defender is said to stand above Dragonfire shield in 29 of 44 lists, and it does in 34 of 44']);
+    // Enough to set aside a fill, and not a listed item.
+    expect(placedAbove(ORDER, 'shield', DRAGON_DEFENDER, DRAGONFIRE_SHIELD, MOSTLY)).toEqual({ lists: 34, shared: 44 });
+    expect(placedAbove(ORDER, 'shield', DRAGON_DEFENDER, DRAGONFIRE_SHIELD, CLEAR)).toBeNull();
+    // Without an order, and in the Wilderness, the bonus decides.
+    expect(worn(table, held, { label: 'Melee', order: null }).slot('shield').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
+    expect(worn(table, held, { label: 'Melee', call: { wilderness: true } }).slot('shield').reason.params.basis).toBe('slotStat');
+  });
+
+  it('better: the list is covered as well with it as with the item it replaces', () => {
+    const listed = { neck: { wikiRow: 2, wikiTier: 1 } };
+    const above = { neck: { wikiRow: null, wikiTier: null, above: { row: 2, tier: 1 } } };
+    expect(coverageOf(above, ['neck', 'weapon'], false)).toEqual(coverageOf(listed, ['neck', 'weapon'], false));
+    expect(coverageOf({ neck: { wikiRow: null } }, ['neck', 'weapon'], false).filled).toBe(0);
+  });
+
+  it('better: an inventory switch follows the same order', () => {
+    const cellOf = (activity) => activity.extras[0].cells[0];
+    const stand = (activity, ids, n = 0) => {
+      const ctx = contextFor(holding(...ids), { gearOrder: ORDER });
+      const call = callFor(activity, activity.variants[n]);
+      const { ref } = cellOf(activity);
+      const answer = takeOver(ctx, call, ref, createRoleBook(ctx, call, { worn: [], carried: [] }).roleOf(ref), () => null);
+      return [answer.stand.kind, answer.stand.ownedId];
+    };
+    // No table of the page is for melee: the bank's best shield is the wiki's, not the one with the bonus.
+    const ranged = syntheticTables([{ label: 'Ranged', slots: RANGED }], ['{{Inventory|Avernic defender}}']);
+    expect(stand(ranged, [DRAGONFIRE_SHIELD, DRAGON_DEFENDER])).toEqual(['bank', DRAGON_DEFENDER]);
+    // Two tables name the rupture. What one wears in the place of its lower row comes before the
+    // fury the other has in a later row of its own.
+    const armour = { head: ['Masori mask (f)'], body: ['Masori body (f)'], legs: ['Masori chaps (f)'], cape: ["Dizana's quiver"], feet: ['Avernic treads (max)'], hands: ['Zaryte vambraces'] };
+    const both = syntheticTables([
+      { label: 'Melee', slots: { weapon: ['Abyssal whip'] } },
+      { label: 'Ranged', slots: { ...armour, ...RANGED } },
+      { label: 'Ranged tank', slots: { ...armour, ...RANGED } },
+    ], ['{{Inventory|Necklace of rupture}}']);
+    expect(stand(both, [TOXIC_BLOWPIPE, ANGUISH, FURY])).toEqual(['fill', ANGUISH]);
+  });
+
+  it('better: checkSetup finds a pick that replaces what it may not', () => {
+    const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY]);
+    const sound = buildSetup(ctx, call, 'bank');
+    const faults = (change, over = call) => {
+      const result = structuredClone(sound);
+      change(result.slots.neck);
+      return checkSetup(result, ctx, over).filter((line) => line.startsWith('neck'));
+    };
+    expect(faults((slot) => { slot.reason.params.lists = 12; })).toEqual(['neck: Necklace of anguish is said to stand higher in 12 of 76 lists, and it does in 74 of 76']);
+    expect(faults((slot) => { slot.pick.above = { ...slot.pick.above, ownedId: RUPTURE }; })[0]).toMatch(/^neck: Necklace of anguish is said to stand higher in 74 of 76 lists, and it does in 0 of 8$/);
+    expect(faults((slot) => { delete slot.pick.above; })).toContain('neck: Necklace of anguish is said to replace a listed item, and the pick names none');
+    expect(faults(() => {}, { ...call, wilderness: true })).toContain('neck: Necklace of anguish replaces Amulet of fury where no listed item gives way');
+  });
+});

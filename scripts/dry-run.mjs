@@ -85,6 +85,7 @@ import { buildActivity } from '../src/shared/setup/activity.js';
 import { buildSetup, otherInventories, summariseVariants, wornIds } from '../src/shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../src/shared/setup/conditions.js';
 import { callZone, createSetupContext } from '../src/shared/setup/context.js';
+import { buildGearOrder } from '../src/shared/setup/better.js';
 import { buildWeaponOrder, resolveStaffOrder } from '../src/shared/setup/fill.js';
 import { buildClassIndex } from '../src/shared/setup/inventory.js';
 import { parsePage } from '../src/shared/setup/page.js';
@@ -407,14 +408,17 @@ function weaponOrderOf(gear, index, groups) {
 }
 // The same over the special-attack lists of those tables.
 const specialOrderOf = (gear, index, groups) => orderOf(gear, index, groups, (table) => ({ weapon: table?.slots?.special }));
+const tablesOfGear = (gear) => listOf(gear?.order).flatMap((title) => listOf(gear.pages[title]?.tables));
+const idsOfSlot = (index, groups) => (wikiName, slot) => {
+  const ref = resolveName(index, groups, wikiName, slot);
+  if (ref.kind !== 'item') return [];
+  return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
+};
 function orderOf(gear, index, groups, listsOf) {
-  const lists = listOf(gear?.order).flatMap((title) => listOf(gear.pages[title]?.tables)).map(listsOf);
-  return buildWeaponOrder(lists, (wikiName) => {
-    const ref = resolveName(index, groups, wikiName, 'weapon');
-    if (ref.kind !== 'item') return [];
-    return { ids: ref.itemIds.filter((id) => !ref.alsoIds.includes(id)), also: ref.alsoIds };
-  });
+  return buildWeaponOrder(tablesOfGear(gear).map(listsOf), (wikiName) => idsOfSlot(index, groups)(wikiName, 'weapon'));
 }
+// The order of the other worn slots.
+const gearOrderOf = (gear, index, groups) => buildGearOrder(tablesOfGear(gear), idsOfSlot(index, groups));
 
 // Counts every reason and every inventory in a view model, wherever it stands.
 function tally(value, into) {
@@ -1148,6 +1152,7 @@ export async function measureSwitchPass({ cache, tables, account, bankName = nul
     combatClasses: tables.slayerCombatClasses ?? null,
     weaponOrder: weaponOrderOf(gear, index, groups),
     specialOrder: specialOrderOf(gear, index, groups),
+    gearOrder: gearOrderOf(gear, index, groups),
     staffOrder: resolveStaffOrder(tables.poweredStaffOrder, index),
     sets: resolveItemSets(tables.itemSets, index),
     prices: values.prices ?? null,

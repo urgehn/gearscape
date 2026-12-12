@@ -83,6 +83,7 @@ describe('context', () => {
     // death table too.
     const bare = createSetupContext({ account, index: index() });
     expect(bare.weaponOrder).toBeNull();
+    expect(bare.gearOrder).toBeNull();
     expect(bare.specialOrder).toBeNull();
     expect(bare.staffOrder).toBeNull();
     expect(bare.classIndex).toBeNull();
@@ -99,7 +100,7 @@ describe('context', () => {
     expect(progress.caTiers).toBe(caTiers);
     expect(progress.questParts).toBe(questParts);
     expect(Object.keys(ctx).sort()).toEqual([
-      'account', 'caTiers', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'groups', 'index', 'monsters', 'monstersOf',
+      'account', 'caTiers', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'gearOrder', 'groups', 'index', 'monsters', 'monstersOf',
       'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'specialOrder', 'staffOrder', 'weaponOrder',
     ]);
   });
