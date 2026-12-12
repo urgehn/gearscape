@@ -2955,12 +2955,13 @@ describe('engines: the Slayer task', () => {
       [onTask('Banshees'), false],
       [holding('mid'), 'unknown'],
     ];
+    const built = new Set();
     for (const key of ['abyssal-sire', 'alchemical-hydra', 'grotesque-guardians']) {
       for (const [account, ownTask] of accounts) {
         for (const mode of ['bank', 'recommended']) {
           const { engines, id } = world({ account, mode });
           const first = await engines.setup(id, ask(`boss:${key}`));
-          if (first.result === null) continue;
+          if (first.result !== null) built.add(key);
           for (const { id: variantId } of first.variants) {
             // The switch on changes nothing: the setup is the one without it.
             const view = await engines.setup(id, ask(`boss:${key}`, variantId));
@@ -2973,6 +2974,7 @@ describe('engines: the Slayer task', () => {
         }
       }
     }
+    expect([...built]).toEqual(['abyssal-sire', 'alchemical-hydra', 'grotesque-guardians']);
   });
 
   it('engines: the list says of such a boss what the account lacks, and counts its gear as on a task', async () => {

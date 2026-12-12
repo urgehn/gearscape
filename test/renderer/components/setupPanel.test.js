@@ -552,6 +552,8 @@ describe('setupPanel', () => {
       reason('REQUIRED_NOTE', { against: 'Vorkath', anyOf: ['Anti-dragon shield'], strength: 'recommended', conditional: false }),
       reason('ON_TASK_UNKNOWN'),
       reason('WILDERNESS_TASK', { master: 'Krystilia' }),
+      reason('TASK_ONLY'),
+      reason('TASK_FOR', { task: 'Cave horrors' }),
     ];
     const view = setupView('bank');
     view.result.notes = notes;
@@ -577,6 +579,8 @@ describe('setupPanel', () => {
       REQUIRED_NOTE: 'above',
       ON_TASK_UNKNOWN: 'above',
       WILDERNESS_TASK: 'above',
+      TASK_ONLY: 'above',
+      TASK_FOR: 'above',
     });
     // Closed, the fold holds them out of sight; what stays above is there all the same.
     const closed = draw(view, { folds: {} });
@@ -714,6 +718,31 @@ describe('setupPanel', () => {
     expect(own).toContain(ON);
     expect(own.indexOf(ON)).toBeLessThan(own.indexOf('<div class="setup-slots">'));
     expect(draw(setupViewFor('zulrah', { onTask: true }))).not.toContain('setup-on-task');
+  });
+
+  it('a boss that is only fought on a Slayer task has no switch, and one quiet line above the slots says why', () => {
+    const LINE = 'Only fought on a Slayer task, so this setup is for a task.';
+    // The sample account is on an Abyssal demons task (false: the switch is off), or has no Slayer section.
+    for (const mode of ['bank', 'recommended']) {
+      for (const onTask of [false, 'unknown']) {
+        const view = setupViewFor('abyssal-sire', { mode, onTask });
+        expect(view.taskSwitch).toBe(false);
+        expect(view.result.context).toMatchObject({ onTask: true, ...(onTask === false ? {} : { ownTask: 'unknown' }) });
+        for (const state of [{}, { onTask: true }]) {
+          const markup = draw(view, { ...state, folds: {} });
+          const where = `${mode}, ${onTask}`;
+          expect(markup, where).not.toContain('setup-on-task');
+          expect(markup, where).not.toContain(ON_TASK_SWITCH);
+          expect(count(markup, LINE), where).toBe(1);
+          expect(markup.indexOf(LINE), where).toBeGreaterThan(markup.indexOf('<div class="setup-notes">'));
+          expect(markup.indexOf(LINE), where).toBeLessThan(markup.indexOf('setup-why'));
+          // Nothing else on the page speaks of the task the account is on.
+          expect(markup, where).not.toMatch(/only works on a|You are on a|Your Slayer task is not known|on task: no/);
+        }
+      }
+    }
+    // The helmet the bank holds is worn for it, also by the account whose task is not known.
+    expect(setupViewFor('abyssal-sire', { onTask: 'unknown' }).result.slots.head.pick.name).toBe('Slayer helmet (i)');
   });
 
   it.each([[{ vorkath: true }], ['true'], [1], [[]], [false], [undefined]])('the on-task switch is pressed only for state.onTask === true: %j', (onTask) => {

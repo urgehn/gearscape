@@ -96,8 +96,8 @@ const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
 // setup" at the foot of the panel, with the reason of the variant and the source line. Every
 // other note stays above the slots, quiet: a warning or a blocker, what the required items ask
 // for, two items that do not stack, switch items under each slot, what every monster of the task
-// is, that the account is on a task (beside the on-task switch, where there is one). A note the
-// catalogue gains later is shown, not folded, until it is named here.
+// is, that the account is on a task (beside the on-task switch, where there is one), that the setup
+// is for a task whatever the account is on (TASK_ONLY, TASK_FOR). A note the catalogue gains later is shown, not folded, until it is named here.
 // A set tab or "Void with switches" (the set alternative plan, D20 and its 5.6) folds what it is and
 // what the wiki says of the set (SET_TAB, SWITCHES_TAB, SET_EFFECT), a class it carries no weapon for
 // (SWITCH_MISSING), and that the wiki lists the Void set nowhere on the page (VOID_NOT_LISTED). What
@@ -300,8 +300,9 @@ function sourceLine(view) {
 }
 
 // Whether the on-task switch of a boss is drawn. It is drawn only where it switches something:
-// the boss can be a Slayer task and the table on screen lists an item that works on a task alone.
-// The main process says so. A Slayer task and a monster's page have the account's own task, and
+// the boss can be a Slayer task and be fought without one, and the table on screen lists an item that
+// works on a task alone. The main process says so; of a boss that is only fought on a task the note
+// TASK_ONLY says why there is none. A Slayer task and a monster's page have the account's own task, and
 // there is nothing to switch; neither has an account that is on a task of its own.
 function hasTaskSwitch(view, state) {
   const context = isRecord(view.result?.context) ? view.result.context : {};
