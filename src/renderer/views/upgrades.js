@@ -17,7 +17,7 @@ import { itemIcon } from '../components/itemIcon.js';
 import { quietReasonLine, reasonText } from '../components/reasonLine.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
-import { openBossPatch } from './bosses.js';
+import { BOSS_SETUP_ID, openBossPatch } from './bosses.js';
 import { nextGoalPatch } from './next.js';
 
 // What load() ties to the account the list came back for: the rows opened, how much of each group is
@@ -272,14 +272,16 @@ const view = {
     },
 
     // "Setup" of a place of an opened row: that boss in the Bosses view, on the setup the item is worn in.
-    'upgrade-setup'(ctx, dataset) {
+    // The page of the boss opens at its top; the keyboard focus goes to the setup, which brings it into sight.
+    async 'upgrade-setup'(ctx, dataset) {
       const upgrades = ctx.data?.upgrades;
       const entry = entryOf(upgrades, ctx.state, dataset.item);
-      if (entry === null || !isOpen(ctx.state, entry)) return undefined;
+      if (entry === null || !isOpen(ctx.state, entry)) return;
       const at = placesOf(ctx.state, entry).find((place) => place.activityId === dataset.place);
       const key = bossKeyOf(at?.activityId);
-      if (key === null || !isText(at.variantId)) return undefined;
-      return ctx.navigate('bosses', openBossPatch(upgrades.accountId, key, at.variantId));
+      if (key === null || !isText(at.variantId)) return;
+      await ctx.navigate('bosses', openBossPatch(upgrades.accountId, key, at.variantId));
+      ctx.focus(`[id="${BOSS_SETUP_ID}"]`);
     },
 
     // The goal an entry to earn is given by, on its page in Next steps.

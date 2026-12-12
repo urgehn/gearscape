@@ -5,7 +5,7 @@ import { SMOKE_WAY_SELECTOR } from '../../../src/renderer/components/gettingTher
 import { setupPanel, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { sortRows } from '../../../src/renderer/views/bossSearch.js';
-import bosses, { filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
+import bosses, { BOSS_SETUP_ID, filterRows, openBossPatch, panelState } from '../../../src/renderer/views/bosses.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
@@ -424,6 +424,8 @@ describe('bosses view', () => {
       await bosses.load(api, { ...state, expanded: { weapon: true }, onTask: { zulrah: true } });
       expect(api.setup.get.mock.calls).toEqual([['boss:zulrah', ZULRAH_RANGED, { onTask: false }], ['boss:zulrah', ZULRAH_RANGED, { onTask: true }]]);
       expect(api.setup.choose).not.toHaveBeenCalled();
+      // The card of the setup is where the keyboard focus can be put, which brings it into sight.
+      expect(render({ list: bossList(), setup: setupView('bank') }, { open: 'vorkath' })).toContain(`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div>`);
 
       // A setup asked for another boss is not sent for this one, and one of another form is none.
       for (const asked of [{ boss: 'vorkath', variantId: ZULRAH_RANGED }, ZULRAH_RANGED, { boss: 'zulrah', variantId: 7 }]) {

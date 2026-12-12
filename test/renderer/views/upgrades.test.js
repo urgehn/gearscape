@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initialsOf } from '../../../src/renderer/components/itemIcon.js';
 import { focusSelector } from '../../../src/renderer/frame.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
-import { openBossPatch } from '../../../src/renderer/views/bosses.js';
+import { BOSS_SETUP_ID, openBossPatch } from '../../../src/renderer/views/bosses.js';
 import { nextGoalPatch } from '../../../src/renderer/views/next.js';
 import upgrades, { SMOKE_UPGRADES_SIGHTS } from '../../../src/renderer/views/upgrades.js';
 import { formatGp, formatNumber } from '../../../src/shared/format.js';
@@ -337,6 +337,8 @@ describe('upgrades view', () => {
 
       expect(ctx.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, at.activityId.slice('boss:'.length), at.variantId)]]);
       expect(ctx.navigate.mock.calls[0][1].asked).toEqual({ boss: at.activityId.slice('boss:'.length), variantId: at.variantId });
+      // The boss page opens at the top; the focus goes to its setup, which brings that into sight.
+      expect(ctx.focus.mock.calls).toEqual([[`[id="${BOSS_SETUP_ID}"]`]]);
     });
 
     it('upgrades view: "Setup" of a place not on screen, of the Slayer setup or of a closed row goes nowhere', async () => {

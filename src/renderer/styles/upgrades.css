@@ -33,7 +33,7 @@
 }
 
 .upgrades-order .reason,
-.upgrades-hidden .reason { max-width: 100%; margin-top: 0; }
+.upgrades-hidden .reason { margin-top: 0; }
 
 /* === THE ROWS === */
 .upgrade-rows {

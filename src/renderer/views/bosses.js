@@ -95,6 +95,10 @@ export function filterRows(rows, filter) {
   );
 }
 
+// The id of the card of the setup on the page of a boss. A view that opens a boss for its setup (the
+// Upgrades page) puts the keyboard focus there, which brings the card into sight below the head.
+export const BOSS_SETUP_ID = 'boss-setup';
+
 // accountId: the account of the list a boss was chosen from; key: that boss. variantId: the setup to
 // open it on, where the navigation names one (the Upgrades page: the table where an item would be
 // worn), else null for the one the account chose. → the patch a navigation to this view merges into
@@ -498,7 +502,7 @@ function detail(row, data, state) {
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${travelCard(row, data, state)}
-    ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
+    ${setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
 
