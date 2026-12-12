@@ -580,7 +580,16 @@ describe('better: what the bank holds above a lower row', () => {
     };
     expect(faults((slot) => { slot.reason.params.lists = 12; })).toEqual(['neck: Necklace of anguish is said to stand higher in 12 of 76 lists, and it does in 74 of 76']);
     expect(faults((slot) => { slot.pick.above = { ...slot.pick.above, ownedId: RUPTURE }; })[0]).toMatch(/^neck: Necklace of anguish is said to stand higher in 74 of 76 lists, and it does in 0 of 8$/);
+    // The list names the fury in row 2, and not in row 3.
+    expect(faults((slot) => { slot.pick.above = { ...slot.pick.above, row: 3 }; slot.reason.params.row = 3; })).toEqual(['neck: Necklace of anguish is worn for Amulet of fury, and the list does not name the second alone, or it is not held']);
     expect(faults((slot) => { delete slot.pick.above; })).toContain('neck: Necklace of anguish is said to replace a listed item, and the pick names none');
-    expect(faults(() => {}, { ...call, wilderness: true })).toContain('neck: Necklace of anguish replaces Amulet of fury where no listed item gives way');
+    expect(faults(() => {}, { ...call, wilderness: true })).toContain('neck: Necklace of anguish takes the place of Amulet of fury, in a setup for the Wilderness');
+    expect(faults(() => {}, { ...call, activity: { ...call.activity, skilling: true } })).toEqual(['neck: Necklace of anguish takes the place of Amulet of fury, in a setup for a skilling activity']);
+    expect(faults(() => {}, { ...call, variant: { ...call.variant, style: 'Tank' } })).toEqual(['neck: Necklace of anguish takes the place of Amulet of fury, in a table with a purpose of its own']);
+    // A fill is held to what holds for both.
+    const filled = worn({ weapon: ['Abyssal whip'], shield: ['Avernic defender'] }, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER], { label: 'Melee' });
+    const result = buildSetup(filled.ctx, filled.call, 'bank');
+    expect(checkSetup(result, filled.ctx, { ...filled.call, variant: { ...filled.call.variant, style: 'Wilderness Slayer' } }).filter((line) => line.startsWith('shield')))
+      .toEqual(['shield: Dragon defender takes the place of Dragonfire shield, in a setup for the Wilderness']);
   });
 });

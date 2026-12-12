@@ -1,0 +1,137 @@
+// The conditions of the bank-beats-a-lower-row rule, read a second time for checkSetup()
+// (src/shared/setup/checkBetter.js). The tables are written by hand, the items are those of the slices, the
+// banks invented.
+import { describe, expect, it } from 'vitest';
+import { gatesPassed } from '../../../src/shared/setup/checkBetter.js';
+import { accountWith, callFor, contextFor, index, slayerEntry, syntheticTables } from './data.js';
+
+const ABYSSAL_WHIP = 4151;
+const TOXIC_BLOWPIPE = 12926;
+const ANGUISH = 19547;
+const TORTURE = 19553;
+const FURY = 6585;
+const ECLIPSE_ATLATL = 29000;
+const BLACK_SALAMANDER = 10148;
+const DRAGONFIRE_SHIELD = 11283;
+const DRAGON_DEFENDER = 12954;
+const MALEDICTION_WARD = 11924;
+const TOME_OF_FIRE = 20714;
+const SERPENTINE_HELM = 12931;
+const SLAYER_HELMET_I = 11865;
+const BLACK_MASK = 8901;
+const MASORI_MASK_F = 27235;
+const TORVA_FULL_HELM = 26382;
+const BOOTS_OF_BRIMSTONE = 22951;
+const PRIMORDIAL_BOOTS = 13239;
+const LIGHTBEARER = 25975;
+const BERSERKER_RING_I = 11773;
+const SUPER_ANTIFIRE = 21978;
+const OATHPLATE_CHEST = 30753;
+const [BLOOD_HELM, BLOOD_CHEST, BLOOD_LEGS] = [29028, 29022, 29025];
+const DUAL_MACUAHUITL = 28997;
+const [OBSIDIAN_HELM, OBSIDIAN_BODY, OBSIDIAN_LEGS] = [21298, 21301, 21304];
+const TOKTZ_XIL_AK = 6523;
+const FIGHTER_TORSO = 10551;
+
+const RANGED = { weapon: ['Toxic blowpipe'], neck: ['Necklace of rupture', 'Amulet of fury', 'Amulet of glory'] };
+
+// What is wrong with an anguish in the place of a fury of row 2, in a table for ranged, or with what `asked`
+// says instead. slots, label: the table. variant, activity, call: what is changed on them. held: the bank.
+function faultsOf({ slots = RANGED, label = 'Ranged', variant = {}, activity: changes = {}, call: more = {}, held = [], ...asked } = {}) {
+  const activity = { ...syntheticTables([{ label, slots }]), ...changes };
+  const ctx = contextFor(accountWith({ bank: held.map((id) => ({ id, qty: 1 })) }));
+  const call = { ...callFor(activity, { ...activity.variants[0], ...variant }), ...more };
+  const { weapon = TOXIC_BLOWPIPE, slot = 'neck', id = ANGUISH, instead = FURY, place = { row: 2, tier: 1 }, before = {} } = asked;
+  return gatesPassed(ctx, call, { slot, id, instead, place, weaponRow: index().equipmentFor(weapon), before: { weapon, [slot]: instead, ...before } });
+}
+// A fill is asked less: it has no place in a list.
+const fill = { place: null };
+
+describe('checkBetter: what took the place of an item may have', () => {
+  it('checkBetter: a replacement the rule allows has nothing wrong with it', () => {
+    expect(faultsOf()).toEqual([]);
+    expect(faultsOf(fill)).toEqual([]);
+  });
+
+  it('checkBetter: no setup for the Wilderness', () => {
+    const wrong = ['in a setup for the Wilderness'];
+    for (const how of [{}, fill]) {
+      expect(faultsOf({ ...how, call: { wilderness: true } })).toEqual(wrong);
+      expect(faultsOf({ ...how, call: { zone: 'approach' } })).toEqual(wrong);
+      expect(faultsOf({ ...how, label: 'Ranged (Wilderness Slayer)' })).toEqual(wrong);
+      for (const category of ['Revenants', 'Lava Dragons']) expect(faultsOf({ ...how, activity: { monsters: slayerEntry(category).activity.monsters, categories: [category] } }), category).toEqual(wrong);
+      expect(faultsOf({ ...how, activity: { monsters: slayerEntry('Bears').activity.monsters, categories: ['Bears'] } })).toEqual([]);
+    }
+    // The category says it where the monsters are not known.
+    expect(faultsOf({ activity: { categories: ['Revenants'] } })).toEqual(wrong);
+  });
+
+  it('checkBetter: no skilling activity, no weapon of no one style, no table of other gear', () => {
+    for (const how of [{}, fill]) {
+      expect(faultsOf({ ...how, activity: { skilling: true } })).toEqual(['in a setup for a skilling activity']);
+      for (const weapon of [ECLIPSE_ATLATL, BLACK_SALAMANDER]) expect(faultsOf({ ...how, weapon })[0]).toMatch(/^beside .*, which is of no one style$/);
+      const melee = { ...RANGED, neck: ['Amulet of torture', 'Amulet of fury'], body: ['Torva platebody', 'Bandos chestplate'], legs: ['Torva platelegs', 'Bandos tassets'] };
+      expect(faultsOf({ ...how, slots: melee })).toEqual(['in a table with 0 of 6 worn items of its own style']);
+    }
+  });
+
+  it('checkBetter: a listed pick stays in a table with a purpose of its own, for several styles, or of no one style', () => {
+    for (const label of ['Ranged Tank', 'Pure', 'Ranged (Void)', 'Defence', 'Ranged (Prayer bonus)']) expect(faultsOf({ label }), label).toEqual(['in a table with a purpose of its own']);
+    for (const label of ['Ranged & Prayer Budget', 'Ranged - Defence reduction']) expect(faultsOf({ label }), label).toEqual([]);
+    const head = { ...RANGED, head: ['Torva full helm + Masori mask (f)'], body: ['Torva platebody + Masori body (f)'], legs: ['Torva platelegs + Masori chaps (f)'] };
+    expect(faultsOf({ slots: head })).toEqual(['in a table for switching between styles']);
+    expect(faultsOf({ variant: { multiStyle: true } })).toEqual([]);
+    for (const variant of [{ kind: 'example' }, { combatClass: null }]) expect(faultsOf({ variant })).toContain('in what is no table of one style');
+    // A fill is an estimate of the bank's own, and gives way there too.
+    expect(faultsOf({ ...fill, slots: head, label: 'Ranged Tank' })).toEqual([]);
+  });
+
+  it("checkBetter: the wiki's first choice stays, but in a table for modest gear", () => {
+    const first = { place: { row: 1, tier: 1 } };
+    expect(faultsOf(first)).toEqual(["which is the wiki's first choice"]);
+    expect(faultsOf({ place: { row: 1, tier: 2 } })).toEqual([]);
+    for (const label of ['Ranged (Budget)', 'Ranged (Low level)', 'Entry Mode']) expect(faultsOf({ ...first, label }), label).toEqual([]);
+    expect(faultsOf({ ...first, variant: { modest: true } })).toEqual([]);
+  });
+
+  it('checkBetter: what is worn for more than its bonuses stays where the wiki lists it', () => {
+    const wrong = ['which is worn for more than its bonuses'];
+    const melee = { label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP };
+    expect(faultsOf({ ...melee, slot: 'head', id: TORVA_FULL_HELM, instead: SERPENTINE_HELM })).toEqual(wrong);
+    for (const instead of [SLAYER_HELMET_I, BLACK_MASK]) expect(faultsOf({ slot: 'head', id: MASORI_MASK_F, instead }), String(instead)).toEqual(wrong);
+    expect(faultsOf({ ...melee, slot: 'feet', id: PRIMORDIAL_BOOTS, instead: BOOTS_OF_BRIMSTONE })).toEqual(wrong);
+    expect(faultsOf({ ...melee, slot: 'ring', id: BERSERKER_RING_I, instead: LIGHTBEARER })).toEqual(wrong);
+    expect(faultsOf({ ...melee, ...fill, slot: 'shield', id: DRAGON_DEFENDER, instead: DRAGONFIRE_SHIELD })).toEqual([]);
+  });
+
+  it('checkBetter: what replaces it is worn, of the style, and of use with any spell', () => {
+    expect(faultsOf({ slot: 'weapon' })).toEqual(['in a slot the order is not asked for']);
+    expect(faultsOf({ id: TORTURE })).toEqual(['and is of another style']);
+    // A fill is of the style of the weapon in hand, where the table has none of its own.
+    expect(faultsOf({ ...fill, id: TORTURE, weapon: ABYSSAL_WHIP })).toEqual([]);
+    const magic = { label: 'Magic', slots: { weapon: ['Trident of the Swamp'] }, weapon: 12899 };
+    expect(faultsOf({ ...magic, slot: 'shield', id: TOME_OF_FIRE, instead: MALEDICTION_WARD })).toEqual(['and helps the spells of one element alone']);
+  });
+
+  it('checkBetter: what the monsters of the activity ask for stays, listed or not', () => {
+    const shield = { ...fill, label: 'Melee', slots: { weapon: ['Abyssal whip'] }, weapon: ABYSSAL_WHIP, slot: 'shield', id: DRAGON_DEFENDER, instead: DRAGONFIRE_SHIELD, activity: { categories: ['Black Dragons'] } };
+    expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD] })).toEqual(['which the monsters of the activity ask for']);
+    expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD, SUPER_ANTIFIRE] })).toEqual([]);
+    expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD], activity: { categories: ['Trolls'] } })).toEqual([]);
+  });
+
+  it('checkBetter: a piece of a set that would be worn whole stays', () => {
+    const wrong = ['which is a piece of a set that would be worn whole'];
+    const body = { label: 'Melee', slots: { weapon: ['Abyssal whip'] }, slot: 'body', instead: BLOOD_CHEST, id: OATHPLATE_CHEST };
+    const moon = { head: BLOOD_HELM, legs: BLOOD_LEGS };
+    for (const place of [{ row: 2, tier: 1 }, null]) {
+      expect(faultsOf({ ...body, place, weapon: DUAL_MACUAHUITL, before: moon })).toEqual(wrong);
+      expect(faultsOf({ ...body, place, weapon: DUAL_MACUAHUITL, before: { ...moon, head: TORVA_FULL_HELM } })).toEqual([]);
+      expect(faultsOf({ ...body, place, weapon: ABYSSAL_WHIP, before: moon })).toEqual([]);
+    }
+    // The weapon of the obsidian armour is no piece of it, and is asked for all the same.
+    const obsidian = { ...body, instead: OBSIDIAN_BODY, id: FIGHTER_TORSO, before: { head: OBSIDIAN_HELM, legs: OBSIDIAN_LEGS } };
+    expect(faultsOf({ ...obsidian, weapon: TOKTZ_XIL_AK })).toEqual(wrong);
+    expect(faultsOf({ ...obsidian, weapon: ABYSSAL_WHIP })).toEqual([]);
+  });
+});

@@ -1,0 +1,86 @@
+// Whether what the wiki's order put in a slot (better.js) was right to take it: the conditions of the rule,
+// read a second time for checkSetup(), from the table, the monsters and the items themselves and not by the
+// functions that decided it. A condition that is lost there, or a walk that forgets to ask, is then found in
+// every setup that is checked. The words below are written out again for the same reason.
+//
+// Not read again here: whether an item is of a god of the dungeon, and whether it is weaker in the fight.
+
+import { ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
+import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
+import { jobOfItem } from './itemJobs.js';
+import { requiredFor } from './required.js';
+import { gearClass, weaponFacts } from './weapons.js';
+
+const PURPOSE = /\b(tank|tribrid|hybrid|absorption|afk|1 defence|bulwark|low risk|smuggle|pure|free-to-play|agility|graceful|diary|dharok's|obsidian|(blood|blue|eclipse) moon|void|crystals)\b|^\s*defence\s*$/i;
+const MODEST = /\b(budget|(low|mid|entry) level|entry mode|early-game|learner|first cape)\b/i;
+const AGAINST_VENOM = /^(serpentine|tanzanite|magma) helm\b/i;
+const WORN = ['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring'];
+
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const altsOf = (part) => part.tiers.flatMap((tier) => tier.alts);
+
+// Where the order is asked for nothing at all. → what is wrong, in words that follow the two items; null
+// where the setup is open to it.
+function closedSetup(ctx, call, weaponRow) {
+  const { activity, variant } = call;
+  const texts = [variant?.label, variant?.tabLabel, variant?.style];
+  const masters = ctx.monstersOf(activity).flatMap((row) => listOf(row.assignedBy));
+  if (call.wilderness === true || (call.zone ?? null) !== null || texts.some(namesWilderness)
+    || listOf(activity?.categories).some((category) => WILDERNESS_CATEGORIES.includes(category))
+    || (masters.length > 0 && masters.every(isWildernessMaster))) return 'in a setup for the Wilderness';
+  if (activity?.skilling === true) return 'in a setup for a skilling activity';
+  if (weaponRow?.category === 'Salamander' || (weaponRow && weaponFacts(weaponRow).takes === 'atlatlDart')) return `beside ${weaponRow.name}, which is of no one style`;
+  const classes = WORN.flatMap((slot) => listOf(variant?.gear?.slots?.[slot])).flatMap((cell) => cell.parts).flatMap(altsOf)
+    .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
+  const own = classes.filter((cls) => cls === variant?.combatClass).length;
+  if (['melee', 'ranged', 'magic'].includes(variant?.combatClass) && own / classes.length < 0.25) return `in a table with ${own} of ${classes.length} worn items of its own style`;
+  return null;
+}
+
+// Why a table gives no listed pick away. place: { row, tier } of the pick in its list. → as closedSetup().
+function closedTable(variant, place) {
+  const texts = [variant?.label, variant?.tabLabel, variant?.style].filter((text) => typeof text === 'string');
+  const modest = variant?.modest === true || texts.some((text) => MODEST.test(text));
+  if (variant?.kind !== 'table' || !['melee', 'ranged', 'magic'].includes(variant.combatClass)) return 'in what is no table of one style';
+  if (texts.some((text) => PURPOSE.test(text)) || (!modest && texts.some((text) => /\bprayer\b/i.test(text)))) return 'in a table with a purpose of its own';
+  if (variant.multiStyle === true && WORN.some((slot) => listOf(variant.gear?.slots?.[slot]).some((cell) => cell.parts.length > 1))) return 'in a table for switching between styles';
+  if (place.row === 1 && place.tier === 1 && !modest) return "which is the wiki's first choice";
+  return null;
+}
+
+// Whether an item is worn for something else than its bonuses: a job of its own, a protection any Slayer
+// task asks for, or what it does against venom. A cape that is carried for a teleport is a cape like any other.
+const hasOtherJob = (ctx, id, name) => AGAINST_VENOM.test(name) || ctx.conditionIndex?.isTaskHeadgear(id) === true
+  || (jobOfItem(name) !== null && !/^ardougne cloak/i.test(name))
+  || listOf(ctx.requiredIndex?.rows).some((row) => row.ways.some((way) => WORN.includes(way.kind) && way.anyOf.some((entry) => entry.ids.includes(id))));
+
+// Whether the items of a setup, before the order was asked, make a set that is worn whole with the one of
+// this slot in it: every slot of the set then holds one of its pieces, and its companion weapon is in hand.
+function breaksSet({ index, conditionIndex }, before, slot) {
+  const has = (at, setId) => listOf(conditionIndex?.setsOf(before[at])).includes(setId);
+  return Object.values(conditionIndex?.allSets ?? {}).some(({ id, pieces, companion }) => has(slot, id) && pieces.every((piece) => has(piece.slot, id))
+    && (companion === null || companion.ids.some((each) => listOf(index.family(each)).includes(before[companion.slot]))));
+}
+
+// ctx, call: as checkSetup() takes them. slot: one of WORN_SLOTS. id: the held id that took the slot. instead:
+// the held id it took it from. place: { row, tier } of that one in the list; null for a fill. weaponRow: the
+// weapon in hand, or null. before: { [slot]: held id }, what the setup would wear without the order.
+// → [what is wrong], each a text that follows the names of the two items.
+export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, before }) {
+  const row = ctx.index.equipmentFor(id);
+  const name = ctx.index.nameOf(instead);
+  const { combatClass } = call.variant ?? {};
+  // A fill is worn for the style of the weapon in hand, where that is not the table's.
+  const styles = (place === null && weaponRow ? [combatClass, weaponFacts(weaponRow).cls] : [combatClass]).filter((cls) => cls !== null);
+  const asked = requiredFor(ctx, call).rows.filter((each) => each.slot === slot && each.conditional !== true && each.state !== 'immune');
+  return [
+    WORN.includes(slot) ? null : 'in a slot the order is not asked for',
+    closedSetup(ctx, call, weaponRow),
+    place === null ? null : closedTable(call.variant, place),
+    place !== null && hasOtherJob(ctx, instead, name) ? 'which is worn for more than its bonuses' : null,
+    styles.includes(gearClass(row)) ? null : 'and is of another style',
+    ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,
+    asked.some((each) => each.ids.includes(instead)) ? 'which the monsters of the activity ask for' : null,
+    breaksSet(ctx, before, slot) ? 'which is a piece of a set that would be worn whole' : null,
+  ].filter((what) => what !== null);
+}

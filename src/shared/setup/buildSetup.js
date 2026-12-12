@@ -18,6 +18,7 @@ import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { listNameOf } from './better.js';
+import { gatesPassed } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -1124,27 +1125,29 @@ export function checkSetup(result, ctx, call) {
     }
   }
 
-  // 9e. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
-  // it replaces is on them and held, and the wiki's order of the two is as clear as the sentence says,
-  // counted again here. Never in the Wilderness, and never the weapon or the ammunition.
+  // 9f. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
+  // it replaces is on them where the pick says, and held, and the wiki's order of the two is as clear as
+  // the sentence says, counted again here.
+  const replaced = {};
   for (const [name, pick] of picked) {
     const why = slots[name].reason;
     if (pick.above === undefined) {
       if (why?.code === 'WIKI_ABOVE') fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
       continue;
     }
-    const listed = altsOf(variant?.gear?.slots?.[name]);
-    const names = (id) => listed.some((alt) => alt.ref.itemIds.includes(id));
+    const cells = listOf(variant?.gear?.slots?.[name]);
+    const names = (alts, id) => alts.some((alt) => alt.ref.itemIds.includes(id));
+    const there = cells.filter((cell) => cell.row === pick.above.row).flatMap((cell) => cell.parts.flatMap((part) => listOf(part.tiers[pick.above.tier - 1]?.alts)));
     const { shared = 0, aAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
     const other = listNameOf(ctx, name, pick.above.ownedId) ?? pick.above.name;
     if (why?.code !== 'WIKI_ABOVE' || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
     else if (why.params.lists !== aAbove || why.params.shared !== shared) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
     if (shared < 5 || aAbove * 10 < shared * 9) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
-    if (names(pick.ownedId) || !names(pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
-    if (name === 'weapon' || name === 'ammo' || call.wilderness === true || call.activity?.skilling === true) fault(name, `${pick.name} replaces ${pick.above.name} where no listed item gives way`);
+    if (names(altsOf(cells), pick.ownedId) || !names(there, pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
+    replaced[name] = pick.above.ownedId;
   }
 
-  // 9f. The same of a fill the wiki's order chose: the item it names is held and usable here too.
+  // 9g. The same of a fill the wiki's order chose: the item it names is held and usable here too.
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotOrder') continue;
@@ -1153,10 +1156,16 @@ export function checkSetup(result, ctx, call) {
     if (other === null) fault(name, `${pick.name} is said to stand above ${params.other}, which this setup cannot use`);
     else if (params.lists !== aAbove || params.shared !== shared) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
     else if (shared < 10 || aAbove * 2 <= shared || aAbove < 2 * bAbove) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
-    if (call.wilderness === true) fault(name, `${pick.name} fills the slot by the wiki's order in the Wilderness`);
+    if (other !== null) replaced[name] = other;
   }
 
-  // Of either: a max cape is in no list of the wiki, and the sentence says as which cape it was counted.
+  // 9h. Of either: the conditions of the rule hold, read a second time (checkBetter.js), and as a max cape
+  // is in no list of the wiki, the sentence says as which cape it was counted.
+  const before = { ...Object.fromEntries(picked.map(([name, pick]) => [name, pick.ownedId])), ...replaced };
+  for (const [name, instead] of Object.entries(replaced)) {
+    const { pick } = slots[name];
+    for (const what of gatesPassed(ctx, call, { slot: name, id: pick.ownedId, instead, place: pick.above ?? null, weaponRow, before })) fault(name, `${pick.name} takes the place of ${index.nameOf(instead)}, ${what}`);
+  }
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'WIKI_ABOVE' && params?.basis !== 'slotOrder') continue;
