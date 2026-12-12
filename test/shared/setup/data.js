@@ -31,6 +31,7 @@ import { normaliseGearBucketRows, parsePage } from '../../../src/shared/setup/pa
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { buildDeathIndex } from '../../../src/shared/setup/risk.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
+import { buildSkillIndex } from '../../../src/shared/skilling/skillIndex.js';
 import { createSlayerCatalogue } from '../../../src/shared/slayer/catalogue.js';
 import { isWildernessTask } from '../../../src/shared/slayer/taskName.js';
 
@@ -363,6 +364,7 @@ const TABLE_FILES = {
   slayerTaskAliases: 'slayer-task-aliases.json',
   slayerRequiredItems: 'slayer-required-items.json',
   slayerCombatClasses: 'slayer-combat-classes.json',
+  skilling: 'skilling.json',
 };
 
 // The curated tables under the names src/shared/data/index.js gives them.
@@ -379,6 +381,10 @@ export const deathIndex = () => once('death index', () => buildDeathIndex(deathI
 // table, resolved against the fixture slices as the engines resolve them.
 export const groups = () => once('groups', () => resolveGroups(tables().wikiGroups, equipment(), tables().itemEquivalents));
 export const conditionIndex = () => once('condition index', () => buildConditionIndex(tables().itemConditions, index(), tables().equipmentSets, groups()));
+
+// The skilling table read against the fixture slices (stage 3b part 2 plan, task 2), as a setup context
+// holds it.
+export const skillIndex = () => once('skill index', () => buildSkillIndex(tables().skilling, index()));
 
 // The ids a name of a weapon list stands for when it names one item: its own, and those of
 // the items that count as it; none for a group and for a name that is no item. This is what
@@ -676,6 +682,7 @@ export function contextFor(account, more = {}) {
     prices: prices(),
     monsters: monsterRows(),
     deathIndex: deathIndex(),
+    skilling: skillIndex(),
     ...more,
   });
 }

@@ -4,9 +4,12 @@
 //
 // SetupContext { account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses,
 //                weaponOrder, staffOrder, sets, prices, monsters, deathIndex, questPoints,
-//                caTiers, questParts, ownership, monstersOf(activity) }
+//                caTiers, questParts, skilling, ownership, monstersOf(activity) }
 //   deathIndex: the death table read against the index (buildDeathIndex() of risk.js), what a
 //     player kill does to an item that cannot be traded; null where none is given.
+//   skilling: the skilling table read against the index (buildSkillIndex() of skilling/skillIndex.js),
+//     what helps a skill and which skill a setup is for; null where none is given, and a skilling
+//     setup then wears the wiki's list and nothing else.
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
 //                zone, wilderness, wildernessTask, summaries?, task?, monster? }
 //   zone: 'in' | 'approach' | 'task' | null, where the activity is done (the Wilderness spec's
@@ -72,6 +75,7 @@ export function createSetupContext(input) {
     questPoints = null,
     caTiers = null,
     questParts = null,
+    skilling = null,
   } = input ?? {};
   const rows = Array.isArray(monsters) ? monsters : [];
   // The rows of each activity, worked out once: a condition about the monsters is asked of every
@@ -98,6 +102,7 @@ export function createSetupContext(input) {
     questPoints,
     caTiers,
     questParts,
+    skilling,
     ownership: createOwnership({ account, index, sets }),
     // → the rows of the monsters an activity is about, each once, in the order of the dataset.
     monstersOf(activity) {

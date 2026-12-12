@@ -1,0 +1,204 @@
+// The tools of the skills (stage 3b part 2 plan, 4.1 and 4.3): which held pickaxe, axe or harpoon an
+// account uses, and whether it wields or carries it. Everything the wiki says of a tool stands in
+// skilling.json; this module reads those rows against the item index.
+//
+// ToolRow { kind, label, skill, name, level, attack, speed, needs, wield, felling, rank, itemIds }
+//   level, attack: the levels of the skill and of Attack the wiki states, null where it states none.
+//   needs: a condition on using it (a quest), wield: one on wielding it beside Attack, or null.
+//   rank: its place among the tools of its kind, 0 the best. itemIds: every item that is this tool,
+//   its other looks and its charged and uncharged copies included.
+
+import { evaluateCondition } from '../setup/conditions.js';
+
+const lower = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+const distinct = (list) => [...new Set(list)];
+
+// A crystal tool without charges works on as the dragon tool of its kind (the pages of the three).
+const CRYSTAL = /^crystal /i;
+
+// Every id a name stands for, with the other versions on its item page. version: the one version of
+// it that is meant, or undefined for all.
+function idsOf(index, name, version) {
+  const named = distinct([...index.equipmentIdsOfName(name), ...index.idsOfName(name)]);
+  if (version !== undefined) return named.filter((id) => index.equipmentRow(id)?.version === version);
+  return distinct(named.flatMap((id) => [id, ...index.family(id)]));
+}
+
+// tool: one kind of skilling.json's `tools`. → its rows, the best first: by what the wiki's speed
+// column says, then the higher level, then the plain axe before the felling axe of its metal (the wiki
+// gives that one's bonus only with forester's rations), then one that can be wielded (a Barb-tail
+// harpoon saves the slot of a Harpoon), then the order of the table. A tool without a speed figure
+// stands with the fastest tool of its level or below, behind those that have one; a level the wiki does
+// not state is read for the order from the tool the speed is (speedOf).
+export function rankedRows(tool) {
+  const gain = (a, b) => (tool.speed.lowerIsBetter ? a - b : b - a);
+  const figures = tool.rows.filter((row) => row.speed !== null);
+  const levelOf = (row) => row.level ?? tool.rows.find((other) => other.name === row.speedOf)?.level ?? 0;
+  const speedOf = (row) => row.speed ?? figures.filter((other) => levelOf(other) <= levelOf(row)).map((other) => other.speed).sort(gain)[0];
+  const at = new Map(tool.rows.map((row, i) => [row, i]));
+  return [...tool.rows].sort((a, b) => gain(speedOf(a), speedOf(b))
+    || levelOf(b) - levelOf(a)
+    || Number(a.felling === true) - Number(b.felling === true)
+    || Number(a.attack === null) - Number(b.attack === null)
+    || Number(a.speed === null) - Number(b.speed === null)
+    || at.get(a) - at.get(b));
+}
+
+// The ToolRows of one kind against the index. An id on two rows is the one's that is listed first in
+// the table: the looks of a tool share an item page.
+function toolRows(kind, tool, index) {
+  const taken = new Set();
+  const idsOfRow = new Map(tool.rows.map((row) => {
+    const ids = distinct([row.item?.name ?? row.name, ...(row.looks ?? [])].flatMap((name, i) => idsOf(index, name, i === 0 ? row.item?.version : undefined))).filter((id) => !taken.has(id));
+    ids.forEach((id) => taken.add(id));
+    return [row, Object.freeze(ids)];
+  }));
+  return Object.freeze(rankedRows(tool).map((row, rank) => Object.freeze({
+    kind,
+    label: tool.label,
+    skill: tool.skill,
+    name: row.name,
+    level: row.level,
+    attack: row.attack,
+    speed: row.speed,
+    needs: row.needs ?? null,
+    wield: row.wield ?? null,
+    felling: row.felling === true,
+    rank,
+    itemIds: idsOfRow.get(row),
+  })));
+}
+
+// table: skilling.json. index: the wiki item index.
+// → Tools {
+//     kinds: { [kind]: { label, skill, rows: [ToolRow], hasSpeed } }   pickaxe, axe, harpoon
+//     toolOfId(itemId)  → ToolRow | null
+//     toolOf(name)      → ToolRow | null: the tool a wiki name names, with or without its version
+//     handKindOf(name)  → the kind of the hand tool a name is ('hammer'), or null
+//     hands: { [kind]: { label, rows: [{ name, with: [string], itemIds }] } }   the best first
+//   }
+// hasSpeed: the kind has a speed the tools differ by at every step, so that "the fastest" is true of
+// the one picked; a Harpoon and a Barb-tail harpoon catch alike.
+export function buildTools(table, index) {
+  const kinds = {};
+  const byId = new Map();
+  const byName = new Map();
+  for (const [kind, tool] of Object.entries(table?.tools ?? {})) {
+    const rows = toolRows(kind, tool, index);
+    kinds[kind] = Object.freeze({ label: tool.label, skill: tool.skill, rows, hasSpeed: kind !== 'harpoon' });
+    for (const row of rows) {
+      row.itemIds.forEach((id) => byId.set(id, row));
+      const source = tool.rows.find((each) => each.name === row.name);
+      for (const name of [row.name, ...(source.looks ?? [])]) if (!byName.has(lower(name))) byName.set(lower(name), row);
+    }
+  }
+  const hands = {};
+  const handByName = new Map();
+  for (const [kind, tool] of Object.entries(table?.handTools ?? {})) {
+    hands[kind] = Object.freeze({
+      label: tool.label,
+      rows: Object.freeze(tool.rows.map((row) => {
+        const names = [row.name, ...(row.looks ?? [])];
+        names.forEach((name) => handByName.set(lower(name), kind));
+        return Object.freeze({ kind, name: row.name, with: Object.freeze([...(row.with ?? [])]), itemIds: Object.freeze(distinct(names.flatMap((name) => idsOf(index, name)))) });
+      })),
+    });
+  }
+  return Object.freeze({
+    kinds: Object.freeze(kinds),
+    hands: Object.freeze(hands),
+    toolOfId: (id) => byId.get(id) ?? null,
+    toolOf: (name) => byName.get(lower(name)) ?? byName.get(lower(String(name ?? '').split('#')[0])) ?? null,
+    handKindOf: (name) => handByName.get(lower(name)) ?? null,
+  });
+}
+
+// The plan's reading of a wiki name. → { kind, row } | null
+export function toolOf(name, tools) {
+  const row = tools?.toolOf(name) ?? null;
+  return row === null ? null : { kind: row.kind, row };
+}
+
+// The held copy of these ids that is whole and that the user did not mark, as ownership.find()
+// prefers them; null for none.
+export function wholeCopy(ownership, itemIds) {
+  let left = [...itemIds];
+  for (;;) {
+    const found = left.length === 0 ? null : ownership.find({ itemIds: left });
+    if (found === null) return null;
+    if (!found.marked && found.cls !== 'broken') return found;
+    left = left.filter((id) => id !== found.ownedId);
+  }
+}
+
+const skillOf = (skill, level) => ({ t: 'skill', skill, level });
+const answerOf = (condition, ctx, call) => (condition === null ? 'met' : evaluateCondition(condition, ctx, call));
+const levelIn = (ctx, skill) => {
+  const level = ctx.account?.sections?.skills?.value?.[skill]?.level;
+  return Number.isFinite(level) ? level : null;
+};
+
+// Whether the account may use a tool: 'met', 'unmet', or 'unknown', which blocks nothing (4.3). A
+// level the wiki does not state is no bar either.
+export function useState(row, ctx, call = null) {
+  const answers = [row.level === null ? null : skillOf(row.skill, row.level), row.needs].map((condition) => answerOf(condition, ctx, call));
+  return answers.includes('unmet') ? 'unmet' : answers.includes('unknown') ? 'unknown' : 'met';
+}
+
+// Why an account cannot wield a tool it holds: { skill, level, have } of the first level that is too
+// low; { plain: true } for a tool that is no equipment; null where it can, or where nothing says it
+// cannot.
+export function wieldBar(row, ownedId, ctx, call = null) {
+  if (ctx.index.equipmentFor(ownedId) === null) return { plain: true };
+  const asked = [row.attack === null ? null : skillOf('attack', row.attack), row.wield];
+  for (const condition of asked) {
+    if (condition === null || answerOf(condition, ctx, call) !== 'unmet') continue;
+    return { skill: condition.skill, level: condition.level, have: levelIn(ctx, condition.skill) };
+  }
+  return null;
+}
+
+// The held copy of a tool and the place it has among its kind: an inactive crystal tool stands right
+// behind the dragon tool it then works as.
+function heldTool(row, rows, ctx) {
+  const found = wholeCopy(ctx.ownership, row.itemIds);
+  if (found === null) return null;
+  const dragon = found.cls === 'uncharged' && CRYSTAL.test(row.name) ? rows.find((other) => other.name === row.name.replace(CRYSTAL, 'Dragon ')) : undefined;
+  return { row, found, rank: dragon === undefined ? row.rank : dragon.rank + 0.5 };
+}
+
+// Every held tool of a kind that the account may use, the best first. → [{ row, found, rank }]
+export function usableTools(kind, ctx, call = null) {
+  const rows = ctx.skilling?.tools.kinds[kind]?.rows ?? [];
+  return rows
+    .filter((row) => useState(row, ctx, call) !== 'unmet')
+    .map((row) => heldTool(row, rows, ctx))
+    .filter((held) => held !== null)
+    .sort((a, b) => a.rank - b.rank);
+}
+
+// The first tool of a kind, the best first, that the account may use and that is better than the one
+// it holds. Only a tool whose levels are known to be met, with a speed the wiki states, and faster
+// than that of the held one: a level alone promises nothing. held: a ToolRow or null. → ToolRow | null
+export function nextTool(kind, ctx, held = null, call = null) {
+  const of = ctx.skilling?.tools.kinds[kind];
+  if (of === undefined) return null;
+  const speedOf = (row) => row.speed ?? of.rows.find((other) => other.rank < row.rank && other.speed !== null && other.level === row.level)?.speed ?? null;
+  const now = held === null ? null : speedOf(held);
+  return of.rows.find((row) => row.level !== null && row.speed !== null && !row.felling
+    && (held === null || (row.rank < held.rank && row.speed !== now))
+    && useState(row, ctx, call) === 'met') ?? null;
+}
+
+// kind: 'pickaxe' | 'axe' | 'harpoon'. worn: only a tool the account can wield.
+// → { ownedId, row, found, wield: boolean, bar, known, next } | null. The best held tool of the kind,
+// null where none can be used. bar: wieldBar() of it. known: false where the account's level is not
+// known, which the sentence then says. next: nextTool().
+export function bestTool(kind, ctx, { worn = false, call = null } = {}) {
+  for (const { row, found } of usableTools(kind, ctx, call)) {
+    const bar = wieldBar(row, found.ownedId, ctx, call);
+    if (worn && bar !== null) continue;
+    return { ownedId: found.ownedId, row, found, wield: bar === null, bar, known: useState(row, ctx, call) === 'met', next: nextTool(kind, ctx, row, call) };
+  }
+  return null;
+}

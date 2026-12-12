@@ -25,6 +25,7 @@ import {
   monsterRows,
   prices,
   requiredIndex,
+  skillIndex,
   slayerEntry,
   specialOrder,
   staffOrder,
@@ -92,6 +93,9 @@ describe('context', () => {
     expect(bare.deathIndex).toBeNull();
     // The progress catalogue's tables (the stage 3b part 1 plan, D8) are null until given.
     expect(bare).toMatchObject({ questPoints: null, caTiers: null, questParts: null });
+    // So is what helps a skill (the stage 3b part 2 plan, task 2).
+    expect(bare.skilling).toBeNull();
+    expect(ctx.skilling).toBe(skillIndex());
     const questPoints = new Map([['cook\'s assistant', 1]]);
     const caTiers = { tiers: [] };
     const questParts = { 'test quest': ['Test Quest - Part One'] };
@@ -101,7 +105,7 @@ describe('context', () => {
     expect(progress.questParts).toBe(questParts);
     expect(Object.keys(ctx).sort()).toEqual([
       'account', 'caTiers', 'classIndex', 'combatClasses', 'conditionIndex', 'deathIndex', 'gearOrder', 'groups', 'index', 'monsters', 'monstersOf',
-      'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'specialOrder', 'staffOrder', 'weaponOrder',
+      'ownership', 'prices', 'questParts', 'questPoints', 'requiredIndex', 'sets', 'skilling', 'specialOrder', 'staffOrder', 'weaponOrder',
     ]);
   });
 

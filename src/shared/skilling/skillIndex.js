@@ -1,0 +1,74 @@
+// What a setup context knows of the skills (ctx.skilling): the tools and the ladders of skilling.json
+// read against the item index, and which skill a setup is for. Built once per state of the datasets.
+
+import { reason } from '../setup/reasons.js';
+import { ladderOf } from './ladder.js';
+import { buildTools, wholeCopy } from './tools.js';
+
+const PREFIX = 'skilling:';
+
+// table: skilling.json, or null. index: the wiki item index, or null.
+// → SkillIndex | null {
+//     table, tools (buildTools()),
+//     placeOf(activity) → { skills: [key], place: activityId|null, tool: kind|null } | null: the
+//       skills a setup is for and its place, null for the general setup of a skill; null for an
+//       activity that is fought or that the table does not know. tool: what the first of the skills
+//       works with ('pickaxe').
+//     ladder(where, slot) → [Rung with itemIds: { [name]: [id] }] of placeOf()'s answer
+//     outfitFound(key, ownership) → { found, total, missing }: the slots of an outfit a piece of which
+//       is held whole
+//     whyOf(why, ownership, known) → Reason of a rung's `why`
+//   }
+export function buildSkillIndex(table, index) {
+  if (!Array.isArray(table?.skills) || index === null || index === undefined) return null;
+  const tools = buildTools(table, index);
+  const bySkill = new Map(table.skills.map((row) => [row.skill, row]));
+  const places = new Map(table.places.map((place) => [place.id, place.skills]));
+  for (const row of table.skills) {
+    for (const boss of row.bosses) places.set(`boss:${boss.key}`, [...(places.get(`boss:${boss.key}`) ?? []), row.skill]);
+  }
+  const answers = new Map();
+  function placeOf(activity) {
+    const id = activity?.id;
+    if (activity?.skilling !== true || typeof id !== 'string') return null;
+    if (!answers.has(id)) {
+      const general = id.startsWith(PREFIX) && bySkill.has(id.slice(PREFIX.length)) ? [id.slice(PREFIX.length)] : null;
+      const skills = general ?? places.get(id) ?? null;
+      answers.set(id, skills === null ? null : Object.freeze({ skills: Object.freeze([...skills]), place: general === null ? id : null, tool: bySkill.get(skills[0])?.tool ?? null }));
+    }
+    return answers.get(id);
+  }
+
+  const idsOfNames = new Map();
+  function idsOf(name) {
+    if (!idsOfNames.has(name)) {
+      const named = [...new Set([...index.equipmentIdsOfName(name), ...index.idsOfName(name)])];
+      idsOfNames.set(name, Object.freeze([...new Set(named.flatMap((id) => [id, ...index.family(id)]))]));
+    }
+    return idsOfNames.get(name);
+  }
+
+  const ladders = new Map();
+  function ladder(where, slot) {
+    const key = `${where.skills.join()} ${where.place} ${slot}`;
+    if (!ladders.has(key)) {
+      const rungs = where.skills.flatMap((skill) => ladderOf(table, skill, slot, { place: where.place }));
+      ladders.set(key, Object.freeze(rungs.map((rung) => Object.freeze({ ...rung, itemIds: Object.freeze(Object.fromEntries(rung.names.map((name) => [name, idsOf(name)]))) }))));
+    }
+    return ladders.get(key);
+  }
+
+  function outfitFound(key, ownership) {
+    const slots = Object.entries(table.outfits[key].pieces);
+    const missing = slots.filter(([, names]) => wholeCopy(ownership, names.flatMap(idsOf)) === null).map(([slot]) => slot);
+    return { found: slots.length - missing.length, total: slots.length, missing };
+  }
+
+  function whyOf(why, ownership, known = true) {
+    const counts = why.outfit === undefined ? {} : outfitFound(why.outfit, ownership);
+    const params = { ...why.params, ...(why.outfit === undefined ? {} : { found: counts.found, total: counts.total }), ...(known ? {} : { unknown: true }) };
+    return reason(why.code, params, why.sourceUrl);
+  }
+
+  return Object.freeze({ table, tools, placeOf, ladder, outfitFound, whyOf });
+}

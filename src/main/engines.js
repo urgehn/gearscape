@@ -49,6 +49,7 @@ import { buildRequiredIndex } from '../shared/setup/required.js';
 import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
 import { offeredTabOf, parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
 import { createRoleBook } from '../shared/setup/switches.js';
+import { buildSkillIndex } from '../shared/skilling/skillIndex.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
@@ -575,8 +576,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // said is left out (no setups without gear tables or equipment data, no requirements without
   // the Boss page, no Slayer category without the monster data), never guessed, and nothing
   // here throws for it.
-  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, specialOrder, gearOrder, monsters,
-  //     taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null,
+  // → { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, skilling, weaponOrder, specialOrder, gearOrder,
+  //     monsters, taskLookups, bosses: Map<bossKey, BossEntry>, slayer: SlayerCatalogue, bossPage: [BossPageRow]|null,
   //     failed: [{ key, message }] }
   //   bossPage: the rows of the page Boss, null without boss-pages. deathIndex: the death table read
   //   against the index (buildDeathIndex), null where the tables hold none (the app ships one).
@@ -611,6 +612,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       // What a player kill does to an item that cannot be traded (Wilderness plan 5.5). Only a setup
       // with a risk profile reads it, and the list builds none.
       deathIndex: buildDeathIndex(curated.deathItems ?? null, index),
+      // What helps a skill, for the setups that are not fought (stage 3b part 2 plan, 4.3).
+      skilling: buildSkillIndex(curated.skilling ?? null, index),
     };
 
     await yieldImpl();
@@ -697,11 +700,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → { shared, ctx, slayer, task: TaskFacts, kcOf,
   //     bosses: Map<bossKey, BossStage>, stages: Map<string, TaskStage>, rows, list, setups, progress }
   async function buildAccount({ account, shared }) {
-    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, weaponOrder, specialOrder, gearOrder, monsters } = shared;
+    const { index, groups, conditionIndex, classIndex, requiredIndex, sets, staffOrder, deathIndex, skilling, weaponOrder, specialOrder, gearOrder, monsters } = shared;
     // With what the monsters of a category can be harmed, where that is not everything.
     const combatClasses = curated.slayerCombatClasses ?? null;
     const ctx = createSetupContext({
-      account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, specialOrder, gearOrder, staffOrder, sets, prices: null, monsters, deathIndex,
+      account, index, groups, conditionIndex, classIndex, requiredIndex, combatClasses, weaponOrder, specialOrder, gearOrder, staffOrder, sets, prices: null, monsters, deathIndex, skilling,
     });
     // Reading the task builds its entry of the Slayer catalogue, where that was not asked for yet.
     await yieldImpl();

@@ -90,6 +90,7 @@ import { buildWeaponOrder, resolveStaffOrder } from '../src/shared/setup/fill.js
 import { buildClassIndex } from '../src/shared/setup/inventory.js';
 import { parsePage } from '../src/shared/setup/page.js';
 import { buildRequiredIndex } from '../src/shared/setup/required.js';
+import { buildSkillIndex } from '../src/shared/skilling/skillIndex.js';
 import { createSlayerCatalogue } from '../src/shared/slayer/catalogue.js';
 import { readBossKeys } from './data/build-boss-keys.mjs';
 import { enumNames, loadSaved, savedRoot } from './data/saved.mjs';
@@ -1157,6 +1158,7 @@ export async function measureSwitchPass({ cache, tables, account, bankName = nul
     sets: resolveItemSets(tables.itemSets, index),
     prices: values.prices ?? null,
     monsters: listOf(values.monsters?.rows),
+    skilling: buildSkillIndex(tables.skilling ?? null, index),
   });
   for (const title of listOf(gear?.order)) {
     const id = `page:${title}`;
