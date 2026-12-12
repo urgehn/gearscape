@@ -173,7 +173,7 @@ describe('a compact row', () => {
 
     expect(vorkathRow.gear.weapon).toEqual({ name: 'Rune crossbow', wikiRow: 5, image: 'Rune crossbow.png' });
     expect(markup).toContain(`src="${IMAGES}Rune_crossbow.png"`);
-    expect(markup).toContain('<span class="boss-fact-label">Gear</span>8/11</span>');
+    expect(markup).toContain('<span class="boss-fact-label">Gear</span>9/11</span>');
     // Most rows have no gear the list judges: no picture is made up for them. The other pictures
     // are the portraits.
     const all = render({ list, setup: null });
