@@ -240,11 +240,11 @@ function tabSummary(kind, setId, label, summary, variant, forced) {
 // the switches tab of its base (D23) before the set tabs in the order of the sets table:
 //   { id, kind: 'set'|'switches', baseId, setId, page, label, tabLabel, style, source: 'gearscape',
 //     special, partial, forced: false, avoid, preferred: false, requires, missingRequired, coverage,
-//     filled, listed, weapon, isDefault: false }
+//     filled, higher, listed, weapon, isDefault: false }
 //   and, for the switches tab, styles: [worn, ...carried] (the classes of its helms, the one worn
 //   first) and grid: the label of the wiki's grid it draws.
 //   special, partial, avoid, requires, missingRequired, page, tabLabel and style are the base's;
-//   coverage, filled, listed and weapon come from the forced walk. label: "{base label} · {set
+//   coverage, filled, higher, listed and weapon come from the forced walk. label: "{base label} · {set
 //   tabLabel}" of a set tab (with the base's style behind its label where two tables share it), "Void with switches" of the switches tab. The base of the switches
 //   tab has no Void set tab of its own (D15 (h)): that tab would be the switches tab without its
 //   switches. Every other table keeps its Void tab.

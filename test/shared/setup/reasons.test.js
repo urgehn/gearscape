@@ -576,6 +576,22 @@ const SENTENCES = [
     { filled: 1, listed: 11, weapon: 'Abyssal whip' },
     "Shown first because Abyssal whip, a weapon the wiki lists for this setup, was found in your synced bank: 1 of 11 slots is filled from the wiki's list.",
   ],
+  // What stands above a listed item counts as it, and the sentence says how many do.
+  [
+    'VARIANT_DEFAULT',
+    { filled: 10, listed: 11, higher: 4 },
+    "Shown first because it fits your synced bank best: 10 of 11 slots are filled from the wiki's list, 4 of them with something the wiki ranks higher.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 1, listed: 11, higher: 1 },
+    "Shown first because it fits your synced bank best: 1 of 11 slots is filled from the wiki's list, with something the wiki ranks higher.",
+  ],
+  [
+    'VARIANT_DEFAULT',
+    { filled: 8, listed: 11, weapon: 'Rune crossbow', higher: 1 },
+    "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something the wiki ranks higher.",
+  ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
     'VARIANT_GENERIC',
@@ -1074,6 +1090,11 @@ const SENTENCES = [
     'GEAR_OK',
     { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3 },
     "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3).",
+  ],
+  [
+    'GEAR_OK',
+    { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3, higher: 4 },
+    "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3), and 4 of them with something the wiki ranks higher.",
   ],
   [
     'GEAR_OK',
@@ -1868,7 +1889,8 @@ describe('reasons: the catalogue', () => {
       WIKI_ABOVE: ['as'],
       FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit'],
-      VARIANT_DEFAULT: ['weapon'],
+      VARIANT_DEFAULT: ['weapon', 'higher'],
+      GEAR_OK: ['higher'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],

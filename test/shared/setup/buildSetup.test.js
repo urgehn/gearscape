@@ -864,7 +864,7 @@ describe('summariseVariants', () => {
     const [, ranged, , diary, example] = summaries;
     expect(Object.keys(ranged)).toEqual([
       'id', 'page', 'kind', 'label', 'tabLabel', 'style', 'source', 'special', 'partial', 'forced', 'avoid', 'preferred', 'requires', 'missingRequired',
-      'coverage', 'filled', 'listed', 'weapon', 'isDefault',
+      'coverage', 'filled', 'higher', 'listed', 'weapon', 'isDefault',
     ]);
     // No row of required items applies to Zulrah: nothing is asked for, so nothing is missing.
     expect(summaries.map((summary) => summary.missingRequired)).toEqual(summaries.map(() => []));

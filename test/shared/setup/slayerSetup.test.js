@@ -685,7 +685,7 @@ describe('slayer setup', () => {
         const weapon = slots.weapon.pick;
         if (!same(summary.weapon, weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow })) run.picks.push(`${where}: the summary names another weapon`);
         const covered = coverageOf(Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick])), Object.keys(variant.gear.slots), walked.twoHanded);
-        if (!same({ coverage: summary.coverage, filled: summary.filled, listed: summary.listed }, covered)) run.picks.push(`${where}: the summary counts other slots`);
+        if (!same({ coverage: summary.coverage, filled: summary.filled, higher: summary.higher, listed: summary.listed }, covered)) run.picks.push(`${where}: the summary counts other slots`);
         run.tables += 1;
         run.locked += WORN_SLOTS.filter((slot) => slots[slot].reason.code === 'REQUIRED').length;
       }

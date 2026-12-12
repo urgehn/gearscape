@@ -126,7 +126,7 @@ function taskFlags(ctx, variant, call) {
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
 //   { id, page, kind, label, tabLabel, style, source, special, partial, forced, avoid, preferred,
-//     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, listed,
+//     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, higher, listed,
 //     weapon: { name, wikiRow }|null, isDefault }
 // source: 'wiki' for a table or an example the wiki wrote for the activity, 'wikiGeneric' for a
 // table of its general Slayer setup.
@@ -135,7 +135,7 @@ function taskFlags(ctx, variant, call) {
 // forced, avoid, preferred: what the account's task says about the table (taskFlags).
 // missingRequired: what the task asks of the setup and was not found, as requiredFor() reports
 // it for the variant: the blockers its setup shows. [] while the bank is unknown.
-// coverage, filled, listed and weapon are null for an example loadout, which has no ranks, and
+// coverage, filled, higher, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
 // list does not name. isDefault marks the one variant orderVariants() puts first.
 export function summariseVariants(ctx, call) {
@@ -159,6 +159,7 @@ export function summariseVariants(ctx, call) {
       missingRequired: required.missing,
       coverage: null,
       filled: null,
+      higher: null,
       listed: null,
       weapon: null,
       isDefault: false,
@@ -244,8 +245,12 @@ function variantReasonOf(ctx, call, mode, tab = null) {
   // Where another table fills more of its lists, this one is first because of its weapon
   // (8.2), and the sentence says that instead of "fits your synced bank best".
   const fuller = fullerTable(summaries, summary);
-  return reason('VARIANT_DEFAULT', { filled: summary.filled, listed: summary.listed, ...(fuller ? { weapon: summary.weapon.name } : {}) });
+  return reason('VARIANT_DEFAULT', { ...countParams(summary), ...(fuller ? { weapon: summary.weapon.name } : {}) });
 }
+
+// What a sentence about the count of a summary says: how many of the listed slots are filled from the
+// wiki's list, and how many of those with something the wiki ranks higher (better.js), where any are.
+export const countParams = ({ filled, listed, higher }) => ({ filled, listed, ...(higher > 0 ? { higher } : {}) });
 
 // The first table that orderVariants() puts behind `summary` only because of the weapon: one
 // that is on the same footing (a whole setup or a part, special or not, avoided or not, unmet
@@ -1311,6 +1316,15 @@ export function checkSetup(result, ctx, call) {
   if (first?.code === 'VARIANT_DEFAULT' && result.context?.bankKnown === true) {
     const summaries = call.summaries ?? summariseVariants(ctx, call);
     const own = summaries.find((entry) => entry.id === variant.id);
+    // The count of the sentence is that of the slots below it, told apart as they are. Recommended
+    // shows no picks: there it is the count of the summary.
+    const counts = result.mode === 'bank' && slots
+      ? coverageOf(Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot]?.pick ?? null])), Object.keys(variant.gear?.slots ?? {}), weaponRow?.isTwoHanded === true)
+      : own;
+    const { filled, listed, higher = 0 } = first.params ?? {};
+    if (counts && (filled !== counts.filled || listed !== counts.listed || higher !== counts.higher)) {
+      fault('variant reason', `says that ${filled} of ${listed} slots are filled from the list, ${higher} of them with something ranked higher, and it is ${counts.filled} of ${counts.listed}, ${counts.higher} of them`);
+    }
     const fuller = own ? fullerTable(summaries, own) : undefined;
     if (firstForBank(summaries) !== variant.id) {
       fault('variant reason', 'said to be shown first for what the bank holds, and it is first for the task alone');

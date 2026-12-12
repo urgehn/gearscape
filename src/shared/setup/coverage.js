@@ -64,9 +64,10 @@ export function isPartialTable(listedSlots) {
 //   list is covered as well with it.
 // listedSlots: the slots the table has a list for; its two weapon lists are the one slot
 //   `weapon`. twoHanded: the picked weapon takes both hands.
-// → { coverage, filled, listed }: Σ w·value / Σ w over the listed slots, where a wiki pick is
-// worth q(row, tier), a fill Q_FILL and an empty slot nothing; how many slots hold a wiki pick;
-// how many slots were counted. The shield is not counted next to a two-handed weapon. A pick
+// → { coverage, filled, higher, listed }: Σ w·value / Σ w over the listed slots, where a wiki pick is
+// worth q(row, tier), a fill Q_FILL and an empty slot nothing; how many slots hold a wiki pick, or
+// what stands above one; how many of those hold what stands above one, which a sentence about
+// `filled` has to say; how many slots were counted. The shield is not counted next to a two-handed weapon. A pick
 // in a slot the table does not list is not counted. No listed slot: coverage 0.
 export function coverageOf(picks, listedSlots, twoHanded) {
   const slots = [...new Set((Array.isArray(listedSlots) ? listedSlots : []).map(wornSlot))]
@@ -75,6 +76,7 @@ export function coverageOf(picks, listedSlots, twoHanded) {
   let weight = 0;
   let value = 0;
   let filled = 0;
+  let higher = 0;
   for (const slot of slots) {
     weight += WEIGHTS[slot];
     const pick = picks?.[slot] ?? null;
@@ -82,9 +84,10 @@ export function coverageOf(picks, listedSlots, twoHanded) {
     const { row, tier } = Number.isInteger(pick.wikiRow) ? { row: pick.wikiRow, tier: pick.wikiTier } : pick.above ?? { row: null };
     const fromWiki = Number.isInteger(row);
     if (fromWiki) filled += 1;
+    if (fromWiki && !Number.isInteger(pick.wikiRow)) higher += 1;
     value += WEIGHTS[slot] * (fromWiki ? q(row, tier ?? 1) : Q_FILL);
   }
-  return { coverage: weight === 0 ? 0 : value / weight, filled, listed: slots.length };
+  return { coverage: weight === 0 ? 0 : value / weight, filled, higher, listed: slots.length };
 }
 
 const isUnmet = (summary) => Array.isArray(summary.requires) && summary.requires.some((requirement) => requirement?.status === 'unmet');

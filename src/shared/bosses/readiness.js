@@ -9,7 +9,7 @@
 
 import { sectionValue } from '../account.js';
 import { reqReason } from '../requirements/reqReason.js';
-import { defaultVariantId, readinessVariantId, summariseVariants } from '../setup/buildSetup.js';
+import { countParams, defaultVariantId, readinessVariantId, summariseVariants } from '../setup/buildSetup.js';
 import { reqContext } from '../setup/context.js';
 import { supplyGaps } from '../setup/inventory.js';
 import { reason } from '../setup/reasons.js';
@@ -164,12 +164,13 @@ function gearOf(entry, ctx, call, summaries) {
       variant: summary.label,
       coverage: summary.coverage,
       filled: summary.filled,
+      higher: summary.higher,
       listed: summary.listed,
       weapon: summary.weapon === null ? null : { name: summary.weapon.name, wikiRow: summary.weapon.wikiRow, image: imageOfName(ctx.index, summary.weapon.name) },
       gaps,
     },
     ok: fromWiki
-      ? reason('GEAR_OK', { filled: summary.filled, listed: summary.listed, weapon: summary.weapon.name, row: summary.weapon.wikiRow })
+      ? reason('GEAR_OK', { ...countParams(summary), weapon: summary.weapon.name, row: summary.weapon.wikiRow })
       : null,
     missingRequired: listOf(summary.missingRequired),
     supplies: supplyGaps(ctx, { ...call, variant }),
@@ -208,7 +209,7 @@ function guideOf(entry) {
 //     bossKey, state: 'ready'|'caution'|'unknown'|'locked', stateReason: Reason, tier,
 //     hard: [{ req, status, reason }],                       [] when entry.hard is null
 //     soft: [{ skill, have, recommended, status: 'met'|'short'|'unknown', block, alt }],
-//     gear: { variantId, variant, coverage, filled, listed, weapon: { name, wikiRow, image }|null, gaps: [Reason] } | null,
+//     gear: { variantId, variant, coverage, filled, higher, listed, weapon: { name, wikiRow, image }|null, gaps: [Reason] } | null,
 //     supplies: [Reason],
 //     experience: { kc, pb, ca: { done, total }|null, reason: Reason },
 //     guide: { gpPerHour, page, reason: Reason } | null,

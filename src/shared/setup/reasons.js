@@ -702,10 +702,13 @@ const CATALOGUE = {
   // weapon: the weapon of the table, given where the table opens because a weapon of its own
   // list was found while another table fills more of its lists (amendment 8.2). "Fits your
   // synced bank best" would not be true of it.
-  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', 'weapon', (params) =>
+  // higher: how many of the filled slots hold what the wiki ranks above its pick here (WIKI_ABOVE); the
+  // count takes them for that pick. Of one filled slot "1 of them" would read badly.
+  VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', 'weapon higher', (params) =>
     `Shown first because ${params.weapon === undefined ? 'it fits your synced bank best' : '{weapon}, a weapon the wiki lists for this setup, was found in your synced bank'}` +
     `: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
-    ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list.`],
+    ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list` +
+    (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something the wiki ranks higher.` : '.')],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
@@ -850,9 +853,10 @@ const CATALOGUE = {
     : "All {n} levels the wiki's ladder recommends are met.")],
   STAT_SHORT: ['ACCOUNT', 'warn', 'skill have recommended', '',
     "{skill} {have}; the wiki's ladder recommends {recommended}."],
-  GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', '', (params) =>
+  // higher: as of VARIANT_DEFAULT. The weapon is never one of them.
+  GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', 'higher', (params) =>
     `{filled} of {listed} ${counted(params.listed, 'slot', 'slots')} filled from the wiki's list,` +
-    ' including the weapon ({weapon}, wiki choice {row}).'],
+    ` including the weapon ({weapon}, wiki choice {row})${has(params.higher) ? ', and {higher} of them with something the wiki ranks higher.' : '.'}`],
   GEAR_GAP: ['ACCOUNT', 'warn', 'variant', '', "None of the wiki's weapons for {variant} was found in your synced bank."],
   SUPPLY_MISSING: ['ACCOUNT', 'warn', 'clsText', '', `The wiki's inventory has {clsText}. ${NONE_FOUND}`],
   EXPERIENCE: ['ACCOUNT', 'info', 'kc', 'pb', plus('Kill count {kc}.', 'pb', ' Best time {pb}.')],

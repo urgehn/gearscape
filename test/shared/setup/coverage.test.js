@@ -94,19 +94,19 @@ describe('coverage', () => {
     // A pick in a slot without a list (a fill there) is not counted, and neither is `special`.
     const result = coverageOf({ weapon: wiki(1), ring: FILL, special: wiki(1) }, ['weapon', 'special'], false);
 
-    expect(result).toEqual({ coverage: 1, filled: 1, listed: 1 });
+    expect(result).toEqual({ coverage: 1, filled: 1, higher: 0, listed: 1 });
     // A table with a two-handed list has a weapon list, however the caller names it.
-    expect(coverageOf({ weapon: wiki(1) }, ['weapon', 'twoHanded'], false)).toEqual({ coverage: 1, filled: 1, listed: 1 });
-    expect(coverageOf({ weapon: wiki(1) }, ['twoHanded', 'head'], false)).toEqual({ coverage: 0.75, filled: 1, listed: 2 });
+    expect(coverageOf({ weapon: wiki(1) }, ['weapon', 'twoHanded'], false)).toEqual({ coverage: 1, filled: 1, higher: 0, listed: 1 });
+    expect(coverageOf({ weapon: wiki(1) }, ['twoHanded', 'head'], false)).toEqual({ coverage: 0.75, filled: 1, higher: 0, listed: 2 });
     // A slot named twice counts once.
-    expect(coverageOf({ head: wiki(1) }, ['head', 'head'], false)).toEqual({ coverage: 1, filled: 1, listed: 1 });
+    expect(coverageOf({ head: wiki(1) }, ['head', 'head'], false)).toEqual({ coverage: 1, filled: 1, higher: 0, listed: 1 });
   });
 
   it('no listed slot is coverage 0', () => {
-    expect(coverageOf({ weapon: wiki(1) }, [], false)).toEqual({ coverage: 0, filled: 0, listed: 0 });
-    expect(coverageOf({}, ['shield'], true)).toEqual({ coverage: 0, filled: 0, listed: 0 });
-    expect(coverageOf(null, null, false)).toEqual({ coverage: 0, filled: 0, listed: 0 });
-    expect(coverageOf({}, WORN, false)).toEqual({ coverage: 0, filled: 0, listed: 11 });
+    expect(coverageOf({ weapon: wiki(1) }, [], false)).toEqual({ coverage: 0, filled: 0, higher: 0, listed: 0 });
+    expect(coverageOf({}, ['shield'], true)).toEqual({ coverage: 0, filled: 0, higher: 0, listed: 0 });
+    expect(coverageOf(null, null, false)).toEqual({ coverage: 0, filled: 0, higher: 0, listed: 0 });
+    expect(coverageOf({}, WORN, false)).toEqual({ coverage: 0, filled: 0, higher: 0, listed: 11 });
   });
 });
 

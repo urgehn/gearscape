@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { listIdsOfName } from '../../../src/shared/items/wikiIndex.js';
 import { CLEAR, MOSTLY, asksOrder, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
-import { buildSetup, checkSetup } from '../../../src/shared/setup/buildSetup.js';
+import { buildSetup, checkSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
@@ -350,8 +350,26 @@ describe('better: what the bank holds above a lower row', () => {
   it('better: the list is covered as well with it as with the item it replaces', () => {
     const listed = { neck: { wikiRow: 2, wikiTier: 1 } };
     const above = { neck: { wikiRow: null, wikiTier: null, above: { row: 2, tier: 1 } } };
-    expect(coverageOf(above, ['neck', 'weapon'], false)).toEqual(coverageOf(listed, ['neck', 'weapon'], false));
+    // The numbers are the same; how many of the slots hold something the wiki ranks higher is said beside them.
+    expect(coverageOf(above, ['neck', 'weapon'], false)).toEqual({ ...coverageOf(listed, ['neck', 'weapon'], false), higher: 1 });
+    expect(coverageOf(listed, ['neck', 'weapon'], false)).toMatchObject({ filled: 1, higher: 0, listed: 2 });
+    // A slot the table has no list for is not counted there either.
+    expect(coverageOf(above, ['weapon'], false)).toMatchObject({ filled: 0, higher: 0, listed: 1 });
     expect(coverageOf({ neck: { wikiRow: null } }, ['neck', 'weapon'], false).filled).toBe(0);
+  });
+
+  it('better: the sentences built on the count say how many of the slots hold something the wiki ranks higher', () => {
+    const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY]);
+    const result = buildSetup(ctx, call, 'bank');
+    expect(summariseVariants(ctx, call)[0]).toMatchObject({ filled: 2, higher: 1, listed: 2 });
+    expect(result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 2, listed: 2, higher: 1 }));
+    expect(checkSetup(result, ctx, call)).toEqual([]);
+    const said = (params) => checkSetup({ ...result, variantReason: reason('VARIANT_DEFAULT', params) }, ctx, call);
+    expect(said({ filled: 2, listed: 2 })).toEqual(['variant reason: says that 2 of 2 slots are filled from the list, 0 of them with something ranked higher, and it is 2 of 2, 1 of them']);
+    expect(said({ filled: 1, listed: 2, higher: 1 })).toEqual(['variant reason: says that 1 of 2 slots are filled from the list, 1 of them with something ranked higher, and it is 2 of 2, 1 of them']);
+    // The wiki's own picks need no word more.
+    const plain = worn(RANGED, [TOXIC_BLOWPIPE, FURY]);
+    expect(buildSetup(plain.ctx, plain.call, 'bank').variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 2, listed: 2 }));
   });
 
   it('better: a shield that fills the slot keeps it against what it protects from', () => {
