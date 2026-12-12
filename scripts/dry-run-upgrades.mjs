@@ -331,7 +331,8 @@ export async function measureUpgrades(world, bankName, { now = Date.now() } = {}
     if (differs !== null) fault('app', `${label}: app: ${differs}`);
 
     const from = performance.now();
-    const activities = new Map(places.map((place) => [place.activityId, place.call.activity]));
+    // A boss of a page it shares is no place of its own, and a setup of its own is claimed at it.
+    const activities = new Map([...bosses.filter(({ call }) => call?.activity).map(({ call }) => [call.activity.id, call.activity]), ...places.map((place) => [place.activityId, place.call.activity])]);
     const found = await checkUpgrades(model, { ctx, wear: world.tables.wearRequirements, activityOf: (id) => activities.get(id) ?? null, setupOf: appWears(world, accountWith) });
     for (const problem of found) fault(problem.slice(0, 2), `${label}: ${problem}`);
     stats.ms.checks += performance.now() - from;

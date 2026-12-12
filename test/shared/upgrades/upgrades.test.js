@@ -143,6 +143,24 @@ describe('upgrades: what is offered', () => {
     expect(reasonSentence(entryOf(alone, 'Ghrazi rapier').reason)).toBe('Better than what you have for Slayer.');
   });
 
+  it('of bosses that share one page, a setup for one of them is claimed at that one, and opens there', async () => {
+    const ctx = contextFor(holding([...FILLED, GLORY]));
+    const neck = ['Amulet of torture', 'Amulet of glory'];
+    const [kings, other] = placesFor(ctx, { 'Dagannoth Kings': [{ label: 'Magic (Rex only)', ...melee({ neck }) }], Vorkath: melee({ neck }) });
+    const members = ['Prime', 'Rex', 'Supreme'].map((name) => ({ activityId: `boss:dagannoth-${name.toLowerCase()}`, name: `Dagannoth ${name}` }));
+    const at = async (label) => {
+      const [place] = placesFor(ctx, { 'Dagannoth Kings': [{ label, ...melee({ neck }) }] });
+      const model = await buildUpgrades({ ctx, places: [{ ...place, activityId: members[0].activityId, members }, other], wear: tables().wearRequirements, gp: 0 });
+      return entryOf(model, 'Amulet of torture').at.map(({ activityId, name }) => [activityId, name]);
+    };
+
+    expect(kings.name).toBe('Dagannoth Kings');
+    expect(await at('Magic (Rex only)')).toContainEqual(['boss:dagannoth-rex', 'Dagannoth Kings']);
+    // A setup that names none of them, or that a word of all their names does not tell apart, is the first one's.
+    expect(await at('Melee')).toContainEqual(['boss:dagannoth-prime', 'Dagannoth Kings']);
+    expect(await at('Dagannoth melee')).toContainEqual(['boss:dagannoth-prime', 'Dagannoth Kings']);
+  });
+
   it('a boss counts once, with the style that gains the most there', async () => {
     const two = [
       { label: 'Melee', slots: { ...WHOLE, ring: ['Lightbearer', 'Berserker ring'] } },
@@ -657,13 +675,18 @@ describe('upgrades: the places', () => {
   it('bosses that share one page are one place, under the name of the page', () => {
     const kings = ['Dagannoth Prime', 'Dagannoth Rex', 'Dagannoth Supreme'].map((name) => boss(name, { entry: { ...boss(name).entry, strategyPage: 'Dagannoth Kings/Strategies' } }));
     expect(placesOf([...kings, boss('Vorkath')]).map(({ activityId, name }) => [activityId, name])).toEqual([['boss:Dagannoth Prime', 'Dagannoth Kings'], ['boss:Vorkath', 'Vorkath']]);
+    // Each of them stays known, for the setups that are its own.
+    expect(placesOf([...kings, boss('Vorkath')]).map(({ members }) => members.map(({ activityId, name }) => [activityId, name]))).toEqual([
+      [['boss:Dagannoth Prime', 'Dagannoth Prime'], ['boss:Dagannoth Rex', 'Dagannoth Rex'], ['boss:Dagannoth Supreme', 'Dagannoth Supreme']],
+      [['boss:Vorkath', 'Vorkath']],
+    ]);
     // Of which one alone is open it keeps its own name.
     expect(placesOf([{ ...kings[0], state: 'locked' }, kings[1]]).map(({ name }) => name)).toEqual(['Dagannoth Rex']);
   });
 
   it('the general Slayer setup comes last, named Slayer', () => {
     const slayer = { call: { activity: { id: 'slayer:hellhounds' } }, summaries: [] };
-    expect(placesOf([boss('Vorkath')], slayer).at(-1)).toEqual({ activityId: 'slayer:hellhounds', name: 'Slayer', slayer: true, call: slayer.call, summaries: [] });
+    expect(placesOf([boss('Vorkath')], slayer).at(-1)).toEqual({ activityId: 'slayer:hellhounds', name: 'Slayer', slayer: true, call: slayer.call, summaries: [], members: [] });
   });
 });
 

@@ -99,9 +99,11 @@ export function offeredOf(cell) {
 // bosses: [{ entry: BossEntry, state, call: SetupCall without a variant, summaries: [VariantSummary] }], one
 // per boss of the catalogue in its order, as the boss list works them out; `state` is the one of its row.
 // slayer: { call, summaries } of the wiki's general Slayer setup (the activity "slayer:hellhounds"), or null.
-// → [UpgradePlace { activityId, name, slayer, call, summaries }]: where an item can be an upgrade. A boss
-// counts with a setup, open to the account, and fought outside the Wilderness, where the risk mode says what
-// to wear. Bosses that share one page (the three Dagannoth Kings) share its tables, and are one place.
+// → [UpgradePlace { activityId, name, slayer, call, summaries, members }]: where an item can be an upgrade. A
+// boss counts with a setup, open to the account, and fought outside the Wilderness, where the risk mode says
+// what to wear. Bosses that share one page (the three Dagannoth Kings) share its tables, and are one place;
+// members: [{ activityId, name }] of each boss of it (none for the Slayer setup), the one a setup of the page
+// is for opened by it (bossOf()).
 export function placesOf(bosses, slayer = null) {
   const open = listOf(bosses).filter(({ entry, state, call }) => entry.activity !== null && entry.activity.skilling !== true && state !== 'locked' && call.zone !== 'in');
   const byPage = new Map();
@@ -115,8 +117,22 @@ export function placesOf(bosses, slayer = null) {
     slayer: false,
     call: first.call,
     summaries: first.summaries,
+    members: [first, ...others].map(({ entry }) => ({ activityId: entry.activity.id, name: entry.name })),
   }));
-  return slayer === null ? places : [...places, { activityId: slayer.call.activity.id, name: 'Slayer', slayer: true, call: slayer.call, summaries: slayer.summaries }];
+  return slayer === null ? places : [...places, { activityId: slayer.call.activity.id, name: 'Slayer', slayer: true, call: slayer.call, summaries: slayer.summaries, members: [] }];
+}
+
+const wordsOf = (name) => String(name).toLowerCase().split(/[^a-z0-9']+/).filter((word) => word !== '');
+
+// place: an UpgradePlace. variant: a setup of its page. → the activityId of the boss the setup is for: of
+// bosses that share the page, the one whose own word its name holds ("Magic (Rex only)" is Dagannoth Rex's),
+// else the place's own, that of the first of them. A setup opens on that boss in the Bosses view.
+function bossOf(place, variant) {
+  const members = listOf(place.members);
+  if (members.length < 2) return place.activityId;
+  const shared = members.map(({ name }) => wordsOf(name)).reduce((common, words) => common.filter((word) => words.includes(word)));
+  const label = new Set(wordsOf([variant.label, variant.tabLabel].filter((each) => typeof each === 'string').join(' ')));
+  return members.find(({ name }) => wordsOf(name).some((word) => !shared.includes(word) && label.has(word)))?.activityId ?? place.activityId;
 }
 
 // The tables of a place that say what to wear: of each combat style the whole one that fits the bank best.
@@ -304,7 +320,7 @@ export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = n
       const { place, variant } = found.table;
       // One table of a place counts, the one the item lifts the most.
       if (claim !== null && claim.gain > (byPlace.get(place)?.gain ?? 0)) {
-        byPlace.set(place, { activityId: place.activityId, name: place.name, slayer: place.slayer, variantId: variant.id, setup: variant.label, ...claim });
+        byPlace.set(place, { activityId: bossOf(place, variant), name: place.name, slayer: place.slayer, variantId: variant.id, setup: variant.label, ...claim });
       }
       walks += 1;
       if (walks % WALKS_A_TURN === 0) await yieldImpl();

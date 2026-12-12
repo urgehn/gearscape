@@ -60,7 +60,8 @@ async function world(name, { mode = 'main', less = [], gp = COINS } = {}) {
     return setups.get(key);
   };
   const wornIn = (activityId, variantId, id) => {
-    const { call } = places.find((place) => place.activityId === activityId);
+    // A boss of a shared page is no place of its own: the setup of its own is opened on it.
+    const { call } = [...places, ...bosses].find((each) => (each.activityId ?? each.call.activity.id) === activityId);
     const variant = call.activity.variants.find((each) => each.id === variantId);
     const { slots } = buildSetup(contextWith(id), { ...call, variant }, 'bank');
     return Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot]?.pick?.ownedId ?? null]));
