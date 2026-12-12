@@ -164,6 +164,55 @@ describe('packTrip: the free slots', () => {
     expect(check()).toEqual([]);
   });
 
+  it('heals with Saradomin brews where the bank has no other food, with a restore to three brews', () => {
+    const bank = holding([[SARADOMIN_BREW_4, 200], [SUPER_RESTORE_4, 200]]);
+    const { result, check } = packed(inventoryOf(times(10, 'Shark')), bank);
+
+    // 28 supplies: a third are restores, 9; the 19 brews ask for 7.
+    expect(drawn(result)).toEqual([...times(9, 'Super restore'), ...times(19, 'Saradomin brew')]);
+    expect(check()).toEqual([]);
+  });
+
+  it('takes the other food before brews, and asks a restore for each three brews the bank gives, not more', () => {
+    // Prayer 30: one in six of 28 is 5. The wiki packs 4 restores and a brew, the bank has a brew more.
+    const bank = holding([[SUPER_RESTORE_4, 20], [SARADOMIN_BREW_4, 2], [SHARK, 100]], { skills: { prayer: { level: 30, xp: 13363, rank: null } } });
+    const { result, check } = packed(inventoryOf([...times(4, 'Super restore(4)'), 'Saradomin brew(4)']), bank);
+
+    expect(drawn(result)).toEqual([...times(4, 'Super restore(4)'), 'Saradomin brew(4)', 'Super restore', 'Saradomin brew', ...times(21, 'Shark')]);
+    expect(check()).toEqual([]);
+
+    // Where the wiki heals with food, brews come once the food is gone.
+    const few = holding([[SHARK, 6], [SARADOMIN_BREW_4, 100], [SUPER_RESTORE_4, 100]]);
+    const after = packed(inventoryOf(['Shark']), few);
+    expect(drawn(after.result)).toEqual(['Shark', ...times(9, 'Super restore'), ...times(5, 'Shark'), ...times(13, 'Saradomin brew')]);
+    expect(after.check()).toEqual([]);
+  });
+
+  it('packs no more restores than the share where the bank has no food, and says so', () => {
+    const none = packed(inventoryOf(times(4, 'Shark')), holding([[SUPER_RESTORE_4, 100], [PRAYER_POTION_4, 100]]));
+    // 28 supplies, 9 restores, and nothing to heal with.
+    expect(drawn(none.result)).toEqual([...times(9, 'Super restore'), ...times(19, '')]);
+    expect(none.result.trip.lines).toEqual([
+      reason('TRIP_FILLED', { n: 9, items: ['9 Super restore'] }),
+      reason('TRIP_EMPTY', { n: 19, food: true, none: true }),
+    ]);
+    expect(none.check()).toEqual([]);
+
+    // 27 slots: 9 restores, the 2 Shark left, and 16 free.
+    const short = packed(inventoryOf(['Shark']), holding([[SHARK, 3], [SUPER_RESTORE_4, 100]]));
+    expect(short.result.trip.lines).toEqual([
+      reason('TRIP_FILLED', { n: 11, items: ['9 Super restore', '2 Shark'] }),
+      reason('TRIP_EMPTY', { n: 16, food: true }),
+    ]);
+    expect(short.check()).toEqual([]);
+  });
+
+  it('says the bank has no food or restores where it never had any', () => {
+    const { result, check } = packed(inventoryOf(['Shark']), holding([[4151, 1]]));
+    expect(result.trip.lines).toEqual([reason('TRIP_EMPTY', { n: 28, none: true })]);
+    expect(check()).toEqual([]);
+  });
+
   it('leaves the rest free where the bank runs out of food and restores, and says so once', () => {
     const { result, check } = packed(inventoryOf(['Shark']), holding([[SHARK, 3], [SUPER_RESTORE_4, 2]]));
 

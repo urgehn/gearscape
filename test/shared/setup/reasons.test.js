@@ -1150,6 +1150,9 @@ const SENTENCES = [
   ['TRIP_FILLED', { n: 1, items: ['1 Shark'] }, '1 free slot filled from your bank: 1 Shark.'],
   ['TRIP_EMPTY', { n: 4 }, 'Your synced bank has no more food or prayer restores, so 4 slots stay free.'],
   ['TRIP_EMPTY', { n: 1 }, 'Your synced bank has no more food or prayer restores, so 1 slot stays free.'],
+  ['TRIP_EMPTY', { n: 28, none: true }, 'Your synced bank has no food or prayer restores, so 28 slots stay free.'],
+  ['TRIP_EMPTY', { n: 16, food: true }, 'Your synced bank has no more food, so 16 slots stay free.'],
+  ['TRIP_EMPTY', { n: 19, food: true, none: true }, 'Your synced bank has no food, so 19 slots stay free.'],
   ['TRIP_METHOD', { item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank.'],
   ['TRIP_LIMIT', { item: 'Dragon claws', limit: 100000 }, 'Dragon claws costs more than 100K to lose, so it stays in the bank.'],
   ['TRIP_NO_WIKI', {}, 'The wiki gives no inventory for this setup.'],
@@ -2039,8 +2042,10 @@ describe('reasons: the catalogue', () => {
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
       INV_NOT_FOUND: ['bring'],
-      // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against.
+      // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against;
+      // a bank that has restores but no food, or never had any.
       TRIP_NO_WIKI: ['borrowed'],
+      TRIP_EMPTY: ['food', 'none'],
       TRIP_SLOT: ['item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],

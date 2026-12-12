@@ -2019,15 +2019,23 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   const cheap = (id) => !carriesRisk(ctx, call, 'bank') || isCheap(riskOf(ctx, id), call.risk.limit);
   const leftOf = (ids) => ids.some((id) => {
     const page = pageOfId(id);
-    return ownership.total(index.idsOfPage(page)) > (held.get(page)?.n ?? 0) && index.idsOfPage(page).some((each) => ownership.qty(each) > 0 && cheap(each));
+    return ownership.total(index.idsOfPage(page)) > (held.get(page)?.n ?? 0) && index.idsOfPage(page).some((each) => ownership.qty(each) > 0 && !ownership.marked(each) && cheap(each));
   });
   const foodIds = [...classIndex.standIns(FOOD).flatMap((member) => member.ids), ...index.idsOfPage(BREW)];
   const restoreIds = classIndex.members('prayerRestore').flatMap((member) => member.ids);
   const foodLeft = leftOf(foodIds);
   const restoreLeft = leftOf(restoreIds);
 
-  // No slot free while the bank has something to heal or to pray with.
-  if (foodLeft || restoreLeft) {
+  // The share of prayer restores among the supplies.
+  const supplies = slots.map(([, , shown]) => idOf(shown));
+  const n = { restore: supplies.filter(restores).length, food: supplies.filter((id) => id !== null && heals(id)).length, brew: supplies.filter((id) => id !== null && isBrew(id)).length };
+  const free = supplies.filter((id) => id === null).length;
+  const level = sectionValue(ctx.account, 'skills')?.prayer?.level;
+  const share = Number.isInteger(level) && level < 37 ? 1 / 6 : activity?.kind === 'boss' ? 1 / 3 : 1 / 2;
+  const asked = Math.max(Math.round((n.restore + n.food + free) * share), Math.ceil(n.brew / 3));
+  // No slot free while the bank has something to heal with, nor while it has prayer restores the share
+  // still asks for: without food, no more restores than that.
+  if (foodLeft || (restoreLeft && n.restore < asked)) {
     for (const [where, , shown] of slots) {
       if (idOf(shown) === null) fault(where, `the slot is free, and the bank has ${foodLeft ? 'food' : 'prayer restores'} left`);
     }
@@ -2041,16 +2049,11 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   for (const [of, n] of stood) {
     if (n > 2) fault('grid', `${n} slots of ${of} stand in for the wiki's, two at most`);
   }
-  // The share of prayer restores among the supplies.
-  const supplies = slots.map(([, , shown]) => idOf(shown));
-  const n = { restore: supplies.filter(restores).length, food: supplies.filter((id) => id !== null && heals(id)).length, brew: supplies.filter((id) => id !== null && isBrew(id)).length };
-  const free = supplies.filter((id) => id === null).length;
-  const level = sectionValue(ctx.account, 'skills')?.prayer?.level;
-  const share = Number.isInteger(level) && level < 37 ? 1 / 6 : activity?.kind === 'boss' ? 1 / 3 : 1 / 2;
-  const asked = Math.max(Math.round((n.restore + n.food + free) * share), Math.ceil(n.brew / 3));
+  // Food packed while the share asks for more restores, and restores beyond it while food is left or
+  // slots stay free.
   const tripOf = (is) => trip.filter(([, , shown]) => is(shown.chosen?.id)).length;
   if (tripOf(heals) > 0 && restoreLeft && n.restore < asked) fault('trip', `${n.restore} prayer restores of ${n.restore + n.food + free} supplies, and the share asks for ${asked}`);
-  if (tripOf(restores) > 0 && foodLeft && n.restore > asked) fault('trip', `${n.restore} prayer restores of ${n.restore + n.food + free} supplies, and the share asks for ${asked}`);
+  if (tripOf(restores) > 0 && (foodLeft || free > 0) && n.restore > asked) fault('trip', `${n.restore} prayer restores of ${n.restore + n.food + free} supplies, and the share asks for ${asked}`);
   // What the Slayer table asks to be carried.
   const autoKill = sectionValue(ctx.account, 'slayer')?.autoKill;
   const inUse = [...placed.map(([, , shown]) => idOf(shown)), ...worn].filter(Number.isInteger);
@@ -2065,6 +2068,10 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   const filled = lines.find((line) => line?.code === 'TRIP_FILLED') ?? null;
   if (trip.length > 0 && filled?.params?.n !== trip.length) fault('trip', `${trip.length} slots are packed, and the line says ${String(filled?.params?.n ?? 'nothing')}`);
   if (trip.length === 0 && filled !== null) fault('trip', 'the line says slots were packed, and none was');
+  // The slots that stay free are said once, and the line counts them.
+  const empty = lines.find((line) => line?.code === 'TRIP_EMPTY') ?? null;
+  if (free > 0 && empty?.params?.n !== free) fault('trip', `${free} slots stay free, and the line says ${String(empty?.params?.n ?? 'nothing')}`);
+  if (free === 0 && empty !== null) fault('trip', 'the line says slots stay free, and none does');
   if (isObject(result.trip) && lines.length === 0) fault('trip', 'a trip with nothing to say');
   const order = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
   const whats = trip.filter(([, , shown]) => shown.reason?.params?.why !== 'room').map(([where, , shown]) => [where, shown.reason?.params?.what]);

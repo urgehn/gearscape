@@ -258,7 +258,8 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   const teleports = keptIds.some((id) => TELEPORTS.test(String(pageOf(id) ?? '')));
   if (!teleports && !(Number.isFinite(level) && level > TABLET_LEVEL)) add('out', index.idsOfPage(WAY_OUT));
 
-  // f. Restores and food for every slot that is left.
+  // f. Restores and food for every slot that is left. Saradomin brews heal: before food where the wiki
+  // heals with brews and packs no food, else once the bank has no other food.
   const counted = { restore: 0, food: 0, brew: 0 };
   for (const slot of kept) {
     if (jobOf(slot.id) === RESTORE) counted.restore += 1;
@@ -269,29 +270,45 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   const share = restoreShare(ctx, kind);
   const wikiBrews = wiki.some((cell) => cell?.kind === 'item' && listOf(cell.ref.itemIds).some(isBrew));
   const wikiFood = wiki.some((cell) => cell?.kind === 'item' && listOf(cell.ref.itemIds).some((id) => jobOf(id) === FOOD));
-  const brews = wikiBrews && !wikiFood ? index.idsOfPage(BREW) : [];
+  const brewFirst = wikiBrews && !wikiFood;
+  const brews = index.idsOfPage(BREW);
+  const foods = classes.standIns(FOOD).map((member) => member.ids);
+  const restoreLists = classes.members(RESTORE).map((member) => member.ids);
+  // What the bank has left of some ids that the Wilderness lets the player take.
+  const cheap = (id) => limit === null || isCheap(riskOf(ctx, id), limit);
+  const leftIn = (ids) => ids.filter(cheap).reduce((sum, id) => sum + Math.max(0, avail(id)), 0);
+  const restoresLeft = restoreLists.reduce((sum, ids) => sum + leftIn(ids), 0);
+  const otherFood = foods.reduce((sum, ids) => sum + leftIn(ids), 0);
+  // The brews the bag will hold where r of the slots left are restores.
+  const brewsOf = (r) => Math.min(leftIn(brews), Math.max(0, room - r - (brewFirst ? 0 : otherFood)));
   // How many of the slots left are restores: the share of all supplies, and one to three brews.
   let restores = Math.min(room, Math.max(0, Math.round((counted.restore + counted.food + room) * share) - counted.restore));
-  const foodIsBrew = brews.length > 0 && brews.some((id) => avail(id) > 0);
-  while (restores < room && counted.restore + restores < Math.ceil((counted.brew + (foodIsBrew ? room - restores : 0)) / 3)) restores += 1;
+  while (restores < Math.min(room, restoresLeft) && counted.restore + restores < Math.ceil((counted.brew + brewsOf(restores)) / 3)) restores += 1;
   // The first of some lists of ids of which the bank has something the Wilderness lets the player take.
   const firstOf = (lists) => lists.find((ids) => {
     const id = mostOf(ids);
     return id !== null && allowed(id);
   }) ?? null;
-  const restoreOf = () => firstOf(classes.members(RESTORE).map((member) => member.ids));
-  const foodOf = () => firstOf([brews, ...classes.standIns(FOOD).map((member) => member.ids)]);
+  const restoreOf = () => firstOf(restoreLists);
+  const foodOf = () => firstOf(brewFirst ? [brews, ...foods] : [...foods, brews]);
+  // Restores while the share asks for them, then food; once the food is gone, no restore beyond the
+  // share: a player takes no more prayer than they can last with. ran: what the bank ran out of.
   let wanted = restores;
   let left = 0;
+  let ran = null;
   for (let n = 0; n < room; n += 1) {
-    const order = wanted > 0 ? [['restore', restoreOf], ['food', foodOf]] : [['food', foodOf], ['restore', restoreOf]];
+    const order = wanted > 0 ? [['restore', restoreOf], ['food', foodOf]] : [['food', foodOf]];
     const [what, ids] = order.map(([each, of]) => [each, of()]).find(([, each]) => each !== null) ?? [null, null];
     if (what === null || !add(what, ids)) {
       left = room - n;
+      ran = restoreOf() === null ? 'both' : 'food';
       break;
     }
     if (what === 'restore') wanted -= 1;
   }
+  // Whether the setup holds anything of what ran out, from the bank.
+  const holding = [...kept.map((slot) => slot.id), ...adds.map((entry) => entry.id)];
+  const none = !holding.some((id) => healsWith(id) || (ran === 'both' && jobOf(id) === RESTORE));
 
   // The bag as a player packs it: the way out in the last slot, the rest in reading order.
   const placed = [...adds].sort((a, b) => TRIP_ORDER.indexOf(a.what) - TRIP_ORDER.indexOf(b.what));
@@ -340,7 +357,7 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     ...(composed || borrowed ? [reason('TRIP_NO_WIKI', borrowed ? { borrowed: true } : {})] : []),
     ...methods.map((item) => reason('TRIP_METHOD', { item })),
     ...(added.length > 0 ? [reason('TRIP_FILLED', { n: into.size, items: added.map((each) => `${each.n} ${each.ref.wikiName}`) })] : []),
-    ...(left > 0 ? [reason('TRIP_EMPTY', { n: left })] : []),
+    ...(left > 0 ? [reason('TRIP_EMPTY', { n: left, ...(ran === 'food' ? { food: true } : {}), ...(none ? { none: true } : {}) })] : []),
     ...(stopped !== null ? [reason('TRIP_LIMIT', { item: stopped, limit })] : []),
     ...(composed && needsRunes(ctx, call, worn) ? [reason('TRIP_RUNES')] : []),
   ];
