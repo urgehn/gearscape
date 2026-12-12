@@ -44,6 +44,7 @@ const SUPER_ANTIFIRE = 21978;
 const JUSTICIAR = [22326, 22327, 22328];
 const OATHPLATE_CHEST = 30753;
 const OBSIDIAN = [21298, 21301, 21304];
+const OATHPLATE_HELM = 30750;
 const TOKTZ_XIL_AK = 6523;
 const FIGHTER_TORSO = 10551;
 const BLOOD_MOON = [29028, 29022, 29025];
@@ -61,6 +62,10 @@ const KARILS_LEATHERTOP = 4736;
 const BLACK_DHIDE_BODY = 2503;
 const SARADOMIN_DHIDE_BODY = 10386;
 const MASORI_BODY = 27229;
+const RUNE_FULL_HELM = 1163;
+const VIRTUS_MASK = 26241;
+const NEITIZNOT_FACEGUARD = 24271;
+const MONKS_ROBE_TOP = 544;
 const BLACK_DHIDE_VAMBRACES = 2491;
 const INQUISITORS_HAUBERK = 24420;
 const INQUISITORS_MACE = 24417;
@@ -181,6 +186,47 @@ describe('better: what the bank holds above a lower row', () => {
     const few = ordered(lists(4, 'neck', 'Necklace of anguish', 'Amulet of fury'));
     const split = ordered([...lists(8, 'neck', 'Necklace of anguish', 'Amulet of fury'), ...lists(2, 'neck', 'Amulet of fury', 'Necklace of anguish')]);
     for (const order of [few, split]) expect(worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY], { order }).slot('neck').pick.ownedId).toBe(FURY);
+  });
+
+  it('better: where too few lists name the two, an item that is worse in nothing is worn for its bonuses', () => {
+    const named = lists(9, 'feet', 'Eternal boots', 'Pegasian boots', 'Ranger boots');
+    const table = { weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], feet: ['Mystic boots', 'Climbing boots'] };
+    const feet = (tables, held = [CLIMBING_BOOTS, ETERNAL_BOOTS], slots = table) => {
+      const { ctx, call, slot } = worn(slots, [TRIDENT_OF_THE_SWAMP, ...held], { label: 'Magic', order: ordered(tables.flat()) });
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call)).toEqual([]);
+      expect(result.slots.feet.reason).toEqual(slot('feet').reason);
+      return slot('feet');
+    };
+    const eternal = feet(named);
+    expect(eternal.pick).toMatchObject({ ownedId: ETERNAL_BOOTS, wikiRow: null, above: { ownedId: CLIMBING_BOOTS, row: 2 } });
+    expect(eternal.reason).toEqual(reason('HELD_BETTER', { other: 'Climbing boots', row: 2, of: 2, metric: 'magic damage', value: 1, than: 0 }));
+    // Four lists that agree are too few to speak of, and change nothing; five speak for themselves.
+    const above = (n) => lists(n, 'feet', 'Eternal boots', 'Climbing boots');
+    const beside = (n) => lists(n, 'feet', ['Eternal boots', 'Climbing boots']);
+    expect(feet([named, above(4)]).reason.code).toBe('HELD_BETTER');
+    expect(feet([named, above(5)]).reason.code).toBe('WIKI_ABOVE');
+    // One list that says otherwise, or five that name the two side by side, do settle it.
+    expect(feet([named, above(2), lists(1, 'feet', 'Climbing boots', 'Eternal boots')]).pick.ownedId).toBe(CLIMBING_BOOTS);
+    expect(feet([named, beside(5)]).pick.ownedId).toBe(CLIMBING_BOOTS);
+    // What no list names is left alone.
+    expect(feet([lists(9, 'feet', 'Pegasian boots', 'Ranger boots')]).pick.ownedId).toBe(CLIMBING_BOOTS);
+    // The wiki's first choice stands here as well.
+    expect(feet(named, undefined, { ...table, feet: ['Climbing boots'] }).pick.ownedId).toBe(CLIMBING_BOOTS);
+  });
+
+  it('better: an item that is worse in one bonus is not better in all', () => {
+    const order = ordered([...lists(9, 'head', 'Virtus mask', 'Neitiznot faceguard', 'Torva full helm'), ...lists(9, 'body', 'Oathplate chest', 'Bandos chestplate')]);
+    const pick = (slots, held, slot, label) => worn(slots, held, { label, order }).slot(slot);
+    // The Virtus mask has the magic, and a Rune full helm keeps off more.
+    const magic = { weapon: ['Trident of the Swamp'], neck: ['Occult necklace'], head: ["Ahrim's hood", 'Rune full helm'] };
+    expect(pick(magic, [TRIDENT_OF_THE_SWAMP, RUNE_FULL_HELM, VIRTUS_MASK], 'head', 'Magic').pick.ownedId).toBe(RUNE_FULL_HELM);
+    // The faceguard keeps off more than the helm in every way, and is stronger.
+    const melee = { ...MELEE, head: ['Torva full helm', 'Rune full helm'] };
+    expect(pick(melee, [ABYSSAL_WHIP, RUNE_FULL_HELM, NEITIZNOT_FACEGUARD], 'head', 'Melee').reason).toMatchObject({ code: 'HELD_BETTER', params: { metric: 'strength bonus', value: 6, than: 0 } });
+    // Less prayer is worse as well.
+    const robe = { ...MELEE, body: ['Torva platebody', "Monk's robe top"] };
+    expect(pick(robe, [ABYSSAL_WHIP, MONKS_ROBE_TOP, BANDOS_CHESTPLATE], 'body', 'Melee').pick.ownedId).toBe(MONKS_ROBE_TOP);
   });
 
   it('better: a list that names two side by side speaks for neither', () => {
@@ -567,7 +613,7 @@ describe('better: what the bank holds above a lower row', () => {
   it('better: the list is covered as well with it as with the item it replaces', () => {
     const listed = { neck: { wikiRow: 2, wikiTier: 1 } };
     const above = { neck: { wikiRow: null, wikiTier: null, above: { row: 2, tier: 1 } } };
-    // The numbers are the same; how many of the slots hold something the wiki ranks higher is said beside them.
+    // The numbers are the same; how many of the slots hold something better is said beside them.
     expect(coverageOf(above, ['neck', 'weapon'], false)).toEqual({ ...coverageOf(listed, ['neck', 'weapon'], false), higher: 1 });
     expect(coverageOf(listed, ['neck', 'weapon'], false)).toMatchObject({ filled: 1, higher: 0, listed: 2 });
     // A slot the table has no list for is not counted there either.
@@ -575,15 +621,15 @@ describe('better: what the bank holds above a lower row', () => {
     expect(coverageOf({ neck: { wikiRow: null } }, ['neck', 'weapon'], false).filled).toBe(0);
   });
 
-  it('better: the sentences built on the count say how many of the slots hold something the wiki ranks higher', () => {
+  it('better: the sentences built on the count say how many of the slots hold something better', () => {
     const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE, ANGUISH, FURY]);
     const result = buildSetup(ctx, call, 'bank');
     expect(summariseVariants(ctx, call)[0]).toMatchObject({ filled: 2, higher: 1, listed: 2 });
     expect(result.variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 2, listed: 2, higher: 1 }));
     expect(checkSetup(result, ctx, call)).toEqual([]);
     const said = (params) => checkSetup({ ...result, variantReason: reason('VARIANT_DEFAULT', params) }, ctx, call);
-    expect(said({ filled: 2, listed: 2 })).toEqual(['variant reason: says that 2 of 2 slots are filled from the list, 0 of them with something ranked higher, and it is 2 of 2, 1 of them']);
-    expect(said({ filled: 1, listed: 2, higher: 1 })).toEqual(['variant reason: says that 1 of 2 slots are filled from the list, 1 of them with something ranked higher, and it is 2 of 2, 1 of them']);
+    expect(said({ filled: 2, listed: 2 })).toEqual(['variant reason: says that 2 of 2 slots are filled from the list, 0 of them with something better, and it is 2 of 2, 1 of them']);
+    expect(said({ filled: 1, listed: 2, higher: 1 })).toEqual(['variant reason: says that 1 of 2 slots are filled from the list, 1 of them with something better, and it is 2 of 2, 1 of them']);
     // The wiki's own picks need no word more.
     const plain = worn(RANGED, [TOXIC_BLOWPIPE, FURY]);
     expect(buildSetup(plain.ctx, plain.call, 'bank').variantReason).toEqual(reason('VARIANT_DEFAULT', { filled: 2, listed: 2 }));
@@ -620,6 +666,11 @@ describe('better: what the bank holds above a lower row', () => {
     const obsidian = (weapon) => table(weapon, 'Obsidian helmet', 'Obsidian platebody', 'Obsidian platelegs');
     expect(body(obsidian('Toktz-xil-ak'), [TOKTZ_XIL_AK, FIGHTER_TORSO, ...OBSIDIAN])).toBe(OBSIDIAN[1]);
     expect(body(obsidian('Abyssal whip'), [ABYSSAL_WHIP, FIGHTER_TORSO, ...OBSIDIAN])).toBe(FIGHTER_TORSO);
+    // A whole set stays too where no list says which is better, and the bonuses do.
+    const helms = ordered(lists(9, 'head', 'Oathplate helm', 'Neitiznot faceguard'));
+    const helm = (weapon, id) => worn(obsidian(weapon), [id, OATHPLATE_HELM, ...OBSIDIAN], { label: 'Melee', order: helms }).slot('head');
+    expect(helm('Toktz-xil-ak', TOKTZ_XIL_AK).pick.ownedId).toBe(OBSIDIAN[0]);
+    expect(helm('Abyssal whip', ABYSSAL_WHIP)).toMatchObject({ pick: { ownedId: OATHPLATE_HELM }, reason: { code: 'HELD_BETTER' } });
 
     // The weapon of the Blood Moon set is a piece of it. Where two pieces would give way, neither does.
     const moon = (weapon) => table(weapon, 'Blood moon helm', 'Blood moon chestplate', 'Blood moon tassets');

@@ -427,7 +427,7 @@ describe('readiness', () => {
     expect(row.state).toBe('caution');
   });
 
-  it('the gear line says how many slots hold something the wiki ranks higher than its list here', () => {
+  it('the gear line says how many slots hold something better than its list here', () => {
     // The list names the Amulet of fury; the bank holds a torture, which the order of the wiki's lists
     // places above it (better.js). The count stays, and the sentence tells the two apart.
     const anEntry = { ...entry('scurrius'), key: 'synthetic', activity: syntheticActivity({ weapon: ['Abyssal whip'], neck: ['Amulet of rancour', 'Amulet of fury'], head: ['Helm of Neitiznot'] }) };

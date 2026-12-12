@@ -18,7 +18,7 @@ import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
 import { listNameOf } from './better.js';
-import { gatesPassed } from './checkBetter.js';
+import { gatesPassed, lessInNothing } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -37,7 +37,7 @@ import { ammoKindOf, weaponFacts } from './weapons.js';
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'HELD_BETTER', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY'];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
@@ -250,7 +250,7 @@ function variantReasonOf(ctx, call, mode, tab = null) {
 }
 
 // What a sentence about the count of a summary says: how many of the listed slots are filled from the
-// wiki's list, and how many of those with something the wiki ranks higher (better.js), where any are.
+// wiki's list, and how many of those with something better (better.js), where any are.
 export const countParams = ({ filled, listed, higher }) => ({ filled, listed, ...(higher > 0 ? { higher } : {}) });
 
 // The first table that orderVariants() puts behind `summary` only because of the weapon: one
@@ -1127,12 +1127,13 @@ export function checkSetup(result, ctx, call) {
 
   // 9f. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
   // it replaces is on them where the pick says, and held, and the wiki's order of the two is as clear as
-  // the sentence says, counted again here.
+  // the sentence says, counted again here. Where the bonuses chose it, the order says nothing of the two
+  // and the bonuses say what the sentence does (lessInNothing()).
   const replaced = {};
   for (const [name, pick] of picked) {
     const why = slots[name].reason;
     if (pick.above === undefined) {
-      if (why?.code === 'WIKI_ABOVE') fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
+      if (['WIKI_ABOVE', 'HELD_BETTER'].includes(why?.code)) fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
       continue;
     }
     const cells = listOf(variant?.gear?.slots?.[name]);
@@ -1140,10 +1141,12 @@ export function checkSetup(result, ctx, call) {
     const there = cells.filter((cell) => cell.row === pick.above.row).flatMap((cell) => cell.parts.flatMap((part) => listOf(part.tiers[pick.above.tier - 1]?.alts)));
     const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
     const other = listNameOf(ctx, name, pick.above.ownedId) ?? pick.above.name;
-    if (why?.code !== 'WIKI_ABOVE' || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
-    else if (why.params.lists !== aAbove || why.params.shared !== shared) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
+    const byBonus = why?.code === 'HELD_BETTER';
+    if ((why?.code !== 'WIKI_ABOVE' && !byBonus) || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
+    else if (!byBonus && (why.params.lists !== aAbove || why.params.shared !== shared)) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
     const placing = aAbove + bAbove;
-    if (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
+    if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: variant?.combatClass, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
+    if (!byBonus && (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2)) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (names(altsOf(cells), pick.ownedId) || !names(there, pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
     replaced[name] = pick.above.ownedId;
   }
@@ -1333,7 +1336,7 @@ export function checkSetup(result, ctx, call) {
       : own;
     const { filled, listed, higher = 0 } = first.params ?? {};
     if (counts && (filled !== counts.filled || listed !== counts.listed || higher !== counts.higher)) {
-      fault('variant reason', `says that ${filled} of ${listed} slots are filled from the list, ${higher} of them with something ranked higher, and it is ${counts.filled} of ${counts.listed}, ${counts.higher} of them`);
+      fault('variant reason', `says that ${filled} of ${listed} slots are filled from the list, ${higher} of them with something better, and it is ${counts.filled} of ${counts.listed}, ${counts.higher} of them`);
     }
     const fuller = own ? fullerTable(summaries, own) : undefined;
     if (firstForBank(summaries) !== variant.id) {

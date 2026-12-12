@@ -526,7 +526,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // pick: { itemId, name, image, ownedId, ownedVariant, wikiRow, wikiTier, rows, above? }
-  // above: of an item worn in the place of a listed one the wiki ranks below it (better.js), that
+  // above: of an item worn in the place of a listed one that is not as good (better.js), that
   // one: { ownedId, name, row, tier, rows }, its place in the list.
   function pickOf(found, entry = null) {
     const itemId = shownId(found.ownedId);
@@ -1072,15 +1072,18 @@ function createWalk(ctx, call, required, rule = null, force = null) {
       : () => 0;
   }
 
-  // The slot of a held item the list does not name and the wiki's own order places clearly above the
-  // one the list gave (better.js); null where there is none.
+  // The slot of a held item the list does not name that is better than the one the list gave: the wiki's own
+  // order places it clearly above, or says nothing and the item loses in no bonus (better.js); null where
+  // there is none.
   function betterPick(slot, hit, state, explain) {
     const { entry, found, passed } = hit;
     const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass, weaponRow: state.weapon?.row ?? null });
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
     const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
-    const primary = reason('WIKI_ABOVE', { other: listNameOf(ctx, slot, found.ownedId) ?? name, row: entry.row, of: entry.rows, ...countsOf(slot, better) });
+    const instead = { other: listNameOf(ctx, slot, found.ownedId) ?? name, row: entry.row, of: entry.rows };
+    const { metric, value, than } = better;
+    const primary = metric === undefined ? reason('WIKI_ABOVE', { ...instead, ...countsOf(slot, better) }) : reason('HELD_BETTER', { ...instead, metric, value, than });
     return slotOf({ found: heldCopy(better.id), reason: primary, passed, state, explain, above });
   }
 
@@ -1931,7 +1934,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 
     // What the wiki's order put in the place of a piece of a set goes again where the set would be worn
     // whole without it.
-    const isByOrder = ({ reason: why }) => why.code === 'WIKI_ABOVE' || why.params?.basis === 'slotOrder';
+    const isByOrder = ({ reason: why }) => ['WIKI_ABOVE', 'HELD_BETTER'].includes(why.code) || why.params?.basis === 'slotOrder';
     const unasked = Object.fromEntries(WORN_SLOTS.filter((slot) => isByOrder(slots[slot])).map((slot) => [slot, pickWorn(slot, state, weapon, explain, false)]));
     const before = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, (unasked[slot] ?? slots[slot]).pick?.ownedId]));
     for (const slot of Object.keys(unasked)) if (isOfWholeSet(ctx, before, slot)) slots[slot] = unasked[slot];

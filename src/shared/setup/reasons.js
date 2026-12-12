@@ -585,6 +585,13 @@ const CATALOGUE = {
     "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: " +
     (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : 'the wiki places it higher') +
     ' in {lists} of the {shared} lists that name both.'],
+  // The same where the wiki's lists do not settle it, and the bonuses do. metric: the bonus that is higher,
+  // as slotMetric() of fill.js names it; value, than: of the item worn, and of the one it replaces.
+  HELD_BETTER: ['ESTIMATE', 'info', 'other row of metric value than', '', (params) => {
+    const unit = params.metric === 'magic damage' ? '%' : '';
+    return "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}:" +
+      ` its {metric} is higher ({value}${unit}, against {than}${unit}), and nothing else that counts here is lower.`;
+  }],
   // noList: true for the weapon of a table that has no weapon list at all. limit: the slot of a
   // Wilderness setup is filled from what costs at most the limit to lose (W§6.4).
   FILL_STAT: ['ESTIMATE', 'info', 'basis', 'other lists shared as cls a s t metric value noList limit', by('basis', {
@@ -702,13 +709,13 @@ const CATALOGUE = {
   // weapon: the weapon of the table, given where the table opens because a weapon of its own
   // list was found while another table fills more of its lists (amendment 8.2). "Fits your
   // synced bank best" would not be true of it.
-  // higher: how many of the filled slots hold what the wiki ranks above its pick here (WIKI_ABOVE); the
+  // higher: how many of the filled slots hold what is better than its pick here (WIKI_ABOVE, HELD_BETTER); the
   // count takes them for that pick. Of one filled slot "1 of them" would read badly.
   VARIANT_DEFAULT: ['RULE', 'info', 'filled listed', 'weapon higher', (params) =>
     `Shown first because ${params.weapon === undefined ? 'it fits your synced bank best' : '{weapon}, a weapon the wiki lists for this setup, was found in your synced bank'}` +
     `: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
     ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list` +
-    (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something the wiki ranks higher.` : '.')],
+    (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something better.` : '.')],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
@@ -856,7 +863,7 @@ const CATALOGUE = {
   // higher: as of VARIANT_DEFAULT. The weapon is never one of them.
   GEAR_OK: ['ACCOUNT', 'info', 'filled listed weapon row', 'higher', (params) =>
     `{filled} of {listed} ${counted(params.listed, 'slot', 'slots')} filled from the wiki's list,` +
-    ` including the weapon ({weapon}, wiki choice {row})${has(params.higher) ? ', and {higher} of them with something the wiki ranks higher.' : '.'}`],
+    ` including the weapon ({weapon}, wiki choice {row})${has(params.higher) ? ', and {higher} of them with something better.' : '.'}`],
   GEAR_GAP: ['ACCOUNT', 'warn', 'variant', '', "None of the wiki's weapons for {variant} was found in your synced bank."],
   SUPPLY_MISSING: ['ACCOUNT', 'warn', 'clsText', '', `The wiki's inventory has {clsText}. ${NONE_FOUND}`],
   EXPERIENCE: ['ACCOUNT', 'info', 'kc', 'pb', plus('Kill count {kc}.', 'pb', ' Best time {pb}.')],

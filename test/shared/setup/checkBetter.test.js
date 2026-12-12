@@ -2,7 +2,7 @@
 // (src/shared/setup/checkBetter.js). The tables are written by hand, the items are those of the slices, the
 // banks invented.
 import { describe, expect, it } from 'vitest';
-import { gatesPassed } from '../../../src/shared/setup/checkBetter.js';
+import { gatesPassed, lessInNothing } from '../../../src/shared/setup/checkBetter.js';
 import { accountWith, callFor, contextFor, index, slayerEntry, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
@@ -45,6 +45,8 @@ const DUAL_MACUAHUITL = 28997;
 const [OBSIDIAN_HELM, OBSIDIAN_BODY, OBSIDIAN_LEGS] = [21298, 21301, 21304];
 const TOKTZ_XIL_AK = 6523;
 const FIGHTER_TORSO = 10551;
+const [RUNE_FULL_HELM, NEITIZNOT_FACEGUARD, VIRTUS_MASK] = [1163, 24271, 26241];
+const TRIDENT_OF_THE_SWAMP = 12899;
 
 const RANGED = { weapon: ['Toxic blowpipe'], neck: ['Necklace of rupture', 'Amulet of fury', 'Amulet of glory'] };
 
@@ -155,6 +157,25 @@ describe('checkBetter: what took the place of an item may have', () => {
     const body = { ...fill, label: 'Melee (Prayer bonus)', slots: { weapon: ["Inquisitor's mace"] }, weapon: INQUISITORS_MACE, slot: 'body', id: OATHPLATE_CHEST, instead: BANDOS_BODY };
     expect(faultsOf(body)).toEqual(['and saves less prayer in a table for it']);
     expect(faultsOf({ ...body, label: 'Melee' })).toEqual([]);
+  });
+
+  it('checkBetter: what replaces it for its bonuses is worse in none of them, and the lists leave it open', () => {
+    const counted = { shared: 0, aAbove: 0, bAbove: 0 };
+    const wrongOf = ({ order = counted, known = 'Neitiznot faceguard', weapon = ABYSSAL_WHIP, said = {}, ...asked }) => {
+      const ctx = contextFor(accountWith({ bank: [] }), { gearOrder: { compare: () => order, nameOf: () => known } });
+      return lessInNothing(ctx, { slot: 'head', id: NEITIZNOT_FACEGUARD, instead: RUNE_FULL_HELM, cls: 'melee', weaponRow: index().equipmentFor(weapon), said: { metric: 'strength bonus', value: 6, than: 0, ...said }, ...asked });
+    };
+    expect(wrongOf({})).toEqual([]);
+    expect(wrongOf({ order: { shared: 4, aAbove: 3, bAbove: 0 } })).toEqual([]);
+    expect(wrongOf({ order: { shared: 5, aAbove: 3, bAbove: 0 } })).toEqual(['and 5 lists name both, 0 of them the second higher']);
+    expect(wrongOf({ order: { shared: 2, aAbove: 1, bAbove: 1 } })).toEqual(['and 2 lists name both, 1 of them the second higher']);
+    expect(wrongOf({ known: null })).toEqual(['and no list of the wiki names it']);
+    for (const said of [{ metric: 'attack bonus' }, { value: 7 }, { than: 1 }]) expect(wrongOf({ said })).toEqual(['and the reason gives other bonuses']);
+    // The mask has the magic, and keeps off less in four ways of five.
+    const mask = { id: VIRTUS_MASK, cls: 'magic', weapon: TRIDENT_OF_THE_SWAMP, said: { metric: 'magic damage', value: 2, than: 0 } };
+    expect(wrongOf(mask)).toEqual(['and has less stab defence', 'and has less slash defence', 'and has less crush defence', 'and has less ranged defence']);
+    // The other way round everything is wrong that can be, the prayer among it.
+    expect(wrongOf({ id: RUNE_FULL_HELM, instead: NEITIZNOT_FACEGUARD })).toEqual(expect.arrayContaining(['and has less strength bonus', 'and has less prayer bonus', 'and has less magic defence', 'and the reason gives other bonuses']));
   });
 
   it('checkBetter: what the monsters of the activity ask for stays, listed or not', () => {

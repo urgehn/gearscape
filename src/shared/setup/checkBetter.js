@@ -90,6 +90,23 @@ function noBetter(ctx, variant, { slot, id, instead, cls, place, weaponRow }) {
   return place === null && !isModest(variant) && textsOf(variant).some((text) => /\bprayer\b/i.test(text)) ? 'and saves less prayer in a table for it' : null;
 }
 
+// id, instead, weaponRow: as gatesPassed() takes them. cls: the class of the table. said: the parameters of the
+// reason (HELD_BETTER). → [why the bonuses do not settle it], each a text that follows the names of the two: a
+// list that does settle it, a bonus that is lower, or a reason that says other than the bonuses do.
+export function lessInNothing(ctx, { slot, id, instead, cls, weaponRow, said }) {
+  const [row, other] = [id, instead].map((each) => ctx.index.equipmentFor(each));
+  const counted = ctx.gearOrder.compare(slot, id, instead);
+  const bonuses = [...listOf(FIGHTS_WITH[cls]), 'prayer bonus'].map((metric) => [metric, slotMetric(metric, weaponRow)(row), slotMetric(metric, weaponRow)(other)]);
+  const defences = Object.entries(row.defensive).map(([type, value]) => [`${type} defence`, value, other.defensive[type]]);
+  const first = bonuses.slice(0, 2).find(([, value, than]) => value > than) ?? [];
+  return [
+    counted.shared > 4 || counted.bAbove > 0 ? `and ${counted.shared} lists name both, ${counted.bAbove} of them the second higher` : null,
+    (ctx.gearOrder.nameOf?.(slot, id) ?? null) === null ? 'and no list of the wiki names it' : null,
+    ...[...bonuses, ...defences].map(([metric, value, than]) => (value < than ? `and has less ${metric}` : null)),
+    [said.metric, said.value, said.than].some((value, at) => value !== first[at]) ? 'and the reason gives other bonuses' : null,
+  ].filter((what) => what !== null);
+}
+
 // Whether the items of a setup, before the order was asked, make a set that is worn whole with the one of
 // this slot in it: every slot of the set then holds one of its pieces, and its companion weapon is in hand.
 function breaksSet({ index, conditionIndex }, before, slot) {

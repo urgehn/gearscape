@@ -18,6 +18,7 @@ const CATALOGUE = [
   'WIKI_TOP WIKI info',
   'WIKI_RANK WIKI info',
   'WIKI_ABOVE RULE info',
+  'HELD_BETTER ESTIMATE info',
   'FILL_STAT ESTIMATE info',
   'REQUIRED RULE info',
   'SET_PIECE WIKI info',
@@ -319,6 +320,17 @@ const SENTENCES = [
     { other: 'Fire cape', row: 2, of: 3, lists: 128, shared: 140, as: 'Infernal cape' },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Fire cape: it counts as the wiki's Infernal cape, which the wiki places higher in 128 of the 140 lists that name both.",
   ],
+  // Where the lists do not settle it, the bonuses do.
+  [
+    'HELD_BETTER',
+    { other: 'Climbing boots', row: 3, of: 3, metric: 'magic attack', value: 8, than: 0 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Climbing boots: its magic attack is higher (8, against 0), and nothing else that counts here is lower.",
+  ],
+  [
+    'HELD_BETTER',
+    { other: 'Dragon defender', row: 2, of: 4, metric: 'magic damage', value: 2, than: 0 },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Dragon defender: its magic damage is higher (2%, against 0%), and nothing else that counts here is lower.",
+  ],
   ['WIKI_RANK', { row: 1, of: 4, tier: 3 }, 'Wiki choice 1 of 4 for this slot. It is preference 3 within that row.'],
   [
     'FILL_STAT',
@@ -580,17 +592,17 @@ const SENTENCES = [
   [
     'VARIANT_DEFAULT',
     { filled: 10, listed: 11, higher: 4 },
-    "Shown first because it fits your synced bank best: 10 of 11 slots are filled from the wiki's list, 4 of them with something the wiki ranks higher.",
+    "Shown first because it fits your synced bank best: 10 of 11 slots are filled from the wiki's list, 4 of them with something better.",
   ],
   [
     'VARIANT_DEFAULT',
     { filled: 1, listed: 11, higher: 1 },
-    "Shown first because it fits your synced bank best: 1 of 11 slots is filled from the wiki's list, with something the wiki ranks higher.",
+    "Shown first because it fits your synced bank best: 1 of 11 slots is filled from the wiki's list, with something better.",
   ],
   [
     'VARIANT_DEFAULT',
     { filled: 8, listed: 11, weapon: 'Rune crossbow', higher: 1 },
-    "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something the wiki ranks higher.",
+    "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something better.",
   ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
@@ -1094,7 +1106,7 @@ const SENTENCES = [
   [
     'GEAR_OK',
     { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 3, higher: 4 },
-    "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3), and 4 of them with something the wiki ranks higher.",
+    "9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 3), and 4 of them with something better.",
   ],
   [
     'GEAR_OK',
@@ -1860,9 +1872,9 @@ describe('reasons: the catalogue', () => {
     // 8 of the no-blank-cells work (INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT, INV_SPARE,
     // INV_SWITCH_NO_AMMO, INV_SWITCH_FIRES, INV_SWITCH_JOB and INV_VENOM_TO_POISON, in 9.6).
     // 1 of the review of the set tabs (SET_CHARGE_FIRST, in 9.5).
-    // 1 of the rule that better held gear replaces a lower row (WIKI_ABOVE, in 9.1).
-    expect(codes).toHaveLength(245);
-    expect(new Set(codes).size).toBe(245);
+    // 2 of the rule that better held gear replaces a lower row (WIKI_ABOVE and HELD_BETTER, in 9.1).
+    expect(codes).toHaveLength(246);
+    expect(new Set(codes).size).toBe(246);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

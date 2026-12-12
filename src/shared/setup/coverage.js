@@ -60,7 +60,7 @@ export function isPartialTable(listedSlots) {
 
 // picks: { [wornSlot]: { wikiRow, wikiTier, above? } | null }, the pick of each slot. wikiRow is null
 //   for a FILL_STAT pick, and a slot without a pick is null or left out. A pick worn in the place
-//   of a listed item the wiki ranks below it (`above`, better.js) counts as that item does: the
+//   of a listed item that is not as good (`above`, better.js) counts as that item does: the
 //   list is covered as well with it.
 // listedSlots: the slots the table has a list for; its two weapon lists are the one slot
 //   `weapon`. twoHanded: the picked weapon takes both hands.

@@ -5,7 +5,8 @@
 // to wear the fury, because nobody wrote the anguish down. The wiki says elsewhere which of the two is
 // better: over all its gear tables it places the anguish above the fury in 66 lists and below it in 2.
 // "From my bank" is there to use the best the bank holds, so such an item takes the slot, with that
-// count as its reason. Nothing here looks at damage.
+// count as its reason. Where too few lists name the two, an item that is better in some bonus and worse in
+// none takes it as well, with that bonus as its reason (betterInAll()). Nothing here looks at damage.
 //
 // The rule is kept narrow, because a list can leave an item out on purpose:
 //   - The order must be clear (CLEAR): at least five lists place the one above the other or below it, nine
@@ -257,6 +258,23 @@ function isBetter(ctx, call, { slot, place, row, id, other, cls, weaponRow }) {
   return prayer >= 0 || !((slot === 'cape' && strength <= 0) || (place === null && isForPrayer(call.variant)));
 }
 
+// What the lists leave open: fewer than five name the two, and none of those places the item lower. Then the
+// bonuses settle it, where the item loses nothing by the change: it has more strength or attack of the class,
+// and no less of either, of prayer or of any defence. No list names Eternal boots and Climbing boots, which a
+// table for modest gear lists for magic. The item must be named in some list of the slot: what none names may
+// be of no use outside the place it is from, as the crystal armour of the Gauntlet is.
+// → { metric, value, than }: the bonus that is higher, by the name fillSlot() gives it, of the item and of
+// the one it replaces; null where the item is not better in all.
+function betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow) {
+  const { shared, bAbove } = ctx.gearOrder.compare(slot, id, pickId);
+  if (shared >= MIN_SHARED || bAbove > 0 || ctx.gearOrder.nameOf?.(slot, id) == null) return null;
+  const other = ctx.index.equipmentFor(pickId);
+  const hits = comparedMetrics(cls).slice(0, 2).map((metric) => ({ metric, read: slotMetric(metric, weaponRow) })).map(({ metric, read }) => ({ metric, value: read(row), than: read(other) }));
+  const keepsOff = Object.keys(other.defensive).every((type) => row.defensive[type] >= other.defensive[type]);
+  if (!keepsOff || row.bonuses.prayer < other.bonuses.prayer || hits.some(({ value, than }) => value < than)) return null;
+  return hits.find(({ value, than }) => value > than) ?? null;
+}
+
 // ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
 // slot: one of its slots. → whether the item there is a piece of a set that is worn whole, with the
 // companion weapon of a set that needs one: the walk then gives none of its pieces away.
@@ -278,7 +296,9 @@ export function isOfWholeSet(ctx, worn, slot) {
 // where the rule applies. cls: the combat class of the setup.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
-// best by its bonuses.
+// best by its bonuses. Where the lists leave a listed pick and an item open, the item is one of them if it is
+// better in all (betterInAll()), and its bonus is answered in the place of the lists: { id, row, metric,
+// value, than }.
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
   const name = ctx.index.nameOf(pickId);
   if ((place !== null && !mayGiveWay(call, place, name)) || !asksOrder(ctx, call, slot, weaponRow)) return null;
@@ -286,15 +306,15 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
   const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow) && isBetter(ctx, call, { slot, place, row, id, other: pickRow, cls, weaponRow }))
-    .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
-    .filter((each) => each.lists !== undefined);
+    .map(([row, id]) => ({ id, row, by: placed(id, pickId) ?? (place === null ? null : betterInAll(ctx, slot, { row, id }, pickId, cls, weaponRow)) }))
+    .filter(({ by }) => by !== null);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
   if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant)) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
   return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b) || a.id - b.id)
-    .map(({ id, row, lists, shared }) => ({ id, row, lists, shared }))[0];
+    .map(({ id, row, by }) => ({ id, row, ...by }))[0];
 }
 
 // What a switch is packed for, where an item in use could do it (takeover.js): the bank's best for the job
