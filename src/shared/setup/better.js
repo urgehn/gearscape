@@ -24,9 +24,11 @@
 //     modest too: one that says so ("Budget", "Low level"), or one variant-rules.json names for what it
 //     lists (the Mimic's "Melee").
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
-//     as it is, and so is one for switching between styles: its Barrows gloves are chosen for all of them
-//     at once. Modest gear that also saves prayer stays open, and so does a table that speaks of the
+//     as it is. Modest gear that also saves prayer stays open, and so does a table that speaks of the
 //     monster's defence.
+//   - A table for switching between styles is left as it is too: its Barrows gloves are chosen for all of
+//     them at once. Such a table has a cell of two parts in a worn slot ("Torva full helm + Masori mask");
+//     two weapons, or the ammunition of two, are no switch of what is worn (isForSwitching()).
 //   - The tables of a skilling boss are left as they are, and every setup for the Wilderness, where cheap
 //     gear is listed to be lost: by its zone, the way through it (King Black Dragon) included, by the name
 //     of the table, or because its monsters live there alone (isOfWilderness()).
@@ -34,6 +36,16 @@
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
 //     salamander in hand.
 //   - The weapon is not judged: what is best there hangs on the monster.
+// checkSetup() reads these conditions a second time, by a reading of its own (checkBetter.js).
+//
+// Some items are one to the order, whatever they are called: a max cape is the cape it is made from, where
+// the wiki gives both the same bonuses and the same effect. The curated tables say which ("same" in
+// item-equivalents.json and wiki-groups.json), and the sentence names the one the lists know (listNameOf()).
+//
+// Three places ask: the walk of a setup for a listed pick and for a fill (select.js), and the bank's best
+// for an inventory switch (takeover.js), all by betterHeld(). A switch asks once more, the other way round:
+// where what is worn or carried already stands no lower than what would be brought, nothing is brought
+// (doesAsWell()).
 
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WILDERNESS_CATEGORIES } from '../data/order-exceptions.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
@@ -76,9 +88,9 @@ const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts).flatMap((p
 // tables: [{ slots: { [slot]: [cellHtml] } }], every gear table of the wiki as the bucket holds it.
 // resolveIds: (wikiName, slot) → what buildWeaponOrder() takes.
 // → GearOrder { build(slot), compare(slot, aId, bId) → { shared, aAbove, bAbove }, nameOf(slot, id) }:
-// buildWeaponOrder() of the lists of one worn slot. A slot's order is made by build(), or when it is first asked for: the
-// engines build the slots of ORDERED_SLOTS one at a time, so that none is made in the middle of a
-// setup. It stays in the main process.
+// buildWeaponOrder() of the lists of one worn slot. A slot's order is made by build(), or when it is first
+// asked for: the engines build the slots of ORDERED_SLOTS one at a time, so that none is made in the
+// middle of a setup. It stays in the main process.
 export function buildGearOrder(tables, resolveIds) {
   const orders = new Map();
   const orderOf = (slot) => {
