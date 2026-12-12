@@ -200,6 +200,8 @@ const TRIP_WHY = {
   none: '{item} was not found in your synced bank.',
   stand: 'A stand-in for {item} fills two slots at most.',
   method: 'This method needs {item}, which was not found in your synced bank.',
+  done: 'The job of {item} is done already.',
+  room: 'The wiki packs food in this slot.',
   packed: 'The wiki gives no inventory for this setup.',
 };
 const TRIP_WHAT = {

@@ -1,0 +1,351 @@
+// The full trip (trip.js, the rulings of part B): in "From my bank" an inventory of a fight leaves no slot
+// free while the bank holds something a player would take. Inventories here are written by hand, as the
+// wiki writes them, and go through the app's own template parsers, as in inventory.test.js; the banks
+// are written for each case, with the ids of the fixture slices.
+import { describe, expect, it } from 'vitest';
+import { buildActivity } from '../../../src/shared/setup/activity.js';
+import { WORN_SLOTS } from '../../../src/shared/setup/gearCell.js';
+import { annotateInventory, checkInventory } from '../../../src/shared/setup/inventory.js';
+import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
+import { reason } from '../../../src/shared/setup/reasons.js';
+import { selectSlots } from '../../../src/shared/setup/select.js';
+import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import { packTrip, restoreShare, tripKind } from '../../../src/shared/setup/trip.js';
+import { findTemplates } from '../../../src/shared/setup/wikitext.js';
+import { accountWith, activityEnv, callFor, contextFor, index, syntheticPage } from './data.js';
+
+const SHARK = 385;
+const MANTA_RAY = 391;
+const SARADOMIN_BREW_4 = 6685;
+const SUPER_RESTORE_4 = 3024;
+const PRAYER_POTION_4 = 2434;
+const RANGING_POTION_4 = 2444;
+const DIVINE_RANGING_4 = 23733;
+const DIVINE_SUPER_COMBAT_4 = 23685;
+const MAGIC_POTION_4 = 3040;
+const IMBUED_HEART = 20724;
+const EXTENDED_SUPER_ANTIFIRE_4 = 22209;
+const TELEPORT_TO_HOUSE = 8013;
+const ROCK_HAMMER = 4162;
+const DRAGON_CLAWS = 13652;
+
+const holding = (held, more = {}) => accountWith({ bank: held.map(([id, qty = 1]) => ({ id, qty })), ...more });
+const view = (wikiName, id) => ({ wikiName, kind: 'item', id, image: index().imageOf(id) });
+const times = (n, name) => Array.from({ length: n }, () => name);
+
+// An activity with one gear table and one inventory, as inventory.test.js builds it: `written` is the
+// inventory as the wiki writes it. kind: of the activity ('boss', 'slayerTask').
+function activityWith(written, { kind = 'boss', env = activityEnv() } = {}) {
+  const [template] = findTemplates(written, ['Inventory']);
+  const page = syntheticPage({});
+  page.variants[0].inventories.push({ label: 'Inventory 1', headingPath: [], ...parseInventory(template), runePouch: null, source: 'Inventory' });
+  const spec = { id: `${kind}:synthetic`, kind, title: 'Synthetic', pages: [{ page, role: 'strategy' }], monsters: [], slayer: null };
+  return buildActivity(spec, env);
+}
+const inventoryOf = (cells, options) => activityWith(`{{Inventory|${cells.join('|')}}}`, options);
+
+// The inventory as buildSetup() asks for it in bank mode: with the special-attack weapons and the role
+// book of the setup on screen, and the trip. more: what the call has beside (a style, a place).
+// wearing: the ownedIds the setup wears, where they are not those its selection picks.
+function packed(anActivity, account, { mode = 'bank', special = null, required = undefined, more = {}, variant = {}, wearing = null } = {}) {
+  const ctx = contextFor(account);
+  const call = { ...callFor(anActivity, { ...anActivity.variants[0], ...variant }), ...more, activity: { ...anActivity, ...more.activity } };
+  const selection = mode === 'bank' ? selectSlots(ctx, call, { explain: false }) : null;
+  const worn = wearing ?? (selection === null ? [] : WORN_SLOTS.map((slot) => selection.slots[slot].pick?.ownedId).filter(Number.isInteger));
+  const carried = special ?? selection?.special ?? [];
+  const roles = mode === 'bank' ? createRoleBook(ctx, call, { worn, carried }) : null;
+  const trip = required === undefined ? true : { required };
+  const grid = call.variant.inventories[0];
+  const result = annotateInventory(grid, ctx, call, { mode, special: carried, roles, trip });
+  return { result, check: () => checkInventory(result, grid, ctx, call, mode, { special: carried, roles, trip }) };
+}
+// What the 28 slots hold, by the name each is drawn as ('' for an empty slot).
+const drawn = (result) => result.cells.map((cell) => (cell === null || cell.held === 0 ? '' : (cell.chosen ?? cell.heldAs ?? cell.ref).wikiName));
+const tripped = (result) => result.cells.filter((cell) => cell?.status === 'trip');
+
+describe('tripKind', () => {
+  it('packs a trip for a boss and a Slayer task, none for skilling or the Gauntlet', () => {
+    expect(tripKind({ activity: { id: 'boss:vorkath', kind: 'boss' } })).toBe('boss');
+    expect(tripKind({ activity: { id: 'slayer:gargoyles', kind: 'slayerTask' } })).toBe('task');
+    expect(tripKind({ activity: { id: 'monster:cave horror', kind: 'monster' } })).toBe('task');
+    expect(tripKind({ activity: { id: 'boss:tempoross', kind: 'boss', skilling: true } })).toBeNull();
+    expect(tripKind({ activity: { id: 'skilling:chaos-temple', kind: 'skilling', training: { goods: null } } })).toBeNull();
+    expect(tripKind({ activity: { id: 'skilling:motherlode-mine', kind: 'skilling' } })).toBeNull();
+    expect(tripKind({ activity: { id: 'boss:the-gauntlet', kind: 'boss', title: 'The Gauntlet' } })).toBeNull();
+  });
+
+  it('asks a third of the supplies to be restores at a boss, half on a task, one in six below Prayer 37', () => {
+    expect(restoreShare(contextFor(holding([])), 'boss')).toBe(1 / 3);
+    expect(restoreShare(contextFor(holding([])), 'task')).toBe(1 / 2);
+    const low = holding([], { skills: { prayer: { level: 36, xp: 30000, rank: null } } });
+    expect(restoreShare(contextFor(low), 'boss')).toBe(1 / 6);
+    expect(restoreShare(contextFor(holding([], { skills: { prayer: { level: 37, xp: 30000, rank: null } } })), 'task')).toBe(1 / 2);
+  });
+});
+
+describe('packTrip: the free slots', () => {
+  it('fills what the wiki leaves free: a third restores, food the rest, the way out in the last slot', () => {
+    const bank = holding([[SHARK, 50], [MANTA_RAY, 40], [SUPER_RESTORE_4, 20], [TELEPORT_TO_HOUSE, 5]]);
+    const { result, check } = packed(inventoryOf(times(4, 'Shark')), bank);
+
+    // 4 Shark the wiki packs and 23 slots of supplies: 9 of the 27 are restores.
+    expect(drawn(result)).toEqual([
+      ...times(4, 'Shark'), ...times(9, 'Super restore'), ...times(14, 'Manta ray'), 'Teleport to house (tablet)',
+    ]);
+    expect(result.cells[4]).toEqual({
+      raw: null, ref: null, cls: null, clsText: null, qty: null, noted: false, need: null, have: null,
+      status: 'trip', chosen: view('Super restore', SUPER_RESTORE_4), reason: reason('TRIP_SLOT', { what: 'restore', why: 'free' }),
+      warning: null, held: 1, heldAs: null, standIn: null, coveredBy: null, switchOf: null,
+    });
+    expect(result.cells[27].reason).toEqual(reason('TRIP_SLOT', { what: 'out', why: 'free' }));
+    expect(result.trip).toEqual({
+      lines: [reason('TRIP_FILLED', { n: 24, items: ['9 Super restore', '14 Manta ray', '1 Teleport to house (tablet)'] })],
+      added: [
+        { ref: view('Super restore', SUPER_RESTORE_4), n: 9, what: 'restore' },
+        { ref: view('Manta ray', MANTA_RAY), n: 14, what: 'food' },
+        { ref: view('Teleport to house (tablet)', TELEPORT_TO_HOUSE), n: 1, what: 'out' },
+      ],
+    });
+    expect(check()).toEqual([]);
+  });
+
+  it('takes the restore the class puts first, Super restore, before the one the wiki names', () => {
+    const bank = holding([[SHARK, 50], [PRAYER_POTION_4, 20], [SUPER_RESTORE_4, 20]]);
+    const { result, check } = packed(inventoryOf(['Prayer potion(4)', 'Prayer potion(4)', ...times(10, 'Shark')]), bank);
+
+    // 12 of the wiki's and 16 free: 28 supplies, 9 restores, 7 of them added.
+    expect(drawn(result).filter((name) => name === 'Super restore')).toHaveLength(7);
+    expect(drawn(result).slice(12, 19)).toEqual(times(7, 'Super restore'));
+    expect(check()).toEqual([]);
+  });
+
+  it('packs half restores on a Slayer task, and one in six below Prayer 37', () => {
+    const held = [[SHARK, 100], [SUPER_RESTORE_4, 100]];
+    const task = packed(inventoryOf(['Shark'], { kind: 'slayerTask' }), holding(held));
+    expect(drawn(task.result).filter((name) => name === 'Super restore')).toHaveLength(14);
+    expect(task.check()).toEqual([]);
+
+    const low = packed(inventoryOf(['Shark']), holding(held, { skills: { prayer: { level: 30, xp: 13363, rank: null } } }));
+    // round(28 / 6) = 5.
+    expect(drawn(low.result).filter((name) => name === 'Super restore')).toHaveLength(5);
+    expect(low.check()).toEqual([]);
+  });
+
+  it('packs Saradomin brews where the wiki heals with them, with a restore to three brews', () => {
+    const bank = holding([[SARADOMIN_BREW_4, 100], [SUPER_RESTORE_4, 100]], { skills: { prayer: { level: 30, xp: 13363, rank: null } } });
+    const { result, check } = packed(inventoryOf(times(6, 'Saradomin brew(4)')), bank);
+
+    // One in six of 28 is 5; brews 6 + 17 = 23 ask for 8 restores, and 7 restores leave 21 brews.
+    const names = drawn(result);
+    expect(names.filter((name) => name === 'Super restore')).toHaveLength(7);
+    expect(names.filter((name) => name === 'Saradomin brew')).toHaveLength(15);
+    expect(check()).toEqual([]);
+  });
+
+  it('leaves the rest free where the bank runs out of food and restores, and says so once', () => {
+    const { result, check } = packed(inventoryOf(['Shark']), holding([[SHARK, 3], [SUPER_RESTORE_4, 2]]));
+
+    expect(drawn(result).slice(0, 6)).toEqual(['Shark', 'Super restore', 'Super restore', 'Shark', 'Shark', '']);
+    expect(result.trip.lines).toEqual([
+      reason('TRIP_FILLED', { n: 4, items: ['2 Super restore', '2 Shark'] }),
+      reason('TRIP_EMPTY', { n: 23 }),
+    ]);
+    expect(check()).toEqual([]);
+  });
+
+  it('says nothing where the bag is full, and packs nothing in Recommended', () => {
+    const full = packed(inventoryOf(times(28, 'Shark')), holding([[SHARK, 100], [SUPER_RESTORE_4, 50]]));
+    expect(full.result.trip).toBeNull();
+    expect(tripped(full.result)).toEqual([]);
+
+    const recommended = packed(inventoryOf(['Shark']), holding([[SHARK, 100]]), { mode: 'recommended' });
+    expect(recommended.result.trip).toBeNull();
+    expect(recommended.result.cells.slice(1)).toEqual(times(27, null));
+    expect(recommended.check()).toEqual([]);
+  });
+
+  it('packs nothing for a skilling boss, nor at a skilling place', () => {
+    const boss = packed(inventoryOf(['Shark']), holding([[SHARK, 100]]), { more: { activity: { skilling: true } } });
+    expect(boss.result.trip).toBeNull();
+    expect(boss.result.cells.slice(1)).toEqual(times(27, null));
+    expect(boss.check()).toEqual([]);
+  });
+});
+
+describe('packTrip: what is added first', () => {
+  it('packs the special-attack weapon of the setup first, and it has no line of its own then', () => {
+    const special = [{ ref: view('Dragon claws', DRAGON_CLAWS), ownedId: DRAGON_CLAWS }];
+    const { result, check } = packed(inventoryOf(['Shark']), holding([[SHARK, 100], [DRAGON_CLAWS, 1]]), { special, wearing: [] });
+
+    expect(drawn(result)[1]).toBe('Dragon claws');
+    expect(result.cells[1].reason).toEqual(reason('TRIP_SLOT', { what: 'special', why: 'free' }));
+    expect(result.lines.some((line) => line.reason.code === 'INV_SWITCH')).toBe(false);
+    expect(check()).toEqual([]);
+  });
+
+  it('packs one boost of the style of the setup, a heart before a potion', () => {
+    const bank = holding([[SHARK, 100], [MAGIC_POTION_4, 5], [IMBUED_HEART, 1], [SUPER_RESTORE_4, 50]]);
+    const { result, check } = packed(inventoryOf(['Shark']), bank, { variant: { combatClass: 'magic' } });
+
+    expect(drawn(result)[1]).toBe('Imbued heart');
+    expect(drawn(result).filter((name) => name === 'Magic potion')).toEqual([]);
+    expect(check()).toEqual([]);
+  });
+
+  it('packs no boost where the wiki packs one of the style already', () => {
+    const bank = holding([[SHARK, 100], [DIVINE_RANGING_4, 5], [RANGING_POTION_4, 5]]);
+    const { result } = packed(inventoryOf(['Ranging potion(4)', 'Shark']), bank, { variant: { combatClass: 'ranged' } });
+
+    expect(drawn(result).filter((name) => /rang/i.test(name))).toEqual(['Ranging potion(4)']);
+  });
+
+  it('packs what the Slayer table asks to be carried, and the potion against dragonfire', () => {
+    const required = {
+      inventory: [{ kind: 'inventory', reminder: false, conditional: false, row: { strength: 'required', autoKill: 'gargoyle' }, item: { id: ROCK_HAMMER, have: 1 }, ids: [ROCK_HAMMER], against: 'Gargoyles' }],
+      twoWay: { kind: 'twoWay', conditional: false, potion: { id: EXTENDED_SUPER_ANTIFIRE_4, have: 4, cls: 'superAntifire' } },
+    };
+    const bank = holding([[SHARK, 100], [ROCK_HAMMER, 1], [EXTENDED_SUPER_ANTIFIRE_4, 4]]);
+    const { result, check } = packed(inventoryOf(['Shark']), bank, { required });
+
+    expect(drawn(result).slice(0, 3)).toEqual(['Shark', 'Rock hammer', 'Extended super antifire']);
+    expect(result.cells[1].reason).toEqual(reason('TRIP_SLOT', { what: 'required', why: 'free', against: 'Gargoyles' }));
+    expect(check()).toEqual([]);
+  });
+
+  it('makes room for what is needed in the last slot of food of a full bag', () => {
+    const required = {
+      inventory: [{ kind: 'inventory', reminder: false, conditional: false, row: { strength: 'required', autoKill: 'gargoyle' }, item: { id: ROCK_HAMMER, have: 1 }, ids: [ROCK_HAMMER], against: 'Gargoyles' }],
+      twoWay: null,
+    };
+    const { result, check } = packed(inventoryOf(times(28, 'Shark')), holding([[SHARK, 100], [ROCK_HAMMER, 1]]), { required });
+
+    expect(drawn(result)).toEqual([...times(27, 'Shark'), 'Rock hammer']);
+    expect(result.cells[27]).toMatchObject({ raw: 'Shark', reason: reason('TRIP_SLOT', { what: 'required', why: 'room', item: 'Shark', against: 'Gargoyles' }) });
+    expect(check()).toEqual([]);
+  });
+
+  it('takes no tablet deep in the Wilderness, where it does not work', () => {
+    const bank = holding([[SHARK, 100], [TELEPORT_TO_HOUSE, 5]]);
+    const deep = packed(inventoryOf(['Shark']), bank, { more: { activity: { wilderness: { zone: 'in', minLevel: 30, maxLevel: 40 } } } });
+    expect(drawn(deep.result)).not.toContain('Teleport to house (tablet)');
+
+    const shallow = packed(inventoryOf(['Shark']), bank, { more: { activity: { wilderness: { zone: 'in', minLevel: 1, maxLevel: 15 } } } });
+    expect(drawn(shallow.result)[27]).toBe('Teleport to house (tablet)');
+  });
+});
+
+describe('packTrip: stand-ins and methods', () => {
+  it('lets a boost that stands in for the wiki’s fill two slots at most; the wiki’s own stays as the wiki packs it', () => {
+    const written = [...times(4, 'Divine ranging potion(4)'), 'Shark'];
+    const standIn = packed(inventoryOf(written), holding([[SHARK, 100], [RANGING_POTION_4, 10], [SUPER_RESTORE_4, 50]]));
+    expect(drawn(standIn.result).slice(0, 5)).toEqual(['Ranging potion', 'Ranging potion', 'Super restore', 'Super restore', 'Shark']);
+    expect(standIn.result.cells[2]).toMatchObject({ raw: 'Divine ranging potion(4)', reason: reason('TRIP_SLOT', { what: 'restore', why: 'stand', item: 'Divine ranging potion(4)' }) });
+    expect(standIn.check()).toEqual([]);
+
+    const own = packed(inventoryOf(written), holding([[SHARK, 100], [DIVINE_RANGING_4, 10], [SUPER_RESTORE_4, 50]]));
+    expect(drawn(own.result).slice(0, 4)).toEqual(times(4, 'Divine ranging potion(4)'));
+  });
+
+  it('packs a plain trip where the bank lacks the item of a method, and says what the method needs', () => {
+    const written = [...times(6, 'Zamorak brew(4)'), 'Shark'];
+    const bank = holding([[SHARK, 100], [DIVINE_SUPER_COMBAT_4, 30], [SUPER_RESTORE_4, 50]]);
+    const { result, check } = packed(inventoryOf(written), bank);
+
+    expect(result.trip.lines[0]).toEqual(reason('TRIP_METHOD', { item: 'Zamorak brew' }));
+    expect(drawn(result).filter((name) => name === 'Divine super combat potion')).toEqual([]);
+    expect(result.cells[0]).toMatchObject({ raw: 'Zamorak brew(4)', status: 'trip', reason: reason('TRIP_SLOT', { what: 'restore', why: 'method', item: 'Zamorak brew' }) });
+    expect(result.notFound.map((entry) => entry.raw)).toContain('Zamorak brew(4)');
+    expect(check()).toEqual([]);
+  });
+
+  it('keeps the method where the bank has its item', () => {
+    const written = [...times(6, 'Zamorak brew(4)'), 'Shark'];
+    const { result } = packed(inventoryOf(written), holding([[SHARK, 100], [2450, 10]]));
+
+    expect(drawn(result).slice(0, 6)).toEqual(times(6, 'Zamorak brew(4)'));
+    expect(result.trip.lines.map((line) => line.code)).not.toContain('TRIP_METHOD');
+  });
+});
+
+describe('packTrip: its own entry point', () => {
+  it('answers null where the setup packs no trip', () => {
+    const ctx = contextFor(holding([[SHARK, 10]]));
+    expect(packTrip(ctx, { activity: { kind: 'boss', skilling: true } }, { grid: { cells: [] }, cells: times(28, null), takenOf: () => null, leftOf: () => 0 })).toBeNull();
+  });
+});
+
+// checkInventory() holds the trip to the rulings by itself: each case breaks one rule of a sound result.
+describe('checkInventory: the full trip', () => {
+  const bank = () => holding([[SHARK, 50], [MANTA_RAY, 40], [SUPER_RESTORE_4, 20], [TELEPORT_TO_HOUSE, 5]]);
+  const sound = () => packed(inventoryOf(times(4, 'Shark')), bank());
+  const tripCell = (result, name) => result.cells.find((cell) => cell?.status === 'trip' && cell.chosen.wikiName === name);
+
+  it('finds a slot left free while the bank has food or restores', () => {
+    const { result, check } = sound();
+    result.cells[20] = null;
+    expect(check()).toEqual(expect.arrayContaining(['slot 21: the slot is free, and the bank has food left']));
+  });
+
+  it('finds more of an item than the bank holds, what the setup wears counted', () => {
+    const { result, check } = packed(inventoryOf(['Shark']), holding([[SHARK, 100], [SUPER_RESTORE_4, 9]]));
+    const restore = tripCell(result, 'Super restore');
+    for (const at of [20, 21]) result.cells[at] = { ...restore };
+    expect(check()).toEqual(expect.arrayContaining(['held: the setup holds 11 of Super restore, and 9 are in the bank']));
+  });
+
+  it('finds a third slot of a boost that stands in', () => {
+    const { result, check } = packed(inventoryOf([...times(4, 'Divine ranging potion(4)'), 'Shark']), holding([[SHARK, 100], [RANGING_POTION_4, 10], [SUPER_RESTORE_4, 50]]));
+    result.cells[2] = { ...result.cells[1], raw: 'Divine ranging potion(4)' };
+    expect(check()).toEqual(expect.arrayContaining(["grid: 3 slots of rangedBoost stand in for the wiki's, two at most"]));
+  });
+
+  it('finds food packed where the share asks for more restores, and restores where it asks for fewer', () => {
+    const fewer = sound();
+    const food = tripCell(fewer.result, 'Manta ray');
+    fewer.result.cells[4] = { ...food };
+    expect(fewer.check()).toEqual(expect.arrayContaining(['trip: 8 prayer restores of 27 supplies, and the share asks for 9']));
+
+    const more = sound();
+    more.result.cells[20] = { ...tripCell(more.result, 'Super restore') };
+    expect(more.check()).toEqual(expect.arrayContaining(['trip: 10 prayer restores of 27 supplies, and the share asks for 9']));
+  });
+
+  it('finds what the Slayer table asks to be carried left out', () => {
+    const required = {
+      inventory: [{ kind: 'inventory', reminder: false, conditional: false, row: { strength: 'required', autoKill: 'gargoyle' }, item: { id: ROCK_HAMMER, have: 1 }, ids: [ROCK_HAMMER], against: 'Gargoyles' }],
+      twoWay: null,
+    };
+    const { result, check } = packed(inventoryOf(['Shark']), holding([[SHARK, 100], [ROCK_HAMMER, 1]]), { required });
+    result.cells[1] = { ...result.cells[2] };
+    expect(check()).toEqual(expect.arrayContaining(['trip: Rock hammer is needed against Gargoyles, and is not packed']));
+  });
+
+  it('finds food a skilling setup packs', () => {
+    const { result } = packed(inventoryOf(['Shark']), holding([[SHARK, 100]]));
+    const ctx = contextFor(holding([[SHARK, 100]]));
+    const anActivity = { ...inventoryOf(['Shark']), skilling: true };
+    const call = callFor(anActivity, anActivity.variants[0]);
+    expect(checkInventory(result, anActivity.variants[0].inventories[0], ctx, call, 'bank', { trip: true })).toEqual(expect.arrayContaining(['slot 2: food in an inventory of a skilling setup']));
+  });
+
+  it('finds the bag packed out of order, and a line that does not count the slots', () => {
+    const { result, check } = sound();
+    [result.cells[4], result.cells[26]] = [result.cells[26], result.cells[4]];
+    result.trip.lines[0] = reason('TRIP_FILLED', { n: 23, items: ['9 Super restore', '14 Manta ray'] });
+    expect(check()).toEqual(expect.arrayContaining([
+      'slot 6: restore is packed after food',
+      'trip: 24 slots are packed, and the line says 23',
+    ]));
+  });
+
+  it('finds a slot of the trip where none was asked for', () => {
+    const { result } = sound();
+    const ctx = contextFor(bank());
+    const anActivity = inventoryOf(times(4, 'Shark'));
+    const call = callFor(anActivity, anActivity.variants[0]);
+    expect(checkInventory(result, anActivity.variants[0].inventories[0], ctx, call, 'bank')).toEqual(expect.arrayContaining([
+      'slot 5: a slot of the trip where no trip was asked for',
+      'trip: a trip where none was asked for',
+    ]));
+  });
+});

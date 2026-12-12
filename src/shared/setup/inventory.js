@@ -32,6 +32,7 @@ import { requiredFor } from './required.js';
 import { isCheap, riskOf } from './risk.js';
 import { STAND_IN_KINDS, altsOfCell, cellsIn, heldRef, heldView, itemClass, layoutSwitches, tablesOf, wornStack } from './switches.js';
 import { ammoFor, jobRole, otherStyle, swapFor, takeOver } from './takeover.js';
+import { packTrip } from './trip.js';
 import { ammoFits, weaponFacts } from './weapons.js';
 
 // A wiki inventory has this many slots; what the wiki writes beyond them is kept as overflow.
@@ -363,7 +364,7 @@ function carriesRisk(ctx, call, mode) {
 // fill, and for one of no item.
 function drawnAs(cell) {
   if (!(cell?.held > 0)) return null;
-  const as = ['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref;
+  const as = ['substitute', 'placeholder', 'spare', 'trip'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref;
   return Number.isInteger(as?.id) ? as : null;
 }
 
@@ -550,7 +551,7 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 // A grid GearScape packs itself (skilling/pack.js) is filled before all of that: in bank mode with what the
 // bank holds for each of its cells, so that none of them is ever missing; a found one says what it is
 // packed for.
-export function annotateInventory(given, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null } = {}) {
+export function annotateInventory(given, ctx, call, { mode = 'bank', special = [], carried = special, roles = null, switches = null, trip = false } = {}) {
   const { index, ownership } = ctx;
   const why = silenceOf(ctx);
   const grid = gridOf(given, ctx, call, mode, roles);
@@ -601,7 +602,7 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
   // The cells as they stand: the wiki's, or those of a switches grid (laid out below, once what is
   // said of each wiki cell is known).
   let layout = { cells: grid.cells, overflow: grid.overflow };
-  const result = (cells, overflow, lines, notFound, risk = null) => ({
+  const result = (cells, overflow, lines, notFound, risk = null, packed = null) => ({
     label: grid.label,
     source: grid.source === 'gearscape' ? 'gearscape' : 'wiki',
     orient: grid.orient === 'h' ? 'h' : 'v',
@@ -614,6 +615,7 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     notFound,
     risk,
     ...(laying ? { switches: layout.switches, pushed: layout.pushed, switchesOver: layout.switchesOver, dropped: layout.dropped } : {}),
+    ...(trip === false ? {} : { trip: packed?.trip ?? null }),
   });
   const layOut = (drawnEmpty) => layoutSwitches(added, grid.cells, grid.overflow, { worn: wornOf, drawnEmpty, repeated: groupKey, consumable: consumableCell(ctx) });
 
@@ -1120,10 +1122,36 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
       : [])),
   ];
 
-  const cells = layout.cells.map(annotate('cells'));
   const overflow = layout.overflow.map(annotate('overflow'));
+  // The full trip (trip.js): what the bank packs in the slots the wiki's items leave, in bank mode where
+  // the caller asks for it. A special-attack weapon it packs has no line of its own, and an item whose
+  // every slot it takes is among what was not found.
+  const packed = trip !== false && bankMode && !laying ? packTrip(ctx, call, {
+    grid,
+    cells: layout.cells.map(annotate('cells')),
+    takenOf: (i) => filled.cells.get(i)?.taken,
+    leftOf,
+    worn: listOf(book?.worn),
+    carried,
+    required: isObject(trip) && trip.required !== undefined ? trip.required : requiredFor(ctx, call),
+    composed: given?.composed === true,
+    borrowed: given?.borrowed === true,
+  }) : null;
+  const cells = packed?.cells ?? layout.cells.map(annotate('cells'));
+  if (packed !== null) {
+    const packedNames = packed.packed.map((id) => lower(index.nameOf(id)));
+    const special = lines.filter((line) => line.reason?.code === 'INV_SWITCH' && packed.packed.some((id) => lower(line.ref?.wikiName) === lower(index.nameOf(id)) || packedNames.includes(lower(line.ref?.wikiName))));
+    for (const line of special) lines.splice(lines.indexOf(line), 1);
+    const freed = new Set(packed.freed);
+    const listed = new Set(notFound.map((entry) => lower(entry.raw)));
+    for (const { cell, need } of groups.values()) {
+      const at = layout.cells.map((each, i) => (each !== null && groupKey(each) === groupKey(cell) ? i : -1)).filter((i) => i >= 0);
+      if (at.length === 0 || !at.every((i) => freed.has(i)) || listed.has(lower(cell.raw)) || layout.overflow.some((each) => each !== null && groupKey(each) === groupKey(cell))) continue;
+      notFound.push({ ref: cell.ref ? refView(index, cell.ref) : null, clsText: null, raw: cell.raw, need, ...costOf(cell.ref), inPouch: false });
+    }
+  }
   const risk = carriesRisk(ctx, call, mode) ? inventoryRisk(ctx, call, grid, [...cells, ...overflow], carried) : null;
-  return result(cells, overflow, lines, notFound, risk);
+  return result(cells, overflow, lines, notFound, risk, packed);
 }
 
 // ctx, call: the pair of context.js. → [Reason]: one SUPPLY_MISSING for each supply the boss
@@ -1747,13 +1775,15 @@ function checkLayout(result, grid, ctx, worn, roles, fault) {
 // its slot only where the 28 do not hold everything and only as D26 lets it; and each switch is a
 // held copy drawn as itself, holding its qty, with INV_SWITCH_STYLE, and in no more places, with
 // what the tab wears and carries, than it is held.
-export function checkInventory(result, given, ctx, call, mode, { special = [], carried = special, roles = null, switches = null } = {}) {
+export function checkInventory(result, given, ctx, call, mode, { special = [], carried = special, roles = null, switches = null, trip = false } = {}) {
   const { ownership } = ctx;
   const classIndex = classesOf(ctx);
   const annotated = silenceOf(ctx) === null;
   const problems = [];
   const fault = (where, what) => problems.push(`${where}: ${what}`);
   const laying = mode === 'bank' && isObject(switches);
+  // Whether the full trip was asked for (trip.js), as annotateInventory() packs it.
+  const tripOn = trip !== false && mode === 'bank' && annotated && !laying;
   if (laying) checkLayout(result, given, ctx, listOf(switches.worn), mode === 'bank' ? roles : null, fault);
   const grid = laying ? laidOut(result, given, ctx) : gridOf(given, ctx, call, mode, roles);
   checkInventoryRisk(result, grid, ctx, call, mode, carried, fault);
@@ -1773,6 +1803,10 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   // What the cells hold of each item they are drawn as, against what the bank holds of it.
   const drawn = new Map();
   for (const [where, cell, shown] of placed) {
+    if (shown?.status === 'trip') {
+      checkTripCell(where, cell, shown, ctx, tripOn, drawn, fault);
+      continue;
+    }
     if ((cell === null) !== (shown === null) || (cell !== null && shown.raw !== cell.raw)) {
       fault(where, "the cell is not the wiki's");
       continue;
@@ -1875,10 +1909,11 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   const expected = new Map();
   const found = new Set();
   const sort = (inPouch, name, missing) => (missing ? expected.set(keyOf(inPouch, name), name) : found.add(keyOf(inPouch, name)));
-  const gridCells = [...shownCells, ...listOf(result.overflow)].filter(isObject);
+  // A slot GearScape packs where the wiki leaves one free names nothing of the wiki's.
+  const gridCells = [...shownCells, ...listOf(result.overflow)].filter((cell) => isObject(cell) && !(cell.status === 'trip' && cell.raw === null));
   // A cell a stand-in fills holds nothing of the wiki's item, and neither does one that holds more to
   // heal with: its group is not found, unless the setup wears the wiki's item.
-  const filledOf = (cell) => isWornOf(cell) || (!notFoundSaid(cell) && cell.status !== 'spare' && cell.held !== 0 && !isObject(cell.standIn));
+  const filledOf = (cell) => isWornOf(cell) || (!notFoundSaid(cell) && !['spare', 'trip'].includes(cell.status) && cell.held !== 0 && !isObject(cell.standIn));
   for (const cell of gridCells) {
     const name = nameOf(cell);
     sort(false, name, !gridCells.some((other) => lower(nameOf(other)) === lower(name) && filledOf(other)));
@@ -1896,5 +1931,130 @@ export function checkInventory(result, given, ctx, call, mode, { special = [], c
   for (const [key, name] of expected) {
     if (!listed.has(key)) fault('not found', `${name} was not found and is not listed`);
   }
+  if (tripOn) checkTrip(result, placed, ctx, call, { worn: listOf(roles?.worn), carried, required: isObject(trip) && trip.required !== undefined ? trip.required : requiredFor(ctx, call) }, fault);
+  else if (isObject(result.trip)) fault('trip', 'a trip where none was asked for');
   return problems;
+}
+
+// One slot of the full trip (trip.js), counted in `drawn` as the item it holds: asked for, one item of the
+// bank, said why, and in a slot the wiki leaves free or in one of the wiki's cells, which keeps its raw.
+function checkTripCell(where, cell, shown, ctx, tripOn, drawn, fault) {
+  if (!tripOn) fault(where, 'a slot of the trip where no trip was asked for');
+  if (cell !== null && shown.raw !== cell.raw) fault(where, "the cell is not the wiki's");
+  if (cell === null && (shown.raw !== null || shown.ref !== null)) fault(where, 'a slot the wiki leaves free names a wiki item');
+  if (shown.held !== 1) fault(where, `the trip packs ${String(shown.held)} in one slot`);
+  if (shown.reason?.code !== 'TRIP_SLOT') fault(where, `the slot of the trip says ${String(shown.reason?.code)}`);
+  const id = shown.chosen?.id;
+  if (!Number.isInteger(id)) {
+    fault(where, 'the slot of the trip holds no item');
+    return;
+  }
+  const name = shown.chosen.wikiName ?? '';
+  const ids = [...ctx.index.idsOfPage(ctx.index.row(id)?.page ?? name), id];
+  const sum = drawn.get(lower(name)) ?? { name, held: 0, ids: [] };
+  drawn.set(lower(name), { name, held: sum.held + 1, ids: [...sum.ids, ...ids] });
+}
+
+// The rules of the full trip (the rulings of part B, 12), worked out from the result alone: no slot of
+// the 28 free while the bank has food or a prayer restore left; never more of an item than the bank
+// holds, what the setup wears and carries counted; at most two slots of a boost (or a stamina, antifire
+// or antipoison potion) that stands in for the wiki's own; the share of prayer restores (a third at a
+// boss, half on a task, one in six below Prayer 37; one to three Saradomin brews), where the trip packs
+// food while restores are left or restores while food is; what the Slayer table asks to be carried is
+// packed; nothing packed for a skilling boss or place, and no food there. The line above the grid says
+// what was added, and the bag is packed in order: what is needed and the special, the boost, the
+// protection, restores, food, the way out last.
+function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault) {
+  const { index, ownership } = ctx;
+  const classIndex = classesOf(ctx);
+  const slots = placed.slice(0, SLOTS);
+  const trip = slots.filter(([, , shown]) => shown?.status === 'trip');
+  const pageOfId = (id) => (Number.isInteger(id) ? index.row(id)?.page ?? index.nameOf(id) : null);
+  const idOf = (shown) => (!(shown?.held > 0) ? null
+    : isObject(shown.standIn) ? shown.standIn.ownedId
+      : (['substitute', 'placeholder', 'spare', 'trip'].includes(shown.status) ? shown.chosen : shown.heldAs ?? shown.ref)?.id ?? null);
+  const job = (id) => (Number.isInteger(id) ? classIndex.jobOf(id) : null);
+  const isBrew = (id) => lower(pageOfId(id)) === lower(BREW);
+  const heals = (id) => job(id) === FOOD || isBrew(id);
+  const restores = (id) => job(id) === 'prayerRestore';
+  const activity = call?.activity;
+  const skilling = activity?.skilling === true || activity?.kind === 'skilling';
+  if (skilling || /gauntlet/i.test(String(activity?.id ?? ''))) {
+    for (const [where, , shown] of trip) fault(where, heals(shown.chosen?.id) ? 'food in an inventory of a skilling setup' : 'GearScape packs a slot of a setup that packs no trip');
+    return;
+  }
+
+  // What the setup holds of each page: drawn, worn, and carried where no cell draws it.
+  const held = new Map();
+  const count = (id, n = 1) => {
+    const page = pageOfId(id);
+    if (page !== null) held.set(page, { n: (held.get(page)?.n ?? 0) + n, ids: [...(held.get(page)?.ids ?? []), id] });
+  };
+  for (const [, , shown] of placed) {
+    const id = idOf(shown);
+    if (id !== null) count(id, shown.held);
+  }
+  for (const id of worn) count(id);
+  for (const entry of listOf(carried)) {
+    if (Number.isInteger(entry?.ownedId) && !held.has(pageOfId(entry.ownedId))) count(entry.ownedId);
+  }
+  for (const [page, { n, ids }] of held) {
+    const total = ownership.total([...index.idsOfPage(page), ...ids].filter((id, i, all) => all.indexOf(id) === i));
+    if (n > total) fault('held', `the setup holds ${n} of ${page}, and ${total} ${total === 1 ? 'is' : 'are'} in the bank`);
+  }
+  const leftOf = (ids) => ids.some((id) => {
+    const page = pageOfId(id);
+    return ownership.total(index.idsOfPage(page)) > (held.get(page)?.n ?? 0);
+  });
+  const foodIds = [...classIndex.standIns(FOOD).flatMap((member) => member.ids), ...index.idsOfPage(BREW)];
+  const restoreIds = classIndex.members('prayerRestore').flatMap((member) => member.ids);
+  const foodLeft = leftOf(foodIds);
+  const restoreLeft = leftOf(restoreIds);
+
+  // No slot free while the bank has something to heal or to pray with.
+  if (foodLeft || restoreLeft) {
+    for (const [where, , shown] of slots) {
+      if (idOf(shown) === null) fault(where, `the slot is free, and the bank has ${foodLeft ? 'food' : 'prayer restores'} left`);
+    }
+  }
+  // A stand-in fills two slots at most.
+  const stood = new Map();
+  for (const [, , shown] of slots) {
+    const of = shown?.status === 'substitute' && !isObject(shown.standIn) ? job(idOf(shown)) : null;
+    if (['meleeBoost', 'rangedBoost', 'magicBoost', 'stamina', 'antifire', 'superAntifire', 'antipoison', 'antivenom'].includes(of)) stood.set(of, (stood.get(of) ?? 0) + 1);
+  }
+  for (const [of, n] of stood) {
+    if (n > 2) fault('grid', `${n} slots of ${of} stand in for the wiki's, two at most`);
+  }
+  // The share of prayer restores among the supplies.
+  const supplies = slots.map(([, , shown]) => idOf(shown));
+  const n = { restore: supplies.filter(restores).length, food: supplies.filter((id) => id !== null && heals(id)).length, brew: supplies.filter((id) => id !== null && isBrew(id)).length };
+  const free = supplies.filter((id) => id === null).length;
+  const level = sectionValue(ctx.account, 'skills')?.prayer?.level;
+  const share = Number.isInteger(level) && level < 37 ? 1 / 6 : activity?.kind === 'boss' ? 1 / 3 : 1 / 2;
+  const asked = Math.max(Math.round((n.restore + n.food + free) * share), Math.ceil(n.brew / 3));
+  const tripOf = (is) => trip.filter(([, , shown]) => is(shown.chosen?.id)).length;
+  if (tripOf(heals) > 0 && restoreLeft && n.restore < asked) fault('trip', `${n.restore} prayer restores of ${n.restore + n.food + free} supplies, and the share asks for ${asked}`);
+  if (tripOf(restores) > 0 && foodLeft && n.restore > asked) fault('trip', `${n.restore} prayer restores of ${n.restore + n.food + free} supplies, and the share asks for ${asked}`);
+  // What the Slayer table asks to be carried.
+  const autoKill = sectionValue(ctx.account, 'slayer')?.autoKill;
+  const inUse = [...placed.map(([, , shown]) => idOf(shown)), ...worn].filter(Number.isInteger);
+  for (const row of listOf(required?.inventory)) {
+    if (row.reminder || row.conditional || row.row?.strength !== 'required' || !(row.item?.have > 0)) continue;
+    if (isObject(autoKill) && autoKill[row.row?.autoKill] === true) continue;
+    if (!inUse.some((id) => listOf(row.ids).includes(id))) fault('trip', `${index.nameOf(row.item.id)} is needed against ${row.against}, and is not packed`);
+  }
+
+  // The line above the grid, and the order of the bag.
+  const lines = listOf(result.trip?.lines);
+  const filled = lines.find((line) => line?.code === 'TRIP_FILLED') ?? null;
+  if (trip.length > 0 && filled?.params?.n !== trip.length) fault('trip', `${trip.length} slots are packed, and the line says ${String(filled?.params?.n ?? 'nothing')}`);
+  if (trip.length === 0 && filled !== null) fault('trip', 'the line says slots were packed, and none was');
+  if (isObject(result.trip) && lines.length === 0) fault('trip', 'a trip with nothing to say');
+  const order = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
+  const whats = trip.filter(([, , shown]) => shown.reason?.params?.why !== 'room').map(([where, , shown]) => [where, shown.reason?.params?.what]);
+  whats.forEach(([where, what], i) => {
+    if (what === 'out' && i !== whats.length - 1) fault(where, 'the way out is not the last slot packed');
+    else if (i > 0 && what !== 'out' && order.indexOf(what) < order.indexOf(whats[i - 1][1]) && whats[i - 1][1] !== 'out') fault(where, `${what} is packed after ${whats[i - 1][1]}`);
+  });
 }
