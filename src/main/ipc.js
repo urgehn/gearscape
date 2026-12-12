@@ -37,6 +37,7 @@ export const CHANNELS = Object.freeze({
   slayerChoose: 'gs:slayer:choose',
   skillingList: 'gs:skilling:list',
   skillingGet: 'gs:skilling:get',
+  upgradesGet: 'gs:upgrades:get',
   travelGet: 'gs:travel:get',
   progressNext: 'gs:progress:next',
   progressGoal: 'gs:progress:goal',
@@ -359,6 +360,13 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(SKILL_KEYS.includes(skill), channel, 'the key of a skill');
       const id = activeId();
       return id === null ? null : engines.skill(id, skill);
+    },
+
+    // What the active account should get next (the Upgrades page). The list is built when it is
+    // first asked for and kept until the bank, the marks, the settings or the prices change.
+    [CHANNELS.upgradesGet]() {
+      const id = activeId();
+      return id === null ? null : engines.upgrades(id);
     },
 
     // Where a boss or a Slayer task is and the ways there for the active account. A fault of the

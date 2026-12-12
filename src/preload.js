@@ -79,6 +79,10 @@ contextBridge.exposeInMainWorld('gearscape', {
     list: call(CHANNELS.skillingList),
     get: (skill) => ipcRenderer.invoke(CHANNELS.skillingGet, { skill }),
   },
+  upgrades: {
+    // What the account should get next: the Upgrades page, built in the main process.
+    get: call(CHANNELS.upgradesGet),
+  },
   travel: {
     // Where a boss or a Slayer task is and the ways there (Getting there). activityId: 'boss:<key>'
     // or 'slayer:<category>'. options: { monster } with the wiki page of the monster picked for

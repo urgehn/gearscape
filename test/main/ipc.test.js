@@ -114,6 +114,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     chooseSlayerSetup: vi.fn(async (_id, choice) => choice !== 'boss:zulrah'),
     skills: vi.fn(async (id) => ({ accountId: id, skills: [] })),
     skill: vi.fn(async (id, skill) => (skill === 'mining' ? { accountId: id, skill: { key: skill } } : null)),
+    upgrades: vi.fn(async (id) => ({ accountId: id, state: 'ok', groups: [] })),
     travel: vi.fn(async (id, asked) => ({ accountId: id, asked })),
     progress: vi.fn(async (id) => ({ accountId: id, groups: [] })),
     // A goal the data has: one of GOALS.
@@ -181,6 +182,7 @@ describe('channel names', () => {
       slayerChoose: 'gs:slayer:choose',
       skillingList: 'gs:skilling:list',
       skillingGet: 'gs:skilling:get',
+      upgradesGet: 'gs:upgrades:get',
       travelGet: 'gs:travel:get',
       progressNext: 'gs:progress:next',
       progressGoal: 'gs:progress:goal',
@@ -191,7 +193,7 @@ describe('channel names', () => {
       settingsSet: 'gs:settings:set',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(32);
+    expect(Object.keys(CHANNELS)).toHaveLength(33);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -824,6 +826,19 @@ describe('progress', () => {
       await expect(nobody.call(CHANNELS.progressGoal, argument), what).rejects.toThrow(TypeError);
     }
     expect(engines.goal).not.toHaveBeenCalled();
+  });
+});
+
+// The Upgrades page of the active account (stage 3b part 2 plan, 5.1, and the rulings of 2026-12-12).
+describe('upgrades', () => {
+  it('ipc: gs:upgrades:get gives the upgrades of the active account and null without one', async () => {
+    const { call, engines } = setup();
+    const nobody = setup({ activeId: null });
+
+    expect(await call(CHANNELS.upgradesGet, 'stray')).toEqual({ accountId: ID, state: 'ok', groups: [] });
+    expect(engines.upgrades.mock.calls).toEqual([[ID]]);
+    expect(await nobody.call(CHANNELS.upgradesGet)).toBeNull();
+    expect(nobody.engines.upgrades).not.toHaveBeenCalled();
   });
 });
 
