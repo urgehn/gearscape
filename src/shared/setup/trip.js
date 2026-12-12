@@ -103,12 +103,13 @@ export function restoreShare(ctx, kind) {
 // The weapon a setup wears, as its equipment row; null for none.
 const weaponOf = (ctx, worn) => listOf(worn).map((id) => ctx.index.equipmentFor(id)).find((row) => row?.slot === 'weapon') ?? null;
 
-// ctx, call: the pair of context.js. worn: the ownedIds the setup wears. → whether the setup casts spells
-// with runes: a staff that is no powered staff, or a label that names Barrage.
-function needsRunes(ctx, call, worn) {
+// ctx, call: the pair of context.js. worn: the ownedIds the setup wears. style: its combat class, or null.
+// → whether the setup casts spells with runes: a staff that is no powered staff in a magic setup (or, where
+// the style is not known, of the magic class), or a label that names Barrage.
+function needsRunes(ctx, call, worn, style) {
   if (RUNES_BY_LABEL.test(String(call?.variant?.label ?? ''))) return true;
   const row = weaponOf(ctx, worn);
-  return isObject(row) && itemClass(row) === 'magic' && !isPoweredStaff(row) && /staff|wand|sceptre/i.test(String(row.category ?? ''));
+  return isObject(row) && (style ?? itemClass(row)) === 'magic' && !isPoweredStaff(row) && /staff|wand|sceptre/i.test(String(row.category ?? ''));
 }
 
 // ctx: the SetupContext. → (row) → whether the account has the auto-finish unlock of a row of required items.
@@ -118,17 +119,19 @@ const unlockOf = (ctx) => {
 };
 
 // ctx, call: the pair of context.js. given: { grid, cells, takenOf, leftOf, worn, carried, required, composed,
-// borrowed }
+// borrowed, style }
 //   grid: the InventoryGrid as annotateInventory() lays it out; cells: its 28 cells as annotated (null for
 //   a free slot); takenOf(i): Map id → n, what cell i took of the bank; leftOf(id): what the bank has left
 //   of an id once the wiki's cells took theirs; worn: the ownedIds the setup wears; carried: its
 //   Selection.special; required: requiredFor(ctx, call); composed: GearScape packs the whole grid (the
-//   wiki gives none for the setup); borrowed: the grid is the wiki's for another setup of the page.
+//   wiki gives none for the setup); borrowed: the grid is the wiki's for another setup of the page; style:
+//   the combat class of the setup on screen (the variant's, also for a grid below it), else the class of the
+//   weapon it wears is read: Ahrim's staff, of the melee class, in a Magic table is a magic setup.
 // → { cells, trip: { lines: [Reason], added: [{ ref, n, what }] }, packed: [itemId], freed: [int] } | null
 //   cells: the 28 with what was added (status 'trip'); added: each item added, with how many slots it
 //   takes and what for, in the order of the bag; packed: the special-attack weapons added; freed: the
 //   slots of the wiki's cells that were given to the trip. null where the setup packs no trip.
-export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], carried = [], required = null, composed = false, borrowed = false }) {
+export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], carried = [], required = null, composed = false, borrowed = false, style = call?.variant?.combatClass ?? null }) {
   const kind = tripKind(call);
   if (kind === null) return null;
   const { index, ownership } = ctx;
@@ -246,7 +249,7 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   if (special !== null && !packsSpecial && !holdsAny([special.ownedId]) && add('special', [special.ownedId])) packed.push(special.ownedId);
   // c. One boost of the style of the setup: the first of its class the bank has and the Wilderness lets
   // the player take.
-  const boost = BOOSTS[call?.variant?.combatClass] ?? BOOSTS[itemClass(weaponOf(ctx, worn))] ?? null;
+  const boost = BOOSTS[style] ?? BOOSTS[itemClass(weaponOf(ctx, worn))] ?? null;
   if (boost !== null && !holdsJob([boost])) {
     for (const member of classes.members(boost)) {
       const pages = member.pages.map((page) => index.idsOfPage(page));
@@ -367,7 +370,7 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     ...(added.length > 0 ? [reason('TRIP_FILLED', { n: into.size, items: added.map((each) => `${each.n} ${each.ref.wikiName}`), ...(replaced ? { replaced: true } : {}) })] : []),
     ...(left > 0 ? [reason('TRIP_EMPTY', { n: left, ...(ran === 'food' ? { food: true } : {}), ...(none ? { none: true } : {}) })] : []),
     ...(stopped !== null ? [reason('TRIP_LIMIT', { item: stopped, limit })] : []),
-    ...(composed && needsRunes(ctx, call, worn) ? [reason('TRIP_RUNES')] : []),
+    ...(composed && needsRunes(ctx, call, worn, style) ? [reason('TRIP_RUNES')] : []),
   ];
   return {
     cells: shown,

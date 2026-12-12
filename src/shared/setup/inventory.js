@@ -525,6 +525,10 @@ function inventoryRisk(ctx, call, grid, cells, carried) {
 // placeholder and for what could not be matched; a price that is not known is null, never 0.
 // Empty while the inventory is not annotated: nothing was looked for then.
 //
+// trip: false for no full trip (trip.js); true to pack it in bank mode, for call's own setup; or
+// { required, style } for a grid below a setup, annotated as one of no variant: required is what
+// requiredFor() answered for it, style the combat class of the setup on screen.
+//
 // switches: the grid of a "Void with switches" tab (the set alternative plan, D25, D26 and its
 // 5.4), in bank mode: { cells: [SwitchCell] (voidSwitches() of switches.js), worn: [itemId] (the
 // ownedIds of what the tab wears) }; null for every other inventory.
@@ -1141,6 +1145,7 @@ export function annotateInventory(given, ctx, call, { mode = 'bank', special = [
     required: isObject(trip) && trip.required !== undefined ? trip.required : requiredFor(ctx, call),
     composed: given?.composed === true,
     borrowed: given?.borrowed === true,
+    style: isObject(trip) && trip.style !== undefined ? trip.style : call?.variant?.combatClass ?? null,
   }) : null;
   const cells = packed?.cells ?? layout.cells.map(annotate('cells'));
   if (packed !== null) {

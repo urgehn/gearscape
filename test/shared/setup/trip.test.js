@@ -10,6 +10,7 @@ import { parseInventory } from '../../../src/shared/setup/invTemplates.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { selectSlots } from '../../../src/shared/setup/select.js';
 import { createRoleBook } from '../../../src/shared/setup/switches.js';
+import { TOOL_GRID } from '../../../src/shared/skilling/cells.js';
 import { packTrip, restoreShare, tripKind } from '../../../src/shared/setup/trip.js';
 import { findTemplates } from '../../../src/shared/setup/wikitext.js';
 import { accountWith, activityEnv, callFor, contextFor, index, syntheticPage } from './data.js';
@@ -28,6 +29,8 @@ const EXTENDED_SUPER_ANTIFIRE_4 = 22209;
 const TELEPORT_TO_HOUSE = 8013;
 const ROCK_HAMMER = 4162;
 const DRAGON_CLAWS = 13652;
+const AHRIMS_STAFF = 4710;
+const TRIDENT_OF_THE_SEAS = 11907;
 
 const holding = (held, more = {}) => accountWith({ bank: held.map(([id, qty = 1]) => ({ id, qty })), ...more });
 const view = (wikiName, id) => ({ wikiName, kind: 'item', id, image: index().imageOf(id) });
@@ -278,6 +281,40 @@ describe('packTrip: what is added first', () => {
     expect(drawn(result)[1]).toBe('Imbued heart');
     expect(drawn(result).filter((name) => name === 'Magic potion')).toEqual([]);
     expect(check()).toEqual([]);
+  });
+
+  it('packs the boost of the setup on screen in a grid below it, whose staff the weapon class calls melee', () => {
+    // Ahrim's staff hits harder by crush than by magic, so its own class is melee; the Magic table that wears
+    // it is a magic setup, and so is the trip of an example's grid shown below it (otherInventories()).
+    const bank = holding([[SHARK, 100], [MAGIC_POTION_4, 5], [AHRIMS_STAFF, 1]]);
+    const anActivity = inventoryOf(['Shark']);
+    const ctx = contextFor(bank);
+    const call = callFor(anActivity, { ...anActivity.variants[0], combatClass: 'magic' });
+    const below = { ...call, variant: null };
+    const roles = createRoleBook(ctx, call, { worn: [AHRIMS_STAFF], carried: [] });
+    const grid = anActivity.variants[0].inventories[0];
+    const trip = { required: undefined, style: 'magic' };
+    const result = annotateInventory(grid, ctx, below, { mode: 'bank', special: [], roles, trip });
+
+    expect(drawn(result)[1]).toBe('Magic potion');
+    expect(checkInventory(result, grid, ctx, below, 'bank', { roles, trip })).toEqual([]);
+  });
+
+  it('says to bring the runes under a bag it packs for a staff that is not powered', () => {
+    const ctx = contextFor(holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [AHRIMS_STAFF, 1], [TRIDENT_OF_THE_SEAS, 1]]));
+    const anActivity = inventoryOf(['Shark']);
+    const composed = { ...TOOL_GRID, label: 'Packed by GearScape', composed: true };
+    const bagFor = (worn, combatClass, bank = ctx) => {
+      const call = callFor(anActivity, { ...anActivity.variants[0], combatClass });
+      const roles = createRoleBook(bank, call, { worn, carried: [] });
+      const result = annotateInventory(composed, bank, call, { mode: 'bank', special: [], roles, trip: true });
+      expect(checkInventory(result, composed, bank, call, 'bank', { roles, trip: true })).toEqual([]);
+      return result;
+    };
+    // Ahrim's staff casts with runes; the setup is a magic one, whatever the staff's own class.
+    expect(bagFor([AHRIMS_STAFF], 'magic').trip.lines).toContainEqual(reason('TRIP_RUNES'));
+    // A powered staff casts its own spell.
+    expect(bagFor([TRIDENT_OF_THE_SEAS], 'magic').trip.lines).not.toContainEqual(reason('TRIP_RUNES'));
   });
 
   it('packs no boost where the wiki packs one of the style already', () => {

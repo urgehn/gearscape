@@ -312,7 +312,7 @@ export function otherInventories(given, call, mode, { carried = [], worn = [] } 
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
   const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
-  const trip = grids.length === 0 ? false : { required: requiredFor(ctx, forNone) };
+  const trip = grids.length === 0 ? false : { required: requiredFor(ctx, forNone), style: call.variant?.combatClass ?? null };
   return grids.map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles, trip }), from }));
 }
 
@@ -329,7 +329,8 @@ export function checkOtherInventories(results, given, call, mode, { carried = []
   if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
-  return results.flatMap((result, i) => checkInventory(result, grids[i].grid, ctx, forNone, mode, { carried, roles, trip: true }).map((problem) => `inventory ${i + 1}, ${problem}`));
+  const trip = { required: requiredFor(ctx, forNone), style: call.variant?.combatClass ?? null };
+  return results.flatMap((result, i) => checkInventory(result, grids[i].grid, ctx, forNone, mode, { carried, roles, trip }).map((problem) => `inventory ${i + 1}, ${problem}`));
 }
 
 // The role book of the setup on screen (switches.js), which gives a gear switch of its
