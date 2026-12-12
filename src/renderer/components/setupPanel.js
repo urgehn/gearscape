@@ -250,15 +250,16 @@ const isComposed = (view) => listOf(view.activity?.pages).some((page) => page?.r
 // right after the table it is built on (the set alternative plan, D18), among them. The setup on
 // screen is pressed, and stands in the row also where it is one of the rest and the list is
 // closed. A table with tabs counts them quietly on its button in the row. open: whether the list
-// is open. Nothing for a setup that GearScape put together.
-function picker(view, open) {
+// is open. named: the hosting view has named the setup in a row of its own, so that one table alone is no
+// choice. Nothing for a setup that GearScape put together.
+function picker(view, open, named = false) {
   const variants = stripOrder(view.variants).filter(isRecord);
   const chosen = view.chosen?.variantId;
   const placeOf = (variant) => variants.indexOf(variant);
   const tabsOn = (variant) => (isTab(variant) ? 0 : variants.filter((tab) => isTab(tab) && tab.baseId === variant.id).length);
   const more = variants.filter(inMore);
   const row = variants.filter((variant) => !inMore(variant) || (variant.id === chosen && !open));
-  if (variants.length === 0 || isComposed(view)) return '';
+  if (variants.length === 0 || (named && variants.length === 1) || isComposed(view)) return '';
   return html`<div class="setup-picker">${
     row.length === 0 ? '' : html`<div class="setup-picks" role="group" aria-label="Wiki setups">${row.map((variant) => pickButton(variant, chosen, placeOf(variant), false, tabsOn(variant)))}</div>`
   }${more.length === 0 ? '' : foldToggle('setups', `More setups (${more.length})`, open, 'setup-more-toggle')}${
@@ -695,6 +696,7 @@ function drawsPanel(view) {
 //   details       true shows the full list of slot rows instead of the panel (fullListOf)
 //   folds         { why?, key?, examples?, setups?, notFound?, risk? }: the folds that are open (fold.js)
 //   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
+//   named         the hosting view names the setup in a row of its own: one gear table is no choice
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
@@ -722,7 +724,7 @@ export function setupPanel(view, state) {
   const rules = fold('risk', `${RISK_RULES_LABEL} (${notes.rules.count})`, folds.risk === true, notes.rules.body, 'setup-risk-rules');
   return html`<div class="setup-panel${details ? '' : ' setup-panel-doll'}">
     ${controlsOf(view, panelState, details, drawsPanel(view), switchable ? taskSwitchOf(panelState, notes.task) : '', riskSwitch ? riskSwitchOf(result, notes.risk) : '')}
-    ${picker(view, folds.setups === true)}
+    ${picker(view, folds.setups === true, panelState.named === true)}
     ${blockersOf(result, now, line)}
     ${
       missing === ''

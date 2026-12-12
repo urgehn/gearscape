@@ -148,6 +148,12 @@ describe('skilling view', () => {
       expect(markup).not.toContain('skill-tile"');
     });
 
+    it('skilling view: the gear tables of a place are a second choice only where there are several', () => {
+      // The row of the skill has named the place; its one table is nothing to pick from.
+      expect(shown('stars')).not.toContain('setup-picker');
+      expect([...shown('volcanic').matchAll(/data-action="setup-variant"/g)]).toHaveLength(2);
+    });
+
     it('skilling view: the lines about the skill are there only when they are true', () => {
       const data = skillingSample('mining');
       const markup = shown('mining');

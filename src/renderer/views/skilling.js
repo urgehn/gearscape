@@ -177,8 +177,9 @@ function skillCard(skill, state) {
   return html`<section class="card task-card skill-card">${row}${lines.length === 0 ? '' : html`<div class="skill-lines">${lines}</div>`}</section>`;
 }
 
-// state: the view state. → the state of the setup panel, as the Slayer view hands it.
-const panelState = (state) => ({ now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state) });
+// state: the view state. → the state of the setup panel, as the Slayer view hands it; the place is named in
+// the row above.
+const panelState = (state) => ({ now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), named: true });
 
 // The setup that is picked; that its page has no gear table, with the way to the general setup; or that
 // it could not be built. Nothing while another one is held.

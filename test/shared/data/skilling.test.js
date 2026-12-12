@@ -151,7 +151,7 @@ describe('skilling.json', () => {
     // What the slots left free are for; agility yields nothing to carry, and the wiki lists nothing for Sailing.
     expect(Object.fromEntries(shipped.skills.map((row) => [row.skill, row.product]))).toEqual({
       agility: null, construction: 'materials', cooking: 'raw food', crafting: 'materials', farming: 'harvest', firemaking: 'logs', fishing: 'fish', fletching: 'materials', herblore: 'materials',
-      hunter: 'catch', mining: 'ore', prayer: 'bones', runecraft: 'essence', sailing: null, smithing: 'materials', thieving: 'loot', woodcutting: 'logs',
+      hunter: 'loot', mining: 'ore', prayer: 'bones', runecraft: 'essence', sailing: null, smithing: 'materials', thieving: 'loot', woodcutting: 'logs',
     });
     // Worn, a hand tool leaves its inventory slot to the skill.
     const hands = ['Imcando hammer', "Amy's saw (off-hand)", 'Fletching knife', 'Magic secateurs'];

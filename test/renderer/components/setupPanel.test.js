@@ -1718,6 +1718,16 @@ describe('setupPanel (Skilling)', () => {
     expect(unknown).not.toContain('setup-notes');
   });
 
+  it('the one gear table of a page is no choice where the hosting view has named the setup', () => {
+    const picks = (markup) => [...markup.matchAll(/data-action="setup-variant"/g)].length;
+    const stars = skillingSetupViewFor('Shooting Stars');
+    expect(stars.variants).toHaveLength(1);
+    expect(picks(draw(stars))).toBe(1);
+    expect(draw(stars, { named: true })).not.toContain('setup-picker');
+    // Two tables are a choice.
+    expect(picks(draw(skillingSetupViewFor('Volcanic Mine'), { named: true }))).toBe(2);
+  });
+
   it('a place is a page of the wiki, with its gear tables to pick from', () => {
     const markup = draw(skillingSetupViewFor('Volcanic Mine'));
     expect(markup).toMatch(/>From the wiki page Volcanic Mine, tab (Group|Solo), read [^<]*<\/button>/);
