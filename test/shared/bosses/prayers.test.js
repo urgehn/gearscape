@@ -113,6 +113,18 @@ describe('the rule', () => {
     expect(beside.attacks.map((attack) => attack.prayer)).toEqual(['melee', null]);
   });
 
+  it('a penetrating attack of a class a prayer also blocks is told apart, not a contradiction', () => {
+    // Two versions of one monster: one magic attack a prayer blocks, one that goes through it. The
+    // bare word "magic" in both clauses would read as blocking and not blocking the same thing.
+    const eel = answerOf([
+      monster('Test eel', [['magic', 'Magic', 20]], { sub: 'Test eel#Calm' }),
+      monster('Test eel', [['magic', 'Magic', 28, true]], { sub: 'Test eel#Raging' }),
+    ]);
+    expect(eel.parts).toHaveLength(1);
+    expect(ids(eel.parts[0])).toEqual(['magic']);
+    expect(eel.parts[0].text).toBe('Protect from Magic blocks the magic attacks; no protection prayer blocks the magic that goes through prayer.');
+  });
+
   it('dragonfire beside melee: Protect from Melee, and the line that dragonfire takes a shield or antifire', () => {
     const answer = answerOf([monster('Test dragon', [SLASH, DRAGONFIRE])], { level: 50 });
     expect(answer.parts).toEqual([{
@@ -163,6 +175,20 @@ describe('the rule', () => {
     expect(answer.attacks.map((attack) => [attack.label, attack.max])).toEqual([['Crush', 34], ['Magic', 30]]);
     // A version without one figure leaves the style without one.
     expect(answerOf([monster('Test titan', [['melee', 'Crush', 20]]), monster('Test titan', [['melee', 'Crush', null]], { sub: 'Test titan#Hard' })]).attacks[0].max).toBeNull();
+  });
+
+  it('monsters that only share a name across pages are not one monster', () => {
+    // Cave kraken#Whirlpool (magic, blockable) and Kraken#Whirlpool (magic, 100% penetration) are
+    // different monsters: grouping by bare name merged them into one self-contradictory part.
+    const answer = answerOf([
+      monster('Whirlpool', [['magic', 'Magic', 13]], { page: 'Cave kraken', sub: 'Cave kraken#Whirlpool' }),
+      monster('Whirlpool', [['magic', 'Magic', 28, true]], { page: 'Kraken', sub: 'Kraken#Whirlpool' }),
+    ]);
+    expect(answer.parts.map((part) => [ids(part), part.text])).toEqual([
+      [['magic'], 'Every attack is magic: Protect from Magic blocks it.'],
+      [[], 'Protection prayers do not block these attacks.'],
+    ]);
+    for (const part of answer.parts) expect(part.text).not.toMatch(/blocks the magic attacks;.*no protection prayer blocks the magic\b/);
   });
 });
 

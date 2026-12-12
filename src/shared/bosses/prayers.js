@@ -180,6 +180,15 @@ function verdictKey(verdict) {
   return null;
 }
 
+// The words of a verdict's penetrating attacks, each made plain where its bare word is the very
+// class of a prayer the same sentence names ("magic"): then "blocks the magic attacks; no prayer
+// blocks the magic that goes through prayer" cannot read as blocking and not blocking one thing.
+// A typeless label ("typeless ranged") already says it goes through, so it is left as it is.
+function throughWords(verdict) {
+  const named = new Set(verdict.pray.map((id) => STYLE_WORDS[id]));
+  return verdict.through.map((word) => (named.has(word) ? `${word} that goes through prayer` : word));
+}
+
 // verdict: of a group. → the sentence of the rule.
 function ruleText(verdict) {
   const clauses = [];
@@ -194,17 +203,19 @@ function ruleText(verdict) {
   // prayer or dragonfire, else, beside the one prayer the sentence names, what no prayer is said to
   // block. One of them: the line of attacks names the rest.
   if (verdict.pray.length > 0 && verdict.dragonfire) clauses.push(RULE_WORDS.andDragonfire);
-  else if (verdict.through.length > 0 && (verdict.pray.length > 0 || verdict.dragonfire)) clauses.push(RULE_WORDS.andThrough(verdict.through));
+  else if (verdict.through.length > 0 && (verdict.pray.length > 0 || verdict.dragonfire)) clauses.push(RULE_WORDS.andThrough(throughWords(verdict)));
   else if (verdict.pray.length === 1 && verdict.other.length > 0) clauses.push(RULE_WORDS.andOther(verdict.other));
   return `${clauses.join('; ')}.`;
 }
 
 // rows: MonsterRows whose attacks are known. level: the account's Prayer level. → [Part] of the rule.
 function ruleParts(rows, level) {
-  // One monster is all the rows of its name: its versions.
-  const monsters = [...Map.groupBy(rows, (row) => row.name)].map(([name, ofName]) => {
+  // One monster is all the rows of its page and name: its versions. Two monsters that only share a
+  // name across pages (Cave kraken#Whirlpool and Kraken#Whirlpool) are not one: merging them would
+  // join a blockable style and a penetrating one of the same class into a self-contradictory line.
+  const monsters = [...Map.groupBy(rows, (row) => `${row.page}\u0000${row.name}`).values()].map((ofName) => {
     const attacks = ofName.flatMap((row) => row.attacks);
-    return { name, page: ofName[0].page, attacks, key: verdictKey(verdictOf(attacks)) };
+    return { name: ofName[0].name, page: ofName[0].page, attacks, key: verdictKey(verdictOf(attacks)) };
   });
   const groups = [...Map.groupBy(monsters.filter((monster) => monster.key !== null), (monster) => monster.key).values()];
   // The largest group first; groups of one size in the order of their first monster (the data's).
