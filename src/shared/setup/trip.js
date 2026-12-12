@@ -56,6 +56,7 @@ const TELEPORTS = /\bteleport\b|\btablet\b|^(ring of (dueling|wealth|returning|t
 const GAUNTLET = /gauntlet/i;
 const RUNES_BY_LABEL = /\bbarrage\b/i;
 
+const RAW = /^raw\s+/i;
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
@@ -67,6 +68,14 @@ export function tripKind(call) {
   if (!isObject(activity) || activity.skilling === true || activity.kind === 'skilling') return null;
   if (GAUNTLET.test(String(activity.id ?? '')) || GAUNTLET.test(String(activity.title ?? ''))) return null;
   return activity.kind === 'boss' ? 'boss' : 'task';
+}
+
+// index: the item index. page: an item's page. → the page a raw food is cooked into, where the index knows
+// it ("Raw moss lizard" → "Cooked moss lizard", "Raw shark" → "Shark"); null for anything else.
+function cookedOf(index, page) {
+  if (!RAW.test(String(page ?? ''))) return null;
+  const rest = page.replace(RAW, '');
+  return [`Cooked ${rest}`, rest.charAt(0).toUpperCase() + rest.slice(1)].find((each) => index.idsOfPage(each).length > 0) ?? null;
 }
 
 // ctx: the SetupContext. kind: of tripKind(). → the share of prayer restores among the supplies.
@@ -153,8 +162,10 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     const { ref } = group[0];
     const ids = listOf(ref.itemIds);
     if (group.length < METHOD_REPEATS || ownership.total(ids) > 0 || ids.some((id) => classes.classOf(id) !== null)) continue;
-    // A blighted item does the job of the item it is a version of (a Blighted manta ray heals).
-    const plain = classes.unblighted(pageOf(ref.displayId) ?? ref.wikiName);
+    // A blighted item does the job of the item it is a version of (a Blighted manta ray heals), and a raw
+    // food that of what it is cooked into (moss lizards are caught and cooked at the Moons of Peril).
+    const page = pageOf(ref.displayId) ?? ref.wikiName;
+    const plain = classes.unblighted(page) ?? cookedOf(index, page);
     const job = [...ids, ...(plain === null ? [] : index.idsOfPage(plain))].map(jobOf).find((each) => each !== null) ?? null;
     if (plain !== null && job !== null) continue;
     if (job === FOOD || job === RESTORE || ids.some(isBrew) || ids.some((id) => isObject(index.equipmentFor(id)))) continue;

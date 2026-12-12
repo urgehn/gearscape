@@ -266,6 +266,16 @@ describe('packTrip: stand-ins and methods', () => {
     expect(check()).toEqual([]);
   });
 
+  it('takes a raw food for no method: it is cooked into what heals (moss lizards are caught and cooked at the Moons of Peril)', () => {
+    const written = [...times(6, 'Raw shark'), 'Shark'];
+    const { result, check } = packed(inventoryOf(written), holding([[SHARK, 100], [SUPER_RESTORE_4, 50]]));
+
+    expect(result.trip.lines.map((line) => line.code)).not.toContain('TRIP_METHOD');
+    expect(result.notFound.map((entry) => entry.raw)).toContain('Raw shark');
+    expect(drawn(result).slice(0, 6)).not.toContain('');
+    expect(check()).toEqual([]);
+  });
+
   it('keeps the method where the bank has its item', () => {
     const written = [...times(6, 'Zamorak brew(4)'), 'Shark'];
     const { result } = packed(inventoryOf(written), holding([[SHARK, 100], [2450, 10]]));
