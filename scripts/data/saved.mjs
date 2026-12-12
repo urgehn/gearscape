@@ -51,10 +51,11 @@ const STAGE_3B_FILES = {
   skillingPages: `${STAGE_3B}/skilling_pages_0.json`,
   skillingTools: `${STAGE_3B}/skilling_tools_0.json`,
   skillingOutfits: `${STAGE_3B}/skilling_outfits_0.json`,
+  skillingGroups: `${STAGE_3B}/skilling_groups_0.json`,
   trainingGuides: `${STAGE_3B}/training_guides_0.json`,
 };
 // The answers the skilling table is written from, in the order their pages are listed.
-const SKILLING_ANSWERS = ['skillingPages', 'skillingTools', 'skillingOutfits', 'trainingGuides'];
+const SKILLING_ANSWERS = ['skillingPages', 'skillingTools', 'skillingOutfits', 'skillingGroups', 'trainingGuides'];
 const LEADS_FILE = /^leads_(\d+)\.json$/;
 // The set alternative plan (2.3; the brief of 2026-10-16 names the folder, problem P2): the answer
 // of R1 (or R2) and the log of the plan's requests, both written by scripts/data/fetch-sets.mjs.

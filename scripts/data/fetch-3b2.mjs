@@ -11,6 +11,9 @@
 //                    → skilling_tools_0.json
 //   --step outfits   S3: its list `outfits`: the fifteen skilling outfits and the individual items
 //                    without a saved text → skilling_outfits_0.json
+//   --step groups    S3b: its list `groups`: the clothing a gear list names as a group (desert clothing,
+//                    Hunter camouflage), and the two tables the skilling pages take over as templates
+//                    → skilling_groups_0.json
 //   --step guides    S4: the members' training guides, under the titles the navigation box of S1 gives
 //                    them → training_guides_0.json. Refused while S1 is not saved.
 //   --step upgrades  S5: the lead sections of the upgrade candidates of scripts/data/upgrade-pages.json,
@@ -43,6 +46,7 @@ export const FILES = Object.freeze({
   pages: `${FOLDER}/skilling_pages_0.json`,
   tools: `${FOLDER}/skilling_tools_0.json`,
   outfits: `${FOLDER}/skilling_outfits_0.json`,
+  groups: `${FOLDER}/skilling_groups_0.json`,
   guides: `${FOLDER}/training_guides_0.json`,
 });
 // → the file of the n-th batch of upgrade candidates (from 0).
@@ -58,7 +62,7 @@ const FEWEST_GUIDES = 20;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SKILLING_PAGES_FILE = path.resolve(HERE, 'skilling-pages.json');
 const UPGRADE_PAGES_FILE = path.resolve(HERE, 'upgrade-pages.json');
-const STEPS = ['pages', 'tools', 'outfits', 'guides', 'upgrades'];
+const STEPS = ['pages', 'tools', 'outfits', 'groups', 'guides', 'upgrades'];
 const USAGE = `usage: node scripts/data/fetch-3b2.mjs --saved <dir> --step ${STEPS.join('|')} [--yes]`;
 
 // → { saved, step, yes }. Throws on an argument the script does not know.
@@ -144,7 +148,7 @@ export async function fetch3b2({ root, step, yes, pages = null, upgrades = null,
     if (count > MOST_UPGRADES) throw new Error(`scripts/data/upgrade-pages.json has ${count} titles, more than the ${MOST_UPGRADES} the plan allows`);
     return batches.map((batch, n) => pagesJob('S5', upgradesFile(n), batch, { section: true }));
   };
-  const jobsOf = { pages: () => listed('S1'), tools: () => listed('S2'), outfits: () => listed('S3'), guides, upgrades: candidates }[step];
+  const jobsOf = { pages: () => listed('S1'), tools: () => listed('S2'), outfits: () => listed('S3'), groups: () => listed('S3b'), guides, upgrades: candidates }[step];
   if (jobsOf === undefined) throw new Error(USAGE);
   const jobs = jobsOf();
 

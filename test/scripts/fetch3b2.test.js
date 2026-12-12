@@ -26,6 +26,7 @@ const PAGES = {
   pages: ['Template:Training guides', 'Test place', 'Test harpoon'],
   tools: ['Test hammer', 'Test saw'],
   outfits: ['Test outfit', 'Test cape'],
+  groups: ['Test clothing'],
 };
 // The navigation box of the training guides in an invented form: two groups, `count` members' guides.
 const guides = (count) => Array.from({ length: count }, (_, i) => `Test ${String.fromCharCode(65 + i)} training`);
@@ -93,7 +94,7 @@ describe('fetch-3b2', () => {
   it('fetch-3b2: prints what it would send and sends nothing without --yes', async () => {
     expect(fetchArgs(['--saved', 'D:\\saved', '--step', 'pages'])).toEqual({ saved: 'D:\\saved', step: 'pages', yes: false });
     expect(fetchArgs(['--step', 'guides', '--yes', '--saved', 'D:\\saved'])).toEqual({ saved: 'D:\\saved', step: 'guides', yes: true });
-    expect(() => fetchArgs(['--saved', 'x'])).toThrow(/--step pages\|tools\|outfits\|guides\|upgrades/);
+    expect(() => fetchArgs(['--saved', 'x'])).toThrow(/--step pages\|tools\|outfits\|groups\|guides\|upgrades/);
     expect(() => fetchArgs(['--saved', 'x', '--step', 'all'])).toThrow(/--step pages/);
     expect(() => fetchArgs(['--saved', 'x', '--step', 'pages', '--force'])).toThrow(/--force/);
     expect(() => fetchArgs(['--step', 'pages'])).toThrow(/--saved/);
@@ -273,13 +274,13 @@ describe('fetch-3b2', () => {
     expect(printedBy(log)).toMatch(/named nowhere in the saved data: Test spade/);
   });
 
-  it('skilling-pages.json: three lists of one request each, no title twice', () => {
-    for (const list of ['pages', 'tools', 'outfits']) {
+  it('skilling-pages.json: four lists of one request each, no title twice', () => {
+    for (const list of ['pages', 'tools', 'outfits', 'groups']) {
       expect(LIST[list].length, list).toBeGreaterThan(0);
       expect(LIST[list].length, list).toBeLessThanOrEqual(50);
       for (const title of LIST[list]) expect(title).toBe(title.trim());
     }
-    const all = [...LIST.pages, ...LIST.tools, ...LIST.outfits];
+    const all = [...LIST.pages, ...LIST.tools, ...LIST.outfits, ...LIST.groups];
     expect(new Set(all).size).toBe(all.length);
     // S4 reads its titles from this page.
     expect(LIST.pages[0]).toBe('Template:Training guides');

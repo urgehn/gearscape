@@ -1,5 +1,5 @@
 {
-  "about": "The titles of S1 to S3 of the stage 3b part 2 plan (section 3.2): the pages the skilling table (src/shared/data/skilling.json) is read and quoted from and that no saved file holds whole. scripts/data/fetch-3b2.mjs asks for the text of each list in one request, in this order. The whole text is asked for, not the lead section the plan names: the saved lead of Graceful outfit names none of its pieces, and the one of Magic secateurs leaves where it works to a section below it. Every title is named by the saved data: an item page by the infobox_item bucket (its page_name), a set page by the {{plinkt}} of Skilling equipment, a place by the links to it. `pages`: the navigation box the titles of S4 are read from; the base pages of the seven places whose saved page does not say what they ask for; Sailing, which Skilling equipment lists no equipment for; warm clothing and the two teleport crystals, for the group table; the harpoons, which have no table page as the axes and pickaxes have, with their looks; the axes and pickaxes that have a charge, and the looks the page Axe does not list. `tools`: hand tools, and what stores the goods of a skill. `outfits`: the fifteen sets, then the individual items of Skilling equipment that no other list and no saved page covers. The places whose saved page does say what they ask for are named in `elsewhere`, with that page.",
+  "about": "The titles of S1 to S3 of the stage 3b part 2 plan (section 3.2): the pages the skilling table (src/shared/data/skilling.json) is read and quoted from and that no saved file holds whole. scripts/data/fetch-3b2.mjs asks for the text of each list in one request, in this order. The whole text is asked for, not the lead section the plan names: the saved lead of Graceful outfit names none of its pieces, and the one of Magic secateurs leaves where it works to a section below it. Every title is named by the saved data: an item page by the infobox_item bucket (its page_name), a set page by the {{plinkt}} of Skilling equipment, a place by the links to it. `pages`: the navigation box the titles of S4 are read from; the base pages of the seven places whose saved page does not say what they ask for; Sailing, which Skilling equipment lists no equipment for; warm clothing and the two teleport crystals, for the group table; the harpoons, which have no table page as the axes and pickaxes have, with their looks; the axes and pickaxes that have a charge, and the looks the page Axe does not list. `tools`: hand tools, and what stores the goods of a skill. `outfits`: the fifteen sets, then the individual items of Skilling equipment that no other list and no saved page covers. `groups`: the clothing the gear lists of the places name as a group, for the group table, and the two comparison tables that the saved pages of the pouches and the mining gloves take over as templates. The places whose saved page does say what they ask for are named in `elsewhere`, with that page.",
   "pages": [
     "Template:Training guides",
     "Hallowed Sepulchre",
@@ -132,6 +132,17 @@
     "Thieving cape",
     "Twitcher's gloves",
     "Woodcutting cape"
+  ],
+  "groups": [
+    "Desert clothing",
+    "Hunter camo top",
+    "Hunter camo legs",
+    "Polar camo top",
+    "Wood camo top",
+    "Jungle camo top",
+    "Desert camo top",
+    "Template:Essence pouch comparison",
+    "Template:Mining gloves comparison"
   ],
   "elsewhere": {
     "review-opus2-b41c/data/recpages_0.json to recpages_3.json": ["Golem crafting", "Hunter training", "Volcanic Mine", "Shooting Stars", "Blast mine/Strategies", "Sandstone rocks", "Pay-to-play Prayer training", "Abyss/Strategies", "Boat combat", "Sorceress's Garden", "Chest (Rogues' Castle)/Strategies", "Sulliuscep/Strategies"]
