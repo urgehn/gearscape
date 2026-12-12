@@ -23,7 +23,7 @@
 // to it for a stack of AMMO_STACK (the stage 3b part 1 plan, D1 and D2). A call with a profile
 // whose rule does not run is today's walk with what it would risk said on its picks.
 
-import { MOSTLY, betterHeld, mayGiveWay, mayOutrankFill } from './better.js';
+import { betterHeld } from './better.js';
 import { enhancerNoteOf, evaluateCondition, namesSet, setStatus } from './conditions.js';
 import { namedId, refView as refViewOf, tradeOfId } from './context.js';
 import { coverageOf } from './coverage.js';
@@ -1076,8 +1076,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   // one the list gave (better.js); null where there is none. A piece of a set the walk wears stays.
   function betterPick(slot, hit, state, explain) {
     const { entry, found, passed } = hit;
-    if (ctx.gearOrder === null || setOf(found.ownedId) !== null || !mayGiveWay(call, slot, entry, index.nameOf(found.ownedId))) return null;
-    const better = betterHeld(ctx.gearOrder, variant.combatClass, slot, found.ownedId, fillRows(slot, state));
+    if (setOf(found.ownedId) !== null) return null;
+    const better = betterHeld(ctx, call, { slot, pickId: found.ownedId, place: entry, held: () => fillRows(slot, state), cls: variant.combatClass });
     if (better === null) return null;
     const name = index.nameOf(found.ownedId);
     const above = { ownedId: found.ownedId, name, row: entry.row, tier: entry.tier, rows: entry.rows };
@@ -1096,7 +1096,7 @@ function createWalk(ctx, call, required, rule = null, force = null) {
     const held = fillRows(slot, state);
     const filled = fillSlot(slot, [...held.keys()], { cls: fillClass(weapon), weaponRow: weapon.row });
     if (!filled) return emptySlot('nothingUseful', hit.passed, state, explain);
-    const better = mayOutrankFill(call, slot) ? betterHeld(ctx.gearOrder, fillClass(weapon), slot, held.get(filled.row), held, MOSTLY) : null;
+    const better = betterHeld(ctx, call, { slot, pickId: held.get(filled.row), held: () => held, cls: fillClass(weapon) });
     const primary = better === null
       ? reason('FILL_STAT', { basis: 'slotStat', metric: filled.metric, value: filled.value })
       : reason('FILL_STAT', { basis: 'slotOrder', other: index.nameOf(held.get(filled.row)), lists: better.lists, shared: better.shared });

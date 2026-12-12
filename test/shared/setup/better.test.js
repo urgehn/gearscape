@@ -2,7 +2,7 @@
 // wiki's other lists clearly place the held item higher (src/shared/setup/better.js). The order is
 // counted over lists written by hand; the items are those of the slices, the banks invented.
 import { describe, expect, it } from 'vitest';
-import { CLEAR, MOSTLY, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
+import { CLEAR, MOSTLY, asksOrder, buildGearOrder, mayGiveWay, placedAbove } from '../../../src/shared/setup/better.js';
 import { buildSetup, checkSetup } from '../../../src/shared/setup/buildSetup.js';
 import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -107,12 +107,12 @@ describe('better: what the bank holds above a lower row', () => {
   it('better: what protects from something is not given up, nor what is worn for an effect', () => {
     const table = { weapon: ['Abyssal whip'], shield: ['Dragonfire ward', 'Dragonfire shield'] };
     expect(worn(table, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER], { label: 'Melee' }).slot('shield').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
-    const { call } = worn(RANGED, [TOXIC_BLOWPIPE]);
+    const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE]);
     const at = { row: 2, tier: 1 };
-    for (const name of ['Serpentine helm', 'Dragonfire shield', 'Lightbearer', 'Slayer helmet (i)']) expect(mayGiveWay(call, 'head', at, name), name).toBe(false);
-    for (const name of ['Amulet of fury', 'Ardougne cloak 4']) expect(mayGiveWay(call, 'neck', at, name), name).toBe(true);
+    for (const name of ['Serpentine helm', 'Dragonfire shield', 'Lightbearer', 'Slayer helmet (i)']) expect(mayGiveWay(call, at, name), name).toBe(false);
+    for (const name of ['Amulet of fury', 'Ardougne cloak 4']) expect(mayGiveWay(call, at, name), name).toBe(true);
     // The weapon and what it fires are never judged.
-    for (const slot of ['weapon', 'ammo']) expect(mayGiveWay(call, slot, at, 'Magic shortbow')).toBe(false);
+    for (const slot of ['weapon', 'ammo']) expect(asksOrder(ctx, call, slot)).toBe(false);
   });
 
   it("better: a slot filled from outside the list goes by the wiki's order before a bonus", () => {

@@ -71,12 +71,16 @@ export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
   return clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
 }
 
-// Whether the rule is asked at all for a listed pick: call: the SetupCall, with its variant. slot: a
-// worn slot. place: { row, tier } of the pick in its list. name: the pick's name.
-export function mayGiveWay(call, slot, place, name) {
+// ctx: the SetupContext. call: the SetupCall, with its variant. → whether the order is asked at all in a
+// slot of the setup, of a listed pick and of a fill alike.
+export function asksOrder(ctx, call, slot) {
+  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call?.wilderness !== true;
+}
+
+// Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
+export function mayGiveWay(call, place, name) {
   const { activity, variant } = call ?? {};
-  if (!ORDERED_SLOTS.includes(slot) || activity?.skilling === true || call?.wilderness === true) return false;
-  if (variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
+  if (activity?.skilling === true || variant?.kind !== 'table' || variant.multiStyle === true || !COMBAT_CLASSES.includes(variant.combatClass)) return false;
   const labels = [variant.label, variant.tabLabel, variant.style];
   if (hasWord(OWN_PURPOSE, labels)) return false;
   if (place.row === 1 && place.tier === 1 && !hasWord(MODEST, labels)) return false;
@@ -84,24 +88,26 @@ export function mayGiveWay(call, slot, place, name) {
   return !PROTECTS.test(name) && (jobOfItem(name) === null || /^ardougne cloak/i.test(name));
 }
 
-// Whether a slot that is filled from outside the list asks the wiki's order too. A fill is chosen by
-// one bonus, and a bonus is not the whole of an item: a dragonfire shield has 7 strength where a
-// dragon defender has 6, and nobody attacks with it. Not in the Wilderness, where the cheap is worn.
-export const mayOutrankFill = (call, slot) => ORDERED_SLOTS.includes(slot) && call?.wilderness !== true;
-
-// held: Map<equipment row, held id> of fillCandidates(): what the setup can use and the list does not
-// name. pickId: the held id the list or the fill gave. cls: the combat class of the setup. → { id, row,
-// lists, shared } of the item that takes its place, or null: of the items the wiki places above it,
-// as clearly as `clear` asks, the one it places above the most of the others, then the best by its
-// bonuses.
-export function betterHeld(gearOrder, cls, slot, pickId, held, clear = CLEAR) {
-  const above = [...held].filter(([row]) => gearClass(row) === cls)
-    .map(([row, id]) => ({ id, row, ...placedAbove(gearOrder, slot, id, pickId, clear) }))
+// ctx, call: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:
+// { row, tier } of a listed pick in its list; null for a fill, which gives way to a less clear order
+// (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield has 7
+// strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row, held
+// id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only where
+// the rule applies. cls: the combat class of the setup.
+// → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
+// wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
+// best by its bonuses.
+export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls }) {
+  if (!asksOrder(ctx, call, slot) || (place !== null && !mayGiveWay(call, place, ctx.index.nameOf(pickId)))) return null;
+  const clear = place === null ? MOSTLY : CLEAR;
+  const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
+  const above = [...held()].filter(([row]) => gearClass(row) === cls)
+    .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
   if (above.length === 0) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
-  const wins = (each) => above.filter((other) => other !== each && placedAbove(gearOrder, slot, each.id, other.id, clear) !== null).length;
+  const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
   return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b) || a.id - b.id)
     .map(({ id, row, lists, shared }) => ({ id, row, lists, shared }))[0];
 }

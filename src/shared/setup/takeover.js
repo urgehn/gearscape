@@ -20,7 +20,7 @@
 //   - A piece of a set that only works whole (Guthan's, Void) is never stood in for, or taken, piece
 //     by piece.
 
-import { MOSTLY, betterHeld, mayOutrankFill } from './better.js';
+import { betterHeld } from './better.js';
 import { evaluateCondition } from './conditions.js';
 import { bestAmmoStrOf, rankSlot, rankWeapons } from './fill.js';
 import { gemOf, isPackedForSpecial, isPoweredStaff, jobOfItem, needsHalberd, specialJobOf } from './itemJobs.js';
@@ -307,7 +307,8 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     const pagePick = table === null ? null : pickOf(table);
     // No monster is fought with what only works on some: fillCandidates() holds every candidate to the
     // conditions of the setup on screen.
-    const pool = fillCandidates(ctx, { ...call, variant: table ?? call?.variant ?? null }, slot, null, { listed: new Set(), ...(profile === null ? {} : { riskFilter: 'cheap' }) });
+    const ofTable = { ...call, variant: table ?? call?.variant ?? null };
+    const pool = fillCandidates(ctx, ofTable, slot, null, { listed: new Set(), ...(profile === null ? {} : { riskFilter: 'cheap' }) });
     const rows = [...pool.keys()];
     const ranked = isWeapon
       ? rankWeapons(rows.filter((row) => itemClass(row) === cls), { order: ctx.weaponOrder, staffOrder: ctx.staffOrder, bestAmmoStr: bestAmmoStrOf(ownership, index), wilderness: call?.wilderness === true })
@@ -315,7 +316,7 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
     // By one bonus a dragonfire shield stands before a dragon defender: the wiki's order says which of
     // the two is worn, as it does where a slot is filled (better.js).
     const [first] = ranked;
-    const better = first === undefined || !mayOutrankFill(call, slot) ? null : betterHeld(ctx.gearOrder, cls, slot, pool.get(first), new Map(ranked.map((row) => [row, pool.get(row)])), MOSTLY);
+    const better = first === undefined ? null : betterHeld(ctx, ofTable, { slot, pickId: pool.get(first), held: () => new Map(ranked.map((row) => [row, pool.get(row)])), cls });
     if (better !== null) ranked.unshift(...ranked.splice(ranked.indexOf(better.row), 1));
     return [
       ...(pagePick === null ? [] : [{ id: pagePick.ownedId, kind: 'page', variant: table, named: table, judged: true }]),
