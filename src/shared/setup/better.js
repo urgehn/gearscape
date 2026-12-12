@@ -12,7 +12,7 @@
 //     of ten of them above, and so do more than half of all that name both.
 //   - Both do the same job: the item is of the combat class of the table, or gives that class more than what
 //     it replaces (Avernic treads (max) for Dragon boots), and what it replaces is worn for its bonuses, not
-//     for an effect (PROTECTS, itemJobs.js).
+//     for an effect (PROTECTS, itemJobs.js, WORN_FOR_BONUSES).
 //   - What is worn against the monsters of this very activity keeps its slot, listed or not: a dragonfire
 //     shield against dragons and wyverns (protectsHere(); elsewhere one that only fills the slot gives way
 //     to a defender), in the God Wars Dungeon an item of a god whose followers are there, and what is
@@ -88,7 +88,9 @@ const DEFENCE = /^\s*defence\s*$/i;
 // Modest gear that also saves prayer ("Melee & Prayer Budget") is modest first.
 const PRAYER = ['prayer'];
 // Worn for what it keeps off: dragonfire, poison and venom, a gaze, a lava floor.
-const PROTECTS = /^(dragonfire|anti-dragon|ancient wyvern shield|elemental shield|mind shield|mirror shield|v's shield|serpentine helm|tanzanite helm|magma helm|insulated boots|granite boots|boots of|earmuffs|facemask|nose peg|spiny helmet|reinforced goggles|slayer helmet|black mask)/i;
+const PROTECTS = /^(dragonfire|anti-dragon|ancient wyvern shield|elemental shield|mind shield|mirror shield|v's shield|serpentine helm|tanzanite helm|magma helm|insulated boots|granite boots|boots of|earmuffs|facemask|nose peg|spiny helmet|reinforced goggles|([a-z]+ )?slayer helmet|black mask)/i;
+// They have a teleport or a use of their own (itemJobs.js), and a table of gear names them for their bonuses.
+const WORN_FOR_BONUSES = /^(ardougne cloak|mythical (max )?cape|ring of shadows|explorer's ring)\b/i;
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts).flatMap((part) => part.tiers).flatMap((tier) => tier.alts);
@@ -210,8 +212,7 @@ export function mayGiveWay(call, place, name) {
   const { variant } = call;
   if (variant?.kind !== 'table' || !COMBAT_CLASSES.includes(variant.combatClass) || isForSwitching(variant) || hasOwnPurpose(variant)) return false;
   if (place.row === 1 && place.tier === 1 && !isModest(variant)) return false;
-  // An Ardougne cloak is carried for its teleport, and worn as a cape like any other.
-  return !PROTECTS.test(name) && (jobOfItem(name) === null || /^ardougne cloak/i.test(name));
+  return !PROTECTS.test(name) && (jobOfItem(name) === null || WORN_FOR_BONUSES.test(name));
 }
 
 // row, other: the equipment rows of two items of a slot. cls: the combat class of the setup. weaponRow: the

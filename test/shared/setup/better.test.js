@@ -366,8 +366,17 @@ describe('better: what the bank holds above a lower row', () => {
     expect(worn(table, [ABYSSAL_WHIP, DRAGONFIRE_SHIELD, DRAGON_DEFENDER], { label: 'Melee' }).slot('shield').pick.ownedId).toBe(DRAGONFIRE_SHIELD);
     const { ctx, call } = worn(RANGED, [TOXIC_BLOWPIPE]);
     const at = { row: 2, tier: 1 };
-    for (const name of ['Serpentine helm', 'Dragonfire shield', 'Lightbearer', 'Slayer helmet (i)']) expect(mayGiveWay(call, at, name), name).toBe(false);
-    for (const name of ['Amulet of fury', 'Ardougne cloak 4']) expect(mayGiveWay(call, at, name), name).toBe(true);
+    // One name for each word of what is worn for what it keeps off, and a few with a job of their own.
+    const kept = [
+      'Dragonfire shield', 'Dragonfire ward', 'Anti-dragon shield', 'Ancient wyvern shield', 'Elemental shield', 'Mind shield', 'Mirror shield', "V's shield",
+      'Serpentine helm', 'Tanzanite helm', 'Magma helm', 'Insulated boots', 'Granite boots', 'Boots of stone', 'Boots of brimstone', 'Earmuffs', 'Facemask', 'Nose peg',
+      'Spiny helmet', 'Reinforced goggles', 'Slayer helmet', 'Slayer helmet (i)', 'Black slayer helmet (i)', 'Twisted slayer helmet (i)', 'Black mask (i)',
+      'Lightbearer', 'Ring of wealth', 'Ring of dueling(8)', 'Holy book', 'Book of the Dead',
+    ];
+    for (const name of kept) expect(mayGiveWay(call, at, name), name).toBe(false);
+    // What a table of gear names for its bonuses, though it has a teleport or a use besides.
+    const given = ['Amulet of fury', 'Ardougne cloak 4', 'Mythical cape', 'Mythical max cape', 'Ring of shadows', "Explorer's ring 4"];
+    for (const name of given) expect(mayGiveWay(call, at, name), name).toBe(true);
     // The weapon and what it fires are never judged.
     for (const slot of ['weapon', 'ammo']) expect(asksOrder(ctx, call, slot)).toBe(false);
   });
@@ -522,8 +531,8 @@ describe('better: what the bank holds above a lower row', () => {
     // Its own name needs no word about another.
     expect(ranged(['Ranging cape', "Ava's accumulator"], ACCUMULATOR_MAX_CAPE, AVAS_ASSEMBLER).reason.params.as).toBeUndefined();
 
-    // What is carried for a teleport stays as a max cape too.
-    expect(melee(['Max cape', 'Mythical cape'], MYTHICAL_MAX_CAPE, INFERNAL_MAX_CAPE).pick.ownedId).toBe(MYTHICAL_MAX_CAPE);
+    // A Mythical cape has a teleport, and a table of gear names it for its bonuses, as a max cape too.
+    expect(melee(['Max cape', 'Mythical cape'], MYTHICAL_MAX_CAPE, INFERNAL_MAX_CAPE).pick.ownedId).toBe(INFERNAL_MAX_CAPE);
   });
 
   it('better: a fill the order chose says by which name the wiki places it', () => {

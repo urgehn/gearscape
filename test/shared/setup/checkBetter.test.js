@@ -35,6 +35,8 @@ const INQUISITORS_MACE = 24417;
 const ARANEA_BOOTS = 29806;
 const LIGHTBEARER = 25975;
 const BERSERKER_RING_I = 11773;
+const [RING_OF_SHADOWS, EXPLORERS_RING] = [28327, 13128];
+const [INFERNAL_CAPE, MYTHICAL_CAPE] = [21295, 22114];
 const SUPER_ANTIFIRE = 21978;
 const OATHPLATE_CHEST = 30753;
 const [ECLIPSE_CHEST, TORVA_BODY] = [29004, 26384];
@@ -117,6 +119,9 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...melee, slot: 'feet', id: PRIMORDIAL_BOOTS, instead: BOOTS_OF_BRIMSTONE })).toEqual(wrong);
     expect(faultsOf({ ...melee, slot: 'ring', id: BERSERKER_RING_I, instead: LIGHTBEARER })).toEqual(wrong);
     expect(faultsOf({ ...melee, ...fill, slot: 'shield', id: DRAGON_DEFENDER, instead: DRAGONFIRE_SHIELD })).toEqual([]);
+    // A table of gear names these for their bonuses.
+    for (const instead of [MYTHICAL_CAPE, ARDOUGNE_CLOAK]) expect(faultsOf({ ...melee, slot: 'cape', id: INFERNAL_CAPE, instead }), String(instead)).toEqual([]);
+    for (const instead of [RING_OF_SHADOWS, EXPLORERS_RING]) expect(faultsOf({ ...melee, slot: 'ring', id: BERSERKER_RING_I, instead }), String(instead)).toEqual([]);
   });
 
   it('checkBetter: what replaces it is worn, of the style, and of use with any spell', () => {

@@ -64,9 +64,10 @@ function closedArmour(ctx, variant, slot) {
 }
 
 // Whether an item is worn for something else than its bonuses: a job of its own, a protection any Slayer
-// task asks for, or what it does against venom. A cape that is carried for a teleport is a cape like any other.
+// task asks for, or what it does against venom. What a table names for its bonuses, though it has a teleport,
+// has none here.
 const hasOtherJob = (ctx, id, name) => AGAINST_VENOM.test(name) || ctx.conditionIndex?.isTaskHeadgear(id) === true
-  || (jobOfItem(name) !== null && !/^ardougne cloak/i.test(name))
+  || (jobOfItem(name) !== null && ![/^ardougne cloak/i, /^mythical /i, /^ring of shadows/i, /^explorer's ring/i].some((each) => each.test(name)))
   || listOf(ctx.requiredIndex?.rows).some((row) => row.ways.some((way) => WORN.includes(way.kind) && way.anyOf.some((entry) => entry.ids.includes(id))));
 
 // By their bonuses, why an item is no better than the one it took the slot from, with a weapon in hand. An item
