@@ -353,10 +353,12 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     if (same) same.n += 1;
     else added.push({ ref: refOf(entry.id), n: 1, what: entry.what });
   }
+  // Whether a slot that held an item of the wiki's was filled: the line does not call them all free then.
+  const replaced = slots.some((slot) => into.has(slot.i) && !['free', 'packed'].includes(slot.why));
   const lines = [
     ...(composed || borrowed ? [reason('TRIP_NO_WIKI', borrowed ? { borrowed: true } : {})] : []),
     ...methods.map((item) => reason('TRIP_METHOD', { item })),
-    ...(added.length > 0 ? [reason('TRIP_FILLED', { n: into.size, items: added.map((each) => `${each.n} ${each.ref.wikiName}`) })] : []),
+    ...(added.length > 0 ? [reason('TRIP_FILLED', { n: into.size, items: added.map((each) => `${each.n} ${each.ref.wikiName}`), ...(replaced ? { replaced: true } : {}) })] : []),
     ...(left > 0 ? [reason('TRIP_EMPTY', { n: left, ...(ran === 'food' ? { food: true } : {}), ...(none ? { none: true } : {}) })] : []),
     ...(stopped !== null ? [reason('TRIP_LIMIT', { item: stopped, limit })] : []),
     ...(composed && needsRunes(ctx, call, worn) ? [reason('TRIP_RUNES')] : []),

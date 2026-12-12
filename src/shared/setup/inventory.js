@@ -2068,6 +2068,9 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   const filled = lines.find((line) => line?.code === 'TRIP_FILLED') ?? null;
   if (trip.length > 0 && filled?.params?.n !== trip.length) fault('trip', `${trip.length} slots are packed, and the line says ${String(filled?.params?.n ?? 'nothing')}`);
   if (trip.length === 0 && filled !== null) fault('trip', 'the line says slots were packed, and none was');
+  // A slot of the wiki's own cells is not called free.
+  const ofWiki = trip.some(([, cell]) => cell !== null);
+  if (filled !== null && (filled.params?.replaced === true) !== ofWiki) fault('trip', ofWiki ? "the line calls every slot free, and some held an item of the wiki's" : "the line says slots of the wiki's were filled, and every one was free");
   // The slots that stay free are said once, and the line counts them.
   const empty = lines.find((line) => line?.code === 'TRIP_EMPTY') ?? null;
   if (free > 0 && empty?.params?.n !== free) fault('trip', `${free} slots stay free, and the line says ${String(empty?.params?.n ?? 'nothing')}`);

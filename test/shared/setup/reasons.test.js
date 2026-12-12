@@ -1148,6 +1148,7 @@ const SENTENCES = [
   // The full trip: the line above the grid, and the card of a slot.
   ['TRIP_FILLED', { n: 18, items: ['3 Super restore', '15 Dark crab'] }, '18 free slots filled from your bank: 3 Super restore, 15 Dark crab.'],
   ['TRIP_FILLED', { n: 1, items: ['1 Shark'] }, '1 free slot filled from your bank: 1 Shark.'],
+  ['TRIP_FILLED', { n: 2, items: ['1 Super restore', '1 Teleport to house (tablet)'], replaced: true }, '2 slots filled from your bank: 1 Super restore, 1 Teleport to house (tablet).'],
   ['TRIP_EMPTY', { n: 4 }, 'Your synced bank has no more food or prayer restores, so 4 slots stay free.'],
   ['TRIP_EMPTY', { n: 1 }, 'Your synced bank has no more food or prayer restores, so 1 slot stays free.'],
   ['TRIP_EMPTY', { n: 28, none: true }, 'Your synced bank has no food or prayer restores, so 28 slots stay free.'],
@@ -2043,8 +2044,9 @@ describe('reasons: the catalogue', () => {
       SKILL_TOOL: ['level', 'best', 'unknown'],
       INV_NOT_FOUND: ['bring'],
       // The full trip: a borrowed inventory, the item a slot was free of, the monster a slot is packed against;
-      // a bank that has restores but no food, or never had any.
+      // slots that were not free, and a bank that has restores but no food, or never had any.
       TRIP_NO_WIKI: ['borrowed'],
+      TRIP_FILLED: ['replaced'],
       TRIP_EMPTY: ['food', 'none'],
       TRIP_SLOT: ['item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],

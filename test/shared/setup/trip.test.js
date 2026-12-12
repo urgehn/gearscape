@@ -118,6 +118,8 @@ describe('packTrip: the free slots', () => {
     expect(result.cells[26]).toMatchObject({ raw: 'Zul-andra teleport', status: 'trip', reason: reason('TRIP_SLOT', { what: 'restore', why: 'none', item: 'Zul-andra teleport' }) });
     expect(result.cells[27]).toMatchObject({ status: 'trip', reason: { params: { what: 'out', why: 'none' } } });
     expect(result.notFound.map((entry) => entry.raw)).toEqual(expect.arrayContaining(['Zul-andra teleport', 'Ring of dueling(8)']));
+    // Slots that held an item of the wiki are not called free.
+    expect(result.trip.lines).toEqual([reason('TRIP_FILLED', { n: 2, items: ['1 Super restore', '1 Teleport to house (tablet)'], replaced: true })]);
     expect(check()).toEqual([]);
   });
 
@@ -193,7 +195,7 @@ describe('packTrip: the free slots', () => {
     // 28 supplies, 9 restores, and nothing to heal with.
     expect(drawn(none.result)).toEqual([...times(9, 'Super restore'), ...times(19, '')]);
     expect(none.result.trip.lines).toEqual([
-      reason('TRIP_FILLED', { n: 9, items: ['9 Super restore'] }),
+      reason('TRIP_FILLED', { n: 9, items: ['9 Super restore'], replaced: true }),
       reason('TRIP_EMPTY', { n: 19, food: true, none: true }),
     ]);
     expect(none.check()).toEqual([]);

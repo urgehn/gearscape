@@ -926,7 +926,8 @@ const CATALOGUE = {
   // bank cannot give, and those a stand-in or a method the bank lacks gives up. Above the grid: what was
   // added, that the bank ran out, a method the bank lacks, a limit that stopped the fill, a setup the wiki
   // packs nothing for, and runes nobody names. On a slot: why it was free, and what it holds.
-  TRIP_FILLED: ['ACCOUNT', 'info', 'n items', '', (params) => `{n} free ${counted(params.n, 'slot', 'slots')} filled from your bank: {items}.`],
+  // replaced: some of the slots held an item of the wiki's that the bank cannot give, and were not free.
+  TRIP_FILLED: ['ACCOUNT', 'info', 'n items', 'replaced', (params) => `{n} ${params.replaced === true ? '' : 'free '}${counted(params.n, 'slot', 'slots')} filled from your bank: {items}.`],
   // food: the bank has prayer restores left, beyond the share, and nothing to heal with. none: the setup
   // holds none of it from the bank at all.
   TRIP_EMPTY: ['ACCOUNT', 'info', 'n', 'food none', (params) => `Your synced bank has no ${params.none === true ? '' : 'more '}${params.food === true ? 'food' : 'food or prayer restores'}, so {n} ${counted(params.n, 'slot stays', 'slots stay')} free.`],
