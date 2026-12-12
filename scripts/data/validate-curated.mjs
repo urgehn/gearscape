@@ -334,7 +334,8 @@ export function ruledTableProblems(variantRules, pageOf) {
 export function wearGaps(table, { pages, titles, quests = [] }) {
   if (!(pages instanceof Map)) return [];
   const rows = Array.isArray(table?.rows) ? table.rows : [];
-  const held = new Set(rows.map((row) => row?.page));
+  // A row may quote the title the wiki answered with, or the page of the item's set: it holds the item by its name.
+  const held = new Set(rows.flatMap((row) => [row?.page, ...(Array.isArray(row?.names) ? row.names : [])]));
   return [
     ...titles.filter((title) => !held.has(title)).map((title) => `wear-requirements.json: "${title}" of upgrade-pages.json has no row`),
     ...rows.filter((row) => row?.says === 'nothing' && pages.has(row.page))
@@ -409,7 +410,7 @@ export function wearLines(table, wearPages) {
   const count = (test) => rows.filter(test).length;
   const open = rows.filter((row) => row?.reviewed !== true).map((row) => row?.page);
   return [
-    `wear requirements: ${rows.length} pages with ${rows.flatMap((row) => row?.names ?? []).length} names; `
+    `wear requirements: ${rows.length} rows of ${new Set(rows.map((row) => row?.page)).size} pages with ${rows.flatMap((row) => row?.names ?? []).length} names; `
       + `${count((row) => leaves(row).some((leaf) => leaf.t !== 'quest'))} ask for a level, ${count((row) => leaves(row).some((leaf) => leaf.t === 'quest'))} for a quest, `
       + `${count((row) => row?.says === 'none')} say that nothing is needed, ${count((row) => row?.says === 'nothing')} do not speak of it`,
     ...(open.length > 0 ? [`wear requirements not reviewed: ${open.join(', ')}`] : []),

@@ -3058,8 +3058,9 @@ export function validateWearRequirements(table, { index = null, questNames = nul
     if (extra.length > 0) say(`${extra.join(', ')} is no field of a wear requirement`);
     if (names.length === 0) say('names must be a list of item names');
     for (const name of names) {
-      if (seen.has(name)) say(`"${name}" stands twice`);
-      seen.add(name);
+      // The app finds a row by a name however it is written.
+      if (seen.has(name.toLowerCase())) say(`"${name}" stands twice`);
+      seen.add(name.toLowerCase());
       if (complete && index !== null && index.idsOfName(name).length === 0 && index.idsOfPage(name).length === 0) say(`no item of the item index is called "${name}"`);
     }
     if (!isText(row.page)) say('the page is the title of a wiki page');

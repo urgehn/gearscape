@@ -3,7 +3,7 @@
 // read, and the mark of a row that was read against its sentence, which a changed row loses. Invented pages; what the
 // sentences of the real ones ask is the business of wearSentences.test.js and wearRequirements.test.js.
 import { describe, expect, it } from 'vitest';
-import { buildWearRequirements } from '../../scripts/data/build-wear-requirements.mjs';
+import { WAITING, buildWearRequirements, unreadFaults } from '../../scripts/data/build-wear-requirements.mjs';
 import { validateWearRequirements } from '../../src/shared/data/validate.js';
 
 const page = (title, content, timestamp = '2026-10-01T00:00:00Z') => [title, { title, revid: 1, timestamp, content }];
@@ -55,6 +55,33 @@ describe('build-wear-requirements', () => {
     expect(unread).toEqual(['Test ring']);
   });
 
+  it('names a row by the title the wiki answered with, and an item by one spelling of its name', () => {
+    // The wiki redirects the old title to the new one, and the saved answer holds it under both.
+    const renamed = { title: 'Test shortsword', revid: 1, timestamp: '2026-10-01T00:00:00Z', content: "The '''test shortsword''' requires 60 [[Attack]] to wield." };
+    const pages = new Map([...PAGES, ['Test sword', renamed], ['Test shortsword', renamed]]);
+    const candidates = [...CANDIDATES, { name: 'Test sword', page: 'Test sword' }, { name: 'test whip', page: 'Test whip' }];
+    const { table } = build({ pages, candidates });
+
+    expect(table.rows.find((row) => row.names.includes('Test sword'))).toMatchObject({ page: 'Test shortsword', sentence: 'The test shortsword requires 60 Attack to wield.' });
+    expect(table.rows.find((row) => row.page === 'Test whip').names).toEqual(['Test whip', 'Test whip (p++)']);
+    expect(validateWearRequirements(table)).toEqual([]);
+  });
+
+  it('an item whose own page is not saved gets the row an override quotes from a saved page of its set or family', () => {
+    const set = page('Test set', 'To equip any of the items, a player must have 42 [[Attack]] and 22 [[Prayer]].');
+    const elsewhere = {
+      requires: { t: 'all', of: [skill('attack', 42), skill('prayer', 22)] }, page: 'Test set', sentence: 'To equip any of the items, a player must have 42 Attack and 22 Prayer.', says: 'requirement',
+    };
+    const { table, unread } = build({
+      pages: new Map([...PAGES, set]), candidates: [...CANDIDATES, { name: 'Test top', page: 'Test top' }, { name: 'Test ring', page: 'Test ring' }], overrides: { 'Test top': elsewhere },
+    });
+
+    expect(table.rows.find((row) => row.names.includes('Test top'))).toEqual({ names: ['Test top'], reviewed: false, ...elsewhere });
+    expect(unread).toEqual(['Test ring']);
+    // Without the page of the set, it is not read either.
+    expect(build({ candidates: [...CANDIDATES, { name: 'Test top', page: 'Test top' }], overrides: { 'Test top': elsewhere } }).unread).toEqual(['Test top']);
+  });
+
   it('keeps the mark of a row that was read while its content stays, and takes it from one that changed', () => {
     const before = build().table;
     before.rows.forEach((row) => { row.reviewed = true; });
@@ -64,5 +91,15 @@ describe('build-wear-requirements', () => {
     expect(build({ before, pages: renewed }).table.rows.map((row) => [row.page, row.reviewed])).toEqual([['Test amulet', true], ['Test cape', true], ['Test helm', true], ['Test whip', false]]);
     // Another name for the item of the page changes nothing that was read.
     expect(build({ before, candidates: [...CANDIDATES, { name: 'Test whip (p)', page: 'Test whip' }] }).table.rows[3]).toMatchObject({ names: ['Test whip', 'Test whip (p++)', 'Test whip (p)'], reviewed: true });
+  });
+
+  it('an item without a row is a fault, but for the pages that wait to be fetched', () => {
+    expect(unreadFaults(['Test ring'], [])).toEqual(['"Test ring" has no row, and its page is not saved: fetch it, or name it among the pages that wait']);
+    expect(unreadFaults(['Test ring'], ['Test ring'])).toEqual([]);
+    // A page that waits and has its row since, or is offered no more, is named, so that the list does not grow old.
+    expect(unreadFaults([], ['Test ring'])).toEqual(['"Test ring" waits to be fetched, and no item lacks its row for it: take it off the list']);
+    // Today's.
+    expect(WAITING).toEqual(expect.arrayContaining(['Scythe of Vitur', "Tumeken's shadow", 'Venator bow']));
+    expect(WAITING).toHaveLength(15);
   });
 });

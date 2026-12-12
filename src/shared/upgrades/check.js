@@ -53,7 +53,10 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
   const fault = (check, what) => faults.push(`${check}: ${what}`);
   const counts = ownedCounts(ctx.account);
   const iron = IRON_MODES.includes(ctx.account?.mode);
-  const rows = new Map(listOf(wear?.rows).filter((row) => row.reviewed === true).flatMap((row) => row.names.map((name) => [name, row])));
+  const reviewed = listOf(wear?.rows).filter((row) => row.reviewed === true);
+  const rows = new Map(reviewed.flatMap((row) => row.names.map((name) => [name, row])));
+  // The row of an item's page, where the lists name it as no row does.
+  const ofPage = (id) => reviewed.find((row) => typeof row.page === 'string' && row.page.toLowerCase() === String(ctx.index.row(id)?.page ?? '').toLowerCase()) ?? null;
   const asked = reqContext(ctx, null);
   const seen = new Set();
 
@@ -72,7 +75,7 @@ export async function checkUpgrades(model, { ctx, wear, activityOf, setupOf }) {
       else if (group.key === 'save' && (entry.price <= model.gp || (group.upTo !== null && entry.price > group.upTo))) fault('U3', `${name} costs ${entry.price}, with ${model.gp} in cash, in the band up to ${group.upTo}`);
 
       // U5.
-      const row = rows.get(name) ?? [...rows].find(([other]) => other.toLowerCase() === name.toLowerCase())?.[1] ?? null;
+      const row = rows.get(name) ?? [...rows].find(([other]) => other.toLowerCase() === name.toLowerCase())?.[1] ?? ofPage(id);
       const status = row === null ? 'unread' : row.requires === null ? 'met' : evaluateReq(row.requires, asked).status;
       if (status !== 'met') fault('U5', `what ${name} asks to be worn is ${status}`);
       if (entry.wear === null) fault('U5', `${name} does not say what it asks to be worn`);

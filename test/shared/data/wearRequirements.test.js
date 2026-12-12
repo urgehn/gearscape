@@ -49,7 +49,9 @@ describe('wear-requirements.json', () => {
   it('wear: every page that was asked for has its row, every row was read, and the counts are these', () => {
     const { titles } = json('scripts/data/upgrade-pages.json');
     const pages = new Set(shipped.rows.map((row) => row.page));
-    expect(titles.filter((title) => !pages.has(title))).toEqual([]);
+    // A row holds an item by its name where it quotes another page than the item's own.
+    const held = new Set([...pages, ...shipped.rows.flatMap((row) => row.names)]);
+    expect(titles.filter((title) => !held.has(title))).toEqual([]);
     expect(shipped.rows.filter((row) => row.reviewed !== true)).toEqual([]);
 
     const leaves = (row) => (row.requires === null ? [] : row.requires.of ?? [row.requires]);
@@ -62,7 +64,7 @@ describe('wear-requirements.json', () => {
       withQuests: count((row) => leaves(row).some((leaf) => leaf.t === 'quest')),
       none: count((row) => row.says === 'none'),
       silent: count((row) => row.says === 'nothing'),
-    }).toEqual({ pages: 393, rows: 393, names: 394, withSkills: 331, withQuests: 32, none: 17, silent: 38 });
+    }).toEqual({ pages: 395, rows: 397, names: 398, withSkills: 335, withQuests: 32, none: 16, silent: 39 });
   });
 
   it('wear: every sentence reads as its row says, but for the rows an override wrote', () => {
@@ -71,11 +73,13 @@ describe('wear-requirements.json', () => {
       const { leaves, none } = readWearSentence(row.sentence, { quests: QUESTS });
       return { requires: requirementOf(leaves), says: none ? 'none' : 'requirement' };
     };
-    const proposed = shipped.rows.filter((row) => row.sentence !== null && OVERRIDES[row.page]?.sentence === undefined);
+    // An override is the item's page's; a row that quotes another page holds the item by its name.
+    const proposed = shipped.rows.filter((row) => row.sentence !== null && [row.page, ...row.names].every((key) => OVERRIDES[key]?.sentence === undefined));
     expect(proposed.length).toBeGreaterThan(330);
     for (const row of proposed) expect(read(row), row.page).toEqual({ requires: row.requires, says: row.says });
-    // Every override has its row, and the row holds it.
-    for (const [page, fields] of Object.entries(OVERRIDES)) expect(shipped.rows.find((row) => row.page === page), page).toMatchObject(fields);
+    // Every override has its row, and the row holds it: by the item's page, or by its name where the row
+    // quotes the page of its set.
+    for (const [page, fields] of Object.entries(OVERRIDES)) expect(shipped.rows.find((row) => row.page === page || row.names.includes(page)), page).toMatchObject(fields);
   });
 
   it('wear: the app can say and answer what the rows ask', () => {
@@ -90,6 +94,15 @@ describe('wear-requirements.json', () => {
     expect(rowOf('Barrows gloves')).toMatchObject({ requires: null, says: 'none' });
     expect(said('Dragon hunter lance')).toBe('Attack 78 and Barbarian Training (partial completion)');
     expect(said('Black mask')).toBe('Strength 20 and Defence 10 and Combat level 40');
+    // Whose own page is not saved, by the page of the set.
+    expect(said('Void knight top')).toBe('Attack 42 and Strength 42 and Defence 42 and Hitpoints 42 and Ranged 42 and Magic 42 and Prayer 22');
+    expect(rowOf('Elite void robe')).toMatchObject({ page: 'Elite Void Knight equipment', says: 'requirement' });
+    // By the title the wiki answered with.
+    expect(rowOf('Dragon sword').page).toBe('Dragon shortsword');
+    // A sentence that rules out one level does not say that nothing is needed.
+    expect(rowOf('Barb-tail harpoon')).toMatchObject({ requires: null, sentence: null, says: 'nothing', note: expect.stringContaining('minimum Attack level') });
+    // The level of the page, and in the note the training its page names, which is for making it.
+    expect(rowOf('Zamorakian hasta')).toMatchObject({ requires: { t: 'skill', skill: 'attack', level: 70 }, note: expect.stringContaining('Barbarian Training') });
     for (const row of shipped.rows) if (row.requires !== null) expect(describeReq(row.requires), row.page).toMatch(/\S/);
 
     // What is asked to make an item, to mine or to fish with it, stands in no row.
@@ -111,6 +124,8 @@ describe('validateWearRequirements', () => {
     expect(validateWearRequirements({ generatedAt: '2026-12-12', rows: ['x'] })).toEqual(['about says in words what the table holds', 'row 1: is not an object']);
     expect(problemsOf('Abyssal whip', (row) => { row.names = []; })).toEqual(['row "Abyssal whip": names must be a list of item names']);
     expect(problemsOf('Abyssal whip', (row) => { row.names = ['Abyssal whip', 'Dragon boots']; })).toEqual(['row "Dragon boots": "Dragon boots" stands twice']);
+    // A name is one name however it is written.
+    expect(problemsOf('Abyssal whip', (row) => { row.names = ['Abyssal whip', 'abyssal whip']; }, { complete: false })).toEqual(['row "Abyssal whip": "abyssal whip" stands twice']);
     expect(problemsOf('Abyssal whip', (row) => { row.page = ' '; })).toEqual(['row "Abyssal whip": the page is the title of a wiki page']);
     expect(problemsOf('Abyssal whip', (row) => { row.level = 70; })).toEqual(['row "Abyssal whip": level is no field of a wear requirement']);
     expect(problemsOf('Abyssal whip', (row) => { row.reviewed = 'yes'; })).toEqual(['row "Abyssal whip": reviewed must be true or false']);
@@ -151,7 +166,7 @@ describe('validateWearRequirements', () => {
   it('every name is one the item index knows, by its name or by its page, where the index is whole', () => {
     const empty = { idsOfName: () => [], idsOfPage: () => [] };
     expect(check(shipped, { index: empty, complete: false })).toEqual([]);
-    expect(check(shipped, { index: empty })).toHaveLength(394);
+    expect(check(shipped, { index: empty })).toHaveLength(398);
     expect(check(shipped, { index: empty })[0]).toBe('row "Abyssal bludgeon": no item of the item index is called "Abyssal bludgeon"');
   });
 });

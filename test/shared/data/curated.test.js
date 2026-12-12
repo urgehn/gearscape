@@ -1514,10 +1514,12 @@ describe('validate-curated', () => {
       'wear-requirements.json: row "Test whip" says nothing, and its page says: "It requires 70 Attack to wield."',
     ]);
     expect(wearGaps({ rows: [row('Test whip')] }, { pages: null, titles: ['Test whip'] })).toEqual([]);
+    // A row that quotes the title the wiki answered with, or the page of the item's set, holds the item by its name.
+    expect(wearGaps({ rows: [row('Test sword', { page: 'Test shortsword' })] }, { pages: texts, titles: ['Test sword'] })).toEqual([]);
 
-    expect(wearLines(tables.wearRequirements, pages)).toEqual(['wear requirements: 393 pages with 394 names; 331 ask for a level, 32 for a quest, 17 say that nothing is needed, 38 do not speak of it']);
+    expect(wearLines(tables.wearRequirements, pages)).toEqual(['wear requirements: 397 rows of 395 pages with 398 names; 335 ask for a level, 32 for a quest, 16 say that nothing is needed, 39 do not speak of it']);
     expect(wearLines({ rows: [whip, row('Test cape', { reviewed: false })] }, null)).toEqual([
-      'wear requirements: 2 pages with 2 names; 1 ask for a level, 0 for a quest, 0 say that nothing is needed, 1 do not speak of it',
+      'wear requirements: 2 rows of 2 pages with 2 names; 1 ask for a level, 0 for a quest, 0 say that nothing is needed, 1 do not speak of it',
       'wear requirements not reviewed: Test cape',
       'wear requirements: the pages are not saved',
     ]);

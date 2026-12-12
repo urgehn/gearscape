@@ -161,6 +161,9 @@ describe('upgrades: each check finds its fault', () => {
     const low = contextFor(accountWith({ bank: bank('mid'), skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level: 1, xp: 0, rank: null }])), quests: QUESTS }), { prices: prices() });
     expect(await marksOf(() => {}, sound, { ctx: low })).toContain('U5');
     expect(await marksOf(() => {}, sound, { wear: { rows: [] } })).toContain('U5');
+    // A row is found by the page of the item as well, as the list finds it: renamed, the items are still read.
+    const renamed = { rows: tables().wearRequirements.rows.map((row) => ({ ...row, names: row.names.map((name) => `Renamed ${name}`) })) };
+    expect(await marksOf(() => {}, sound, { wear: renamed })).not.toContain('U5');
     expect(await marksOf((_, entries) => { entries.find((entry) => entry.wear !== null).wear = null; })).toContain('U5');
   }, 60_000);
 

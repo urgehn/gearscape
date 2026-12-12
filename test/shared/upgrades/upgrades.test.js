@@ -424,6 +424,15 @@ describe('upgrades: what can be worn', () => {
     expect(reasonSentence(entriesOf(model)[0].wear)).toBe('To wear it: Attack 2. Met. The wiki adds: One more thing.');
   });
 
+  it('a row is found by any spelling of a name, and by the page of the item where the lists name it otherwise', async () => {
+    const neck = ['Amulet of fury', 'Amulet of glory'];
+    // The page "Amulet of fury" under a name the wiki gave it later, as a row names it once the item index has it.
+    const renamed = { rows: [{ names: ['Amulet of anger'], requires: null, page: 'Amulet of fury', sentence: null, says: 'nothing', reviewed: true }] };
+    expect(namesOf(await upgradesOf(holding([...FILLED, GLORY]), bosses({ neck }), { wear: renamed }))).toEqual(['Amulet of fury']);
+    const lower = { rows: [{ names: ['amulet of fury'], requires: null, page: 'Fury', sentence: null, says: 'nothing', reviewed: true }] };
+    expect(namesOf(await upgradesOf(holding([...FILLED, GLORY]), bosses({ neck }), { wear: lower }))).toEqual(['Amulet of fury']);
+  });
+
   it('a name without a row, and a row nobody has reviewed, are not guessed at', async () => {
     const row = { names: ['Amulet of fury'], requires: null, says: 'nothing', reviewed: false };
     const model = await upgradesOf(holding(FILLED), bosses({ neck: ['Amulet of fury', 'Amulet of glory'] }), { wear: { rows: [row] } });

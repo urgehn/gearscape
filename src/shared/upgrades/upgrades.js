@@ -209,11 +209,16 @@ const isWorthALine = (slot, at) => at.length >= 2 || (slot === 'weapon' && at.le
 
 // --- What can be worn, and what it costs -----------------------------------------------------------
 
-// wear: the table wear-requirements.json. → (names) → its reviewed row for the first of the names that has
-// one, or null: what it asks is then not read.
+// wear: the table wear-requirements.json. → (names, page) → its reviewed row for the first of the names
+// that has one, however it is written, else the row of the item's page; null where there is none: what it
+// asks is then not read. A row is named by the page the wiki answers with, so an item the wiki renames finds
+// its row once the item index has the new title, though the lists write a name the row does not know.
 function wearLookup(wear) {
-  const rows = new Map(listOf(wear?.rows).filter((row) => row.reviewed === true).flatMap((row) => row.names.map((name) => [name.toLowerCase(), row])));
-  return (names) => names.map((name) => rows.get(name.toLowerCase())).find((row) => row !== undefined) ?? null;
+  const reviewed = listOf(wear?.rows).filter((row) => row.reviewed === true);
+  const byName = new Map(reviewed.flatMap((row) => row.names.map((name) => [name.toLowerCase(), row])));
+  const byPage = new Map(reviewed.filter((row) => typeof row.page === 'string').map((row) => [row.page.toLowerCase(), row]));
+  return (names, page) => names.map((name) => byName.get(name.toLowerCase())).find((row) => row !== undefined)
+    ?? (typeof page === 'string' ? byPage.get(page.toLowerCase()) : undefined) ?? null;
 }
 
 // The line of a met row under an entry (ruling 4).
@@ -311,7 +316,7 @@ function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
   const earn = new Map();
   for (const item of better) {
     const { price, tradeable } = tradeOf(ctx, item.ref);
-    const row = rowFor(item.names);
+    const row = rowFor(item.names, ctx.index.row(item.id)?.page);
     const status = row === null ? 'unread' : row.requires === null ? 'met' : evaluateReq(row.requires, asked).status;
     const goal = tradeable === false ? milestones.find(({ have }) => givenBy(have).some((id) => item.ref.itemIds.includes(id))) : null;
     if (goal === undefined) hidden.noGoal += 1;

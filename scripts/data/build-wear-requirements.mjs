@@ -47,11 +47,28 @@ import { proposeWear } from './wear-sentences.mjs';
 
 const DEFAULT_OUT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/wear-requirements.json');
 
-const ABOUT = 'What an item asks of the one who wears it (stage 3b part 2 plan, 3.4), one row for each wiki page of an item the Upgrades part can offer. says is requirement, none (the page says outright that nothing is needed) or nothing (the page does not speak of it); requires is null for the last two. sentence is the page\'s own words, which scripts/data/validate-curated.mjs holds to the saved page. A level to make, to buy, to catch or to charge an item is no requirement to wear it. The app reads only the rows that say reviewed: true. Written by scripts/data/build-wear-requirements.mjs.';
+const ABOUT = 'What an item asks of the one who wears it (stage 3b part 2 plan, 3.4), one row for each wiki page of an item the Upgrades part can offer, which quotes that page, or the page of its set where its own is not saved. says is requirement, none (the page says outright that nothing is needed) or nothing (the page does not speak of it); requires is null for the last two. sentence is the page\'s own words, which scripts/data/validate-curated.mjs holds to the saved page. A level to make, to buy, to catch or to charge an item is no requirement to wear it. The app reads only the rows that say reviewed: true. Written by scripts/data/build-wear-requirements.mjs.';
 
-// The lists hold 393 pages of such items today whose page is saved. Far fewer means that the selection broke, and the
+// The lists hold 397 such items today whose page, or the page of whose set, is saved. Far fewer means that the selection broke, and the
 // table that is already there is worth more than what would be written.
 const MIN_PAGES = 300;
+
+// The pages of items the lists offer that no saved file holds, and of which no saved page of a set or a family
+// says what wearing them asks (looked for on 2026-12-12 over every saved text): they get no row until they are
+// fetched, and the Upgrades list hides them and counts them (ruling 4). Any other page without a row is a fault.
+export const WAITING = [
+  'Blade of Saeldor', 'Dragonfire shield', 'Eye of Ayak', 'Rosewood blowpipe', 'Sanguinesti staff', 'Scythe of Vitur', 'Serpentine helm', 'Tome of Earth',
+  'Tome of Fire', 'Tome of Water', 'Toxic Staff of the Dead', 'Trident of the Swamp', "Tumeken's shadow", 'Venator bow', 'Warped sceptre',
+];
+
+// unread: the pages of buildWearRequirements() that get no row. waiting: WAITING. → the faults: a page without
+// a row that does not wait, and a page that waits for nothing.
+export function unreadFaults(unread, waiting = WAITING) {
+  return [
+    ...unread.filter((page) => !waiting.includes(page)).map((page) => `"${page}" has no row, and its page is not saved: fetch it, or name it among the pages that wait`),
+    ...waiting.filter((page) => !unread.includes(page)).map((page) => `"${page}" waits to be fetched, and no item lacks its row for it: take it off the list`),
+  ];
+}
 
 // The activities whose lists are read besides the bosses.
 const ALSO = ['slayer:hellhounds'];
@@ -94,17 +111,44 @@ export const OVERRIDES = {
   },
   // The sentence that asks for the level has no word for wearing. The Barbarian Training before it is what
   // making the hasta needs, and the page asks for none to wield it, unlike that of the Dragon hasta.
-  'Zamorakian hasta': { requires: skill('attack', 70), sentence: 'Like the Zamorakian spear, the hasta requires an Attack level of 70.', says: 'requirement' },
+  // Its page asks Barbarian Training of whoever makes it, not in so many words of whoever wields it, as the
+  // pages of the Dragon hasta and the Dragon hunter lance do: the level stands, and the training is shown in
+  // its page's words, until the wiki is read again.
+  'Zamorakian hasta': {
+    requires: skill('attack', 70),
+    sentence: 'Like the Zamorakian spear, the hasta requires an Attack level of 70.',
+    says: 'requirement',
+    note: 'The Zamorakian hasta is a one-handed spear made by taking a Zamorakian spear to Otto Godblessed after completing the Fishing and Smithing parts of the Barbarian Training miniquest, along with a payment of 300,000 coins (only 150,000 if the player has completed the Elite Kandarin Diary).',
+  },
   // The training of the two gnomes is no quest, so the model does not hold it.
   'Heavy ballista': { note: "Players must also accept both Duke and Daero's training in order to make use of it, unlike the light ballista." },
   // Of one kind of group alone, and of a kill: nothing the page asks of every player.
   'Berserker ring': { note: 'Group Ironmen who do not have individual prestige require at least 1 Dagannoth Rex kill before they are able to wear this item.' },
-  // "No requirements" in other words than the patterns know. The harpoon's sentence is about wielding it
-  // and about Attack, the one level a weapon of its kind asks for; its 33 Hunter is to catch the kebbit.
+  // The harpoon's one sentence of it rules out an Attack level, not every need, so the page does not say
+  // outright that nothing is needed (ruling 4): it names no requirement, and the sentence goes with the row.
+  // Its 33 Hunter is to catch the kebbit.
   'Barb-tail harpoon': {
-    sentence: 'Its ability to be wielded makes it a more convenient option for early-game players as it saves one inventory space and does not have a minimum Attack level requirement, unlike the highly sought after dragon harpoon.',
-    says: 'none',
+    requires: null,
+    sentence: null,
+    says: 'nothing',
+    note: 'Its ability to be wielded makes it a more convenient option for early-game players as it saves one inventory space and does not have a minimum Attack level requirement, unlike the highly sought after dragon harpoon.',
   },
+  // The pages of the top and the robe are not saved; the page of their set says what wearing them asks, for
+  // the elite ones as for the others (ruling 4: the page of the set). Pest Control's points are how they are
+  // got, the business of the milestones.
+  ...Object.fromEntries(['Void knight top', 'Void knight robe'].map((page) => [page, {
+    requires: all(...['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'magic'].map((name) => skill(name, 42)), skill('prayer', 22)),
+    page: 'Void Knight equipment',
+    sentence: 'To buy or equip any of the items (besides the seal), a player must have 42 Attack, Strength, Defence, Hitpoints, Ranged, and Magic, along with 22 Prayer.',
+    says: 'requirement',
+  }])),
+  ...Object.fromEntries(['Elite void top', 'Elite void robe'].map((page) => [page, {
+    requires: all(...['attack', 'strength', 'defence', 'magic', 'hitpoints', 'ranged'].map((name) => skill(name, 42)), skill('prayer', 22)),
+    page: 'Elite Void Knight equipment',
+    sentence: 'Like regular Void Knight equipment, Elite Void requires the following skills to be worn: 42 Attack, Strength, Defence, Magic, Hitpoints and Ranged, as well as 22 Prayer.',
+    says: 'requirement',
+  }])),
+  // "No requirements" in other words than the patterns know.
   'Obsidian cape': {
     sentence: 'Due to its lack of requirements and high defensive bonuses, it is a popular choice for players who lack a fire cape or a Cape of Accomplishment.',
     says: 'none',
@@ -182,24 +226,33 @@ const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 const contentOf = ({ requires, page, sentence, says, note = null }) => JSON.stringify([requires, page, sentence, says, note]);
 
-// candidates: [{ name, page }]. pages: Map<title, { title, timestamp, content }> (wearPagesOf). quests:
-// the names of the quests. overrides: OVERRIDES. before: the table as it stands, or null.
+// candidates: [{ name, page }]. pages: Map<title, { title, timestamp, content }> (wearPagesOf), a page also
+// under each title the wiki redirected to it. quests: the names of the quests. overrides: OVERRIDES.
+// before: the table as it stands, or null.
 // → { table, also, unread }: the table; per page the later sentences that ask for something the row
 // does not hold, for the person who reads it; and the pages that are not saved, which get no row.
+// A row is named by the title the wiki answered with ("Dragon shortsword" for "Dragon sword"), which the
+// app finds an item by once the item index takes the new title too. A name stands once however it is
+// written ("amethyst dart"). An item whose own page is not saved gets a row where an override quotes
+// another saved page: of its set or of its family (ruling 4).
 export function buildWearRequirements({ candidates, pages, quests, overrides = OVERRIDES, before = null }) {
   const names = new Map();
-  for (const { name, page } of candidates) names.set(page, [...(names.get(page) ?? []), name]);
+  for (const { name, page } of candidates) {
+    const known = names.get(page) ?? [];
+    if (!known.some((each) => each.toLowerCase() === name.toLowerCase())) names.set(page, [...known, name]);
+  }
   const reviewed = new Set((before?.rows ?? []).filter((row) => row.reviewed === true).map(contentOf));
-  const unread = [...names.keys()].filter((page) => !pages.has(page)).sort(byCodeUnit);
+  const readable = (page) => pages.has(page) || pages.has(overrides[page]?.page);
+  const unread = [...names.keys()].filter((page) => !readable(page)).sort(byCodeUnit);
   const also = new Map();
   let newest = '';
 
-  const rows = [...names.keys()].filter((page) => pages.has(page)).sort(byCodeUnit).map((page) => {
-    const saved = pages.get(page);
-    const { also: later, ...proposed } = proposeWear(saved.content, { quests });
-    const { requires, sentence, says, note, page: quoted } = { page, ...proposed, ...(overrides[page] ?? {}) };
+  const rows = [...names.keys()].filter(readable).sort(byCodeUnit).map((page) => {
+    const saved = pages.get(page) ?? null;
+    const { also: later, ...proposed } = saved === null ? { also: [], requires: null, sentence: null, says: 'nothing' } : proposeWear(saved.content, { quests });
+    const { requires, sentence, says, note, page: quoted } = { page: saved?.title ?? page, ...proposed, ...(overrides[page] ?? {}) };
     if (overrides[page] === undefined && later.length > 0) also.set(page, later);
-    const day = (pages.get(quoted)?.timestamp ?? saved.timestamp ?? '').slice(0, 10);
+    const day = (pages.get(quoted)?.timestamp ?? saved?.timestamp ?? '').slice(0, 10);
     if (day > newest) newest = day;
     const row = { names: names.get(page), requires, page: quoted, sentence, says, ...(note === undefined ? {} : { note }) };
     return { ...row, reviewed: reviewed.has(contentOf(row)) };
@@ -232,8 +285,10 @@ async function main(argv) {
   const candidates = await upgradeCandidates(saved);
   const { table, also, unread } = buildWearRequirements({ candidates, pages, quests, before });
   if (table.rows.length < MIN_PAGES) throw new Error(`${table.rows.length} pages read, expected at least ${MIN_PAGES}; nothing written`);
-  for (const page of Object.keys(OVERRIDES).filter((title) => !table.rows.some((row) => row.page === title))) console.log(`an override without a row: ${page}`);
+  for (const page of Object.keys(OVERRIDES).filter((title) => !candidates.some((candidate) => candidate.page === title) || unread.includes(title))) console.log(`an override without a row: ${page}`);
   for (const page of unread) console.log(`the page is not saved, so it gets no row: ${page}`);
+  const faults = unreadFaults(unread);
+  for (const fault of faults) console.error(fault);
   for (const row of table.rows.filter((each) => !each.reviewed)) {
     console.log(`to read: ${row.names.join(', ')} [${row.says}${row.requires === null ? '' : `: ${describeReq(row.requires)}`}] ${row.sentence ?? ''}`);
     for (const sentence of also.get(row.page) ?? []) console.log(`    it also says: ${sentence}`);
@@ -241,6 +296,7 @@ async function main(argv) {
 
   writeFileSync(path.resolve(out), fileText(table));
   console.log(`${table.rows.length} rows written, ${table.rows.filter((row) => !row.reviewed).length} to read → ${path.resolve(out)}`);
+  if (faults.length > 0) process.exitCode = 1;
 }
 
 // Only when run as a script: the tests import the functions above without writing anything.
