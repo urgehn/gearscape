@@ -330,7 +330,7 @@ describe('the wiki pages of the skilling places', () => {
   it('every page is sound for every bank, with and without levels', () => {
     for (const page of ['Shooting Stars', 'Forestry/Strategies', 'Guardians of the Rift/Strategies', 'Volcanic Mine', 'Tempoross/Strategies', 'Wintertodt/Strategies', 'Zalcano/Strategies', 'Abyss/Strategies', 'Golem crafting', 'Trouble Brewing/Strategies', 'Hallowed Sepulchre/Strategies', 'Sulliuscep/Strategies', 'Fishing Trawler/Strategies', 'Blast mine/Strategies', 'Sandstone rocks', 'Blast Furnace/Strategies', "Sorceress's Garden", 'Tangleroot/Strategies']) {
       const activity = skillingActivity(page);
-      for (const name of ['early', 'late', 'skiller', 'skiller-low']) {
+      for (const name of ['early', 'mid', 'late', 'edge', 'void', 'sets', 'skiller', 'skiller-low']) {
         for (const skills of [null, { ...HIGH, mining: 45, woodcutting: 45, attack: 30 }]) {
           for (const { label } of activity.variants) for (const mode of ['bank', 'recommended']) setup(activity, holding(name, skills), { label, mode });
         }
