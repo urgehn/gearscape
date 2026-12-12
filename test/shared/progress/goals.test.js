@@ -4,7 +4,7 @@
 // from the fixtures, with the working beside it.
 import { describe, expect, it } from 'vitest';
 import { formatNumber } from '../../../src/shared/format.js';
-import { buildGoals } from '../../../src/shared/progress/goals.js';
+import { buildGoals, missingWords } from '../../../src/shared/progress/goals.js';
 import { rankGoals } from '../../../src/shared/progress/rank.js';
 import { questKey } from '../../../src/shared/requirements/evaluate.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -351,6 +351,21 @@ describe('goals', () => {
 
 // A set of goals made for the test: invented quests of skill levels, on an account with Agility 60
 // and Thieving 50 at the xp of those levels.
+describe('goals: the line of what is missing', () => {
+  it('goals: missingWords says how far the account is, and that an item was not found', () => {
+    const unit = (leaf, choice = null) => ({ status: 'unmet', text: leaf.reason.params.text, leaves: [leaf], choice });
+    const leafOf = (req, text, more = {}, params = {}) => ({ req, reason: reason('REQ_MISSING', { text, ...params }), gap: null, ...more });
+    expect(missingWords(unit(leafOf({ t: 'qp', points: 343 }, '343 quest points', {}, { have: 303 })))).toBe('343 quest points (you have 303)');
+    expect(missingWords(unit(leafOf({ t: 'qp', points: 343 }, '343 quest points')))).toBe('343 quest points');
+    expect(missingWords(unit(leafOf({ t: 'ca', tier: 'Hard' }, 'Hard Combat Achievements', { gap: 168 })))).toBe('Hard Combat Achievements (168 more points)');
+    expect(missingWords(unit(leafOf({ t: 'ca', tier: 'Hard' }, 'Hard Combat Achievements', { gap: 1 })))).toBe('Hard Combat Achievements (1 more point)');
+    expect(missingWords(unit(leafOf({ t: 'item', anyOf: [1], names: ['Mimic'] }, 'Mimic')))).toBe('Mimic (item not found)');
+    expect(missingWords(unit(leafOf({ t: 'quest', quest: 'Test Quest One' }, 'Test Quest One')))).toBe('Test Quest One');
+    // A choice is named by its ways, whatever the account has of them.
+    expect(missingWords(unit(leafOf({ t: 'skill', skill: 'agility', level: 65 }, 'Agility 65 or Rope', {}, { have: 60 }), { key: 'choice:0' }))).toBe('Agility 65 or Rope');
+  });
+});
+
 describe('goals: skill goals', () => {
   const skill = (name, level) => ({ t: 'skill', skill: name, level });
   const all = (...of) => ({ t: 'all', of });
@@ -396,7 +411,7 @@ describe('goals: skill goals', () => {
     const agility = byId(goals, 'skill:agility');
     // 449,428 xp at 65 − 273,742 at 60 = 175,686 to go.
     expect(agility.extra[1]).toEqual(reason('GOAL_XP', { xp: 175686, skill: 'Agility', level: 65 }));
-    expect(agility).toMatchObject({ requires: skill('agility', 65), status: 'unmet', done: false, line: reason('GOAL_MISSING', { items: ['Agility 65'] }) });
+    expect(agility).toMatchObject({ requires: skill('agility', 65), status: 'unmet', done: false, line: reason('GOAL_MISSING', { items: ['Agility 65 (you have 60)'] }) });
     expect(agility.leaves[0].gap).toBe(175686);
     expect(agility.leads).toEqual(reason('GOAL_LEADS_TO', { n: 3, items: ['Test Quest One', 'Test Quest Four', 'Test Quest Seven'] }));
     // Thieving 55: 65,303 xp from 50.

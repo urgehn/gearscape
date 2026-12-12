@@ -10,6 +10,7 @@ import { formatGp, formatNumber, slugOf } from '../format.js';
 import { COINS, PLATINUM_TOKEN } from '../items/owned.js';
 import { CA_TIERS, caPoints } from '../progress/combat.js';
 import { SKILLS, xpForLevel } from '../skills.js';
+import { proofOf } from './proofs.js';
 
 const PLATINUM_TOKEN_GP = 1000;
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
@@ -266,11 +267,13 @@ function evaluateDiary(req, account) {
 function evaluateQp(req, account, ctx) {
   if (!isNumber(req.points)) return leaf(req, 'unknown');
   const exact = sectionValue(account, 'questPoints');
-  if (isRecord(exact) && Number.isInteger(exact.points) && exact.points >= 0) return leaf(req, exact.points >= req.points ? 'met' : 'unmet');
+  if (isRecord(exact) && Number.isInteger(exact.points) && exact.points >= 0) return leaf(req, exact.points >= req.points ? 'met' : 'unmet', exact.points);
   const bounds = questPointBounds(account, ctx);
   if (bounds === null) return leaf(req, 'unknown');
-  if (bounds.lower >= req.points) return leaf(req, 'met');
-  return leaf(req, bounds.upper < req.points ? 'unmet' : 'unknown');
+  // The number the account has, only where the two bounds leave one.
+  const have = bounds.lower === bounds.upper ? bounds.lower : null;
+  if (bounds.lower >= req.points) return leaf(req, 'met', have);
+  return leaf(req, bounds.upper < req.points ? 'unmet' : 'unknown', have);
 }
 
 // Every quest (the review of stage 3b part 1, finding 5: the Quest point cape's "completed all
@@ -334,6 +337,16 @@ function evaluateKc(req, ctx) {
   return leaf(req, kc >= req.n ? 'met' : 'unmet');
 }
 
+// A line in the wiki's words: its mark (D8) answers it, else what proves it (proofs.js), which says
+// yes, and no only where the rule is known whole. Not known otherwise.
+function evaluateManual(req, account, ctx) {
+  if (marked(account, manualMarkId(req.text))) return leaf(req, 'met');
+  const proof = proofOf(req.text);
+  if (proof === null) return leaf(req, 'unknown');
+  const { status } = evaluateReq(proof.req, ctx);
+  return leaf(req, status === 'met' || (proof.exact && status === 'unmet') ? status : 'unknown');
+}
+
 const countOf = (ctx, id) => (ctx.counts instanceof Map ? ctx.counts.get(id) ?? 0 : 0);
 
 // What not finding something says. Finding is positive knowledge whichever container it was seen
@@ -383,7 +396,7 @@ function evaluateGroup(req, ctx) {
 //        null or left out where it is missing, and the leaves that read them are then not known.
 // Returns { status, missing, have, xpGap }: `missing` lists the single requirements that are not
 // met or not known, in order; `have` is the account's level for a single skill or combat
-// requirement; `xpGap` the xp still needed where the xp is known.
+// requirement, and its count for quest points; `xpGap` the xp still needed where the xp is known.
 export function evaluateReq(req, ctx) {
   const context = ctx ?? {};
   const account = context.account ?? null;
@@ -401,8 +414,7 @@ export function evaluateReq(req, ctx) {
     case 'item': return evaluateItem(req, context);
     case 'gp': return evaluateGp(req, context);
     case 'unlock': return evaluateUnlock(req, account, req.id);
-    // Only the user can answer it, with its mark (D8): met, or not known; never unmet.
-    case 'manual': return leaf(req, marked(account, manualMarkId(req.text)) ? 'met' : 'unknown');
+    case 'manual': return evaluateManual(req, account, context);
     case 'slayerUnlock': return evaluateSlayerUnlock(req, account);
     case 'slayerTask': return evaluateSlayerTask(req, context);
     case 'all':
@@ -423,7 +435,12 @@ export function markOf(req, ctx) {
   const at = (id) => (typeof id === 'string' ? { id, have: marked(account, id) } : null);
   switch (req?.t) {
     case 'unlock': return isName(req.id) && req.id.startsWith('progress:') ? at(req.id) : null;
-    case 'manual': return at(manualMarkId(req.text));
+    case 'manual': {
+      // Where the synced account proves the line, there is nothing left to confirm.
+      const { status } = evaluateReq(req, ctx);
+      const mark = at(manualMarkId(req.text));
+      return mark !== null && (mark.have || status === 'unknown') ? mark : null;
+    }
     case 'quest': {
       if (req.state !== 'partial') return null;
       const state = findQuestState(account, req.quest, ctx?.questParts ?? null);

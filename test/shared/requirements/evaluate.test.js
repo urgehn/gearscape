@@ -748,6 +748,9 @@ describe('evaluateReq: progress', () => {
     expect(statusOf(qp(2), counted, ctx)).toBe('met');
     expect(statusOf(qp(3), counted, ctx)).toBe('unmet');
     expect(statusOf(qp(3), counted)).toBe('unmet');
+    // The count goes with the answer, where the account gives one number.
+    expect(evaluateReq(qp(3), { account: counted, ...ctx }).have).toBe(2);
+    expect(evaluateReq(qp(1000), { account: some, ...ctx }).have).toBeNull();
     // Without the table, and for a number that is none, not known.
     expect(statusOf(qp(3), some)).toBe('unknown');
     expect(questPointBounds(some, {})).toBeNull();

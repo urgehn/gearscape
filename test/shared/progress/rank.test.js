@@ -249,7 +249,7 @@ describe('rank: on models made for the test', () => {
     // line only the user can confirm (5 × 0.9 ÷ 2.1 ≈ 2.14) and the Combat Achievement goal 30
     // points short (readiness 1 − 30 ÷ 300 = 0.9, effort 30 ÷ 40 = 0.75: 4 × 0.9 ÷ 1.75 ≈ 2.06).
     const diary = goal('diary:test-area:easy', 'diary', { status: 'unknown', leaves: [unknownManual], line: reason('GOAL_UNKNOWN', { items: ['Reach 30 test kills'] }), basis: { tasks: 11 } });
-    const ca = goal('ca:hard', 'ca', { status: 'unmet', leaves: [caLeaf(30)], line: reason('GOAL_MISSING', { items: ['Hard Combat Achievements'] }), basis: { need: 30 } });
+    const ca = goal('ca:hard', 'ca', { status: 'unmet', leaves: [caLeaf(30)], line: reason('GOAL_MISSING', { items: ['Hard Combat Achievements (30 more points)'] }), basis: { need: 30 } });
     const ranked = rankGoals([...nowModel(), diary, ca]);
 
     expect(TOP_SEATS).toEqual(['diary', 'ca']);

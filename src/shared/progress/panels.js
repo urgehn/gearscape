@@ -178,12 +178,18 @@ function diaryPanel(goal, catalogue, ctx) {
 
 // --- Combat Achievements ------------------------------------------------------------------------
 
+// The name of the group of the tasks no monster is named for.
+const ANY_MONSTER = 'Any monster';
+
 // The boss of a group of Combat Achievement tasks (catalogue.caByGroup): its key where the group is
-// a boss of boss-keys.json, its row of the boss list where it has one, else the monster's name.
+// a boss of boss-keys.json, its row of the boss list where it has one, else the monster's name. The
+// wiki writes "None" for a task done on any monster ("Deal 100 damage to creatures using undead
+// thralls").
 export function caGroupBoss(key, tasks, rows) {
   const bossKey = typeof key === 'string' && !key.startsWith('monster:') ? key : null;
   const row = bossKey === null ? null : rowByKey(rows, bossKey);
   const monster = listOf(tasks).map((task) => task?.monster).find(isText) ?? (typeof key === 'string' && key.startsWith('monster:') ? key.slice('monster:'.length) : null);
+  if (bossKey === null && isText(monster) && monster.trim().toLowerCase() === 'none') return { key: null, monster: null, name: ANY_MONSTER, state: null, activityId: null };
   return {
     key: bossKey,
     monster: isText(monster) ? monster : null,

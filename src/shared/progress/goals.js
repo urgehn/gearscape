@@ -194,6 +194,19 @@ export function leafUnits(leaves) {
   return units;
 }
 
+// unit: a unit of leafUnits() that is not met. → its words in the line of a goal: those of the
+// requirement, and how far the account is from it where that is known: "343 quest points (you have
+// 303)", "Hard Combat Achievements (168 more points)". An item is said not to be found, so that
+// "Mimic" is not read as the boss. A choice keeps its own words.
+export function missingWords(unit) {
+  const [leaf] = unit.leaves;
+  if (unit.choice !== null) return unit.text;
+  if (leaf.req?.t === 'item') return `${unit.text} (item not found)`;
+  if (leaf.req?.t === 'ca' && isNumber(leaf.gap)) return `${unit.text} (${formatNumber(leaf.gap)} more ${leaf.gap === 1 ? 'point' : 'points'})`;
+  const have = leaf.reason?.params?.have;
+  return isNumber(have) ? `${unit.text} (you have ${formatNumber(have)})` : unit.text;
+}
+
 // unit: a unit of leafUnits() that is a choice. → its alternatives, each the leaves it holds, in
 // the order of the choice.
 export function alternativesOf(unit) {
@@ -208,7 +221,7 @@ export function alternativesOf(unit) {
 function lineOf(leaves) {
   const hard = leafUnits(leaves.filter((leaf) => !leaf.soft));
   const unmet = hard.filter((unit) => unit.status === 'unmet');
-  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map((unit) => unit.text)));
+  if (unmet.length > 0) return reason('GOAL_MISSING', shortList(unmet.map(missingWords)));
   const unknown = hard.filter((unit) => unit.status === 'unknown');
   if (unknown.length > 0) return reason('GOAL_UNKNOWN', shortList(unknown.map((unit) => unit.text)));
   return reason('GOAL_MET');

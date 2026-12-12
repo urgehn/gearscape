@@ -402,6 +402,8 @@ describe('dry run: the progress check', () => {
     expect(imports.filter((line) => line.includes('src/'))).toEqual([
       "import { applyPartial, caMarkId, diaryMarkId, emptyAccount, manualMarkId, sectionValue } from '../src/shared/account.js';",
       "import { slugOf } from '../src/shared/format.js';",
+      // The table of what proves a line in the wiki's words; its rules are read by the check itself.
+      "import { proofOf } from '../src/shared/requirements/proofs.js';",
       "import { SKILLS } from '../src/shared/skills.js';",
     ]);
   });

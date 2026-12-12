@@ -8,7 +8,7 @@ import { describeReq } from '../requirements/evaluate.js';
 import { checkReason } from '../setup/reasons.js';
 import { SKILLS, xpForLevel } from '../skills.js';
 import { caPoints } from './combat.js';
-import { LIST_SHOWN, leafUnits } from './goals.js';
+import { LIST_SHOWN, leafUnits, missingWords } from './goals.js';
 import { GROUPS, SEAT_GROUPS, TOP, TOP_PER_TYPE, TOP_SEATS, stepOrder } from './rank.js';
 
 const SKILL_KEYS_BY_NAME = new Map(SKILLS.map(({ key, name }) => [name, key]));
@@ -77,7 +77,7 @@ function goalProblems(goal, group) {
   const unknownUnits = units.filter((unit) => unit.status === 'unknown');
   if (unmetUnits.length > 0) {
     if (code !== 'GOAL_MISSING') say(`its line is ${code} with an unmet leaf`);
-    else if (!sameList(goal.line.params, unmetUnits.map((unit) => unit.text))) say('GOAL_MISSING does not name its unmet leaves');
+    else if (!sameList(goal.line.params, unmetUnits.map(missingWords))) say('GOAL_MISSING does not name its unmet leaves');
   } else if (unknownUnits.length > 0) {
     if (code !== 'GOAL_UNKNOWN') say(`its line is ${code} with unknown leaves only`);
     else if (!sameList(goal.line.params, unknownUnits.map((unit) => unit.text))) say('GOAL_UNKNOWN does not name its unknown leaves');
@@ -103,8 +103,11 @@ function numberProblems(goal, account, caTiers) {
   const say = (text) => problems.push(`${goal.id}: ${text}`);
   const skills = sectionValue(account, 'skills');
   const levelOf = (skill) => (isObject(skills?.[skill]) && Number.isFinite(skills[skill].level) ? skills[skill].level : null);
+  // The exporter's count; without it the points are worked out from the quests, which is not held here.
+  const questPoints = sectionValue(account, 'questPoints')?.points ?? null;
   for (const leaf of listOf(goal.leaves)) {
     if (leaf.reason?.code !== 'REQ_MISSING' || leaf.reason.params?.have === undefined) continue;
+    if (leaf.req.t === 'qp' && questPoints === null) continue;
     const levels = isObject(skills) ? Object.fromEntries(Object.entries(skills).map(([skill, stat]) => [skill, stat?.level])) : null;
     const sumOf = (skillsOf) => {
       const each = listOf(skillsOf).map(levelOf);
@@ -112,7 +115,8 @@ function numberProblems(goal, account, caTiers) {
     };
     const have = leaf.req.t === 'skill' ? levelOf(leaf.req.skill)
       : leaf.req.t === 'skillSum' ? sumOf(leaf.req.skills)
-        : leaf.req.t === 'combat' ? combatLevel(levels) : null;
+        : leaf.req.t === 'combat' ? combatLevel(levels)
+          : leaf.req.t === 'qp' ? questPoints : null;
     if (have !== leaf.reason.params.have) say(`REQ_MISSING says ${leaf.reason.params.have} of ${describeReq(leaf.req)}, the account has ${have}`);
   }
   const points = caPoints(sectionValue(account, 'ca'), caTiers ?? null);

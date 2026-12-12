@@ -19,6 +19,7 @@
 import { performance } from 'node:perf_hooks';
 import { applyPartial, caMarkId, diaryMarkId, emptyAccount, manualMarkId, sectionValue } from '../src/shared/account.js';
 import { slugOf } from '../src/shared/format.js';
+import { proofOf } from '../src/shared/requirements/proofs.js';
 import { SKILLS } from '../src/shared/skills.js';
 import { testAccount } from './smoke-profile.mjs';
 
@@ -430,6 +431,12 @@ export function ownQuestPoints(account, data) {
   return { ...bounds };
 }
 
+// → the one number of quest points the check gives the account, or null where it has only bounds.
+const ownQuestPointCount = (account, data) => {
+  const bounds = ownQuestPoints(account, data);
+  return bounds !== null && bounds.lower === bounds.upper ? bounds.lower : null;
+};
+
 const caTierNamed = (tier) => CA_TIERS.find(([name]) => lower(name) === lower(tier))?.[0] ?? null;
 
 // → the account's Combat Achievement points by this check's reading: the sum over the six tiers of the
@@ -584,7 +591,15 @@ export function ownTree(req, account, data) {
       return complete ? 'unmet' : 'unknown';
     }
     case 'unlock': return answer(own(account?.manual?.unlocks, req.id));
-    case 'manual': return markedBy(account, manualMarkId(req.text)) ? 'met' : 'unknown';
+    case 'manual': {
+      if (markedBy(account, manualMarkId(req.text))) return 'met';
+      const proof = proofOf(req.text);
+      if (proof === null) return 'unknown';
+      // What kill counts and items prove is not read here. The Warriors' Guild asks for levels alone.
+      if (!proof.exact) return null;
+      const ways = proof.req.of.map((way) => ownStatus(way, account, data));
+      return ways.includes('met') ? 'met' : ways.every((way) => way === 'unmet') ? 'unmet' : 'unknown';
+    }
     case 'slayerUnlock': {
       const unlocks = sectionValue(account, 'slayer')?.unlocks;
       return isRecord(unlocks) ? answer(own(unlocks, req.key)) : 'unknown';
@@ -853,7 +868,8 @@ export function progressCheck(views, form, data) {
       };
       const have = leaf.req?.t === 'skill' ? own(skills, leaf.req.skill)?.level ?? null
         : leaf.req?.t === 'skillSum' ? sum(leaf.req.skills)
-          : leaf.req?.t === 'combat' ? ownCombatLevel(account) : undefined;
+          : leaf.req?.t === 'combat' ? ownCombatLevel(account)
+            : leaf.req?.t === 'qp' ? ownQuestPointCount(account, data) : undefined;
       if (have !== undefined && have !== params.have) fault('numberForUnknown', `${goal.id}: REQ_MISSING says ${params.have} of ${ownWords(leaf.req)}, the account has ${have}`);
     }
     for (const extra of listOf(goal.extra).filter(isReason)) {
@@ -870,6 +886,24 @@ export function progressCheck(views, form, data) {
       }
     }
     if (listOf(goal.why?.params?.terms).includes('points') && caPoints === null) fault('numberForUnknown', `${goal.id}: GOAL_WHY names points the check does not know`);
+  };
+
+  // The words the line of a goal names an unmet requirement by: its own, and how far the account is
+  // from it where the check knows that.
+  const missingWords = (req) => {
+    const words = ownWords(req);
+    if (words === null) return null;
+    const skills = sectionValue(account, 'skills');
+    const levels = req.t === 'skillSum' ? listOf(req.skills).map((key) => own(skills, key)?.level) : [];
+    const have = req.t === 'skill' ? own(skills, req.skill)?.level
+      : req.t === 'skillSum' ? (levels.length > 0 && levels.every(Number.isFinite) ? levels.reduce((total, level) => total + level, 0) : null)
+        : req.t === 'combat' ? ownCombatLevel(account)
+          : req.t === 'qp' ? ownQuestPointCount(account, data) : null;
+    if (Number.isFinite(have)) return `${words} (you have ${grouped(have)})`;
+    const threshold = req.t === 'ca' ? thresholdOf(data, caTierNamed(req.tier)) : null;
+    if (threshold === null || caPoints === null) return words;
+    const left = threshold - caPoints;
+    return `${words} (${grouped(left)} more ${left === 1 ? 'point' : 'points'})`;
   };
 
   // One goal: its leaves against each other and against the check, its line, its group.
@@ -912,7 +946,7 @@ export function progressCheck(views, form, data) {
       const items = listOf(params.items);
       for (const unit of mine) {
         const at = said.indexOf(unit);
-        const own = unit.choice === null ? ownWords(unit.leaves[0].req) : unit.choice.text;
+        const own = unit.choice === null ? missingWords(unit.leaves[0].req) : unit.choice.text;
         const words = own ?? unit.leaves[0].key;
         if (goal.line?.code !== 'GOAL_MISSING' || at === -1) fault('unmetUnsaid', `${goal.id}: ${words} is unmet and its line does not name it`);
         else if (at < PROGRESS_RULES.listShown ? own !== null && items[at] !== own : (params.more ?? 0) < said.length - PROGRESS_RULES.listShown) {

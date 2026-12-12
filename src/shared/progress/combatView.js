@@ -126,7 +126,7 @@ export function combatView({ account = null, catalogue = null, rows = [] } = {})
     const groupLines = [];
     if (known && open.length > 0 && worth !== null) groupLines.push(reason('CA_GROUP_LEFT', { n: open.length, points: worth }));
     if (!known && listed.length > 0) groupLines.push(reason('CA_GROUP_UNKNOWN', { n: listed.length }));
-    if (boss.activityId === null) groupLines.push(reason('CA_NO_SETUP', { monster: boss.name }));
+    if (boss.activityId === null && (boss.key !== null || boss.monster !== null)) groupLines.push(reason('CA_NO_SETUP', { monster: boss.name }));
     return { ...boss, tasks: listed, lines: groupLines };
   }).sort((a, b) => statePlace(a) - statePlace(b) || byName(a.name, b.name) || (a.key ?? '').localeCompare(b.key ?? ''));
 

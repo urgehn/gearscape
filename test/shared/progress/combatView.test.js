@@ -117,9 +117,13 @@ describe('combatView', () => {
     const worth = open.reduce((sum, task) => sum + { Easy: 1, Medium: 2, Hard: 3, Elite: 4, Master: 5, Grandmaster: 6 }[task.tier], 0);
     expect(amoxliatl.lines).toEqual([reason('CA_GROUP_LEFT', { n: open.length, points: worth })]);
     // A monster no row names has no setup.
-    const none = view.groups.find((group) => group.key === null);
+    const none = view.groups.find((group) => group.key === null && group.monster !== null);
     expect(none.activityId).toBeNull();
     expect(none.lines.at(-1)).toEqual(reason('CA_NO_SETUP', { monster: none.name }));
+    // "Sit Back and Relax" names no monster (the wiki writes "None"): there is no setup to miss.
+    const any = view.groups.find((group) => group.tasks.some((task) => task.name === 'Sit Back and Relax'));
+    expect(any).toMatchObject({ key: null, monster: null, name: 'Any monster', activityId: null });
+    expect(any.lines.map((line) => line.code)).not.toContain('CA_NO_SETUP');
   });
 
   it('combatView: order tier says why, easiest first, then by the wiki id', () => {
