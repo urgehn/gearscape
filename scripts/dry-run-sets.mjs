@@ -546,7 +546,8 @@ const count = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
 //   slotLeftEmpty         one of the 28 slots that the wiki fills holds nothing while food of the curated
 //                         class is left in the bank; not for a skilling activity
 //   switchLeftEmpty       a gear-switch cell said to be without a stand-in while a candidate of its role is
-//                         held, in use or not, whole, not marked, of the item's class and slot
+//                         held, in use or not, whole, not marked, of the item's class and slot; not for a
+//                         piece of a set that is of no class (a Void helm)
 //                         (ammunition of its kind, no blessing, fired by a weapon the setup wears or the
 //                         grid holds), and within the limit under a risk profile whose switch is on
 //   specialLeftEmpty      the same for a special-attack cell; none for a poisoned name
@@ -747,6 +748,9 @@ export function switchCheck(view, own) {
       }
       if (group.row === null || role === null || !group.cells.every((cell) => ['missing', 'spare'].includes(cell.status))) continue;
       if (total(data.resolve(group.ref.wikiName, null)) > 0 || WHOLE_SET.test(group.ref.wikiName) || OWN_JOB.test(group.ref.wikiName) || (role.kind === 'special' && role.poisoned)) continue;
+      // A piece of a set that is of no class (a Void helm) does its job with the rest of the set alone: the app
+      // stands nothing of a table in for it, also what a table wears for a form of what it lists on a task.
+      if (role.cls === null && SET_PIECE.test(group.ref.wikiName)) continue;
       // What fills the slot of a setup does nothing of what an item of no class is worn for.
       const found = firstCandidate(role, setups, carried, (id, kind) => refused(id) === null && !(kind === 'fill' && role.cls === null) && !SET_PIECE.test(name(id)) && !(result.context?.onTask !== true && TASK_HELM.test(name(id))));
       if (found) {

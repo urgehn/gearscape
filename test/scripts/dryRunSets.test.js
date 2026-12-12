@@ -62,9 +62,9 @@ const SIRE_BANK = [
 // setup and the inventories below it, which in bank mode take their stand-ins from what the setup
 // wears and carries. → { views: [SetupView], own: { data, account, setups } }, own for switchCheck():
 // the bank-mode setups of the tables are the dry run's own built setups.
-function shown(activity, account, data, mode = 'bank') {
+function shown(activity, account, data, mode = 'bank', task = {}) {
   const ctx = fx.contextFor(account);
-  const call = fx.callFor(activity, null);
+  const call = fx.callFor(activity, null, task);
   const summaries = summariseVariants(ctx, call);
   const build = (variant, as) => {
     const result = buildSetup(ctx, { ...call, variant, summaries }, as);
@@ -200,6 +200,23 @@ describe('dry run: the switch check', () => {
     expect(switchCheck(pair.views[0], pair.own).faults).toEqual([]);
     leaveEmpty(cellNamed(pair.views[0], 'Zaryte crossbow').cell);
     expect(faultsOf(switchCheck(pair.views[0], pair.own))).toEqual({ ...none(), switchLeftEmpty: 1 });
+  });
+
+  it('dryRunSets: a Void helm of no class is left empty where the bank holds the imbued Black mask a table wears on a task, as the app leaves it', () => {
+    // The Ranged table names the imbued Slayer helmet, and wears the imbued Black mask of the bank on a task in its
+    // place (lesserForms.js). The grid switches to the Void ranger helm: the mask does not do what a piece of the
+    // Void set does, and the app stands nothing of a table in for a piece of no class of such a set.
+    const BLACK_MASK_I = 11774;
+    const page = fx.syntheticTables([
+      { label: 'Melee', slots: { weapon: ['Abyssal whip'], head: ['Torva full helm'] } },
+      { label: 'Ranged', slots: { weapon: ['Toxic blowpipe'], head: ['Slayer helmet (i)', 'Void ranger helm'] } },
+    ], [grid('Toxic blowpipe', 'Void ranger helm', 'Shark')]);
+    const task = { onTask: true, taskName: 'Abyssal demons', category: 'Abyssal Demons' };
+    const { views, own } = shown(page, holding([[ABYSSAL_WHIP], [TOXIC_BLOWPIPE], [BLACK_MASK_I], [SHARK, 20]]), dataOf(page), 'bank', task);
+    expect(own.setups.get(page.variants[1].id).slots.head.pick).toMatchObject({ ownedId: BLACK_MASK_I, wikiRow: 1 });
+    const melee = views[0];
+    expect(cellNamed(melee, 'Void ranger helm').cell).toMatchObject({ status: 'spare', standIn: null });
+    expect(switchCheck(melee, own).faults).toEqual([]);
   });
 
   it('dryRunSets: specialLeftEmpty, coveredWrong, standInNotDrawn, standInWrongRole and standInInRecommended, each on a doctored view, and none on a sound one', () => {

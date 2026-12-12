@@ -68,6 +68,13 @@ export function upgradedLike({ index }, id, reads) {
   return rows.find(({ ofId, where }) => where === undefined && reads.every((read) => read(index.equipmentFor(ofId)) === read(lesser)))?.ofId ?? null;
 }
 
+// id: a held item. cls: a style. onTask: the call is on a Slayer task. → whether the item is a form that does in the
+// style what the form a list names does (`same`), where it does: on a task the imbued Black mask is the imbued Slayer
+// helmet with Magic, which its bonuses do not say.
+export function doesAsListed({ index }, id, cls, { onTask = false } = {}) {
+  return listOf(tableOf(index).byForm.get(id)).some((row) => listOf(row.same).includes(cls) && (row.where !== 'task' || onTask));
+}
+
 // alt: an alternative of a list. row: what formsFor() answered for it. → the alternative as the list would have
 // written the form: its place, its notes and its conditions. `formOf`: the alternative it stands for.
 export function formAlt(index, alt, row) {

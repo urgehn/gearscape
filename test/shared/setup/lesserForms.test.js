@@ -8,7 +8,7 @@ import { coverageOf } from '../../../src/shared/setup/coverage.js';
 import { formsFor } from '../../../src/shared/setup/lesserForms.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { riskProfile } from '../../../src/shared/setup/risk.js';
-import { accountWith, callFor, contextFor, index, syntheticTables } from './data.js';
+import { accountWith, callFor, contextFor, index, syntheticLoadouts, syntheticTables } from './data.js';
 
 const ABYSSAL_WHIP = 4151;
 const TOXIC_BLOWPIPE = 12926;
@@ -303,5 +303,39 @@ describe('lesser forms: the table', () => {
     const of = (listed) => formsFor(ctx, [SLAYER_HELMET_I], new Set(listed)).map(({ form }) => form);
     expect(of([SLAYER_HELMET_I])).toEqual(['Slayer helmet', 'Black mask (i)', 'Black mask']);
     expect(of([SLAYER_HELMET_I, BLACK_MASK_I])).toEqual(['Slayer helmet']);
+  });
+});
+
+describe('lesser forms: in an inventory', () => {
+  // A melee table that packs a magic switch, and a magic table whose list names the imbued helmet. The bank holds the
+  // imbued mask, which the magic table wears on a task, and neither the hat nor the helmet.
+  const page = (melee) => syntheticLoadouts([
+    { label: 'Melee', slots: { weapon: ['Abyssal whip'], head: melee }, grids: [{ label: 'Melee/Mage', cells: ['Trident of the Swamp', 'Ancestral hat', 'Shark'] }] },
+    { label: 'Magic', slots: MAGIC },
+  ]);
+  const held = [ABYSSAL_WHIP, TRIDENT_OF_THE_SWAMP, BLACK_MASK_I, NEITIZNOT_FACEGUARD];
+  const hat = (melee, task = ON_TASK) => {
+    const activity = page(melee);
+    const ctx = contextFor(holding(...held));
+    const call = callFor(activity, activity.variants[0], task);
+    const result = buildSetup(ctx, call, 'bank');
+    return { result, cell: result.inventories[0].cells[1], problems: checkSetup(result, ctx, call) };
+  };
+
+  it('on a task the imbued mask stands in for the magic switch of the hat, and the check agrees', () => {
+    const { result, cell, problems } = hat(['Torva full helm', 'Neitiznot faceguard']);
+    expect(result.slots.head.pick).toMatchObject({ ownedId: NEITIZNOT_FACEGUARD });
+    expect(cell.standIn).toMatchObject({ ownedId: BLACK_MASK_I, cls: null });
+    expect(problems).toEqual([]);    // Off a task it does nothing for Magic.
+    const off = hat(['Torva full helm', 'Neitiznot faceguard'], { onTask: false, taskName: null, category: null });
+    expect(off.cell.standIn?.ownedId).not.toBe(BLACK_MASK_I);
+    expect(off.problems).toEqual([]);
+  });
+
+  it('where the setup wears it, the mask covers the hat, and the check agrees', () => {
+    const { result, cell, problems } = hat(['Slayer helmet (i)', 'Neitiznot faceguard']);
+    expect(result.slots.head.pick).toMatchObject({ ownedId: BLACK_MASK_I });
+    expect(cell.coveredBy).toMatchObject({ ownedId: BLACK_MASK_I, by: 'worn' });
+    expect(problems).toEqual([]);
   });
 });
