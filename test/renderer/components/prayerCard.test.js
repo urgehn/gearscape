@@ -101,6 +101,21 @@ describe('the "Attacks with" line', () => {
     expect([...markup.matchAll(/<img class="prayer-skill"/g)]).toHaveLength(1);
     expect(markup).toContain(`<img class="prayer-skill" src="${escapeHtml(skillIconUrl(CLASS_SKILLS.ranged))}" alt="Ranged" width="18" height="18" loading="lazy">`);
   });
+
+  it('gives a penetrating attack no icon, though it keeps its class, unlike the blockable one beside it', () => {
+    // A Kraken task: a blockable Magic (up to 13) and a Magic that goes through prayer (up to 28).
+    // Both keep the magic class, but only the one a prayer blocks carries a prayer-style icon.
+    const answer = prayerAnswer({ monsters: [monster('Kraken', [
+      { kind: 'magic', label: 'Magic', max: 13, through: false },
+      { kind: 'magic', label: 'Magic', max: 28, through: true },
+    ])], level: 99 });
+    const markup = card(answer);
+
+    // One icon, for the blockable Magic; the penetrating one is its text alone.
+    expect([...markup.matchAll(/<img class="prayer-skill"/g)]).toHaveLength(1);
+    expect(markup).toContain('<span class="prayer-attack"><span class="prayer-attack-text">Magic, up to 28</span></span>');
+    expect(markup).toContain('<span class="prayer-attack-text">Magic, up to 13</span>');
+  });
 });
 
 describe('the note and the line of old data', () => {

@@ -90,7 +90,11 @@ function partOf(part) {
 function attacksOf(attacks) {
   if (attacks.length === 0) return '';
   return html`<div class="prayer-attacks"><span class="prayer-attacks-label">${PRAYER_WORDS.attacksWith}</span><span class="prayer-attack-list">${attacks.map((attack) => {
-    const skill = CLASS_SKILLS[attack.kind] ?? null;
+    // Only an attack a protection prayer blocks (attack.prayer) carries a prayer-style icon: one
+    // that goes through prayer keeps its class (magic, ranged) but no overhead stops it, so the
+    // icon would suggest a prayer that does nothing. None, then, for penetrating, typeless and
+    // dragonfire alike.
+    const skill = attack.prayer == null ? null : CLASS_SKILLS[attack.kind] ?? null;
     return html`<span class="prayer-attack">${
       skill === null ? '' : html`<img class="prayer-skill" src="${skillIconUrl(skill)}" alt="${skill}" width="${SKILL_IMG}" height="${SKILL_IMG}" loading="lazy">`
     }<span class="prayer-attack-text">${PRAYER_WORDS.attack(attack)}</span></span>`;
