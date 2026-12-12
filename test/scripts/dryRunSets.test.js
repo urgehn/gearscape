@@ -383,6 +383,18 @@ describe('dry run: the switch check', () => {
     expect(switchCheck(view, own).faults.map((each) => each.problem)).toContainEqual(expect.stringMatching(/^standInWrongRole: .*Dragon axe .*cannot be used$/));
   });
 
+  it('dryRunSets: where a skill is trained in the gear of a fight, only a slot to heal with waits for food', () => {
+    const altar = fx.skillingActivity('Pay-to-play Prayer training');
+    const account = holding([[SHARK, 40]]);
+    const { views: [view], own } = shown(altar, account, dataOf(altar));
+    const problems = () => switchCheck(view, own).faults.map((each) => each.problem);
+    // The cells of the bones stand empty, and no food is missed there.
+    expect(view.result.inventories[0].cells.some((cell) => cell?.ref?.wikiName === 'Superior dragon bones' && cell.held === 0)).toBe(true);
+    expect(problems()).toEqual([]);
+    Object.assign(cellNamed(view, 'Saradomin brew(4)').cell, { status: 'missing', held: 0, have: 0, chosen: null });
+    expect(problems()).toEqual([expect.stringMatching(/^slotLeftEmpty: .*Saradomin brew\(4\) is left empty, and Shark is left in the bank$/)]);
+  });
+
   it("dryRunSets: the check's kinds are the app's", () => {
     expect(SWITCH_KINDS).toEqual(STAND_IN_KINDS);
     expect(SWITCH_FAULTS).toEqual(['slotLeftEmpty', 'switchLeftEmpty', 'specialLeftEmpty', 'coveredWrong', 'standInNotDrawn', 'standInWrongRole', 'standInInRecommended', 'setNotWorn']);

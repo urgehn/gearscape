@@ -191,7 +191,8 @@ const asksNoSlot = (slot) => slot === null || slot === undefined || slot === SPE
 //   { resolve(wikiName, slot) → [itemId], gearOf(id) → equipment row | null, nameOf(id),
 //     isBroken(id), holding(account) → { known, qty(id), marked(id) },
 //     tablesOf(view) → { tables: [OwnTable], byId, labels, roles }, cheap(id, limit) → boolean,
-//     foods: [{ page, ids }], skilling(activityId) → boolean, sets: { [setId]: Set },
+//     foods: [{ page, ids }], skilling(activityId) → boolean, trains(activityId) → boolean,
+//     heals(cell) → boolean, sets: { [setId]: Set },
 //     toolOf(wikiName) → { kind, skill, level, stands, replaced } | null, toolIds(kind) → [itemId] }
 // The readings it builds as it goes (names, pages, activities, accounts) are kept for the next view.
 export function switchCheckData(tables, values, { pageOf = null } = {}) {
@@ -450,6 +451,14 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
   const skillingPlaces = new Set(listOf(tables?.skilling?.places).filter((place) => place?.gear === 'skill').map((place) => place.id));
   const skillingSkills = new Set(listOf(tables?.skilling?.skills).map((row) => `skilling:${row.skill}`));
   const skilling = (activityId) => skillingBosses.has(activityId) || skillingPlaces.has(activityId) || skillingSkills.has(activityId);
+  // A place of skilling.json where a skill is trained in the gear of a fight: what its inventory packs
+  // for the skill is no slot for food. heals: whether the wiki packs a cell to heal with.
+  const fought = new Set(listOf(tables?.skilling?.places).filter((place) => place?.gear === 'combat').map((place) => place.id));
+  const trains = (activityId) => fought.has(activityId);
+  const heals = (cell) => {
+    const named = String(cell.ref?.wikiName ?? '').replace(/^Blighted /i, '');
+    return cell.cls === 'food' || /^Saradomin brew/i.test(named) || foods.some(({ page }) => lower(page) === lower(named.replace(/\s*\([^)]*\)$/, '')));
+  };
 
   // The tools of skilling.json by name: the kind ("pickaxe", "hammer"), the level of the skill one asks
   // for, and whether it does the job of the others of its kind or another does its.
@@ -466,7 +475,7 @@ export function switchCheckData(tables, values, { pageOf = null } = {}) {
   // The sets of the curated table, by id, as it writes them.
   const sets = isObject(tables?.equipmentSets?.sets) ? tables.equipmentSets.sets : {};
 
-  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling, sets, toolOf, toolIds };
+  return { resolve, gearOf, nameOf, isBroken, holding, tablesOf, cheap, foods, skilling, trains, heals, sets, toolOf, toolIds };
 }
 
 // --- The check of one view ---------------------------------------------------------------------
@@ -569,7 +578,8 @@ const count = (map, id) => map.set(id, (map.get(id) ?? 0) + 1);
 // → { faults: [{ fault, problem }], counts: { stoodIn: { [kind]: n }, covered, spare, empty } }
 //   Per inventory of the view (its own and those below it), in bank mode with a known bank:
 //   slotLeftEmpty         one of the 28 slots that the wiki fills holds nothing while food of the curated
-//                         class is left in the bank; not for a skilling activity
+//                         class is left in the bank; not for a skilling activity, and where a skill is
+//                         trained in the gear of a fight only a slot the wiki packs to heal with
 //   switchLeftEmpty       a gear-switch cell said to be without a stand-in while a candidate of its role is
 //                         held, in use or not, whole, not marked, of the item's class and slot
 //                         (ammunition of its kind, no blessing, fired by a weapon the setup wears or the
@@ -657,9 +667,10 @@ export function switchCheck(view, own) {
     const slots = listOf(inventory.cells).filter(isObject);
     counts.covered += cellsOf(inventory).filter((cell) => cell.status === 'covered').length;
     counts.spare += slots.filter((cell) => cell.status === 'spare').length;
-    const bare = slots.filter((cell) => cell.held === 0);
-    counts.empty += bare.length;
-    if (bare.length > 0 && !data.skilling(view.activity?.id)) {
+    const empty = slots.filter((cell) => cell.held === 0);
+    counts.empty += empty.length;
+    const bare = data.skilling(view.activity?.id) ? [] : data.trains(view.activity?.id) ? empty.filter(data.heals) : empty;
+    if (bare.length > 0) {
       // What the grid draws of a food, by the name each cell is drawn as.
       const drawnAs = (cell) => (['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref);
       const left = data.foods.find(({ ids }) => total(ids) > cellsOf(inventory).filter((cell) => cell.held > 0 && ids.includes(drawnAs(cell)?.id)).reduce((sum, cell) => sum + cell.held, 0));
