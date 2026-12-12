@@ -47,7 +47,8 @@ import { gearClass, weaponFacts } from './weapons.js';
 // setup names, nine of ten of at least five lists; to set aside a fill, which is an estimate by one
 // bonus, more than half of at least ten lists, and twice as many as say the opposite. The rest of the
 // lists that name both name them side by side.
-export const CLEAR = ({ shared, aAbove }) => shared >= 5 && aAbove * 10 >= shared * 9;
+const MIN_SHARED = 5;
+export const CLEAR = ({ shared, aAbove }) => shared >= MIN_SHARED && aAbove * 10 >= shared * 9;
 export const MOSTLY = ({ shared, aAbove, bAbove }) => shared >= 10 && aAbove * 2 > shared && aAbove >= 2 * bAbove;
 // The worn slots the rule is asked for: all but the weapon and the ammunition.
 export const ORDERED_SLOTS = Object.freeze(['head', 'cape', 'neck', 'body', 'shield', 'legs', 'hands', 'feet', 'ring']);
@@ -179,6 +180,14 @@ function isWeaker(row, other, cls, weaponRow) {
   return Math.min(strength, attack) < 0 && Math.max(strength, attack) <= 0;
 }
 
+// Whether an item can be worn for the job of another of its slot: it is of the class the job is of, and
+// it is no weaker in the fight. What an item with a condition of its own does (a Slayer helmet on a task)
+// is not in its bonuses. other: the equipment row of the one whose job it is.
+function doesItsJob(ctx, { row, id }, other, cls, weaponRow) {
+  return gearClass(row) === cls && !ONE_ELEMENT_ITEMS.includes(row.name)
+    && (listOf(ctx.conditionIndex?.rowsOf(id)).length > 0 || !isWeaker(row, other, cls, weaponRow));
+}
+
 // ctx: the SetupContext. worn: { [slot]: held id|undefined }, what a walk wears before the order is asked.
 // slot: one of its slots. → whether the item there is a piece of a set that is worn whole, with the
 // companion weapon of a set that needs one: the walk then gives none of its pieces away.
@@ -207,10 +216,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
-  // What an item with a condition of its own does is not in its bonuses (a Slayer helmet on a task).
-  const hasCondition = (id) => listOf(ctx.conditionIndex?.rowsOf(id)).length > 0;
-  const mayReplace = (row, id) => gearClass(row) === cls && !ONE_ELEMENT_ITEMS.includes(row.name) && (hasCondition(id) || !isWeaker(row, pickRow, cls, weaponRow));
-  const above = [...held()].filter(([row, id]) => mayReplace(row, id))
+  const above = [...held()].filter(([row, id]) => doesItsJob(ctx, { row, id }, pickRow, cls, weaponRow))
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isOfGodThere(call.activity, name)) return null;
@@ -219,4 +225,21 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
   return above.map((each) => ({ ...each, wins: wins(each) })).sort((a, b) => b.wins - a.wins || placeOf(a) - placeOf(b) || a.id - b.id)
     .map(({ id, row, lists, shared }) => ({ id, row, lists, shared }))[0];
+}
+
+// What a switch is packed for, where an item in use could do it (takeover.js): the bank's best for the job
+// is not brought where the player wears or carries what is as good at it.
+// ctx, call: as asksOrder() takes them, with the table of the job's style as the variant. inUse: the held
+// id that is worn or carried. standIn: the held id that would be brought. cls: the style of the job.
+// wears: { [slot]: held id|undefined }, what the setup of that table wears.
+// → whether the wiki places the first no lower than the second, over at least five lists that name both,
+// and it does the job. What keeps off what the monsters there do, or is of a god of theirs, is brought,
+// and so is a piece of a set that setup wears whole.
+export function doesAsWell(ctx, call, { slot, inUse, standIn, cls, wears = {} }) {
+  if (!asksOrder(ctx, call, slot, ctx.index.equipmentFor(wears.weapon)) || (wears[slot] === standIn && isOfWholeSet(ctx, wears, slot))) return false;
+  const { shared, aAbove, bAbove } = ctx.gearOrder.compare(slot, inUse, standIn);
+  if (shared < MIN_SHARED || aAbove < bAbove) return false;
+  const row = ctx.index.equipmentFor(inUse);
+  return doesItsJob(ctx, { row, id: inUse }, ctx.index.equipmentFor(standIn), cls, null)
+    && !protectsHere(ctx, call, slot, standIn) && !isOfGodThere(call.activity, ctx.index.nameOf(standIn));
 }

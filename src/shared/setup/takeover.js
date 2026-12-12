@@ -20,7 +20,7 @@
 //   - A piece of a set that only works whole (Guthan's, Void) is never stood in for, or taken, piece
 //     by piece.
 
-import { betterHeld } from './better.js';
+import { betterHeld, doesAsWell } from './better.js';
 import { evaluateCondition } from './conditions.js';
 import { bestAmmoStrOf, rankSlot, rankWeapons } from './fill.js';
 import { gemOf, isPackedForSpecial, isPoweredStaff, jobOfItem, needsHalberd, specialJobOf } from './itemJobs.js';
@@ -114,7 +114,8 @@ export function tableOfClass(activity, cls) {
 //     'anySpecial' one the page does not list as such, whose special attack does the same
 //     'page'       what the page's setup of the item's style wears from the bank
 //     'bank'       the bank's best item of the slot and the style, by GearScape's estimate
-//   covered  the best item for the job is in use: nothing else is brought for it.
+//   covered  the best item for the job is in use, or one the wiki's lists place no lower than the best
+//            that is not (better.js): nothing else is brought for it.
 // null without a known bank, and where nothing the bank holds does the job.
 export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = [] } = {}) {
   const { index, ownership, conditionIndex } = ctx;
@@ -337,7 +338,21 @@ export function takeOver(ctx, call, ref, role, use, { weapons = [], carried = []
   // What the wiki lists though it gives the style nothing, where the bank has nothing better: beside the
   // item, or of no style itself (a Lightbearer). What only fills the slot of a setup is no such item.
   const plain = ofTables.filter(({ id, kind }) => kind === 'cell' || (kind === 'listed' && itemClass(index.equipmentFor(id)) === null));
-  return answer ?? settle(plain.map((each) => ({ ...each, plain: true })));
+  const settled = answer ?? settle(plain.map((each) => ({ ...each, plain: true })));
+  // Nothing is brought for a slot where the setup wears, or the inventory holds, an item of the same style
+  // that the wiki places no lower: with a Dragon defender worn, a dragonfire shield does nothing more for
+  // the job of an Avernic defender. A version of the wiki's item and what does a job of its own were
+  // answered above, and are brought.
+  if (isWeapon || isAmmo || !settled?.stand || cls === null) return settled;
+  const table = byId.get(settled.stand.variantId) ?? tableOfClass(call?.activity, cls);
+  const forJob = { ...call, variant: table ?? call?.variant ?? null };
+  // What that table's setup wears from the bank: a piece of its set, or of the gear of its atlatl, is
+  // brought for the rest of it.
+  const wears = table === null ? {} : Object.fromEntries(Object.entries(selectionOf(ctx, call, table).slots ?? {}).map(([at, each]) => [at, each?.pick?.ownedId]));
+  const inUse = ownership.inSlot(slot).filter((id) => use(id) !== null && fits(id))
+    .filter((id) => doesAsWell(ctx, forJob, { slot, inUse: id, standIn: settled.stand.ownedId, cls, wears }))
+    .sort((a, b) => Number(use(a) !== 'worn') - Number(use(b) !== 'worn') || a - b);
+  return inUse.length === 0 ? settled : answerOf(inUse[0], settled.stand.kind);
 }
 
 // The style a switching inventory carries for a setup that wears the one the wiki packs there: a

@@ -31,6 +31,7 @@ const MALEDICTION_WARD = 11924;
 const TOME_OF_FIRE = 20714;
 const ELEMENTAL_AMULET = 34428;
 const DRAGONBONE_NECKLACE = 22111;
+const BONECRUSHER_NECKLACE = 22986;
 const ARMADYL_HELMET = 11826;
 const SLAYER_HELMET_I = 11865;
 const SUPER_ANTIFIRE = 21978;
@@ -44,6 +45,8 @@ const DUAL_MACUAHUITL = 28997;
 const TORVA_FULL_HELM = 26382;
 const MASORI_MASK_F = 27235;
 const ECLIPSE_ATLATL = 29000;
+const ECLIPSE_CHESTPLATE = 29004;
+const ARMADYL_CHESTPLATE = 11828;
 const BLACK_SALAMANDER = 10148;
 const FIRE_CAPE = 6570;
 const ARDOUGNE_CLOAK_4 = 13124;
@@ -448,6 +451,62 @@ describe('better: what the bank holds above a lower row', () => {
       { label: 'Ranged tank', slots: { ...armour, ...RANGED } },
     ], ['{{Inventory|Necklace of rupture}}']);
     expect(stand(both, [TOXIC_BLOWPIPE, ANGUISH, FURY])).toEqual(['fill', ANGUISH]);
+  });
+
+  // What the bank answers to a switch while the setup wears an item of its slot. tables, packed: the page and
+  // what its inventory names. → the kind and the id of what stands in, or 'covered' and the id that does its job.
+  const switchOf = (tables, packed, { worn: wearing, held = [], order = ORDER, changes = {} }) => {
+    const activity = { ...syntheticTables(tables, [`{{Inventory|${packed}}}`]), ...changes };
+    const ctx = contextFor(holding(wearing, ...held), { gearOrder: order });
+    const call = callFor(activity, activity.variants[0]);
+    const { ref } = activity.extras[0].cells[0];
+    const answer = takeOver(ctx, call, ref, createRoleBook(ctx, call, { worn: [wearing], carried: [] }).roleOf(ref), (id) => (id === wearing ? 'worn' : null));
+    return answer === null ? null : answer.covered ? ['covered', answer.covered.ownedId, answer.covered.by] : [answer.stand.kind, answer.stand.ownedId];
+  };
+  // The Corporeal Beast: one table without a shield list, whose setup wears the defender, and one that writes
+  // the dragonfire shield beside the wiki's defender.
+  const BEAST = [{ label: 'Stat Draining', style: 'Melee', slots: { weapon: ['Abyssal whip'] } }, { label: 'Quick-Pool', style: 'Melee', slots: { weapon: ['Abyssal whip'], shield: ['Avernic defender / Dragonfire shield', 'Dragon defender'] } }];
+
+  it('better: a switch is covered where an item in use stands at least as high as what would stand in for it', () => {
+    expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER, held: [DRAGONFIRE_SHIELD] })).toEqual(['covered', DRAGON_DEFENDER, 'worn']);
+    // Side by side is as high.
+    const level = ordered([...lists(3, 'shield', 'Dragon defender', 'Dragonfire shield'), ...lists(3, 'shield', 'Dragonfire shield', 'Dragon defender')]);
+    expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER, held: [DRAGONFIRE_SHIELD], order: level })).toEqual(['covered', DRAGON_DEFENDER, 'worn']);
+    // What stands higher is packed, and so is what too few lists place.
+    const other = ordered([...lists(4, 'shield', 'Dragon defender', 'Dragonfire shield'), ...lists(6, 'shield', 'Dragonfire shield', 'Dragon defender')]);
+    const few = ordered(lists(4, 'shield', 'Dragon defender', 'Dragonfire shield'));
+    for (const order of [other, few]) expect(switchOf(BEAST, 'Avernic defender', { worn: DRAGON_DEFENDER, held: [DRAGONFIRE_SHIELD], order })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+  });
+
+  it('better: what is in use covers a switch only where it does the job', () => {
+    const MAGES_BOOK = 6889;
+    const order = ordered([
+      ...lists(20, 'shield', 'Dragon defender', 'Dragonfire shield'),
+      ...lists(20, 'shield', "Mage's book", 'Dragonfire shield'),
+      ...lists(20, 'neck', 'Bonecrusher necklace', 'Amulet of fury'),
+    ]);
+    const shield = { held: [DRAGONFIRE_SHIELD], order };
+    expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: DRAGON_DEFENDER })[0]).toBe('covered');
+    // Of another style, whatever the lists place it above.
+    expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: MAGES_BOOK })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+    // Against dragons the shield that stands in is what keeps the player alive.
+    expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: DRAGON_DEFENDER, changes: { categories: ['Black Dragons'] } })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+    // Where the order is not asked, in the Wilderness, nothing is covered by it.
+    expect(switchOf(BEAST, 'Avernic defender', { ...shield, worn: DRAGON_DEFENDER, changes: { categories: ['Revenants'] } })).toEqual(['cell', DRAGONFIRE_SHIELD]);
+    // A piece of a set the bank holds whole, with its weapon, is brought for the set: the order places the
+    // piece alone. Without the weapon it is a helm like any other.
+    const helms = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Melee', slots: { weapon: ['Dual macuahuitl', 'Abyssal whip'], head: ["Inquisitor's great helm", 'Blood Moon helm'], body: ['Blood Moon chestplate'], legs: ['Blood Moon tassets'], cape: ['Fire cape'], neck: ['Amulet of fury'], feet: ['Dragon boots'], hands: ['Barrows gloves'] } }];
+    const heads = { worn: TORVA_FULL_HELM, order: ordered(lists(20, 'head', 'Torva full helm', 'Blood moon helm')) };
+    expect(switchOf(helms, "Inquisitor's great helm", { ...heads, held: [...BLOOD_MOON, DUAL_MACUAHUITL] })).toEqual(['listed', BLOOD_MOON[0]]);
+    expect(switchOf(helms, "Inquisitor's great helm", { ...heads, held: [...BLOOD_MOON, ABYSSAL_WHIP] })).toEqual(['covered', TORVA_FULL_HELM, 'worn']);
+    // Nor is what is brought for a weapon of no one style judged by a style.
+    const bodies = [{ label: 'Magic', slots: { weapon: ['Trident of the Swamp'] } }, { label: 'Ranged', slots: { weapon: ['Eclipse atlatl', 'Toxic blowpipe'], body: ['Masori body (f)', 'Eclipse Moon chestplate'], legs: ['Masori chaps (f)'], head: ['Masori mask (f)'], cape: ["Dizana's quiver"], feet: ['Avernic treads (max)'], hands: ['Zaryte vambraces'] } }];
+    const chests = { worn: ARMADYL_CHESTPLATE, order: ordered(lists(20, 'body', 'Armadyl chestplate', 'Eclipse moon chestplate')) };
+    expect(switchOf(bodies, 'Masori body (f)', { ...chests, held: [ECLIPSE_CHESTPLATE, ECLIPSE_ATLATL] })[1]).toBe(ECLIPSE_CHESTPLATE);
+    expect(switchOf(bodies, 'Masori body (f)', { ...chests, held: [ECLIPSE_CHESTPLATE, TOXIC_BLOWPIPE] })).toEqual(['covered', ARMADYL_CHESTPLATE, 'worn']);
+    // A necklace that is placed higher for what it does besides the fight hits no harder than the fury.
+    const necks = [{ label: 'Melee', slots: { weapon: ['Abyssal whip'], neck: ['Amulet of rancour', 'Amulet of fury'] } }];
+    expect(switchOf(necks, 'Amulet of rancour', { worn: BONECRUSHER_NECKLACE, held: [FURY], order })).toEqual(['listed', FURY]);
   });
 
   it('better: checkSetup finds a pick that replaces what it may not', () => {
