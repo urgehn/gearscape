@@ -195,14 +195,15 @@
         },
         {
           "name": "Infernal harpoon",
-          "level": null,
-          "attack": null,
+          "level": 61,
+          "attack": 60,
           "speed": 120,
           "speedOf": "Dragon harpoon",
           "looks": ["Infernal harpoon (or)", "Infernal harpoon (or) (Trailblazer Reloaded)"],
           "evidence": [
             { "page": "Infernal harpoon", "quote": "requiring 75 Fishing and 85 Cooking to craft" },
             { "page": "Infernal harpoon", "quote": "When fully degraded, the infernal harpoon behaves the same as a dragon harpoon" },
+            { "page": "Dragon harpoon", "quote": "requires 61 Fishing to use and 60 Attack to wield" },
             { "page": "Infernal harpoon (or)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the harpoon." },
             { "page": "Infernal harpoon (or) (Trailblazer Reloaded)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the harpoon." }
           ]
