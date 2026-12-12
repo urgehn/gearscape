@@ -320,6 +320,18 @@ describe('packTrip: what is added first', () => {
     const shallow = packed(inventoryOf(['Shark']), bank, { more: { activity: { wilderness: { zone: 'in', minLevel: 1, maxLevel: 15 } } } });
     expect(drawn(shallow.result)[27]).toBe('Teleport to house (tablet)');
   });
+
+  it('takes no tablet into the Theatre of Blood, which no player may teleport out of', () => {
+    // Theatre of Blood/Strategies: "players are not allowed to teleport out of the Theatre of Blood".
+    const bank = holding([[SHARK, 100], [TELEPORT_TO_HOUSE, 5]]);
+    for (const id of ['boss:theatre-of-blood', 'boss:theatre-of-blood-hard-mode']) {
+      const { result, check } = packed(inventoryOf(['Shark']), bank, { more: { activity: { id } } });
+      expect(drawn(result), id).toEqual(times(28, 'Shark'));
+      expect(check(), id).toEqual([]);
+    }
+    // The Tombs of Amascut, which the page names as unlike it, keeps its tablet.
+    expect(drawn(packed(inventoryOf(['Shark']), bank, { more: { activity: { id: 'boss:tombs-of-amascut' } } }).result)[27]).toBe('Teleport to house (tablet)');
+  });
 });
 
 describe('packTrip: stand-ins and methods', () => {

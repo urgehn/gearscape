@@ -15,7 +15,8 @@
 //   b. the special-attack weapon of the setup, where none is packed;
 //   c. one boost of the style of the setup (a heart before a potion for magic, by the order of the class);
 //   d. the antifire potion of the row of required items against dragonfire;
-//   e. one way out (Teleport to house), in the last slot, where a tablet works;
+//   e. one way out (Teleport to house), in the last slot, where a tablet works and the fight lets the
+//      player teleport (not the Theatre of Blood);
 //   f. prayer restores and food for all that is left: a third of the supplies are restores at a boss,
 //      half on a Slayer task, one in six without a protection prayer; at least one restore to three
 //      Saradomin brews. The restore is the strongest of its class the bank has (Super restore first),
@@ -51,6 +52,9 @@ const LOW_SHARE = 1 / 6;
 const PROTECT_PRAYER = 37;
 // A teleport tablet works up to this level of the Wilderness.
 const TABLET_LEVEL = 20;
+// The fights no player may teleport out of, where no way out is packed. Theatre of Blood/Strategies: "players
+// are not allowed to teleport out of the Theatre of Blood", Hard Mode as well.
+const NO_WAY_OUT = ['boss:theatre-of-blood', 'boss:theatre-of-blood-hard-mode'];
 // What a player packs first: a slot's `what`, in the order the bag is packed.
 const TRIP_ORDER = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
 // An item that takes the player out already: a tablet, a teleport, the jewellery and capes that teleport.
@@ -253,10 +257,12 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   // d. The potion against dragonfire the row of required items found.
   const fire = required?.twoWay ?? null;
   if (isObject(fire) && !fire.conditional && isObject(fire.potion) && !holdsJob(PROTECTION)) add('protection', index.idsOfPage(pageOf(fire.potion.id) ?? ''));
-  // e. One way out, where a tablet works and nothing worn or packed takes the player out.
+  // e. One way out, where a tablet works, the fight lets the player teleport and nothing worn or packed
+  // takes the player out.
   const level = call?.activity?.wilderness?.minLevel ?? null;
   const teleports = keptIds.some((id) => TELEPORTS.test(String(pageOf(id) ?? '')));
-  if (!teleports && !(Number.isFinite(level) && level > TABLET_LEVEL)) add('out', index.idsOfPage(WAY_OUT));
+  const stays = NO_WAY_OUT.includes(call?.activity?.id) || (Number.isFinite(level) && level > TABLET_LEVEL);
+  if (!teleports && !stays) add('out', index.idsOfPage(WAY_OUT));
 
   // f. Restores and food for every slot that is left. Saradomin brews heal: before food where the wiki
   // heals with brews and packs no food, else once the bank has no other food.
