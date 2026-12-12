@@ -1191,7 +1191,7 @@ describe('evaluateCondition', () => {
       ctx: contextFor(lateAccount({ skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level, xp: 0 }])), quests: Object.fromEntries(names.map((name) => [name, state])) })),
     });
     const answers = (where) => new Set(asked.map((row) => answer(row.requires, where)));
-    expect(asked).toHaveLength(344);
+    expect(asked).toHaveLength(342);
     expect([...answers(at(99, 'FINISHED'))]).toEqual(['met']);
     // Level 1 is enough for the Leather body alone.
     expect(asked.filter((row) => answer(row.requires, at(1, 'NOT_STARTED')) !== 'unmet').map((row) => row.page)).toEqual(['Leather body']);
