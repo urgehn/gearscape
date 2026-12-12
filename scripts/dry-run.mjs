@@ -473,7 +473,7 @@ async function dryRunDefinitions(cache) {
 //     held: Map<accountId, account>, what the engines' store hands out. settings.mode: the setup
 //     mode the engines read; settings.set(patch) sets it and any other setting (the Wilderness
 //     pass sets the three of the Wilderness), which get() then answers over the defaults.
-async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
+export async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
   const network = offlineNetwork();
   const defs = await dryRunDefinitions(cache);
   const datasets = createDatasets({
