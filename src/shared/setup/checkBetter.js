@@ -48,6 +48,17 @@ function closedTable(variant, place) {
   return null;
 }
 
+// Whether the list of a table names its armour for the defence it gives: no more than a third of the items of
+// the body, and of the legs, are of its style. → as closedSetup().
+function closedArmour(ctx, variant, slot) {
+  const [body, legs] = ['body', 'legs'].map((each) => {
+    const classes = listOf(variant?.gear?.slots?.[each]).flatMap((cell) => cell.parts).flatMap(altsOf).map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId)));
+    return { own: classes.filter((cls) => cls === variant.combatClass).length, all: classes.filter(Boolean).length };
+  });
+  return ['body', 'legs'].includes(slot) && [body, legs].every(({ own, all }) => all > 0 && own / all < 0.34)
+    ? `in a table whose armour is for its defence, ${body.own} of ${body.all} of body and ${legs.own} of ${legs.all} of legs for the style` : null;
+}
+
 // Whether an item is worn for something else than its bonuses: a job of its own, a protection any Slayer
 // task asks for, or what it does against venom. A cape that is carried for a teleport is a cape like any other.
 const hasOtherJob = (ctx, id, name) => AGAINST_VENOM.test(name) || ctx.conditionIndex?.isTaskHeadgear(id) === true
@@ -77,6 +88,7 @@ export function gatesPassed(ctx, call, { slot, id, instead, place, weaponRow, be
     WORN.includes(slot) ? null : 'in a slot the order is not asked for',
     closedSetup(ctx, call, weaponRow),
     place === null ? null : closedTable(call.variant, place),
+    place === null ? null : closedArmour(ctx, call.variant, slot),
     place !== null && hasOtherJob(ctx, instead, name) ? 'which is worn for more than its bonuses' : null,
     styles.includes(gearClass(row)) ? null : 'and is of another style',
     ONE_ELEMENT_ITEMS.includes(row?.name) ? 'and helps the spells of one element alone' : null,

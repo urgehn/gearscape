@@ -49,6 +49,9 @@ const MASORI_MASK_F = 27235;
 const ECLIPSE_ATLATL = 29000;
 const ECLIPSE_CHESTPLATE = 29004;
 const ARMADYL_CHESTPLATE = 11828;
+const TORVA_PLATEBODY = 26384;
+const TORVA_PLATELEGS = 26386;
+const ECLIPSE_TASSETS = 29007;
 const BLACK_SALAMANDER = 10148;
 const FIRE_CAPE = 6570;
 const ARDOUGNE_CLOAK_4 = 13124;
@@ -244,6 +247,25 @@ describe('better: what the bank holds above a lower row', () => {
     // melee class by its bonuses.
     const own = { ...RANGED, ...melee, body: ['Masori body (f)', 'Bandos chestplate'] };
     expect(worn(own, held).slot('neck').pick.ownedId).toBe(ANGUISH);
+  });
+
+  it('better: armour that is hardly of the style of its table is chosen for its defence, and stays', () => {
+    // Against the Corporeal Beast the list wears ranged armour in melee, for its magic defence.
+    const order = ordered([...lists(20, 'body', 'Torva platebody', 'Eclipse moon chestplate'), ...lists(20, 'legs', 'Torva platelegs', 'Eclipse moon tassets'), ...lists(20, 'feet', 'Primordial boots', 'Climbing boots')]);
+    const beast = { ...MELEE, body: ['Masori body (f)', 'Eclipse Moon chestplate', "Karil's leathertop"], legs: ['Masori chaps (f)', 'Eclipse Moon tassets', 'Bandos tassets'] };
+    const held = [ABYSSAL_WHIP, CLIMBING_BOOTS, PRIMORDIAL_BOOTS, ECLIPSE_CHESTPLATE, ECLIPSE_TASSETS, TORVA_PLATEBODY, TORVA_PLATELEGS];
+    const armour = (slots) => {
+      const { ctx, call, slot } = worn({ ...beast, ...slots }, held, { label: 'Melee', order });
+      expect(checkSetup(buildSetup(ctx, call, 'bank'), ctx, call)).toEqual([]);
+      return ['body', 'legs', 'feet'].map((name) => slot(name).pick.ownedId);
+    };
+    // The other slots give way as ever.
+    expect(armour({})).toEqual([ECLIPSE_CHESTPLATE, ECLIPSE_TASSETS, PRIMORDIAL_BOOTS]);
+    // More than one in three of either slot for the style, and both are judged by it.
+    expect(armour({ body: ['Masori body (f)', 'Eclipse Moon chestplate', 'Bandos chestplate', 'Fighter torso'] })).toEqual([TORVA_PLATEBODY, TORVA_PLATELEGS, PRIMORDIAL_BOOTS]);
+    expect(armour({ legs: ['Masori chaps (f)', 'Eclipse Moon tassets', 'Bandos tassets', 'Obsidian platelegs'] })).toEqual([TORVA_PLATEBODY, TORVA_PLATELEGS, PRIMORDIAL_BOOTS]);
+    // A list without one of the two says nothing of it.
+    expect(armour({ legs: ['Any legs'] }).at(0)).toBe(TORVA_PLATEBODY);
   });
 
   it('better: with an atlatl or a salamander in hand nothing gives way', () => {

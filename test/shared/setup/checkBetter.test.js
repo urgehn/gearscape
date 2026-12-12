@@ -28,6 +28,7 @@ const LIGHTBEARER = 25975;
 const BERSERKER_RING_I = 11773;
 const SUPER_ANTIFIRE = 21978;
 const OATHPLATE_CHEST = 30753;
+const [ECLIPSE_CHEST, TORVA_BODY] = [29004, 26384];
 const [BLOOD_HELM, BLOOD_CHEST, BLOOD_LEGS] = [29028, 29022, 29025];
 const DUAL_MACUAHUITL = 28997;
 const [OBSIDIAN_HELM, OBSIDIAN_BODY, OBSIDIAN_LEGS] = [21298, 21301, 21304];
@@ -119,6 +120,17 @@ describe('checkBetter: what took the place of an item may have', () => {
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD] })).toEqual(['which the monsters of the activity ask for']);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD, SUPER_ANTIFIRE] })).toEqual([]);
     expect(faultsOf({ ...shield, held: [DRAGONFIRE_SHIELD], activity: { categories: ['Trolls'] } })).toEqual([]);
+  });
+
+  it('checkBetter: armour that is hardly of the style of its table stays', () => {
+    const beast = { weapon: ['Abyssal whip'], body: ['Masori body (f)', 'Eclipse Moon chestplate', "Karil's leathertop"], legs: ['Masori chaps (f)', 'Eclipse Moon tassets', 'Bandos tassets'], neck: ['Amulet of torture', 'Amulet of fury'], ring: ['Berserker ring (i)'] };
+    const body = { label: 'Melee', slots: beast, weapon: ABYSSAL_WHIP, slot: 'body', id: TORVA_BODY, instead: ECLIPSE_CHEST };
+    expect(faultsOf(body)).toEqual(['in a table whose armour is for its defence, 0 of 3 of body and 1 of 3 of legs for the style']);
+    // A fill is an estimate of the bank's own, and another slot is worn for the style.
+    expect(faultsOf({ ...body, ...fill })).toEqual([]);
+    expect(faultsOf({ ...body, slot: 'neck', id: TORTURE, instead: FURY })).toEqual([]);
+    expect(faultsOf({ ...body, slots: { ...beast, legs: ['Masori chaps (f)', 'Bandos tassets'] } })).toEqual([]);
+    expect(faultsOf({ ...body, slots: { ...beast, body: ['Eclipse Moon chestplate', 'Bandos chestplate'] } })).toEqual([]);
   });
 
   it('checkBetter: what is worn for something the boss does stays there', () => {

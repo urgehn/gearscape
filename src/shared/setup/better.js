@@ -34,7 +34,8 @@
 //     of the table, or because its monsters live there alone (isOfWilderness()).
 //   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
 //     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
-//     salamander in hand.
+//     salamander in hand. Where it is the body and the legs alone that are hardly of it (ranged armour worn
+//     in melee, for its magic defence), the listed armour stays, and the other slots are judged.
 //   - The weapon is not judged: what is best there hangs on the monster.
 // checkSetup() reads these conditions a second time, by a reading of its own (checkBetter.js).
 //
@@ -144,16 +145,33 @@ function isOfWilderness(ctx, { activity, variant, zone = null, wilderness }) {
   return masters.length > 0 && masters.every(isWildernessMaster);
 }
 
+// How many of the items a table lists in some slots are of its own class, and how many are of any.
+function ownOf(ctx, variant, slots) {
+  const classes = slots.flatMap((slot) => altsOf(variant.gear?.slots?.[slot])).map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
+  return { own: classes.filter((cls) => cls === variant.combatClass).length, all: classes.length };
+}
+
 // Whether the worn gear of a table is of another style than the table: fewer than one in four of the
 // items that are of a class are of the table's own. The Abyssal Sire's table with a bow for the first
 // phase has 2 of 24. A count of one half would not do: what every style wears (an Amulet of fury, Barrows
 // gloves) is of the melee class by its bonuses, and a modest magic table (Barrows, 8 of 27) lists much of it.
 function isOfOtherStyle(ctx, variant) {
   if (!COMBAT_CLASSES.includes(variant?.combatClass)) return false;
-  const classes = ORDERED_SLOTS.flatMap((slot) => altsOf(variant.gear?.slots?.[slot]))
-    .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
-  return classes.filter((cls) => cls === variant.combatClass).length * 4 < classes.length;
+  const { own, all } = ownOf(ctx, variant, ORDERED_SLOTS);
+  return own * 4 < all;
 }
+
+// Whether the armour of a table is listed for what it keeps off: of the items of the body no more than one
+// in three is of the table's style, and no more of those of the legs. Against the Corporeal Beast, K'ril
+// Tsutsaroth, Sarachnis and the Waterfiends a melee list names Masori, Moon and Karil's armour for its magic
+// defence, which the armour of melee lowers; the order of all lists knows nothing of that. One of the two
+// slots alone says nothing: a list for modest gear names what little there is (the Royal Titans, one in
+// three of the legs).
+const ARMOUR = ['body', 'legs'];
+const isArmourForDefence = (ctx, variant) => ARMOUR.every((slot) => {
+  const { own, all } = ownOf(ctx, variant, [slot]);
+  return all > 0 && own * 3 <= all;
+});
 
 // An atlatl shoots by the strength bonus of melee gear, and a salamander fights in any of the three styles.
 const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || weaponFacts(weaponRow).takes === 'atlatlDart';
@@ -236,6 +254,7 @@ export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, w
     .map(([row, id]) => ({ id, row, ...placed(id, pickId) }))
     .filter((each) => each.lists !== undefined);
   if (above.length === 0 || protectsHere(ctx, call, slot, pickId) || isForThePlace(call.activity, name)) return null;
+  if (place !== null && ARMOUR.includes(slot) && isArmourForDefence(ctx, call.variant)) return null;
   const byBonus = rankSlot(slot, above.map(({ row }) => row), { cls, weaponRow: null });
   const placeOf = ({ row }) => (byBonus.includes(row) ? byBonus.indexOf(row) : byBonus.length);
   const wins = (each) => above.filter((other) => other !== each && placed(each.id, other.id) !== null).length;
