@@ -30,6 +30,9 @@ const SHIELDED_CLASS = 'antifire';
 const CLASS_WORDS = new Map([['melee', 'melee'], ['ranged', 'ranged'], ['range', 'ranged'], ['magic', 'magic'], ['mage', 'magic']]);
 // The most hops of the alias file that are followed from one id.
 const ALIAS_HOPS = 5;
+// The name of a Slayer helmet in any of its looks ("Hydra slayer helmet"), and of an imbued one.
+const SLAYER_HELMET = /slayer helmet(?: \(i\))?$/i;
+const IMBUED_HELMET = /slayer helmet \(i\)$/i;
 // The weapons of the categories Bow and Crossbow that fire neither arrows nor bolts from the
 // ammunition slot (amendment 8.6): the bows that make their own arrows, the ballistas, the
 // atlatl and Karil's crossbow.
@@ -357,7 +360,9 @@ function knownMet(req, facts) {
 //     a MISSING_REQUIRED of the row, and no REQUIRED on the slot. One counts: the slot holds an
 //     id of a counted entry with REQUIRED; or, for a row that is not `required` on a table of
 //     the wiki's own, the slot has no REQUIRED and, where its pick is no item of the row, a
-//     REQUIRED_NOTE of the row stands among the notes.
+//     REQUIRED_NOTE of the row stands among the notes. Where a counted entry in the bank is a Slayer
+//     helmet, in any look, a slot with REQUIRED holds one, and an imbued one where one is in the bank,
+//     on and off a task.
 //   set: every piece in the bank: each slot holds its piece with REQUIRED, or the rule of the
 //     wiki's own table as for a worn row; else a MISSING_REQUIRED of the row.
 //   weapon, by the stated class of the variant. Melee, magic and a row for every class: an
@@ -380,8 +385,10 @@ function readingOf({ view, run, account, data }) {
   const look = lookupsOf(data);
   const subject = subjectOf(view?.activity, look);
   const facts = accountFacts(account);
-  // The place of a task counts for a setup that is shown for that task.
-  const location = view?.result?.context?.onTask === true ? facts.location : '';
+  // The place of the account's task counts for a setup that is shown for that task, and not for one
+  // that is for a task the account is not known to be on (`ownTask`).
+  const context = view?.result?.context;
+  const location = context?.onTask === true && context.ownTask === undefined ? facts.location : '';
 
   const applies = (row) => listOf(row.row.categories).some((category) => subject.categories.includes(lower(category)))
     || listOf(row.row.bossTasks).some((task) => subject.taskNames.includes(lower(task)));
@@ -486,6 +493,11 @@ export function requiredCheck({ view, run = null, account, data }) {
         // note names the row where the pick is another item.
         if (!wikiRanks(row) || lockedIn(slot)) fault(`the ${slot} slot does not hold an item of the row as required`);
         else if (!open.some((entry) => entry.ids.includes(pickIn(slot))) && notes.length === 0) fault(`the ${slot} slot holds another item, and no note names the row`);
+      } else {
+        const named = (pattern) => (id) => facts.held.has(id) && pattern.test(look.gearOf(id)?.name ?? '');
+        const worn = look.gearOf(pickIn(slot))?.name ?? '';
+        if (counted.some(named(SLAYER_HELMET)) && !SLAYER_HELMET.test(worn)) fault(`a Slayer helmet is in the bank, and the ${slot} slot holds a plain item of the row`);
+        else if (counted.some(named(IMBUED_HELMET)) && !IMBUED_HELMET.test(worn)) fault(`an imbued Slayer helmet is in the bank, and the ${slot} slot holds one that is not`);
       }
       return 'judged';
     }
@@ -583,4 +595,27 @@ export function requiredCheck({ view, run = null, account, data }) {
 // setup that reports every row as the table asks.
 export function requiredProblems({ view, run = null, account, data }) {
   return requiredCheck({ view, run, account, data }).problems;
+}
+
+// Whether a requirement cannot be met without an active Slayer task.
+const needsTask = (req) => req?.t === 'slayerTask'
+  || (req?.t === 'all' && listOf(req.of).some(needsTask))
+  || (req?.t === 'any' && listOf(req.of).length > 0 && req.of.every(needsTask));
+
+// entry: what the catalogue says of a boss. → whether its hard requirements ask for a Slayer task.
+export const isTaskOnly = (entry) => listOf(entry?.hard).some(needsTask);
+
+// view: a SetupView of a boss. entry: what the catalogue says of it.
+// → [string]: what is wrong with a setup of a boss that is only fought on a Slayer task (Kraken,
+// Cerberus): it is for a task whatever the account is on, the switch for one is not offered, and one
+// note says why. Of any other boss no note says so. [] without a result.
+export function taskOnlyProblems(view, entry) {
+  if (!isObject(view?.result)) return [];
+  const said = listOf(view.result.notes).filter((note) => note?.code === 'TASK_ONLY').length;
+  if (!isTaskOnly(entry)) return said === 0 ? [] : ['a note says that the boss is only fought on a task, and its entry does not'];
+  return [
+    ...(view.result.context?.onTask === true ? [] : ['the setup is not for a task']),
+    ...(view.taskSwitch === false ? [] : ['the on-task switch is offered']),
+    ...(said === 1 ? [] : [`${said} notes say that the boss is only fought on a task`]),
+  ];
 }

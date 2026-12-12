@@ -24,6 +24,7 @@ import {
   requiredCheck,
   requiredCheckData,
   requiredProblems,
+  taskOnlyProblems,
   runProbe,
   slayerRunInput,
   slayerRuns,
@@ -88,6 +89,7 @@ const clean = () => ({
   staff: STAFF_PAIRS.map(({ above, below }) => ({ above, below })),
   violations: 0,
   required: { applied: 52, missing: 10, notReported: 0, notJudged: 0 },
+  taskOnly: { bosses: 8, offTask: 0 },
   requests: 0,
   ms: { datasetBuild: 400.2, coldList: 61.5, warmList: 0.4, resyncList: 0.3, slowestSetup: 4.4, longestStretch: 36 },
 });
@@ -211,13 +213,16 @@ describe('dry run', () => {
     expect(lines).toContain('required rows reported missing: 10');
     expect(lines).toContain('required rows not reported: 0');
     expect(lines).toContain('weapon rows not judged: 0');
+    expect(lines).toContain('bosses that are only fought on a Slayer task: 8');
+    expect(lines).toContain('setups that are wrong about being only for a task: 0');
     expect(lines).toContain('requests attempted: 0');
     expect(lines).toContain('ms dataset-only build: 400.2');
     expect(lines).toContain('ms list after a new revision with the same data: 0.3');
     expect(lines).toContain('ms longest stretch between two yields: 36');
     // 12 datasets, 1 count of values, 3 page counts, 5 boss counts, 4 states, 1 variants, 2 setups,
-    // 3 reasons, 3 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 6 times.
-    expect(lines).toHaveLength(57);
+    // 3 reasons, 3 inventories, 1 names, 10 staff counts, 2 checks, 4 of the required items, 2 of the bosses of
+    // a task alone, 6 times.
+    expect(lines).toHaveLength(59);
     // Without a Slayer pass (an account file) the report has no line of one.
     expect(lines.filter((line) => line.startsWith('slayer'))).toEqual([]);
   });
@@ -227,8 +232,8 @@ describe('dry run', () => {
 
     for (const line of lines) expect(line).toMatch(LINE);
     // The lines of the boss pass stand as they did, and those of the Slayer pass behind them.
-    expect(lines.slice(0, 57)).toEqual(dryRunReport(clean()));
-    expect(lines.slice(57)).toEqual([
+    expect(lines.slice(0, 59)).toEqual(dryRunReport(clean()));
+    expect(lines.slice(59)).toEqual([
       'slayer runs: 485',
       'slayer runs by tier boss: 76',
       'slayer runs by tier T1: 56',
@@ -323,8 +328,8 @@ describe('dry run', () => {
     ]);
     // An account file has no Slayer pass, and its route pass stands right behind the boss pass.
     const own = dryRunReport({ ...clean(), travel: cleanTravel() });
-    expect(own.slice(0, 57)).toEqual(dryRunReport(clean()));
-    expect(own[57]).toBe('travel runs: 4365');
+    expect(own.slice(0, 59)).toEqual(dryRunReport(clean()));
+    expect(own[59]).toBe('travel runs: 4365');
     // A share that was not measured is -1, not 0.
     expect(dryRunReport({ ...clean(), travel: { ...cleanTravel(), coverage: { pages: 0, ways: 0, named: 0, percent: null } } }))
       .toContain('travel ways naming a method (percent): -1');
@@ -374,6 +379,8 @@ describe('dry run', () => {
 
     // The check of required items over the boss pass, and both passes at once.
     expect(dryRunVerdict(withChange((stats) => { stats.required.notReported = 2; }))).toEqual(['2 required rows were not reported']);
+    expect(dryRunVerdict(withChange((stats) => { stats.taskOnly.offTask = 1; }))).toEqual(['1 setup is wrong about being only for a Slayer task']);
+    expect(dryRunVerdict(withChange((stats) => { stats.taskOnly.bosses = 7; }))).toEqual([]);
     const both = withSlayer((slayer) => { slayer.tiers.T4 = 1; });
     both.violations = 1;
     expect(dryRunVerdict(both)).toEqual(['the self check found 1 invariant violation', 'the Slayer pass: 1 run has a task without data (T4)']);
@@ -556,6 +563,8 @@ describe('dry run', () => {
     // dragonfire): once per variant and mode. The mid bank holds a shield of that row.
     expect(stats.required).toEqual({ applied: fx.entry('vorkath').activity.variants.length * 2, missing: 0, notReported: 0, notJudged: 0 });
     expect(stats.required.applied).toBeGreaterThan(0);
+    // The bosses whose entry asks for a task: eight in the fixtures' boss page, of which the Sire has a setup.
+    expect(stats.taskOnly).toEqual({ bosses: 8, offTask: 0 });
     // Every time was taken. How long each was is the machine's business, not this test's.
     expect(Object.keys(stats.ms)).toEqual(['datasetBuild', 'coldList', 'warmList', 'resyncList', 'slowestSetup', 'longestStretch']);
     for (const value of Object.values(stats.ms)) expect(value).toBeGreaterThanOrEqual(0);
@@ -1054,6 +1063,23 @@ describe('dry run: the check of required items', () => {
   const DRAGONFIRE = ['Dragonfire shield', 'Dragonfire ward', 'Ancient wyvern shield', 'Anti-dragon shield'];
   const POTIONS = { immunity: ['dragonfire immunity'], withShield: ['an antifire potion'] };
 
+  it('dry run: a boss that is only fought on a Slayer task has its setups for one, without a switch, and any other boss has none', () => {
+    const only = { hard: [{ t: 'all', of: [{ t: 'skill' }, { t: 'slayerTask', task: 'Kraken' }] }] };
+    const made = ({ onTask = true, taskSwitch = false, notes = [reason('TASK_ONLY')] } = {}) => ({ ...view({ id: 'boss:kraken', title: 'Kraken' }, { onTask, notes }), taskSwitch });
+    expect(taskOnlyProblems(made(), only)).toEqual([]);
+    expect(taskOnlyProblems(made({ onTask: false }), only)).toEqual(['the setup is not for a task']);
+    expect(taskOnlyProblems(made({ taskSwitch: true }), only)).toEqual(['the on-task switch is offered']);
+    expect(taskOnlyProblems(made({ notes: [] }), only)).toEqual(['0 notes say that the boss is only fought on a task']);
+    expect(taskOnlyProblems(made({ notes: [reason('TASK_ONLY'), reason('TASK_ONLY')] }), only)).toEqual(['2 notes say that the boss is only fought on a task']);
+    // Without that requirement, also where a task is one way of two.
+    for (const entry of [{ hard: [] }, { hard: [{ t: 'any', of: [{ t: 'skill' }, { t: 'slayerTask', task: 'Kraken' }] }] }, {}]) {
+      expect(taskOnlyProblems(made({ onTask: false, taskSwitch: true, notes: [] }), entry)).toEqual([]);
+      expect(taskOnlyProblems(made(), entry)).toEqual(['a note says that the boss is only fought on a task, and its entry does not']);
+    }
+    // A setup that was not built has nothing to judge.
+    expect(taskOnlyProblems({ ...made(), result: null }, only)).toEqual([]);
+  });
+
   it('dry run: the check of required items judges each kind of row', () => {
     // A worn row: Banshees ask for a Slayer helmet or Earmuffs on the head.
     const earmuffs = holding([gear('Earmuffs'), gear('Rune full helm')]);
@@ -1072,6 +1098,16 @@ describe('dry run: the check of required items', () => {
     expect(check(view(task('Banshees'), { slots: { head: locked(gear('Earmuffs')) }, ...reported }), earmuffs)).toEqual([
       'row 1: it is reported as missing, and the bank holds what it asks for',
     ]);
+    // A Slayer helmet of the row goes before the plain item, and the imbued one before the other,
+    // on and off a task.
+    const [imbued, uncharged] = [gear('Slayer helmet (i)', ''), gear('Slayer helmet')];
+    for (const onTask of [true, false]) {
+      const worn = (id) => view(task('Banshees'), { onTask, slots: { head: locked(id) } });
+      expect(check(worn(uncharged), holding([uncharged, gear('Earmuffs')]))).toEqual([]);
+      expect(check(worn(gear('Earmuffs')), holding([uncharged, gear('Earmuffs')]))).toEqual(['row 1: a Slayer helmet is in the bank, and the head slot holds a plain item of the row']);
+      expect(check(worn(imbued), holding([uncharged, imbued]))).toEqual([]);
+      expect(check(worn(uncharged), holding([uncharged, imbued]))).toEqual(['row 1: an imbued Slayer helmet is in the bank, and the head slot holds one that is not']);
+    }
     // A recoloured Slayer helmet is a Slayer helmet (i): the alias file sends it there.
     const recoloured = Number(Object.entries(fx.aliases()).find(([, base]) => base === gear('Slayer helmet (i)', ''))[0]);
     expect(check(view(task('Banshees'), { slots: { head: locked(recoloured) } }), holding([recoloured]))).toEqual([]);
@@ -1132,6 +1168,10 @@ describe('dry run: the check of required items', () => {
     expect(check(view(task('Wyrms'), { slots: { feet: locked(gear('Boots of stone')) } }), wyrms(null))).toEqual([
       'row 14: it is not known to count here, and a slot is locked for it',
     ]);
+    // The place of the account's own task says nothing of a setup for another task.
+    const assumed = view(task('Wyrms'), { slots: { feet: slot(gear('Dragon boots')) } });
+    assumed.result.context.ownTask = false;
+    expect(check(assumed, wyrms('Karuulm Slayer Dungeon'))).toEqual([]);
 
     // An entry that counts only after a quest: a Slayer helmet against Sourhogs.
     const helmet = gear('Slayer helmet (i)', '');
