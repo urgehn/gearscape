@@ -31,6 +31,8 @@ const ELEMENTAL_AMULET = 34428;
 const DRAGONBONE_NECKLACE = 22111;
 const ARMADYL_HELMET = 11826;
 const SLAYER_HELMET_I = 11865;
+const ECLIPSE_ATLATL = 29000;
+const BLACK_SALAMANDER = 10148;
 
 const cell = (name) => `[[File:${name}.png|link=${name}]] [[${name}]]`;
 // n lists of one slot with these names, the best first; names in an array stand side by side.
@@ -109,6 +111,30 @@ describe('better: what the bank holds above a lower row', () => {
     expect(worn(RANGED, held, { call: { wilderness: true } }).slot('neck').pick.ownedId).toBe(FURY);
     expect(worn(RANGED, held, { activity: { skilling: true } }).slot('neck').pick.ownedId).toBe(FURY);
     for (const label of ['Ranged Tank', 'Ranged (Prayer bonus)', 'Pure', 'Tribrid (Solo)', 'Ranged (Void)']) expect(worn(RANGED, held, { label }).slot('neck').pick.ownedId, label).toBe(FURY);
+  });
+
+  it('better: a table whose worn gear is hardly of its own style is left as it is', () => {
+    // The Abyssal Sire's table has a bow for the first phase, and all else is for melee.
+    const melee = { body: ['Torva platebody', 'Bandos chestplate'], legs: ['Torva platelegs', 'Bandos tassets'] };
+    const held = [TOXIC_BLOWPIPE, ANGUISH, FURY];
+    const { ctx, call, slot } = worn({ ...RANGED, ...melee }, held);
+    expect(slot('neck').pick.ownedId).toBe(FURY);
+    // Neither a listed pick nor a fill is asked about.
+    expect(asksOrder(ctx, call, 'shield')).toBe(false);
+    // One in four is enough: an Amulet of fury is listed in the tables of every style, and is of the
+    // melee class by its bonuses.
+    const own = { ...RANGED, ...melee, body: ['Masori body (f)', 'Bandos chestplate'] };
+    expect(worn(own, held).slot('neck').pick.ownedId).toBe(ANGUISH);
+  });
+
+  it('better: with an atlatl or a salamander in hand nothing gives way', () => {
+    for (const [name, id] of [['Eclipse atlatl', ECLIPSE_ATLATL], ['Black salamander', BLACK_SALAMANDER]]) {
+      const { slot, ctx, call } = worn({ ...RANGED, weapon: [name] }, [id, ANGUISH, FURY]);
+      expect(slot('weapon').pick.ownedId, name).toBe(id);
+      expect(slot('neck').pick.ownedId, name).toBe(FURY);
+      expect(asksOrder(ctx, call, 'neck', index().equipmentFor(id)), name).toBe(false);
+      expect(asksOrder(ctx, call, 'neck', index().equipmentFor(TOXIC_BLOWPIPE)), name).toBe(true);
+    }
   });
 
   it('better: what protects from something is not given up, nor what is worn for an effect', () => {

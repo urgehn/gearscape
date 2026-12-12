@@ -18,13 +18,16 @@
 //     level"), whose first choice is modest too.
 //   - A table written for something else than the style (a tank, prayer, one set, a tribrid) is left
 //     as it is, and so is every table of the Wilderness, where cheap gear is listed to be lost.
+//   - Where the gear is not all for the style of the table nothing is judged by that style: in a table
+//     whose worn gear is hardly of it (a bow for one phase, all else for melee), and with an atlatl or a
+//     salamander in hand.
 //   - The weapon is not judged: what is best there hangs on the monster.
 
 import { ONE_ELEMENT_ITEMS } from '../data/order-exceptions.js';
 import { hasWord } from './activity.js';
 import { buildWeaponOrder, comparedMetrics, rankSlot, slotMetric } from './fill.js';
 import { jobOfItem } from './itemJobs.js';
-import { gearClass } from './weapons.js';
+import { gearClass, weaponFacts } from './weapons.js';
 
 // How clear the order must be, of { shared, aAbove, bAbove }: to set aside what the list of this very
 // setup names, nine of ten of at least five lists; to set aside a fill, which is an estimate by one
@@ -48,6 +51,7 @@ const OWN_PURPOSE = [
 const PROTECTS = /^(dragonfire|anti-dragon|ancient wyvern shield|elemental shield|mind shield|mirror shield|v's shield|serpentine helm|tanzanite helm|magma helm|insulated boots|granite boots|boots of|earmuffs|facemask|nose peg|spiny helmet|reinforced goggles|slayer helmet|black mask)/i;
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
+const altsOf = (cells) => listOf(cells).flatMap((cell) => cell.parts).flatMap((part) => part.tiers).flatMap((tier) => tier.alts);
 
 // tables: [{ slots: { [slot]: [cellHtml] } }], every gear table of the wiki as the bucket holds it.
 // resolveIds: (wikiName, slot) → what buildWeaponOrder() takes.
@@ -75,10 +79,25 @@ export function placedAbove(gearOrder, slot, aId, bId, clear = CLEAR) {
   return clear(counted) ? { lists: counted.aAbove, shared: counted.shared } : null;
 }
 
-// ctx: the SetupContext. call: the SetupCall, with its variant. → whether the order is asked at all in a
-// slot of the setup, of a listed pick and of a fill alike.
-export function asksOrder(ctx, call, slot) {
-  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call?.wilderness !== true;
+// Whether the worn gear of a table is of another style than the table: fewer than one in four of the
+// items that are of a class are of the table's own. The Abyssal Sire's table with a bow for the first
+// phase has 2 of 24. A count of one half would not do: what every style wears (an Amulet of fury, Barrows
+// gloves) is of the melee class by its bonuses, and a modest magic table (Barrows, 8 of 27) lists much of it.
+function isOfOtherStyle(ctx, variant) {
+  if (!COMBAT_CLASSES.includes(variant?.combatClass)) return false;
+  const classes = ORDERED_SLOTS.flatMap((slot) => altsOf(variant.gear?.slots?.[slot]))
+    .map((alt) => gearClass(ctx.index.equipmentFor(alt.ref.displayId))).filter((cls) => cls !== null);
+  return classes.filter((cls) => cls === variant.combatClass).length * 4 < classes.length;
+}
+
+// An atlatl shoots by the strength bonus of melee gear, and a salamander fights in any of the three styles.
+const isOfNoOneStyle = (weaponRow) => weaponRow?.category === 'Salamander' || weaponFacts(weaponRow).takes === 'atlatlDart';
+
+// ctx: the SetupContext. call: the SetupCall, with its variant. weaponRow: the weapon in hand, or null.
+// → whether the order is asked at all in a slot of the setup, of a listed pick and of a fill alike.
+export function asksOrder(ctx, call, slot, weaponRow = null) {
+  return typeof ctx.gearOrder?.compare === 'function' && ORDERED_SLOTS.includes(slot) && call?.wilderness !== true
+    && !isOfNoOneStyle(weaponRow) && !isOfOtherStyle(ctx, call?.variant);
 }
 
 // Whether a listed pick may give way. place: { row, tier } of the pick in its list. name: its name.
@@ -101,17 +120,17 @@ function isWeaker(row, other, cls, weaponRow) {
   return Math.min(strength, attack) < 0 && Math.max(strength, attack) <= 0;
 }
 
-// ctx, call: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:
+// ctx, call, weaponRow: as asksOrder() takes them. pickId: the held id the list or the fill gave the slot. place:
 // { row, tier } of a listed pick in its list; null for a fill, which gives way to a less clear order
 // (MOSTLY): it is chosen by one bonus, and a bonus is not the whole of an item. A dragonfire shield has 7
 // strength where a dragon defender has 6, and nobody attacks with it. held(): the Map<equipment row, held
 // id> of fillCandidates(), what the setup can use and the list does not name; it is asked for only where
-// the rule applies. cls: the combat class of the setup. weaponRow: the weapon in hand, or null.
+// the rule applies. cls: the combat class of the setup.
 // → { id, row, lists, shared } of the item that takes its place, or null where it stays: of the items the
 // wiki places above it, as clearly as is asked, the one it places above the most of the others, then the
 // best by its bonuses.
 export function betterHeld(ctx, call, { slot, pickId, place = null, held, cls, weaponRow = null }) {
-  if (!asksOrder(ctx, call, slot) || (place !== null && !mayGiveWay(call, place, ctx.index.nameOf(pickId)))) return null;
+  if (!asksOrder(ctx, call, slot, weaponRow) || (place !== null && !mayGiveWay(call, place, ctx.index.nameOf(pickId)))) return null;
   const clear = place === null ? MOSTLY : CLEAR;
   const placed = (aId, bId) => placedAbove(ctx.gearOrder, slot, aId, bId, clear);
   const pickRow = ctx.index.equipmentFor(pickId);
