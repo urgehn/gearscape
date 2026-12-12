@@ -3954,6 +3954,23 @@ describe('engines: upgrades', () => {
     expect(entriesOf(view).every((entry) => entry.price === null)).toBe(true);
   });
 
+  it('engines: the milestones of Next steps give the items to earn, each with the goal that leads to it', async () => {
+    const tables = { ...fx.tables(), milestones: milestones(), questNames: questNames() };
+    const { engines, id } = world({ account: { ...withCash('early', 1_000_000), mode: 'ironman' }, tables });
+    const known = new Set(milestones().rows.map((row) => `unlock:${row.id}`));
+
+    const view = await engines.upgrades(id);
+
+    expect(keysOf(view)).toEqual(['all', 'earn']);
+    const earn = view.groups.at(-1).entries;
+    expect(earn.length).toBeGreaterThan(0);
+    for (const entry of earn) {
+      expect(known.has(entry.goalId), entry.name).toBe(true);
+      expect(entry.price, entry.name).toBeNull();
+    }
+    expect(earn.map((entry) => entry.name)).toContain('Barrows gloves');
+  });
+
   it('engines: a bank that is not known gives no list, and builds no boss', async () => {
     const { engines, id } = world({ account: fx.accountWith({ skills: levels({ attack: 70 }) }) });
 
