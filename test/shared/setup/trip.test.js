@@ -322,6 +322,17 @@ describe('packTrip: what the player cannot or may not take', () => {
     expect(names.filter((name) => name === 'Shark')).toHaveLength(18);
     expect(check()).toEqual([]);
   });
+
+  it('tries the next boost where the first costs more to lose than the Wilderness limit', () => {
+    const bank = holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [IMBUED_HEART, 1], [MAGIC_POTION_4, 20]]);
+    const wilderness = { activity: { wilderness: { zone: 'in', minLevel: 1, maxLevel: 15 } }, risk: { zone: 'in', kept: 3, limit: 25000, on: true } };
+    const { result, check } = packed(inventoryOf(['Shark']), bank, { variant: { combatClass: 'magic' }, more: wilderness });
+
+    expect(drawn(result)[1]).toBe('Magic potion');
+    expect(drawn(result)).not.toContain('Imbued heart');
+    expect(result.trip.lines).toContainEqual(reason('TRIP_LIMIT', { item: 'Imbued heart', limit: 25000 }));
+    expect(check()).toEqual([]);
+  });
 });
 
 describe('packTrip: its own entry point', () => {

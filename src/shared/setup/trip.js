@@ -240,15 +240,14 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   const [special = null] = listOf(carried);
   const packed = [];
   if (special !== null && !packsSpecial && !holdsAny([special.ownedId]) && add('special', [special.ownedId])) packed.push(special.ownedId);
-  // c. One boost of the style of the setup.
+  // c. One boost of the style of the setup: the first of its class the bank has and the Wilderness lets
+  // the player take.
   const boost = BOOSTS[call?.variant?.combatClass] ?? BOOSTS[itemClass(weaponOf(ctx, worn))] ?? null;
   if (boost !== null && !holdsJob([boost])) {
     for (const member of classes.members(boost)) {
       const pages = member.pages.map((page) => index.idsOfPage(page));
-      if (member.all ? free.length - adds.length < pages.length || pages.some((ids) => mostOf(ids) === null) : mostOf(member.ids) === null) continue;
-      if (member.all) pages.forEach((ids) => add('boost', ids));
-      else add('boost', member.ids);
-      break;
+      if (member.all ? free.length - adds.length < pages.length || pages.some((ids) => mostOf(ids) === null || !allowed(mostOf(ids))) : mostOf(member.ids) === null) continue;
+      if (member.all ? pages.every((ids) => add('boost', ids)) : add('boost', member.ids)) break;
     }
   }
   // d. The potion against dragonfire the row of required items found.
