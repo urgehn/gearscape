@@ -2482,7 +2482,7 @@ const SKILLING_FIELDS = {
   'worn item': ['slot', 'names', 'says', 'scope', 'requires', 'notAt', 'evidence'],
   'packed item': ['names', 'says', 'requires', 'notWith', 'evidence'],
   boss: ['key', 'evidence'],
-  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence'],
+  place: ['id', 'label', 'page', 'skills', 'gear', 'requires', 'wilderness', 'evidence', 'pack'],
 };
 
 // The number a cell of a wiki table holds, without its footnotes, or null when it holds none.
@@ -2757,6 +2757,13 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     if (!skills.some((row) => row.skill === outfit.skill && Array.isArray(row.outfits) && row.outfits.includes(id))) say(`the skill ${outfit.skill} does not list it`);
   }
 
+  // What the entries of a skill and of a place share: what a hand tool of a job is called, and what is
+  // said of an item.
+  const jobsOf = (pack) => pack.filter((entry) => entry?.job !== undefined && (!Object.hasOwn(handTools, entry.job) || Object.keys(entry).length !== 1)).map((entry) => `there is no hand tool "${entry.job}"`);
+  const heldTo = (entry, kind) => [
+    ...strayFields(entry, kind), ...evidenceOf(entry), ...saysOf(entry), ...requirementOf(entry.requires, 'requires', quotesOf(entry)), ...unknownItems(entry.names),
+  ];
+
   // The skills.
   const places = objectsOf(table.places);
   if (!Array.isArray(table.skills)) problems.push('skills must be a list');
@@ -2780,20 +2787,17 @@ export function validateSkilling(table, { equipment = null, index = null, questN
 
     const packed = row.pack.filter((entry) => entry?.job === undefined);
     const held = [...objectsOf(row.items), ...objectsOf(packed)].flatMap((entry) => (Array.isArray(entry.names) ? entry.names : []));
-    for (const entry of row.pack.filter((each) => each?.job !== undefined)) {
-      if (!Object.hasOwn(handTools, entry.job) || Object.keys(entry).length !== 1) say(`there is no hand tool "${entry.job}"`);
-    }
+    jobsOf(row.pack).forEach(say);
     for (const [entry, kind] of [...row.items.map((each) => [each, 'worn item']), ...packed.map((each) => [each, 'packed item'])]) {
       if (!isObject(entry) || !isTextList(entry.names)) {
         say(`a ${kind} needs a list of names`);
         continue;
       }
-      [...strayFields(entry, kind), ...evidenceOf(entry), ...saysOf(entry), ...requirementOf(entry.requires, 'requires', quotesOf(entry))].forEach(say);
+      heldTo(entry, kind).forEach(say);
       if (kind === 'worn item') {
         wornIn(entry.names, entry.slot).forEach(say);
         if (!SKILLING_SCOPES.includes(entry.scope)) say(`"${entry.names[0]}": the scope is "everywhere" or "general"`);
       }
-      unknownItems(entry.names).forEach(say);
       for (const id of listOfReq(entry.notAt)) {
         const boss = /^boss:(.+)$/.exec(id)?.[1];
         const isThere = boss === undefined ? places.some((place) => place.id === id) : bosses === null || bosses.has(boss);
@@ -2834,6 +2838,23 @@ export function validateSkilling(table, { equipment = null, index = null, questN
       for (const level of new Set([place.wilderness.minLevel, place.wilderness.maxLevel])) {
         if (level !== null && !namedInOne(quotes, [['wilderness', String(level)]])) say(`no quote names level ${level} Wilderness`);
       }
+    }
+    // What is packed at a place whose page has a gear table and no inventory.
+    if (place.pack === undefined) continue;
+    if (!Array.isArray(place.pack) || place.pack.length === 0) {
+      say('pack is left out or a list with an entry');
+      continue;
+    }
+    jobsOf(place.pack).forEach(say);
+    const brought = place.pack.filter((entry) => entry?.job === undefined);
+    const named = [...objectsOf(brought), ...skills.filter((row) => listOfReq(place.skills).includes(row.skill)).flatMap((row) => [...objectsOf(row.items), ...objectsOf(row.pack)])].flatMap((entry) => entry.names ?? []);
+    for (const entry of brought) {
+      if (!isObject(entry) || !isTextList(entry.names)) {
+        say('a packed item needs a list of names');
+        continue;
+      }
+      heldTo(entry, 'packed item').forEach(say);
+      for (const name of listOfReq(entry.notWith)) if (!named.includes(name)) say(`notWith names "${name}", which the place does not pack and no skill of it wears or packs`);
     }
   }
   return problems;

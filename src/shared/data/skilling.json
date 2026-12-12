@@ -658,7 +658,24 @@
       "skill": "construction",
       "tool": null,
       "outfits": ["carpenter"],
-      "items": [],
+      "items": [
+        {
+          "slot": "weapon",
+          "names": ["Imcando hammer"],
+          "says": "Does everything a hammer does, and leaves its inventory slot free.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [{ "page": "Imcando hammer", "quote": "it can be used as a hammer, both while equipped and unequipped, in any way that a normal hammer can be used" }]
+        },
+        {
+          "slot": "shield",
+          "names": ["Amy's saw (off-hand)"],
+          "says": "A saw that can be worn, which saves an inventory slot.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [{ "page": "Skilling equipment", "quote": "Wieldable variant of a saw, saving an inventory space." }]
+        }
+      ],
       "pack": [
         { "job": "hammer" },
         { "job": "saw" },
@@ -729,6 +746,14 @@
       "tool": null,
       "outfits": ["farmer"],
       "items": [
+        {
+          "slot": "weapon",
+          "names": ["Magic secateurs"],
+          "says": "Raises the chance of extra crops by 10% on herbs, allotments and several other patches.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [{ "page": "Magic secateurs", "quote": "When equipped or in the inventory, the magic secateurs increase the base chance of additional crop yield beyond the minimum number, by 10%" }]
+        },
         {
           "slot": "cape",
           "names": ["Farming cape"],
@@ -926,7 +951,19 @@
       "skill": "fletching",
       "tool": null,
       "outfits": [],
-      "items": [],
+      "items": [
+        {
+          "slot": "shield",
+          "names": ["Fletching knife"],
+          "says": "Fletches 1 tick faster after the first item, with a knife in the inventory.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [
+            { "page": "Fletching knife", "quote": "reduces the time to complete various Fletching actions by 1 tick for all but the first item being fletched" },
+            { "page": "Fletching knife", "quote": "This effect is active whether it is in the inventory or equipped in the off-hand slot, though the wielder will still need a knife in their inventory to use on logs to initiate the cutting" }
+          ]
+        }
+      ],
       "pack": [
         { "job": "knife" },
         { "job": "chisel" },
@@ -1302,6 +1339,14 @@
       "outfits": ["smith"],
       "items": [
         {
+          "slot": "weapon",
+          "names": ["Imcando hammer"],
+          "says": "Does everything a hammer does, and leaves its inventory slot free.",
+          "scope": "general",
+          "requires": null,
+          "evidence": [{ "page": "Imcando hammer", "quote": "it can be used as a hammer, both while equipped and unequipped, in any way that a normal hammer can be used" }]
+        },
+        {
           "slot": "cape",
           "names": ["Smithing cape"],
           "says": "Makes the coal bag hold 36 coal and works as goldsmith gauntlets.",
@@ -1581,6 +1626,13 @@
           "quote": "Requires partial completion of the Eagles' Peak quest to be able to set box traps. Hunting black chinchompas offers the fastest Hunter experience from level 73 onwards"
         },
         { "page": "Hunter training", "quote": "They can only be found in the Wilderness Hunter area in level 32–36 Wilderness" }
+      ],
+      "pack": [
+        {
+          "names": ["Box trap"],
+          "says": "Catches the chinchompas.",
+          "evidence": [{ "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" }]
+        }
       ]
     },
     {
@@ -1617,7 +1669,25 @@
       "gear": "skill",
       "requires": { "t": "skill", "skill": "mining", "level": 43 },
       "wilderness": null,
-      "evidence": [{ "page": "Blast mine/Strategies", "quote": "* {{SCP|Mining|43|link=yes}}" }]
+      "evidence": [{ "page": "Blast mine/Strategies", "quote": "* {{SCP|Mining|43|link=yes}}" }],
+      "pack": [
+        { "job": "chisel" },
+        {
+          "names": ["Tinderbox"],
+          "says": "Lights the dynamite.",
+          "evidence": [{ "page": "Blast mine/Strategies", "quote": "Excavate, place, and light dynamite on rock 1" }, { "page": "Blast mine/Strategies", "quote": "* [[Tinderbox]]" }]
+        },
+        {
+          "names": ["Dynamite"],
+          "says": "Goes into the rock, one for each blasted ore.",
+          "evidence": [{ "page": "Blast mine/Strategies", "quote": "1 {{x}} [[dynamite]] for each [[blasted ore]] mined" }]
+        },
+        {
+          "names": ["Stamina potion(4)"],
+          "says": "Restores run energy.",
+          "evidence": [{ "page": "Blast mine/Strategies", "quote": "* [[Super energy]] or [[stamina potions]] – filling the remaining slots, if losing run energy" }]
+        }
+      ]
     },
     {
       "id": "skilling:sandstone-rocks",
@@ -1627,7 +1697,19 @@
       "gear": "skill",
       "requires": { "t": "skill", "skill": "mining", "level": 35 },
       "wilderness": null,
-      "evidence": [{ "page": "Sandstone rocks", "quote": "Sandstone rocks are a mineable rock, which require level 35 Mining" }]
+      "evidence": [{ "page": "Sandstone rocks", "quote": "Sandstone rocks are a mineable rock, which require level 35 Mining" }],
+      "pack": [
+        {
+          "names": ["Waterskin(4)", "Waterskin(3)", "Waterskin(2)", "Waterskin(1)"],
+          "says": "Keeps the desert heat from hurting you in the quarry and the Necropolis.",
+          "evidence": [{ "page": "Sandstone rocks", "quote": "The first two areas are subject to [[desert heat]], so players mining there need [[waterskin]]s" }]
+        },
+        {
+          "names": ["Stamina potion(4)"],
+          "says": "Restores run energy.",
+          "evidence": [{ "page": "Sandstone rocks", "quote": "it is highly recommended that players bring [[stamina potion]]s or other energy restoring items" }]
+        }
+      ]
     },
     {
       "id": "skilling:chaos-temple",
@@ -1685,7 +1767,19 @@
       "gear": "skill",
       "requires": { "t": "quest", "quest": "The Giant Dwarf", "state": "started" },
       "wilderness": null,
-      "evidence": [{ "page": "Blast Furnace", "quote": "Started The Giant Dwarf to gain access to Keldagrim." }]
+      "evidence": [{ "page": "Blast Furnace", "quote": "Started The Giant Dwarf to gain access to Keldagrim." }],
+      "pack": [
+        {
+          "names": ["Coal bag"],
+          "says": "Brings the coal in fewer trips.",
+          "evidence": [{ "page": "Blast Furnace/Strategies", "quote": "A [[coal bag]] is highly recommended when smelting an ore that requires coal, as it greatly reduces the required number of trips" }]
+        },
+        {
+          "names": ["Stamina potion(4)"],
+          "says": "Restores run energy.",
+          "evidence": [{ "page": "Blast Furnace/Strategies", "quote": "Run energy restoration options such as [[stamina potion]]s should be withdrawn and used as needed" }]
+        }
+      ]
     },
     {
       "id": "skilling:sorceresss-garden",
@@ -1695,7 +1789,24 @@
       "gear": "skill",
       "requires": { "t": "quest", "quest": "Prince Ali Rescue", "state": "completed" },
       "wilderness": null,
-      "evidence": [{ "page": "Sorceress's Garden", "quote": "may be accessed after the completion of Prince Ali Rescue" }]
+      "evidence": [{ "page": "Sorceress's Garden", "quote": "may be accessed after the completion of Prince Ali Rescue" }],
+      "pack": [
+        {
+          "names": ["Pestle and mortar"],
+          "says": "Makes the sq'irk juice.",
+          "evidence": [{ "page": "Sorceress's Garden", "quote": "the required amount of sq'irk for making the juice, one pestle and mortar" }]
+        },
+        {
+          "names": ["Beer glass"],
+          "says": "Holds the juice; the rest of the inventory is for more of them.",
+          "evidence": [{ "page": "Sorceress's Garden", "quote": "one pestle and mortar, optional potions/boosters and the remaining space as beer glasses" }]
+        },
+        {
+          "names": ["Stamina potion(4)"],
+          "says": "Restores run energy.",
+          "evidence": [{ "page": "Sorceress's Garden", "quote": "use [[Stamina potion|stamina]] or [[super energy]] potions if possible" }]
+        }
+      ]
     },
     {
       "id": "skilling:rogues-castle",
@@ -1718,7 +1829,20 @@
       "gear": "skill",
       "requires": null,
       "wilderness": null,
-      "evidence": [{ "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }]
+      "evidence": [{ "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }],
+      "pack": [
+        {
+          "names": ["Forestry basket", "Forestry kit"],
+          "says": "Holds your Forestry items and lets you start Forestry events.",
+          "evidence": [{ "page": "Forestry kit", "quote": "used to store a variety of Forestry-related items" }, { "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }]
+        },
+        {
+          "names": ["Log basket"],
+          "says": "Holds 28 logs.",
+          "notWith": ["Forestry basket"],
+          "evidence": [{ "page": "Log basket", "quote": "allows players to store a combined total of 28 logs of any type" }]
+        }
+      ]
     },
     {
       "id": "skilling:sulliuscep",
