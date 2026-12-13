@@ -5,10 +5,13 @@
 //
 // Like the Slayer watcher: nothing is announced before the first sync cycle of the session has read
 // the files, and the first counts seen for an account — or for one that has just become active —
-// are its baseline. The baseline only rises, so a momentary bad read that lowers a count does not
-// make its recovery look like a fresh completion.
+// are its baseline. Two more things keep it quiet when it should be (completion.js carries the
+// detail): a kind's section first appearing is adopted as the baseline, not counted as a burst of
+// completions, which matters because the sections of an account arrive over several sync cycles;
+// and the baseline only rises, so a momentary bad read that lowers a count does not make its
+// recovery look like a fresh completion.
 
-import { completionCounts, completionGains, maxCounts } from '../shared/progress/completion.js';
+import { completionCounts, completionGains, nextBaseline } from '../shared/progress/completion.js';
 
 const EVENT = 'progress-completed';
 
@@ -35,7 +38,7 @@ export function createProgressWatch({ emit }) {
       return;
     }
     const before = held.counts;
-    held.counts = maxCounts(before, counts);
+    held.counts = nextBaseline(before, counts);
     const kinds = completionGains(before, counts);
     if (kinds.length === 0) return;
 

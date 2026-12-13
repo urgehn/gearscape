@@ -6,6 +6,7 @@ const account = (id, sections = {}) => ({
   sections: Object.fromEntries(Object.entries(sections).map(([name, value]) => [name, { value }])),
 });
 const SYNCED = { cycles: 1 };
+const caTier = (completed) => ({ ca: { tiers: [{ name: 'Easy', completed }] } });
 
 describe('createProgressWatch', () => {
   beforeEach(() => {
@@ -37,10 +38,23 @@ describe('createProgressWatch', () => {
   it('sends one event naming every kind that rose', () => {
     const emit = vi.fn();
     const watch = createProgressWatch({ emit });
-    watch.observe(account('1', { quests: { A: 'FINISHED' } }), SYNCED);
-    watch.observe(account('1', { quests: { A: 'FINISHED', B: 'FINISHED' }, diaries: { Desert: { easy: true } } }), SYNCED);
+    watch.observe(account('1', { quests: { A: 'FINISHED' }, diaries: { Desert: { easy: true } } }), SYNCED);
+    watch.observe(account('1', { quests: { A: 'FINISHED', B: 'FINISHED' }, diaries: { Desert: { easy: true, medium: true } } }), SYNCED);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith('progress-completed', { accountId: '1', kinds: ['quests', 'diaries'] });
+  });
+
+  it('does not fire when a section first appears over a later cycle', () => {
+    const emit = vi.fn();
+    const watch = createProgressWatch({ emit });
+    // First only the quests are known; the diaries and ca sections arrive on a later cycle.
+    watch.observe(account('1', { quests: { A: 'FINISHED' } }), SYNCED);
+    watch.observe(account('1', { quests: { A: 'FINISHED' }, diaries: { Desert: { easy: true, medium: true, hard: true } }, ...caTier(50) }), SYNCED);
+    expect(emit).not.toHaveBeenCalled();
+    // Now a real completion in the sections that have since been seen.
+    watch.observe(account('1', { quests: { A: 'FINISHED' }, diaries: { Desert: { easy: true, medium: true, hard: true, elite: true } }, ...caTier(51) }), SYNCED);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('progress-completed', { accountId: '1', kinds: ['diaries', 'ca'] });
   });
 
   it('starts a fresh baseline when the active account changes', () => {
@@ -56,12 +70,11 @@ describe('createProgressWatch', () => {
   it('does not fire on a dip and recovery: the baseline only rises', () => {
     const emit = vi.fn();
     const watch = createProgressWatch({ emit });
-    const ca = (completed) => ({ ca: { tiers: [{ name: 'Easy', completed }] } });
-    watch.observe(account('1', ca(5)), SYNCED); // baseline 5
-    watch.observe(account('1', ca(0)), SYNCED); // a bad read dips to 0, no event
-    watch.observe(account('1', ca(5)), SYNCED); // back to 5, still not above the baseline
+    watch.observe(account('1', caTier(5)), SYNCED); // baseline 5
+    watch.observe(account('1', caTier(0)), SYNCED); // a bad read dips to 0
+    watch.observe(account('1', caTier(5)), SYNCED); // back to 5, not above the baseline
     expect(emit).not.toHaveBeenCalled();
-    watch.observe(account('1', ca(6)), SYNCED); // above 5 at last
+    watch.observe(account('1', caTier(6)), SYNCED); // above 5 at last
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith('progress-completed', { accountId: '1', kinds: ['ca'] });
   });

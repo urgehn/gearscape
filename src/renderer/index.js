@@ -431,11 +431,21 @@ function taskChanged(payload) {
 // Plays the completion sound unless it is muted. The setting is read each time: completions are
 // rare, and this way a change takes effect without a restart. The default, and anything but a
 // stored false, plays. A failure to read the setting is logged and nothing is played.
+//
+// One sync cycle can finish several things at once — a Slayer task and a quest, say, each its own
+// event — so the chimes are coalesced: one sounds and the rest within a short window are passed
+// over, for a single cue rather than a stack of overlapping ones.
+const CHIME_COALESCE_MS = 500;
+let lastChimeAt = 0;
 function chimeIfOn() {
   api.settings
     .get()
     .then((settings) => {
-      if (settings?.completionSound !== false) playChime();
+      if (settings?.completionSound === false) return;
+      const now = Date.now();
+      if (now - lastChimeAt < CHIME_COALESCE_MS) return;
+      lastChimeAt = now;
+      playChime();
     })
     .catch((error) => console.error('The completion sound could not be played:', error));
 }

@@ -20,7 +20,9 @@ function audio() {
 export function playChime() {
   const ctx = audio();
   if (ctx === null) return;
-  if (ctx.state === 'suspended') ctx.resume?.();
+  // A page may keep its context suspended until the user acts; resume returns a promise whose
+  // rejection is of no interest and must not become an unhandled rejection.
+  if (ctx.state === 'suspended') Promise.resolve(ctx.resume?.()).catch(() => {});
   const now = ctx.currentTime;
   // [offset in seconds, frequency in hertz]
   for (const [offset, frequency] of [[0, 660], [0.12, 880]]) {
