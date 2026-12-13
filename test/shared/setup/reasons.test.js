@@ -1159,6 +1159,7 @@ const SENTENCES = [
   ['TRIP_NO_WIKI', {}, 'The wiki gives no inventory for this setup.'],
   ['TRIP_NO_WIKI', { borrowed: true }, 'The wiki gives no inventory for this setup. This one is from the same page.'],
   ['TRIP_RUNES', {}, 'Bring the runes for your spell.'],
+  ['TRIP_RUNES', { pouch: true }, 'Fill the rune pouch with the runes for your spell.'],
   ['TRIP_SLOT', { what: 'food', why: 'free' }, 'The wiki leaves this slot free. Food from your synced bank.'],
   ['TRIP_SLOT', { what: 'restore', why: 'stand', item: 'Zamorak brew' }, 'A stand-in for Zamorak brew fills two slots at most. A prayer restore from your synced bank.'],
   ['TRIP_SLOT', { what: 'boost', why: 'method', item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank. A boost from your synced bank.'],
@@ -1166,6 +1167,7 @@ const SENTENCES = [
   ['TRIP_SLOT', { what: 'required', why: 'packed', against: 'gargoyles' }, 'The wiki gives no inventory for this setup. Needed for gargoyles.'],
   ['TRIP_SLOT', { what: 'special', why: 'free' }, 'The wiki leaves this slot free. The special-attack weapon of this setup, from your synced bank.'],
   ['TRIP_SLOT', { what: 'protection', why: 'free' }, 'The wiki leaves this slot free. Protection from your synced bank.'],
+  ['TRIP_SLOT', { what: 'runes', why: 'packed' }, 'The wiki gives no inventory for this setup. For the runes of your spell, from your synced bank.'],
   // The line of the full list for an item the trip packs in several slots: what they hold.
   ['TRIP_SLOT', { what: 'food' }, 'Food from your synced bank.'],
   ['TRIP_SLOT', { what: 'required', against: 'Gargoyles' }, 'Needed for Gargoyles.'],
@@ -2048,10 +2050,11 @@ describe('reasons: the catalogue', () => {
       INV_NOT_FOUND: ['bring'],
       // The full trip: a borrowed inventory, why a slot was free (not said on the line of several), the item it
       // was free of, the monster a slot is packed against;
-      // slots that were not free, and a bank that has restores but no food, or never had any.
+      // slots that were not free, and a bank that has restores but no food, or never had any; a rune pouch packed.
       TRIP_NO_WIKI: ['borrowed'],
       TRIP_FILLED: ['replaced'],
       TRIP_EMPTY: ['food', 'none'],
+      TRIP_RUNES: ['pouch'],
       TRIP_SLOT: ['why', 'item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],

@@ -215,6 +215,7 @@ const TRIP_WHAT = {
   protection: 'Protection from your synced bank.',
   out: 'A way out from your synced bank.',
   special: 'The special-attack weapon of this setup, from your synced bank.',
+  runes: 'For the runes of your spell, from your synced bank.',
   required: 'Needed for {against}.',
 };
 // Without why, what several slots hold (the line of the full list for an item packed in more than one).
@@ -935,7 +936,7 @@ const CATALOGUE = {
   TRIP_METHOD: ['ACCOUNT', 'warn', 'item', '', 'This method needs {item}, which was not found in your synced bank.'],
   TRIP_LIMIT: ['RULE', 'info', 'item limit', '', '{item} costs more than {limit} to lose, so it stays in the bank.'],
   TRIP_NO_WIKI: ['RULE', 'info', '', 'borrowed', plus('The wiki gives no inventory for this setup.', 'borrowed', ' This one is from the same page.')],
-  TRIP_RUNES: ['RULE', 'info', '', '', 'Bring the runes for your spell.'],
+  TRIP_RUNES: ['RULE', 'info', '', 'pouch', (params) => (params.pouch === true ? 'Fill the rune pouch with the runes for your spell.' : 'Bring the runes for your spell.')],
   TRIP_SLOT: ['RULE', 'info', 'what', 'why item against by how', tripSlot],
 
   // 9.7 Readiness reasons (boss list)

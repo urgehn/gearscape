@@ -12,7 +12,8 @@
 //     own beyond two (a stand-in never fills the bag with boosts).
 // With, each only where the bank has it and the inventory holds nothing of its job yet:
 //   a. what the Slayer table of required items asks to be carried (a rock hammer, a bag of salt);
-//   b. the special-attack weapon of the setup, where none is packed;
+//   b. the special-attack weapon of the setup, where none is packed; in a bag GearScape packs for a setup
+//      that casts with runes, the rune pouch (the divine one first), and a line says to fill it;
 //   c. one boost of the style of the setup (a heart before a potion for magic, by the order of the class);
 //   d. the antifire potion of the row of required items against dragonfire;
 //   e. one way out (Teleport to house), in the last slot, where a tablet works and the fight lets the
@@ -21,7 +22,7 @@
 //      half on a Slayer task, one in six without a protection prayer; at least one restore to three
 //      Saradomin brews. The restore is the strongest of its class the bank has (Super restore first),
 //      the food the best that heals, then the next.
-// What is added is placed as a player packs: what is needed and the special first, then the boost,
+// What is added is placed as a player packs: what is needed, the special and the pouch first, then the boost,
 // the protection, the restores and the food, and the way out at the end. One line above the grid says
 // what was added. A setup of a skilling boss or a skilling place, and the Gauntlet, get nothing: the
 // free slots of a combat skilling place are for what the skill gathers (bones, the loot of a chest,
@@ -56,7 +57,9 @@ const TABLET_LEVEL = 20;
 // are not allowed to teleport out of the Theatre of Blood", Hard Mode as well.
 const NO_WAY_OUT = ['boss:theatre-of-blood', 'boss:theatre-of-blood-hard-mode'];
 // What a player packs first: a slot's `what`, in the order the bag is packed.
-const TRIP_ORDER = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
+const TRIP_ORDER = ['required', 'special', 'runes', 'boost', 'protection', 'restore', 'food', 'out'];
+// The rune pouches, the one that holds the most runes first.
+const POUCHES = ['Divine rune pouch', 'Rune pouch'];
 // An item that takes the player out already: a tablet, a teleport, the jewellery and capes that teleport.
 const TELEPORTS = /\bteleport\b|\btablet\b|^(ring of (dueling|wealth|returning|the elements|shadows)|slayer ring|games necklace|skills necklace|combat bracelet|amulet of (eternal )?glory|burning amulet|digsite pendant|necklace of passage|xeric's talisman|drakan's medallion|pendant of ates|ectophial|royal seed pod|chronicle|enchanted lyre|giantsoul amulet|camulet|book of the dead|explorer's ring|ardougne cloak|desert amulet|morytania legs|varrock armour|kandarin headgear|fremennik sea boots|karamja gloves|falador shield|western banner|rada's blessing|(mythical )?max cape|construct\. cape|crafting cape)/i;
 const GAUNTLET = /gauntlet/i;
@@ -247,6 +250,11 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
   const [special = null] = listOf(carried);
   const packed = [];
   if (special !== null && !packsSpecial && !holdsAny([special.ownedId]) && add('special', [special.ownedId])) packed.push(special.ownedId);
+  // The rune pouch the bank holds, where GearScape packs the bag of a setup that casts with runes: they go
+  // in it, so they take no slot of the supplies.
+  const runes = composed && needsRunes(ctx, call, worn, style);
+  const pouches = POUCHES.map((page) => index.idsOfPage(page));
+  const pouch = runes && (pouches.some((ids) => holdsAny(ids)) || pouches.some((ids) => add('runes', ids)));
   // c. One boost of the style of the setup: the first of its class the bank has and the Wilderness lets
   // the player take.
   const boost = BOOSTS[style] ?? BOOSTS[itemClass(weaponOf(ctx, worn))] ?? null;
@@ -370,7 +378,7 @@ export function packTrip(ctx, call, { grid, cells, takenOf, leftOf, worn = [], c
     ...(added.length > 0 ? [reason('TRIP_FILLED', { n: into.size, items: added.map((each) => `${each.n} ${each.ref.wikiName}`), ...(replaced ? { replaced: true } : {}) })] : []),
     ...(left > 0 ? [reason('TRIP_EMPTY', { n: left, ...(ran === 'food' ? { food: true } : {}), ...(none ? { none: true } : {}) })] : []),
     ...(stopped !== null ? [reason('TRIP_LIMIT', { item: stopped, limit })] : []),
-    ...(composed && needsRunes(ctx, call, worn, style) ? [reason('TRIP_RUNES')] : []),
+    ...(runes ? [reason('TRIP_RUNES', pouch ? { pouch: true } : {})] : []),
   ];
   return {
     cells: shown,

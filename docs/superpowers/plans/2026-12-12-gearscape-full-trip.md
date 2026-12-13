@@ -57,7 +57,7 @@ The added cells are packed in that order, as a player packs: the wiki's cells ke
   - catches at the black chinchompas (27);
   - cannonballs at sea (28).
 - **Protection is against dragonfire alone.** The app has no rule for which monsters poison or venom. Antipoison and antivenom are packed only where the wiki's grid names them.
-- **A rune pouch is never packed.** No data says which runes a composed Barrage setup needs, so only the line is given.
+- **The runes themselves are never packed.** No data says which runes a composed Barrage setup needs. Where GearScape packs the bag and the bank holds a rune pouch (the divine one first, ruling 6 "gets the rune pouch or the runes"), that pouch is packed, so a cell is reserved for the runes and the line says "Fill the rune pouch with the runes for your spell." Without a pouch, only the line "Bring the runes for your spell." is given, and no cell is left free (the bag of food is contradicted by a full-bag "bring runes" line only when the bank has no pouch to hold them).
 - **Recommended items are not packed.** Only items the Slayer table marks as required are packed (a Rope is recommended, not required).
 
 The ruling's shares hold against the wiki's own grids. Among those with six or more supplies, the median share of restores is 0.33 at a boss (173 grids) and 0.50 on a task (123 grids). On a task it is 0.67 when the grid every general table shares is left out (22 grids). On a light task (Cows) the composed bag is still half restores (see Still open).

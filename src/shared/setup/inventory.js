@@ -2088,7 +2088,7 @@ function checkTrip(result, placed, ctx, call, { worn, carried, required }, fault
   if (free > 0 && empty?.params?.n !== free) fault('trip', `${free} slots stay free, and the line says ${String(empty?.params?.n ?? 'nothing')}`);
   if (free === 0 && empty !== null) fault('trip', 'the line says slots stay free, and none does');
   if (isObject(result.trip) && lines.length === 0) fault('trip', 'a trip with nothing to say');
-  const order = ['required', 'special', 'boost', 'protection', 'restore', 'food', 'out'];
+  const order = ['required', 'special', 'runes', 'boost', 'protection', 'restore', 'food', 'out'];
   const whats = trip.filter(([, , shown]) => shown.reason?.params?.why !== 'room').map(([where, , shown]) => [where, shown.reason?.params?.what]);
   whats.forEach(([where, what], i) => {
     if (what === 'out' && i !== whats.length - 1) fault(where, 'the way out is not the last slot packed');

@@ -31,6 +31,8 @@ const ROCK_HAMMER = 4162;
 const DRAGON_CLAWS = 13652;
 const AHRIMS_STAFF = 4710;
 const TRIDENT_OF_THE_SEAS = 11907;
+const RUNE_POUCH = 12791;
+const DIVINE_RUNE_POUCH = 27281;
 
 const holding = (held, more = {}) => accountWith({ bank: held.map(([id, qty = 1]) => ({ id, qty })), ...more });
 const view = (wikiName, id) => ({ wikiName, kind: 'item', id, image: index().imageOf(id) });
@@ -300,7 +302,7 @@ describe('packTrip: what is added first', () => {
     expect(checkInventory(result, grid, ctx, below, 'bank', { roles, trip })).toEqual([]);
   });
 
-  it('says to bring the runes under a bag it packs for a staff that is not powered', () => {
+  it('says to bring the runes under a bag it packs for a staff that is not powered, and packs the rune pouch the bank holds', () => {
     const ctx = contextFor(holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [AHRIMS_STAFF, 1], [TRIDENT_OF_THE_SEAS, 1]]));
     const anActivity = inventoryOf(['Shark']);
     const composed = { ...TOOL_GRID, label: 'Packed by GearScape', composed: true };
@@ -315,6 +317,19 @@ describe('packTrip: what is added first', () => {
     expect(bagFor([AHRIMS_STAFF], 'magic').trip.lines).toContainEqual(reason('TRIP_RUNES'));
     // A powered staff casts its own spell.
     expect(bagFor([TRIDENT_OF_THE_SEAS], 'magic').trip.lines).not.toContainEqual(reason('TRIP_RUNES'));
+
+    // The rune pouch the bank holds, the divine one first, is packed before the boost and the supplies: the
+    // runes go in it, and the line says so.
+    const pouches = contextFor(holding([[SHARK, 100], [SUPER_RESTORE_4, 50], [AHRIMS_STAFF, 1], [TRIDENT_OF_THE_SEAS, 1], [RUNE_POUCH, 1], [DIVINE_RUNE_POUCH, 1]]));
+    const divine = bagFor([AHRIMS_STAFF], 'magic', pouches);
+    expect(drawn(divine)[0]).toBe('Divine rune pouch');
+    expect(divine.cells[0].reason).toEqual(reason('TRIP_SLOT', { what: 'runes', why: 'packed' }));
+    expect(drawn(divine).filter((name) => /pouch/i.test(name))).toEqual(['Divine rune pouch']);
+    expect(divine.trip.lines).toContainEqual(reason('TRIP_RUNES', { pouch: true }));
+    const plain = bagFor([AHRIMS_STAFF], 'magic', contextFor(holding([[SHARK, 100], [AHRIMS_STAFF, 1], [RUNE_POUCH, 1]])));
+    expect(drawn(plain)[0]).toBe('Rune pouch');
+    // A setup that casts no spell with runes packs no pouch.
+    expect(drawn(bagFor([TRIDENT_OF_THE_SEAS], 'magic', pouches)).filter((name) => /pouch/i.test(name))).toEqual([]);
   });
 
   it('packs no boost where the wiki packs one of the style already', () => {
