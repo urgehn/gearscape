@@ -46,6 +46,7 @@ const SETTINGS = {
   bossSort: 'name',
   favoriteBosses: [],
   theme: 'default',
+  completionSound: true,
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,
@@ -203,6 +204,7 @@ describe('channel names', () => {
       syncStatus: 'gs:event:sync-status',
       dataStatus: 'gs:event:data-status',
       slayerTaskChanged: 'gs:event:slayer-task-changed',
+      progressCompleted: 'gs:event:progress-completed',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net']);
   });
@@ -228,7 +230,15 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(4);
+    expect(Object.keys(EVENTS)).toHaveLength(5);
+  });
+
+  it('ipc: eventChannel knows progress-completed', () => {
+    expect(eventChannel('progress-completed')).toBe('gs:event:progress-completed');
+    expect(eventChannel('progress-completed')).toBe(EVENTS.progressCompleted);
+    for (const other of ['progressCompleted', 'progress-complete', 'Progress-Completed', 'progress:completed']) {
+      expect(eventChannel(other), other).toBeNull();
+    }
   });
 
   it.each([['engines-ready'], ['accounts:list'], [''], [undefined], [null], [7]])(

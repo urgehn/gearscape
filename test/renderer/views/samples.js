@@ -240,6 +240,7 @@ export const appSettings = (overrides = {}) => ({
   bossSort: 'name',
   favoriteBosses: [],
   theme: 'default',
+  completionSound: true,
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],

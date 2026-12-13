@@ -48,7 +48,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'theme', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'completion-sound', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -70,7 +70,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -163,6 +163,37 @@ describe('settings view', () => {
       const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
       await expect(settingsView.inputs.theme(failing, 'ember')).rejects.toThrow('disk full');
       expect(failing.reload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The mute toggle of the completion sound (shared completion feature). On by default; the
+  // renderer plays the sound for anything but a stored false, so an unchecked box is the mute.
+  describe('the Sounds section', () => {
+    const CHECKBOX = /<input type="checkbox" data-input="completion-sound"([^>]*)>/;
+
+    it('settings view: the Sounds card shows the toggle, on by default', () => {
+      expect(card(render(settingsData()), 'Sounds')).toMatch(/data-input="completion-sound" checked> Play a sound when something is completed/);
+      // Off only where the setting is a stored false.
+      expect(card(render(settingsData({ settings: appSettings({ completionSound: false }) })), 'Sounds').match(CHECKBOX)[1]).toBe('');
+      // On at its default, and on a first start without an account.
+      expect(card(render(settingsData({ settings: appSettings({ completionSound: undefined }) })), 'Sounds').match(CHECKBOX)[1]).toBe(' checked');
+      expect(card(render(FRESH_INSTALL().settings), 'Sounds').match(CHECKBOX)[1]).toBe(' checked');
+    });
+
+    it('settings view: completion-sound stores the checkbox', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs['completion-sound'](ctx, false);
+      expect(api.settings.set.mock.calls).toEqual([[{ completionSound: false }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      await settingsView.inputs['completion-sound'](ctx, true);
+      expect(api.settings.set.mock.calls[1]).toEqual([{ completionSound: true }]);
+
+      // Only a checked box is on: what else arrives is off.
+      await settingsView.inputs['completion-sound'](ctx, 'on');
+      expect(api.settings.set.mock.calls[2]).toEqual([{ completionSound: false }]);
     });
   });
 

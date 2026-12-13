@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   bossSort: 'name', // the order of the boss list: 'name' = A to Z, 'tier' = by ladder tier, 'state' = by readiness
   favoriteBosses: Object.freeze([]), // boss keys the player starred, for quick access (Dashboard card + Bosses filter)
   theme: DEFAULT_THEME, // the look the app wears (shared/themes.js); the default is the built-in dark identity
+  completionSound: true, // play a short sound when the active account finishes a task, diary, quest or Combat Achievement
   // Accounts removed from GearScape: never listed, shown or synced again until shown again
   // (sync/index.js). With each, the name it was last known by, so Settings can list it.
   hiddenAccountIds: Object.freeze([]),
@@ -145,6 +146,7 @@ function validEntries(input, validators) {
  * a number; wildernessRiskOff a list of at most 300 activity ids, kept without repeats.
  * favoriteBosses is a list of at most 300 boss keys the player starred, kept without repeats.
  * theme is one of the ids of shared/themes.js (the look the app wears).
+ * completionSound is a boolean: the sound played when the active account finishes something.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
@@ -161,6 +163,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     bossSort: (value) => BOSS_SORTS.includes(value),
     favoriteBosses: isBossKeyList,
     theme: (value) => THEME_IDS.includes(value),
+    completionSound: isBoolean,
     hiddenAccountIds: isIdList,
     hiddenAccountNames: isNameMap,
     wildernessKept: (value) => KEPT_SETTINGS.includes(value),
