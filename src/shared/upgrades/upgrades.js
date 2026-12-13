@@ -43,6 +43,10 @@ export const HEADINGS = Object.freeze({
 export const SHOWN = Object.freeze({ buy: 10, save: 5, all: 10, unpriced: 5, earn: 5 });
 // What the items of "Worth saving for" are parted by: a price up to each of these, and above.
 export const PRICE_BANDS = Object.freeze([1e6, 1e7, 1e8, null]);
+// The combat styles a table is written for, in the order the page's style filter shows them. An
+// entry's `styles` holds those it improves, each once, in this order; the combatClass of a variant
+// is one of these or null (a table of no single style).
+export const COMBAT_STYLES = Object.freeze(['melee', 'ranged', 'magic']);
 
 // The lists of a table that are no worn slot to improve: the special-attack weapons are carried, and
 // ammunition goes with the weapon.
@@ -277,10 +281,12 @@ const stepRank = (entry) => (entry.step === null ? STEPS.length : STEPS.indexOf(
 //   groups: [{ key, heading, upTo?, shown, entries: [UpgradeEntry] }], none of them empty, in the order of
 //     the page: `buy`; `save` once per price band, with upTo its highest price or null; `unpriced`; or in
 //     their place `all`, without known cash, without prices, or for an ironman; then `earn`.
-//   UpgradeEntry { id, name, image, slot, price: number|null, score, bosses, slayer, reason, at, wear:
-//     Reason, goalId: string|null, step: Reason|null }. bosses: at how many it is better; slayer: whether
-//     for Slayer too. goalId: of an entry to earn, the goal of Next steps that gives it; step: where that
-//     goal stands there (earnInSteps()).
+//   UpgradeEntry { id, name, image, slot, price: number|null, score, styles: string[], bosses, slayer,
+//     reason, at, wear: Reason, goalId: string|null, step: Reason|null }. bosses: at how many it is better;
+//     slayer: whether for Slayer too. styles: the combat styles it improves (a subset of COMBAT_STYLES,
+//     each once; empty for an item worn only in tables of no single style), which the page's style filter
+//     reads. goalId: of an entry to earn, the goal of Next steps that gives it; step: where that goal
+//     stands there (earnInSteps()).
 //   at: [{ activityId, name, variantId, setup, row, tier, from, current: { id, name }|null, gain, reason }],
 //     every place it is better at, the most gained first, each the setup that wears it with it in the bank.
 //   hidden: what the page leaves out and why. none: said where there is no entry.
@@ -318,18 +324,25 @@ export async function buildUpgrades({ ctx, places, wear, milestones = [], gp = n
     if (id === undefined) continue;
     const with1 = holding(ctx, id);
     const byPlace = new Map();
+    // The combat style of the table that won each place, so the entry can say which styles it is an
+    // upgrade for. Kept beside byPlace so the places themselves stay as they were.
+    const styleAt = new Map();
     for (const found of tables.values()) {
       const claim = claimOf(ctx, id, found.table, found, selectSlots(with1, found.table.call, { explain: false }));
       const { place, variant } = found.table;
       // One table of a place counts, the one the item lifts the most.
       if (claim !== null && claim.gain > (byPlace.get(place)?.gain ?? 0)) {
         byPlace.set(place, { activityId: bossOf(place, variant), name: place.name, slayer: place.slayer, variantId: variant.id, setup: variant.label, ...claim });
+        styleAt.set(place, variant.combatClass ?? null);
       }
       walks += 1;
       if (walks % WALKS_A_TURN === 0) await yieldImpl();
     }
     const at = [...byPlace.values()].sort((a, b) => b.gain - a.gain);
-    if (isWorthALine(slot, at)) better.push({ id, ref, names: written.map((each) => each.wikiName), slot, at, score: round(at.reduce((sum, { gain }) => sum + gain, 0)) });
+    // The combat styles it improves, each once, in a fixed order. An item worn only in tables of no
+    // style (a mixed table) carries none, and the page treats it as one every style filter keeps.
+    const styles = COMBAT_STYLES.filter((style) => [...styleAt.values()].includes(style));
+    if (isWorthALine(slot, at)) better.push({ id, ref, names: written.map((each) => each.wikiName), slot, at, score: round(at.reduce((sum, { gain }) => sum + gain, 0)), styles });
   }
 
   const model = modelOf(ctx, better, { wear, milestones, gp: ironman ? null : gp, ironman });
@@ -389,7 +402,7 @@ function modelOf(ctx, better, { wear, milestones, gp, ironman }) {
   };
 }
 
-function entryOf(ctx, { id, ref, slot, at, score }) {
+function entryOf(ctx, { id, ref, slot, at, score, styles }) {
   const bosses = at.filter(({ slayer }) => !slayer).length;
   const slayer = bosses < at.length;
   return {
@@ -398,6 +411,7 @@ function entryOf(ctx, { id, ref, slot, at, score }) {
     image: refView(ctx.index, ref).image,
     slot,
     score,
+    styles: listOf(styles),
     bosses,
     slayer,
     reason: reason('UPGRADE_IMPROVES', { ...(bosses > 0 ? { n: bosses } : {}), ...(slayer ? { slayer } : {}) }),

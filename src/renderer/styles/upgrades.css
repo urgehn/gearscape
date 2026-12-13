@@ -35,6 +35,24 @@
 .upgrades-order .reason,
 .upgrades-hidden .reason { margin-top: 0; }
 
+/* The combat-style filter: a row of checkboxes that narrow the list to one style or more. */
+.upgrade-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+}
+
+.upgrade-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.upgrade-filter input { accent-color: var(--gold); }
+
 /* === THE ROWS === */
 .upgrade-rows {
   display: flex;

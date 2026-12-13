@@ -22,7 +22,7 @@ import { nextGoalPatch } from './next.js';
 
 // What load() ties to the account the list came back for: the rows opened, how much of each group is
 // shown, and the rows whose every place is shown.
-const ACCOUNT_FIELDS = ['opened', 'shown', 'places'];
+const ACCOUNT_FIELDS = ['opened', 'shown', 'places', 'styles'];
 // Without one of these two the main process has no table to look in, whatever the wiki has.
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
 // How many places of an opened row are named before "Show all".
@@ -37,9 +37,19 @@ const BANK_UNKNOWN_TITLE = 'Bank not known';
 // The words of the Bank view: the list is the bank's, so it is asked for the same way.
 const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
 const NONE_TITLE = 'No upgrades found';
+const NONE_FOR_STYLE_TITLE = 'No upgrades for those styles';
+const NONE_FOR_STYLE_TEXT = 'None of the upgrades found are for the combat styles you ticked. Untick a style, or tick another, to see the rest.';
 const MORE_LABEL = 'Show more';
 const SETUP_LABEL = 'Setup';
 const GOAL_LABEL = 'Open in Next steps';
+// The combat styles the list can be narrowed to, in the order the bar shows them: [key, label, the
+// data-input of the box]. The engine writes an entry's `styles` with the same keys (its COMBAT_STYLES).
+const STYLE_FILTERS = Object.freeze([
+  Object.freeze(['magic', 'Magic', 'upgrade-style-magic']),
+  Object.freeze(['ranged', 'Ranged', 'upgrade-style-ranged']),
+  Object.freeze(['melee', 'Melee', 'upgrade-style-melee']),
+]);
+const COMBAT_STYLES = STYLE_FILTERS.map(([key]) => key);
 
 // The slot an item is worn in, by the key of the list.
 const SLOT_LABELS = {
@@ -65,6 +75,35 @@ const isPrice = (value) => typeof value === 'number' && Number.isFinite(value);
 const flagsOf = (state, name) => (isRecord(state?.[name]) ? state[name] : {});
 const slotLabel = (slot) => (Object.hasOwn(SLOT_LABELS, slot) ? SLOT_LABELS[slot] : String(slot));
 const bossKeyOf = (activityId) => (isText(activityId) && activityId.startsWith('boss:') ? activityId.slice('boss:'.length) : null);
+
+// --- The combat-style filter --------------------------------------------------------------------
+
+// The styles ticked now, as a list. None ticked means every style: the whole list is shown.
+const stylesTicked = (state) => { const flags = flagsOf(state, 'styles'); return COMBAT_STYLES.filter((key) => flags[key] === true); };
+// Whether an entry is shown under the ticked styles. With none ticked, every entry is. An entry of
+// no combat style (worn only in tables of no single style) is kept whatever is ticked; otherwise it
+// must share one of its styles with those ticked.
+function entryInStyles(entry, ticked) {
+  if (ticked.length === 0) return true;
+  const styles = listOf(entry.styles).filter((style) => COMBAT_STYLES.includes(style));
+  return styles.length === 0 || styles.some((style) => ticked.includes(style));
+}
+// The view with each group's entries cut to the ones the ticked styles keep. The same object when
+// nothing is ticked; otherwise a shallow copy, the groups and entries themselves left as they are.
+function forStyles(view, state) {
+  const ticked = stylesTicked(state);
+  if (!isRecord(view) || ticked.length === 0) return view;
+  return { ...view, groups: groupsOf(view).map((group) => ({ ...group, entries: entriesOf(group).filter((entry) => entryInStyles(entry, ticked)) })) };
+}
+// The bar of checkboxes that narrow the list to combat styles. Drawn only where the list, before the
+// filter, holds an entry, so an empty page carries no filter. Each box keeps its state across reloads.
+function styleBar(view, state) {
+  if (!groupsOf(view).some((group) => entriesOf(group).length > 0)) return '';
+  const flags = flagsOf(state, 'styles');
+  return html`<div class="upgrade-filters" role="group" aria-label="Show upgrades for combat styles">${
+    STYLE_FILTERS.map(([key, label, input]) => html`<label class="upgrade-filter"><input type="checkbox" data-input="${input}"${flags[key] === true ? html` checked` : ''}> ${label}</label>`)
+  }</div>`;
+}
 
 // --- What the view holds ------------------------------------------------------------------------
 
@@ -194,16 +233,21 @@ function noneOf(view, now) {
 }
 
 // What was left out is said under the list, and under "No upgrades found" too: nothing found is then not
-// all there is.
+// all there is. The style filter cuts the groups to one style or more; where it leaves nothing, a line of
+// its own says so, so that an empty page is not read as no upgrades at all.
 function listView(view, state) {
-  const listed = groupsOf(view).some((group) => entriesOf(group).length > 0);
+  const filtered = forStyles(view, state);
+  const listedAll = groupsOf(view).some((group) => entriesOf(group).length > 0);
+  const listed = groupsOf(filtered).some((group) => entriesOf(group).length > 0);
   return html`<div class="stack upgrades">
     ${notices(view)}
     ${bankChip(view.bank, state.now)}
     ${facts(view, state.now)}
+    ${styleBar(view, state)}
     ${listed ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
-    ${cards(view, state)}
+    ${cards(filtered, state)}
     ${noneOf(view, state.now)}
+    ${listedAll && !listed ? emptyState(NONE_FOR_STYLE_TITLE, NONE_FOR_STYLE_TEXT) : ''}
     ${isRecord(view.hidden) ? html`<div class="upgrades-hidden">${quietReasonLine(view.hidden, state.now)}</div>` : ''}
   </div>`;
 }
@@ -261,7 +305,7 @@ const view = {
     // The head of a row opens it, and closes it again. Only a row on screen is taken. The head keeps the
     // keyboard focus, as it is written anew with its id.
     'upgrade-open'(ctx, dataset) {
-      const entry = entryOf(ctx.data?.upgrades, ctx.state, dataset.item);
+      const entry = entryOf(forStyles(ctx.data?.upgrades, ctx.state), ctx.state, dataset.item);
       if (entry === null) return undefined;
       toggle(ctx.state, 'opened', entry);
       return ctx.reload();
@@ -269,7 +313,7 @@ const view = {
 
     // "Show all 9" and "Show fewer" of the places of an opened row.
     'upgrade-places'(ctx, dataset) {
-      const entry = entryOf(ctx.data?.upgrades, ctx.state, dataset.item);
+      const entry = entryOf(forStyles(ctx.data?.upgrades, ctx.state), ctx.state, dataset.item);
       if (entry === null || !isOpen(ctx.state, entry) || records(entry.at).length <= PLACES_SHOWN) return undefined;
       toggle(ctx.state, 'places', entry);
       return ctx.reload();
@@ -277,7 +321,7 @@ const view = {
 
     // "Show more" of a group: as many again as it showed at first. The focus goes to the first of them.
     async 'upgrade-more'(ctx, dataset) {
-      const group = groupsOf(ctx.data?.upgrades).find((each) => groupId(each) === dataset.group);
+      const group = groupsOf(forStyles(ctx.data?.upgrades, ctx.state)).find((each) => groupId(each) === dataset.group);
       if (group === undefined) return;
       const before = shownOf(ctx.state, group);
       const entries = entriesOf(group);
@@ -293,7 +337,7 @@ const view = {
     // setup draws no such slot. ("From my bank" names what the bank holds; the item itself stands in the
     // wiki's list of the slot, which "Recommended (wiki)" shows.)
     async 'upgrade-setup'(ctx, dataset) {
-      const upgrades = ctx.data?.upgrades;
+      const upgrades = forStyles(ctx.data?.upgrades, ctx.state);
       const entry = entryOf(upgrades, ctx.state, dataset.item);
       if (entry === null || !isOpen(ctx.state, entry)) return;
       const at = placesOf(ctx.state, entry).find((place) => place.activityId === dataset.place);
@@ -305,14 +349,19 @@ const view = {
 
     // The goal an entry to earn is given by, on its page in Next steps.
     'upgrade-goal'(ctx, dataset) {
-      const upgrades = ctx.data?.upgrades;
+      const upgrades = forStyles(ctx.data?.upgrades, ctx.state);
       const entry = entryOf(upgrades, ctx.state, dataset.item);
       if (entry === null || !isOpen(ctx.state, entry) || !isText(entry.goalId)) return undefined;
       return ctx.navigate('next', nextGoalPatch(upgrades.accountId, entry.goalId));
     },
   },
 
-  inputs: {},
+  // The boxes of the style filter. Each turns its style on or off and shows the list again; the state
+  // lives for the session and is tied to the account like the rows opened and how much is shown.
+  inputs: Object.fromEntries(STYLE_FILTERS.map(([key, , input]) => [input, (ctx, value) => {
+    ctx.state.styles = { ...flagsOf(ctx.state, 'styles'), [key]: value === true };
+    return ctx.reload();
+  }])),
 
   // What a smoke run does once the view is on screen: it opens the first entry that is better at a boss,
   // where the page must name its places, and opens that boss on the setup the item is worn in, where the
@@ -320,7 +369,9 @@ const view = {
   // while no account is active, or for a bank nobody synced. getContext() gives the handler context of
   // the moment; it is read again after every step, because every step loads a view anew.
   async smoke(getContext) {
-    const upgrades = getContext().data?.upgrades;
+    // The same view the actions read: with a style ticked, the list the steps work through is the
+    // one on screen, so the entry they open is one the actions can open too.
+    const upgrades = forStyles(getContext().data?.upgrades, getContext().state);
     if (!isRecord(upgrades) || upgrades.state !== 'ok') return;
     const entry = onScreen(upgrades, getContext().state).find((each) => records(each.at).slice(0, PLACES_SHOWN).some((at) => bossKeyOf(at.activityId) !== null));
     if (entry === undefined) {
