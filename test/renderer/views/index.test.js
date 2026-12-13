@@ -23,6 +23,7 @@ import {
   QUEST_PAGES,
   SETUP_KINDS,
   SKILLING_KINDS,
+  UPGRADES_KINDS,
   accountAnswer,
   accountData,
   appSettings,
@@ -47,6 +48,7 @@ import {
   syncWithHiscores,
   testAccount,
   travelSample,
+  upgradesSample,
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
@@ -174,6 +176,9 @@ const SAMPLES = {
     ...SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
     { ...slayerSample('blueDragons'), slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } },
   ],
+  // Every state of the page: no account, no bank, the list in each of its forms, nothing found and no
+  // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
+  upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
   // The list in each of its states, and a page of each kind (the states below open them).
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample)],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
@@ -243,6 +248,10 @@ const STATES = [
   { skill: 'mining', place: 'skilling:volcanic-mine', shared: { folds: { skillPlaces: true } } },
   { skill: 'mining', place: 'skilling:blast-mine' },
   { skill: 'prayer', place: 'skilling:chaos-temple' },
+  // Upgrades: rows opened, one with every place it is better at, and groups shown further. The ids are those
+  // of items the samples list (Dragon boots, Lightbearer, Barrows gloves).
+  { opened: { 11840: true, 25975: true, 7462: true }, places: { 25975: true } },
+  { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
   { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
 ];
@@ -268,14 +277,15 @@ const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}=
 
 describe('view registry', () => {
   it('views: next and quests are in VIEWS, in the order of the rail', () => {
-    // The order of the sidebar. The first is the view the app opens with; Next steps and Quests &
-    // Diaries stand under "Progress" in that order (D22), Settings at the foot.
+    // The order of the sidebar. The first is the view the app opens with; Upgrades stands after Slayer,
+    // Next steps and Quests & Diaries under "Progress" in that order (D22), Settings at the foot.
     expect(VIEWS.map((view) => [view.id, view.title])).toEqual([
       ['dashboard', 'Dashboard'],
       ['account', 'Account'],
       ['bank', 'Bank'],
       ['bosses', 'Bosses'],
       ['slayer', 'Slayer'],
+      ['upgrades', 'Upgrades'],
       ['next', 'Next steps'],
       ['quests', 'Quests & Diaries'],
       ['skilling', 'Skilling'],

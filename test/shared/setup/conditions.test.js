@@ -16,6 +16,7 @@ import {
   setStatus,
 } from '../../../src/shared/setup/conditions.js';
 import { fillCandidates } from '../../../src/shared/setup/select.js';
+import { SKILL_KEYS } from '../../../src/shared/skills.js';
 import {
   accountWith,
   activity,
@@ -1158,6 +1159,42 @@ describe('evaluateCondition', () => {
     expect(answer({ t: 'quest', quest: 'Desert Treasure I' })).toBe('unknown');
     expect(answer({ t: 'skill', skill: 'slayer', level: 75 })).toBe('unknown');
     expect(answer({ t: 'diary', area: 'Varrock', tier: 'elite' })).toBe('unknown');
+  });
+
+  it('a combat level is answered from the levels of the seven fighting skills, alone and among what an item asks of its wearer', () => {
+    // The Black mask: "It requires 20 Strength, 10 Defence, and 40 Combat to equip."
+    const mask = tables().wearRequirements.rows.find((row) => row.names.includes('Black mask')).requires;
+    expect(mask.of.map((leaf) => leaf.t)).toEqual(['skill', 'skill', 'combat']);
+    const levels = (level, more = {}) => Object.fromEntries(Object.entries({
+      ...Object.fromEntries(['attack', 'strength', 'defence', 'hitpoints', 'ranged', 'prayer', 'magic'].map((skill) => [skill, level])), ...more,
+    }).map(([skill, value]) => [skill, { level: value, xp: 0 }]));
+    const at = (skills) => ({ ctx: contextFor(lateAccount({ skills })) });
+
+    // Seven times 40 is a combat level of 51, seven times 20 one of 25.
+    expect(answer({ t: 'combat', level: 40 }, at(levels(40)))).toBe('met');
+    expect(answer({ t: 'combat', level: 40 }, at(levels(20)))).toBe('unmet');
+    expect(answer(mask, at(levels(40)))).toBe('met');
+    expect(answer(mask, at(levels(20)))).toBe('unmet');
+    expect(answer(mask, at(levels(40, { strength: 19 })))).toBe('unmet');
+    // A skill that is not known leaves the combat level open.
+    const { prayer, ...withoutPrayer } = levels(40);
+    expect(prayer).toBeDefined();
+    expect(answer(mask, at(withoutPrayer))).toBe('unknown');
+    expect(answer({ t: 'combat', level: 40 })).toBe('unknown');
+  });
+
+  it('every wear requirement has an answer where the levels and the quests are known', () => {
+    const asked = tables().wearRequirements.rows.filter((row) => row.requires !== null);
+    const leaves = asked.flatMap((row) => row.requires.of ?? [row.requires]);
+    const names = [...new Set(leaves.filter((leaf) => leaf.t === 'quest').map((leaf) => leaf.quest))];
+    const at = (level, state) => ({
+      ctx: contextFor(lateAccount({ skills: Object.fromEntries(SKILL_KEYS.map((skill) => [skill, { level, xp: 0 }])), quests: Object.fromEntries(names.map((name) => [name, state])) })),
+    });
+    const answers = (where) => new Set(asked.map((row) => answer(row.requires, where)));
+    expect(asked).toHaveLength(342);
+    expect([...answers(at(99, 'FINISHED'))]).toEqual(['met']);
+    // Level 1 is enough for the Leather body alone.
+    expect(asked.filter((row) => answer(row.requires, at(1, 'NOT_STARTED')) !== 'unmet').map((row) => row.page)).toEqual(['Leather body']);
   });
 
   it('any, all and not are three-valued', () => {

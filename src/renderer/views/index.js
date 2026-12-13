@@ -9,5 +9,6 @@ import quests from './quests.js';
 import settings from './settings.js';
 import skilling from './skilling.js';
 import slayer from './slayer.js';
+import upgrades from './upgrades.js';
 
-export const VIEWS = [dashboard, account, bank, bosses, slayer, next, quests, skilling, settings];
+export const VIEWS = [dashboard, account, bank, bosses, slayer, upgrades, next, quests, skilling, settings];

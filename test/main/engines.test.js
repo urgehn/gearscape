@@ -4013,6 +4013,195 @@ describe('engines: the skills', () => {
   });
 });
 
+describe('engines: upgrades', () => {
+  beforeEach(resetSpies);
+
+  const COINS = 995;
+  // An account that holds one of the fixture banks, with the cash of `gp` beside it: the banks of the
+  // fixtures hold their coins under another id, which counts as no cash.
+  const withCash = (bankName, gp, more = {}) => fx.accountWith({ bank: [...fx.bank(bankName), { id: COINS, qty: gp }], ...more });
+  const entriesOf = (view) => view.groups.flatMap((group) => group.entries);
+  const keysOf = (view) => view.groups.map((group) => (group.key === 'save' ? `save ${group.upTo}` : group.key));
+
+  it('engines: upgrades() lists what the bank should get next over the bosses open to it, and knows no account the store does not hold', async () => {
+    const { engines, id, yieldImpl } = world({ account: withCash('early', 1_000_000) });
+
+    const view = await engines.upgrades(id);
+
+    expect(Object.keys(view)).toEqual(['accountId', 'bank', 'missing', 'pricesAt', 'places', 'state', 'ironman', 'gp', 'order', 'groups', 'hidden', 'none']);
+    expect(view).toMatchObject({ accountId: id, bank: { known: true, source: 'exporter' }, missing: [], pricesAt: DATA_AT, state: 'ok', ironman: false, gp: 1_000_000, none: null });
+    expect(view.places).toBeGreaterThan(5);
+    expect(view.order).toEqual(reason('UPGRADE_ORDER'));
+    // What the cash buys, then what it does not, under the price it costs up to.
+    expect(keysOf(view)).toEqual(['buy', 'save 10000000']);
+    expect(view.groups[0].entries.every((entry) => entry.price <= 1_000_000)).toBe(true);
+    expect(view.groups[1].entries.every((entry) => entry.price > 1_000_000)).toBe(true);
+    // Each claim names the boss and the setup it is made at.
+    for (const entry of entriesOf(view)) {
+      expect(entry.at.length, entry.name).toBe(entry.bosses);
+      for (const at of entry.at) expect(at.activityId, entry.name).toMatch(/^boss:[a-z0-9-]+$/);
+    }
+    // The page yields to the event loop at least once a boss.
+    expect(yieldImpl.mock.calls.length).toBeGreaterThan(view.places);
+    expect(await engines.upgrades('rsn:nobody')).toBeNull();
+  });
+
+  it('engines: the setup a claim names is the one setup() opens with that variant asked for', async () => {
+    const { engines, id } = world({ account: holding('early') });
+    const view = await engines.upgrades(id);
+    const claims = entriesOf(view).flatMap((entry) => entry.at).slice(0, 6);
+
+    expect(claims.length).toBeGreaterThan(0);
+    for (const { activityId, variantId, setup } of claims) {
+      const opened = await engines.setup(id, ask(activityId, variantId));
+      const shown = opened.variants.find((variant) => variant.id === variantId);
+      // A claim may be made at the setup a boss opens with, which is then no setup asked for.
+      expect(opened.chosen, activityId).toEqual({ variantId, by: shown.isDefault ? 'default' : 'asked' });
+      expect(shown.label, activityId).toBe(setup);
+    }
+  });
+
+  it('engines: an ironman is shown one list, without a price and without cash', async () => {
+    const { engines, id } = world({ account: { ...withCash('early', 1_000_000), mode: 'ironman' } });
+
+    const view = await engines.upgrades(id);
+
+    expect(view).toMatchObject({ state: 'ok', ironman: true, gp: null });
+    expect(keysOf(view)).toEqual(['all']);
+    expect(entriesOf(view).every((entry) => entry.price === null)).toBe(true);
+  });
+
+  it('engines: the milestones of Next steps give the items to earn, each with the goal that leads to it', async () => {
+    // With the datasets of Next steps, which orders them.
+    const { engines, id } = world({ account: { ...withCash('early', 1_000_000), mode: 'ironman' }, tables: progressTables(), values: progressValues() });
+    const known = new Set(milestones().rows.map((row) => `unlock:${row.id}`));
+
+    const view = await engines.upgrades(id);
+
+    expect(keysOf(view)).toEqual(['all', 'earn']);
+    const earn = view.groups.at(-1).entries;
+    expect(earn.length).toBeGreaterThan(0);
+    for (const entry of earn) {
+      expect(known.has(entry.goalId), entry.name).toBe(true);
+      expect(entry.price, entry.name).toBeNull();
+    }
+    expect(earn.map((entry) => entry.name)).toContain('Barrows gloves');
+
+    // Each says where its goal stands in Next steps as the account is now, and those that can be done first
+    // stand first.
+    const steps = new Map((await engines.progress(id)).groups.flatMap((group) => group.goals.map((goal) => [goal.id, group.id])));
+    const order = ['now', 'almost', 'later', 'unknown'];
+    const rank = (entry) => (entry.step === null ? order.length : order.indexOf(entry.step.params.step));
+    for (const entry of earn) expect(entry.step, entry.name).toEqual(steps.has(entry.goalId) ? reason('UPGRADE_EARN_STEP', { step: steps.get(entry.goalId) }) : null);
+    expect(earn.some((entry) => entry.step !== null)).toBe(true);
+    expect(earn.map(rank)).toEqual(earn.map(rank).sort((a, b) => a - b));
+    // Asked again while nothing changed: the same list.
+    expect(await engines.upgrades(id)).toBe(view);
+  });
+
+  it('engines: a bank that is not known gives no list, and builds no boss', async () => {
+    const { engines, id } = world({ account: fx.accountWith({ skills: levels({ attack: 70 }) }) });
+
+    const view = await engines.upgrades(id);
+
+    expect(view).toMatchObject({ bank: { known: false, at: null, source: null }, state: 'noBank', places: 0, groups: [], gp: null, order: null, none: null, hidden: null });
+    expect(summariseVariants).not.toHaveBeenCalled();
+  });
+
+  it('engines: without prices the list is one, and without the gear tables there is nothing to offer', async () => {
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const unpriced = world({ account: withCash('early', 1_000_000), without: ['prices'] });
+    const view = await unpriced.engines.upgrades(unpriced.id);
+    expect(view).toMatchObject({ missing: ['prices'], pricesAt: null, gp: 1_000_000 });
+    expect(keysOf(view)).toEqual(['all']);
+
+    const bare = world({ account: holding('early'), without: ['gear-tables'] });
+    expect(await bare.engines.upgrades(bare.id)).toMatchObject({ missing: ['gear-tables'], state: 'ok', places: 0, groups: [], none: reason('UPGRADE_NONE') });
+    quiet.mockRestore();
+  });
+
+  it('engines: a bank with the best of everything has nothing to offer', async () => {
+    const { engines, id } = world({ account: holding('late') });
+
+    const view = await engines.upgrades(id);
+
+    expect(view).toMatchObject({ state: 'ok', groups: [], none: reason('UPGRADE_NONE') });
+  });
+
+  it('engines: the list is kept until the bank, the marks, the settings, the mode or the prices change', async () => {
+    const account = withCash('early', 1_000_000);
+    const { engines, id, store, settings, renew } = world({ account });
+
+    const first = await engines.upgrades(id);
+    // Asked again while nothing changed, and by two at once: the same list.
+    expect(await engines.upgrades(id)).toBe(first);
+    const [a, b] = await Promise.all([engines.upgrades(id), engines.upgrades(id)]);
+    expect([a, b]).toEqual([first, first]);
+    expect(a).toBe(first);
+    // The account stored again with nothing new: the same. (A bank stored again is a new bank: the
+    // page says how old the bank is, as the boss list does.)
+    store.byId.set(id, resynced(account, []));
+    expect(await engines.upgrades(id)).toBe(first);
+    // A setting that decides nothing here: the same.
+    settings.mode = 'recommended';
+    expect(await engines.upgrades(id)).toBe(first);
+
+    // A new fetch of the prices.
+    await renew('prices');
+    const priced = await engines.upgrades(id);
+    expect(priced).not.toBe(first);
+    expect(priced.pricesAt).toBeGreaterThan(first.pricesAt);
+    // The rule of the Wilderness.
+    settings.more = { wildernessLimit: 100_000 };
+    const ruled = await engines.upgrades(id);
+    expect(ruled).not.toBe(priced);
+    expect(await engines.upgrades(id)).toBe(ruled);
+    // A mark: an item the user cannot use.
+    const marked = { ...store.get(id), manual: { ...store.get(id).manual, unusable: [entriesOf(ruled)[0].id] } };
+    store.byId.set(id, marked);
+    const unmarked = await engines.upgrades(id);
+    expect(unmarked).not.toBe(ruled);
+    expect(entriesOf(unmarked).map((entry) => entry.id)).not.toContain(entriesOf(ruled)[0].id);
+    // The mode, which is no part of the account's data key.
+    store.byId.set(id, { ...marked, mode: 'hardcore' });
+    expect(await engines.upgrades(id)).toMatchObject({ ironman: true, gp: null, groups: [{ key: 'all' }] });
+    // The bank.
+    store.byId.set(id, withCash('early', 5_000_000));
+    expect((await engines.upgrades(id)).gp).toBe(5_000_000);
+  });
+
+  it('engines: an account asked for while the list of another is built gets its own list, and each the one of its bank', async () => {
+    const early = withCash('early', 1_000_000);
+    const mid = { ...withCash('mid', 1_000_000), id: 'rsn:mid tester', rsn: 'Mid Tester' };
+    const { engines } = world({ account: early, store: fakeStore(early, mid) });
+    const alone = await world({ account: mid }).engines.upgrades(mid.id);
+
+    // The second is asked for before the first is done: one account build is kept at a time.
+    const [first, second, again] = await Promise.all([engines.upgrades(early.id), engines.upgrades(mid.id), engines.upgrades(early.id)]);
+    expect([first.accountId, second.accountId, again.accountId]).toEqual([early.id, mid.id, early.id]);
+    expect(entriesOf(second).map((entry) => entry.name)).toEqual(entriesOf(alone).map((entry) => entry.name));
+    expect(entriesOf(first).map((entry) => entry.name)).not.toEqual(entriesOf(second).map((entry) => entry.name));
+    expect(again).toEqual(first);
+  });
+
+  it('engines: a list that could not be built is not kept, and the next call tries again', async () => {
+    const tables = fx.tables();
+    let fail = true;
+    const given = Object.defineProperty({ ...tables }, 'wearRequirements', {
+      enumerable: true,
+      get() {
+        if (!fail) return tables.wearRequirements;
+        fail = false;
+        throw new Error('planted fault');
+      },
+    });
+    const { engines, id } = world({ account: holding('early'), tables: given });
+
+    await expect(engines.upgrades(id)).rejects.toThrow('planted fault');
+    expect((await engines.upgrades(id)).state).toBe('ok');
+  });
+});
+
 describe('engines: Getting there', () => {
   beforeEach(resetSpies);
 

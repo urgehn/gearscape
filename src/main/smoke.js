@@ -398,6 +398,23 @@ async function skillingProblems({ engines, settings }, accountId) {
   return problems;
 }
 
+// --- Upgrades in a seeded run (the stage 3b part 2 plan, task 7) -----------------------------------
+
+// The Upgrades page as its smoke steps open it: the list of the bank of the profile, with an entry that is
+// better at a boss, and that boss opened on the setup the entry names, as the page's "Setup" opens it. Which
+// items are in the list, and that each is worn where it is said to be, is the dry run's (U7). → [string]
+async function upgradesProblems(engines, accountId) {
+  const view = await engines.upgrades(accountId);
+  if (!isRecord(view)) return ['the seeded run has no Upgrades page'];
+  if (view.state !== 'ok') return ['the Upgrades page of the seeded run does not know the bank of the profile'];
+  const places = listOf(view.groups).flatMap((group) => listOf(group?.entries)).flatMap((entry) => listOf(entry?.at));
+  const at = places.find((place) => isText(place?.activityId) && place.activityId.startsWith('boss:') && isText(place.variantId));
+  if (at === undefined) return ['the Upgrades page of the seeded run names no entry better at a boss'];
+  const setup = await engines.setup(accountId, { activityId: at.activityId, variantId: at.variantId, onTask: false, monster: null });
+  const came = setup?.chosen?.variantId ?? 'none';
+  return came === at.variantId ? [] : [`the setup of ${at.name} was asked for on "${at.setup}" (${at.variantId}) and came on ${came}`];
+}
+
 // --- Progress in a seeded run (the stage 3b part 1 plan, task 12, D27, 5.11) ----------------------
 
 // The quests the seeded account leaves open (scripts/smoke-profile.mjs): the one that locks a boss of
@@ -461,10 +478,11 @@ async function progressProblems(engines, accountId, checkProgress) {
 // Wilderness and one of the Wilderness, setups that keep their rules, the
 // Wilderness boss's setup with what it risks in both modes, Getting there of
 // the first boss and of the task with a monster picked, each with a way, the
-// Skilling page (skillingProblems) and the progress views (progressProblems).
+// Skilling page (skillingProblems), the Upgrades page (upgradesProblems) and the
+// progress views (progressProblems).
 // sync: the sync service ({ refresh() → state }). engines: the engines
 // ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked), skills(id),
-// progress(id), goal(id, goalId), quests(id), diaries(id), combat(id) }).
+// upgrades(id), progress(id), goal(id, goalId), quests(id), diaries(id), combat(id) }).
 // settings: the app settings ({ get(), set(patch) }); the setup mode is changed
 // while the Slayer setup, the Wilderness boss's and Mining's are asked for, and
 // put back.
@@ -493,6 +511,7 @@ export async function seededRunProblems({ sync, engines, settings, checkProgress
   if (wilderness !== null) problems.push(...(await wildernessProblems({ engines, settings }, activeId, wilderness)));
   problems.push(...(await travelProblems(engines, activeId, { boss, task })));
   problems.push(...(await skillingProblems({ engines, settings }, activeId)));
+  problems.push(...(await upgradesProblems(engines, activeId)));
   problems.push(...(await progressProblems(engines, activeId, checkProgress)));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];

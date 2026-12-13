@@ -259,22 +259,21 @@ describe('navList', () => {
     expect(toString(navList([...all, view('extra')], null)).endsWith(entry('extra', 'Extra'))).toBe(true);
   });
 
-  it('frame: the groups of D22, in that order: Next steps, Quests & Diaries and Skilling under Progress, eleven items today', () => {
-    // The app's views: Quests & Diaries among them since task 11.
+  it('frame: the groups of D22, in that order: Upgrades under Combat; Next steps, Quests & Diaries and Skilling under Progress; twelve items', () => {
+    // The app's views: Quests & Diaries among them since task 11, Upgrades since its task 7.
     const all = APP_VIEWS;
-    expect(all.map((entry) => entry.id)).toContain('quests');
+    expect(all.map((entry) => entry.id)).toContain('upgrades');
     const nav = toString(navList(all, 'next'));
     const items = [...nav.matchAll(/<li( class="nav-group")?[^>]*>(?:<span class="nav-group-label">([^<]*)<\/span>|<button[^>]*data-view="([^"]*)")/g)].map((match) => match[2] ?? match[3]);
 
-    expect(items).toEqual(['dashboard', 'You', 'account', 'bank', 'Combat', 'bosses', 'slayer', 'Progress', 'next', 'quests', 'skilling']);
-    expect(items).toHaveLength(11);
-    // Next steps is the ninth item, with its signpost, and the one on screen.
+    expect(items).toEqual(['dashboard', 'You', 'account', 'bank', 'Combat', 'bosses', 'slayer', 'upgrades', 'Progress', 'next', 'quests', 'skilling']);
+    expect(items).toHaveLength(12);
+    // Next steps is the tenth item, with its signpost, and the one on screen.
     expect(nav).toContain(`<li><button type="button" class="nav-link active" id="nav-next" data-action="nav" data-view="next" aria-current="page">${toString(navIcon('next'))}<span class="nav-text">Next steps</span></button></li>`);
+    // Upgrades, with its rising arrow, after Slayer.
+    expect(nav).toContain(`<li><button type="button" class="nav-link" id="nav-upgrades" data-action="nav" data-view="upgrades">${toString(navIcon('upgrades'))}<span class="nav-text">Upgrades</span></button></li>`);
     // Settings stays at the foot.
     expect(nav).not.toContain('data-view="settings"');
-    // With Upgrades, which the rail keeps room for: twelve.
-    const later = toString(navList([...all, view('upgrades')], null));
-    expect([...later.matchAll(/<li[ >]/g)]).toHaveLength(12);
   });
 
   it('draws every icon in the page itself, as lines in the colour of the text, and asks for nothing', () => {
@@ -284,8 +283,8 @@ describe('navList', () => {
       expect(icon, id).not.toMatch(/href|src=|url\(|<script|<image/i);
     }
     // Each view of the app has an icon of its own.
-    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'next', 'settings', 'quests', 'skilling'].map((id) => toString(navIcon(id)));
-    expect(new Set(icons).size).toBe(9);
+    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'upgrades', 'next', 'settings', 'quests', 'skilling'].map((id) => toString(navIcon(id)));
+    expect(new Set(icons).size).toBe(10);
     expect(icons).not.toContain(toString(navIcon('unknown')));
   });
 

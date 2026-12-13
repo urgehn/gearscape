@@ -8,7 +8,7 @@ import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-set
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
   curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
-  questNamesLine, questPagesOf, readTables, ruledTableProblems, setPagesLine, setQuotePages, skillingLines, skillingPagesOf,
+  questNamesLine, questPagesOf, readTables, ruledTableProblems, setPagesLine, setQuotePages, skillingLines, skillingPagesOf, wearGaps, wearLines, wearPagesOf,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../../src/shared/data/order-exceptions.js';
@@ -724,7 +724,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table, the nine item tables, the quest names, the milestones, the skilling table and the boss prayers, the ones the files hold', () => {
+  it('has the boss table, the nine item tables, the quest names, the milestones, the skilling table, the boss prayers and the wear requirements, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -737,11 +737,11 @@ describe('tables', () => {
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
     // The table of the game's quest names (questNames.test.js), the milestones (milestones.test.js),
-    // the skilling table (skilling.test.js) and the boss prayers (bossPrayers.test.js) are checked by
-    // validate-curated.mjs beside the item tables.
+    // the skilling table (skilling.test.js), the boss prayers (bossPrayers.test.js) and the wear
+    // requirements (wearRequirements.test.js) are checked by validate-curated.mjs beside the item tables.
     expect(Object.keys(itemTables)).toEqual([
       'wikiGroups', 'itemConditions', 'equipmentSets', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
-      'milestones', 'skilling', 'bossPrayers',
+      'milestones', 'skilling', 'bossPrayers', 'wearRequirements',
     ]);
     // The sets table (equipmentSets.test.js) is checked by validate-curated.mjs beside the others.
     // readTables is how a script gets them: with readFileSync, from the same thirteen files.
@@ -1476,6 +1476,53 @@ describe('validate-curated', () => {
         + 'speed of Blessed axe, Gilded axe, 3rd Age axe, 3rd Age felling axe; requirement of Tangleroot, Chaos Temple altar, Forestry',
     ]);
     expect(skillingLines({}, null)).toEqual(['skilling: 0 axes, 0 pickaxes, 0 harpoons, 0 skills, 0 outfits, 0 places', 'skilling: the pages are not saved']);
+  });
+
+  it('holds the wear requirements to the saved item pages, names the items without a row, and says when the pages are not saved', () => {
+    // The lead sections of the candidates win a title that an answer saved before holds as well.
+    const page = (title, content) => [title, { title, revid: 1, timestamp: '2026-12-12T00:00:00Z', content }];
+    const saved = {
+      leadPages: new Map([page('Test whip', 'an old lead'), page('Test cape', 'a cape')]), milestoneLeads: new Map([page('Test cape', 'the later lead')]),
+      skillingPages: new Map([page('Test harpoon', 'a harpoon')]), upgradeLeads: new Map([page('Test whip', 'It requires {{SCP|Attack|70|link=yes}} to [[wield]].')]),
+    };
+    const pages = wearPagesOf(saved);
+    expect([...pages].map(([title, { content }]) => [title, content])).toEqual([
+      ['Test whip', 'It requires {{SCP|Attack|70|link=yes}} to [[wield]].'], ['Test cape', 'the later lead'], ['Test harpoon', 'a harpoon'],
+    ]);
+    expect(wearPagesOf({ ...saved, upgradeLeads: null })).toBeNull();
+
+    // The sentence is held to the page as a person reads it: the level stands in a template there.
+    const row = (name, fields) => ({ names: [name], requires: null, page: name, sentence: null, says: 'nothing', reviewed: true, ...fields });
+    const whip = row('Test whip', { requires: { t: 'skill', skill: 'attack', level: 70 }, sentence: 'It requires 70 Attack to wield.', says: 'requirement' });
+    const wear = (...rows) => ({ ...tables, wearRequirements: { generatedAt: '2026-12-12', about: 'Two rows.', rows } });
+    const of = (problems) => problems.filter((problem) => problem.startsWith('wear-requirements.json'));
+    expect(of(curatedProblems(wear(whip, row('Test cape')), { ...data(), wearPages: pageTexts(pages) }, { complete: false }))).toEqual([]);
+    expect(of(curatedProblems(wear({ ...whip, sentence: 'It requires 70 Attack to wear.' }, row('Test hat')), { ...data(), wearPages: pageTexts(pages) }, { complete: false }))).toEqual([
+      'wear-requirements.json: row "Test whip": the page "Test whip" does not hold its sentence',
+      'wear-requirements.json: row "Test hat": its page "Test hat" is not saved',
+    ]);
+    // The names are held to the index only with the pages, as those of the milestones are.
+    expect(of(curatedProblems(wear(whip), data()))).toEqual([]);
+    expect(of(curatedProblems(wear(whip), { ...data(), wearPages: pageTexts(pages) }))).toEqual(['wear-requirements.json: row "Test whip": no item of the item index is called "Test whip"']);
+
+    // An item that was asked for has a row, and a page that is called silent holds no sentence the script reads.
+    const { rows } = wear(whip, row('Test cape')).wearRequirements;
+    const texts = pageTexts(pages);
+    expect(wearGaps({ rows }, { pages: texts, titles: ['Test whip', 'Test cape'] })).toEqual([]);
+    expect(wearGaps({ rows: [row('Test whip')] }, { pages: texts, titles: ['Test whip', 'Test cape'] })).toEqual([
+      'wear-requirements.json: "Test cape" of upgrade-pages.json has no row',
+      'wear-requirements.json: row "Test whip" says nothing, and its page says: "It requires 70 Attack to wield."',
+    ]);
+    expect(wearGaps({ rows: [row('Test whip')] }, { pages: null, titles: ['Test whip'] })).toEqual([]);
+    // A row that quotes the title the wiki answered with, or the page of the item's set, holds the item by its name.
+    expect(wearGaps({ rows: [row('Test sword', { page: 'Test shortsword' })] }, { pages: texts, titles: ['Test sword'] })).toEqual([]);
+
+    expect(wearLines(tables.wearRequirements, pages)).toEqual(['wear requirements: 397 rows of 395 pages with 398 names; 335 ask for a level, 32 for a quest, 16 say that nothing is needed, 39 do not speak of it']);
+    expect(wearLines({ rows: [whip, row('Test cape', { reviewed: false })] }, null)).toEqual([
+      'wear requirements: 2 rows of 2 pages with 2 names; 1 ask for a level, 0 for a quest, 0 say that nothing is needed, 1 do not speak of it',
+      'wear requirements not reviewed: Test cape',
+      'wear requirements: the pages are not saved',
+    ]);
   });
 
   it('validate-curated: holds the sets table to the set pages once they are there, and says when they are not saved', () => {

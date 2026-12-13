@@ -25,6 +25,7 @@ import { reqContext } from '../../../src/shared/setup/context.js';
 import { skillView, skillsView } from '../../../src/shared/skilling/view.js';
 import { SKILLS, xpForLevel } from '../../../src/shared/skills.js';
 import { wikiUrl } from '../../../src/shared/travel/travel.js';
+import { buildUpgrades, placesOf } from '../../../src/shared/upgrades/upgrades.js';
 import { bossRowsFor, goalAccount, goalCtx, goalsFor, panelCtx, progressCatalogue, transports } from '../../shared/progress/goalData.js';
 import * as fx from '../../shared/setup/data.js';
 
@@ -330,6 +331,7 @@ export const FRESH_INSTALL = () => ({
   next: { next: null, account: null, detail: null, detailFailed: false },
   quests: { tab: 'quests', view: null, account: null, detail: null, detailFailed: false },
   skilling: { list: null, skill: null, skillFailed: false, setup: null, setupFailed: false },
+  upgrades: { upgrades: null },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -1061,6 +1063,81 @@ const skillingSampleOf = (kind) => {
 export const skillingSample = (kind) => skillingSampleOf(kind)[1]();
 // → the fields of the view state that sample is shown with: { skill, place } or none.
 export const skillingState = (kind) => ({ ...skillingSampleOf(kind)[0] });
+
+// === The Upgrades view, built from the fixtures ===
+
+// The cash of a fixture bank as the app reads it. The fixture banks hold their coins under id 617, which the
+// app does not count as cash (the dry run of Upgrades turns it into 995), so the cash is given here.
+const UPGRADE_CASH = { early: 350_000, mid: 12_000_000, late: 900_000_000 };
+const builtUpgrades = new Map();
+
+// → UpgradesView, as upgrades() of engines.js answers it, for the "Test Main" of the goal fixtures with one
+// of the fixture banks (null: a bank never synced). mode: the account's mode. gp: its cash, null where it is
+// not known. places: false where the gear tables have not arrived, so no place has a table. missing: what
+// the view names as not downloaded. Built once for each set of options, as the engines build it: the bosses
+// open to the account and the wiki's general Slayer setup, the shipped wear table and the milestones.
+async function makeUpgrades({ bank, mode, gp, places: withPlaces, missing }) {
+  const base = bank === null ? fixtureAccount({ skills: skills() }) : goalAccount(bank, 'full');
+  const account = { ...base, id: ACCOUNT_ID, mode };
+  const ctx = fx.contextFor(account);
+  const bosses = bank === null || !withPlaces ? [] : fx.catalogue().bosses.filter((entry) => entry.activity !== null).map((entry) => {
+    const call = fx.readinessCall(entry, account);
+    const summaries = summariseVariants(ctx, call);
+    return { entry, state: buildReadiness(entry, ctx, call, summaries).state, call, summaries };
+  });
+  const hellhounds = fx.slayerCatalogue().entry('Hellhounds').activity;
+  const slayerCall = fx.callFor(hellhounds, null);
+  const places = bosses.length === 0 ? [] : placesOf(bosses, { call: slayerCall, summaries: summariseVariants(ctx, slayerCall) });
+  const model = await buildUpgrades({ ctx, places, wear: fx.tables().wearRequirements, milestones: progressCatalogue().milestones, gp });
+  const { bankKnown, bankAt, bankSource } = ctx.ownership;
+  return { accountId: ACCOUNT_ID, bank: { known: bankKnown, at: bankAt, source: bankSource }, missing, pricesAt: NOW - 3 * MINUTE, places: places.length, ...model };
+}
+
+export async function upgradesViewFor({ bank = 'early', mode = 'main', gp = UPGRADE_CASH[bank] ?? null, places = true, missing = [] } = {}, overrides = {}) {
+  const options = { bank, mode, gp, places, missing };
+  const key = JSON.stringify(options);
+  if (!builtUpgrades.has(key)) builtUpgrades.set(key, makeUpgrades(options));
+  return { ...structuredClone(await builtUpgrades.get(key)), ...overrides };
+}
+
+// An entry with HOSTILE wherever text from the wiki reaches the view: the name, the picture, the boss and
+// the setup of a place, and what it wears now.
+async function hostileUpgrades() {
+  const view = await upgradesViewFor();
+  const entry = view.groups[0].entries[0];
+  Object.assign(entry, { name: HOSTILE, image: HOSTILE });
+  Object.assign(entry.at[0], { name: HOSTILE, setup: HOSTILE, current: { id: 1, name: HOSTILE } });
+  entry.at[0].reason = reason('UPGRADE_AT', { boss: HOSTILE, setup: HOSTILE, row: 1, current: HOSTILE, was: 2 });
+  return view;
+}
+
+// What the Upgrades view loads, by name. Each is built by the modules of src/shared as the engines build it.
+const UPGRADES_SAMPLES = {
+  noAccount: async () => ({ upgrades: null }),
+  noBank: async () => ({ upgrades: await upgradesViewFor({ bank: null }) }),
+  // An early bank: what it can buy, what is worth saving for in every band, and what to earn.
+  list: async () => ({ upgrades: await upgradesViewFor() }),
+  // A bank of more than a day, and wiki data that has not arrived yet.
+  listOld: async () => ({ upgrades: await upgradesViewFor({}, { bank: { known: true, source: 'exporter', at: NOW - 2 * DAY }, missing: ['item-index'] }) }),
+  // A mid bank, with more in each group than it shows at first.
+  many: async () => ({ upgrades: await upgradesViewFor({ bank: 'mid' }) }),
+  late: async () => ({ upgrades: await upgradesViewFor({ bank: 'late' }) }),
+  // Cash that is not known: one list, with prices.
+  noCash: async () => ({ upgrades: await upgradesViewFor({ gp: null }) }),
+  ironman: async () => ({ upgrades: await upgradesViewFor({ mode: 'ironman' }) }),
+  // Nothing above the gear of the bank, and no gear tables to look in.
+  nothing: async () => ({ upgrades: await upgradesViewFor({ bank: 'late' }, { groups: [], hidden: null, none: reason('UPGRADE_NONE') }) }),
+  noTables: async () => ({ upgrades: await upgradesViewFor({ places: false, missing: ['gear-tables', 'equipment'] }) }),
+  hostile: async () => ({ upgrades: await hostileUpgrades() }),
+};
+
+export const UPGRADES_KINDS = Object.freeze(Object.keys(UPGRADES_SAMPLES));
+
+// → what the Upgrades view's load() resolves to for one of UPGRADES_KINDS. A new object on every call.
+export function upgradesSample(kind) {
+  if (!Object.hasOwn(UPGRADES_SAMPLES, kind)) throw new Error(`no Upgrades sample "${kind}"; the samples are ${UPGRADES_KINDS.join(', ')}`);
+  return UPGRADES_SAMPLES[kind]();
+}
 
 // === Getting there ===
 // The TravelViews (plan 5.6) are written by hand: no one place of the travel fixtures has ways of

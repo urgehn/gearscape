@@ -607,6 +607,15 @@ describe('seededRunProblems', () => {
     result: { mode, slots: { weapon: mode === 'bank' ? { pick: { name: 'Dragon pickaxe' } } : { rows: [{ parts: [] }] }, head: mode === 'bank' ? { pick: null } : { rows: [] } } },
   });
 
+  // The Upgrades page of the seeded account, cut down to what the check reads: an entry better for Slayer
+  // and at a boss, on a setup of that boss that is not the one it opens with.
+  const UPGRADE_AT = Object.freeze({ activityId: 'boss:zulrah', name: 'Zulrah', variantId: 'Zulrah/Strategies#g1', setup: 'Ranged' });
+  const upgradesView = () => ({
+    accountId: ID,
+    state: 'ok',
+    groups: [{ key: 'save', entries: [{ id: 25975, name: 'Lightbearer', at: [{ activityId: 'slayer:hellhounds', name: 'Slayer', variantId: 'Hellhounds/Strategies#g0', setup: 'Melee' }, { ...UPGRADE_AT }] }] }],
+  });
+
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
   // doctor(view, mode) changes the setup of the Slayer task in one mode before it is answered,
@@ -614,6 +623,7 @@ describe('seededRunProblems', () => {
   // travel(asked): the TravelView answered for { activityId, monster }; by default the boss's view
   // for a boss and the task's for the task.
   // progress(views): changes the progress views before they are answered; page(goalId): the page.
+  // upgrades: what the Upgrades page answers; upgradeSetup(view): changes the setup of its boss.
   function services({
     activeId = ID,
     list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 },
@@ -627,6 +637,8 @@ describe('seededRunProblems', () => {
     travel = ({ activityId }) => (activityId.startsWith('boss:') ? bossTravel() : taskTravel()),
     progress = (views) => views,
     page = null,
+    upgrades = upgradesView(),
+    upgradeSetup = (view) => view,
   } = {}) {
     const views = progress(progressViews());
     const goalPage = page ?? pageOf(views);
@@ -645,9 +657,11 @@ describe('seededRunProblems', () => {
         slayer: vi.fn(async () => slayer),
         setup: vi.fn(async (_accountId, asked) => {
           if (asked?.activityId === MINING) return skilling(miningView(held.setupMode), held.setupMode);
+          if (asked?.activityId === UPGRADE_AT.activityId) return upgradeSetup({ accountId: ID, activity: { id: asked.activityId }, chosen: { variantId: asked.variantId ?? 'Zulrah/Strategies#g0', by: asked.variantId ? 'asked' : 'default' } });
           return zoned.has(asked?.activityId) ? wild(wildernessView(held.setupMode), held.setupMode) : doctor(setupView(held.setupMode), held.setupMode);
         }),
         skills: vi.fn(async () => skills),
+        upgrades: vi.fn(async () => upgrades),
         travel: vi.fn(async (_accountId, asked) => travel(asked)),
         progress: vi.fn(async () => views.next),
         goal: vi.fn(async (_accountId, goalId) => goalPage(goalId)),
@@ -683,7 +697,8 @@ describe('seededRunProblems', () => {
     expect(run.engines.slayer).toHaveBeenCalledWith(ID);
     // The activity the view shows, in both modes, as the Slayer view asks for it; then the first
     // boss of the list with a setup and a zone, in both modes, as the Bosses view opens it; then the
-    // general setup of a skill, as the Skilling view opens it.
+    // general setup of a skill, as the Skilling view opens it; then the boss of the first entry of
+    // Upgrades that is better at one, on the setup the entry names, as the Upgrades view opens it.
     expect(run.engines.setup.mock.calls).toEqual([
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: BLUE_DRAGONS, variantId: null, onTask: false, monster: null }],
@@ -691,7 +706,9 @@ describe('seededRunProblems', () => {
       [ID, { activityId: WILDERNESS_BOSS, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: MINING, variantId: null, onTask: false, monster: null }],
       [ID, { activityId: MINING, variantId: null, onTask: false, monster: null }],
+      [ID, { activityId: UPGRADE_AT.activityId, variantId: UPGRADE_AT.variantId, onTask: false, monster: null }],
     ]);
+    expect(run.engines.upgrades).toHaveBeenCalledWith(ID);
     expect(run.settings.set.mock.calls.map(([patch]) => patch)).toEqual([
       { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
       { setupMode: 'bank' }, { setupMode: 'recommended' }, { setupMode: 'recommended' },
@@ -742,8 +759,8 @@ describe('seededRunProblems', () => {
   it('seededRunProblems: says that the seeded run shows no Wilderness boss with a setup, or none outside the Wilderness', async () => {
     const none = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 1, -1), errors: 0 } });
     expect(await seededRunProblems(none)).toEqual(['the seeded run shows no Wilderness boss with a setup']);
-    // The Slayer task's and the skill's, in both modes.
-    expect(none.engines.setup).toHaveBeenCalledTimes(4);
+    // The Slayer task's and the skill's, in both modes, and the boss of Upgrades.
+    expect(none.engines.setup).toHaveBeenCalledTimes(5);
     const onlyWild = services({ list: { rows: rows(SMOKE_BOSS_COUNT, 0, 0), errors: 0 } });
     expect(await seededRunProblems(onlyWild)).toEqual(['the seeded run shows no boss with a setup outside the Wilderness']);
   });
@@ -767,7 +784,7 @@ describe('seededRunProblems', () => {
 
       expect(await seededRunProblems(run), JSON.stringify(slayer)).toEqual(['the seeded run shows no Slayer task']);
       // The Slayer setup is not asked for; the Wilderness boss's and the skill's are.
-      expect(run.engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual([WILDERNESS_BOSS, WILDERNESS_BOSS, MINING, MINING]);
+      expect(run.engines.setup.mock.calls.map(([, asked]) => asked.activityId)).toEqual([WILDERNESS_BOSS, WILDERNESS_BOSS, MINING, MINING, UPGRADE_AT.activityId]);
     }
   });
 
@@ -957,6 +974,18 @@ describe('seededRunProblems', () => {
     expect(await seededRunProblems(blank)).toEqual(['the general setup of Mining wears nothing in bank mode']);
     expect(blank.held.setupMode).toBe('bank');
     expect(await seededRunProblems(skillDoctored('recommended', (view) => ({ ...view, result: { ...view.result, slots: { weapon: { rows: [] } } } })))).toEqual(['the general setup of Mining lists nothing in recommended mode']);
+  });
+
+  it('seededRunProblems: says each problem of the Upgrades page', async () => {
+    expect(await seededRunProblems(services({ upgrades: null }))).toEqual(['the seeded run has no Upgrades page']);
+    expect(await seededRunProblems(services({ upgrades: { ...upgradesView(), state: 'noBank', groups: [] } }))).toEqual(['the Upgrades page of the seeded run does not know the bank of the profile']);
+    // The bank of the profile is one GearScape finds something above at a boss.
+    const slayerOnly = upgradesView();
+    slayerOnly.groups[0].entries[0].at.pop();
+    expect(await seededRunProblems(services({ upgrades: slayerOnly }))).toEqual(['the Upgrades page of the seeded run names no entry better at a boss']);
+    // The boss opens on the setup the entry names.
+    const other = services({ upgradeSetup: (view) => ({ ...view, chosen: { variantId: 'Zulrah/Strategies#g0', by: 'default' } }) });
+    expect(await seededRunProblems(other)).toEqual(['the setup of Zulrah was asked for on "Ranged" (Zulrah/Strategies#g1) and came on Zulrah/Strategies#g0']);
   });
 
   it('says that the seeded run has no active account', async () => {

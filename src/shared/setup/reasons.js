@@ -133,6 +133,41 @@ function skillTool(params) {
   return has(params.level) ? `${found} that your {skill} level allows (level {level}).` : `${found} for {skill}.`;
 }
 
+// --- Upgrades (the stage 3b part 2 plan, section 7) --------------------------------------------
+
+const isCountOf = (value) => Number.isInteger(value) && value > 0;
+// Where an item is better than what the account has: at so many bosses, and where the wiki's general Slayer
+// setup wears it, for Slayer. Without either the count is the parameter that has no value.
+const upgradeImproves = refusing(
+  (params) => (has(params.slayer) && params.slayer !== true ? 'slayer' : has(params.n) && !isCountOf(params.n) ? 'n' : null),
+  (params) => {
+    const bosses = has(params.n) || params.slayer !== true ? ` at {n} ${counted(params.n, 'boss', 'bosses')}` : '';
+    return `Better than what you have${bosses}${params.slayer === true ? `${bosses === '' ? '' : ' and'} for Slayer` : ''}.`;
+  },
+);
+// What the page leaves out, each with why, in the order of these rows: [parameter, for one, for more].
+const HIDDEN_WHY = [
+  ['unmet', 'you cannot wear it yet', 'you cannot wear them yet'],
+  ['unread', 'GearScape has not read what it needs', 'GearScape has not read what they need'],
+  ['unknown', 'the sync does not tell whether you can wear it', 'the sync does not tell whether you can wear them'],
+  ['noGoal', 'it cannot be traded and GearScape has no goal that leads to it', 'they cannot be traded and GearScape has no goal that leads to them'],
+];
+// For an ironman, who trades nothing (ruling 5): no word of trading.
+const HIDDEN_WHY_IRON = { noGoal: ['GearScape has no goal that leads to it', 'GearScape has no goal that leads to them'] };
+const upgradeHidden = refusing(
+  (params) => {
+    const given = HIDDEN_WHY.map(([name]) => name).filter((name) => has(params[name]));
+    return given.find((name) => params[name] !== 0 && !isCountOf(params[name])) ?? (given.length > 0 && given.every((name) => params[name] === 0) ? given[0] : null);
+  },
+  (params) => {
+    const parts = HIDDEN_WHY.filter(([name]) => isCountOf(params[name]));
+    const wordsOf = ([name, one, more]) => (params.ironman === true && Object.hasOwn(HIDDEN_WHY_IRON, name) ? [name, ...HIDDEN_WHY_IRON[name]] : [name, one, more]);
+    return `${(parts.length > 0 ? parts : HIDDEN_WHY.slice(0, 1)).map(wordsOf)
+      .map(([name, one, more], i) => `{${name}} ${i > 0 ? '' : counted(params[name], 'item is left out ', 'items are left out ')}because ${counted(params[name], one, more)}`)
+      .join(', ')}.`;
+  },
+);
+
 // --- Switches from the bank (the set alternative plan, 5.7, task 2; the amendment's 9.12) ------
 
 // The word a slot is named with in "stands in as the {cls} {slot} switch".
@@ -901,7 +936,7 @@ const CATALOGUE = {
   // `page` names the guide the rate is from; the sentence does not show it.
   GP_GUIDE: ['WIKI', 'info', 'gp page', '', "Wiki guide rate: {gp} gp per hour with the guide's own setup."],
 
-  // 9.8 Slayer, skilling and upgrade lines
+  // 9.8 Slayer and skilling lines
   // amount: how many are to be killed. A source that does not say is not read as 0.
   SLAYER_TASK_CHANGED: ['ACCOUNT', 'info', 'task', 'amount', (params) =>
     (has(params.amount) ? 'New Slayer task: {amount} {task}.' : 'New Slayer task: {task}.')],
@@ -956,9 +991,6 @@ const CATALOGUE = {
   TOOL_BETTER: ['WIKI', 'info', 'tool level', 'price',
     plus('Usable at your level and not found in your synced bank: {tool} (level {level}).', 'price', ' About {price}.')],
   INV_FREE: ['RULE', 'info', 'n product', '', (params) => `{n} ${counted(params.n, 'slot is', 'slots are')} left free for {product}.`],
-  UPGRADE_IMPROVES: ['WIKI', 'info', 'n examples', '', (params) => (params.n === 1
-    ? "Higher on the wiki's list than your current pick at {n} activity: {examples}."
-    : "Higher on the wiki's list than your current pick at {n} activities, for example {examples}.")],
 
   // 9.9 Getting there (where a boss or a Slayer task is, and the ways there)
   // before: how many ways the wiki lists before the suggested one, which are not known to be open.
@@ -1300,6 +1332,40 @@ const CATALOGUE = {
     slayer: 'The Slayer reward shop shows it bought.',
     marked: 'You marked this as done.',
   })],
+
+  // 9.13 Upgrades (the stage 3b part 2 plan, section 7, and the rulings of 2026-12-12). "You have" is said
+  // of what the synced bank holds, as the setups of "From my bank" wear it.
+  // n: at how many bosses. slayer: true where the wiki's general Slayer setup is one of the places.
+  UPGRADE_IMPROVES: ['WIKI', 'info', '', 'n slayer', upgradeImproves],
+  // row: the wiki's choice the item is, in the list of that setup. current: what is worn there now, and was,
+  // the choice that one is; without was it is on no row of the list, without current nothing fills the slot.
+  UPGRADE_AT: ['WIKI', 'info', 'boss setup row', 'current was', refusing(
+    (params) => (has(params.was) && !(has(params.current) && params.was > params.row) ? 'was' : null),
+    (params) => `{boss}, {setup}: wiki choice {row}. ${!has(params.current) ? 'That slot is empty now.'
+      : has(params.was) ? 'You have {current}, choice {was}.' : 'You have {current}, which is not on that list.'}`,
+  )],
+  UPGRADE_ORDER: ['RULE', 'info', '', '',
+    'Ordered by how much higher the wiki lists an item than what you have, over the bosses open to you. A weapon counts three times. This says nothing about damage.'],
+  // requirement: describeReq() of the item's row of wear-requirements.json. note: what the row adds in the
+  // wiki's words.
+  UPGRADE_WEAR: ['ACCOUNT', 'info', 'requirement', 'note', plus('To wear it: {requirement}. Met.', 'note', ' The wiki adds: {note}')],
+  // says: 'nothing' for a page that names no requirement, 'none' for one that says there is none.
+  UPGRADE_WEAR_NONE: ['WIKI', 'info', 'says', 'note', by('says', {
+    nothing: plus("The item's wiki page names no requirement to wear it.", 'note', ' The wiki adds: {note}'),
+    none: plus("The item's wiki page says that nothing is needed to wear it.", 'note', ' The wiki adds: {note}'),
+  })],
+  // ironman: true for an ironman's list, which speaks of no trading.
+  UPGRADE_HIDDEN: ['ACCOUNT', 'info', '', 'unmet unread unknown noGoal ironman', upgradeHidden],
+  UPGRADE_NONE: ['ACCOUNT', 'info', '', '', 'Nothing was found that the wiki lists above your gear and that you can wear now.'],
+
+  // The review of the Upgrades page. step: the group of Next steps the goal of an item to earn stands in,
+  // under the heading it has there.
+  UPGRADE_EARN_STEP: ['ACCOUNT', 'info', 'step', '', by('step', {
+    now: 'Its goal stands in Next steps under Do now.',
+    almost: 'Its goal stands in Next steps under Almost there.',
+    later: 'Its goal stands in Next steps under Longer term.',
+    unknown: 'Its goal stands in Next steps under State not known.',
+  })],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -1376,6 +1442,8 @@ const NUMBER_FORMATS = {
   CA_GROUP_UNKNOWN: { n: formatNumber },
   // A share of players with one decimal: "12.3%".
   CA_COMPLETION: { pct: (pct) => pct.toFixed(1) },
+  UPGRADE_IMPROVES: { n: formatNumber },
+  UPGRADE_HIDDEN: { unmet: formatNumber, unread: formatNumber, unknown: formatNumber, noGoal: formatNumber },
 };
 
 // Two list parameters of one length, the second the prices of the items of the first: the

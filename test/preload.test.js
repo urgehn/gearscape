@@ -63,6 +63,7 @@ describe('window.gearscape', () => {
       setup: ['choose', 'copy', 'get'],
       slayer: ['choose', 'get'],
       skilling: ['get', 'list'],
+      upgrades: ['get'],
       travel: ['get'],
       progress: ['combat', 'diaries', 'goal', 'next', 'quests'],
       settings: ['get', 'set'],
@@ -72,7 +73,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.travel, api.progress, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -88,6 +89,7 @@ describe('window.gearscape', () => {
     ['bosses.list', () => api.bosses.list('stray'), CHANNELS.bossesList],
     ['slayer.get', () => api.slayer.get('stray'), CHANNELS.slayerGet],
     ['skilling.list', () => api.skilling.list('stray'), CHANNELS.skillingList],
+    ['upgrades.get', () => api.upgrades.get('stray'), CHANNELS.upgradesGet],
     ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
     ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
     ['progress.diaries', () => api.progress.diaries('stray'), CHANNELS.progressDiaries],

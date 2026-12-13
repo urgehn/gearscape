@@ -1,6 +1,7 @@
 // Checks the nine curated item tables of src/shared/data, the table of the game's quest names, the
-// milestones, the skilling table and the table of what to pray against each boss against the whole
-// saved wiki data (plan section 2), with the validators the tests run against the fixture slices:
+// milestones, the skilling table, the table of what to pray against each boss and the wear requirements
+// against the whole saved wiki data (plan section 2), with the validators the tests run against the
+// fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
 //
@@ -52,6 +53,12 @@
 // stage-3b/prayer-text); the levels src/shared/bosses/prayers.js gives the three protection prayers are
 // held to the infoboxes of their pages there. A line counts its rows; without the pages a line says so,
 // "boss prayers: the pages are not saved", and only the table's shape and keys are held.
+// The wear requirements (wear-requirements.json, stage 3b part 2 plan 3.4) are held to the saved page of
+// each item, read by wear-sentences.mjs: every sentence and note stands on it, every level and quest is
+// named in the sentence, every name is an item, every title of upgrade-pages.json has a row, and a page
+// that is called silent holds no sentence the script reads. Lines count the rows and name those not yet
+// reviewed; without the lead sections of the candidates a line says so, "wear requirements: the pages are
+// not saved", and only the table's shape is held.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -75,14 +82,19 @@ import {
   validateQuestNames,
   validateSkilling,
   validateVariantRules,
+  validateWearRequirements,
   validateWikiGroups,
 } from '../../src/shared/data/validate.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
 import { readQuestList } from '../../src/shared/progress/quests.js';
 import { normaliseGearBucketRows, parsePage } from '../../src/shared/setup/page.js';
 import { enumNames, exporterUnlockNames, loadSaved, savedRoot } from './saved.mjs';
+import { proposeWear, wearText } from './wear-sentences.mjs';
 
-const DATA_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = path.resolve(HERE, '../../src/shared/data');
+// The titles of the item pages the Upgrades part asked for (question S5 of fetch-3b2.mjs).
+const UPGRADE_PAGES_FILE = path.join(HERE, 'upgrade-pages.json');
 
 // The tables under the names src/shared/data/index.js gives them, each with its file.
 const FILES = {
@@ -99,6 +111,7 @@ const FILES = {
   milestones: 'milestones.json',
   skilling: 'skilling.json',
   bossPrayers: 'boss-prayers.json',
+  wearRequirements: 'wear-requirements.json',
 };
 // The boss table, whose keys the milestones' kills name; it has a script of its own
 // (build-boss-keys.mjs).
@@ -176,8 +189,18 @@ export function skillingPagesOf(saved) {
   return pages;
 }
 
-// The quests a requirement of the milestones or of the skilling table may name: the pages of the
-// quest bucket and of the quest list's rows, and the game's names quest-names.json gives the pages whose name differs. null
+// saved: loadSaved()'s answer. → Map<title, { title, timestamp, content }> of the item pages a row of
+// wear-requirements.json is read from: the lead sections of the upgrade candidates (stage 3b part 2, S5)
+// and, for the items whose page was saved before, the answers that hold them, of which a later one in
+// this list wins a title two of them hold; null while the lead sections are not saved.
+export function wearPagesOf(saved) {
+  if (!(saved.upgradeLeads instanceof Map)) return null;
+  return new Map([saved.leadPages, saved.wildernessPages, saved.travelSources, saved.itemPages, saved.milestoneLeads, saved.skillingPages, saved.setPages, saved.upgradeLeads]
+    .flatMap((pages) => (pages instanceof Map ? [...pages] : [])));
+}
+
+// The quests a requirement of the milestones, of the skilling table or of the wear requirements may name:
+// the pages of the quest bucket and of the quest list's rows, and the game's names quest-names.json gives the pages whose name differs. null
 // while the bucket or the list is not saved.
 export function milestoneQuestsOf({ questPages = null, questListPages = null }, questNameTable) {
   if (questPages === null || questListPages === null) return null;
@@ -186,15 +209,15 @@ export function milestoneQuestsOf({ questPages = null, questListPages = null }, 
 }
 
 // → { equipment, aliases, questNames, index, itemPages, deathPages, setPages, questEnum, questPages,
-// questListPages, milestonePages, slayerUnlockNames, skillingPages, gearPages, bossKeys, prayerPages }: what the
+// questListPages, milestonePages, slayerUnlockNames, skillingPages, wearPages, gearPages, bossKeys, prayerPages }: what the
 // tables are checked against, taken from the saved data through the parsers of the app, so the wiki item index is the
 // one the app builds. itemPages is null until the item pages are saved, deathPages until the
 // Wilderness design's pages are, setPages (Map<title, wikitext>, setQuotePages) until the set pages
 // of the set alternative plan are; questEnum ({ commit, names }), questPages, questListPages and
 // milestonePages until stage-3b is; slayerUnlockNames until the exporter's SlayerBuilder.java is;
-// skillingPages (skillingPagesOf) until the answers of stage 3b part 2 are, prayerPages (Map<title,
-// wikitext>) until the pages of the prayer rulings are. gearPages are the titles of the pages with a gear
-// table.
+// skillingPages (skillingPagesOf) until the answers of stage 3b part 2 are, wearPages (wearPagesOf)
+// until the lead sections of its upgrade candidates are, prayerPages (Map<title, wikitext>) until the
+// pages of the prayer rulings are. gearPages are the titles of the pages with a gear table.
 // questNames is the list of quest pages variant-rules.json is held to, not the table
 // quest-names.json. bossKeys is the boss table of src/shared/data.
 export function savedData(saved) {
@@ -220,6 +243,7 @@ export function savedData(saved) {
     milestonePages: milestonePagesOf(saved),
     slayerUnlockNames: typeof saved.exporterSlayerSource === 'string' ? exporterUnlockNames(saved.exporterSlayerSource) : null,
     skillingPages: skillingPagesOf(saved),
+    wearPages: pageTexts(wearPagesOf(saved)),
     gearPages: [...new Set(saved.bucketRows.map((row) => row.page_name))],
     bossKeys: JSON.parse(readFileSync(path.join(DATA_DIR, BOSS_KEYS_FILE), 'utf8')),
     prayerPages: pageTexts(saved.prayerPages ?? null),
@@ -243,10 +267,14 @@ export function savedData(saved) {
 // the index and the quests only where complete.
 // prayerPages: the pages boss-prayers.json quotes and the protection prayers' levels stand on, null to
 // hold nothing to them; its keys are held to bossKeys, and where complete every boss must have a row.
+// wearPages (wearPagesOf, as texts): what wear-requirements.json is held to, read as a person reads it;
+// null to hold nothing to it, and then its names are not held to the index either. Its quests are held to
+// the bucket and the list only where complete.
 export function curatedProblems(tables, {
   equipment, aliases, questNames, index, itemPages = null, deathPages = null, setPages = null, questEnum = null, questPages = null, questListPages = null,
-  milestonePages = null, slayerUnlockNames = null, skillingPages = null, gearPages = null, bossKeys = null, prayerPages = null,
+  milestonePages = null, slayerUnlockNames = null, skillingPages = null, wearPages = null, gearPages = null, bossKeys = null, prayerPages = null,
 }, { complete = true } = {}) {
+  const wearRows = Array.isArray(tables.wearRequirements?.rows) ? tables.wearRequirements.rows : [];
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment, index: complete ? index : null, pages: skillingPages }),
     itemConditions: validateItemConditions(tables.itemConditions, { equipment, aliases, equipmentSets: tables.equipmentSets, pages: itemPages }),
@@ -282,6 +310,12 @@ export function curatedProblems(tables, {
       complete,
     }),
     bossPrayers: validateBossPrayers(tables.bossPrayers, { bossKeys, pages: prayerPages, prayers: PRAYERS, complete }),
+    wearRequirements: validateWearRequirements(tables.wearRequirements, {
+      index,
+      questNames: complete ? milestoneQuestsOf({ questPages, questListPages }, tables.questNames) : null,
+      pages: wearPages === null ? null : new Map(wearRows.filter((row) => wearPages.has(row?.page)).map((row) => [row.page, wearText(wearPages.get(row.page))])),
+      complete: complete && wearPages !== null,
+    }),
   };
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
@@ -304,6 +338,24 @@ export function ruledTableProblems(variantRules, pageOf) {
   return [variantRules?.modest, variantRules?.closed].flatMap((rows) => (Array.isArray(rows) ? rows : []))
     .filter(({ page, label }) => !(pageOf(page)?.variants ?? []).some((variant) => variant.kind === 'table' && variant.label === label))
     .map(({ page, label }) => `variant-rules.json: no gear table of "${page}" is called "${label}"`);
+}
+
+// table: wear-requirements.json. pages: the saved item pages by title (wearPagesOf, as texts), or null.
+// titles: those of upgrade-pages.json. quests: the names of the quests. → the titles without a row, and the
+// rows that call a page silent on which the patterns of wear-sentences.mjs read a sentence after all, each
+// as a problem; nothing while the pages are not saved.
+export function wearGaps(table, { pages, titles, quests = [] }) {
+  if (!(pages instanceof Map)) return [];
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  // A row may quote the title the wiki answered with, or the page of the item's set: it holds the item by its name.
+  const held = new Set(rows.flatMap((row) => [row?.page, ...(Array.isArray(row?.names) ? row.names : [])]));
+  return [
+    ...titles.filter((title) => !held.has(title)).map((title) => `wear-requirements.json: "${title}" of upgrade-pages.json has no row`),
+    ...rows.filter((row) => row?.says === 'nothing' && pages.has(row.page))
+      .map((row) => [row.page, proposeWear(pages.get(row.page), { quests }).sentence])
+      .filter(([, sentence]) => sentence !== null)
+      .map(([page, sentence]) => `wear-requirements.json: row "${page}" says nothing, and its page says: "${sentence}"`),
+  ];
 }
 
 // → the line that says the death table was not held to its pages, or null when it was.
@@ -375,6 +427,24 @@ export function bossPrayerLines(table, bossKeys, prayerPages) {
   ];
 }
 
+// → the lines that describe wear-requirements.json: its rows and names, and how many rows ask for a level
+// or a combat level, how many for a quest, how many say that nothing is needed and how many pages do not
+// speak of it; then the rows not reviewed (the app is to read none of them), and that the pages are not
+// saved where they are not (wearPages null).
+export function wearLines(table, wearPages) {
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  const leaves = (row) => (row?.requires?.t === 'all' ? row.requires.of : row?.requires ? [row.requires] : []);
+  const count = (test) => rows.filter(test).length;
+  const open = rows.filter((row) => row?.reviewed !== true).map((row) => row?.page);
+  return [
+    `wear requirements: ${rows.length} rows of ${new Set(rows.map((row) => row?.page)).size} pages with ${rows.flatMap((row) => row?.names ?? []).length} names; `
+      + `${count((row) => leaves(row).some((leaf) => leaf.t !== 'quest'))} ask for a level, ${count((row) => leaves(row).some((leaf) => leaf.t === 'quest'))} for a quest, `
+      + `${count((row) => row?.says === 'none')} say that nothing is needed, ${count((row) => row?.says === 'nothing')} do not speak of it`,
+    ...(open.length > 0 ? [`wear requirements not reviewed: ${open.join(', ')}`] : []),
+    ...(wearPages === null ? ['wear requirements: the pages are not saved'] : []),
+  ];
+}
+
 // → the line that names the condition rows that are not validated, or null when every row is.
 // Such a row passes an item over without a sentence (amendment 7.1). With itemPages null the
 // line says why: the pages the rows would be validated against are not saved.
@@ -392,7 +462,13 @@ function main(argv) {
   const data = savedData(saved);
   const { byPage } = normaliseGearBucketRows(saved.bucketRows);
   const pageOf = (title) => (saved.pages.has(title) && byPage[title] ? parsePage({ ...saved.pages.get(title), tables: byPage[title] }) : null);
-  const problems = [...curatedProblems(tables, data), ...orderExceptionProblems(data.equipment, data.bossKeys), ...ruledTableProblems(tables.variantRules, pageOf)];
+  const { titles } = JSON.parse(readFileSync(UPGRADE_PAGES_FILE, 'utf8'));
+  const problems = [
+    ...curatedProblems(tables, data),
+    ...wearGaps(tables.wearRequirements, { pages: data.wearPages, titles, quests: milestoneQuestsOf(data, tables.questNames) ?? [] }),
+    ...orderExceptionProblems(data.equipment, data.bossKeys),
+    ...ruledTableProblems(tables.variantRules, pageOf),
+  ];
   for (const problem of problems) console.log(problem);
   const notValidated = notValidatedLine(tables.itemConditions, data.itemPages);
   if (notValidated !== null) console.log(notValidated);
@@ -405,6 +481,7 @@ function main(argv) {
   for (const line of milestoneLines(tables.milestones, data.milestonePages)) console.log(line);
   for (const line of skillingLines(tables.skilling, data.skillingPages)) console.log(line);
   for (const line of bossPrayerLines(tables.bossPrayers, data.bossKeys, data.prayerPages)) console.log(line);
+  for (const line of wearLines(tables.wearRequirements, data.wearPages)) console.log(line);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

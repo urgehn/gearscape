@@ -30,6 +30,10 @@
 // bossPrayers says what to pray against each boss of the boss table (the prayer rulings, P2): by phase,
 // form, room or monster, the protection prayers with a sentence of the table's own and a quote of the
 // wiki page it was read from, held to the saved pages by validate-curated.mjs; bosses/prayers.js reads it.
+// wearRequirements is what each item the Upgrades part can offer asks of the one who wears it (the same
+// plan, 3.4), written by scripts/data/build-wear-requirements.mjs from the wiki page of the item, whose
+// sentence each row carries; every row was read against it one by one (reviewed), and validate-curated.mjs holds it to
+// the saved page.
 import bossKeys from './boss-keys.json';
 import bossPrayers from './boss-prayers.json';
 import consumableClasses from './consumable-classes.json';
@@ -48,6 +52,7 @@ import slayerTaskAliases from './slayer-task-aliases.json';
 import transports from './transports.json';
 import travelPages from './travel-pages.json';
 import variantRules from './variant-rules.json';
+import wearRequirements from './wear-requirements.json';
 import wikiGroups from './wiki-groups.json';
 
 export const tables = {
@@ -70,4 +75,5 @@ export const tables = {
   milestones,
   skilling,
   bossPrayers,
+  wearRequirements,
 };

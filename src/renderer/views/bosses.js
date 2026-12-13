@@ -45,8 +45,9 @@ const LEVEL_CLASSES = { met: 'boss-level-met', short: 'boss-level-short', unknow
 const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
 
 // What load() ties to the account the list came back for. The filter is not account data.
-// travelOpen: the places of the open boss whose other ways are shown (Getting there).
-const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab', 'travelOpen'];
+// travelOpen: the places of the open boss whose other ways are shown (Getting there). asked: the
+// setup of a boss another view opened it on (openBossPatch).
+const ACCOUNT_FIELDS = ['open', 'onTask', 'expanded', 'inventoryTab', 'travelOpen', 'asked'];
 // The kill count and the Combat Achievements stand on lines of their own, so a row does not
 // say them a second time among its positives.
 const SAID_ABOVE = ['EXPERIENCE', 'CA_PROGRESS'];
@@ -94,14 +95,23 @@ export function filterRows(rows, filter) {
   );
 }
 
-// accountId: the account of the list a boss was chosen from; key: that boss. → the patch a
-// navigation to this view merges into its state to open the boss (renderer/index.js,
-// navigate). It names the account, so that load() keeps the boss open when the list it gets
-// is that account's and drops it when another one has become active since; and it holds every
-// field load() ties to an account, so that nothing of another account or of the boss that was
-// open before is kept: no switch, no row expanded, no inventory tab.
-export function openBossPatch(accountId, key) {
-  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key };
+// The id of the card of the setup on the page of a boss. A view that opens a boss for its setup (the
+// Upgrades page) puts the keyboard focus there, which brings the card into sight below the head.
+export const BOSS_SETUP_ID = 'boss-setup';
+
+// accountId: the account of the list a boss was chosen from; key: that boss. variantId: the setup to
+// open it on, where the navigation names one (the Upgrades page: the table where an item would be
+// worn), else null for the one the account chose. slot: a slot of that setup to open (the Upgrades
+// page: the slot of the item), else null. → the patch a navigation to this view merges into
+// its state to open the boss (renderer/index.js, navigate). It names the account, so that load()
+// keeps the boss open when the list it gets is that account's and drops it when another one has
+// become active since; and it holds every field load() ties to an account, so that nothing of
+// another account or of the boss that was open before is kept: no switch, no row expanded but the
+// slot it names, no inventory tab, no setup asked for before.
+export function openBossPatch(accountId, key, variantId = null, slot = null) {
+  const asked = isText(variantId) ? { boss: key, variantId } : undefined;
+  const expanded = GEAR_SLOTS.includes(slot) ? { [slot]: true } : undefined;
+  return { ...Object.fromEntries(ACCOUNT_FIELDS.map((field) => [field, undefined])), accountId, open: key, asked, expanded };
 }
 
 // accountId: the account of the list the Dashboard showed. → the patch a navigation to this view
@@ -494,7 +504,7 @@ function detail(row, data, state) {
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${travelCard(row, data, state)}
-    ${setup === '' ? '' : html`<section class="card"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
+    ${setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
 
@@ -541,6 +551,13 @@ function forgetSetupState(state) {
   delete state.inventoryTab;
 }
 
+// The setup a navigation asked the open boss to be shown on (openBossPatch), as the id of its
+// variant; null for none, for one asked for another boss and for one of another form.
+function askedOf(state, open) {
+  const { asked } = state;
+  return isRecord(asked) && asked.boss === open.key && isText(asked.variantId) ? asked.variantId : null;
+}
+
 // The TravelView of the boss that is open in the view a handler was called from, as it is drawn;
 // null while none is.
 function shownTravel(ctx) {
@@ -552,9 +569,11 @@ function shownTravel(ctx) {
 // one that cannot be built must not take the other with it.
 async function setupFor(api, state, open) {
   try {
-    // No variant is ever sent: the choice the account stored selects it, so it can neither
-    // be lost nor reach another account through the view state.
-    return { setup: await api.setup.get(`boss:${open.key}`, null, { onTask: onTaskFor(state, open.key) }), setupFailed: false };
+    // No variant is remembered and sent: the choice the account stored selects it, so it can
+    // neither be lost nor reach another account through the view state. The one exception is the
+    // setup a navigation asked for (askedOf), while that boss stays open; the view state ties it to
+    // the account of the list.
+    return { setup: await api.setup.get(`boss:${open.key}`, askedOf(state, open), { onTask: onTaskFor(state, open.key) }), setupFailed: false };
   } catch (error) {
     // A setup that cannot be built must not take the list with it: the boss stays open,
     // so a load that failed as a whole would fail again on every try, until the app is
@@ -584,7 +603,7 @@ const view = {
   // the list, with no boss open and nothing of a boss kept. The search, the filters and the rows
   // that are open stay as the player left them.
   home() {
-    return { open: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined };
+    return { open: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined };
   },
 
   // What the top bar says after the title of the view while a boss is open: its name, with the
@@ -617,7 +636,8 @@ const view = {
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
   //          inventoryTab?, filter?: { state, tier, noKills }, query?: string,
-  //          shared?: { setupDetails?: boolean }, more?: { [bossKey]: true } }
+  //          shared?: { setupDetails?: boolean }, more?: { [bossKey]: true },
+  //          asked?: { boss: bossKey, variantId } }
   // An `open` that names no row of the list is treated as not set. `query` is what stands in
   // the search box; the view is rendered with it, so the box keeps its text when the list is
   // loaded again behind it. A `sort` the data does not carry is A to Z.
@@ -638,13 +658,15 @@ const view = {
       if (rowOf(ctx.data?.list, dataset.boss) === null) return undefined;
       ctx.state.open = dataset.boss;
       forgetSetupState(ctx.state);
-      // The places that were open belonged to the boss that was open before.
+      // The places that were open, and a setup asked for, belonged to the boss that was open before.
       delete ctx.state.travelOpen;
+      delete ctx.state.asked;
       return ctx.navigate(view.id);
     },
 
     'close-boss'(ctx) {
       delete ctx.state.open;
+      delete ctx.state.asked;
       return ctx.reload();
     },
 
@@ -659,7 +681,8 @@ const view = {
       }
     },
 
-    // Stores the variant as the account's choice for the boss. Nothing of it is kept here.
+    // Stores the variant as the account's choice for the boss. Nothing of it is kept here, and a
+    // setup a navigation asked for gives way to it.
     async 'setup-variant'(ctx, dataset) {
       const open = openRow(ctx);
       const accountId = shownFor(ctx);
@@ -668,6 +691,7 @@ const view = {
         await ctx.api.setup.choose(`boss:${open.key}`, dataset.variant, accountId);
       } finally {
         forgetSetupState(ctx.state);
+        delete ctx.state.asked;
         // A setup chosen from "More setups" stands in the row now: the list has done its work.
         if (foldOpen(ctx.state, 'setups')) setFold(ctx.state, 'setups', false);
         await ctx.reload();

@@ -421,6 +421,7 @@ body {
 .settings-sub,
 .goal-type,
 .goal-sub,
+.upgrade-band-title,
 .data-table th {
   font-size: var(--text-min);
   font-weight: 600;
@@ -510,7 +511,8 @@ body {
 .req-line,
 .checklist-line,
 .travel-place,
-.goal-row {
+.goal-row,
+.upgrade-row {
   position: relative;
   border-color: var(--line);
   background: var(--sheen), var(--surface-raised);
