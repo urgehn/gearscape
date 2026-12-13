@@ -45,6 +45,7 @@ const SETTINGS = {
   slayerAutoOpen: true,
   bossSort: 'name',
   favoriteBosses: [],
+  theme: 'default',
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,

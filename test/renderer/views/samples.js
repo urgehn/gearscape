@@ -239,6 +239,7 @@ export const appSettings = (overrides = {}) => ({
   slayerAutoOpen: true,
   bossSort: 'name',
   favoriteBosses: [],
+  theme: 'default',
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],
