@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-13",
+    "changes": [
+      "Star your favourite bosses: a star marks each one, your starred bosses get their own card on the Dashboard, and you can filter the Bosses list down to them.",
+      "Premium themes: choose the app's look in Settings — the dark Steel & Gold it has always worn, or the new warm Ember and cool Frost.",
+      "A sound when you finish something — a Slayer task, a quest, an Achievement Diary tier or a Combat Achievement — with a mute in Settings for when you want it quiet.",
+      "Filter the Upgrades page by combat style: tick Magic, Ranged or Melee to see upgrades for that style; with nothing ticked it shows what is best for you right now."
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-13",
     "changes": [
