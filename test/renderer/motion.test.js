@@ -1144,7 +1144,7 @@ describe('renderer/index.js', () => {
   it('loads the look and the motion after everything else it imports, the motion last', () => {
     const imports = [...code.matchAll(/^import\s+(?:[^'"]*?\sfrom\s+)?['"]([^'"]+)['"]/gm)].map((match) => match[1]);
 
-    expect(imports.slice(-2)).toEqual(['./styles/theme.css', './styles/motion.css']);
+    expect(imports.slice(-3)).toEqual(['./styles/theme.css', './styles/themes.css', './styles/motion.css']);
     // No view and no component brings them along, which would load them earlier.
     const importers = rendererSources().filter(([, text]) => LAYER_SHEETS.some((sheet) => new RegExp(`import\\s+['"][./]+/styles/${sheet.replace('.', '\\.')}['"]`).test(text)));
     expect(importers.map(([file]) => file)).toEqual(['src/renderer/index.js']);

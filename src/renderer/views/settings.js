@@ -10,6 +10,7 @@ import '../styles/settings.css';
 import { formatAge, formatNumber } from '../../shared/format.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../../shared/setup/risk.js';
+import { THEMES, themeOf } from '../../shared/themes.js';
 import { idPart } from '../components/accountMenu.js';
 import { releaseList, versionLines } from '../components/appVersion.js';
 import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
@@ -17,6 +18,7 @@ import { fold, foldOpen } from '../components/fold.js';
 import { reasonList } from '../components/reasonLine.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
+import { applyTheme } from '../theme.js';
 
 const WIKI_URL = 'https://oldschool.runescape.wiki/';
 const PLUGIN_HUB_URL = 'https://runelite.net/plugin-hub';
@@ -120,6 +122,21 @@ function slayerSection({ settings }) {
       settings.slayerAutoOpen === true ? html` checked` : ''
     }> Open the Slayer view when my task changes</label></div>
     <div class="setting-line text-muted">${SLAYER_AUTO_OPEN_TEXT}</div>
+  </section>`;
+}
+
+// The look the app wears (shared/themes.js): the built-in default or a premium theme. The picker
+// is a global input (renderer/index.js), which puts the choice on the root at once, so the whole
+// page changes under it; here it is only drawn, with the stored theme selected.
+const THEME_TEXT = 'Changes the colours of the whole app. Your choice is kept for every account and after a restart.';
+function appearanceSection({ settings }) {
+  const chosen = themeOf(settings?.theme);
+  return html`<section class="card" id="settings-appearance">
+    <div class="card-header"><div class="card-title">Appearance</div></div>
+    <div class="option-row settings-select"><label class="settings-select-label" for="settings-theme">Theme</label><select class="input-full input-inline" id="settings-theme" data-input="theme">${
+      THEMES.map(({ id, name }) => html`<option value="${id}"${id === chosen ? html` selected` : ''}>${name}</option>`)
+    }</select></div>
+    <div class="setting-line text-muted">${THEME_TEXT}</div>
   </section>`;
 }
 
@@ -355,6 +372,7 @@ export default {
     return html`<div class="stack">
       ${runeliteSection(data, state)}
       ${accountsSection(data, state)}
+      ${appearanceSection(data)}
       ${slayerSection(data)}
       ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
@@ -446,6 +464,16 @@ export default {
     // The check box of the Slayer card. Only a box that is checked turns the setting on.
     'slayer-auto-open'(ctx, value) {
       return saveSettings(ctx, { slayerAutoOpen: value === true });
+    },
+
+    // The theme picker (appearanceSection). The root carries the choice at once (renderer/theme.js),
+    // so the whole page changes under it, and the setting holds it for every account and after a
+    // restart; a value that names no theme is the default. applyTheme does nothing where there is no
+    // document, so a test can call this handler.
+    theme(ctx, value) {
+      const theme = themeOf(value);
+      applyTheme(theme);
+      return saveSettings(ctx, { theme });
     },
 
     // The selects of the Wilderness card. A value that names no option saves nothing; the view is

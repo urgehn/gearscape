@@ -1,0 +1,57 @@
+/* The premium themes (shared/themes.js). Each is a palette that overrides the base colours of
+   app.css and theme.css under a data-theme on the root element (renderer/theme.js). The look,
+   the layout and the motion are the default's; only the colours change. The derived tokens of
+   theme.css (--surface-*, --accent, …) read these through var(), so overriding the base palette
+   is enough. Every theme is held to the same AA contrast the default is (test/renderer/theme.test.js).
+
+   Kept across all themes: the surfaces for item sprites and boss icons (--surface-item,
+   --surface-icon), drawn for sprite legibility, and the four state colours and the other status
+   hues, so a ready boss is green and a blocker red whatever the theme. */
+
+/* Ember: a warm charcoal ground and an amber accent. */
+:root[data-theme='ember'] {
+  --bg-darkest: #0c0a07;
+  --bg-dark: #14110c;
+  --bg-mid: #201b13;
+  --bg-card: #272016;
+  --bg-card-hover: #342b1e;
+  --bg-input: #17130d;
+
+  --gold: #d68b38;
+  --gold-light: #f2ad55;
+  --gold-dim: #7c5621;
+
+  --text-white: #f2eae0;
+  --text-primary: #e0cfae;
+  --text-secondary: #c8b596;
+  --text-muted: #a89274;
+
+  --accent-soft: rgba(214, 139, 56, 0.14);
+  --accent-line: rgba(224, 150, 66, 0.6);
+  --accent-glow: 0 0 0 1px rgba(242, 173, 85, 0.2), 0 0 14px rgba(224, 140, 56, 0.2);
+  --accent-glow-strong: 0 0 0 1px rgba(242, 173, 85, 0.35), 0 0 20px rgba(224, 140, 56, 0.32);
+}
+
+/* Frost: a cool slate ground and an icy accent. */
+:root[data-theme='frost'] {
+  --bg-darkest: #080b11;
+  --bg-dark: #0d121b;
+  --bg-mid: #151d29;
+  --bg-card: #1a2435;
+  --bg-card-hover: #212e45;
+  --bg-input: #0f141e;
+
+  --gold: #46a7cc;
+  --gold-light: #76cfe8;
+  --gold-dim: #2b5e72;
+
+  --text-white: #e9eef4;
+  --text-primary: #b9cadf;
+  --text-secondary: #9db2cc;
+  --text-muted: #899dba;
+
+  --accent-soft: rgba(70, 167, 204, 0.15);
+  --accent-line: rgba(90, 184, 220, 0.6);
+  --accent-glow: 0 0 0 1px rgba(118, 207, 232, 0.22), 0 0 14px rgba(70, 180, 220, 0.22);
+  --accent-glow-strong: 0 0 0 1px rgba(118, 207, 232, 0.38), 0 0 20px rgba(70, 180, 220, 0.34);
+}

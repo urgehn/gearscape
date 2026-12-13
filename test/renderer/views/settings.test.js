@@ -6,6 +6,7 @@ import { reasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import settingsView from '../../../src/renderer/views/settings.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { THEMES } from '../../../src/shared/themes.js';
 import {
   FRESH_INSTALL,
   HOSTILE,
@@ -47,7 +48,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -69,7 +70,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -123,6 +124,44 @@ describe('settings view', () => {
       // The view is shown again when saving failed, and the error is passed on.
       const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
       await expect(settingsView.inputs['slayer-auto-open'](failing, false)).rejects.toThrow('disk full');
+      expect(failing.reload).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // The theme picker (shared/themes.js): a select of every theme, applied on the root at once and
+  // held by the `theme` setting. The apply itself is renderer/theme.js, a no-op without a document.
+  describe('the Appearance section', () => {
+    const SELECT = /<select class="input-full input-inline" id="settings-theme" data-input="theme">(.*?)<\/select>/;
+    const optionsOf = (markup) => [...markup.match(SELECT)[1].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)<\/option>/g)]
+      .map(([, value, selected, label]) => ({ value, selected: selected !== undefined, label }));
+    const chosen = (markup) => optionsOf(markup).filter((option) => option.selected).map((option) => option.value);
+
+    it('settings view: the Appearance card offers every theme, the default chosen when none is stored', () => {
+      const options = optionsOf(render(settingsData()));
+      expect(options.map((option) => ({ value: option.value, label: option.label }))).toEqual(THEMES.map((theme) => ({ value: theme.id, label: escapeHtml(theme.name) })));
+      expect(chosen(render(settingsData()))).toEqual(['default']);
+    });
+
+    it('settings view: the Appearance card marks the stored theme, and the default for a value that names none', () => {
+      expect(chosen(render(settingsData({ settings: appSettings({ theme: 'ember' }) })))).toEqual(['ember']);
+      expect(chosen(render(settingsData({ settings: appSettings({ theme: 'midnight' }) })))).toEqual(['default']);
+    });
+
+    it('settings view: theme stores the choice and shows the view again', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs.theme(ctx, 'frost');
+      expect(api.settings.set.mock.calls).toEqual([[{ theme: 'frost' }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      // A value that names no theme is stored as the default.
+      await settingsView.inputs.theme(ctx, 'midnight');
+      expect(api.settings.set.mock.calls[1]).toEqual([{ theme: 'default' }]);
+
+      // The view is shown again when saving failed, and the error is passed on.
+      const failing = fakeContext(vi, { api: { settings: { set: vi.fn(async () => { throw new Error('disk full'); }) } }, data: settingsData() });
+      await expect(settingsView.inputs.theme(failing, 'ember')).rejects.toThrow('disk full');
       expect(failing.reload).toHaveBeenCalledTimes(1);
     });
   });

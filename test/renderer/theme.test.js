@@ -2,6 +2,7 @@
 // and in order, that text keeps its contrast on every surface it stands on, and that the
 // stylesheets load nothing the Content Security Policy would refuse.
 import { describe, expect, it } from 'vitest';
+import { THEMES } from '../../src/shared/themes.js';
 import { ALL_SHEETS, contrast, milliseconds, over, parseColor, readSheet, resolve, sheetRules, tokens, valueIn } from './styles.js';
 
 const TOKENS = tokens();
@@ -520,5 +521,86 @@ describe('the Slayer view and the Dashboard', () => {
     expect(styleOf('.boss-portrait', 'background')).toBe('var(--surface-sunken)');
     expect(styleOf('.boss-initials', 'color')).toBe('var(--text-muted)');
     expect(contrast(token('--text-muted'), GROUNDS.sunken)).toBeGreaterThanOrEqual(AA);
+  });
+});
+
+// The premium themes (styles/themes.css, shared/themes.js): each is a palette that overrides the
+// base colours under a data-theme on the root. Every one is held to the AA contrast the default
+// meets, so a theme can never be shipped that makes the app hard to read.
+describe('the premium themes', () => {
+  // The [data-theme='x'] blocks of themes.css → Map(id → Map(property → value)).
+  const OVERRIDES = (() => {
+    const byId = new Map();
+    for (const rule of sheetRules('themes.css')) {
+      for (const selector of rule.selectors) {
+        const match = selector.match(/^:root\[data-theme=['"]?([\w-]+)['"]?\]$/);
+        if (match === null) continue;
+        const map = byId.get(match[1]) ?? new Map();
+        for (const [property, value] of rule.declarations) if (property.startsWith('--')) map.set(property, value);
+        byId.set(match[1], map);
+      }
+    }
+    return byId;
+  })();
+  const PREMIUM = THEMES.map((theme) => theme.id).filter((id) => id !== 'default');
+
+  // The tokens of a theme: the base tokens with its overrides on top.
+  const tableFor = (id) => new Map([...TOKENS, ...OVERRIDES.get(id)]);
+  const colourIn = (table, value) => {
+    const colour = parseColor(resolve(value, table));
+    if (colour === null) throw new Error(`not a colour: ${value}`);
+    return colour;
+  };
+  const tokenIn = (table, name) => colourIn(table, `var(${name})`);
+
+  it('are the themes shared/themes.js names, the default apart, each styled once', () => {
+    expect([...OVERRIDES.keys()].sort()).toEqual([...PREMIUM].sort());
+    expect(PREMIUM.length).toBeGreaterThan(0);
+  });
+
+  it.each(PREMIUM)('%s overrides only tokens the base palette defines', (id) => {
+    for (const name of OVERRIDES.get(id).keys()) expect(TOKENS.has(name), name).toBe(true);
+  });
+
+  it.each(PREMIUM)('%s keeps text, the accent and the states readable to AA, and the greys and surfaces in order', (id) => {
+    const table = tableFor(id);
+    const grounds = {
+      frame: tokenIn(table, '--bg-darkest'),
+      page: tokenIn(table, '--bg-dark'),
+      sunken: tokenIn(table, '--bg-input'),
+      raised: tokenIn(table, '--bg-mid'),
+      card: tokenIn(table, '--bg-card'),
+    };
+    const litIn = (ground) => over(colourIn(table, table.get('--sheen').match(/rgba\([^)]*\)/)[0]), ground);
+
+    // The text reads on every surface, also where the light from above lies on it.
+    for (const name of ['--text-white', '--text-primary', '--text-secondary', '--text-muted']) {
+      for (const [ground, colour] of Object.entries(grounds)) {
+        expect(contrast(tokenIn(table, name), colour), `${id}: ${name} on ${ground}`).toBeGreaterThanOrEqual(AA);
+        expect(contrast(tokenIn(table, name), litIn(colour)), `${id}: ${name} on ${ground}, lit`).toBeGreaterThanOrEqual(AA);
+      }
+    }
+    // The accent and the states read as text on every surface.
+    for (const name of ['--gold', '--gold-light', '--green-light', '--orange-light', '--blue-light', '--purple-light', '--state-locked', '--state-ready', '--state-caution', '--state-unknown']) {
+      for (const [ground, colour] of Object.entries(grounds)) expect(contrast(tokenIn(table, name), litIn(colour)), `${id}: ${name} on ${ground}`).toBeGreaterThanOrEqual(AA);
+    }
+    // The edge of an empty check box or radio button keeps 3 to 1.
+    for (const [ground, colour] of Object.entries(grounds)) {
+      expect(contrast(tokenIn(table, '--line-control'), colour), `${id}: edge on ${ground}`).toBeGreaterThanOrEqual(3);
+      expect(contrast(tokenIn(table, '--line-control'), litIn(colour)), `${id}: edge on ${ground}, lit`).toBeGreaterThanOrEqual(3);
+    }
+    // The grey text reads as three levels on the card, under the primary text.
+    const [muted, secondary, primary, white] = ['--text-muted', '--text-secondary', '--text-primary', '--text-white'].map((name) => contrast(tokenIn(table, name), grounds.card));
+    expect(muted, `${id}: muted below secondary`).toBeLessThan(secondary);
+    expect(secondary, `${id}: secondary below primary`).toBeLessThan(primary);
+    expect(primary, `${id}: primary below white`).toBeLessThan(white);
+    // The surfaces get lighter as they rise, and the sunken one is below the raised one.
+    const order = ['--bg-darkest', '--bg-dark', '--bg-mid', '--bg-card'].map((name) => contrast(tokenIn(table, name), { r: 0, g: 0, b: 0 }));
+    expect(order, `${id}: surfaces in order`).toEqual(order.toSorted((a, b) => a - b));
+    expect(contrast(tokenIn(table, '--bg-input'), { r: 0, g: 0, b: 0 }), `${id}: sunken below raised`).toBeLessThan(order[2]);
+    // The mark of a switch reads on the item ground and in the key.
+    for (const ground of ['--surface-item', '--surface-frame']) {
+      expect(contrast(tokenIn(table, '--gold-light'), tokenIn(table, ground)), `${id}: gold-light on ${ground}`).toBeGreaterThanOrEqual(AA);
+    }
   });
 });

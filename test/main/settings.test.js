@@ -19,6 +19,7 @@ const DEFAULTS = {
   slayerAutoOpen: true,
   bossSort: 'name',
   favoriteBosses: [],
+  theme: 'default',
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,
@@ -338,6 +339,39 @@ describe('the Setup Advisor settings', () => {
 
   it('drops a stored boss list order the app does not have', async () => {
     await fs.writeFile(file, JSON.stringify({ bossSort: 'kills', assumePotions: false }));
+
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+
+  it('stores the theme of the app: the default, or a premium one', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(DEFAULT_SETTINGS.theme).toBe('default');
+
+    for (const theme of ['ember', 'frost', 'default']) {
+      expect((await settings.set({ theme })).theme).toBe(theme);
+      expect((await readFromDisk()).theme).toBe(theme);
+    }
+    // The choice is read again by the next start of the app.
+    await settings.set({ theme: 'ember' });
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, theme: 'ember' });
+  });
+
+  it.each([[''], ['Ember'], ['midnight'], [null], [undefined], [true], [0], [['ember']], [{ theme: 'ember' }]])(
+    'leaves the theme as it is when set() is given %j',
+    async (value) => {
+      const settings = createSettings(file);
+      await settings.load();
+      await settings.set({ theme: 'ember' });
+
+      const answer = await settings.set({ theme: value, assumePotions: false });
+
+      expect(answer).toEqual({ ...DEFAULTS, theme: 'ember', assumePotions: false });
+    },
+  );
+
+  it('drops a stored theme the app does not have', async () => {
+    await fs.writeFile(file, JSON.stringify({ theme: 'midnight', assumePotions: false }));
 
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
   });

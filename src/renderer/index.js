@@ -36,11 +36,14 @@ import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilD
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
 import { createStore } from './store.js';
+import { applyTheme } from './theme.js';
 import { tipWiring } from './tooltips.js';
 import { VIEWS } from './views/index.js';
 // The look and the motion come last: they build on the stylesheets the frame and the views
-// bring along above, and a rule of theirs has to win over a rule of the same weight there.
+// bring along above, and a rule of theirs has to win over a rule of the same weight there. The
+// premium themes come after the look they override.
 import './styles/theme.css';
+import './styles/themes.css';
 import './styles/motion.css';
 
 // RuneLite's icons of the bosses (components/bossIcon.js). The bundler copies every PNG of their
@@ -632,8 +635,12 @@ async function start() {
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.
     api.accounts.state().then((sync) => store.set({ sync })),
     loadChip(),
-    // Which build runs here and since when: written once, at the start of the main process.
-    api.settings.get().then((settings) => store.set({ installed: settings?.installed ?? null })).catch((error) => console.error('The version could not be loaded:', error)),
+    // Which build runs here and since when, and the look the app wears: the theme is put on the root
+    // before the first view is drawn.
+    api.settings.get().then((settings) => {
+      store.set({ installed: settings?.installed ?? null });
+      applyTheme(settings?.theme);
+    }).catch((error) => console.error('The settings could not be loaded:', error)),
   ]);
   if (VIEWS.length > 0) await navigate(VIEWS[0].id);
 
