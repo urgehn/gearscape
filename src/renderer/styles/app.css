@@ -16,6 +16,11 @@
   --gold: #c89b3c;
   --gold-light: #e8ba50;
   --gold-dim: #7a5e24;
+  /* The accent as "r, g, b", so a tint or a glow built with rgba() follows the theme when the
+     palette changes (styles/themes.css overrides these). --gold-rgb is --gold, --gold-light-rgb is
+     --gold-light. */
+  --gold-rgb: 200, 155, 60;
+  --gold-light-rgb: 232, 186, 80;
   --text-primary: #d4c8a8;
   --text-secondary: #8a9ab8;
   --text-muted: #4a5a7a;
@@ -181,7 +186,7 @@ button, input, select { font: inherit; }
 }
 
 .nav-link.active {
-  background: rgba(200, 155, 60, 0.1);
+  background: rgba(var(--gold-rgb), 0.1);
   color: var(--gold);
   border-left-color: var(--gold);
 }

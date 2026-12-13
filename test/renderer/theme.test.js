@@ -162,7 +162,7 @@ describe('contrast', () => {
 
   it('text on a tinted ground reads: notes, blockers, the wiki row that was found, chips', () => {
     const cases = [
-      ['a note', '--text-primary', 'rgba(200, 155, 60, 0.1)', GROUNDS.card],
+      ['a note', '--text-primary', 'rgba(var(--gold-rgb), 0.1)', GROUNDS.card],
       ['a blocker of a setup', '--state-locked', 'rgba(204, 51, 51, 0.12)', lit(GROUNDS.card)],
       ['the first wiki row that was found', '--text-secondary', 'rgba(74, 156, 90, 0.2)', lit(GROUNDS.raised)],
       ['a price in that row', '--gold', 'rgba(74, 156, 90, 0.2)', lit(GROUNDS.raised)],
@@ -176,7 +176,7 @@ describe('contrast', () => {
       expect(contrast(token(text), over(colourOf(tint), ground)), what).toBeGreaterThanOrEqual(AA);
     }
     // The tints named above are the ones the stylesheets use.
-    expect(styleOf('.note-box', 'background')).toContain('rgba(200, 155, 60, 0.1)');
+    expect(styleOf('.note-box', 'background')).toContain('rgba(var(--gold-rgb), 0.1)');
     expect(styleOf('.setup-blockers', 'background')).toContain('rgba(204, 51, 51, 0.12)');
     expect(styleOf('.rec-row-first', 'background')).toContain('rgba(74, 156, 90, 0.2)');
     expect(styleOf('.data-table tbody tr:hover td', 'background')).toBe('rgba(138, 154, 184, 0.06)');
@@ -198,7 +198,7 @@ describe('contrast', () => {
 
   it('the position of a switch that is in effect reads in the accent on its own ground', () => {
     const pressed = styleOf('.setup-seg[aria-pressed="true"]', 'background');
-    const tints = [...pressed.matchAll(/rgba\([^)]*\)/g)].map((match) => colourOf(match[0]));
+    const tints = [...pressed.matchAll(/rgba\((?:[^()]|\([^()]*\))*\)/g)].map((match) => colourOf(match[0]));
 
     expect(tints).toHaveLength(2);
     for (const tint of tints) {
@@ -216,7 +216,7 @@ describe('contrast', () => {
     // "+" of a switch on the ground of the game's inventory, and in the key on its dark disc.
     expect(resolve(styleOf('.setup-pick-tabs', 'color'), TOKENS)).toBe(TOKENS.get('--text-secondary'));
     expect(resolve(styleOf('.inv-switch-count', 'color'), TOKENS)).toBe(TOKENS.get('--text-secondary'));
-    const tints = [...styleOf('.setup-seg[aria-pressed="true"]', 'background').matchAll(/rgba\([^)]*\)/g)].map((match) => colourOf(match[0]));
+    const tints = [...styleOf('.setup-seg[aria-pressed="true"]', 'background').matchAll(/rgba\((?:[^()]|\([^()]*\))*\)/g)].map((match) => colourOf(match[0]));
     for (const ground of [GROUNDS.sunken, ...tints.map((tint) => over(tint, GROUNDS.sunken))]) {
       expect(contrast(token('--text-secondary'), ground), 'the count of the tabs').toBeGreaterThanOrEqual(AA);
     }
@@ -601,6 +601,11 @@ describe('the premium themes', () => {
     // The mark of a switch reads on the item ground and in the key.
     for (const ground of ['--surface-item', '--surface-frame']) {
       expect(contrast(tokenIn(table, '--gold-light'), tokenIn(table, ground)), `${id}: gold-light on ${ground}`).toBeGreaterThanOrEqual(AA);
+    }
+    // The gold badge reads: its text on its own tint over the card and over a raised row.
+    const badgeTint = colourIn(table, 'rgba(var(--gold-rgb), 0.18)');
+    for (const ground of [grounds.card, litIn(grounds.card), grounds.raised, litIn(grounds.raised)]) {
+      expect(contrast(tokenIn(table, '--gold-light'), over(badgeTint, ground)), `${id}: badge-gold`).toBeGreaterThanOrEqual(AA);
     }
   });
 });
