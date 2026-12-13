@@ -1,10 +1,13 @@
 [
   {
     "version": "2.1.0",
-    "date": "2026-12-12",
+    "date": "2026-12-13",
     "changes": [
+      "Every setup now packs the full inventory the way you really bring it: the special-attack weapon, a boost, protection, a teleport, then restores and food, all from your own bank.",
+      "Each boss now shows which protection prayer to pray, by phase where it matters, with the prayer's icon and what the boss attacks with.",
+      "The best item your bank holds now takes over from a lower row of the wiki's list, in every setup. A Slayer helmet (any kind) leads the head slot on a task, and a boss only fought on a task is built for one.",
+      "New Upgrades page: what in your bank is a step up from the setup you are shown, and what you still need to wear it.",
       "Skilling: gear and inventory for 17 skills, with a setup for places such as Guardians of the Rift and Volcanic Mine.",
-      "The best item your bank holds now takes over from a lower row of the wiki's list, in every setup.",
       "Copy to RuneLite: a setup as text for the plugins Inventory Setups and Bank Tag Layouts.",
       "The version and the day of the last update stand at the foot of the menu."
     ]
