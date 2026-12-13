@@ -103,8 +103,10 @@ describe('a compact row', () => {
       expect(sentencesIn(card), id).toEqual([sentence(said)]);
     }
     expect(shownOf(row)).not.toContain(' title="');
-    // Two controls: the name, and the chevron that shows what is behind the row.
-    expect(count(shownOf(row), '<button')).toBe(2);
+    // Three controls: the name, the star that marks the boss a favorite, and the chevron that shows
+    // what is behind the row.
+    expect(count(shownOf(row), '<button')).toBe(3);
+    expect(row).toContain('<button type="button" class="boss-fav" data-action="boss-favorite" data-boss="vorkath" aria-pressed="false" aria-label="Add Vorkath to favorites"><span class="boss-fav-star" aria-hidden="true"></span></button>');
     expect(row).toContain('<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-vorkath" data-action="boss-more" data-boss="vorkath" aria-expanded="false" aria-label="More about Vorkath">');
     // Nothing to explain on a second line, and no sentence shown outside the cards.
     expect(row).not.toContain('boss-why');

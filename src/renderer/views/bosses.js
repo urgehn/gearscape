@@ -19,7 +19,7 @@ import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
-import { bossFacts, compactRow, whyOf } from '../components/bossRow.js';
+import { bossFacts, compactRow, favoriteStar, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, smokeSeesRisk, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -68,30 +68,39 @@ const isText = (value) => typeof value === 'string' && value !== '';
 const sameReason = (a, b) => a === b || JSON.stringify([a.code, a.params]) === JSON.stringify([b.code, b.params]);
 const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
 
-// A filter as the view keeps it: { state, tier, noKills }, with '' for "All". A value that
-// none of the options has is no filter, which is also what the select then shows.
+// A filter as the view keeps it: { state, tier, noKills, favorite }, with '' for "All". A value
+// that none of the options has is no filter, which is also what the select then shows.
 function filterOf(filter) {
   const given = isRecord(filter) ? filter : {};
   return {
     state: STATES.some(([state]) => state === given.state) ? given.state : '',
     tier: LADDER_TIERS.includes(given.tier) ? given.tier : '',
     noKills: given.noKills === true,
+    favorite: given.favorite === true,
   };
 }
 
 const hasKills = (row) => Number.isFinite(row?.experience?.kc) && row.experience.kc > 0;
 
+// The boss keys the player starred, as a set, from what load() read off the settings.
+const favoritesOf = (data) => new Set(listOf(data?.favorites));
+
 // What is typed into the search box, as the view state keeps it. It is no setting and belongs
 // to no account: it lives for the session.
 const queryOf = (state) => (typeof state.query === 'string' ? state.query : '');
 
-// rows: the rows of a BossListView. filter: { state?, tier?, noKills? }.
+// rows: the rows of a BossListView. filter: { state?, tier?, noKills?, favorite? }. favorites: the
+// set of starred boss keys, needed only when the "Favorites only" filter is on.
 // → the rows the filters leave, in the order given, as a new list. "No kills recorded" keeps a
 // row whose kill count is 0 and one whose count is not known.
-export function filterRows(rows, filter) {
-  const { state, tier, noKills } = filterOf(filter);
+export function filterRows(rows, filter, favorites = new Set()) {
+  const { state, tier, noKills, favorite } = filterOf(filter);
   return listOf(rows).filter(
-    (row) => (state === '' || row?.state === state) && (tier === '' || row?.tier === tier) && (!noKills || !hasKills(row)),
+    (row) =>
+      (state === '' || row?.state === state) &&
+      (tier === '' || row?.tier === tier) &&
+      (!noKills || !hasKills(row)) &&
+      (!favorite || favorites.has(row?.key)),
   );
 }
 
@@ -162,7 +171,7 @@ function moreOpen(state, key) {
 }
 
 // A state that is none of the four is not known.
-function stateBadge(state) {
+export function stateBadge(state) {
   const [, label, className] = STATES.find(([known]) => known === state) ?? STATES.find(([known]) => known === 'unknown');
   return html`<span class="badge ${className}">${label}</span>`;
 }
@@ -301,12 +310,13 @@ function rowMore(row, now) {
 // full are read there, the setup where the wiki has a gear table, and the way to the wiki. A row
 // that is ready or needs care keeps the surface of a card, so those rows stand out of the list. A
 // state that is none of the four is not known.
-function listRow(row, state) {
+function listRow(row, state, favorites) {
   const open = moreOpen(state, row.key);
   return compactRow(row, {
     now: state.now,
     open,
     full: FULL_STATES.includes(row.state),
+    favorite: favorites.has(row.key),
     badges: rowBadges(row),
     body: open ? rowMore(row, state.now) : '',
   });
@@ -327,18 +337,18 @@ function noMatch(typed, filter) {
 // The inside of the list: how many rows the search and the filters leave, then those rows in
 // the order chosen, under a search those first that a word of the search begins. This is the
 // part a search or a filter replaces. sort: one of BOSS_SORTS.
-function bossRows(list, state, sort) {
+function bossRows(list, state, sort, favorites = new Set()) {
   const all = listOf(list.rows).filter(isRecord);
   if (all.length === 0) return emptyState('No bosses', 'The list of bosses is empty.');
   const typed = queryOf(state).trim();
-  const shown = sortRows(searchRows(filterRows(all, state.filter), typed), sort, typed);
+  const shown = sortRows(searchRows(filterRows(all, state.filter, favorites), typed), sort, typed);
   return html`<div class="boss-count" role="status">${formatNumber(shown.length)} of ${formatNumber(all.length)}</div>${
     shown.length === 0
       ? noMatch(typed, filterOf(state.filter))
       : groupRows(shown, sort).map(
           (group) =>
             // The class is that of the heading "Not yet", which was the only one for a while.
-            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}${group.rows.map((row) => listRow(row, state))}`,
+            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}${group.rows.map((row) => listRow(row, state, favorites))}`,
         )
   }`;
 }
@@ -381,22 +391,24 @@ function stateChips(filter) {
 
 // How many of the filters behind "Filters" are set: " (1)", or nothing.
 const filterCount = (filter) => {
-  const set = (filter.tier !== '' ? 1 : 0) + (filter.noKills ? 1 : 0);
+  const set = (filter.tier !== '' ? 1 : 0) + (filter.noKills ? 1 : 0) + (filter.favorite ? 1 : 0);
   return set === 0 ? '' : ` (${set})`;
 };
 
 // The filters a player sets less often, behind one control that counts those that are set: the
-// difficulty, and the bosses without a kill. The control stands at the end of the bar; opened,
-// the two filters are a line of the bar of their own, under it, in the page and over nothing: a
-// panel over the list that opened beside a control at the end of the bar ran out of a narrow
-// window, and stayed open over the rows. → { toggle, line }; line is nothing while closed.
+// difficulty, the bosses without a kill, and the starred bosses alone. The control stands at the
+// end of the bar; opened, the filters are a line of the bar of their own, under it, in the page and
+// over nothing: a panel over the list that opened beside a control at the end of the bar ran out of
+// a narrow window, and stayed open over the rows. → { toggle, line }; line is nothing while closed.
 function moreFilters(filter, open) {
   return {
     toggle: foldToggle('filters', html`${FILTERS_LABEL}<span class="boss-filter-count" id="boss-filter-count">${filterCount(filter)}</span>`, open, 'boss-filters-toggle'),
     line: open
       ? html`<div class="boss-filter-line" role="group" aria-label="${FILTERS_LABEL}">${filterSelect('boss-tier', 'Difficulty', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}<label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${
           filter.noKills ? html` checked` : ''
-        }> No kills recorded</label></div>`
+        }> No kills recorded</label><label class="boss-filter"><input type="checkbox" data-input="boss-favorites"${
+          filter.favorite ? html` checked` : ''
+        }> Favorites only</label></div>`
       : '',
   };
 }
@@ -404,7 +416,7 @@ function moreFilters(filter, open) {
 // The list with what stands above it. The search, the state, the order and the control of the
 // other filters are one bar (boss-bar) that stays in sight while the rows scroll under it; the
 // other filters, while they are open, are its second line.
-function listView(list, state, sort) {
+function listView(list, state, sort, favorites) {
   const filter = filterOf(state.filter);
   const more = moreFilters(filter, foldOpen(state, 'filters'));
   return html`<div class="stack">
@@ -417,7 +429,7 @@ function listView(list, state, sort) {
       ${more.toggle}
       ${more.line}
     </div>
-    <div class="boss-list" id="boss-list">${bossRows(list, state, sort)}</div>
+    <div class="boss-list" id="boss-list">${bossRows(list, state, sort, favorites)}</div>
   </div>`;
 }
 
@@ -494,13 +506,13 @@ function guideButton(row) {
 // something, so every sentence is read on the page and reached with the keyboard; then where it is
 // and the ways there (Getting there: you travel before you fight); then its setup. The way back to
 // the list is the crumb of the top bar (view.crumb).
-function detail(row, data, state) {
+function detail(row, data, state, favorites) {
   const { now } = state;
   const setup = setupOf(row, data, state);
   const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
+    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${travelCard(row, data, state)}
@@ -513,7 +525,7 @@ function detail(row, data, state) {
 // stand in stays in sight, so the list may be scrolled far down at that moment: it is shown
 // from its first row.
 function patchList(ctx) {
-  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort)), true);
+  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data)), true);
 }
 
 // A filter changed. The list is written anew, and so are the positions of the state and the
@@ -645,9 +657,10 @@ const view = {
     const list = data?.list ?? null;
     if (!isRecord(list)) return connectPointer(NO_ACCOUNT_TEXT);
     const open = rowOf(list, state.open);
+    const favorites = favoritesOf(data);
     return open === null
-      ? listView(list, state, bossSortOf(data.sort))
-      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed }, state);
+      ? listView(list, state, bossSortOf(data.sort), favorites)
+      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed }, state, favorites);
   },
 
   actions: {
@@ -763,6 +776,26 @@ const view = {
       }
     },
 
+    // The star of a boss, on its row or on its page: adds the boss to the starred list of the
+    // settings, or, pressed again, takes it out. A favorite holds for every account and after a
+    // restart, and shows on the Dashboard and under the "Favorites only" filter. Only a boss of the
+    // list on screen is starred. The toggle reads the starred list fresh from the settings rather
+    // than from the view's own data, which is a reload behind: two quick presses then each act on
+    // what the one before saved, instead of both acting on the stale list (toggleRiskMode). The
+    // view is shown again even when saving failed, as the main process keeps the change for the
+    // session.
+    async 'boss-favorite'(ctx, dataset) {
+      if (rowOf(ctx.data?.list, dataset.boss) === null) return;
+      try {
+        const settings = await ctx.api.settings.get();
+        const current = listOf(settings?.favoriteBosses);
+        const next = current.includes(dataset.boss) ? current.filter((key) => key !== dataset.boss) : [...current, dataset.boss];
+        await ctx.api.settings.set({ favoriteBosses: next });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
     // "Clear search", under a search that found nothing. The box stands outside the list, so
     // it is written anew as well: it would go on showing the text. The button that was pressed
     // goes with the list, so the keyboard focus is put into the box, ready for the next name.
@@ -796,7 +829,7 @@ const view = {
       if (rowOf(list, dataset.boss) === null) return;
       const { [dataset.boss]: open, ...others } = isRecord(ctx.state.more) ? ctx.state.more : {};
       ctx.state.more = open === true ? others : { ...others, [dataset.boss]: true };
-      ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort)));
+      ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data)));
       ctx.focus(`[id="boss-more-${dataset.boss}"]`);
     },
 
@@ -807,6 +840,7 @@ const view = {
   inputs: {
     'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
     'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
+    'boss-favorites': (ctx, value) => setFilter(ctx, { favorite: value === true }),
     // Typing searches at once. Escape empties the box: it is a search field, and the browser
     // then reports the empty text like any other.
     'boss-search'(ctx, value) {
@@ -901,7 +935,7 @@ async function travelSmoke(getContext, where) {
 // that is none of the three is A to Z. The list and the settings are asked for together.
 async function loadWithOrder(api, state) {
   const [data, settings] = await Promise.all([view.load(api, state), api.settings.get()]);
-  return { ...data, sort: bossSortOf(settings?.bossSort) };
+  return { ...data, sort: bossSortOf(settings?.bossSort), favorites: listOf(settings?.favoriteBosses) };
 }
 
 // The steps of view.smoke(), those of the first Wilderness boss, and then, on the list it went back
@@ -915,6 +949,9 @@ async function smokeWithSearch(getContext) {
   view.inputs['boss-search'](getContext(), first.name);
   for (const sort of ['tier', 'state', 'name']) await view.actions['boss-sort'](getContext(), { sort });
   view.actions['boss-search-clear'](getContext(), {});
+  // Star the first boss and take the star off again, so the setting is left as it was found.
+  await view.actions['boss-favorite'](getContext(), { boss: first.key });
+  await view.actions['boss-favorite'](getContext(), { boss: first.key });
 }
 
 export default { ...view, load: loadWithOrder, smoke: smokeWithSearch };

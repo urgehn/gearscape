@@ -23,10 +23,11 @@ import { taskStrip } from '../components/taskCard.js';
 import { html } from '../html.js';
 import { addAccount, rsnInput } from './addAccount.js';
 import { sortName } from './bossSearch.js';
-import { listNotices, openBossPatch, readyListPatch } from './bosses.js';
+import { listNotices, openBossPatch, readyListPatch, stateBadge } from './bosses.js';
 import { nextGoalPatch, nextListPatch } from './next.js';
 import { slayerNotice } from './slayer.js';
 
+const FAV_TITLE = 'Favorites';
 const READY_TITLE = 'Ready bosses';
 // How many ready bosses the Dashboard shows; the rest are a click away, in the Bosses view.
 export const READY_SHOWN = 6;
@@ -167,6 +168,32 @@ function readyPart(data, accountId, now) {
   }</section>`;
 }
 
+// One starred boss: its portrait and name open it in the Bosses view (as a ready boss does, but
+// whatever its state), its state and its ladder tier among the tags, its kill count and gear fill
+// as figures, and the sentence of its state. Unlike the ready card it shows the state badge, as a
+// favorite may be ready, locked or not known.
+function favRow(row, now) {
+  const { facts, cards } = bossFacts(row, now, ['kc', 'gear']);
+  return html`<section class="boss-row"><div class="boss-head">${openButton(row, 'open-fav-boss')}<span class="boss-tags">${stateBadge(row.state)}${
+    isText(row.tier) ? html`<span class="badge badge-blue">${row.tier}</span>` : ''
+  }</span>${facts}</div>${quietReasonLine(row.stateReason, now)}${cards}</section>`;
+}
+
+// The bosses the player starred (settings.favoriteBosses), in the order they were starred, each a
+// click from its page. Nothing where none is starred, or the list is not loaded, or no starred key
+// still names a row of the list (a boss dropped from the catalogue). The quick way back to a boss
+// the player fights often, above the ready bosses.
+function favoritesPart(data, accountId, now) {
+  const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
+  if (list === null) return '';
+  const keys = listOf(data.settings?.favoriteBosses);
+  if (keys.length === 0) return '';
+  const byKey = new Map(listOf(list.rows).filter(isRecord).map((row) => [row.key, row]));
+  const rows = keys.map((key) => byKey.get(key)).filter((row) => row !== undefined);
+  if (rows.length === 0) return '';
+  return html`<section class="card dash-fav"><div class="card-header"><div class="card-title">${FAV_TITLE}</div></div><div class="ready-bosses">${rows.map((row) => favRow(row, now))}</div></section>`;
+}
+
 // What one call answers, or null with `failed` set when it threw. A part that cannot be loaded
 // must not take the others with it: the Dashboard is the first view.
 async function part(call, what) {
@@ -229,6 +256,7 @@ export default {
     return html`<div class="stack">
       ${newsCard(data.settings)}
       ${taskPart(data, accountId, state.now)}
+      ${favoritesPart(data, accountId, state.now)}
       ${nextPart(data, accountId, state.now)}
       ${readyPart(data, accountId, state.now)}
     </div>`;
@@ -241,6 +269,17 @@ export default {
       const { list } = ctx.data ?? {};
       const row = readyRows(isRecord(list) ? list : null).find((candidate) => isText(dataset.boss) && candidate.key === dataset.boss);
       if (row === undefined) return undefined;
+      return ctx.navigate('bosses', openBossPatch(list.accountId, row.key));
+    },
+
+    // The name of a starred boss: the Bosses view with that boss open, for the account the list was
+    // of. Any starred boss of the list on screen is opened, whatever its state.
+    'open-fav-boss'(ctx, dataset) {
+      const { list } = ctx.data ?? {};
+      if (!isRecord(list) || !isText(dataset.boss)) return undefined;
+      const keys = listOf(ctx.data?.settings?.favoriteBosses);
+      const row = listOf(list.rows).find((candidate) => isRecord(candidate) && candidate.key === dataset.boss);
+      if (row === undefined || !keys.includes(dataset.boss)) return undefined;
       return ctx.navigate('bosses', openBossPatch(list.accountId, row.key));
     },
 

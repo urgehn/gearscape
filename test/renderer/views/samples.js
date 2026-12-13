@@ -238,6 +238,7 @@ export const appSettings = (overrides = {}) => ({
   setupMode: 'bank',
   slayerAutoOpen: true,
   bossSort: 'name',
+  favoriteBosses: [],
   wildernessKept: 3,
   wildernessLimit: 25000,
   wildernessRiskOff: [],

@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   setupMode: 'bank', // how a setup is shown: 'bank' = picked from the synced bank, 'recommended' = as the wiki lists it
   slayerAutoOpen: true, // bring up the setup for a new Slayer task by itself
   bossSort: 'name', // the order of the boss list: 'name' = A to Z, 'tier' = by ladder tier, 'state' = by readiness
+  favoriteBosses: Object.freeze([]), // boss keys the player starred, for quick access (Dashboard card + Bosses filter)
   // Accounts removed from GearScape: never listed, shown or synced again until shown again
   // (sync/index.js). With each, the name it was last known by, so Settings can list it.
   hiddenAccountIds: Object.freeze([]),
@@ -45,6 +46,10 @@ const MAX_NAME = 64;
 // them, and the skilling places), each the id of an activity of the engines, which is far shorter than this.
 const MAX_RISK_OFF = 300;
 const MAX_ACTIVITY_ID = 120;
+// What the list of starred bosses may hold: more entries than the game has bosses, each the key of
+// a boss of the catalogue (boss-keys.json), which is a short slug far below this.
+const MAX_FAVORITES = 300;
+const MAX_BOSS_KEY = 80;
 const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:', 'skilling:'];
 const CONTROL = /\p{Cc}/u;
 
@@ -66,6 +71,13 @@ const isNameMap = (value) =>
 const isActivityId = (value) =>
   isText(value, MAX_ACTIVITY_ID) && ACTIVITY_PREFIXES.some((prefix) => value.startsWith(prefix) && value.length > prefix.length) && !CONTROL.test(value);
 const isActivityList = (value) => Array.isArray(value) && value.length <= MAX_RISK_OFF && value.every(isActivityId);
+// A boss key in the shape the catalogue writes it ("cerberus", "thermonuclear-smoke-devil"): a
+// slug of lowercase letters, digits and hyphens, at most 80 characters. This is a check of the
+// shape, not of membership: it keeps control characters, spaces and other junk out of a list that
+// a direct IPC call could otherwise fill, without tying the settings store to the boss catalogue.
+// The list of starred bosses holds at most 300 of them.
+const isBossKey = (value) => isText(value, MAX_BOSS_KEY) && /^[a-z0-9-]+$/.test(value);
+const isBossKeyList = (value) => Array.isArray(value) && value.length <= MAX_FAVORITES && value.every(isBossKey);
 
 const isVersionOrNull = (value) => value === null || (typeof value === 'string' && VERSION.test(value));
 const isInstalled = (value) =>
@@ -83,6 +95,7 @@ const KEEP = {
   hiddenAccountIds: (ids) => Object.freeze([...new Set(ids)]),
   hiddenAccountNames: (names) => Object.freeze({ ...names }),
   wildernessRiskOff: (ids) => Object.freeze([...new Set(ids)]),
+  favoriteBosses: (keys) => Object.freeze([...new Set(keys)]),
   installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
@@ -128,6 +141,7 @@ function validEntries(input, validators) {
  * 500 of them to a name, and one entry that is not valid makes the whole list or map not valid.
  * wildernessKept is one of KEPT_SETTINGS and wildernessLimit one of LIMIT_SETTINGS (risk.js), each
  * a number; wildernessRiskOff a list of at most 300 activity ids, kept without repeats.
+ * favoriteBosses is a list of at most 300 boss keys the player starred, kept without repeats.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
@@ -142,6 +156,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     setupMode: (value) => SETUP_MODES.includes(value),
     slayerAutoOpen: isBoolean,
     bossSort: (value) => BOSS_SORTS.includes(value),
+    favoriteBosses: isBossKeyList,
     hiddenAccountIds: isIdList,
     hiddenAccountNames: isNameMap,
     wildernessKept: (value) => KEPT_SETTINGS.includes(value),

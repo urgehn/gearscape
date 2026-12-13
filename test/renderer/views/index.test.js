@@ -102,6 +102,8 @@ const SAMPLES = {
   dashboard: [
     FRESH_INSTALL().dashboard,
     dashboardData(),
+    // With starred bosses, so the Favorites card and its open-fav-boss control are drawn.
+    dashboardData({ settings: appSettings({ favoriteBosses: ['vorkath', 'zulrah'] }) }),
     // After an update, with what is new.
     dashboardData({ settings: appSettings({ installed: { version: pkg.version, builtAt: NOW - DAY, since: NOW, previous: null } }) }),
     ...['notSynced', 'noTask', 'bossUnnamed', 'noTier', 'runelite', 'unknown', 'bossTask'].map((kind) => dashboardData({ slayer: slayerSample(kind).slayer })),
