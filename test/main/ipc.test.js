@@ -44,6 +44,7 @@ const SETTINGS = {
   setupMode: 'bank',
   slayerAutoOpen: true,
   bossSort: 'name',
+  favoriteBosses: [],
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,

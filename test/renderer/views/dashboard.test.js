@@ -141,7 +141,7 @@ describe('dashboard view', () => {
     // The boss list hangs on the wiki data, the freshness of the task and the steps of a first
     // start on the sync.
     expect(dashboard.reloadOn).toEqual(['data-status', 'sync-status']);
-    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'show-ready', 'open-goal', 'show-next', 'news-seen', 'add-account']);
+    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'open-fav-boss', 'show-ready', 'open-goal', 'show-next', 'news-seen', 'add-account']);
     expect(Object.keys(dashboard.inputs)).toEqual(['rsn']);
   });
 
@@ -483,6 +483,43 @@ describe('dashboard view', () => {
     // Nothing without a list.
     const without = fakeContext(vi, { data: dashboardData({ list: null, listFailed: true }) });
     await dashboard.actions['open-ready-boss'](without, { boss: 'zulrah' });
+    expect(without.navigate).not.toHaveBeenCalled();
+  });
+
+  it('dashboard: the Favorites card lists the starred bosses in the order starred, above the ready bosses', () => {
+    const data = dashboardData({ settings: appSettings({ favoriteBosses: ['zulrah', 'vorkath'] }) });
+    const card = cardOf(render(data), 'Favorites');
+    expect(card).not.toBeNull();
+    const opened = [...card.matchAll(/data-action="open-fav-boss" data-boss="([^"]*)"/g)].map((match) => match[1]);
+    expect(opened).toEqual(['zulrah', 'vorkath']);
+    // A starred key that names no row of the list is left out; the card stands above the ready bosses.
+    const withGhost = render(dashboardData({ settings: appSettings({ favoriteBosses: ['no-such-boss', 'vorkath'] }) }));
+    expect([...cardOf(withGhost, 'Favorites').matchAll(/data-boss="([^"]*)"/g)].map((match) => match[1])).toEqual(['vorkath']);
+    expect(withGhost.indexOf('>Favorites</div>')).toBeLessThan(withGhost.indexOf('>Ready bosses</div>'));
+  });
+
+  it('dashboard: no Favorites card when none is starred, none still names a row, or there is no list', () => {
+    expect(render(dashboardData())).not.toContain('open-fav-boss');
+    expect(render(dashboardData({ settings: appSettings({ favoriteBosses: ['no-such-boss'] }) }))).not.toContain('open-fav-boss');
+    expect(render(dashboardData({ list: null, listFailed: true, settings: appSettings({ favoriteBosses: ['vorkath'] }) }))).not.toContain('open-fav-boss');
+  });
+
+  it('dashboard: open-fav-boss opens that boss in the Bosses view, whatever its state', async () => {
+    const data = dashboardData({ list: listWith(mixedRows()), settings: appSettings({ favoriteBosses: ['vorkath', 'zulrah'] }) });
+    const ctx = fakeContext(vi, { data });
+
+    // A locked favorite opens all the same.
+    await dashboard.actions['open-fav-boss'](ctx, { boss: 'vorkath' });
+    expect(ctx.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, 'vorkath')]]);
+
+    // Only a boss that is both of the list on screen and starred is opened.
+    for (const key of ['abyssal-sire', 'no-such-boss', '', undefined]) {
+      await dashboard.actions['open-fav-boss'](ctx, { boss: key });
+    }
+    expect(ctx.navigate).toHaveBeenCalledTimes(1);
+    // Nothing without a list.
+    const without = fakeContext(vi, { data: dashboardData({ list: null, listFailed: true, settings: appSettings({ favoriteBosses: ['vorkath'] }) }) });
+    await dashboard.actions['open-fav-boss'](without, { boss: 'vorkath' });
     expect(without.navigate).not.toHaveBeenCalled();
   });
 

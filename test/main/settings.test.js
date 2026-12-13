@@ -18,6 +18,7 @@ const DEFAULTS = {
   setupMode: 'bank',
   slayerAutoOpen: true,
   bossSort: 'name',
+  favoriteBosses: [],
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,
@@ -685,6 +686,58 @@ describe('the Wilderness settings', () => {
     await fs.writeFile(file, JSON.stringify({ wildernessRiskOff: ['boss:vetion', 'elsewhere'], wildernessKept: 1, assumePotions: false }));
 
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, wildernessKept: 1, assumePotions: false });
+  });
+});
+
+describe('the favorite bosses', () => {
+  it('settings: the default is none, frozen', () => {
+    expect(DEFAULT_SETTINGS.favoriteBosses).toEqual([]);
+    expect(Object.isFrozen(DEFAULT_SETTINGS.favoriteBosses)).toBe(true);
+  });
+
+  it('settings: keeps boss keys without repeats, refuses a 301st and a key that is not a clean short string', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const keys = ['cerberus', 'thermonuclear-smoke-devil', 'vorkath', 'cerberus'];
+    const kept = keys.slice(0, 3);
+
+    const answer = await settings.set({ favoriteBosses: keys });
+
+    expect(answer.favoriteBosses).toEqual(kept);
+    expect(await readFromDisk()).toEqual({ ...DEFAULTS, favoriteBosses: kept });
+    await expect(createSettings(file).load()).resolves.toMatchObject({ favoriteBosses: kept });
+    // Neither the list passed in nor the one handed out changes the settings.
+    expect(() => answer.favoriteBosses.push('zulrah')).toThrow(TypeError);
+    expect(() => settings.get().favoriteBosses.push('zulrah')).toThrow(TypeError);
+    expect(settings.get().favoriteBosses).toHaveLength(3);
+
+    // 300 keys are kept; a list of 301 is refused as a whole, as is a list with one bad key.
+    const many = Array.from({ length: 300 }, (_, i) => `boss-${i}`);
+    expect((await settings.set({ favoriteBosses: many })).favoriteBosses).toEqual(many);
+    for (const refused of [
+      [...many, 'one-more'],
+      ['cerberus', ''],
+      ['cerberus', `${'x'.repeat(81)}`],
+      ['cerberus', 'ver\nkath'],
+      ['cerberus', 'zul\u0000rah'],
+      ['cerberus', 'Vorkath'],
+      ['cerberus', 'giant mole'],
+      ['cerberus', 'boss:vorkath'],
+      ['cerberus', 7],
+      [null],
+      'cerberus',
+      null,
+      { 0: 'cerberus' },
+    ]) {
+      expect((await settings.set({ favoriteBosses: refused, assumePotions: false })).favoriteBosses, JSON.stringify(refused)).toEqual(many);
+    }
+    expect((await settings.set({ favoriteBosses: [] })).favoriteBosses).toEqual([]);
+  });
+
+  it('settings: a stored list of favorites that is not valid is dropped, and the rest of the file kept', async () => {
+    await fs.writeFile(file, JSON.stringify({ favoriteBosses: ['cerberus', 7], bossSort: 'tier', assumePotions: false }));
+
+    await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, bossSort: 'tier', assumePotions: false });
   });
 });
 

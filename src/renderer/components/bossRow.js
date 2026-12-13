@@ -91,18 +91,27 @@ export function openButton(row, action = 'open-boss') {
   return html`<button type="button" class="boss-open" data-action="${action}" data-boss="${row.key}">${bossPortrait(row, 'row')}<span class="boss-name">${row.name}</span></button>`;
 }
 
+// The star that marks a boss as a favorite: a toggle whose pressed state is whether the boss is
+// starred now. Both a list row and the boss's own page show it; it fires 'boss-favorite' with the
+// boss key, which adds the boss to the starred list of the settings or takes it out.
+export function favoriteStar(row, favorite, action = 'boss-favorite') {
+  const label = favorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`;
+  return html`<button type="button" class="boss-fav${favorite ? ' boss-fav-on' : ''}" data-action="${action}" data-boss="${row.key}" aria-pressed="${favorite ? 'true' : 'false'}" aria-label="${label}"><span class="boss-fav-star" aria-hidden="true"></span></button>`;
+}
+
 // row: a row of a BossListView. parts:
 //   now      epoch milliseconds, for a sentence that states an age
 //   open     whether what is behind the control is shown
 //   full     the row stands on the surface of a card: the boss is ready or needs care
+//   favorite the boss is starred: the row's star is shown pressed
 //   badges   the state and the tier, as the view draws them
 //   body     what is behind the control, drawn only while it is open
 // → markup of the row, with the id 'boss-row-<key>'. The name opens the boss; the one other
 // control of the row shows what is behind it.
-export function compactRow(row, { now, open = false, full = false, badges = '', body = '' }) {
+export function compactRow(row, { now, open = false, full = false, favorite = false, badges = '', body = '' }) {
   const why = whyOf(row).map((entry) => quietReasonLine(entry, now)).filter((line) => line !== '');
   const { facts, cards } = bossFacts(row, now);
-  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${openButton(row)}${badges}${facts}<span class="boss-actions"><button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
+  return html`<section class="boss-row${full ? ' boss-row-full' : ''}${open ? ' boss-row-open' : ''}" id="boss-row-${row.key}"><div class="boss-head">${openButton(row)}${badges}${facts}<span class="boss-actions">${favoriteStar(row, favorite)}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></span></div>${
     why.length === 0 ? '' : html`<div class="boss-why">${why}</div>`
   }${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;
 }
