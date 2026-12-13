@@ -63,7 +63,7 @@ describe('upgrades view', () => {
     // changes arrive with it, which every view is loaded again for.
     expect(upgrades.reloadOn).toEqual(['data-status']);
     expect(Object.keys(upgrades.actions)).toEqual(['upgrade-open', 'upgrade-places', 'upgrade-more', 'upgrade-setup', 'upgrade-goal']);
-    expect(upgrades.inputs).toEqual({});
+    expect(Object.keys(upgrades.inputs)).toEqual(['upgrade-style-magic', 'upgrade-style-ranged', 'upgrade-style-melee']);
     expect(upgrades.smoke).toBeTypeOf('function');
   });
 
@@ -322,6 +322,65 @@ describe('upgrades view', () => {
     it('fails as a whole when the list cannot be loaded', async () => {
       const failure = new Error('no list');
       await expect(upgrades.load(fakeApi(failure), {})).rejects.toBe(failure);
+    });
+  });
+
+  describe('the style filter', () => {
+    const atLine = () => ({ activityId: 'boss:x', name: 'X', variantId: 'v', setup: 'Melee', row: 1, from: null, current: null, gain: 0.1, reason: reason('UPGRADE_AT', { boss: 'X', setup: 'Melee', row: 1 }) });
+    const styleEntry = (id, name, styles) => ({ id, name, image: null, slot: 'ring', score: 1, styles, bosses: 1, slayer: false, reason: reason('UPGRADE_IMPROVES', { n: 1 }), at: [atLine()] });
+    const styleView = (entries) => ({ upgrades: { state: 'ok', accountId: ACCOUNT, ironman: false, gp: 0, bank: { known: false }, missing: [], order: reason('UPGRADE_ORDER'), hidden: null, none: entries.length === 0 ? reason('UPGRADE_NONE') : null, groups: [{ key: 'all', heading: 'Gear to go for', shown: 10, entries }] } });
+    // A magic ring, a melee ring, a style-neutral ring and a melee/ranged hybrid.
+    const FOUR = [styleEntry(1, 'Magic ring', ['magic']), styleEntry(2, 'Melee ring', ['melee']), styleEntry(3, 'Any ring', []), styleEntry(4, 'Hybrid ring', ['melee', 'ranged'])];
+    const shownIds = (markup) => heads(markup).map(([id]) => id);
+
+    it('shows three style boxes while the list has an entry, and none while it is empty', () => {
+      const bar = render(styleView(FOUR));
+      for (const input of ['upgrade-style-magic', 'upgrade-style-ranged', 'upgrade-style-melee']) expect(bar).toContain(`data-input="${input}"`);
+      expect(render(styleView([]))).not.toContain('upgrade-filters');
+    });
+
+    it('with nothing ticked shows every entry', () => {
+      expect(shownIds(render(styleView(FOUR)))).toEqual([1, 2, 3, 4]);
+    });
+
+    it('a ticked style keeps its own entries and the style-neutral ones, and drops the rest', () => {
+      expect(shownIds(render(styleView(FOUR), { styles: { magic: true } }))).toEqual([1, 3]);
+      // Melee keeps the melee-only, the melee/ranged hybrid and the style-neutral one.
+      expect(shownIds(render(styleView(FOUR), { styles: { melee: true } }))).toEqual([2, 3, 4]);
+      // Two ticked widen the list to either style.
+      expect(shownIds(render(styleView(FOUR), { styles: { magic: true, ranged: true } }))).toEqual([1, 3, 4]);
+    });
+
+    it('says so, and shows no card, where the ticked styles leave nothing', () => {
+      const markup = render(styleView([styleEntry(1, 'Magic ring', ['magic'])]), { styles: { melee: true } });
+      expect(markup).toContain('No upgrades for those styles');
+      expect(cardOf(markup, 'Gear to go for')).toBe('');
+      // The generic "No upgrades found" is not shown: there are upgrades, the filter hid them.
+      expect(markup).not.toContain('No upgrades found');
+    });
+
+    it('a box carries its ticked state', () => {
+      const markup = render(styleView(FOUR), { styles: { ranged: true } });
+      expect(markup).toContain('<input type="checkbox" data-input="upgrade-style-ranged" checked>');
+      expect(markup).toContain('<input type="checkbox" data-input="upgrade-style-magic">');
+    });
+
+    it('a box turns its style on and off and shows the list again', async () => {
+      const ctx = fakeContext(vi, { state: {} });
+      await upgrades.inputs['upgrade-style-magic'](ctx, true);
+      expect(ctx.state.styles).toEqual({ magic: true });
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      await upgrades.inputs['upgrade-style-ranged'](ctx, true);
+      expect(ctx.state.styles).toEqual({ magic: true, ranged: true });
+      await upgrades.inputs['upgrade-style-magic'](ctx, false);
+      expect(ctx.state.styles).toEqual({ magic: false, ranged: true });
+    });
+
+    it('a row the filter hid is no row on screen, so it does not open', async () => {
+      const ctx = fakeContext(vi, { data: styleView([styleEntry(1, 'Magic ring', ['magic'])]), state: { accountId: ACCOUNT, styles: { melee: true } } });
+      await upgrades.actions['upgrade-open'](ctx, { item: '1' });
+      expect(ctx.state.opened).toBeUndefined();
+      expect(ctx.reload).not.toHaveBeenCalled();
     });
   });
 

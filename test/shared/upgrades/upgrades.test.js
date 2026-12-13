@@ -172,11 +172,15 @@ describe('upgrades: what is offered', () => {
     expect(ring).toMatchObject({ bosses: 2, at: [{ activityId: 'boss:alpha' }, { activityId: 'boss:beta' }] });
     // 0.75 × (1 − 0.8) for melee, and as much for ranged (0.6 − 0.4): the first of two that gain alike.
     expect(ring.at.map(({ setup, row, gain }) => [setup, row, gain])).toEqual([['Melee', 1, 0.15], ['Melee', 1, 0.15]]);
+    // Both places counted their melee table, so the entry improves the melee style alone.
+    expect(ring.styles).toEqual(['melee']);
 
     // Where the second style gains more, that one counts, and the boss with the more to gain stands first.
     const more = [two[0], { label: 'Ranged', slots: { ...two[1].slots, ring: ['Lightbearer', 'Ultor ring', 'Bellator ring', 'Berserker ring'] } }];
     const other = entryOf(await upgradesOf(holding([...FILLED, MAGIC_SHORTBOW, 6737]), { Alpha: two, Beta: more }), 'Lightbearer');
     expect(other.at.map(({ name, setup, gain }) => [name, setup, gain])).toEqual([['Beta', 'Ranged', 0.45], ['Alpha', 'Melee', 0.15]]);
+    // Beta counted its ranged table and Alpha its melee one: both styles, in the fixed order.
+    expect(other.styles).toEqual(['melee', 'ranged']);
   });
 
   it('the special-attack weapons and the ammunition of a list are never offered', async () => {
