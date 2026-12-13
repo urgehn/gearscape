@@ -88,7 +88,7 @@ describe('checkBetter: what took the place of an item may have', () => {
       expect(faultsOf({ ...how, activity: { skilling: true } })).toEqual(['in a setup for a skilling activity']);
       for (const weapon of [ECLIPSE_ATLATL, BLACK_SALAMANDER]) expect(faultsOf({ ...how, weapon })[0]).toMatch(/^beside .*, which is of no one style$/);
       const melee = { ...RANGED, neck: ['Amulet of torture', 'Amulet of fury'], body: ['Torva platebody', 'Bandos chestplate'], legs: ['Torva platelegs', 'Bandos tassets'] };
-      expect(faultsOf({ ...how, slots: melee })).toEqual(['in a table with 0 of 6 worn items of its own style']);
+      expect(faultsOf({ ...how, slots: melee })).toEqual(['in a table with 0 of 6 worn items of the style it is worn for']);
     }
   });
 

@@ -82,11 +82,11 @@ describe('readiness', () => {
     expect(row).toMatchObject({ bossKey: 'vorkath', state: 'ready', tier: 'Elite', blockers: [], cautions: [], unknowns: [], supplies: [] });
     expect(row.hard).toEqual([{ req: entry('vorkath').hard[0], status: 'met', reason: reqMet('Dragon Slayer II') }]);
     expect(row.hard[0].req).toBe(entry('vorkath').hard[0]);
-    // The quest, the two levels, and the gear (golden.test.js works out 8 of 11 and the crossbow of row 5).
+    // The quest, the two levels, and the gear (golden.test.js works out 9 of 11 and the crossbow of row 5).
     expect(row.positives).toEqual([
       reqMet('Dragon Slayer II'),
       reason('STAT_OK', { n: 2 }),
-      reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Rune crossbow', row: 5 }),
+      reason('GEAR_OK', { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 5 }),
     ]);
     // For a ready boss the first positive says why.
     expect(row.stateReason).toEqual(reqMet('Dragon Slayer II'));
@@ -99,16 +99,16 @@ describe('readiness', () => {
 
   it('Vorkath with the mid bank is judged by the table whose listed weapon was found, not by the fuller one', () => {
     // The mid bank holds a Salve amulet(ei), which counts as the Salve amulet (e) of row 1 of
-    // the "Melee" neck list. With it "Melee" fills 9 of 11 slots (coverage 5.6375 of 12, see
-    // golden.test.js) against 8 of 11 for "Ranged" (5.125 of 12). But "Melee" would be worn
+    // the "Melee" neck list. With it "Melee" fills 10 of 11 slots (coverage 6.1625 of 12, see
+    // golden.test.js) against 9 of 11 for "Ranged" (5.65 of 12). But "Melee" would be worn
     // with a whip the wiki does not list for it, and "Ranged" holds the Rune crossbow of its
     // own list: the table with a found listed weapon is the one shown first and judged by.
     const row = readinessFor('vorkath', accountWith({ ...VORKATH_READY, bank: bank('mid') }));
 
-    expect(row.gear).toMatchObject({ variantId: 'Vorkath/Strategies#g0', variant: 'Ranged', filled: 8, listed: 11, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
-    expect(row.gear.coverage).toBeCloseTo(5.125 / 12, 10);
+    expect(row.gear).toMatchObject({ variantId: 'Vorkath/Strategies#g0', variant: 'Ranged', filled: 9, listed: 11, weapon: { name: 'Rune crossbow', wikiRow: 5 } });
+    expect(row.gear.coverage).toBeCloseTo(5.65 / 12, 10);
     expect(row.cautions).toEqual([]);
-    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Rune crossbow', row: 5 }));
+    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 5 }));
     expect(row.state).toBe('ready');
     // An account that chose "Melee" is judged by that: no listed weapon found, a caution.
     const chosen = readinessFor('vorkath', accountWith({ ...VORKATH_READY, manual: { variantChoice: { 'boss:vorkath': 'Vorkath/Strategies#g1' } }, bank: bank('mid') }));
@@ -374,20 +374,20 @@ describe('readiness', () => {
   it('GEAR_OK names the weapon and its wiki row', () => {
     const row = vorkath({ bank: bank('mid') });
 
-    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Rune crossbow', row: 5 }));
-    // 5.125 of 12: worked out slot by slot in golden.test.js.
+    expect(row.positives).toContainEqual(reason('GEAR_OK', { filled: 9, listed: 11, weapon: 'Rune crossbow', row: 5 }));
+    // 5.65 of 12: worked out slot by slot in golden.test.js.
     expect(row.gear).toEqual({
       variantId: 'Vorkath/Strategies#g0',
       variant: 'Ranged',
-      coverage: expect.closeTo(5.125 / 12, 10),
-      filled: 8,
+      coverage: expect.closeTo(5.65 / 12, 10),
+      filled: 9,
       higher: 0,
       listed: 11,
       // With the wiki file of its picture, which the boss list shows the weapon by.
       weapon: { name: 'Rune crossbow', wikiRow: 5, image: 'Rune crossbow.png' },
       gaps: [],
     });
-    expect(reasonSentence(row.positives.at(-1))).toBe("8 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 5).");
+    expect(reasonSentence(row.positives.at(-1))).toBe("9 of 11 slots filled from the wiki's list, including the weapon (Rune crossbow, wiki choice 5).");
   });
 
   it("GEAR_GAP when the default variant's weapon is a fill", () => {
@@ -400,7 +400,7 @@ describe('readiness', () => {
     expect(row.gear).toMatchObject({
       variantId: "K'ril Tsutsaroth/Strategies#g3",
       variant: 'Melee',
-      filled: 8,
+      filled: 9,
       listed: 11,
       weapon: { name: 'Abyssal whip', wikiRow: null },
       gaps: [gap],
@@ -592,7 +592,7 @@ describe('readiness', () => {
       for (const one of row.positives.filter((positive) => positive.code === 'GEAR_OK')) expect(one.params.listed, bankName).toBeGreaterThanOrEqual(10);
     }
     // The tables of golden.test.js: "Melee" with the whip of row 5, "Ranged" with the Twisted bow.
-    expect(rowFor('mid').positives).toContainEqual(reason('GEAR_OK', { filled: 8, listed: 11, weapon: 'Abyssal whip', row: 5 }));
+    expect(rowFor('mid').positives).toContainEqual(reason('GEAR_OK', { filled: 9, listed: 11, weapon: 'Abyssal whip', row: 5 }));
     expect(rowFor('late').positives).toContainEqual(reason('GEAR_OK', { filled: 10, listed: 10, weapon: 'Twisted bow', row: 1 }));
     // No listed weapon of a whole setup is found in the early bank: a gap, and no "1 of 1 slots".
     expect(rowFor('early').gear).toMatchObject({ variant: 'Ranged', weapon: { name: 'Magic shortbow', wikiRow: null }, gaps: [reason('GEAR_GAP', { variant: 'Ranged' })] });

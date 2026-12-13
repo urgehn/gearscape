@@ -1648,7 +1648,7 @@ describe('invariants: set tabs', () => {
       .toEqual(some(/^hands: rule 21: the piece of the Void Knight set does not stand for its set \(SET_PIECE\)/));
     expect(crystalTab((result) => { result.slots.weapon.pick = { ...pickOf(20997, 'Twisted bow'), wikiRow: null }; }))
       .toEqual(some(/^weapon: rule 21: the weapon is no companion of the crystal armour set/));
-    const zulrah = tabsOf(activity('Zulrah/Strategies'), accountWith({ bank: [...bank('sets'), { id: AMULET_OF_THE_DAMNED, qty: 1 }] }));
+    const zulrah = tabsOf(activity('Zulrah/Strategies'), accountWith({ bank: [...bank('sets'), { id: 11212, qty: 500 }, { id: AMULET_OF_THE_DAMNED, qty: 1 }] }));
     const karil = zulrah.from('Ranged', { setId: 'karil' });
     expect(karil((result) => { result.slots.neck.pick = pickOf(NECKLACE_OF_ANGUISH, 'Necklace of anguish'); }))
       .toEqual(some(/^neck: rule 21: the enhancer of the Karil set that a note of the table asks for is not worn/));

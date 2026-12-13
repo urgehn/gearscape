@@ -222,6 +222,10 @@ const SET_PHRASES = [
   ['dharok', words('full dharok')],
   ['shayzien5', words('full tier-5 shayzien|full shayzien')],
 ];
+// What the wiki writes on the bow itself of the armour it is for ("Only use with crystal armour", "With crystal
+// armour", "Only stronger than blowpipe if wearing crystal armour"), where it does not say "full". A note that
+// sets the armour aside ("With or without crystal armour") asks for nothing.
+const WITH_CRYSTAL = /^\s*(?:only\b[^.]*|(?:use\s+)?with\s+(?:(?:the\s+)?bow of faerdhinen and\s+)?)\bcrystal (?:armour|equipment)\b/iu;
 const USING = words('if using|only with|only when using|only if bringing', 'giu');
 const ELITE_KOUREND = words('elite kourend');
 // Between the alternatives of a list: a comma, a slash, the word "or".
@@ -328,6 +332,7 @@ function readText(text, env) {
     if (!phrase.test(text) || (item !== null && !listOf(item.sets).includes(set))) continue;
     return set === 'crystal' ? crystalCondition(env) : { t: 'setComplete', set };
   }
+  if (listOf(item?.companionOf).includes('crystal') && WITH_CRYSTAL.test(text)) return crystalCondition(env);
   const weapon = weaponCondition(text, env);
   if (weapon) return weapon;
   if (ELITE_KOUREND.test(text)) return { t: 'diary', area: 'Kourend & Kebos', tier: 'elite' };
@@ -339,7 +344,8 @@ function readText(text, env) {
 //        category: string|null                         the Slayer category of the activity
 //        categories: [string]                          every Slayer category of the monster data
 //        resolve(name) → ItemRef                       a name read as a weapon
-//        item?: { taskHeadgear: boolean, sets: [setId] } }   what the item the text stands on is
+//        item?: { taskHeadgear: boolean, sets: [setId], companionOf?: [setId] } }   what the item the
+//                                                      text stands on is; companionOf: the sets it is the weapon of
 // → [Condition]: one condition, or none for a text that is none. The condition carries its
 // `source` and the `text` it came from, whichever row matched.
 export function conditionsFromText(text, source, env) {

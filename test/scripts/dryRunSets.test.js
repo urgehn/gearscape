@@ -62,9 +62,9 @@ const SIRE_BANK = [
 // setup and the inventories below it, which in bank mode take their stand-ins from what the setup
 // wears and carries. → { views: [SetupView], own: { data, account, setups } }, own for switchCheck():
 // the bank-mode setups of the tables are the dry run's own built setups.
-function shown(activity, account, data, mode = 'bank') {
+function shown(activity, account, data, mode = 'bank', task = {}) {
   const ctx = fx.contextFor(account);
-  const call = fx.callFor(activity, null);
+  const call = fx.callFor(activity, null, task);
   const summaries = summariseVariants(ctx, call);
   const build = (variant, as) => {
     const result = buildSetup(ctx, { ...call, variant, summaries }, as);
@@ -200,6 +200,23 @@ describe('dry run: the switch check', () => {
     expect(switchCheck(pair.views[0], pair.own).faults).toEqual([]);
     leaveEmpty(cellNamed(pair.views[0], 'Zaryte crossbow').cell);
     expect(faultsOf(switchCheck(pair.views[0], pair.own))).toEqual({ ...none(), switchLeftEmpty: 1 });
+  });
+
+  it('dryRunSets: a Void helm of no class is left empty where the bank holds the imbued Black mask a table wears on a task, as the app leaves it', () => {
+    // The Ranged table names the imbued Slayer helmet, and wears the imbued Black mask of the bank on a task in its
+    // place (lesserForms.js). The grid switches to the Void ranger helm: the mask does not do what a piece of the
+    // Void set does, and the app stands nothing of a table in for a piece of no class of such a set.
+    const BLACK_MASK_I = 11774;
+    const page = fx.syntheticTables([
+      { label: 'Melee', slots: { weapon: ['Abyssal whip'], head: ['Torva full helm'] } },
+      { label: 'Ranged', slots: { weapon: ['Toxic blowpipe'], head: ['Slayer helmet (i)', 'Void ranger helm'] } },
+    ], [grid('Toxic blowpipe', 'Void ranger helm', 'Shark')]);
+    const task = { onTask: true, taskName: 'Abyssal demons', category: 'Abyssal Demons' };
+    const { views, own } = shown(page, holding([[ABYSSAL_WHIP], [TOXIC_BLOWPIPE], [BLACK_MASK_I], [SHARK, 20]]), dataOf(page), 'bank', task);
+    expect(own.setups.get(page.variants[1].id).slots.head.pick).toMatchObject({ ownedId: BLACK_MASK_I, wikiRow: 1 });
+    const melee = views[0];
+    expect(cellNamed(melee, 'Void ranger helm').cell).toMatchObject({ status: 'spare', standIn: null });
+    expect(switchCheck(melee, own).faults).toEqual([]);
   });
 
   it('dryRunSets: specialLeftEmpty, coveredWrong, standInNotDrawn, standInWrongRole and standInInRecommended, each on a doctored view, and none on a sound one', () => {
@@ -413,7 +430,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     pages: 155,
     threw: 0,
     tabs: 42,
-    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7, ammo: 21, tool: 3 },
+    stoodIn: { cell: 206, listed: 613, row: 155, fill: 6, special: 191, carried: 80, version: 12, job: 14, page: 31, bank: 20, anySpecial: 9, swap: 7, ammo: 21, tool: 3, better: 4 },
     covered: 40,
     spare: 3100,
     empty: 5,
@@ -443,7 +460,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch pages built as activities of their own: 155',
       'sets switch builds that threw: 0',
       'sets switch views of a set tab: 42',
-      'sets switch cells stood in: 1368',
+      'sets switch cells stood in: 1372',
       'sets switch cells stood in cell: 206',
       'sets switch cells stood in listed: 613',
       'sets switch cells stood in row: 155',
@@ -458,6 +475,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
       'sets switch cells stood in swap: 7',
       'sets switch cells stood in ammo: 21',
       'sets switch cells stood in tool: 3',
+      'sets switch cells stood in better: 4',
       'sets switch slots left empty with food left: 0',
       'sets switch gear-switch cells left empty with a stand-in found: 0',
       'sets switch special-attack cells left empty with a stand-in found: 0',
@@ -476,7 +494,7 @@ describe('dry run: the tally, the report and the verdict of the switch check', (
     const report = dryRunReport({ ...cleanStats(), switches: cleanSwitches() });
     for (const line of report) expect(line).toMatch(LINE);
     const own = report.filter((line) => line.startsWith('sets switch'));
-    expect(own).toHaveLength(32);
+    expect(own).toHaveLength(33);
     expect(report.slice(-own.length)).toEqual(own);
     expect(dryRunReport(cleanStats()).filter((line) => line.startsWith('sets'))).toEqual([]);
   });

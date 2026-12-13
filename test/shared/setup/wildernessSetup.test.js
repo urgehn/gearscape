@@ -423,9 +423,10 @@ describe('wildernessSetup: the risk of a setup and its notes', () => {
     // Under the rule eight of the eleven lists hold a pick of the wiki's: the shield (row 2), the
     // cape (row 4), the neck (row 1), the blessing (row 2), the body (row 2), the legs (row 1), the
     // hands (row 1) and the feet (row 2); the weapon, the head and the ring are fills. Today the
-    // Helm of Neitiznot of row 1 is a ninth.
+    // Helm of Neitiznot of row 1 is a ninth, and the plain Berserker ring a tenth, below the imbued one
+    // of row 2 (lesserForms.js): the rule offers no lesser form.
     expect([ruled.filled, ruled.listed]).toEqual([8, 11]);
-    expect([today.filled, today.listed]).toEqual([9, 11]);
+    expect([today.filled, today.listed]).toEqual([10, 11]);
     const { slots, twoHanded } = selectSlots(ctx, withRisk(callFor(act, variantNamed(act, 'Melee'))), { explain: true });
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
     expect(ruled.coverage).toBe(coverageOf(picks, Object.keys(variantNamed(act, 'Melee').gear.slots), twoHanded).coverage);

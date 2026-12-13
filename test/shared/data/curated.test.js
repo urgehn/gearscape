@@ -7,10 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { buildItemSets, itemSetRows } from '../../../scripts/data/build-item-sets.mjs';
 import { exporterUnlockNames } from '../../../scripts/data/saved.mjs';
 import {
-  curatedProblems, deathPageTexts, deathPagesLine, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
+  curatedProblems, deathPageTexts, deathPagesLine, lesserFormProblems, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
   questNamesLine, questPagesOf, readTables, ruledTableProblems, setPagesLine, setQuotePages, skillingLines, skillingPagesOf, wearGaps, wearLines, wearPagesOf,
 } from '../../../scripts/data/validate-curated.mjs';
 import { tables } from '../../../src/shared/data/index.js';
+import { LESSER_FORMS } from '../../../src/shared/data/lesser-forms.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../../src/shared/data/order-exceptions.js';
 import {
   validateConsumableClasses,
@@ -1404,6 +1405,12 @@ describe('validate-curated', () => {
       'order-exceptions.js: "Bloodbark legs" has no equipment row',
       ...[...Object.keys(GODS_AT), ...Object.keys(WORN_AT)].map((key) => `order-exceptions.js: "${key}" is no boss key`),
     ]);
+  });
+
+  it('holds the lesser forms to the equipment', () => {
+    const rows = LESSER_FORMS.flatMap(({ of, form }) => [{ name: of }, { name: form }]);
+    expect(lesserFormProblems(rows)).toEqual([]);
+    expect(lesserFormProblems(rows.filter(({ name }) => name !== 'Black mask'))).toEqual(['lesser-forms.js: "Black mask" has no equipment row']);
   });
 
   it.each(['modest', 'closed'])('holds the tables the rules call %s to the saved pages', (list) => {

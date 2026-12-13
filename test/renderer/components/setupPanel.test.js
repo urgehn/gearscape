@@ -391,7 +391,7 @@ describe('setupPanel', () => {
     expect(Object.keys(buttons)).toHaveLength(4);
     // The style where it says more than the label under the pointer; "default" in sight.
     expect(wordsOf(buttons[ranged.id])).toBe('Ranged (crossbow)');
-    expect(buttons[ranged.id].endsWith('<span class="setup-pick-cover">8/11</span><span class="setup-pick-default">default</span>')).toBe(true);
+    expect(buttons[ranged.id].endsWith('<span class="setup-pick-cover">9/11</span><span class="setup-pick-default">default</span>')).toBe(true);
     expect(wordsOf(buttons[melee.id])).toBe('special purpose');
     expect(wordsOf(buttons[blowpipe.id])).toContain('wiki example');
     // Only what the account is known to lack: not what is met, and not what is not known.
@@ -409,8 +409,8 @@ describe('setupPanel', () => {
 
     // The label, and the coverage where it is known: 8 of the 11 slots the table lists are filled
     // from its lists; head, feet and ring are fills.
-    expect(ranged).toMatchObject({ filled: 8, listed: 11 });
-    expect(buttons[ranged.id]).toContain('<span class="setup-pick-label">Ranged</span><span class="setup-pick-cover">8/11</span>');
+    expect(ranged).toMatchObject({ filled: 9, listed: 11 });
+    expect(buttons[ranged.id]).toContain('<span class="setup-pick-label">Ranged</span><span class="setup-pick-cover">9/11</span>');
     expect(buttons[melee.id]).toContain('<span class="setup-pick-label">Melee</span>');
     expect(buttons[blowpipe.id]).not.toContain('setup-pick-cover');
 
@@ -529,11 +529,11 @@ describe('setupPanel', () => {
       expect(markup, kind).not.toContain('Shown first because');
       expect(markup, kind).not.toContain('You chose this setup');
     }
-    // Vorkath's "Ranged" for the mid bank. It fills more of its lists than "Melee" does, whose
+    // Vorkath's "Ranged" for the mid bank. It fits the bank better than "Melee" does, whose
     // shield slot holds the Anti-dragon shield that is locked in against dragonfire and that
     // its own list does not name.
     expect(draw(setupView('bank'))).toContain(
-      'Shown first because it fits your synced bank best: 8 of 11 slots are filled from the wiki&#39;s list.',
+      'Shown first because it fits your synced bank best: 9 of 11 slots are filled from the wiki&#39;s list.',
     );
     // The stored choice has a line of its own.
     expect(draw(setupViewFor('vorkath', { choice: 'Melee' }))).toContain('You chose this setup last time.');

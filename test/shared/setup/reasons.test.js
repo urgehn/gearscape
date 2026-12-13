@@ -17,8 +17,10 @@ const CATALOGUE = [
   // 9.1 Primary pick reasons
   'WIKI_TOP WIKI info',
   'WIKI_RANK WIKI info',
+  'LESSER_FORM RULE info',
   'WIKI_ABOVE RULE info',
   'HELD_BETTER ESTIMATE info',
+  'AMMO_ABOVE ESTIMATE info',
   'FILL_STAT ESTIMATE info',
   'REQUIRED RULE info',
   'SET_PIECE WIKI info',
@@ -28,6 +30,7 @@ const CATALOGUE = [
   'FILL_DPS ESTIMATE info',
   // 9.2 Details
   'WIKI_EQUIVALENT RULE info',
+  'SAME_FORM RULE info',
   'WIKI_EQUAL_ALT WIKI info',
   'ALTERNATIVE WIKI info',
   'TWO_HANDED_CHOICE RULE info',
@@ -48,16 +51,20 @@ const CATALOGUE = [
   'SKIP_MARKED_UNUSABLE ACCOUNT info',
   'SKIP_TWO_HANDED RULE info',
   'SKIP_LABEL WIKI info',
+  'SKIP_NOT_READY ACCOUNT info',
   'SKIP_AMMO_KIND RULE info',
   'SKIP_RULE RULE info',
   // 9.4 Warnings on a picked item
   'VARIANT_UNCHARGED ACCOUNT warn',
   'VARIANT_DEGRADED ACCOUNT warn',
   'LOW_QTY ACCOUNT warn',
+  'WEAPON_NO_AMMO ACCOUNT warn',
   'AMMO_TIER_UNVERIFIED RULE warn',
   'WEAPON_CANNOT_HARM RULE warn',
   // 9.5 Setup-level notes and blockers
   'VARIANT_DEFAULT RULE info',
+  // The table shown first where the bank is past a table for modest gear (the second round of the bank's best, ruling G).
+  'VARIANT_PAST RULE info',
   'VARIANT_USER ACCOUNT info',
   'VARIANT_GENERIC WIKI info',
   'VARIANT_REQUIRES RULE warn',
@@ -73,6 +80,7 @@ const CATALOGUE = [
   'DOES_NOT_STACK RULE info',
   'TASK_ATTRIBUTE WIKI info',
   'WILDERNESS_TASK ACCOUNT warn',
+  'WILDERNESS_ONLY WIKI warn',
   'CLASS_CANNOT_HARM WIKI warn',
   'SLAYER_UNKNOWN_TASK RULE warn',
   'CROSSCHECK_MISMATCH RULE warn',
@@ -115,6 +123,8 @@ const CATALOGUE = [
   // The bank takes over the cells the wiki's items leave (the no-blank-cells work).
   'INV_COVERED RULE info',
   'INV_SWITCH_SWAP RULE info',
+  // A held switch packed as a better item of the bank (the second round of the bank's best, ruling E).
+  'INV_SWITCH_BETTER RULE info',
   'INV_SUB_SHORT RULE info',
   'INV_SPARE RULE info',
   // Its task 8: a switch GearScape adds to the wiki's inventory of "Void with switches".
@@ -336,6 +346,12 @@ const SENTENCES = [
     'Wiki choice 2 of 4 for this slot. Not found in your synced bank: Amulet of rancour.',
   ],
   [
+    'LESSER_FORM',
+    { other: 'Masori body (f)', row: 2, of: 4, betterNotFound: ['Crystal body', 'Masori body (f)'] },
+    'A lesser form of Masori body (f), wiki choice 2 of 4 for this slot. Not found in your synced bank: Crystal body, Masori body (f).',
+  ],
+  ['LESSER_FORM', { other: 'Archers ring (i)', row: 1, of: 2 }, 'A lesser form of Archers ring (i), wiki choice 1 of 2 for this slot.'],
+  [
     'WIKI_ABOVE',
     { other: 'Amulet of fury', row: 2, of: 3, lists: 66, shared: 68 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Amulet of fury: the wiki places it higher in 66 of the 68 lists that name both.",
@@ -351,6 +367,12 @@ const SENTENCES = [
     'WIKI_ABOVE',
     { other: 'Imbued god cape', row: 3, of: 4, lists: 128, shared: 140, through: 'Fire cape', throughRow: 1 },
     "Not on the wiki's list for this setup. Worn instead of wiki choice 3, Imbued god cape: the wiki places it higher than its choice 1 here, Fire cape, in 128 of the 140 lists that name both.",
+  ],
+  // What was counted is what the item becomes, which hits no harder.
+  [
+    'WIKI_ABOVE',
+    { other: 'Armadyl helmet', row: 2, of: 4, lists: 24, shared: 24, like: 'Masori mask (f)' },
+    "Not on the wiki's list for this setup. Worn instead of wiki choice 2, Armadyl helmet: it hits as hard as Masori mask (f), which the wiki places higher in 24 of the 24 lists that name both.",
   ],
   // Where the lists do not settle it, the bonuses do.
   [
@@ -442,6 +464,12 @@ const SENTENCES = [
   ['REQUIRED', { against: 'Vorkath', strength: 'recommended' }, 'Recommended against Vorkath.'],
   ['SET_PIECE', { set: 'Void Knight' }, 'Part of the Void Knight set, which was found complete in your synced bank.'],
   ['AMMO_FOR_WEAPON', { weapon: 'Rune crossbow', row: 2, of: 4 }, 'Ammunition for Rune crossbow. Wiki choice 2 of 4.'],
+  [
+    'AMMO_ABOVE',
+    { weapon: 'Rune crossbow', other: 'Broad bolts', row: 2, of: 4, value: 115, than: 100 },
+    "Ammunition for Rune crossbow, not on the wiki's list for this setup. Worn instead of wiki choice 2, Broad bolts: its ranged strength is higher (115, against 100).",
+  ],
+  ['KEEP_EMPTY', { why: 'noAmmo', weapon: 'Rune crossbow' }, 'Empty: no ammunition that Rune crossbow can use was found in your synced bank.'],
   ['KEEP_EMPTY', { why: 'twoHanded', weapon: 'Toxic blowpipe' }, 'Empty: Toxic blowpipe is two-handed.'],
   ['KEEP_EMPTY', { why: 'noneFound' }, 'Empty: nothing for this slot was found in your synced bank.'],
   [
@@ -471,6 +499,16 @@ const SENTENCES = [
     'WIKI_EQUIVALENT',
     { ownedName: 'Slayer helmet (i)', wikiName: 'Slayer helmet' },
     "Your Slayer helmet (i) counts as the wiki's Slayer helmet.",
+  ],
+  [
+    'SAME_FORM',
+    { ownedName: 'Slayer helmet', wikiName: 'Slayer helmet (i)', cls: 'melee', where: 'task' },
+    "Your Slayer helmet counts as the wiki's Slayer helmet (i): on a Slayer task it gives the same bonus in melee.",
+  ],
+  [
+    'SAME_FORM',
+    { ownedName: 'Black mask (i)', wikiName: 'Slayer helmet (i)', cls: 'magic', where: 'task' },
+    "Your Black mask (i) counts as the wiki's Slayer helmet (i): on a Slayer task it gives the same bonus with Magic.",
   ],
   [
     'WIKI_EQUAL_ALT',
@@ -584,6 +622,8 @@ const SENTENCES = [
     { item: 'Toxic blowpipe', label: 'a crossbow' },
     'Toxic blowpipe: the wiki wrote this setup for a crossbow.',
   ],
+  ['SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'ammo', fires: 'bolt' }, 'Rune crossbow: it fires bolts, and none it can use were found in your synced bank.'],
+  ['SKIP_NOT_READY', { item: 'Bow of Faerdhinen', lacks: 'charges' }, 'Bow of Faerdhinen: it is not charged.'],
   ['SKIP_AMMO_KIND', { item: 'Amethyst arrow', weapon: 'Rune crossbow' }, 'Amethyst arrow: Rune crossbow cannot use it.'],
   [
     'SKIP_RULE',
@@ -597,6 +637,7 @@ const SENTENCES = [
     'Your Trident of the swamp is Uncharged. Make it ready before use.',
   ],
   ['VARIANT_DEGRADED', { item: "Ahrim's robetop", version: '25' }, "Your Ahrim's robetop is degraded (25)."],
+  ['WEAPON_NO_AMMO', { weapon: 'Twisted bow', fires: 'arrow' }, 'Twisted bow fires arrows, and none it can use were found in your synced bank.'],
   ['LOW_QTY', { item: 'Ruby bolts (e)', qty: 40 }, 'Only 40 Ruby bolts (e) found in your synced bank.'],
   [
     'AMMO_TIER_UNVERIFIED',
@@ -646,6 +687,21 @@ const SENTENCES = [
     { filled: 8, listed: 11, weapon: 'Rune crossbow', higher: 1 },
     "Shown first because Rune crossbow, a weapon the wiki lists for this setup, was found in your synced bank: 8 of 11 slots are filled from the wiki's list, 1 of them with something better.",
   ],
+  [
+    'VARIANT_PAST',
+    { past: 'Ranged (Low Level)', above: 4, of: 11, filled: 9, listed: 11 },
+    "Shown first because your synced bank is past the Ranged (Low Level) setup: the wiki's lists place what it holds above 4 of its 11 picks. 9 of 11 slots are filled from the wiki's list here.",
+  ],
+  [
+    'VARIANT_PAST',
+    { past: 'Magic (Low level)', above: 3, of: 9, filled: 1, listed: 1, higher: 1 },
+    "Shown first because your synced bank is past the Magic (Low level) setup: the wiki's lists place what it holds above 3 of its 9 picks. 1 of 1 slot is filled from the wiki's list here, with something better.",
+  ],
+  [
+    'VARIANT_PAST',
+    { past: 'Entry level', above: 3, of: 10, filled: 10, listed: 10, higher: 2 },
+    "Shown first because your synced bank is past the Entry level setup: the wiki's lists place what it holds above 3 of its 10 picks. 10 of 10 slots are filled from the wiki's list here, 2 of them with something better.",
+  ],
   ['VARIANT_USER', {}, 'You chose this setup last time.'],
   [
     'VARIANT_GENERIC',
@@ -666,6 +722,11 @@ const SENTENCES = [
     'LABEL_MISMATCH',
     { label: 'a crossbow' },
     'The wiki wrote this setup for a crossbow. None was found in your synced bank.',
+  ],
+  [
+    'LABEL_MISMATCH',
+    { label: 'a crossbow', lacks: 'ammo' },
+    'The wiki wrote this setup for a crossbow. None with its ammunition was found in your synced bank.',
   ],
   [
     'MULTI_STYLE',
@@ -816,6 +877,8 @@ const SENTENCES = [
   ],
   ['TASK_ATTRIBUTE', { attr: 'undead' }, 'Every monster on this task is undead.'],
   ['WILDERNESS_TASK', { master: 'Krystilia' }, 'Krystilia assigned this task, so it must be done in the Wilderness.'],
+  ['WILDERNESS_ONLY', { why: 'master' }, 'No Slayer master but Krystilia assigns these monsters, and her tasks must be done in the Wilderness.'],
+  ['WILDERNESS_ONLY', { why: 'place' }, 'These monsters are found only in the Wilderness.'],
   // The stage 3b part 1 plan, 5.1 (D3): a task whose location names the Wilderness, master not known.
   ['WILDERNESS_TASK', { location: 'Wilderness' }, 'This task is for Wilderness, so it must be done in the Wilderness.'],
   ['CLASS_CANNOT_HARM', { cls: 'melee' }, 'The monsters of this task cannot be harmed with melee.'],
@@ -1044,6 +1107,46 @@ const SENTENCES = [
     'INV_SWITCH_SWAP',
     { worn: 'Twisted bow', chosen: 'Trident of the Seas', slot: 'weapon', style: 'magic', variant: 'Magic' },
     'This setup wears Twisted bow, so the slot carries your magic weapon instead: Trident of the Seas, which the Magic setup of this page wears from your synced bank.',
+  ],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Amulet of torture', slot: 'neck', style: 'melee', variant: 'Tribrid', instead: 'Amulet of fury', lists: 40, shared: 41, as: 'Amulet of torture (or)' },
+    "This setup wears Twisted bow, so the slot carries your melee amulet instead: Amulet of torture. The Tribrid setup of this page wears Amulet of fury from your synced bank; for melee alone Amulet of torture goes before it: it counts as the wiki's Amulet of torture (or), which the wiki places higher in 40 of the 41 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Masori body', slot: 'body', style: 'ranged', variant: 'Tribrid', instead: "Karil's leathertop", lists: 9, shared: 9, like: 'Masori body (f)' },
+    "This setup wears Twisted bow, so the slot carries your ranged body instead: Masori body. The Tribrid setup of this page wears Karil's leathertop from your synced bank; for ranged alone Masori body goes before it: it hits as hard as Masori body (f), which the wiki places higher in 9 of the 9 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_SWAP',
+    { worn: 'Twisted bow', chosen: 'Occult necklace', slot: 'neck', style: 'magic', variant: 'Tribrid', instead: 'Amulet of fury', metric: 'magic damage', value: 10, than: 0 },
+    'This setup wears Twisted bow, so the slot carries your magic amulet instead: Occult necklace. The Tribrid setup of this page wears Amulet of fury from your synced bank; for magic alone Occult necklace goes before it: its magic damage is higher (10%, against 0%), and nothing else that counts here is lower.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Mystic robe bottom', chosen: 'Virtus robe bottom', basis: 'order', slot: 'legs', cls: 'magic', lists: 30, shared: 31 },
+    'The wiki packs Mystic robe bottom, and your Virtus robe bottom goes in its place as the magic legs switch: the wiki places it higher in 30 of the 31 lists that name both.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Masori body', chosen: 'Masori body', basis: 'order', slot: 'body', cls: 'ranged', lists: 20, shared: 20, as: 'Masori body (f)' },
+    "The wiki packs Masori body, and your Masori body goes in its place as the ranged body switch: it counts as the wiki's Masori body (f), which the wiki places higher in 20 of the 20 lists that name both.",
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Ancestral robe bottom', chosen: 'Virtus robe bottom', basis: 'order', slot: 'legs', cls: 'magic', lists: 5, shared: 5, like: 'Ancestral robe bottom' },
+    'The wiki packs Ancestral robe bottom, and your Virtus robe bottom goes in its place as the magic legs switch: it hits as hard as Ancestral robe bottom, which the wiki places higher in 5 of the 5 lists that name both.',
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Mystic robe bottom', chosen: "Ahrim's robeskirt", basis: 'bonus', slot: 'legs', cls: 'magic', metric: 'magic attack', value: 33, than: 20 },
+    "The wiki packs Mystic robe bottom, and your Ahrim's robeskirt goes in its place as the magic legs switch: its magic attack is higher (33, against 20), and nothing else that counts here is lower.",
+  ],
+  [
+    'INV_SWITCH_BETTER',
+    { wikiItem: 'Dragon dagger', chosen: 'Dragon claws', basis: 'special', use: 'damage', lists: 43, shared: 43 },
+    "The wiki packs Dragon dagger, and your Dragon claws goes in its place as the special-attack weapon: its special attack hits hard as well, and the wiki's special-attack lists place it higher in 43 of the 43 that name both.",
   ],
   [
     'INV_SUB_SHORT',
@@ -2011,8 +2114,13 @@ describe('reasons: the catalogue', () => {
     // its review, for a general setup of which the bank holds nothing and for the goal of a skill in one
     // line (SKILL_NOT_FOUND, SKILL_GOAL). Upgrades (its task 6) adds the six of 9.13 that were not there,
     // and the review of it one, for where the goal of an item to earn stands (UPGRADE_EARN_STEP).
-    expect(codes).toHaveLength(266);
-    expect(new Set(codes).size).toBe(266);
+    // The best-from-bank round two adds eight: 3 of the weapon worn with what it fires (AMMO_ABOVE,
+    // SKIP_NOT_READY, WEAPON_NO_AMMO), 1 of the Slayer activities in the Wilderness throughout
+    // (WILDERNESS_ONLY), 2 of the lesser forms of a listed item (LESSER_FORM, SAME_FORM), 1 of the held
+    // switch that gives way to a better item of the bank (INV_SWITCH_BETTER), and 1 of the bank past a
+    // table for modest gear (VARIANT_PAST).
+    expect(codes).toHaveLength(274);
+    expect(new Set(codes).size).toBe(274);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2036,10 +2144,12 @@ describe('reasons: the catalogue', () => {
     // Contract 5.3 of the stage 2a plan. Every parameter not named here is required.
     const optional = {
       WIKI_RANK: ['betterNotFound'],
-      WIKI_ABOVE: ['as', 'through', 'throughRow'],
+      LESSER_FORM: ['betterNotFound'],
+      WIKI_ABOVE: ['as', 'like', 'through', 'throughRow'],
       FILL_STAT: ['other', 'lists', 'shared', 'as', 'cls', 'a', 's', 't', 'metric', 'value', 'noList', 'limit'],
       KEEP_EMPTY: ['weapon', 'limit', 'skill', 'requirement', 'have', 'shield'],
       VARIANT_DEFAULT: ['weapon', 'higher'],
+      VARIANT_PAST: ['higher'],
       GEAR_OK: ['higher'],
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
@@ -2066,6 +2176,10 @@ describe('reasons: the catalogue', () => {
       INV_SUB_SHORT: ['have', 'need'],
       SKILL_GOODS: ['left', 'have', 'need'],
       INV_SPARE: ['by', 'have', 'need'],
+      // A better item of the bank than the setup of the page wears, and why; the slot and style of a worn
+      // slot's switch, or the use of a special attack; the lists of the order, or the bonus that is higher.
+      INV_SWITCH_SWAP: ['instead', 'lists', 'shared', 'as', 'like', 'metric', 'value', 'than'],
+      INV_SWITCH_BETTER: ['slot', 'cls', 'use', 'lists', 'shared', 'as', 'like', 'metric', 'value', 'than'],
       // Task 6: the item whose note asks for the enhancer, only where it is one.
       SET_COMPANION: ['item'],
       // The set's enhancer, where the line is what the wiki says of the set worn with it.
@@ -2097,6 +2211,9 @@ describe('reasons: the catalogue', () => {
       RISK_GONE_WORN: ['figure'],
       RISK_AMMO: ['stack', 'stackGp', 'cheaper', 'prices', 'limit', 'over', 'fill'],
       SKIP_RISK_AMMO: ['gp'],
+      // What a weapon lacks: the kind it fires, and none for charges.
+      SKIP_NOT_READY: ['fires'],
+      LABEL_MISMATCH: ['lacks'],
       RISK_KEPT_FREE: ['also'],
       // The stage 3b part 1 plan, 5.8.
       GOAL_MISSING: ['more'],
@@ -2398,6 +2515,10 @@ describe('reasons: reason()', () => {
   it('needs the parameters of the sentence the selector chooses', () => {
     expect(() => reason('KEEP_EMPTY', { why: 'twoHanded' })).toThrow(TypeError);
     expect(() => reason('KEEP_EMPTY', { why: 'notNeeded' })).toThrow(TypeError);
+    expect(() => reason('KEEP_EMPTY', { why: 'noAmmo' })).toThrow(TypeError);
+    expect(() => reason('SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'ammo' })).toThrow(RangeError);
+    expect(() => reason('SKIP_NOT_READY', { item: 'Rune crossbow', lacks: 'quest' })).toThrow(RangeError);
+    expect(() => reason('WEAPON_NO_AMMO', { weapon: 'Rune crossbow', fires: 'stones' })).toThrow(RangeError);
     expect(() => reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet', state: 'other' })).toThrow(TypeError);
     expect(() => reason('FILL_STAT', { basis: 'wikiOrder', other: 'Whip' })).toThrow(TypeError);
     expect(() => reason('FILL_STAT', { basis: 'index', cls: 'melee', a: 82, s: 82 })).toThrow(TypeError);
@@ -2735,6 +2856,23 @@ describe('reasons: switches from the bank', () => {
   });
 });
 
+describe('reasons: a held switch that gives way to a better item of the bank', () => {
+  it('INV_SWITCH_BETTER refuses a basis, a slot, a style or a use no sentence has, and counts that are not whole', () => {
+    const order = { wikiItem: 'A', chosen: 'B', basis: 'order', slot: 'legs', cls: 'magic', lists: 5, shared: 5 };
+    expect(reason('INV_SWITCH_BETTER', order)).toMatchObject({ provenance: 'RULE', severity: 'info' });
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, basis: 'guess' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, slot: 'weapon' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, cls: 'hybrid' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, shared: undefined })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, metric: 'magic attack', value: 3, than: 2 })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...order, basis: 'bonus', lists: undefined, shared: undefined, metric: 'magic attack', value: 3 })).toThrow(RangeError);
+    const special = { wikiItem: 'Dragon dagger', chosen: 'Dragon claws', basis: 'special', use: 'damage', lists: 43, shared: 43 };
+    expect(reason('INV_SWITCH_BETTER', special)).toMatchObject({ provenance: 'RULE' });
+    expect(() => reason('INV_SWITCH_BETTER', { ...special, use: 'skill' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_BETTER', { ...special, lists: undefined })).toThrow(RangeError);
+  });
+});
+
 describe('reasons: the cells the bank takes over', () => {
   it('reasons: INV_COVERED, INV_SWITCH_SWAP, INV_SUB_SHORT and INV_SPARE refuse what no sentence has', () => {
     // Every form is in the sentence table above; this says what that table cannot.
@@ -2747,6 +2885,10 @@ describe('reasons: the cells the bank takes over', () => {
     const swap = { worn: 'A', chosen: 'B', slot: 'weapon', style: 'magic', variant: 'C' };
     expect(() => reason('INV_SWITCH_SWAP', { ...swap, style: 'hybrid' })).toThrow(RangeError);
     expect(() => reason('INV_SWITCH_SWAP', { ...swap, slot: 'pocket' })).toThrow(RangeError);
+    // A better item than the setup of the page wears says why, by the lists or by a bonus, whole.
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, instead: 'D' })).toThrow(RangeError);
+    expect(() => reason('INV_SWITCH_SWAP', { ...swap, instead: 'D', metric: 'magic attack', value: 3 })).toThrow(RangeError);
+    expect(reason('INV_SWITCH_SWAP', { ...swap, instead: 'D', lists: 5, shared: 5 })).toMatchObject({ provenance: 'RULE' });
     // Both counts or neither.
     expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', have: 2 })).toThrow(RangeError);
     expect(() => reason('INV_SUB_SHORT', { wikiItem: 'A', chosen: 'B', clsText: 'food', need: 2 })).toThrow(RangeError);

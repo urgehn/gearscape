@@ -634,7 +634,7 @@ describe('switches: the fixtures', () => {
     const vorkath = activity('Vorkath/Strategies');
     const ranged = variantNamed(vorkath, 'Ranged');
     const example = vorkath.variants.find((variant) => variant.kind === 'example');
-    const ctx = ctxOf([[TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW, 2], [DRAGON_WARHAMMER], [SHARK, 10]]);
+    const ctx = ctxOf([[TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW, 2], [RUBY_BOLTS_E, 500], [DRAGON_WARHAMMER], [SHARK, 10]]);
     const call = callFor(vorkath, ranged);
 
     // The example "Ranged (blowpipe)" carries the Bandos godsword ("Melee gear for 2 special
@@ -652,7 +652,7 @@ describe('switches: the fixtures', () => {
     expect(shown(stands.get('Bandos godsword').stand)).toEqual(['Dragon warhammer', 'special', 'Melee']);
     // Without the warhammer the cell stays empty: the carried crossbow and blowpipe are ranged
     // and on no list that names the godsword.
-    expect(standsOf(ctxOf([[TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW, 2], [SHARK, 10]]), call, example.inventories[0]).get('Bandos godsword').stand).toBeNull();
+    expect(standsOf(ctxOf([[TOXIC_BLOWPIPE], [ARMADYL_CROSSBOW, 2], [RUBY_BOLTS_E, 500], [SHARK, 10]]), call, example.inventories[0]).get('Bandos godsword').stand).toBeNull();
   });
 
   it('switches: under a risk profile whose switch is on, a stand-in is cheap under the limit', () => {

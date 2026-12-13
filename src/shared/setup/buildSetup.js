@@ -21,10 +21,12 @@ import { isComposed } from '../skilling/pack.js';
 import { withSwaps } from '../skilling/swaps.js';
 import { skillRulesOf } from '../skilling/place.js';
 import { ATTRIBUTE_WORDS, UNKNOWN_ACTIVITY } from '../slayer/catalogue.js';
+import { onlyInWilderness, onlyThere } from '../slayer/onlyWilderness.js';
 import { isWildernessMaster, namesWilderness } from '../slayer/taskName.js';
 import { hasWord } from './activity.js';
-import { listNameOf } from './better.js';
-import { gatesPassed, lessInNothing, throughNone } from './checkBetter.js';
+import { isOnlyTipped } from './ammunition.js';
+import { isModest, listNameOf } from './better.js';
+import { checkAmmunition, checkForms, clearForFill, gatesPassed, lessInNothing, ofOtherStyle, styleWorn, throughNone, unlikeUpgraded } from './checkBetter.js';
 import { enhancerNoteOf, evaluateCondition, setStatus } from './conditions.js';
 import { namedId, tradeOfId } from './context.js';
 import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
@@ -36,16 +38,18 @@ import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recomme
 import { requiredFor } from './required.js';
 import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
+import { passedModest, pastFaults, pastParams } from './pastModest.js';
+import { piecesWithoutSet } from './setOfWeapon.js';
 import { offeredTabOf, parseTabId, planGrid, qualifyingTable, setTabsOf, setWornGaps, switchesPlanOf, tabId, voidListedNowhere } from './setTabs.js';
 import { createRoleBook, itemClass, switchTableOf, voidSwitches } from './switches.js';
-import { ammoKindOf, isGrapple, weaponFacts } from './weapons.js';
+import { ammoFits, ammoKindOf, isGrapple, weaponFacts } from './weapons.js';
 
 const MODES = ['bank', 'recommended'];
 const COMBAT_CLASSES = ['melee', 'ranged', 'magic'];
 // The codes of what a skilling setup wears beside the wiki's list (skilling/place.js).
 const SKILL_CODES = ['SKILL_TOOL', 'SKILL_OUTFIT', 'SKILL_ITEM', 'SKILL_WEIGHT', 'SKILL_WARM'];
 // The codes that say why a slot holds what it holds. A slot has exactly one of them.
-const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'WIKI_ABOVE', 'HELD_BETTER', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY', ...SKILL_CODES];
+const PRIMARY_CODES = ['WIKI_TOP', 'WIKI_RANK', 'LESSER_FORM', 'WIKI_ABOVE', 'HELD_BETTER', 'AMMO_ABOVE', 'FILL_STAT', 'SPECIAL_MAIN', 'REQUIRED', 'SET_PIECE', 'AMMO_FOR_WEAPON', 'KEEP_EMPTY', ...SKILL_CODES];
 // A sentence that tells the user what they have or lack, which a synced bank cannot know.
 const SAYS_OWN = /you (?:do not|don['\u2019]t) own/i;
 // The source of a variant that is a table of the wiki's general Slayer setup (activity.js).
@@ -119,14 +123,15 @@ function harmlessClass(ctx, variant, activity) {
 //   there, or whose location names it. No other word of a place prefers it: the "Slayer" of
 //   the Slayer Tower is also a word of the wiki's "Wilderness slayer cave" table.
 //   All of it is about the task: a boss fought in the Wilderness on another master's task, or
-//   on none, asks nothing of the Wilderness table (call.wildernessTask, not call.wilderness).
+//   on none, asks nothing of the Wilderness table (call.wildernessTask, not call.wilderness). A
+//   Slayer activity whose monsters are fought there alone asks for it whatever the task.
 function taskFlags(ctx, variant, call) {
   const labels = [variant.tabLabel, variant.style];
   const forWilderness = hasWord(WILDERNESS_WORDS, labels);
   const general = variant.source === GENERIC_SOURCE && forWilderness;
   const place = call?.task?.location;
   const placeWords = isText(place) ? place.split(/[^\p{L}]+/u).filter((word) => word.length >= PLACE_WORD_LETTERS) : [];
-  const wilderness = call?.wildernessTask === true;
+  const wilderness = call?.wildernessTask === true || onlyThere(call?.activity) !== null;
   return {
     forced: wilderness && (general || (variant.kind === 'example' && forWilderness)),
     avoid: (general && !wilderness) || harmlessClass(ctx, variant, call?.activity) !== null,
@@ -136,11 +141,13 @@ function taskFlags(ctx, variant, call) {
 
 // ctx: the SetupContext. call: the SetupCall; call.variant is not read.
 // → [VariantSummary], one per variant of call.activity, in wiki order:
-//   { id, page, kind, label, tabLabel, style, source, special, partial, forced, avoid, preferred,
-//     requires: [{ text, status }], missingRequired: [Reason], coverage, filled, higher, listed,
-//     weapon: { name, wikiRow }|null, isDefault }
+//   { id, page, kind, label, tabLabel, style, source, modest, combatClass, special, partial, forced, avoid,
+//     preferred, requires: [{ text, status }], missingRequired: [Reason], coverage, filled, higher, listed,
+//     weapon: { name, wikiRow, above? }|null, isDefault }
 // source: 'wiki' for a table or an example the wiki wrote for the activity, 'wikiGeneric' for a
 // table of its general Slayer setup, 'gearscape' for the general setup of a skill.
+// modest: a gear table for modest gear (better.js, isModest()); combatClass: the variant's. Both are what
+// a bank past a modest table asks of the tables (pastModest.js).
 // partial: the gear table lists only a part of a setup (isPartialTable); false for an example
 // loadout. It is a fact of the table, and is known whatever the bank is.
 // forced, avoid, preferred: what the account's task says about the table (taskFlags).
@@ -148,7 +155,8 @@ function taskFlags(ctx, variant, call) {
 // it for the variant: the blockers its setup shows. [] while the bank is unknown.
 // coverage, filled, higher, listed and weapon are null for an example loadout, which has no ranks, and
 // for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
-// list does not name. isDefault marks the one variant orderVariants() puts first.
+// list does not name; weapon.above names the listed weapon the bank holds below it, where it is worn
+// in that one's place (better.js). isDefault marks the one variant orderVariants() puts first.
 export function summariseVariants(given, call) {
   const ctx = withSwaps(given, call?.activity);
   const bankKnown = ctx.ownership.bankKnown === true;
@@ -164,6 +172,9 @@ export function summariseVariants(given, call) {
       tabLabel: variant.tabLabel,
       style: variant.style,
       source: [GENERIC_SOURCE, COMPOSED_SOURCE].includes(variant.source) ? variant.source : 'wiki',
+      // What a bank past a table for modest gear asks of it (pastModest.js).
+      modest: variant.kind === 'table' && isModest(variant),
+      combatClass: variant.combatClass ?? null,
       special: variant.special === true,
       partial: variant.kind === 'table' && isPartialTable(Object.keys(variant.gear?.slots ?? {})),
       ...taskFlags(ctx, variant, call),
@@ -184,7 +195,8 @@ export function summariseVariants(given, call) {
     return {
       ...summary,
       ...coverageOf(picks, Object.keys(variant.gear?.slots ?? {}), twoHanded),
-      weapon: weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow },
+      // above: the listed weapon the bank holds below the one worn (better.js), where it is worn above one.
+      weapon: weapon === null ? null : { name: weapon.name, wikiRow: weapon.wikiRow, ...(weapon.above ? { above: weapon.above.name } : {}) },
     };
   });
 
@@ -228,9 +240,12 @@ export function readinessVariantId(summaries) {
 // → the id of the table that would be shown first if the task said nothing about the tables:
 // the order without what is forced and what is preferred. A table the task avoids stays where
 // it is: it is no table for this fight.
+const forBank = (summaries) => listOf(summaries).map((summary) => ({ ...summary, forced: false, preferred: false }));
 function firstForBank(summaries) {
-  return orderVariants(listOf(summaries).map((summary) => ({ ...summary, forced: false, preferred: false })))[0]?.id ?? null;
+  return orderVariants(forBank(summaries))[0]?.id ?? null;
 }
+// What the rule of a bank past a modest table changes of that order (pastModest.js): { past, opens } or null.
+const passedForBank = (summaries) => passedModest(orderVariants(forBank(summaries), { past: false }));
 
 // Why this variant is the one shown first: VARIANT_USER when the account chose it,
 // VARIANT_DEFAULT when it is the gear table that fits the bank best. Nothing where neither is
@@ -255,6 +270,8 @@ function variantReasonOf(ctx, call, mode, tab = null) {
   const summary = summaries.find((entry) => entry.id === variant.id);
   if (!Number.isInteger(summary?.filled) || !Number.isInteger(summary.listed) || summary.filled === 0) return null;
   if (firstForBank(summaries) !== variant.id) return null;
+  const passed = passedForBank(summaries);
+  if (passed?.opens.id === variant.id) return reason('VARIANT_PAST', { ...pastParams(passed), ...countParams(summary) });
   // Where another table fills more of its lists, this one is first because of its weapon
   // (8.2), and the sentence says that instead of "fits your synced bank best".
   const fuller = fullerTable(summaries, summary);
@@ -552,7 +569,8 @@ function riskNotes(ctx, call, risk, selection) {
 //   that the task must be done in the Wilderness (WILDERNESS_TASK), by call.wildernessTask: of the
 //     form master for a task of Krystilia's, of the form location for one whose location names the
 //     Wilderness and whose master is not hers or not known (the stage 3b part 1 plan, D3); a
-//     boss's zone says nothing of the task;
+//     boss's zone says nothing of the task. Without it, why the monsters are fought in the
+//     Wilderness alone, where they are (WILDERNESS_ONLY);
 //   that the monsters cannot be harmed with the combat class of the table, where it is a general
 //     table (CLASS_CANNOT_HARM);
 //   the one attribute every monster of the task is known to carry (TASK_ATTRIBUTE). It is said
@@ -570,6 +588,12 @@ function wildernessTaskNote(call) {
   return namesWilderness(location) ? reason('WILDERNESS_TASK', { location }) : null;
 }
 
+// Why an activity that is no Wilderness task is in the Wilderness all the same (WILDERNESS_ONLY), or null.
+function wildernessOnlyNote(activity) {
+  const why = onlyThere(activity);
+  return why === null ? null : reason('WILDERNESS_ONLY', { why });
+}
+
 function taskNotes(ctx, call, risk, selection) {
   const { activity, variant } = call;
   const notes = [];
@@ -578,7 +602,7 @@ function taskNotes(ctx, call, risk, selection) {
   } else if (variant.source === GENERIC_SOURCE && activity.slayer?.ownTable !== true && isText(activity.title)) {
     notes.push(reason('VARIANT_GENERIC', { task: activity.title }));
   }
-  const taskSaid = wildernessTaskNote(call);
+  const taskSaid = wildernessTaskNote(call) ?? wildernessOnlyNote(activity);
   if (taskSaid !== null) notes.push(taskSaid);
   if (risk !== null) {
     const boss = taskSaid !== null ? null : bossZoneNote(activity, risk.zone);
@@ -1111,7 +1135,7 @@ export function checkSetup(result, given, call) {
 
   // 9c. A fill is an item the setup can use, it has what it is said to have the highest of,
   // and no other item the setup can use has more of it: the sentence speaks of those items,
-  // not of the whole bank. Ammunition is compared with ammunition of its kind. Under the
+  // not of the whole bank. Ammunition is compared with ammunition of its kind that the weapon fires. Under the
   // Wilderness rule the items the setup can use are those the fill was chosen from (W§6.4): a
   // keeper's and the weapon's among what may be worn at all; with the limit in its sentence,
   // among what costs the limit or less to lose and is not worth so much that the game might keep
@@ -1140,12 +1164,13 @@ export function checkSetup(result, given, call) {
     const least = Math.min(...priced.map(priceOf));
     return priced.filter((entry) => priceOf(entry) === least);
   };
+  const style = styleWorn(variant, weaponRow);
   for (const [name, pick] of picked) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotStat') continue;
     const read = slotMetric(params.metric, weaponRow);
     const worn = rowOf(pick);
-    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || ammoKindOf(row) === ammoKindOf(worn));
+    const ofKind = fillsOf(name, params).filter(([row]) => name !== 'ammo' || (ammoKindOf(row) === ammoKindOf(worn) && (!fires || ammoFits(row, weaponRow)) && (isOnlyTipped(worn.name) || !isOnlyTipped(row.name))));
     const usable = (name === 'ammo' && ruled && fires ? stackPool(ofKind) : ofKind).map(([row]) => row);
     if (read === null) {
       fault(name, `"${params.metric}" is no bonus a fill is worn for`);
@@ -1158,17 +1183,25 @@ export function checkSetup(result, given, call) {
       if (read(most) > params.value) {
         fault(name, `${pick.name} is said to have the highest ${params.metric} among what this setup can use (${params.value}), and ${most.name} has ${read(most)}`);
       }
+      // 9i. An open slot is filled for the style of the weapon the setup fights with. A skilling setup,
+      // or a place whose gear is worn for a fight (activity.training), dresses its open slots for the
+      // place's bonus, not for a fighting style, so the check does not apply.
+      const other = name === 'ammo' || call?.activity?.skilling === true || call?.activity?.training != null ? null : ofOtherStyle(name, worn, { metric: params.metric, usable, style, weaponRow });
+      if (other !== null) fault(name, `${pick.name} ${other}`);
     }
   }
 
   // 9f. An item worn in the place of a listed one (better.js) is on none of the slot's lists, the one
   // it replaces is on them where the pick says, and held, and the wiki's order of the two is as clear as
   // the sentence says, counted again here. Where it was counted for an item of a higher row, that one is on
-  // the list there (throughNone()); where the bonuses chose it, the order says nothing of the two and the
-  // bonuses say what the sentence does (lessInNothing()).
+  // the list there (throughNone()); where it was counted as what it becomes, it hits like that one
+  // (unlikeUpgraded()); where the bonuses chose it, the order says nothing of the two and the bonuses say what
+  // the sentence does (lessInNothing()).
   const replaced = {};
   for (const [name, pick] of picked) {
     const why = slots[name].reason;
+    // Of ammunition, see 9k.
+    if (why?.code === 'AMMO_ABOVE') continue;
     if (pick.above === undefined) {
       if (['WIKI_ABOVE', 'HELD_BETTER'].includes(why?.code)) fault(name, `${pick.name} is said to replace a listed item, and the pick names none`);
       continue;
@@ -1176,15 +1209,18 @@ export function checkSetup(result, given, call) {
     const cells = listOf(variant?.gear?.slots?.[name]);
     const names = (alts, id) => alts.some((alt) => alt.ref.itemIds.includes(id));
     const there = cells.filter((cell) => cell.row === pick.above.row).flatMap((cell) => cell.parts.flatMap((part) => listOf(part.tiers[pick.above.tier - 1]?.alts)));
-    const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, pick.ownedId, pick.above.ownedId) ?? {};
+    const like = why?.params?.like;
+    const countedId = like === undefined ? pick.ownedId : index.equipmentIdsOfName(like)[0];
+    const { shared = 0, aAbove = 0, bAbove = 0 } = ctx.gearOrder?.compare(name, countedId, pick.above.ownedId) ?? {};
     const other = listNameOf(ctx, name, pick.above.ownedId) ?? pick.above.name;
     const byBonus = why?.code === 'HELD_BETTER';
     const byHigher = why?.params?.through !== undefined;
     if ((why?.code !== 'WIKI_ABOVE' && !byBonus) || why.params.other !== other || why.params.row !== pick.above.row) fault(name, `${pick.name} is worn for ${pick.above.name}, and the reason does not say so`);
     else if (!byBonus && !byHigher && (why.params.lists !== aAbove || why.params.shared !== shared)) fault(name, `${pick.name} is said to stand higher in ${why.params.lists} of ${why.params.shared} lists, and it does in ${aAbove} of ${shared}`);
     const placing = aAbove + bAbove;
-    if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: variant?.combatClass, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
-    if (byHigher) for (const what of throughNone(ctx, call, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, place: pick.above, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by what the list places higher, ${what}`);
+    if (like !== undefined) for (const what of unlikeUpgraded(ctx, { id: pick.ownedId, like, cls: style, weaponRow, counted: ctx.gearOrder.compare(name, pick.ownedId, pick.above.ownedId) })) fault(name, `${pick.name} is worn for ${pick.above.name} as ${like}, ${what}`);
+    if (byBonus) for (const what of lessInNothing(ctx, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, cls: style, weaponRow, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by its bonuses, ${what}`);
+    if (byHigher) for (const what of throughNone(ctx, call, { slot: name, id: pick.ownedId, instead: pick.above.ownedId, place: pick.above, cls: style, said: why.params })) fault(name, `${pick.name} is worn for ${pick.above.name} by what the list places higher, ${what}`);
     if (!byBonus && !byHigher && (placing < 5 || aAbove / placing < 0.9 || aAbove <= shared / 2)) fault(name, `${pick.name} is worn for ${pick.above.name}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (names(altsOf(cells), pick.ownedId) || !names(there, pick.above.ownedId) || !(ownership.qty(pick.above.ownedId) > 0)) fault(name, `${pick.name} is worn for ${pick.above.name}, and the list does not name the second alone, or it is not held`);
     replaced[name] = pick.above.ownedId;
@@ -1195,10 +1231,11 @@ export function checkSetup(result, given, call) {
     const { code, params } = slots[name].reason ?? {};
     if (code !== 'FILL_STAT' || params?.basis !== 'slotOrder') continue;
     const other = fillsOf(name, params).find(([, id]) => (listNameOf(ctx, name, id) ?? index.nameOf(id)) === params.other)?.[1] ?? null;
-    const { shared = 0, aAbove = 0, bAbove = 0 } = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
+    const counted = other === null ? {} : ctx.gearOrder?.compare(name, pick.ownedId, other) ?? {};
+    const { shared = 0, aAbove = 0 } = counted;
     if (other === null) fault(name, `${pick.name} is said to stand above ${params.other}, which this setup cannot use`);
     else if (params.lists !== aAbove || params.shared !== shared) fault(name, `${pick.name} is said to stand above ${params.other} in ${params.lists} of ${params.shared} lists, and it does in ${aAbove} of ${shared}`);
-    else if (shared < 10 || aAbove * 2 <= shared || aAbove < 2 * bAbove) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
+    else if (!clearForFill(counted)) fault(name, `${pick.name} fills the slot for ${params.other}, which the wiki places below it in ${aAbove} of ${shared} lists alone`);
     if (other !== null) replaced[name] = other;
   }
 
@@ -1215,6 +1252,15 @@ export function checkSetup(result, given, call) {
     const as = listNameOf(ctx, name, pick.ownedId);
     if ((params.as ?? null) !== as) fault(name, as === null ? `the lists know ${pick.name} by its own name, and the reason speaks of ${params.as}` : `the lists know ${pick.name} as ${as}, and the reason does not say so`);
   }
+
+  // 9j. A piece that comes from the bank and not from a list is worn with its whole set and its weapon.
+  for (const { slot, what } of piecesWithoutSet(ctx, slots)) fault(slot, what);
+
+  // 9k. A weapon fires what the bank holds for it, or says that it holds nothing (checkAmmunition()).
+  for (const [name, what] of checkAmmunition(ctx, call, slots)) fault(name, what);
+
+  // 9l. What stands at a row of the list that does not name it is a form of what the row names (checkForms()).
+  for (const [name, what] of checkForms(ctx, call, slots)) fault(name, what);
 
   // 9d. A weapon fill says that the table lists no weapon exactly when it lists none.
   const weaponWhy = slots.weapon?.reason;
@@ -1368,7 +1414,7 @@ export function checkSetup(result, given, call) {
   // Neither is said of a table that leads for the task alone: the Wilderness table on a task
   // of Krystilia's, a table named after the place of the task.
   const first = result.variantReason;
-  if (first?.code === 'VARIANT_DEFAULT' && result.context?.bankKnown === true) {
+  if (['VARIANT_DEFAULT', 'VARIANT_PAST'].includes(first?.code) && result.context?.bankKnown === true) {
     const summaries = call.summaries ?? summariseVariants(ctx, call);
     const own = summaries.find((entry) => entry.id === variant.id);
     // The count of the sentence is that of the slots below it, told apart as they are. Recommended
@@ -1381,7 +1427,12 @@ export function checkSetup(result, given, call) {
       fault('variant reason', `says that ${filled} of ${listed} slots are filled from the list, ${higher} of them with something better, and it is ${counts.filled} of ${counts.listed}, ${counts.higher} of them`);
     }
     const fuller = own ? fullerTable(summaries, own) : undefined;
-    if (firstForBank(summaries) !== variant.id) {
+    const passed = passedForBank(summaries);
+    if (first.code === 'VARIANT_PAST') {
+      for (const what of pastFaults(first.params, passed, variant.id)) fault('variant reason', what);
+    } else if (passed?.opens.id === variant.id) {
+      fault('variant reason', `said to be shown first for how it fits the bank, and it opens because the bank is past "${passed.past.label}"`);
+    } else if (firstForBank(summaries) !== variant.id) {
       fault('variant reason', 'said to be shown first for what the bank holds, and it is first for the task alone');
     } else if (first.params?.weapon === undefined && fuller) {
       fault('variant reason', `said to fit the bank best, and "${fuller.label}" fills more of its lists`);
@@ -1671,6 +1722,12 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
     if (master === undefined && !namesWilderness(location)) line('zone', `WILDERNESS_TASK says the task is for ${String(location)}, which names no Wilderness`);
     if (master === undefined && isWildernessMaster(call?.task?.master)) line('zone', "WILDERNESS_TASK of the form location stands on a task of Krystilia's");
   }
+  // Monsters that are fought there alone say so, where the task does not.
+  const only = onlyInWilderness(ctx.monstersOf(call?.activity), call?.activity?.categories);
+  if (call?.activity?.kind !== 'boss' && only !== null) {
+    if (zone !== 'task') line('zone', 'the monsters are fought in the Wilderness alone, and the call is not in it');
+    if (!has('WILDERNESS_TASK') && !noted('WILDERNESS_ONLY').some((entry) => entry.params?.why === only)) line('zone', 'the monsters are fought in the Wilderness alone, and no note says so');
+  } else if (has('WILDERNESS_ONLY')) line('zone', 'WILDERNESS_ONLY stands, and the monsters are fought elsewhere too');
   if (profile !== null && (!CALL_ZONES.includes(zone) || profile.zone !== zone)) line('zone', `the profile is for the zone ${String(profile.zone)}, and the call is in ${String(zone)}`);
   if (risk === null || profile === null) {
     if (risk === null && profile !== null) line('zone', 'the call has a risk profile, and the setup says nothing of what it risks');

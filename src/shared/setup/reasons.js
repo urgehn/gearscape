@@ -214,10 +214,40 @@ const switchRole = refusing(
     return `${lead}${has(params.cls) ? '{cls} ' : ''}${ROLE_SLOT_WORDS[params.slot]} switch: ${STAND_IN_WHY[params.kind] ?? TAKEOVER_WHY[params.kind]}`;
   },
 );
-// What the setup wears of the style an inventory packs gives its slot to another style's gear.
+// Why the wiki's order places a held item higher (betterSwitch.js): the lists that name both, the form it counts as
+// or hits as hard as, or the bonus that is higher where the lists do not settle it.
+const placedHigher = (params) => (has(params.metric)
+  ? `its {metric} is higher ({value}${params.metric === 'magic damage' ? '%' : ''}, against {than}${params.metric === 'magic damage' ? '%' : ''}), and nothing else that counts here is lower`
+  : `${has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : has(params.like) ? 'it hits as hard as {like}, which the wiki places higher' : 'the wiki places it higher'} in {lists} of the {shared} lists that name both`);
+// Whether the counts are whole: both counts of the lists, or the three of a bonus, and not some of each.
+const countsWhole = (params) => (has(params.metric)
+  ? has(params.value) && has(params.than) && !has(params.lists) && !has(params.shared)
+  : has(params.lists) && has(params.shared) && !has(params.value) && !has(params.than));
+// What the setup wears of the style an inventory packs gives its slot to another style's gear: what the page's
+// setup of that style wears, or a better item of the bank where that setup keeps its own for more than one
+// style at once (instead, with the counts of placedHigher()).
 const switchSwap = refusing(
-  (params) => (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) ? 'slot' : !STYLE_CLASSES.includes(params.style) ? 'style' : null),
-  (params) => `This setup wears {worn}, so the slot carries your {style} ${ROLE_SLOT_WORDS[params.slot]} instead: {chosen}, which the {variant} setup of this page wears from your synced bank.`,
+  (params) => (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) ? 'slot' : !STYLE_CLASSES.includes(params.style) ? 'style' : has(params.instead) && !countsWhole(params) ? 'instead' : null),
+  (params) => `This setup wears {worn}, so the slot carries your {style} ${ROLE_SLOT_WORDS[params.slot]} instead: {chosen}` + (has(params.instead)
+    ? `. The {variant} setup of this page wears {instead} from your synced bank; for {style} alone {chosen} goes before it: ${placedHigher(params)}.`
+    : ', which the {variant} setup of this page wears from your synced bank.'),
+);
+// A gear switch the wiki packs and the bank holds, packed as a better item of the bank (betterSwitch.js). basis:
+// 'order' or 'bonus' for a worn slot, of its style (placedHigher()); 'special' for a special-attack weapon whose
+// special attack does the same (use, of SPECIAL_USE), which the special-attack lists place higher.
+const SPECIAL_USE = Object.freeze({ drain: "lowers the monster's defence", damage: 'hits hard', heal: 'heals', prayer: 'restores prayer', freeze: 'holds the target' });
+const switchBetter = refusing(
+  // The parameter named is one that holds a value: what no sentence fits is said by it.
+  (params) => {
+    if (params.basis === 'special') return has(params.use) && !Object.hasOwn(SPECIAL_USE, params.use) ? 'use' : has(params.use) && !has(params.metric) && countsWhole(params) ? null : 'basis';
+    if (!['order', 'bonus'].includes(params.basis)) return 'basis';
+    if (has(params.slot) && (!Object.hasOwn(ROLE_SLOT_WORDS, params.slot) || ['weapon', 'ammo'].includes(params.slot))) return 'slot';
+    if (has(params.cls) && !STYLE_CLASSES.includes(params.cls)) return 'cls';
+    return has(params.slot) && has(params.cls) && !has(params.use) && (params.basis === 'bonus') === has(params.metric) && countsWhole(params) ? null : 'basis';
+  },
+  (params) => (params.basis === 'special'
+    ? `The wiki packs {wikiItem}, and your {chosen} goes in its place as the special-attack weapon: its special attack ${SPECIAL_USE[params.use]} as well, and the wiki's special-attack lists place it higher in {lists} of the {shared} that name both.`
+    : `The wiki packs {wikiItem}, and your {chosen} goes in its place as the {cls} ${ROLE_SLOT_WORDS[params.slot]} switch: ${placedHigher(params)}.`),
 );
 // The job of a gear switch is done: by what the setup wears (the wiki's own item, or another), or by
 // what is packed already.
@@ -266,6 +296,11 @@ const switchAmmo = refusing(
   },
 );
 
+// Why a weapon that was found is passed over for one that is ready: lacks 'ammo', with what it fires, or 'charges'.
+const notReady = refusing(
+  (params) => (params.lacks === 'charges' || (params.lacks === 'ammo' && Object.hasOwn(AMMO_WORDS, params.fires)) ? null : 'lacks'),
+  (params) => (params.lacks === 'charges' ? '{item}: it is not charged.' : `{item}: it fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`),
+);
 // A weapon that stands in and fires what the bank holds none of.
 const switchNoAmmo = refusing(
   (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
@@ -613,6 +648,10 @@ const diaryGap = refusing(
   },
 );
 
+// SAME_FORM: the style in which two forms of an item do the same, and where they work at all.
+const IN_STYLE = { melee: 'in melee', ranged: 'with Ranged', magic: 'with Magic' };
+const SAME_WHERE = { task: 'on a Slayer task', undead: 'against the undead' };
+
 // CA_TASK_DONE: true, false, or not given where the exporter's task list does not say.
 const caTaskDone = refusing(
   (params) => (!has(params.done) || typeof params.done === 'boolean' ? null : 'done'),
@@ -630,12 +669,17 @@ const CATALOGUE = {
     'Wiki choice {row} of {of} for this slot.' +
     (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '') +
     (params.tier > 1 ? ' It is preference {tier} within that row.' : '')],
+  // A lesser form of a listed item, which does less of the same (lesserForms.js). other: the listed one.
+  LESSER_FORM: ['RULE', 'info', 'other row of', 'betterNotFound', (params) =>
+    'A lesser form of {other}, wiki choice {row} of {of} for this slot.' +
+    (has(params.betterNotFound) ? ' Not found in your synced bank: {betterNotFound}.' : '')],
   // A held item the list does not name, worn in the place of one it names further down (better.js).
-  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape. through,
-  // throughRow: the item of a higher row of the list, and that row, where the lists were counted for that one.
-  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as through throughRow', (params) =>
+  // as: the name the wiki's lists know it by, where that is not its own. No list names a max cape. like: the
+  // upgraded form it was counted for, which hits no harder. through, throughRow: the item of a higher row of the
+  // list, and that row, where the lists were counted for that one.
+  WIKI_ABOVE: ['RULE', 'info', 'other row of lists shared', 'as like through throughRow', (params) =>
     "Not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: " +
-    (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : 'the wiki places it higher') +
+    (has(params.as) ? "it counts as the wiki's {as}, which the wiki places higher" : has(params.like) ? 'it hits as hard as {like}, which the wiki places higher' : 'the wiki places it higher') +
     (has(params.through) ? ' than its choice {throughRow} here, {through},' : '') +
     ' in {lists} of the {shared} lists that name both.'],
   // The same where the wiki's lists do not settle it, and the bonuses do. metric: the bonus that is higher,
@@ -674,10 +718,13 @@ const CATALOGUE = {
   })],
   SET_PIECE: ['WIKI', 'info', 'set', '', 'Part of the {set} set, which was found complete in your synced bank.'],
   AMMO_FOR_WEAPON: ['WIKI', 'info', 'weapon row of', '', 'Ammunition for {weapon}. Wiki choice {row} of {of}.'],
+  // A stack the list does not name, worn for plain ammunition it does (ammunition.js).
+  AMMO_ABOVE: ['ESTIMATE', 'info', 'weapon other row of value than', '', "Ammunition for {weapon}, not on the wiki's list for this setup. Worn instead of wiki choice {row}, {other}: its ranged strength is higher ({value}, against {than})."],
   KEEP_EMPTY: ['RULE', 'info', 'why', 'weapon limit skill requirement have shield', by('why', {
     twoHanded: 'Empty: {weapon} is two-handed.',
     noneFound: 'Empty: nothing for this slot was found in your synced bank.',
     notNeeded: 'Empty: {weapon} needs no ammunition, and no blessing was found in your synced bank.',
+    noAmmo: 'Empty: no ammunition that {weapon} can use was found in your synced bank.',
     nothingUseful: 'Empty: nothing found in your synced bank would help in this slot.',
     // A weapon was kept out only because what the monsters are is not known: it may help.
     notKnown: 'Empty: nothing found in your synced bank is known to help in this slot.',
@@ -708,6 +755,11 @@ const CATALOGUE = {
 
   // 9.2 Details (zero or more per slot)
   WIKI_EQUIVALENT: ['RULE', 'info', 'ownedName wikiName', '', "Your {ownedName} counts as the wiki's {wikiName}."],
+  // A form of an item that does in a style what the one the wiki lists does (lesserForms.js).
+  SAME_FORM: ['RULE', 'info', 'ownedName wikiName cls where', '', refusing(
+    (params) => (!Object.hasOwn(IN_STYLE, params.cls) ? 'cls' : Object.hasOwn(SAME_WHERE, params.where) ? null : 'where'),
+    (params) => `Your {ownedName} counts as the wiki's {wikiName}: ${SAME_WHERE[params.where]} it gives the same bonus ${IN_STYLE[params.cls]}.`,
+  )],
   WIKI_EQUAL_ALT: ['WIKI', 'info', 'others', '', 'The wiki lists it as equal to {others}.'],
   ALTERNATIVE: ['WIKI', 'info', 'item kind row of', '', by('kind', {
     twoHanded: 'Alternative: {item} (two-handed), wiki choice {row} of {of}.',
@@ -755,6 +807,8 @@ const CATALOGUE = {
   SKIP_TWO_HANDED: ['RULE', 'info', 'item shield against', '',
     '{item}: two-handed, and {shield} is needed against {against}.'],
   SKIP_LABEL: ['WIKI', 'info', 'item label', '', '{item}: the wiki wrote this setup for {label}.'],
+  // A weapon without its ammunition or its charges, where another is ready. fires: an AmmoKind.
+  SKIP_NOT_READY: ['ACCOUNT', 'info', 'item lacks', 'fires', notReady],
   SKIP_AMMO_KIND: ['RULE', 'info', 'item weapon', '', '{item}: {weapon} cannot use it.'],
   // `rule` is the sentence of a row of the condition table, for an item that row passes over
   // where the wiki wrote no note of its own that could be quoted.
@@ -764,6 +818,10 @@ const CATALOGUE = {
   VARIANT_UNCHARGED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is {version}. Make it ready before use.'],
   VARIANT_DEGRADED: ['ACCOUNT', 'warn', 'item version', '', 'Your {item} is degraded ({version}).'],
   LOW_QTY: ['ACCOUNT', 'warn', 'item qty', '', 'Only {qty} {item} found in your synced bank.'],
+  WEAPON_NO_AMMO: ['ACCOUNT', 'warn', 'weapon fires', '', refusing(
+    (params) => (Object.hasOwn(AMMO_WORDS, params.fires) ? null : 'fires'),
+    (params) => `{weapon} fires ${AMMO_WORDS[params.fires]}, and none it can use were found in your synced bank.`,
+  )],
   AMMO_TIER_UNVERIFIED: ['RULE', 'warn', 'ammo weapon', '', 'GearScape has not checked that {weapon} can fire {ammo}.'],
   // A weapon worn as on any table where a weapon row of the task counts and nothing of it was
   // found (the row's MISSING_REQUIRED is among the blockers): it does not harm the monsters.
@@ -780,6 +838,14 @@ const CATALOGUE = {
     `: {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
     ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list` +
     (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something better.` : '.')],
+  // The table shown first because the bank is past the table for modest gear the order put first
+  // (pastModest.js): its label, how many of its listed slots hold what the bank holds above the pick, of how
+  // many; then the count of this table, as VARIANT_DEFAULT says it.
+  VARIANT_PAST: ['RULE', 'info', 'past above of filled listed', 'higher', (params) =>
+    "Shown first because your synced bank is past the {past} setup: the wiki's lists place what it holds above" +
+    ` {above} of its {of} ${counted(params.of, 'pick', 'picks')}. {filled} of {listed} ${counted(params.listed, 'slot', 'slots')}` +
+    ` ${counted(params.filled, 'is', 'are')} filled from the wiki's list here` +
+    (has(params.higher) ? `, ${params.filled === 1 ? '' : '{higher} of them '}with something better.` : '.')],
   VARIANT_USER: ['ACCOUNT', 'info', '', '', 'You chose this setup last time.'],
   VARIANT_GENERIC: ['WIKI', 'info', 'task', '',
     "The wiki has no gear table for {task}. This is the wiki's general Slayer setup."],
@@ -787,7 +853,8 @@ const CATALOGUE = {
     unmet: 'This setup needs {requirement}, which your account does not have.',
     unknown: 'This setup needs {requirement}. GearScape does not know whether your account has it.',
   })],
-  LABEL_MISMATCH: ['WIKI', 'warn', 'label', '', `The wiki wrote this setup for {label}. ${NONE_FOUND}`],
+  // lacks 'ammo': one was found, and nothing it fires.
+  LABEL_MISMATCH: ['WIKI', 'warn', 'label', 'lacks', (params) => `The wiki wrote this setup for {label}. ${params.lacks === 'ammo' ? 'None with its ammunition was found in your synced bank.' : NONE_FOUND}`],
   MULTI_STYLE: ['WIKI', 'info', '', '',
     'The wiki wrote this setup for switching between styles. Switch items are listed under each slot.'],
   ON_TASK: ['ACCOUNT', 'info', 'task', 'mode', byMode(
@@ -814,6 +881,11 @@ const CATALOGUE = {
   // master: Krystilia, as the exporter names her; location (the stage 3b part 1 plan, D3): a place
   // that names the Wilderness, for a task whose master is not known. One of the two stands.
   WILDERNESS_TASK: ['ACCOUNT', 'warn', '', 'master location', wildernessTask],
+  // Of a Slayer activity that is in the Wilderness whatever the task (onlyWilderness.js).
+  WILDERNESS_ONLY: ['WIKI', 'warn', 'why', '', by('why', {
+    master: 'No Slayer master but Krystilia assigns these monsters, and her tasks must be done in the Wilderness.',
+    place: 'These monsters are found only in the Wilderness.',
+  })],
   // A general table of a combat class the monsters of the task cannot be harmed with
   // (slayer-combat-classes.json). `except` names what the task page excepts.
   CLASS_CANNOT_HARM: ['WIKI', 'warn', 'cls', 'except', by('cls', Object.fromEntries(Object.entries(HARM_WORDS).map(([cls, words]) => [
@@ -880,7 +952,9 @@ const CATALOGUE = {
   // the slots of what the setup wears, the next food or potion of a class, and more healing in a slot
   // that has nothing of its own to hold.
   INV_COVERED: ['RULE', 'info', 'wikiItem by how', '', covered],
-  INV_SWITCH_SWAP: ['RULE', 'info', 'worn chosen slot style variant', '', switchSwap],
+  INV_SWITCH_SWAP: ['RULE', 'info', 'worn chosen slot style variant', 'instead lists shared as like metric value than', switchSwap],
+  // A gear switch the wiki packs and the bank holds, where the bank holds better for its job (betterSwitch.js).
+  INV_SWITCH_BETTER: ['RULE', 'info', 'wikiItem chosen basis', 'slot cls use lists shared as like metric value than', switchBetter],
   INV_SUB_SHORT: ['RULE', 'info', 'wikiItem chosen clsText', 'have need', subShort],
   INV_SPARE: ['RULE', 'info', 'wikiItem chosen why', 'by have need', spare],
   INV_SWITCH_AMMO: ['RULE', 'warn', 'chosen wikiItem', 'fires wikiFires', switchAmmo],

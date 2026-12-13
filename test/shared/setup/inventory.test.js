@@ -56,6 +56,7 @@ import {
 } from './data.js';
 
 const SHARK = 385;
+const RUNE_ARROW = 892;
 const MANTA_RAY = 391;
 const LOBSTER = 379;
 const SWORDFISH = 373;
@@ -1148,9 +1149,11 @@ describe('inventory: switches from the bank', () => {
 
   it('inventory: a found switch stays INV_SWITCH', () => {
     // The Scorching bow is held: it is found as itself, and nothing stands in for it.
-    const ctx = contextFor(holding([...SIRE_BANK, [SCORCHING_BOW]]));
-    const result = below(ctx, 5);
-    expect(cellNamed(result, 'Scorching bow')).toMatchObject({ status: 'owned', have: 1, held: 1, chosen: null, standIn: null, reason: reason('INV_SWITCH'), warning: null });
+    const result = below(contextFor(holding([...SIRE_BANK, [SCORCHING_BOW], [RUNE_ARROW, 500]])), 5);
+    const owned = { status: 'owned', have: 1, held: 1, chosen: null, standIn: null, reason: reason('INV_SWITCH') };
+    expect(cellNamed(result, 'Scorching bow')).toMatchObject({ ...owned, warning: null });
+    // Without arrows it says that it has none.
+    expect(cellNamed(below(contextFor(holding([...SIRE_BANK, [SCORCHING_BOW]])), 5), 'Scorching bow')).toMatchObject({ ...owned, warning: reason('INV_SWITCH_NO_AMMO', { chosen: 'Scorching bow', fires: 'arrow' }) });
     expect(result.notFound.map((entry) => entry.raw)).not.toContain('Scorching bow');
     // The blowpipe then stands in for nothing else of the grid.
     expect(result.cells.filter((cell) => cell?.standIn?.ownedId === TOXIC_BLOWPIPE)).toEqual([]);

@@ -171,7 +171,7 @@ describe('takeover: what stands in for a wiki item', () => {
     // Arrows it cannot fire are none.
     expect(bow([MAGIC_SHORTBOW, [DRAGON_ARROW, 200]]).stand).toMatchObject({ ownedId: MAGIC_SHORTBOW, lacks: 'ammo' });
     // In use it does the job all the same.
-    expect(bow([TWISTED_BOW, TOXIC_BLOWPIPE], { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW } });
+    expect(bow([TWISTED_BOW], { use: { [TWISTED_BOW]: 'worn' } })).toMatchObject({ covered: { ownedId: TWISTED_BOW } });
   });
 
   it('takeover: a piece of another style stands in only where it gives the style something', () => {

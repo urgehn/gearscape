@@ -114,9 +114,11 @@ function tellApart(variants) {
 //     skilling: boolean,       true only for a spec that says so; nothing is estimated for such
 //                              an activity: selection fills no slot of it
 //     wilderness: { zone: 'in'|'approach', minLevel, maxLevel, source }|null
-//                              a copy of the spec's, for a boss's activity and a skilling place; null for
-//                              every other activity (a Slayer task is in the Wilderness by its master, which
-//                              the call says: callZone() of context.js)
+//                              a copy of the spec's, for a boss's activity, a skilling place, or a Slayer
+//                              activity whose monsters are fought in the Wilderness alone ({ zone: 'task',
+//                              only: 'place'|'master' }, onlyWilderness.js); null for every other activity
+//                              (any other Slayer task is in the Wilderness by its master, which the call
+//                              says: callZone() of context.js)
 //     training: Training|null, a copy of the spec's, for a skilling place whose gear is for a fight: a skill
 //                              is trained there, so its slots are filled for what the wiki wears the gear for
 //     wikiPages: [{ title, role, revid, fetchedAt, stale }],
@@ -161,6 +163,7 @@ export function buildActivity(spec, env) {
     const item = {
       taskHeadgear: everyId((id) => conditionIndex.isTaskHeadgear(id)),
       sets: setIds.filter((set) => everyId((id) => conditionIndex.setOf(id) === set || conditionIndex.setWeaponOf(id) === set)),
+      companionOf: setIds.filter((set) => everyId((id) => conditionIndex.setWeaponOf(id) === set)),
     };
     const textEnv = { ...tableEnv, item };
     const rows = wearable.length === 0
@@ -345,7 +348,7 @@ export function buildActivity(spec, env) {
     kind: spec.kind,
     title: spec.title,
     skilling: spec.skilling === true,
-    wilderness: ['boss', 'skilling'].includes(spec.kind) && isObject(spec.wilderness) ? { ...spec.wilderness } : null,
+    wilderness: isObject(spec.wilderness) && (['boss', 'skilling'].includes(spec.kind) || spec.wilderness.zone === 'task') ? { ...spec.wilderness } : null,
     training: spec.kind === 'skilling' && isObject(spec.training) ? structuredClone(spec.training) : null,
     wikiPages: pages.map(({ page, role }) => ({
       title: page.title,

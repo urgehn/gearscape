@@ -34,7 +34,8 @@ const NOT_OF_THE_FORM = ['activity', 'variant', 'summaries', 'tabs', 'tab'];
 // The kinds of a stand-in (Stand.kind of takeover.js): the four of a gear switch the page's tables
 // name (D3), the two of a special-attack weapon they name (D4), then what the bank puts there where
 // they name nothing that is held, and the tool of a skilling setup (skilling/cells.js).
-export const STAND_IN_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo', 'tool']);
+// 'better' is a held switch's own place, given to what the bank holds better (betterSwitch.js).
+export const STAND_IN_KINDS = Object.freeze(['cell', 'listed', 'row', 'fill', 'special', 'carried', 'version', 'job', 'page', 'bank', 'anySpecial', 'swap', 'ammo', 'tool', 'better']);
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const listOf = (value) => (Array.isArray(value) ? value : []);

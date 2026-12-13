@@ -29,8 +29,9 @@
 // of R1 a line says so, "equipment sets: the pages are not saved", and only the figures of its
 // effect lines are held to its quotes.
 //
-// The names the rule of the wiki's order sets apart (order-exceptions.js) are held to the equipment, and
-// the tables variant-rules.json calls modest, or closes, to the saved gear pages.
+// The names the rule of the wiki's order sets apart (order-exceptions.js) and the lesser forms of an item
+// (lesser-forms.js) are held to the equipment, and the tables variant-rules.json calls modest, or closes, to
+// the saved gear pages.
 //
 // The milestones (milestones.json, stage 3b part 1 plan 5.5) are held to the saved pages their
 // quotes stand on (the lead sections of R5 and R6, the notable quest unlocks of R1, the page
@@ -66,6 +67,7 @@ import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
 import { PRAYERS } from '../../src/shared/bosses/prayers.js';
+import { LESSER_FORMS } from '../../src/shared/data/lesser-forms.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
@@ -331,6 +333,13 @@ export function orderExceptionProblems(equipment, bossKeys) {
   ];
 }
 
+// → the names of lesser-forms.js that are no equipment name, each as a problem.
+export function lesserFormProblems(equipment) {
+  const names = new Set(equipment.map((row) => row.name));
+  const written = new Set(LESSER_FORMS.flatMap(({ of, form }) => [of, form]));
+  return [...written].filter((name) => !names.has(name)).map((name) => `lesser-forms.js: "${name}" has no equipment row`);
+}
+
 // variantRules: the curated label rules. pageOf: (title) → a parsed gear page (parsePage()), or null. → the
 // tables the rules call modest, or close, that the page does not have under that label, each as a problem: a
 // table the wiki renamed would lose its mark without a word.
@@ -467,6 +476,7 @@ function main(argv) {
     ...curatedProblems(tables, data),
     ...wearGaps(tables.wearRequirements, { pages: data.wearPages, titles, quests: milestoneQuestsOf(data, tables.questNames) ?? [] }),
     ...orderExceptionProblems(data.equipment, data.bossKeys),
+    ...lesserFormProblems(data.equipment),
     ...ruledTableProblems(tables.variantRules, pageOf),
   ];
   for (const problem of problems) console.log(problem);

@@ -211,13 +211,16 @@ function claimOf(ctx, id, { variant, worn }, { slot, places }, after) {
   const { pick } = after.slots[slot];
   if (pick?.ownedId !== id || !places.has(pick.wikiRow)) return null;
   const now = worn.slots[slot].pick;
-  if (now !== null && !Number.isInteger(now.wikiRow) && losesTo(ctx, slot, id, now.ownedId)) return null;
+  // A lesser form of a listed item (better.js) is worn in that item's place but named on no row of its
+  // own, so for the row the account wears from it counts as off the table, as a fill does.
+  const onTable = now !== null && Number.isInteger(now.wikiRow) && now.lesser === undefined;
+  if (now !== null && !onTable && losesTo(ctx, slot, id, now.ownedId)) return null;
   const withShield = !worn.twoHanded && !after.twoHanded;
   if (round(wholeWorth(variant, after.slots, withShield) - wholeWorth(variant, worn.slots, withShield)) <= 0) return null;
   return {
     row: pick.wikiRow,
     tier: pick.wikiTier ?? 1,
-    from: now?.wikiRow ?? null,
+    from: onTable ? now.wikiRow : null,
     current: now === null ? null : { id: now.ownedId, name: now.name },
     gain: round(WEIGHTS[slot] * (worthOf(pick) - worthOf(now))),
   };

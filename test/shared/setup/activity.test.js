@@ -752,8 +752,13 @@ describe('activity', () => {
     expect(zoned.wilderness).not.toBe(ZONE);
     expect(buildActivity(specOf(pages), activityEnv()).wilderness).toBeNull();
     expect(activity('Vorkath/Strategies').wilderness).toBeNull();
-    // Only a boss is fought in a zone of its own; a Slayer task gets its zone from the master.
-    for (const kind of ['slayerTask', 'monster']) expect(buildActivity(specOf(pages, { kind, wilderness: ZONE }), activityEnv()).wilderness, kind).toBeNull();
+    // Only a boss is fought in a zone of its own; a Slayer task gets its zone from the master, or from
+    // monsters that are fought in the Wilderness alone.
+    const only = { zone: 'task', only: 'master' };
+    for (const kind of ['slayerTask', 'monster']) {
+      expect(buildActivity(specOf(pages, { kind, wilderness: ZONE }), activityEnv()).wilderness, kind).toBeNull();
+      expect(buildActivity(specOf(pages, { kind, wilderness: only }), activityEnv()).wilderness, kind).toEqual(only);
+    }
     for (const given of ['in', true, [ZONE]]) expect(buildActivity(specOf(pages, { wilderness: given }), activityEnv()).wilderness, String(given)).toBeNull();
     // The place changes nothing else of the activity.
     expect({ ...zoned, wilderness: null }).toEqual(buildActivity(specOf(pages), activityEnv()));

@@ -1977,11 +1977,11 @@ describe('engines', () => {
   //         = 1 + 3 + 1 + 2 + 1 + 2 + 1 + 4 = 15
   //   void  doom-of-mokhaiotl 1, kril-tsutsaroth 1, zulrah 2 = 4
   //   sets  chambers-of-xeric 1, the three Dagannoth Kings 1 each, doom-of-mokhaiotl 1,
-  //         kril-tsutsaroth 2, tzkal-zuk 1, vorkath 1, yama 1, zulrah 3 (the switches tab among them;
-  //         its Ranged, Doom's and K'ril's with the Twisted bow, for which the bank holds no arrow: the
-  //         weapon is none of the Void set's, and its empty slot says so) = 1 + 3 + 1 + 2 + 1 + 1 + 1 + 3 = 13
+  //         kril-tsutsaroth 2, tzkal-zuk 1, vorkath 1, yama 1, zulrah 4 (the switches tab among them)
+  //         = 1 + 3 + 1 + 2 + 1 + 1 + 1 + 4 = 14. The bank holds no arrow for its Twisted bow and no
+  //         dart for its atlatl, and wears Karil's crossbow and the Scythe of Vitur there.
   //   early, mid and edge none: no complete set a table names.
-  const TABS_OF_BANK = { early: 0, mid: 0, late: 15, edge: 0, void: 4, sets: 13 };
+  const TABS_OF_BANK = { early: 0, mid: 0, late: 15, edge: 0, void: 4, sets: 14 };
   it.each(Object.keys(TABS_OF_BANK))('selfCheck reports nothing for the six banks: %s', async (bankName) => {
     const { engines, id } = world({ account: holding(bankName) });
 
@@ -2181,11 +2181,10 @@ describe('engines: set tabs', () => {
   it('engines: base, tab, base give their own extras', async () => {
     // Zulrah's tables have no inventory: below each stand the five inventories of the page's
     // example loadouts, whose stand-ins come from what the setup on screen wears. With the sets bank
-    // "Ranged" wears the Twisted bow, which does the job of the Toxic blowpipe in "Ranged Only" and
-    // leaves its slot to food; "Max Magic & Ranged" packs the Ranged gear that setup wears, so the slot of
-    // the bow carries the weapon of the Magic setup. "Ranged · Crystal armour" wears the Bow of
-    // Faerdhinen, which covers the blowpipe in its turn: the Twisted bow is carried where the wiki packs it, and the Masori takes the Karil's pieces
-    // that Ranged wears and the tab does not.
+    // "Ranged" wears Karil's crossbow (the Twisted bow has no arrows there), which does the job of the Toxic
+    // blowpipe in "Ranged Only" and leaves its slot to food. "Ranged · Crystal armour" wears the Bow of
+    // Faerdhinen, which is not charged: the blowpipe's slot takes the crossbow, with its bolt racks. In "Max
+    // Magic & Ranged" the Masori takes the Karil's pieces that Ranged wears and the tab does not.
     const { engines, id } = world({ account: holding('sets') });
     const standsOf = (view, from) => view.extras.find((extra) => extra.from === from).cells.filter((cell) => cell?.standIn).map((cell) => [cell.ref.wikiName, cell.chosen.wikiName]);
     const blowpipeOf = (view, from) => {
@@ -2197,13 +2196,12 @@ describe('engines: set tabs', () => {
     const tab = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED_CRYSTAL));
     const again = await engines.setup(id, ask(ZULRAH, ZULRAH_RANGED));
 
-    expect(base.result.slots.weapon.pick.name).toBe('Twisted bow');
+    expect(base.result.slots.weapon.pick.name).toBe("Karil's crossbow");
     expect(tab.result.slots.weapon.pick.name).toBe('Bow of Faerdhinen (inactive)');
     expect(standsOf(base, 'Ranged Only')).toEqual([]);
-    expect(blowpipeOf(base, 'Ranged Only')).toEqual(['spare', 'Shark', 'Twisted bow']);
-    expect(standsOf(tab, 'Ranged Only')).toEqual([]);
-    expect(blowpipeOf(tab, 'Ranged Only')).toEqual(['spare', 'Shark', 'Bow of Faerdhinen (inactive)']);
-    expect(standsOf(base, 'Max Magic & Ranged')).toEqual([['Twisted bow', 'Sanguinesti staff']]);
+    expect(blowpipeOf(base, 'Ranged Only')).toEqual(['spare', 'Shark', "Karil's crossbow"]);
+    expect(standsOf(tab, 'Ranged Only')).toEqual([['Toxic blowpipe', "Karil's crossbow"], ['Extended anti-venom+(4)', 'Bolt rack']]);
+    expect(standsOf(base, 'Max Magic & Ranged')).toEqual([]);
     expect(standsOf(tab, 'Max Magic & Ranged')).toEqual([
       ['Masori body (f)', "Karil's leathertop"], ['Masori chaps (f)', "Karil's leatherskirt"], ['Masori mask (f)', "Karil's coif"],
     ]);
@@ -3695,6 +3693,22 @@ describe('engines: the Wilderness rule', () => {
       expect(shown.result.risk, account.sections.slayer.source).toBeNull();
       expect(codesOf(shown.result.notes).filter((code) => RISK_CODE.test(code) || code === 'WILDERNESS_TASK')).toEqual([]);
     }
+  });
+
+  it('engines: a Slayer activity whose monsters Krystilia alone assigns has the profile of zone task without any task, and its switch turns the rule off', async () => {
+    const LAVA = 'slayer:lava dragons';
+    const { engines, id, settings } = world({ account: holding('late') });
+    const view = await engines.setup(id, ask(LAVA));
+    expect(lastBuilt()[1]).toMatchObject({ zone: 'task', wilderness: true, wildernessTask: false, task: null, risk: { zone: 'task', kept: 3, limit: 25000, on: true } });
+    expect(view.variants.find((variant) => variant.isDefault)).toMatchObject({ label: 'Ranged (Wilderness Slayer)', forced: true });
+    expect(view.result.risk).toMatchObject({ zone: 'task', on: true, active: true });
+    expect(view.result.notes).toContainEqual(reason('WILDERNESS_ONLY', { why: 'master' }));
+    expect(codesOf(view.result.notes)).toContain('RISK_TOTAL');
+
+    settings.more = { wildernessRiskOff: [LAVA] };
+    const off = await engines.setup(id, ask(LAVA));
+    expect(off.result.risk).toMatchObject({ zone: 'task', on: false, active: false });
+    expect(codesOf(off.result.notes)).toEqual(expect.arrayContaining(['WILDERNESS_ONLY', 'RISK_MODE_OFF']));
   });
 
   it('engines: a task from RuneLite\'s config with the location "Wilderness" and no master gets the profile of zone task; the location "Taverley Dungeon" none; a Krystilia task from the exporter as before', async () => {

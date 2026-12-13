@@ -339,16 +339,19 @@ describe('upgrades: the engine decides', () => {
     expect(namesOf(await upgradesOf(held, { Alpha: { slots }, Beta: { slots } }))).toEqual([]);
   });
 
-  it('a weapon that costs the setup more in another slot than it gains is left out', async () => {
-    // The shortbow is on no list and fires the listed arrows; for the crossbow the bank has no bolts.
+  it('a crossbow the bank holds no bolts for is not offered: readiness would not let the setup wear it', async () => {
+    // Weapon readiness is uniform across the Setup card and the Upgrades page, so the page will never
+    // recommend a weapon the card would refuse to equip. The bank has arrows but no bolts, so none of the
+    // crossbows can be worn and none are offered; the arrow-firing Twisted bow is both wearable and offered.
     const slots = { ...WHOLE, weapon: ['Toxic blowpipe', 'Twisted bow', 'Dragon crossbow', 'Armadyl crossbow', 'Rune crossbow'], ammo: ['Rune arrow'] };
     const account = accountWith({ bank: [...FILLED.filter((id) => id !== WHIP), MAGIC_SHORTBOW].map((id) => ({ id, qty: 1 })).concat({ id: RUNE_ARROW, qty: 2000 }), skills: levels(99), quests: QUESTS });
     const bosses = { Alpha: { label: 'Ranged', slots }, Beta: { label: 'Ranged', slots } };
     const names = namesOf(await upgradesOf(account, bosses));
 
-    // The fifth choice gains 3 × 0.15 and loses the 0.5 of the arrows; the third and the fourth gain more.
+    expect(names).toContain('Twisted bow');
+    expect(names).not.toContain('Dragon crossbow');
+    expect(names).not.toContain('Armadyl crossbow');
     expect(names).not.toContain('Rune crossbow');
-    expect(names).toEqual(expect.arrayContaining(['Twisted bow', 'Dragon crossbow', 'Armadyl crossbow']));
   });
 
   it('the same item in another form is held: an ornamented one, and one marked as of no use', async () => {

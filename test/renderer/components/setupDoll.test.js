@@ -236,11 +236,12 @@ describe('From my bank', () => {
     const markup = draw(withWarning());
     const marks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, marksIn(slotOf(markup, slot))]));
 
-    // Vorkath for the mid bank: the helm, the boots and the ring are estimates; the shield is
-    // needed against dragonfire; the bolts carry a warning.
+    // Vorkath for the mid bank: the helm and the boots are estimates (the ring is the plain form of
+    // the listed Archers ring (i), and stands at its row); the shield is needed against dragonfire;
+    // the bolts carry a warning.
     expect(marks).toEqual({
       weapon: [], shield: ['required'], head: ['estimate'], cape: [], neck: [], ammo: ['warning'],
-      body: [], legs: [], hands: [], feet: ['estimate'], ring: ['estimate'],
+      body: [], legs: [], hands: [], feet: ['estimate'], ring: [],
     });
     expect(cardOf(markup, 'tip-doll-shield')).toContain('<span class="tip-state tip-state-required">required</span>');
     expect(cardOf(markup, 'tip-doll-head')).toContain('<span class="tip-state tip-state-other">estimate</span>');

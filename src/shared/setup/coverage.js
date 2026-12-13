@@ -2,6 +2,7 @@
 // of an activity's variants that follows from it. The numbers of 8.2 stand in this file and
 // nowhere else; they are judgements, and the default variant of every activity hangs on them.
 
+import { passedModest } from './pastModest.js';
 import { isTab } from './strip.js';
 
 // How much a slot counts. The special-attack list is not worn and has no weight.
@@ -58,10 +59,11 @@ export function isPartialTable(listedSlots) {
   return slots.size < MIN_FULL_SLOTS || !slots.has('body') || !slots.has('legs');
 }
 
-// picks: { [wornSlot]: { wikiRow, wikiTier, above? } | null }, the pick of each slot. wikiRow is null
+// picks: { [wornSlot]: { wikiRow, wikiTier, above?, lesser? } | null }, the pick of each slot. wikiRow is null
 //   for a FILL_STAT pick, and a slot without a pick is null or left out. A pick worn in the place
 //   of a listed item that is not as good (`above`, better.js) counts as that item does: the
-//   list is covered as well with it.
+//   list is covered as well with it. A lesser form of a listed item (`lesser`, lesserForms.js) stands
+//   directly below that one, and counts a tier less.
 // listedSlots: the slots the table has a list for; its two weapon lists are the one slot
 //   `weapon`. twoHanded: the picked weapon takes both hands.
 // → { coverage, filled, higher, listed }: Σ w·value / Σ w over the listed slots, where a wiki pick is
@@ -85,7 +87,7 @@ export function coverageOf(picks, listedSlots, twoHanded) {
     const fromWiki = Number.isInteger(row);
     if (fromWiki) filled += 1;
     if (fromWiki && !Number.isInteger(pick.wikiRow)) higher += 1;
-    value += WEIGHTS[slot] * (fromWiki ? q(row, tier ?? 1) : Q_FILL);
+    value += WEIGHTS[slot] * (fromWiki ? q(row, (tier ?? 1) + (pick.lesser === undefined ? 0 : 1)) : Q_FILL);
   }
   return { coverage: weight === 0 ? 0 : value / weight, filled, higher, listed: slots.length };
 }
@@ -108,7 +110,8 @@ const isPreferred = (summary) => summary.preferred === true;
 // What two tables must share for one to be compared with the other by coverage alone.
 const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(summary), isUnmet(summary), holdsListedWeapon(summary)].join();
 
-// summaries: [VariantSummary] in wiki order.
+// summaries: [VariantSummary] in wiki order. past: false leaves out the rule of a bank past a table for
+// modest gear (pastModest.js), so that what it changes can be told.
 // → a new list of the same summaries, the best default first. Table variants: those that list
 // only a part of a setup after every whole one; then those with a special-purpose label (a
 // diary task, a speedrun, a pure, one phase or one part of a fight) after every table the wiki
@@ -137,7 +140,7 @@ const footing = (summary) => [isPartial(summary), isSpecial(summary), isAvoided(
 //              below that table's. Of several the best is moved, and nothing passes a forced table.
 // A set tab or a switches tab (setTabs.js) is left out, whatever its coverage: a tab is never the
 // default (the set alternative plan, D18). The engines never hand one in; this is a guard.
-export function orderVariants(summaries) {
+export function orderVariants(summaries, { past = true } = {}) {
   const given = (Array.isArray(summaries) ? summaries : []).filter((summary) => summary !== null && typeof summary === 'object' && !isTab(summary));
   const place = new Map(given.map((summary, i) => [summary, i]));
   const tables = given.filter((summary) => summary.kind !== 'example');
@@ -161,5 +164,8 @@ export function orderVariants(summaries) {
       && score(first) - score(summary) <= PREFER_WITHIN + FLOAT_SLACK);
     if (at > 0) tables.unshift(...tables.splice(at, 1));
   }
+  // A bank past the modest table that is first opens the strongest table of its style (pastModest.js).
+  const passed = past ? passedModest(tables) : null;
+  if (passed !== null) tables.unshift(...tables.splice(tables.indexOf(passed.opens), 1));
   return [...tables.filter(isForced), ...examples.filter(isForced), ...tables.filter((summary) => !isForced(summary)), ...examples.filter((summary) => !isForced(summary))];
 }
