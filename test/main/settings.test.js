@@ -20,6 +20,7 @@ const DEFAULTS = {
   bossSort: 'name',
   favoriteBosses: [],
   theme: 'default',
+  completionSound: true,
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,
@@ -374,6 +375,19 @@ describe('the Setup Advisor settings', () => {
     await fs.writeFile(file, JSON.stringify({ theme: 'midnight', assumePotions: false }));
 
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
+  });
+
+  it('stores whether the completion sound plays, on by default', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(DEFAULT_SETTINGS.completionSound).toBe(true);
+
+    expect((await settings.set({ completionSound: false })).completionSound).toBe(false);
+    expect((await readFromDisk()).completionSound).toBe(false);
+    expect((await settings.set({ completionSound: true })).completionSound).toBe(true);
+    // A value that is not a boolean is left as it is.
+    await settings.set({ completionSound: false });
+    expect((await settings.set({ completionSound: 'yes', assumePotions: false })).completionSound).toBe(false);
   });
 
   it('drops a stored value that is not valid and keeps the rest of the file', async () => {

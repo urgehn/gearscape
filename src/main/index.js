@@ -25,6 +25,7 @@ import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
+import { createProgressWatch } from './progressWatch.js';
 import { createSettings } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
 import {
@@ -222,9 +223,14 @@ async function createServices() {
   // What it has to say it sends to the window itself. It only ever sends an event: the window
   // is never raised, focused or flashed for a new task.
   const slayerWatch = createSlayerWatch({ settings, emit: sendToWindow });
+  // Sends 'progress-completed' when the active account finishes a quest, a diary tier or a Combat
+  // Achievement task. The renderer answers it with a short sound, unless the sound is muted.
+  const progressWatch = createProgressWatch({ emit: sendToWindow });
   const lookAtTask = () => {
     const state = sync.state();
-    slayerWatch.observe(store.get(state.activeId), state);
+    const account = store.get(state.activeId);
+    slayerWatch.observe(account, state);
+    progressWatch.observe(account, state);
   };
   const sync = createSync({
     settings,

@@ -140,6 +140,21 @@ function appearanceSection({ settings }) {
   </section>`;
 }
 
+// Whether a short sound plays when the active account finishes something (the completion-sound
+// feature). On by default; the renderer plays it for anything but a stored false, so an unchecked
+// box is the mute. The sound is synthesised in the renderer (renderer/sound.js); the main process
+// only tells the renderer that something was finished.
+const SOUND_TEXT = 'A short chime when you finish a Slayer task, an Achievement Diary tier, a quest or a Combat Achievement.';
+function soundSection({ settings }) {
+  return html`<section class="card">
+    <div class="card-header"><div class="card-title">Sounds</div></div>
+    <div class="option-row"><label class="option"><input type="checkbox" data-input="completion-sound"${
+      settings.completionSound !== false ? html` checked` : ''
+    }> Play a sound when something is completed</label></div>
+    <div class="setting-line text-muted">${SOUND_TEXT}</div>
+  </section>`;
+}
+
 // The labels of the two settings of the Wilderness rule and of their options (the Wilderness spec's
 // 6.7): UI text. Their help texts are sentences of the reason catalogue (RISK_SETTING_HELP, and the
 // wiki's rule RISK_KEPT_RULE under the items kept).
@@ -373,6 +388,7 @@ export default {
       ${runeliteSection(data, state)}
       ${accountsSection(data, state)}
       ${appearanceSection(data)}
+      ${soundSection(data)}
       ${slayerSection(data)}
       ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
@@ -464,6 +480,11 @@ export default {
     // The check box of the Slayer card. Only a box that is checked turns the setting on.
     'slayer-auto-open'(ctx, value) {
       return saveSettings(ctx, { slayerAutoOpen: value === true });
+    },
+
+    // The check box of the Sounds card. Only a box that is checked keeps the sound on.
+    'completion-sound'(ctx, value) {
+      return saveSettings(ctx, { completionSound: value === true });
     },
 
     // The theme picker (appearanceSection). The root carries the choice at once (renderer/theme.js),

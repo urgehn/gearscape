@@ -35,6 +35,7 @@ import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
+import { playChime } from './sound.js';
 import { createStore } from './store.js';
 import { applyTheme } from './theme.js';
 import { tipWiring } from './tooltips.js';
@@ -418,11 +419,25 @@ const GLOBAL = {
 // window is not raised or focused.
 function taskChanged(payload) {
   const { banner, view, account } = store.get();
+  // A finished task is a completion, so it is one of the things the completion sound marks.
+  if (payload?.kind === 'done') chimeIfOn();
   const next = bannerAfter(payload, { banner, viewId: view, accountId: account?.id ?? null });
   store.set({ banner: next.banner });
   if (!next.open) return;
   const shown = view === SLAYER_VIEW ? loader.reload() : navigate(SLAYER_VIEW);
   shown.catch((error) => console.error('The Slayer view could not be brought up:', error));
+}
+
+// Plays the completion sound unless it is muted. The setting is read each time: completions are
+// rare, and this way a change takes effect without a restart. The default, and anything but a
+// stored false, plays. A failure to read the setting is logged and nothing is played.
+function chimeIfOn() {
+  api.settings
+    .get()
+    .then((settings) => {
+      if (settings?.completionSound !== false) playChime();
+    })
+    .catch((error) => console.error('The completion sound could not be played:', error));
 }
 
 // Runs the handler for a data-action or data-input name. A handler may be
@@ -621,6 +636,9 @@ async function start() {
     loader.reloadSoon();
   });
   api.on('slayer-task-changed', taskChanged);
+  // The active account finished a quest, a diary tier or a Combat Achievement task: mark it with
+  // the completion sound. Nothing on screen changes; the next sync reloads the views as ever.
+  api.on('progress-completed', () => chimeIfOn());
   api.on('sync-status', (sync) => {
     store.set({ sync });
     if (reloadsOn(loader.shown().view, 'sync-status')) loader.reloadSoon();
