@@ -37,7 +37,7 @@ import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
 import { fold } from './fold.js';
-import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage } from './foundOnly.js';
+import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { prayerCard } from './prayerCard.js';
 import { itemIcon } from './itemIcon.js';
 import { PROVENANCE_CLASSES, quietReasonLine, reasonText } from './reasonLine.js';
@@ -379,9 +379,10 @@ function packOf(inventory, { now, bank, notFound }, key) {
   const shown = foundOnly(inventory);
   const line = notFoundFold(inventory, { open: notFound, key, now });
   const risk = riskNotes(inventory, now, quietReasonLine);
-  // The lines close the panel, at the width of the grid; without a grid they stand alone.
+  // The lines close the panel, at the width of the grid; without a grid they stand alone. What the full
+  // trip packed is said once above it.
   const after = line === '' && risk === '' ? '' : html`${line}${risk}`;
-  return drawsAnything(shown) ? invPanel(shown, now, key, after) : after;
+  return html`${tripLines(inventory, now, quietReasonLine)}${drawsAnything(shown) ? invPanel(shown, now, key, after) : after}`;
 }
 
 // The wiki inventories of the variant: the one chosen, with a tab for each where there are several,

@@ -46,7 +46,7 @@ describe('invPanel', () => {
   it('marks each slot with the status of its item, as the full list does', () => {
     const inventory = vorkath();
     const slots = slotsIn(draw(inventory));
-    const CLASSES = { owned: 'inv-owned', partial: 'inv-partial', otherDose: 'inv-other-dose', substitute: 'inv-substitute', spare: 'inv-substitute', placeholder: 'inv-placeholder', missing: 'inv-missing', unresolved: 'inv-unresolved' };
+    const CLASSES = { owned: 'inv-owned', partial: 'inv-partial', otherDose: 'inv-other-dose', substitute: 'inv-substitute', spare: 'inv-substitute', trip: 'inv-substitute', placeholder: 'inv-placeholder', missing: 'inv-missing', unresolved: 'inv-unresolved' };
 
     inventory.cells.forEach((cell, i) => {
       if (cell === null) {
@@ -90,6 +90,11 @@ describe('invPanel', () => {
     inventory.cells.forEach((cell, i) => {
       if (cell === null) return;
       const card = slotsIn(markup)[i];
+      // A slot the full trip packs holds nothing of the wiki's item, and counts nothing.
+      if (cell.status === 'trip' && cell.have === null) {
+        expect(card, String(i)).not.toContain('tip-counts');
+        return;
+      }
       expect(card, String(i)).toContain(`<div class="tip-counts"><span class="tip-count"><span class="tip-count-label">found</span> ${formatNumber(cell.have)}</span><span class="tip-count"><span class="tip-count-label">needed</span> ${formatNumber(cell.need)}</span></div>`);
     });
     // A count that is not known is a dash, never 0.

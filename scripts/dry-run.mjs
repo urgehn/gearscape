@@ -26,7 +26,8 @@
 //
 // Every setup of both passes is also held against the table of required Slayer items by a
 // check of the dry run's own (scripts/dry-run-required.mjs), which reads the table, the bank
-// and the account's sections itself and asks the app's selection for nothing.
+// and the account's sections itself and asks the app's selection for nothing. It also reads which
+// bosses are only fought on a Slayer task, and holds each of their setups to being for one.
 //
 // The route pass of Getting there (measureTravel, scripts/dry-run-travel.mjs) then asks
 // engines.travel() for every boss, every Slayer task and every monster the row "Killing" offers,
@@ -98,7 +99,7 @@ import { datasetValues, readQuestNames, readTravelList, writeDatasetCache } from
 import { readTables } from './data/validate-curated.mjs';
 import { readSlayerTables } from './data/validate-slayer.mjs';
 import { measureProgressPass, ownRun, progressCheckData, progressReportLines, progressRuns, progressVerdict } from './dry-run-progress.mjs';
-import { diaryKey, requiredCheck, requiredCheckData } from './dry-run-required.mjs';
+import { diaryKey, isTaskOnly, requiredCheck, requiredCheckData, taskOnlyProblems } from './dry-run-required.mjs';
 import { switchCheck, switchCheckData, switchReportLines, switchTally, switchVerdict } from './dry-run-sets.mjs';
 import {
   OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
@@ -108,7 +109,7 @@ import { testAccount } from './smoke-profile.mjs';
 
 // The check of required items, the route pass, the Wilderness pass and the progress pass are modules
 // of their own; a caller finds them here with the passes.
-export { requiredCheck, requiredCheckData, requiredProblems } from './dry-run-required.mjs';
+export { requiredCheck, requiredCheckData, requiredProblems, taskOnlyProblems } from './dry-run-required.mjs';
 export {
   GOLDEN_WAYS, TRAVEL_BUDGETS_MS, TRAVEL_FORMS, goldenCheck, measureTravelPass, travelAccount, travelCheck, travelCheckData, travelRuns, travelVerdict,
 } from './dry-run-travel.mjs';
@@ -513,7 +514,7 @@ function checkSwitches(switches, data, account, views, where) {
 // cache: the folder of the cache. account: the account to run for; it is kept in memory and
 // nowhere else. tables: the curated tables of the app.
 // → { stats, problems }: the figures of dryRunReport(), and the lines of the self check and of
-// the check of required items.
+// the checks of required items and of the bosses that are only fought on a Slayer task.
 export async function measureDryRun({ cache, account, tables }) {
   const turns = stretches();
   const { network, names, values, held, settings, engines } = await offlineEngines({ cache, tables, yieldImpl: turns.yieldImpl });
@@ -540,6 +541,8 @@ export async function measureDryRun({ cache, account, tables }) {
   const setups = { built: 0, threw: 0 };
   const required = requiredTally();
   const requiredFaults = [];
+  // What taskOnlyProblems() reads of each setup; judged below, when the catalogue is at hand.
+  const onTaskRead = [];
   let variants = 0;
   let slowestSetup = 0;
   const setupOf = async (activityId, variantId, mode) => {
@@ -566,6 +569,7 @@ export async function measureDryRun({ cache, account, tables }) {
         setups.built += 1;
         tally(view.result, counts);
         extras ??= view.extras;
+        onTaskRead.push({ id: row.activityId, where: `${row.activityId} ${variantId} ${mode}`, view: { taskSwitch: view.taskSwitch, result: { context: view.result.context, notes: view.result.notes } } });
         // What the boss asks of a setup by the table of required items, by this script's own reading.
         const asked = requiredCheck({ view, account, data });
         required.add(asked);
@@ -584,6 +588,11 @@ export async function measureDryRun({ cache, account, tables }) {
 
   const { catalogue, weaponOrder, idOf } = catalogueOf(values, tables);
   const gearPages = listOf(values['gear-tables']?.order).map((title) => values['gear-tables'].pages[title]);
+  const entries = new Map(catalogue.bosses.map((boss) => [boss.activity?.id ?? null, boss]));
+  const taskFaults = onTaskRead.flatMap(({ id, where, view }) => {
+    const wrong = taskOnlyProblems(view, entries.get(id));
+    return wrong.length === 0 ? [] : [`${where}: ${wrong.join('; ')}`];
+  });
   const stats = {
     datasets: Object.fromEntries(names.map((name) => [name, sizeOf(name, values[name])])),
     itemValues: valuedRows(values['item-index']),
@@ -612,6 +621,7 @@ export async function measureDryRun({ cache, account, tables }) {
     }),
     violations: check.value.length,
     required: required.sum,
+    taskOnly: { bosses: catalogue.bosses.filter(isTaskOnly).length, offTask: taskFaults.length },
     requests: network.attempted(),
     ms: {
       datasetBuild: warm.ms,
@@ -622,7 +632,7 @@ export async function measureDryRun({ cache, account, tables }) {
       longestStretch: turns.longest(),
     },
   };
-  return { stats, problems: [...check.value, ...requiredFaults] };
+  return { stats, problems: [...check.value, ...requiredFaults, ...taskFaults] };
 }
 
 // Invented figures of a task that is under way. The pass shows them and reads none.
@@ -1216,6 +1226,8 @@ export function dryRunReport(stats) {
   line('required rows reported missing', stats.required?.missing);
   line('required rows not reported', stats.required?.notReported);
   line('weapon rows not judged', stats.required?.notJudged);
+  line('bosses that are only fought on a Slayer task', stats.taskOnly?.bosses);
+  line('setups that are wrong about being only for a task', stats.taskOnly?.offTask);
   line('requests attempted', stats.requests);
   for (const [key, label] of TIMES) line(`ms ${label}`, stats.ms[key]);
 
@@ -1298,6 +1310,8 @@ export function dryRunVerdict(stats) {
 
   const notReported = stats.required?.notReported ?? 0;
   if (notReported > 0) why.push(`${plural(notReported, 'required row was', 'required rows were')} not reported`);
+  const offTask = stats.taskOnly?.offTask ?? 0;
+  if (offTask > 0) why.push(`${plural(offTask, 'setup is', 'setups are')} wrong about being only for a Slayer task`);
   if (stats.requests > 0) why.push(`${plural(stats.requests, 'request was', 'requests were')} attempted`);
   for (const [key, label] of TIMES) {
     if (!Object.hasOwn(BUDGETS_MS, key)) continue;

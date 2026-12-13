@@ -27,6 +27,8 @@ export const TIP_STATES = Object.freeze({
   switch: ['tip-state-other', 'switch'],
   // More to heal with in a slot that has nothing of its own to hold (INV_SPARE).
   spare: ['tip-state-other', 'more healing'],
+  // What GearScape packs from the bank in a slot of the full trip (TRIP_SLOT).
+  trip: ['tip-state-other', 'from your bank'],
 });
 
 // → the attributes that tie an element to its card: the id of the card in data-tip, which

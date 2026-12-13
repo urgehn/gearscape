@@ -56,6 +56,8 @@ function articleOf(name) {
   if (/^the\s/i.test(text)) return '';
   return /^[aeiou]/i.test(text) && !YOU_OR_WON.test(text) ? 'an ' : 'a ';
 }
+// The task a setup is for, with its article: "a Dust Devils task", "a Slayer task" without a name.
+const namedTask = (params) => (has(params.task) ? `${articleOf(params.task)}{task} task` : 'a Slayer task');
 
 // A word that follows a count, in the form the count asks for: "1 slot", "11 slots".
 const counted = (count, one, many) => (count === 1 ? one : many);
@@ -256,6 +258,37 @@ const coveredLead = (params) => (params.how === 'worn' || params.why === 'worn'
   : '{by} is packed already and does the job of {wikiItem}.');
 const covered = refusing((params) => (['worn', 'grid'].includes(params.how) ? null : 'how'), coveredLead);
 // A slot with nothing of its own to hold takes more to heal with, and says why it was free.
+// A slot of the full trip: why it was free, then what it holds. An item that stands in fills two slots at
+// most; a method's item the bank lacks gives up all of its slots. A slot the bank could not fill for the
+// wiki's item says why, as a spare slot does: what does its job (by, worn or packed: how), or that the bank
+// holds no more.
+const TRIP_WHY = {
+  free: 'The wiki leaves this slot free.',
+  none: '{item} was not found in your synced bank.',
+  stand: 'A stand-in for {item} fills two slots at most.',
+  method: 'This method needs {item}, which was not found in your synced bank.',
+  done: 'The job of {item} is done already.',
+  short: 'Your synced bank holds no more {item}.',
+  unmatched: 'The wiki lists \u201c{item}\u201d, which GearScape could not match to an item.',
+  room: 'The wiki packs food in this slot.',
+  packed: 'The wiki gives no inventory for this setup.',
+};
+const TRIP_WHAT = {
+  food: 'Food from your synced bank.',
+  restore: 'A prayer restore from your synced bank.',
+  boost: 'A boost from your synced bank.',
+  protection: 'Protection from your synced bank.',
+  out: 'A way out from your synced bank.',
+  special: 'The special-attack weapon of this setup, from your synced bank.',
+  runes: 'For the runes of your spell, from your synced bank.',
+  required: 'Needed for {against}.',
+};
+// Without why, what several slots hold (the line of the full list for an item packed in more than one).
+const tripSlot = refusing(
+  (params) => (has(params.why) && !Object.hasOwn(TRIP_WHY, params.why) ? 'why' : !Object.hasOwn(TRIP_WHAT, params.what) ? 'what'
+    : has(params.by) && !['worn', 'grid'].includes(params.how) ? 'how' : null),
+  (params) => `${!has(params.why) ? '' : params.why === 'done' && has(params.by) ? `${coveredLead({ ...params, wikiItem: params.item }).replaceAll('{wikiItem}', '{item}')} ` : `${TRIP_WHY[params.why]} `}${TRIP_WHAT[params.what]}`,
+);
 const spare = refusing(
   (params) => {
     if (!['worn', 'grid', 'short', 'none', 'unmatched'].includes(params.why)) return 'why';
@@ -783,6 +816,10 @@ const CATALOGUE = {
   // A piece of a group of two (Elite void top, Void knight top) worn where the list names the other.
   SET_PIECE_FOR: ['RULE', 'info', 'ownedName wikiName set', '', "Your {ownedName} counts for the {set} set in the place of the wiki's {wikiName}."],
 
+  // A Slayer helmet worn where a row of required items locks the head slot and also names a plain item
+  // that protects (the rulings of the full trip, A3). It is not said of a bonus: off a task there is none.
+  HELMET_PROTECTS: ['RULE', 'info', 'helmet against item', '', 'The {helmet} protects against {against}, so this setup needs no {item}.'],
+
   // 9.3 Skip reasons (attached to passed-over items)
   NOT_FOUND: ['ACCOUNT', 'info', 'item', '', '{item}: not found in your synced bank.'],
   SKIP_CANT_WEAR: ['ACCOUNT', 'info', 'item requirement have', '', '{item}: needs {requirement}. You have {have}.'],
@@ -790,6 +827,8 @@ const CATALOGUE = {
     other: '{item}: only works on a matching Slayer task. Your task is {task}.',
     none: '{item}: only works on a Slayer task. You have none.',
     unknown: '{item}: only works on a matching Slayer task. Your task is not known.',
+    // The setup is for a task the account is not known to be on (forTask() of bosses/onTask.js).
+    setup: (params) => `{item}: only works on a matching Slayer task. This setup is for ${articleOf(params.task)}{task} task.`,
   })],
   SKIP_CONDITION: ['WIKI', 'info', 'item text', '',
     '{item}: the wiki lists it with the note \u201c{text}\u201d, which does not apply to this setup.'],
@@ -863,6 +902,14 @@ const CATALOGUE = {
   )],
   ON_TASK_UNKNOWN: ['ACCOUNT', 'warn', '', 'mode',
     byMode('Your Slayer task is not known, so task-only items are left out.', 'Your Slayer task is not known.')],
+  // A setup that is for a task, whatever the account is on (the rulings of the full trip, A1 and A2): of
+  // a boss that is fought on no other time, and of a Slayer category. Where the account is known to be
+  // on the category's task, ON_TASK says so instead. Without a name the data has nothing for the task.
+  TASK_ONLY: ['WIKI', 'info', '', '', 'Only fought on a Slayer task, so this setup is for a task.'],
+  TASK_FOR: ['RULE', 'info', '', 'task mode', byMode(
+    (params) => `This setup is for ${namedTask(params)}, so task-only items are included.`,
+    (params) => `This setup is for ${namedTask(params)}.`,
+  )],
   WEAR_NOT_CHECKED: ['RULE', 'info', '', '',
     'Level and quest requirements for wearing these items are not checked unless a line says so.'],
   // `at` is shown as the time that has passed since. That is the bank's age only for a source
@@ -914,8 +961,8 @@ const CATALOGUE = {
   // With `item`, the set's enhancer, what the wiki says of the set worn with it.
   SET_EFFECT: ['WIKI', 'info', 'set effect', 'item', (params) => (has(params.item) ? 'The wiki on the {set} set with the {item}: {effect}' : 'The wiki on the {set} set: {effect}')],
   SET_CHARGE_FIRST: ['ACCOUNT', 'warn', 'set items', '', 'The {set} set gives its bonus only once these are made ready for use: {items}.'],
-  SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '',
-    'On your {task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.'],
+  SET_TASK_HELM: ['RULE', 'warn', 'set helmet task', '', (params) =>
+    `On ${articleOf(params.task)}{task} task the {set} set takes the head slot, so this setup leaves out the bonus of the {helmet} found in your synced bank.`],
   // `sets` and `tabs`: one set for each tab, in the order the tabs stand.
   SET_OFFERED: ['ACCOUNT', 'info', 'sets tabs', '', setOffered],
   VOID_NOT_LISTED: ['WIKI', 'info', 'activity', '',
@@ -986,6 +1033,20 @@ const CATALOGUE = {
   // wiki has no inventory, and says what to bring (skilling/pack.js).
   INV_NOT_FOUND: ['ACCOUNT', 'info', 'n', 'bring', (params) =>
     `{n} ${counted(params.n, 'item', 'items')} ${params.bring === true ? 'the wiki says to bring' : "from the wiki's inventory"} ${counted(params.n, 'was', 'were')} not found in your synced bank.`],
+  // The full trip (trip.js): what GearScape packs in the slots the wiki leaves free, the slots of what the
+  // bank cannot give, and those a stand-in or a method the bank lacks gives up. Above the grid: what was
+  // added, that the bank ran out, a method the bank lacks, a limit that stopped the fill, a setup the wiki
+  // packs nothing for, and runes nobody names. On a slot: why it was free, and what it holds.
+  // replaced: some of the slots held an item of the wiki's that the bank cannot give, and were not free.
+  TRIP_FILLED: ['ACCOUNT', 'info', 'n items', 'replaced', (params) => `{n} ${params.replaced === true ? '' : 'free '}${counted(params.n, 'slot', 'slots')} filled from your bank: {items}.`],
+  // food: the bank has prayer restores left, beyond the share, and nothing to heal with. none: the setup
+  // holds none of it from the bank at all.
+  TRIP_EMPTY: ['ACCOUNT', 'info', 'n', 'food none', (params) => `Your synced bank has no ${params.none === true ? '' : 'more '}${params.food === true ? 'food' : 'food or prayer restores'}, so {n} ${counted(params.n, 'slot stays', 'slots stay')} free.`],
+  TRIP_METHOD: ['ACCOUNT', 'warn', 'item', '', 'This method needs {item}, which was not found in your synced bank.'],
+  TRIP_LIMIT: ['RULE', 'info', 'item limit', '', '{item} costs more than {limit} to lose, so it stays in the bank.'],
+  TRIP_NO_WIKI: ['RULE', 'info', '', 'borrowed', plus('The wiki gives no inventory for this setup.', 'borrowed', ' This one is from the same page.')],
+  TRIP_RUNES: ['RULE', 'info', '', 'pouch', (params) => (params.pouch === true ? 'Fill the rune pouch with the runes for your spell.' : 'Bring the runes for your spell.')],
+  TRIP_SLOT: ['RULE', 'info', 'what', 'why item against by how', tripSlot],
 
   // 9.7 Readiness reasons (boss list)
   REQ_MET: ['ACCOUNT', 'info', 'text', '', 'Met: {text}.'],
@@ -1465,6 +1526,9 @@ const NUMBER_FORMATS = {
   TOOL_BETTER: { price: formatGp },
   INV_SUB_SHORT: { have: formatNumber, need: formatNumber },
   INV_SPARE: { have: formatNumber, need: formatNumber },
+  TRIP_FILLED: { n: formatNumber },
+  TRIP_EMPTY: { n: formatNumber },
+  TRIP_LIMIT: { limit: formatGp },
   GP_GUIDE: { gp: formatGp },
   EXPERIENCE: { kc: formatNumber, pb: formatSeconds },
   // The Wilderness plan's 5.4: a limit, a game value and a level in full, a price or a loss as

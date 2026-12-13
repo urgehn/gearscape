@@ -12,6 +12,10 @@
 //     setup then wears the wiki's list and nothing else.
 // SetupCall    { activity, variant, taskCtx: { onTask, taskName, category }, kcOf(bossKey),
 //                zone, wilderness, wildernessTask, summaries?, task?, monster? }
+//   taskCtx: the Slayer task the setup is built as on. onTask: true | false | 'unknown'. Where it is for a
+//     task the account is not known to be on (forTask() of bosses/onTask.js: a Slayer category, a boss
+//     that is only fought on a task), `own` is what the account's own task says, false or 'unknown';
+//     left out everywhere else. `only`: the boss is only fought on a task.
 //   zone: 'in' | 'approach' | 'task' | null, where the activity is done (the Wilderness spec's
 //     3.4): a boss's own zone, else 'task' for an activity of a Wilderness task and for one whose
 //     monsters are fought in the Wilderness alone, else null.
@@ -187,14 +191,15 @@ export function tradeOfId(ctx, id) {
 // → ReqContext for evaluateReq(): the account and what it holds from the context, the kill
 // counts and the task match from the call, and the progress catalogue's quest points, Combat
 // Achievement tiers and quest parts from the context (null where it has none). A call that lacks
-// one of the two answers "not known" there, never "no".
+// one of the two answers "not known" there, never "no". A requirement speaks of the account: where the
+// setup is for a task the account is not on, the answer is that of its own task (taskCtx.own).
 export function reqContext(ctx, call) {
   return {
     account: ctx.account,
     counts: ctx.ownership.counts,
     complete: ctx.ownership.poolComplete,
     kcOf: typeof call?.kcOf === 'function' ? call.kcOf : () => null,
-    onTaskFor: () => call?.taskCtx?.onTask ?? 'unknown',
+    onTaskFor: () => call?.taskCtx?.own ?? call?.taskCtx?.onTask ?? 'unknown',
     questPoints: ctx.questPoints ?? null,
     caTiers: ctx.caTiers ?? null,
     questParts: ctx.questParts ?? null,

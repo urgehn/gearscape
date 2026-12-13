@@ -175,6 +175,10 @@ describe('context', () => {
     expect(reqContext(ctx, callFor(null, null, { onTask: 'unknown' })).onTaskFor([])).toBe('unknown');
     expect(reqContext(ctx, callFor(null, null)).onTaskFor([])).toBe(false);
     expect(reqContext(ctx, callFor(null, null)).kcOf('vorkath')).toBeNull();
+    // A requirement speaks of the account: where the setup is for a task, its own task answers.
+    for (const own of [false, 'unknown']) {
+      expect(reqContext(ctx, { taskCtx: { onTask: true, taskName: 'Cerberus', category: null, own } }).onTaskFor(['Cerberus'])).toBe(own);
+    }
     // A call that lacks a part says "not known", never "no".
     expect(reqContext(ctx, {}).onTaskFor([])).toBe('unknown');
     expect(reqContext(ctx, undefined).kcOf('vorkath')).toBeNull();

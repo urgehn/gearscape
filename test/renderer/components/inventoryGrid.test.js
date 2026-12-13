@@ -132,15 +132,17 @@ describe('inventoryGrid', () => {
       expect(boxes[k], `slot ${k + 1}`).toContain(escapeHtml(shown.wikiName));
     });
     // Slot 1 is a gear switch, slot 9 the first karambwan, slot 26 the first Guthix rest, which the mid
-    // bank lacks: the slot holds food instead, and says why. The mid
+    // bank lacks: the full trip packs the slot, a prayer restore, and the last one the way out, and says
+    // why. The mid
     // bank lacks the wiki's Diamond dragon bolts (e), and the Diamond bolts (e) the Ranged table
     // lists beside them stand in, drawn with their own icon (the set alternative plan, D8).
     expect(boxes[0]).toContain(`<img class="item-icon" src="${IMAGES}Diamond_bolts_(e)_5.png" alt="Diamond bolts (e)"`);
     expect(boxes[0]).toContain('inv-substitute');
     expect(boxes[8]).toContain('alt="Cooked karambwan"');
-    expect(boxes[25]).toContain('alt="Shark"');
-    expect(boxes[25]).toContain('aria-label="more healing"');
-    expect(boxes[25]).toContain('title="Guthix rest was not found in your synced bank, and GearScape knows no stand-in for it there. The free slot holds more healing: Shark."');
+    expect(boxes[25]).toContain('alt="Super restore"');
+    expect(boxes[25]).toContain('aria-label="from your bank"');
+    expect(boxes[25]).toContain('title="Guthix rest was not found in your synced bank. A prayer restore from your synced bank."');
+    expect(boxes[27]).toContain('title="Guthix rest was not found in your synced bank. A way out from your synced bank."');
   });
 
   it('draws the wiki grid four across, and seven across where the wiki lays it on its side', () => {
@@ -293,10 +295,13 @@ describe('inventoryGrid', () => {
     expect(shown).toHaveLength(inventory.lines.length);
     // One per item of the grid (inventory.test.js, "annotates the inventory of Vorkath for the mid
     // bank"): the carried Toxic blowpipe stands in for the Zaryte crossbow and has no line of its own.
-    // Then one for the food in the slots of the Guthix rests, which counts nothing.
-    expect(shown).toHaveLength(11);
-    expect(inventory.lines[10]).toMatchObject({ status: 'spare', fills: true, need: null, have: null });
-    expect(shown[10]).not.toContain('inv-count');
+    // Then one for each item the full trip packs in the slots of the Guthix rests, which counts nothing.
+    expect(shown).toHaveLength(12);
+    expect(inventory.lines.slice(10)).toMatchObject([
+      { status: 'trip', fills: true, need: null, have: null, n: 2, ref: { wikiName: 'Super restore' } },
+      { status: 'trip', fills: true, need: null, have: null, n: 1, ref: { wikiName: 'Teleport to house (tablet)' } },
+    ]);
+    expect(shown[10]).toContain('<span class="inv-count">\u00d7 2</span>');
     inventory.lines.forEach((line, k) => {
       expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-name">${escapeHtml(line.ref?.wikiName ?? line.clsText)}</span>`);
       if (line.fills !== true) expect(shown[k], `line ${k + 1}`).toContain(`<span class="inv-count">${line.have} / ${line.need}</span>`);

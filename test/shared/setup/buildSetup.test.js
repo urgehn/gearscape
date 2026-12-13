@@ -234,6 +234,83 @@ describe('buildSetup', () => {
     expect(codes(setupFor('Vorkath/Strategies', 'Ranged', 'mid', { onTask: 'unknown' }).notes)).not.toContain('ON_TASK_UNKNOWN');
   });
 
+  it('a setup that is for a task says so, in either mode, and nothing of the task the account is on', () => {
+    const withHelmet = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const without = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Helm of Neitiznot'] });
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+    const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN', 'TASK_ONLY', 'TASK_FOR'];
+    const taskNotes = (table, task, mode) => setup(table, account, task, undefined, mode).notes.filter((note) => TASK_NOTES.includes(note.code));
+    const trolls = { onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false };
+
+    // A Slayer category the account is not on: where the lists hold task headgear, as ON_TASK.
+    for (const own of [false, 'unknown']) {
+      expect(taskNotes(withHelmet, { ...trolls, own })).toEqual([reason('TASK_FOR', { task: 'Dust Devils' })]);
+      expect(taskNotes(withHelmet, { ...trolls, own }, 'recommended')).toEqual([reason('TASK_FOR', { task: 'Dust Devils', mode: 'recommended' })]);
+      expect(taskNotes(without, { ...trolls, own })).toEqual([]);
+    }
+    // The task the data has nothing for has no name, and its setup does not make one up.
+    expect(taskNotes(withHelmet, { onTask: true, own: false })).toEqual([reason('TASK_FOR', {})]);
+
+    // A boss that is only fought on a task: why there is no switch, for every table and every task.
+    for (const own of [undefined, false, 'unknown']) {
+      for (const table of [withHelmet, without]) {
+        for (const mode of ['bank', 'recommended']) {
+          expect(taskNotes(table, { onTask: true, taskName: 'Synthetic boss', own, only: true }, mode)).toEqual([reason('TASK_ONLY')]);
+        }
+      }
+    }
+
+    // The helmet is worn for it, and the result says what the account's own task is beside that.
+    const result = setup(withHelmet, account, trolls);
+    expect(result.slots.head.pick.ownedId).toBe(SLAYER_HELMET_I);
+    expect(result.context).toMatchObject({ onTask: true, taskName: 'Dust Devils', ownTask: false });
+    expect(setup(withHelmet, account, { ...trolls, own: 'unknown' }).context.ownTask).toBe('unknown');
+    expect(setup(withHelmet, account, ON_TASK).context).not.toHaveProperty('ownTask');
+  });
+
+  it('a setup for a task passes over what works on another task alone, and does not call it the task of the account', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const cell = table.variants[0].gear.slots.head[0].parts[0].tiers[0].alts[0];
+    const other = { t: 'onTask', category: 'Trolls', text: 'Only on a troll task' };
+    const noted = JSON.parse(JSON.stringify(table), (key, value) => (key === 'alts' && value.some((alt) => alt.ref?.wikiName === cell.ref.wikiName) ? value.map((alt) => ({ ...alt, conditions: [other] })) : value));
+    const account = holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]);
+    const skipOf = (task) => setup(noted, account, task).slots.head.skipped[0].reason;
+    expect(skipOf({ onTask: true, taskName: 'Dust Devils', category: 'Dust Devils' })).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'other', task: 'Dust Devils' }));
+    expect(skipOf({ onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false })).toEqual(reason('SKIP_NOT_ON_TASK', { item: 'Slayer helmet (i)', state: 'setup', task: 'Dust Devils' }));
+  });
+
+  it('checkSetup: a setup that is for a task says it once, and calls it no task of the account', () => {
+    const table = syntheticActivity({ weapon: ['Abyssal whip'], head: ['Slayer helmet (i)', 'Helm of Neitiznot'] });
+    const ctx = contextFor(holding([ABYSSAL_WHIP, SLAYER_HELMET_I, HELM_OF_NEITIZNOT]));
+    const of = (task, mode = 'bank') => {
+      const call = callFor(table, table.variants[0], task);
+      return { call, result: buildSetup(ctx, call, mode) };
+    };
+    const only = { onTask: true, taskName: 'Synthetic boss', own: false, only: true };
+    const assumed = { onTask: true, taskName: 'Dust Devils', category: 'Dust Devils', own: false };
+    for (const task of [only, { ...only, own: undefined }, assumed, ON_TASK, { onTask: false }, { onTask: 'unknown' }]) {
+      for (const mode of ['bank', 'recommended']) {
+        const { call, result } = of(task, mode);
+        expect(checkSetup(result, ctx, call), `${JSON.stringify(task)} ${mode}`).toEqual([]);
+      }
+    }
+    const wrong = (task, change) => {
+      const { call, result } = of(task);
+      return checkSetup({ ...result, ...change(result) }, ctx, call);
+    };
+    const notes = (code, params) => (result) => ({ notes: [...result.notes, reason(code, params)] });
+    expect(wrong(only, (result) => ({ notes: result.notes.filter((note) => note.code !== 'TASK_ONLY') }))).toEqual(['notes: the setup is for a task alone, and TASK_ONLY does not stand once']);
+    expect(wrong(ON_TASK, notes('TASK_ONLY'))).toEqual(['notes: TASK_ONLY stands, and the boss is not only fought on a task']);
+    expect(wrong(only, notes('ON_TASK', { task: 'Synthetic boss' }))).toEqual(['notes: ON_TASK stands, and the setup is for a task alone']);
+    expect(wrong(assumed, notes('ON_TASK', { task: 'Dust Devils' }))).toEqual(['notes: ON_TASK stands, and the account is not known to be on the task']);
+    expect(wrong(assumed, (result) => ({ context: { ...result.context, onTask: false } }))).toContain('context: the setup is for a task, and is not built as on it');
+    // What is passed over is not said to miss a task the setup is for.
+    const passed = (result) => ({
+      slots: { ...result.slots, head: { ...result.slots.head, skipped: [{ ref: { wikiName: 'Black mask (i)' }, reason: reason('SKIP_NOT_ON_TASK', { item: 'Black mask (i)', state: 'none' }) }] } },
+    });
+    expect(wrong(assumed, passed)).toEqual(['head skipped: SKIP_NOT_ON_TASK speaks of the task of the account, and the setup is for a task']);
+  });
+
   it('DOES_NOT_STACK when a salve and a Slayer helmet are both picked', () => {
     // Vorkath "Melee" with the late bank picks the Torva full helm and the Amulet of torture,
     // on task too, so the two never meet there. A table that lists both alone:
@@ -1105,7 +1182,23 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     const banshees = task('Banshees');
     expect(banshees.variants.map((variant) => [variant.label, variant.inventories.length])).toEqual(GENERIC_LABELS.map((label) => [label, label === WILDERNESS ? 1 : 0]));
 
-    for (const mode of ['bank', 'recommended']) {
+    // From the bank the trip takes the list's place (trip.js, the rulings of part B, 6): GearScape packs the
+    // whole inventory where the page has none, and a table of a style the page packs for borrows its grid.
+    const packedMelee = of(ofBank('mid'), banshees, 'Melee');
+    expect(packedMelee.checklist).toBeNull();
+    expect(packedMelee.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    // Of 25 slots of supplies half are restores (12.5, so 13): the mid bank's 10 Super restores, then 3 Prayer potions.
+    expect(packedMelee.inventories[0].trip.added.map((each) => [each.ref.wikiName, each.n, each.what])).toEqual([
+      ['Dragon dagger', 1, 'special'], ['Super combat potion', 1, 'boost'], ['Super restore', 10, 'restore'], ['Prayer potion', 3, 'restore'], ['Shark', 12, 'food'],
+      ['Teleport to house (tablet)', 1, 'out'],
+    ]);
+    // The general Ranged table borrows nothing of the Wilderness table off a Wilderness task: its cannon,
+    // its antipoison and its seed pod are for that place.
+    const ranged = of(ofBank('mid'), banshees, 'Ranged');
+    expect(ranged.inventories.map((each) => [each.label, each.source, each.trip.lines[0]])).toEqual([['Packed by GearScape', 'gearscape', reason('TRIP_NO_WIKI', {})]]);
+    expect(ranged.checklist).toBeNull();
+
+    for (const mode of ['recommended']) {
       const melee = of(ofBank('mid'), banshees, 'Melee', { mode });
       expect(melee.inventories, mode).toEqual([]);
       expect(melee.checklist, mode).toMatchObject({ heading: reason('INV_GENERIC'), annotated: true });
@@ -1132,7 +1225,7 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
       ['food', null, null, null], ['prayer restore', null, null, null], ['melee boost', null, null, null],
     ]);
     // A task page of its own without an inventory gets the list as well: Kurask's three tables.
-    for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label).checklist, variant.label).not.toBeNull();
+    for (const variant of task('Kurask').variants) expect(of(ofBank('mid'), task('Kurask'), variant.label, { mode: 'recommended' }).checklist, variant.label).not.toBeNull();
   });
 
   it('buildSetup: the inventories of a setup take their stand-ins from what it wears and carries, in bank mode alone', () => {
@@ -1219,11 +1312,17 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(variantNamed(yama, 'Mage').inventories).toEqual([]);
     expect(buildSetup(ctx, callFor(yama, variantNamed(yama, 'Mage')), 'bank').checklist).toBeNull();
 
-    // A boss whose page packs no inventory anywhere gets the list, like a task.
+    // A boss whose page packs no inventory anywhere gets the list in Recommended, like a task. From the
+    // bank GearScape packs the whole trip instead (trip.js, the rulings of part B, 6), and no list.
     const bare = syntheticActivity({ weapon: ['Abyssal whip'], body: ['Fighter torso'] });
-    const listed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
+    const listed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'recommended');
     expect(listed.checklist.lines.map((line) => line.cls)).toEqual(['food', 'prayerRestore', 'meleeBoost']);
     expect(checkSetup(listed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
+    const packed = buildSetup(ctx, callFor(bare, bare.variants[0]), 'bank');
+    expect(packed.checklist).toBeNull();
+    expect(packed.inventories.map((each) => [each.label, each.source])).toEqual([['Packed by GearScape', 'gearscape']]);
+    expect(packed.inventories[0].trip.lines[0]).toEqual(reason('TRIP_NO_WIKI', {}));
+    expect(checkSetup(packed, ctx, callFor(bare, bare.variants[0]))).toEqual([]);
     // A skilling boss does not: food and a boost for a fight say nothing of catching fish.
     const skilling = buildActivity({
       id: 'boss:tempoross',
@@ -1238,6 +1337,48 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     expect(fishing.inventories).toEqual([]);
     expect(fishing.checklist).toBeNull();
     expect(checkSetup(fishing, ctx, callFor(skilling, skilling.variants[0]))).toEqual([]);
+  });
+
+  it('buildSetup: a setup the wiki packs nothing for borrows the grid named for it, else for its style, and never one for the Wilderness elsewhere', () => {
+    const MELEE = { weapon: ['Abyssal whip'] };
+    const MAGIC = { weapon: ['Trident of the seas'] };
+    const RANGED = { weapon: ['Armadyl crossbow'] };
+    // A raid's page: the grids of its roles stand under two tables of other styles (the Theatre of Blood's
+    // "Scythe considerations" under Mage and Range), and Entry Mode packs one of its own.
+    const roles = [
+      { label: 'Equipment › Learner/Void', cells: ['Void ranger helm', 'Shark'] },
+      { label: 'Equipment › Melee Role', cells: ['Dragon claws', 'Shark'] },
+      { label: 'Equipment › Mage/Freezer Role', cells: ['Imbued heart', 'Shark'] },
+    ];
+    const raid = syntheticLoadouts([
+      { label: 'Entry Mode', slots: MELEE, grids: [{ label: 'Entry Mode', cells: ['Void mage helm', 'Shark'] }] },
+      { label: 'Melee', slots: MELEE },
+      { label: 'Learner', slots: MELEE },
+      { label: 'Maiden', slots: MELEE },
+      { label: 'Mage', slots: MAGIC, grids: roles },
+      { label: 'Range', slots: RANGED, grids: roles },
+      { label: 'Mage Nylocas', slots: MAGIC },
+    ]);
+    const ctx = contextFor(ofBank('mid'));
+    const packedFor = (anActivity, label, options) => {
+      const call = callFor(anActivity, variantNamed(anActivity, label), options);
+      const result = buildSetup(ctx, call, 'bank');
+      expect(checkSetup(result, ctx, call), label).toEqual([]);
+      return result.inventories.map((each) => each.label);
+    };
+    // The grid whose name holds every word of the setup's, else one named for its style alone.
+    expect(packedFor(raid, 'Melee')).toEqual(['Equipment › Melee Role']);
+    expect(packedFor(raid, 'Learner')).toEqual(['Equipment › Learner/Void']);
+    expect(packedFor(raid, 'Maiden')).toEqual(['Equipment › Melee Role']);
+    expect(packedFor(raid, 'Mage Nylocas')).toEqual(['Equipment › Mage/Freezer Role']);
+
+    // The general Ranged table borrows nothing of the Wilderness table but on a task there.
+    const general = syntheticLoadouts([
+      { label: 'Ranged', slots: RANGED },
+      { label: 'Ranged (Wilderness Slayer)', slots: RANGED, grids: [{ label: 'Ranged (Wilderness Slayer)', cells: ['Cannon base', 'Royal seed pod', 'Shark'] }] },
+    ]);
+    expect(packedFor(general, 'Ranged')).toEqual(['Packed by GearScape']);
+    expect(packedFor(general, 'Ranged', { wildernessTask: true })).toEqual(['Ranged (Wilderness Slayer)']);
   });
 
   it('buildSetup: a general table says that the wiki has no gear table for the task', () => {
@@ -1328,7 +1469,9 @@ describe('buildSetup: what a Slayer task says about the setup', () => {
     // Nothing is known of its monsters, and nothing is asked of it.
     expect(codes(melee.notes)).not.toContain('TASK_ATTRIBUTE');
     expect(melee.required).toEqual([]);
-    expect(melee.checklist).not.toBeNull();
+    // From the bank GearScape packs the trip where the list would stand (trip.js).
+    expect(melee.checklist).toBeNull();
+    expect(melee.inventories.map((each) => each.label)).toEqual(['Packed by GearScape']);
 
     // Asked for without a task there is no name to say it with: neither sentence stands.
     const nameless = of(ofBank('mid'), unknown, 'Melee', { onTask: false });
@@ -1860,7 +2003,7 @@ describe('buildSetup: set tabs', () => {
     // Last of the notes of the tab.
     const at = result.notes.findIndex((entry) => entry.code === 'SET_TAB');
     expect(codes(result.notes.slice(at, at + 4))).toEqual(['SET_TAB', 'SET_NO_COMPARE', 'SET_EFFECT', 'SET_TASK_HELM']);
-    expect(reasonSentence(helm)).toBe('On your Synthetic boss task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.');
+    expect(reasonSentence(helm)).toBe('On a Synthetic boss task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.');
     // Off task the default wears no task headgear, and nothing is said.
     const offTask = tabsOf(zulrah(), ofBank('void'));
     expect(notesOf(offTask.build(ranged, { tab: offTask.tab(idOf(zulrah(), 'Ranged', 'void')) }), 'SET_TASK_HELM')).toEqual([]);

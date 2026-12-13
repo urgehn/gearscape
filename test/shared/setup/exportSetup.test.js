@@ -28,6 +28,15 @@ describe('exportSetup', () => {
     expect(ITEMS.rest).toEqual([CLAWS, 9075]);
   });
 
+  it('exportSetup: carries what the full trip packs in the slots the wiki leaves free, and a special-attack weapon it packs once', () => {
+    // The cells of trip.js: no wiki item, the held item as chosen.
+    const trip = (id) => ({ raw: null, ref: null, qty: null, chosen: ref(id), standIn: null, status: 'trip', held: 1 });
+    const items = itemsOf(BANK, { cells: [cell(SHARK), trip(CLAWS), trip(PRAYER_4), trip(SHARK), cell(1, { raw: 'Raw moss lizard', chosen: ref(SHARK), status: 'trip' })], overflow: [] });
+    expect(items.inventory.slice(0, 6)).toEqual([{ id: SHARK, qty: 1 }, { id: CLAWS, qty: 1 }, { id: PRAYER_4, qty: 1 }, { id: SHARK, qty: 1 }, { id: SHARK, qty: 1 }, null]);
+    // The claws are in the grid: they are not carried beside it as well.
+    expect(items.rest).toEqual([]);
+  });
+
   it("exportSetup: of Recommended the first item of each list, a two-handed weapon without a shield, and the wiki's own cells", () => {
     const list = (...ids) => ({ rows: [{ parts: [] }, { parts: [{ tiers: [{ alts: ids.map((id) => ({ ref: ref(id) })) }] }] }] });
     const of = (slots, more = {}) => itemsOf({ mode: 'recommended', slots, ...more }, { cells: [cell(SHARK, { chosen: ref(PRAYER_4) }), { ref: null, chosen: ref(PRAYER_4) }] });

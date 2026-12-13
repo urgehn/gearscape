@@ -40,6 +40,8 @@ const CATALOGUE = [
   // The set alternative plan, 5.7, task 6: the details of a walk with one set forced on (§9.12).
   'SET_COMPANION WIKI info',
   'SET_PIECE_FOR RULE info',
+  // The rulings of the full trip, A3: a Slayer helmet in the place of a plain protective item.
+  'HELMET_PROTECTS RULE info',
   // 9.3 Skip reasons
   'NOT_FOUND ACCOUNT info',
   'SKIP_CANT_WEAR ACCOUNT info',
@@ -72,6 +74,9 @@ const CATALOGUE = [
   'MULTI_STYLE WIKI info',
   'ON_TASK ACCOUNT info',
   'ON_TASK_UNKNOWN ACCOUNT warn',
+  // The rulings of the full trip, A1 and A2: a setup that is for a task, whatever the account is on.
+  'TASK_ONLY WIKI info',
+  'TASK_FOR RULE info',
   'WEAR_NOT_CHECKED RULE info',
   'BANK_AGE ACCOUNT info',
   'BANK_UNKNOWN ACCOUNT block',
@@ -139,6 +144,14 @@ const CATALOGUE = [
   'INV_CLASS_FOUND ACCOUNT info',
   'INV_CLASS_NONE ACCOUNT warn',
   'INV_NOT_FOUND ACCOUNT info',
+  // The full trip (trip.js): what GearScape packs in the free slots of a fight, and why.
+  'TRIP_FILLED ACCOUNT info',
+  'TRIP_EMPTY ACCOUNT info',
+  'TRIP_METHOD ACCOUNT warn',
+  'TRIP_LIMIT RULE info',
+  'TRIP_NO_WIKI RULE info',
+  'TRIP_RUNES RULE info',
+  'TRIP_SLOT RULE info',
   // 9.7 Readiness reasons
   'REQ_MET ACCOUNT info',
   'REQ_MISSING ACCOUNT block',
@@ -563,6 +576,11 @@ const SENTENCES = [
     { ownedName: 'Void knight top', wikiName: 'Elite void top', set: 'Void Knight' },
     "Your Void knight top counts for the Void Knight set in the place of the wiki's Elite void top.",
   ],
+  [
+    'HELMET_PROTECTS',
+    { helmet: 'Hydra slayer helmet', against: 'Smoke Devils', item: 'Facemask' },
+    'The Hydra slayer helmet protects against Smoke Devils, so this setup needs no Facemask.',
+  ],
   // 9.3
   ['NOT_FOUND', { item: 'Torva full helm' }, 'Torva full helm: not found in your synced bank.'],
   [
@@ -584,6 +602,11 @@ const SENTENCES = [
     'SKIP_NOT_ON_TASK',
     { item: 'Slayer helmet (i)', state: 'unknown' },
     'Slayer helmet (i): only works on a matching Slayer task. Your task is not known.',
+  ],
+  [
+    'SKIP_NOT_ON_TASK',
+    { item: 'Slayer helmet (i)', state: 'setup', task: 'Abyssal Demons' },
+    'Slayer helmet (i): only works on a matching Slayer task. This setup is for an Abyssal Demons task.',
   ],
   [
     'SKIP_CONDITION',
@@ -741,6 +764,12 @@ const SENTENCES = [
   ['ON_TASK', { task: 'Abyssal Demons' }, 'You are on an Abyssal Demons task, so task-only items are included.'],
   ['ON_TASK', { task: 'Aviansie', mode: 'recommended' }, 'You are on an Aviansie task.'],
   ['ON_TASK_UNKNOWN', { mode: 'recommended' }, 'Your Slayer task is not known.'],
+  ['TASK_ONLY', {}, 'Only fought on a Slayer task, so this setup is for a task.'],
+  ['TASK_FOR', { task: 'Dust Devils' }, 'This setup is for a Dust Devils task, so task-only items are included.'],
+  ['TASK_FOR', { task: 'Abyssal Demons', mode: 'recommended' }, 'This setup is for an Abyssal Demons task.'],
+  // A task the data has nothing for has no name.
+  ['TASK_FOR', {}, 'This setup is for a Slayer task, so task-only items are included.'],
+  ['TASK_FOR', { mode: 'recommended' }, 'This setup is for a Slayer task.'],
   [
     'WEAR_NOT_CHECKED',
     {},
@@ -938,7 +967,7 @@ const SENTENCES = [
   [
     'SET_TASK_HELM',
     { set: 'Void Knight', helmet: 'Slayer helmet (i)', task: 'Zulrah' },
-    'On your Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
+    'On a Zulrah task the Void Knight set takes the head slot, so this setup leaves out the bonus of the Slayer helmet (i) found in your synced bank.',
   ],
   [
     'SET_OFFERED',
@@ -1231,6 +1260,38 @@ const SENTENCES = [
   ['INV_NOT_FOUND', { n: 1 }, "1 item from the wiki's inventory was not found in your synced bank."],
   ['INV_NOT_FOUND', { n: 2, bring: true }, '2 items the wiki says to bring were not found in your synced bank.'],
   ['INV_NOT_FOUND', { n: 1, bring: true }, '1 item the wiki says to bring was not found in your synced bank.'],
+  // The full trip: the line above the grid, and the card of a slot.
+  ['TRIP_FILLED', { n: 18, items: ['3 Super restore', '15 Dark crab'] }, '18 free slots filled from your bank: 3 Super restore, 15 Dark crab.'],
+  ['TRIP_FILLED', { n: 1, items: ['1 Shark'] }, '1 free slot filled from your bank: 1 Shark.'],
+  ['TRIP_FILLED', { n: 2, items: ['1 Super restore', '1 Teleport to house (tablet)'], replaced: true }, '2 slots filled from your bank: 1 Super restore, 1 Teleport to house (tablet).'],
+  ['TRIP_EMPTY', { n: 4 }, 'Your synced bank has no more food or prayer restores, so 4 slots stay free.'],
+  ['TRIP_EMPTY', { n: 1 }, 'Your synced bank has no more food or prayer restores, so 1 slot stays free.'],
+  ['TRIP_EMPTY', { n: 28, none: true }, 'Your synced bank has no food or prayer restores, so 28 slots stay free.'],
+  ['TRIP_EMPTY', { n: 16, food: true }, 'Your synced bank has no more food, so 16 slots stay free.'],
+  ['TRIP_EMPTY', { n: 19, food: true, none: true }, 'Your synced bank has no food, so 19 slots stay free.'],
+  ['TRIP_METHOD', { item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank.'],
+  ['TRIP_LIMIT', { item: 'Dragon claws', limit: 100000 }, 'Dragon claws costs more than 100K to lose, so it stays in the bank.'],
+  ['TRIP_NO_WIKI', {}, 'The wiki gives no inventory for this setup.'],
+  ['TRIP_NO_WIKI', { borrowed: true }, 'The wiki gives no inventory for this setup. This one is from the same page.'],
+  ['TRIP_RUNES', {}, 'Bring the runes for your spell.'],
+  ['TRIP_RUNES', { pouch: true }, 'Fill the rune pouch with the runes for your spell.'],
+  ['TRIP_SLOT', { what: 'food', why: 'free' }, 'The wiki leaves this slot free. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'stand', item: 'Zamorak brew' }, 'A stand-in for Zamorak brew fills two slots at most. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'boost', why: 'method', item: 'Zamorak brew' }, 'This method needs Zamorak brew, which was not found in your synced bank. A boost from your synced bank.'],
+  ['TRIP_SLOT', { what: 'out', why: 'none', item: 'Dragon warhammer' }, 'Dragon warhammer was not found in your synced bank. A way out from your synced bank.'],
+  ['TRIP_SLOT', { what: 'required', why: 'packed', against: 'gargoyles' }, 'The wiki gives no inventory for this setup. Needed for gargoyles.'],
+  ['TRIP_SLOT', { what: 'special', why: 'free' }, 'The wiki leaves this slot free. The special-attack weapon of this setup, from your synced bank.'],
+  ['TRIP_SLOT', { what: 'protection', why: 'free' }, 'The wiki leaves this slot free. Protection from your synced bank.'],
+  ['TRIP_SLOT', { what: 'runes', why: 'packed' }, 'The wiki gives no inventory for this setup. For the runes of your spell, from your synced bank.'],
+  // The line of the full list for an item the trip packs in several slots: what they hold.
+  ['TRIP_SLOT', { what: 'food' }, 'Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'required', against: 'Gargoyles' }, 'Needed for Gargoyles.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe', by: 'Twisted bow', how: 'worn' }, 'This setup wears Twisted bow, which does the job of Toxic blowpipe. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'done', item: 'Ferocious gloves', by: 'Ferocious gloves', how: 'worn' }, 'This setup wears Ferocious gloves. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Rune pouch', by: 'Divine rune pouch', how: 'grid' }, 'Divine rune pouch is packed already and does the job of Rune pouch. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'done', item: 'Toxic blowpipe' }, 'The job of Toxic blowpipe is done already. Food from your synced bank.'],
+  ['TRIP_SLOT', { what: 'restore', why: 'short', item: 'Saradomin brew' }, 'Your synced bank holds no more Saradomin brew. A prayer restore from your synced bank.'],
+  ['TRIP_SLOT', { what: 'food', why: 'unmatched', item: 'Dwarven rock cake (cool)' }, 'The wiki lists \u201cDwarven rock cake (cool)\u201d, which GearScape could not match to an item. Food from your synced bank.'],
   // 9.7
   ['REQ_MET', { text: 'Dragon Slayer II' }, 'Met: Dragon Slayer II.'],
   ['REQ_MISSING', { text: 'Dragon Slayer II' }, 'Missing: Dragon Slayer II.'],
@@ -2119,8 +2180,10 @@ describe('reasons: the catalogue', () => {
     // (WILDERNESS_ONLY), 2 of the lesser forms of a listed item (LESSER_FORM, SAME_FORM), 1 of the held
     // switch that gives way to a better item of the bank (INV_SWITCH_BETTER), and 1 of the bank past a
     // table for modest gear (VARIANT_PAST).
-    expect(codes).toHaveLength(274);
-    expect(new Set(codes).size).toBe(274);
+    // The full trip adds ten: 3 of the setups that are for a Slayer task (HELMET_PROTECTS, in 9.2;
+    // TASK_ONLY and TASK_FOR, in 9.5), and 7 of the full trip (TRIP_FILLED to TRIP_SLOT, in 9.6).
+    expect(codes).toHaveLength(284);
+    expect(new Set(codes).size).toBe(284);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());
@@ -2154,6 +2217,7 @@ describe('reasons: the catalogue', () => {
       CLASS_CANNOT_HARM: ['except'],
       ON_TASK: ['mode'],
       ON_TASK_UNKNOWN: ['mode'],
+      TASK_FOR: ['task', 'mode'],
       MISSING_REQUIRED: ['unless', 'all', 'held', 'immunity', 'withShield'],
       REQUIRED_NOTE: ['all', 'immunity', 'withShield'],
       SKIP_NOT_ON_TASK: ['task'],
@@ -2162,6 +2226,14 @@ describe('reasons: the catalogue', () => {
       // The stage 3b part 2 plan, section 7.
       SKILL_TOOL: ['level', 'best', 'unknown'],
       INV_NOT_FOUND: ['bring'],
+      // The full trip: a borrowed inventory, why a slot was free (not said on the line of several), the item it
+      // was free of, the monster a slot is packed against;
+      // slots that were not free, and a bank that has restores but no food, or never had any; a rune pouch packed.
+      TRIP_NO_WIKI: ['borrowed'],
+      TRIP_FILLED: ['replaced'],
+      TRIP_EMPTY: ['food', 'none'],
+      TRIP_RUNES: ['pouch'],
+      TRIP_SLOT: ['why', 'item', 'against', 'by', 'how'],
       SKILL_WARM: ['set', 'other'],
       SKILL_WEIGHT: ['here'],
       SKILL_TABLE: ['steps'],

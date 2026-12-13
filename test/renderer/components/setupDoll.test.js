@@ -767,7 +767,7 @@ describe('"From my bank" draws only what the synced bank holds', () => {
   // The slots of an inventory panel, each from its opening tag on.
   const slotsOfPack = (pack) => pack.split('<div class="inv-slot').slice(1);
   const packsIn = (markup) => markup.split('<div class="inv-pack ').slice(1);
-  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute', 'spare'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
+  const foundStatus = (cell) => ['owned', 'partial', 'otherDose', 'substitute', 'spare', 'trip'].includes(cell?.status) || (cell?.status === 'placeholder' && cell.have > 0);
   // Whether the synced bank fills a cell (`held`, shared/setup/inventory.js).
   const filledCell = (cell) => foundStatus(cell) && cell.held > 0;
   // The bank setups of the fixtures, of a boss and of a Slayer task: own inventories, none of
@@ -792,11 +792,11 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     const pack = elementOf(draw(view), '<div class="doll-col doll-pack">');
     const slots = slotsOfPack(pack);
 
-    // Vorkath for the mid bank: three Guthix rests were not found, and their slots hold food (here the
-    // first of them); five cells were filled by a substitute: the Diamond bolts (e) and the Toxic blowpipe stand in for the wiki's Diamond
+    // Vorkath for the mid bank: three Guthix rests were not found, and the full trip packs their slots
+    // (here the first of them); five cells were filled by a substitute: the Diamond bolts (e) and the Toxic blowpipe stand in for the wiki's Diamond
     // dragon bolts (e) and Zaryte crossbow (the set alternative plan, task 2), three consumables
     // of other classes for the wiki's potions.
-    expect(inventory.cells.map((cell) => cell?.status).slice(25)).toEqual(['spare', 'covered', 'missing']);
+    expect(inventory.cells.map((cell) => cell?.status).slice(25)).toEqual(['trip', 'covered', 'missing']);
     expect(inventory.cells.filter((cell) => cell?.status === 'substitute')).toHaveLength(5);
     expect(slots).toHaveLength(28);
     inventory.cells.forEach((cell, i) => {
@@ -808,9 +808,9 @@ describe('"From my bank" draws only what the synced bank holds', () => {
     expect(slots[swapped]).toContain(`aria-label="${escapeHtml(inventory.cells[swapped].chosen.wikiName)}"`);
     expect(pack).not.toMatch(/inv-missing|inv-unresolved|tip-state-missing|>not found</);
     expect(count(pack, 'inv-slot-empty')).toBe(2);
-    // The food in the slot of the Guthix rest is named as itself, says why it is there, counts nothing.
-    expect(slots[25]).toContain('aria-label="Shark"');
-    expect(sentencesIn(cardOf(pack, 'tip-inv-25'))).toEqual([sentence(reason('INV_SPARE', { wikiItem: 'Guthix rest', chosen: 'Shark', why: 'none' }))]);
+    // The restore in the slot of the Guthix rest is named as itself, says why it is there, counts nothing.
+    expect(slots[25]).toContain('aria-label="Super restore"');
+    expect(sentencesIn(cardOf(pack, 'tip-inv-25'))).toEqual([sentence(reason('TRIP_SLOT', { what: 'restore', why: 'none', item: 'Guthix rest' }))]);
     expect(cardOf(pack, 'tip-inv-25')).not.toContain('tip-count');
     expect(pack).not.toMatch(/(?:alt|aria-label)="Guthix rest"/);
     // The wiki's bolts are drawn nowhere; the sentence of their stand-in names them.
@@ -1132,6 +1132,8 @@ function reasonsOf(view) {
     found.push(inventory.runePouch?.reason);
     // What an inventory risks in the Wilderness (the Wilderness plan's 5.7).
     found.push(...(inventory.risk?.notes ?? []));
+    // What the full trip packed, above the grid (trip.js).
+    found.push(...(inventory.trip?.lines ?? []));
   }
   // What a Wilderness setup's carried weapons and the rows of its tables cost to lose.
   for (const entry of result.special ?? []) found.push(...(entry.reasons ?? []));

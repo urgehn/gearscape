@@ -673,7 +673,7 @@ export function switchCheck(view, own) {
     const bare = data.skilling(view.activity?.id) ? [] : data.trains(view.activity?.id) ? empty.filter(data.heals) : empty;
     if (bare.length > 0) {
       // What the grid draws of a food, by the name each cell is drawn as.
-      const drawnAs = (cell) => (['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref);
+      const drawnAs = (cell) => (['substitute', 'placeholder', 'spare', 'trip'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref);
       const left = data.foods.find(({ ids }) => total(ids) > cellsOf(inventory).filter((cell) => cell.held > 0 && ids.includes(drawnAs(cell)?.id)).reduce((sum, cell) => sum + cell.held, 0));
       for (const cell of left === undefined ? [] : bare) fault('slotLeftEmpty', `${inventory.label}: ${cell.ref?.wikiName ?? cell.clsText ?? cell.raw} is left empty, and ${left.page} is left in the bank`);
     }

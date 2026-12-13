@@ -76,7 +76,7 @@ function below(names, held, { n = 0, tables = PAGE, order = ORDER, specialOrder 
   const worn = WORN_SLOTS.map((slot) => selection.slots[slot].pick?.ownedId).filter(Number.isInteger);
   const [result] = otherInventories(ctx, call, 'bank', { worn, carried });
   const roles = createRoleBook(ctx, call, { worn, carried });
-  return { result, worn, problems: checkInventory(result, activity.extras[0], ctx, { ...call, variant: null }, 'bank', { carried, roles }) };
+  return { result, worn, problems: checkInventory(result, activity.extras[0], ctx, { ...call, variant: null }, 'bank', { carried, roles, trip: true }) };
 }
 // Each cell as [status, the kind of its stand-in, what it shows].
 const shown = (result, count) => result.cells.slice(0, count).map((each) => [each.status, each.standIn?.kind ?? null, each.chosen?.wikiName ?? each.coveredBy?.wikiName ?? each.ref.wikiName]);
@@ -156,7 +156,7 @@ describe('betterSwitch: a held switch gives way to what the bank holds better fo
     const worn = [ABYSSAL_WHIP];
     const roles = createRoleBook(ctx, call, { worn, carried: [] });
     const [result] = otherInventories(ctx, call, 'bank', { worn, carried: [] });
-    const check = (given, gearOrder) => checkInventory(given, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles });
+    const check = (given, gearOrder) => checkInventory(given, activity.extras[0], { ...ctx, gearOrder }, { ...call, variant: null }, 'bank', { carried: [], roles, trip: true });
     expect(check(result, ORDER)).toEqual([]);
     expect(check(result, ordered(lists(4, 'legs', 'Virtus robe bottom', 'Mystic robe bottom')))[0]).toMatch(/^slot 1: Virtus robe bottom is packed for Mystic robe bottom, and the lists place it higher in 4 of 4/);
     const [packed] = otherInventories({ ...ctx, gearOrder: null }, call, 'bank', { worn, carried: [] });

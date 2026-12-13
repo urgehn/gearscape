@@ -33,6 +33,7 @@ import { coverageOf, isPartialTable, orderVariants } from './coverage.js';
 import { lowersCompared, slotMetric } from './fill.js';
 import { WORN_SLOTS } from './gearCell.js';
 import { annotateInventory, checkChecklist, checkInventory, checkRequiredLines, genericChecklist, requiredLines } from './inventory.js';
+import { tripKind } from './trip.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
 import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recommended.js';
 import { requiredFor } from './required.js';
@@ -327,7 +328,9 @@ export function otherInventories(given, call, mode, { carried = [], worn = [] } 
   const ctx = withSwaps(given, call.activity);
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
-  return otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) }).map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles }), from }));
+  const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
+  const trip = grids.length === 0 ? false : { required: requiredFor(ctx, forNone), style: call.variant?.combatClass ?? null };
+  return grids.map(({ grid, from }) => ({ ...annotateInventory(grid, ctx, forNone, { mode, special: [], carried, roles, trip }), from }));
 }
 
 // Whether a call builds a "Void with switches" tab in this mode: one of the kind switches on a
@@ -343,7 +346,8 @@ export function checkOtherInventories(results, given, call, mode, { carried = []
   if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
-  return results.flatMap((result, i) => checkInventory(result, grids[i].grid, ctx, forNone, mode, { carried, roles }).map((problem) => `inventory ${i + 1}, ${problem}`));
+  const trip = { required: requiredFor(ctx, forNone), style: call.variant?.combatClass ?? null };
+  return results.flatMap((result, i) => checkInventory(result, grids[i].grid, ctx, forNone, mode, { carried, roles, trip }).map((problem) => `inventory ${i + 1}, ${problem}`));
 }
 
 // The role book of the setup on screen (switches.js), which gives a gear switch of its
@@ -368,10 +372,53 @@ function otherGrids(activity, variant, { own = false } = {}) {
 }
 
 // The grids a setup draws as its own (but for a switches tab): the wiki's of its variant; where the page
-// has none at all and the setup carries a tool it cannot wield, one of GearScape's own with the tool.
+// has none at all and the setup carries a tool it cannot wield, one of GearScape's own with the tool. In
+// "From my bank" a fight the page gives no inventory for packs one (the full trip, trip.js): borrowed
+// from the page, else GearScape's own (tripGrids()).
 function ownGrids(call, roles) {
   const grids = listOf(call.variant?.inventories);
-  return grids.length === 0 && (roles?.skill?.carried ?? null) !== null && otherGrids(call.activity, call.variant).length === 0 ? [TOOL_GRID] : grids;
+  if (grids.length > 0 || otherGrids(call.activity, call.variant).length > 0) return grids;
+  if ((roles?.skill?.carried ?? null) !== null) return [TOOL_GRID];
+  return roles !== null && tripKind(call) !== null ? tripGrids(call) : grids;
+}
+
+// The grid GearScape packs a whole trip in, where the wiki gives none for a setup.
+const TRIP_GRID = Object.freeze({ ...TOOL_GRID, label: 'Packed by GearScape', composed: true });
+// The words that name each combat class in a label ("Range Role", "Mage/Freezer Role").
+const CLASS_WORDS = { melee: ['melee'], ranged: ['ranged', 'range'], magic: ['magic', 'mage'] };
+// The page's inventories for a setup that has none (the rulings of part B, 6), in this order: the grid
+// whose label holds every word of the setup's ("Learner/Void" for "Learner"); the one named for its
+// combat class and no other ("Melee Role" for a melee room of a raid, not Entry Mode's grid with its Void
+// helms); those of the first other setup of the same class; those that setups of two classes share,
+// which hold for the whole activity (a raid's for its rooms); else GearScape's own. A grid of the
+// Wilderness is borrowed only for a fight there: the general Slayer "Ranged" table packs nothing of
+// "Ranged (Wilderness Slayer)", whose cannon, antipoison and seed pod are for that place. A borrowed
+// grid says so (`borrowed`).
+function tripGrids(call) {
+  const { activity, variant } = call;
+  const there = call.wilderness === true || call.wildernessTask === true || hasWord(WILDERNESS_WORDS, [variant?.label, variant?.tabLabel, variant?.style]);
+  const lendable = (each, grid) => there || !hasWord(WILDERNESS_WORDS, [each.label, each.tabLabel, each.style, grid.label]);
+  const holding = listOf(activity?.variants)
+    .filter((each) => each.id !== variant?.id)
+    .map((each) => ({ ...each, inventories: listOf(each.inventories).filter((grid) => lendable(each, grid)) }))
+    .filter((each) => each.inventories.length > 0);
+  const style = variant?.combatClass ?? null;
+  const keyOf = (grid) => JSON.stringify([grid.label, listOf(grid.cells).map((cell) => cell?.raw ?? null)]);
+  const grids = [...new Map(holding.flatMap((each) => each.inventories).map((grid) => [keyOf(grid), grid])).values()];
+  const wordsOf = (text) => (isText(text) ? text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean) : []);
+  const own = wordsOf(variant?.label);
+  const named = own.length === 0 ? undefined : grids.find((grid) => own.every((word) => wordsOf(grid.label).includes(word)));
+  const others = Object.entries(CLASS_WORDS).filter(([cls]) => cls !== style).flatMap(([, words]) => words);
+  const forClass = style === null ? undefined : grids.find((grid) => hasWord(CLASS_WORDS[style], [grid.label]) && !hasWord(others, [grid.label]));
+  const same = style === null ? undefined : holding.find((each) => each.combatClass === style);
+  const styles = new Map();
+  for (const each of holding) {
+    for (const grid of each.inventories) styles.set(keyOf(grid), new Set([...(styles.get(keyOf(grid)) ?? []), each.combatClass ?? null]));
+  }
+  const shared = holding.length === 0 ? [] : holding[0].inventories.filter((grid) => (styles.get(keyOf(grid))?.size ?? 0) >= 2);
+  const pick = named ?? forClass;
+  const borrowed = pick === undefined ? (same?.inventories ?? shared) : [pick];
+  return borrowed.length > 0 ? borrowed.map((grid) => ({ ...grid, borrowed: true })) : [TRIP_GRID];
 }
 
 // Whether a setup shows GearScape's default list (amendment 10.5): the variant has no wiki
@@ -641,8 +688,18 @@ function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], invent
   // Recommended picks nothing, so its two notes say what is known of the task and nothing of
   // items that are included or left out.
   const wording = mode === 'recommended' ? { mode } : {};
-  if (taskOnly && task.onTask === true && taskName !== undefined) notes.push(reason('ON_TASK', { task: taskName, ...wording }));
-  if (taskOnly && task.onTask !== true && task.onTask !== false) notes.push(reason('ON_TASK_UNKNOWN', wording));
+  if (task.only === true) {
+    // A boss that is fought on no other time, whatever the lists hold: it is why there is no switch.
+    notes.push(reason('TASK_ONLY'));
+  } else if (taskOnly && task.own !== undefined) {
+    // A Slayer category the account is not known to be on; the unknown task has no name to say.
+    const name = [task.taskName, task.category].find(isText);
+    notes.push(reason('TASK_FOR', { ...(name === undefined ? {} : { task: name }), ...wording }));
+  } else if (taskOnly && task.onTask === true && taskName !== undefined) {
+    notes.push(reason('ON_TASK', { task: taskName, ...wording }));
+  } else if (taskOnly && task.onTask !== true && task.onTask !== false) {
+    notes.push(reason('ON_TASK_UNKNOWN', wording));
+  }
 
   // Recommended picks nothing to wear, so it has nothing to say of wearing it.
   if (bankKnown && mode === 'bank') notes.push(reason('WEAR_NOT_CHECKED'));
@@ -805,7 +862,7 @@ function switchesMissing(ctx, call, plan, grid, special) {
     if (!(cell?.held > 0)) return null;
     if (isRecord(cell.switchOf)) return cell.switchOf.ownedId;
     if (isRecord(cell.standIn)) return cell.standIn.ownedId;
-    return (['substitute', 'placeholder', 'spare'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref)?.id ?? null;
+    return (['substitute', 'placeholder', 'spare', 'trip'].includes(cell.status) ? cell.chosen : cell.heldAs ?? cell.ref)?.id ?? null;
   };
   const carried = [...[...listOf(grid?.cells), ...listOf(grid?.overflow)].map(drawnIdOf), ...listOf(special).map((entry) => entry?.ownedId)].map(classOf);
   return plan.carried.filter((cls) => !carried.includes(cls)).flatMap((cls) => {
@@ -859,7 +916,9 @@ function namingTabs(ctx, call, selection, tab) {
 // mode: 'bank' | 'recommended'; any other throws a RangeError.
 // → SetupResult {
 //     activityId, variantId, mode,
-//     context: { onTask, taskName, bankKnown, bankAt, bankSource },
+//     context: { onTask, taskName, ownTask?, bankKnown, bankAt, bankSource },
+//                                           ownTask: false or 'unknown', what the account's own task says where
+//                                           the setup is for a task it is not known to be on; else left out
 //     variantReason: Reason|null,
 //     slots: in bank mode { [wornSlot]: SlotBank }, and {} while the bank is unknown;
 //            in Recommended { [gearSlot]: SlotRecommended }; {} in both for an example loadout
@@ -934,11 +993,12 @@ export function buildSetup(given, call, mode) {
   // The stand-ins of its inventories come from what the setup wears and carries (5.1).
   const worn = wornIds(selection?.slots);
   const roles = roleBookOf(ctx, call, mode, { worn, carried: special });
-  const ofVariant = (each) => annotateInventory(each, ctx, call, { mode, special, roles });
+  const ofVariant = (each) => annotateInventory(each, ctx, call, { mode, special, roles, trip: { required } });
   // A switches tab draws the plan's grid first, with the switches GearScape adds laid out in its 28
   // (D25, D26), then the base's own other inventories.
   const grid = plan === null ? null : planGrid(activity, plan);
-  const inventories = plan === null ? ownGrids(call, roles).map(ofVariant) : [
+  const own = plan === null ? ownGrids(call, roles) : [];
+  const inventories = plan === null ? own.map(ofVariant) : [
     annotateInventory(grid, ctx, call, { mode, special, roles, switches: { cells: voidSwitches(ctx, { ...call, summaries }, plan, roles, grid), worn } }),
     ...listOf(variant.inventories).filter((each) => each !== grid).map(ofVariant),
   ];
@@ -954,6 +1014,7 @@ export function buildSetup(given, call, mode) {
     context: {
       onTask: task.onTask === true || task.onTask === false ? task.onTask : 'unknown',
       taskName: isText(task.taskName) ? task.taskName : null,
+      ...(task.own === undefined ? {} : { ownTask: task.own }),
       bankKnown,
       bankAt: ownership.bankAt,
       bankSource: ownership.bankSource,
@@ -964,7 +1025,7 @@ export function buildSetup(given, call, mode) {
     loadouts: exampleLoadouts(ctx, call),
     inventories,
     required: requiredLines(ctx, call, { required }),
-    checklist: showsChecklist(activity, variant, { own: plan !== null }) ? genericChecklist(ctx, call) : null,
+    checklist: showsChecklist(activity, variant, { own: plan !== null || own.length > 0 }) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
     notes: notesOf(ctx, call, mode, selection, required, risk, tabbed, inventories),
     risk,
@@ -1100,6 +1161,23 @@ export function checkSetup(result, given, call) {
       continue;
     }
     if (SAYS_OWN.test(sentence)) fault(where, `the sentence of ${entry.code} says what the user owns`);
+  }
+
+  // 7a. What is said of the task (the rulings of the full trip, A1 and A2): a setup that is for a task is
+  // built as on it; a boss that is only fought on one says so once, and every such setup says nothing
+  // of the task of an account that is not known to be on it.
+  const taskCtx = call.taskCtx ?? {};
+  const forOwn = taskCtx.own === undefined;
+  const onlyNotes = listOf(result.notes).filter((note) => note?.code === 'TASK_ONLY').length;
+  if (taskCtx.only === true && onlyNotes !== 1) fault('notes', 'the setup is for a task alone, and TASK_ONLY does not stand once');
+  if (taskCtx.only !== true && onlyNotes > 0) fault('notes', 'TASK_ONLY stands, and the boss is not only fought on a task');
+  if ((taskCtx.only === true || !forOwn) && result.context?.onTask !== true) fault('context', 'the setup is for a task, and is not built as on it');
+  for (const { code } of listOf(result.notes).filter((note) => ['ON_TASK', 'ON_TASK_UNKNOWN'].includes(note?.code))) {
+    if (taskCtx.only === true) fault('notes', `${code} stands, and the setup is for a task alone`);
+    else if (!forOwn) fault('notes', `${code} stands, and the account is not known to be on the task`);
+  }
+  for (const [where, entry] of forOwn ? [] : reasons) {
+    if (entry?.code === 'SKIP_NOT_ON_TASK' && entry.params?.state !== 'setup') fault(where, 'SKIP_NOT_ON_TASK speaks of the task of the account, and the setup is for a task');
   }
 
   // 12 to 15 and 17 to 19 hold the setup against the rows of required items (below). What they
@@ -1324,6 +1402,15 @@ export function checkSetup(result, given, call) {
         if (state.lock && !(holdsOne(state.slot, state.ids) && isRequired(state.slot))) {
           fault(state.slot, `${row} locks the slot, and it does not hold an item of the row with the reason REQUIRED`);
         }
+        // 12a. Of the items of the row that were found, a Slayer helmet comes before a plain one and an
+        // imbued helmet before another (the rulings of the full trip, A3). Not under the Wilderness
+        // rule, which may wear the one that costs less to lose.
+        if (state.lock && !(isRecord(result.risk) && result.risk.active === true)) {
+          const rankOf = (id) => (conditionIndex?.isTaskHeadgear(id) !== true ? 0 : index.nameOf(id).endsWith('(i)') ? 2 : 1);
+          const pick = slots[state.slot]?.pick ?? null;
+          const best = Math.max(0, ...state.found.map((found) => rankOf(found.ownedId)));
+          if (pick !== null && rankOf(pick.ownedId) < best) fault(state.slot, `a Slayer helmet${best === 2 ? ' (i)' : ''} was found, and the slot holds ${index.nameOf(pick.ownedId)}`);
+        }
         // A row that leaves the slot to the wiki's order says what it recommends when the pick is another item.
         if (state.kind === 'worn' && !state.lock && state.note !== null) noted = !holdsOne(state.slot, state.ids);
       } else if (state.kind === 'set') {
@@ -1397,7 +1484,7 @@ export function checkSetup(result, given, call) {
   if (checklist !== null && packed > 0) fault('checklist', 'rule 16: the default list stands next to a wiki inventory of the variant');
   else if (checklist !== null && below > 0) fault('checklist', 'rule 16: the default list stands above inventories of the wiki page');
   else if (checklist !== null && call.activity?.skilling === true) fault('checklist', 'rule 16: the default list stands in the setup of a skilling boss');
-  else if (checklist === null && showsChecklist(call.activity, variant, { own: isSwitchesResult(ctx, call, result) })) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
+  else if (checklist === null && showsChecklist(call.activity, variant, { own: isSwitchesResult(ctx, call, result) || listOf(result.inventories).length > 0 })) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
   if (checklist !== null) problems.push(...checkChecklist(checklist, ctx, call).map((problem) => `checklist, rule 16, ${problem}`));
 
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
@@ -1463,7 +1550,7 @@ export function checkSetup(result, given, call) {
   if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   inventories.slice(0, grids.length).forEach((inventory, i) => {
     const laid = switchesGrid !== null && i === 0 ? { switches: { worn } } : {};
-    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles, ...laid }).map((problem) => `inventory ${i + 1}, ${problem}`));
+    problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles, trip: true, ...laid }).map((problem) => `inventory ${i + 1}, ${problem}`));
   });
   for (const loadout of listOf(result.loadouts)) {
     for (const [name, item] of Object.entries(loadout.worn ?? {})) {

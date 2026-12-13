@@ -241,6 +241,12 @@ describe('invariants', () => {
     for (const title of GOLDEN) {
       for (const { ctx, call, mode, bankName, result, where } of bothModes(title)) {
         const grids = call.variant.inventories;
+        // Where the wiki gives the setup none, GearScape packs one from the bank (trip.js): trip.test.js holds it.
+        if (grids.length === 0 && result.inventories.length > 0) {
+          expect([mode, result.inventories.every((inventory) => inventory.trip !== null && typeof inventory.trip === 'object')], where).toEqual(['bank', true]);
+          expect(checkSetup(result, ctx, call), where).toEqual([]);
+          continue;
+        }
         expect(result.inventories, where).toHaveLength(grids.length);
         result.inventories.forEach((inventory, i) => {
           const grid = grids[i];
@@ -252,6 +258,11 @@ describe('invariants', () => {
           [...grid.cells, ...grid.overflow].forEach((cell, at) => {
             if (cell === null) return;
             const shown = at < 28 ? inventory.cells[at] : inventory.overflow[at - 28];
+            // A slot the trip packs (trip.js) counts nothing of the wiki's item: its line is the item it holds.
+            if (shown.status === 'trip') {
+              expect(inventory.lines.some((entry) => entry.fills === true && entry.status === 'trip' && sameName(entry.ref, shown.chosen)), `${where}, slot ${at + 1}`).toBe(true);
+              return;
+            }
             // Only what could not be matched to an item goes without a count.
             expect(shown.have === null, `${where}, slot ${at + 1}: ${cell.raw}`).toBe(cell.kind === 'unresolved');
             if (shown.have === null) {
@@ -280,9 +291,11 @@ describe('invariants', () => {
     // Trolls 2, K'ril Tsutsaroth 5, Yama 13); none of the Abyssal Sire's eight tables has one of
     // its own, the page's one inventory belongs to no variant. Four banks, two modes.
     expect(inventories).toBe(49 * 4 * 2);
-    expect(counted).toBeGreaterThan(10000);
-    // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot.
-    expect(unmatched).toBe(4 * 2);
+    // A slot the full trip packs counts nothing of the wiki's item.
+    expect(counted).toBeGreaterThan(8500);
+    // The one name of these inventories that is no item, "Dwarven rock cake (cool)", stands in one slot;
+    // in "From my bank" the full trip packs it.
+    expect(unmatched).toBe(4);
   });
 
   it('Recommended rows equal the parsed table and show no total', () => {
@@ -800,7 +813,7 @@ describe('invariants', () => {
     if (built.has(key)) return built.get(key);
     const ctx = bankName === 'kit' ? kitContext() : contextOf(bankName);
     const seen = { locked: 0, missing: 0, noted: 0, conditional: 0, weaponOfRow: 0, setWorn: 0, offTaskHelmet: 0 };
-    const carried = { owned: 0, missing: 0, reminder: 0, waiting: 0, shieldAndPotion: 0, immune: 0, checklist: 0, wikiInventory: 0, examplesBelow: 0 };
+    const carried = { owned: 0, missing: 0, reminder: 0, waiting: 0, shieldAndPotion: 0, immune: 0, checklist: 0, wikiInventory: 0, examplesBelow: 0, trip: 0 };
     const problems = [];
     let setups = 0;
     for (const anActivity of ruledActivities()) {
@@ -829,11 +842,14 @@ describe('invariants', () => {
               if (result.required.length !== required.inventory.length + Number(potion)) problems.push(`${where}: ${result.required.length} lines of what to bring`);
               for (const state of required.inventory) carried[state.reminder ? 'reminder' : state.conditional ? 'waiting' : state.item === null ? 'missing' : 'owned'] += 1;
               if (potion) carried[required.twoWay.state === 'immune' ? 'immune' : 'shieldAndPotion'] += 1;
-              // And the default list, exactly where the wiki shows no inventory with the setup.
+              // And the default list, exactly where the wiki shows no inventory with the setup, in Recommended:
+              // from the bank GearScape packs the trip there (trip.js), borrowed from the page or its own.
               const below = variant.inventories.length === 0
                 && (anActivity.extras.length > 0 || anActivity.variants.some((other) => other.kind === 'example' && other.id !== variant.id && other.inventories.length > 0));
-              carried[result.checklist !== null ? 'checklist' : below ? 'examplesBelow' : 'wikiInventory'] += 1;
-              if ((result.checklist !== null) !== (variant.inventories.length === 0 && !below)) problems.push(`${where}: the default list stands where it should not, or is missing`);
+              const none = variant.inventories.length === 0 && !below;
+              carried[result.checklist !== null ? 'checklist' : none ? 'trip' : below ? 'examplesBelow' : 'wikiInventory'] += 1;
+              if ((result.checklist !== null) !== (none && mode !== 'bank')) problems.push(`${where}: the default list stands where it should not, or is missing`);
+              if (none && mode === 'bank' && result.inventories.length === 0) problems.push(`${where}: the wiki gives no inventory, and GearScape packs none`);
               if (mode !== 'bank' || variant.kind !== 'table') continue;
               const picks = picksOf(result);
               seen.locked += picks.filter(([slot]) => result.slots[slot].reason.code === 'REQUIRED').length;
@@ -893,8 +909,9 @@ describe('invariants', () => {
       for (const [what, count] of Object.entries(run.carried)) carried[what] = (carried[what] ?? 0) + count;
     }
     // A line of each kind, a potion that goes with a locked shield and one that needs none, the
-    // default list, a wiki inventory in its place, and the examples of a page below a table.
-    for (const what of ['owned', 'missing', 'reminder', 'waiting', 'shieldAndPotion', 'immune', 'checklist', 'wikiInventory', 'examplesBelow']) {
+    // default list, a wiki inventory in its place, the examples of a page below a table, and the trip
+    // GearScape packs where the wiki gives no inventory.
+    for (const what of ['owned', 'missing', 'reminder', 'waiting', 'shieldAndPotion', 'immune', 'checklist', 'wikiInventory', 'examplesBelow', 'trip']) {
       expect(carried[what], what).toBeGreaterThan(20);
     }
 
@@ -946,8 +963,9 @@ describe('invariants', () => {
     // "Free-to-play Melee training". The other 35 without an inventory of their own stand above
     // the inventories of their page's examples (Dagannoth Kings 3, Inferno 1, Chambers of Xeric
     // 15, Doom of Mokhaiotl 3, Zulrah 4) or above one that belongs to no variant (Yama 1, and the
-    // Abyssal Sire 8 above its one inventory "Melee and ranged").
-    expect(lists).toBe(7 * 4 * 2);
+    // Abyssal Sire 8 above its one inventory "Melee and ranged"). The seven have the list in
+    // Recommended; from the bank GearScape packs the trip in its place (trip.js).
+    expect(lists).toBe(7 * 4);
   });
 
   it('checkSetup: rules 15, 16 and 19 each fail on a doctored result', () => {
@@ -1001,10 +1019,11 @@ describe('invariants', () => {
     const unsound = from(contextOf('early'), task('Rockslugs'), 'Melee');
     expect(unsound((result) => { result.required[0].reasons[0].params = {}; })).toEqual(some(/^required lines: INV_REQUIRED: missing required parameter "against"/));
 
-    // 16. A general table has the default list; the Wilderness table has the wiki's inventory.
-    const listed = from(contextOf('mid'), task('Banshees'), 'Melee');
+    // 16. A general table has the default list in Recommended (from the bank GearScape packs the trip in
+    // its place, trip.js); the Wilderness table has the wiki's inventory.
+    const listed = from(contextOf('mid'), task('Banshees'), 'Melee', {}, 'recommended');
     const packed = from(contextOf('mid'), task('Banshees'), 'Ranged (Wilderness Slayer)');
-    const checklist = buildSetup(contextOf('mid'), taskCall(task('Banshees'), variantNamed(task('Banshees'), 'Ranged')), 'bank').checklist;
+    const checklist = buildSetup(contextOf('mid'), taskCall(task('Banshees'), variantNamed(task('Banshees'), 'Ranged')), 'recommended').checklist;
     expect(checklist.lines).toHaveLength(3);
     // A checklist next to an inventory.
     expect(packed((result) => { result.checklist = structuredClone(checklist); })).toEqual(some(/^checklist: rule 16: the default list stands next to a wiki inventory of the variant/));
@@ -1539,7 +1558,7 @@ describe('invariants: stand-ins', () => {
     const checked = (tamper = () => {}, mode = 'bank') => {
       const copy = structuredClone(below);
       tamper(copy);
-      return checkInventory(copy, grid, ctx, forNone, mode, { carried: result.special, roles: mode === 'bank' ? roles : null });
+      return checkInventory(copy, grid, ctx, forNone, mode, { carried: result.special, roles: mode === 'bank' ? roles : null, trip: true });
     };
 
     // Sound, with the four stood-in groups among what was not found.
