@@ -156,10 +156,11 @@ describe('fetch-3a', () => {
 
     expect(wiki.bucketQueries()).toHaveLength(1);
     expect(wiki.bucketQueries()[0]).toMatch(/^bucket\('infobox_monster'\)\.select\(.*'attribute'\)\.limit\(5000\)\.run\(\)$/);
-    // The loader's first request, taken from a load that then fails for want of rows.
-    const loaderWiki = fakeWiki({ buckets: { infobox_monster: [] }, others: Object.fromEntries(MONSTERS_URLS.map((url) => [url, new Error('none')])) });
+    // The loader's request with the attribute and without the attack fields of the prayer rulings:
+    // its second, after a refusal of the first, taken from a load that then fails for want of rows.
+    const loaderWiki = fakeWiki({ buckets: { infobox_monster: [] }, refuse: ['attack_style'], others: Object.fromEntries(MONSTERS_URLS.map((url) => [url, new Error('none')])) });
     await loadMonsters(loaderWiki.http, {}).catch(() => {});
-    expect(wiki.bucketQueries()[0]).toBe(loaderWiki.bucketQueries()[0]);
+    expect(wiki.bucketQueries()[0]).toBe(loaderWiki.bucketQueries()[1]);
   });
 
   it('fetch-3a: writes both answers and refuses to overwrite one', async () => {

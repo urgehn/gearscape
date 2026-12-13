@@ -11,7 +11,8 @@
 // stage-3b (the answers of scripts/data/fetch-3b.mjs and the one log of the stage's requests), to
 // which task 1 of the part 2 plan added its four answers (scripts/data/fetch-3b2.mjs), and
 // task 4 of the set alternative plan the folder set-alternative (R1 of that plan, imported by
-// scripts/data/fetch-sets.mjs, and the log of its requests).
+// scripts/data/fetch-sets.mjs, and the log of its requests), and the prayer rulings the monster
+// bucket with the attack fields and the folder stage-3b/prayer-text (the pages of what to pray).
 // Nothing in the app or in a test depends on it: the tests run on the fixtures cut from it.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -64,6 +65,14 @@ const SET_FILES = { pages: `${SET_ALTERNATIVE}/pages_0.json`, requests: `${SET_A
 // The set pages the Wilderness design saved (its folder wilderness/wiki), which the sets table
 // quotes beside the pages of R1, by their titles on the wiki.
 const WILDERNESS_SET_PAGES = ['Void Knight equipment', 'Crystal equipment', 'Barrows equipment'];
+// The prayer rulings (lead/rulings-prayer.md, "Sources"): the whole infobox_monster bucket with the
+// fields attack_style and max_hit (12 Dec 2026), and one text file of wikitext per page the table
+// of what to pray against a boss quotes, with index.json naming the file of each title.
+const PRAYER_MONSTERS = `${STAGE_3B}/prayer_monsters_0.json`;
+const PRAYER_TEXT = 'stage-3b/prayer-text';
+const PRAYER_TEXT_INDEX = `${PRAYER_TEXT}/index.json`;
+// The fields of a monster row that come from the bucket of the prayer rulings.
+const ATTACK_FIELDS = ['attack_style', 'max_hit'];
 
 const USAGE = 'usage: node <script> --saved <dir>   (<dir> is the stable copy of the saved wiki data, plan section 2)';
 
@@ -306,6 +315,32 @@ export function loadSaved(root) {
     : null;
   const setRequests = isSaved(SET_FILES.requests) ? json(SET_FILES.requests) : null;
   if (setRequests !== null && !Array.isArray(setRequests)) throw new Error(`saved data: ${path.join(root, SET_FILES.requests)} is no list of requests`);
+  // The prayer rulings, each null until saved: the rows of the bucket with the attack fields, and
+  // the pages of prayer-text as a Map<title, { title, content }>.
+  const attackRows = isSaved(PRAYER_MONSTERS) ? bucket(PRAYER_MONSTERS) : null;
+  const readPrayerPages = () => {
+    const index = json(PRAYER_TEXT_INDEX);
+    const wrong = () => new Error(`saved data: ${path.join(root, PRAYER_TEXT_INDEX)} is no map of titles to files`);
+    if (!index || typeof index !== 'object' || Array.isArray(index)) throw wrong();
+    return new Map(Object.entries(index).map(([title, entry]) => {
+      if (typeof entry?.file !== 'string' || entry.file.includes('/') || entry.file.includes('\\')) throw wrong();
+      return [title, { title, content: text(`${PRAYER_TEXT}/${entry.file}`) }];
+    }));
+  };
+  const prayerPages = isSaved(PRAYER_TEXT_INDEX) ? readPrayerPages() : null;
+  // A raw monster row with the attack fields of its row in the bucket of the prayer rulings, behind
+  // its own fields: the row of the same page_name_sub, of those the one with the same ids. A row the
+  // later bucket does not have (a version renamed since) gets no field, as the bucket leaves an
+  // empty field out; so does every row while that bucket is not saved.
+  const attacksBySub = Map.groupBy(attackRows ?? [], (row) => row.page_name_sub);
+  const sameIds = (a, b) => JSON.stringify(a.id ?? []) === JSON.stringify(b.id ?? []);
+  const withAttacks = (row) => {
+    const candidates = attacksBySub.get(row.page_name_sub) ?? [];
+    const found = candidates.find((candidate) => sameIds(candidate, row)) ?? candidates[0];
+    if (found === undefined) return row;
+    return { ...row, ...Object.fromEntries(ATTACK_FIELDS.filter((field) => found[field] !== undefined).map((field) => [field, found[field]])) };
+  };
+
   // A raw item row with the value of its first numeric id that has one, behind its own fields; a
   // row without such an id gets no field, as the bucket leaves it out (W§7.3). Without the map
   // the rows are as they were saved: those of stage 2a were fetched without the field.
@@ -321,7 +356,9 @@ export function loadSaved(root) {
     // The rows of the infobox_item bucket of stage 2a, each with its value once the Wilderness
     // design's values are saved (itemValues).
     itemRows: bucket(...[0, 1, 2, 3].map((n) => `${REVIEW}/items_${n}.json`)).map(withValue),
-    monsterRows: bucket(`${REVIEW}/mon_all.json`),
+    // The rows of the infobox_monster bucket of stage 2a, each with the attack fields of the prayer
+    // rulings once their bucket is saved (withAttacks).
+    monsterRows: bucket(`${REVIEW}/mon_all.json`).map(withAttacks),
     equipment: json(`${TOOLS}/tools_equipment.json`),
     aliases: json(`${TOOLS}/tools_equipment_aliases.json`),
     mapping: json(`${PRICES}/mapping.json`),
@@ -362,7 +399,7 @@ export function loadSaved(root) {
     // Map<title, { title, revid, timestamp, content }>, a page also under each title the wiki
     // normalised or redirected to it, and the monster rows with `attribute`.
     itemPages: isSaved(itemPagesFile) ? itemPagesOf(itemPagesFile) : null,
-    monsterRowsWithAttributes: isSaved(attributesFile) ? bucket(attributesFile) : null,
+    monsterRowsWithAttributes: isSaved(attributesFile) ? bucket(attributesFile).map(withAttacks) : null,
 
     // Getting there. The page "Unlockable content" as it was saved on 2026-10-12 (wikitext, read
     // without revision data), and the bucket schemas as a Map<bucket, { title, timestamp, fields }>.
@@ -413,5 +450,10 @@ export function loadSaved(root) {
     // line), and the log of the plan's requests.
     setPages,
     setRequests,
+
+    // The prayer rulings: the pages the table of what to pray against a boss quotes (boss-prayers.json),
+    // as a Map<title, { title, content }> under the wiki's titles ("Kraken/Strategies"); null until
+    // saved. The rows of their monster bucket are in monsterRows above.
+    prayerPages,
   };
 }

@@ -366,6 +366,7 @@ const TABLE_FILES = {
   slayerRequiredItems: 'slayer-required-items.json',
   slayerCombatClasses: 'slayer-combat-classes.json',
   skilling: 'skilling.json',
+  bossPrayers: 'boss-prayers.json',
 };
 
 // The curated tables under the names src/shared/data/index.js gives them.

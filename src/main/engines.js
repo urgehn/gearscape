@@ -25,6 +25,7 @@ import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
 import { bossOnTask, canBeTask } from '../shared/bosses/onTask.js';
+import { prayerAnswer, prayerLevelOf, prayerRowOf } from '../shared/bosses/prayers.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool } from '../shared/items/owned.js';
@@ -997,11 +998,23 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return { call, summaries: kept.get(key), profile };
   }
 
+  // What to pray against what a setup is fought for (the prayer rulings): the boss's row of the
+  // curated table, else the rule over what its monsters attack with, a task's monster picked for it
+  // alone; with the account's Prayer level. → PrayerAnswer of bosses/prayers.js, or null (a skill).
+  function prayerOf(built, stage) {
+    if (stage.kind === 'skilling') return null;
+    const key = bossKeyOf(stage.id);
+    const monsters = key !== null ? built.shared.bosses.get(key)?.monsters : subjectOf(built.shared, stage.id)?.entry?.monsters ?? built.ctx.monstersOf(stage.activity);
+    const level = prayerLevelOf(sectionValue(built.ctx.account, 'skills'));
+    return prayerAnswer({ row: prayerRowOf(curated.bossPrayers ?? null, key), monsters, picked: stage.call?.monster ?? null, level });
+  }
+
   // → SetupView | null (no such account, or no activity with that id)
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
-  //     unusable: [itemId], missing: [datasetName] }
+  //     unusable: [itemId], missing: [datasetName], prayer: PrayerAnswer|null }
+  // prayer: what to pray against it (prayerOf), in both modes and also where it has no setup.
   // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown`, `monster:<slug>` or
   // `skilling:<skill or place>`. activity.kind is 'boss', 'slayerTask', 'monster' or 'skilling'.
   // variants: the summaries of the activity's variants, then in "From my bank" the set tabs the
@@ -1049,6 +1062,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       taskSwitch: false,
       unusable: [...listOf(account.manual?.unusable)],
       missing: SETUP_DATASETS.filter((name) => !data[name]),
+      prayer: prayerOf(built, stage),
     };
     if (!activity) return view;
 

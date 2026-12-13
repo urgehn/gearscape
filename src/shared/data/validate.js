@@ -13,8 +13,10 @@
 // table of required Slayer items at those categories, at monster pages and, for what is
 // carried, at item names and item pages. The table of the game's quest names points at quest
 // pages of the wiki and at the names of RuneLite's Quest enum. The skilling table holds equipment
-// names for what is worn, and item names for what is only carried.
+// names for what is worn, and item names for what is only carried. The table of what to pray against
+// each boss points at the keys of the boss table and at wiki pages by their titles.
 
+import { PRAYER_IDS } from '../bosses/prayers.js';
 import { resolveItemSets } from '../items/ownership.js';
 import { questKey, sameQuest } from '../requirements/evaluate.js';
 import { directIdsOfName, familyIdsOfName, familyOwners, plainIdsOf, resolveGroups, variantClass } from '../items/wikiIndex.js';
@@ -3004,6 +3006,101 @@ export function validateSkilling(table, { equipment = null, index = null, questN
     if (place.gear === 'skill' && (place.wears !== undefined || place.goods !== undefined)) say('wears and goods belong to a place whose gear is for a fight');
     if (place.goods !== undefined) goodsProblems(place.goods).forEach(say);
     [...broughtOf(place, 'pack'), ...broughtOf(place, 'adds')].forEach(say);
+  }
+  return problems;
+}
+
+// --- boss-prayers.json ------------------------------------------------------------------------
+
+// What to pray against each boss (the prayer rulings, P2): one row per row of the boss table,
+// { key, parts, note }, each part { name, pray, text, quote, source }. `pray` names the protection
+// prayers of src/shared/bosses/prayers.js; `text` is a sentence of the table's own, `quote` is copied
+// from the wikitext of the page `source` (a title), markup and all.
+const PRAYER_ROW_FIELDS = ['key', 'parts', 'note'];
+const PRAYER_PART_FIELDS = ['name', 'pray', 'text', 'quote', 'source'];
+// The most parts of a row (P2: eight for raids and waves, best three or fewer for the others), the
+// longest name of a part, sentence and note, and the shortest and longest quote.
+const MAX_PRAYER_PARTS = 8;
+const MAX_PART_NAME = 48;
+const MAX_PART_TEXT = 110;
+const MAX_PRAYER_NOTE = 160;
+const QUOTE_LENGTHS = [20, 200];
+// The level line of the infobox of a prayer's page: "|level = 43".
+const PRAYER_LEVEL_LINE = /^\|\s*level\s*=\s*(\d+)\s*$/m;
+
+// A text as a part's sentence and its quote are compared: plain text, lower case, single spaces.
+const plainWords = (text) => plainText(text).toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+
+// table: boss-prayers.json, { generatedAt, rows }. bossKeys: the boss table, or null: then no key is
+// held to it. pages: Map<title, wikitext> of the saved pages of the prayer rulings, or null: then no
+// quote is looked up. prayers: the prayers of src/shared/bosses/prayers.js ({ [id]: { page, level } }),
+// or null: with pages, the level of each is held to the infobox of its page. complete: the table must
+// have a row for every boss of the table (needs bossKeys). → [string]
+export function validateBossPrayers(table, { bossKeys = null, pages = null, prayers = null, complete = false } = {}) {
+  if (!isObject(table)) return [NOT_A_TABLE];
+  const problems = dateProblems(table);
+  if (!Array.isArray(table.rows)) return [...problems, 'rows must be a list'];
+
+  const keys = Array.isArray(bossKeys?.rows) ? bossKeys.rows.map((row) => row?.key).filter(isText) : null;
+  const seen = new Set();
+  table.rows.forEach((row, at) => {
+    if (!isObject(row) || !isText(row.key)) {
+      problems.push(`row at position ${at + 1}: needs a key`);
+      return;
+    }
+    const say = (problem) => problems.push(`row "${row.key}": ${problem}`);
+    if (seen.has(row.key)) say('stands twice');
+    seen.add(row.key);
+    if (keys !== null && !keys.includes(row.key)) say('is no boss of the boss table');
+    const stray = Object.keys(row).filter((field) => !PRAYER_ROW_FIELDS.includes(field));
+    if (stray.length > 0) say(`${stray.join(', ')} is no field of a row`);
+    if (row.note !== null && (!isText(row.note) || row.note.length > MAX_PRAYER_NOTE)) say(`the note is null or words of at most ${MAX_PRAYER_NOTE} characters`);
+    if (!Array.isArray(row.parts)) {
+      say('parts must be a list');
+      return;
+    }
+    if (row.parts.length > MAX_PRAYER_PARTS) say(`has ${row.parts.length} parts, more than ${MAX_PRAYER_PARTS}`);
+    if (row.parts.length === 0 && !isText(row.note)) say('a row without parts says why in its note');
+
+    row.parts.forEach((part, place) => {
+      const sayPart = (problem) => say(`part ${place + 1}: ${problem}`);
+      if (!isObject(part)) {
+        sayPart('is not an object');
+        return;
+      }
+      const strayPart = Object.keys(part).filter((field) => !PRAYER_PART_FIELDS.includes(field));
+      if (strayPart.length > 0) sayPart(`${strayPart.join(', ')} is no field of a part`);
+      if (part.name !== null && (!isText(part.name) || part.name.length > MAX_PART_NAME)) sayPart(`the name is null or words of at most ${MAX_PART_NAME} characters`);
+      const { pray } = part;
+      if (!Array.isArray(pray) || !pray.every((id) => PRAYER_IDS.includes(id)) || new Set(pray).size !== pray.length) {
+        sayPart(`pray must be a list of ${PRAYER_IDS.join(', ')}, each once`);
+      }
+      if (!isText(part.text) || part.text.length > MAX_PART_TEXT) sayPart(`the text is one sentence of at most ${MAX_PART_TEXT} characters`);
+      const [shortest, longest] = QUOTE_LENGTHS;
+      if (!isText(part.quote) || part.quote.length < shortest || part.quote.length > longest) sayPart(`the quote is ${shortest} to ${longest} characters of the page`);
+      else if (isText(part.text) && (plainWords(part.quote).includes(plainWords(part.text)) || plainWords(part.text).includes(plainWords(part.quote)))) sayPart('the text is a copy of the quote');
+      if (!isText(part.source)) sayPart('the source is the title of a wiki page');
+      else if (pages instanceof Map && isText(part.quote)) {
+        const content = pages.get(part.source);
+        if (typeof content !== 'string') sayPart(`the page "${part.source}" is not saved`);
+        else if (!content.includes(part.quote)) sayPart(`the page "${part.source}" does not hold the quote`);
+      }
+    });
+  });
+
+  if (complete && keys !== null) {
+    const without = keys.filter((key) => !seen.has(key));
+    if (without.length > 0) problems.push(`${without.length} of the ${keys.length} bosses have no row: ${without.join(', ')}`);
+  }
+  // The levels the app gives the prayers, held to the infoboxes of their pages.
+  if (pages instanceof Map && isObject(prayers)) {
+    for (const [id, prayer] of Object.entries(prayers)) {
+      const content = pages.get(prayer?.page);
+      const level = typeof content === 'string' ? PRAYER_LEVEL_LINE.exec(content)?.[1] : undefined;
+      if (typeof content !== 'string') problems.push(`prayer "${id}": the page "${prayer?.page}" is not saved`);
+      else if (level === undefined) problems.push(`prayer "${id}": the page "${prayer.page}" gives no level`);
+      else if (Number(level) !== prayer.level) problems.push(`prayer "${id}": the page "${prayer.page}" gives level ${level}, not ${prayer.level}`);
+    }
   }
   return problems;
 }

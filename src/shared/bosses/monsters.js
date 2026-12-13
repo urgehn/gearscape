@@ -5,11 +5,15 @@
 //
 // MonsterRow { page, sub, name, ids: [int], combatLevel: int|null, slayerLevel: int|null,
 //              slayerXp: number|null, categories: [string], assignedBy: [string],
-//              attributes: [string]|null, isDefault: boolean }
+//              attributes: [string]|null, attacks: [Attack]|null, isDefault: boolean }
 // `sub` is the page with its version ("Vorkath#Post-quest"). `attributes` is null when they
-// are not known, which is not the same as a monster that has none.
+// are not known, which is not the same as a monster that has none. `attacks` is what the monster
+// attacks with (attacksOf() of attacks.js): null where the wiki says nothing, [] for a monster
+// that does not attack. A row of a monsters file cached before the field was read has no
+// `attacks` at all (isCurrentMonsters()).
 
 import { plainText } from '../setup/wikitext.js';
+import { attacksOf } from './attacks.js';
 
 // The Slayer masters the bucket names. Its values come in mixed case and with junk ("None",
 // "No") among them, so anything outside this list is dropped.
@@ -90,6 +94,7 @@ export function normaliseMonsterRows(rawBucketRows) {
     categories: categoriesOf(entry),
     assignedBy: mastersOf(entry),
     attributes: withAttributes ? lowerCased(entry.attribute ?? []) : null,
+    attacks: attacksOf(entry),
     isDefault: entry.default_version === true,
   }));
 
@@ -101,6 +106,13 @@ export function normaliseMonsterRows(rawBucketRows) {
   const categories = [...byKey].sort(([a], [b]) => compareText(a, b)).map(([, category]) => category);
 
   return { rows, categories };
+}
+
+// value: a copy of the monsters dataset. → whether its rows were read by a build that reads the
+// monsters' attacks: every row carries the field `attacks` (null where the wiki says nothing). A
+// copy cached by a build before them is fetched again; until it is, nothing is said of attacks.
+export function isCurrentMonsters(value) {
+  return isObject(value) && Array.isArray(value.rows) && value.rows.every((row) => isObject(row) && Object.hasOwn(row, 'attacks'));
 }
 
 // The version of a row: the part of its `sub` after the #, '' for a monster with one version.

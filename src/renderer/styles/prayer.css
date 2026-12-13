@@ -1,0 +1,161 @@
+/* The PRAYER block of the Setup card (components/prayerCard.js): what to pray against what a
+   setup is fought for. It stands between the equipment doll and the inventory in the panel
+   presentation, and at the top of the full list and of "Recommended (wiki)". Dark, tidy and
+   quiet, as the blocks around it: no box of its own, the same quiet lines and source marks the
+   rest of the panel uses (reasonLine.js, provenance.css). Pictures are the wiki's own, drawn at
+   a steady size and never stretched; nothing here reaches for a remote image in the stylesheet. */
+
+/* === THE COLUMN IN THE PANEL ===
+   Between the equipment and the inventory, in the horizontal field the side column otherwise
+   leaves empty. Nothing above or below it moves: it is one more column of the same grid. */
+.doll-layout.has-prayer {
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  grid-template-areas: "gear prayer pack side";
+}
+
+.doll-layout > .doll-prayer { grid-area: prayer; }
+
+/* Where the panel is narrow the column would crowd the doll and the inventory, so the prayer
+   drops under the gear in the same left column, beside the inventory (P5: beside or above, never
+   below the fold of what was there). The opened-slot details (side) follow under it, still beside
+   the inventory; nothing is pushed down and nothing overflows. */
+@container (max-width: 940px) {
+  .doll-layout.has-prayer {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      "gear pack"
+      "prayer pack"
+      "side pack";
+  }
+}
+
+/* === THE CARD ===
+   A quiet stack. It is capped so a sentence wraps to a few readable lines rather than stretching
+   the column wide and squeezing the inventory. */
+.prayer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.prayer-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* One part: the phase, form or monster it is about, then the prayers, then its one sentence. */
+.prayer-part {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.prayer-part-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* The prayers of a part, side by side with the switch mark between them. */
+.prayer-prays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.prayer-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.prayer-img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  object-fit: contain;
+}
+
+.prayer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.prayer-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* A prayer the account is too low for: faded, with how far it falls short named below it. */
+.prayer-lacks {
+  font-size: var(--text-min);
+  color: var(--orange-light);
+}
+
+.prayer-short .prayer-img { opacity: 0.5; }
+.prayer-short .prayer-title { color: var(--text-muted); }
+
+.prayer-switch {
+  flex: none;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Where a part names no prayer, the plain sign in the place of the pictures. */
+.prayer-none {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* === THE "ATTACKS WITH" LINE ===
+   Under the parts, parted from them by a hairline: each style the monsters use, with the skill
+   icon the app already uses for its class. */
+.prayer-attacks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-faint);
+}
+
+.prayer-attacks-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.prayer-attack-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-width: 0;
+}
+
+.prayer-attack {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.prayer-skill {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  object-fit: contain;
+  align-self: center;
+}
+
+.prayer-attack-text { min-width: 0; }

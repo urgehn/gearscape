@@ -1,6 +1,6 @@
 // Checks the nine curated item tables of src/shared/data, the table of the game's quest names, the
-// milestones and the skilling table against the whole saved wiki data (plan section 2), with the
-// validators the tests run against the fixture slices:
+// milestones, the skilling table and the table of what to pray against each boss against the whole
+// saved wiki data (plan section 2), with the validators the tests run against the fixture slices:
 //
 //   node scripts/data/validate-curated.mjs --saved <dir>
 //
@@ -46,16 +46,24 @@
 // gear table, and every quest is one. Lines count the tools on the page and in the table, the skills
 // and the places, and name the tools and places whose level, speed or requirement is null; without the answers a line
 // says so, "skilling: the pages are not saved", and the table is held to its own quotes only.
+//
+// The table of what to pray against each boss (boss-prayers.json, the prayer rulings P2) is held to the
+// boss table, a row for every boss once, and every quote of it to the saved page it names (the folder
+// stage-3b/prayer-text); the levels src/shared/bosses/prayers.js gives the three protection prayers are
+// held to the infoboxes of their pages there. A line counts its rows; without the pages a line says so,
+// "boss prayers: the pages are not saved", and only the table's shape and keys are held.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateAliases, validateEquipment } from '../../src/main/wiki/equipment.js';
 import { parseMapping } from '../../src/main/wiki/prices.js';
+import { PRAYERS } from '../../src/shared/bosses/prayers.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../src/shared/data/order-exceptions.js';
 import {
   MILESTONE_KINDS,
   toolRows,
+  validateBossPrayers,
   validateConsumableClasses,
   validateDeathItems,
   validateEquipmentSets,
@@ -90,6 +98,7 @@ const FILES = {
   questNames: 'quest-names.json',
   milestones: 'milestones.json',
   skilling: 'skilling.json',
+  bossPrayers: 'boss-prayers.json',
 };
 // The boss table, whose keys the milestones' kills name; it has a script of its own
 // (build-boss-keys.mjs).
@@ -102,7 +111,7 @@ const NOTABLE_UNLOCKS = 'Template:Optimal quest guide/Recommended Quests';
 // The pages the death table is held to, by their titles on the wiki.
 const DEATH_PAGE_TITLES = ['(broken)', '(l)', 'Perdu'];
 
-// → { wikiGroups, itemConditions, … }: the twelve tables as a script gets them, read from their files.
+// → { wikiGroups, itemConditions, … }: the thirteen tables as a script gets them, read from their files.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
@@ -177,14 +186,15 @@ export function milestoneQuestsOf({ questPages = null, questListPages = null }, 
 }
 
 // → { equipment, aliases, questNames, index, itemPages, deathPages, setPages, questEnum, questPages,
-// questListPages, milestonePages, slayerUnlockNames, skillingPages, gearPages, bossKeys }: what the
+// questListPages, milestonePages, slayerUnlockNames, skillingPages, gearPages, bossKeys, prayerPages }: what the
 // tables are checked against, taken from the saved data through the parsers of the app, so the wiki item index is the
 // one the app builds. itemPages is null until the item pages are saved, deathPages until the
 // Wilderness design's pages are, setPages (Map<title, wikitext>, setQuotePages) until the set pages
 // of the set alternative plan are; questEnum ({ commit, names }), questPages, questListPages and
 // milestonePages until stage-3b is; slayerUnlockNames until the exporter's SlayerBuilder.java is;
-// skillingPages (skillingPagesOf) until the answers of stage 3b part 2 are. gearPages are the titles
-// of the pages with a gear table.
+// skillingPages (skillingPagesOf) until the answers of stage 3b part 2 are, prayerPages (Map<title,
+// wikitext>) until the pages of the prayer rulings are. gearPages are the titles of the pages with a gear
+// table.
 // questNames is the list of quest pages variant-rules.json is held to, not the table
 // quest-names.json. bossKeys is the boss table of src/shared/data.
 export function savedData(saved) {
@@ -212,10 +222,11 @@ export function savedData(saved) {
     skillingPages: skillingPagesOf(saved),
     gearPages: [...new Set(saved.bucketRows.map((row) => row.page_name))],
     bossKeys: JSON.parse(readFileSync(path.join(DATA_DIR, BOSS_KEYS_FILE), 'utf8')),
+    prayerPages: pageTexts(saved.prayerPages ?? null),
   };
 }
 
-// → every problem of the twelve tables, each with the file it is in.
+// → every problem of the thirteen tables, each with the file it is in.
 // complete says whether `index` holds every item, so that every Grand Exchange set and every name
 // of the death table must resolve; the fixture slices of the tests hold only a few sets. For
 // quest-names.json it says that questPages and questListPages hold every quest, so that every name
@@ -230,9 +241,11 @@ export function savedData(saved) {
 // skillingPages (skillingPagesOf) and gearPages: what skilling.json is held to besides the equipment
 // and the boss table, each null to hold nothing to it; its other items and its quests are held to
 // the index and the quests only where complete.
+// prayerPages: the pages boss-prayers.json quotes and the protection prayers' levels stand on, null to
+// hold nothing to them; its keys are held to bossKeys, and where complete every boss must have a row.
 export function curatedProblems(tables, {
   equipment, aliases, questNames, index, itemPages = null, deathPages = null, setPages = null, questEnum = null, questPages = null, questListPages = null,
-  milestonePages = null, slayerUnlockNames = null, skillingPages = null, gearPages = null, bossKeys = null,
+  milestonePages = null, slayerUnlockNames = null, skillingPages = null, gearPages = null, bossKeys = null, prayerPages = null,
 }, { complete = true } = {}) {
   const found = {
     wikiGroups: validateWikiGroups(tables.wikiGroups, { equipment, index: complete ? index : null, pages: skillingPages }),
@@ -268,6 +281,7 @@ export function curatedProblems(tables, {
       gearPages,
       complete,
     }),
+    bossPrayers: validateBossPrayers(tables.bossPrayers, { bossKeys, pages: prayerPages, prayers: PRAYERS, complete }),
   };
   return Object.entries(FILES).flatMap(([name, file]) => found[name].map((problem) => `${file}: ${problem}`));
 }
@@ -347,6 +361,20 @@ export function skillingLines(table, skillingPages) {
   ];
 }
 
+// → the lines that describe boss-prayers.json: how many of the bosses have a row, and how many parts
+// name a prayer, name none, and come from a row without parts; and that the pages are not saved where
+// they are not (prayerPages null).
+export function bossPrayerLines(table, bossKeys, prayerPages) {
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  const parts = rows.flatMap((row) => (Array.isArray(row?.parts) ? row.parts : []));
+  const bosses = Array.isArray(bossKeys?.rows) ? bossKeys.rows.length : 0;
+  const praying = parts.filter((part) => Array.isArray(part?.pray) && part.pray.length > 0).length;
+  return [
+    `boss prayers: ${rows.length} of ${bosses} bosses have a row; ${parts.length} parts, ${praying} name a prayer; ${rows.filter((row) => Array.isArray(row?.parts) && row.parts.length === 0).length} rows without parts`,
+    ...(prayerPages === null ? ['boss prayers: the pages are not saved'] : []),
+  ];
+}
+
 // → the line that names the condition rows that are not validated, or null when every row is.
 // Such a row passes an item over without a sentence (amendment 7.1). With itemPages null the
 // line says why: the pages the rows would be validated against are not saved.
@@ -376,6 +404,7 @@ function main(argv) {
   if (noQuestNames !== null) console.log(noQuestNames);
   for (const line of milestoneLines(tables.milestones, data.milestonePages)) console.log(line);
   for (const line of skillingLines(tables.skilling, data.skillingPages)) console.log(line);
+  for (const line of bossPrayerLines(tables.bossPrayers, data.bossKeys, data.prayerPages)) console.log(line);
   console.log(`${problems.length} problems`);
   if (problems.length > 0) process.exitCode = 1;
 }

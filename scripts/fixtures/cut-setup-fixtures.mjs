@@ -22,6 +22,9 @@
 // whose names the list `equipment` of setup-extra-names.json must hold; and two banks of its
 // map `extraBanks`, behind the four of before. It refuses a bank item whose id the slices lack.
 //
+// The prayer rulings add to the monster rows the fields attack_style and max_hit of the bucket saved
+// for them (loadSaved() joins them in); see the README's "Monster attacks".
+//
 // Stage 3b part 2 (task 1) adds the items of every tool, outfit and item the skilling table
 // (src/shared/data/skilling.json) names: skillingNames() reads them off the table itself, so the
 // list of extra names does not repeat them. It also adds the banks `skiller` and `skiller-low` to
@@ -173,6 +176,8 @@ const FETCHED = {
   rest: '2026-10-12',
   // R1 of the set alternative plan, by its scout (2.3).
   setPages: '2026-10-15',
+  // The infobox_monster bucket with attack_style and max_hit (the prayer rulings, "Sources").
+  attackBucket: '2026-12-12',
 };
 
 // The file name of a golden page: its title in lower case, every run of other characters a dash.
@@ -702,7 +707,7 @@ ${pageLines.join('\n')}
 | \`item-rows.json\` | ${data.itemRows.length} raw \`infobox_item\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}): every item page that carries a name which a cell of the two files above or of the bucket rows of the five Slayer gear pages, the six Wilderness pages and the twenty-three skilling pages, an inventory, worn-gear, rune-pouch or loadout template of the thirteen pages or of those thirty-four, the extra list or the skilling table gives, and every page with an id that a bank holds or that an equipment row of the extra list or the skilling table has. Pages are whole. ${data.itemRows.filter((row) => Object.hasOwn(row, 'value')).length} of the rows carry the field \`value\`, the wiki's value of the item: the rows were fetched without it, and the cutter gives each the value of its first numeric id from the answers with the field (fetched ${FETCHED.itemValues}); a row without such an id has no field, as the bucket leaves it out. |
 | \`equipment.json\`, \`aliases.json\` | ${data.equipment.length} rows of the DPS calculator's \`equipment.json\` and ${data.aliases.length} entries of \`equipment_aliases.json\` (fetched ${FETCHED.rest}): the rows of the ids in \`item-rows.json\`, every other version of the same name, and every alias with one end among those rows. Most alias keys (recolours, trimmed pieces) have a row of their own in the full file; that row is not here unless its name was kept. |
 | \`mapping.json\`, \`latest.json\` | The real-time prices API's \`mapping\` (${data.mapping.length} rows) and \`latest\` (${data.latest.length} prices) for the ids in \`item-rows.json\` and \`equipment.json\`, in the API's shapes (fetched ${FETCHED.rest}). |
-| \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the note below. |
+| \`monster-rows.json\` | ${data.monsterRows.length} raw \`infobox_monster\` bucket rows (fetched ${FETCHED.itemAndMonsterBuckets}), in the order of the bucket: the rows of ${MONSTER_PAGES.length} monster pages, and every row of the bucket that carries one of ${SLAYER_CATEGORIES.length} Slayer categories (${SLAYER_CATEGORIES.join(', ')}). See the notes below. |
 | \`boss.wiki.txt\`, \`ladder.wiki.txt\` | The wikitext of the pages \`Boss\` and \`Guide:Bossing Ladder\`, whole (fetched ${FETCHED.rest}). |
 | \`money-making.json\` | All ${data.moneyMaking.length} rows of the \`money_making_guide\` bucket, reduced to \`{ page_name, value }\` (fetched ${FETCHED.rest}). |
 | \`combat-achievements.json\` | All ${data.combatAchievements.length} rows of the \`combat_achievement\` bucket, reduced to \`{ name, tier, monster, id }\` (fetched ${FETCHED.rest}). |
@@ -730,6 +735,15 @@ same name and version, else of the first monster with the same name; an empty li
 calculator lists the monster without any. A row whose monster the calculator does not have gets
 no \`attribute\` field at all. The field is therefore not what the bucket answered, only what it
 is expected to answer.
+
+## Monster attacks
+
+The rows also carry the fields \`attack_style\` and \`max_hit\` where the infobox_monster bucket of
+the prayer rulings (fetched ${FETCHED.attackBucket}, with those fields) has them: the cutter takes
+them from that bucket's row of the same \`page_name_sub\` (of two, the one with the same ids), through
+\`loadSaved()\`. A row that bucket lacks, or whose monster has no attack style there, has no field,
+as the bucket leaves an empty field out. The app reads them into a row's \`attacks\`
+(\`src/shared/bosses/attacks.js\`).
 
 Read with the app's \`normaliseMonsterRows()\`, a row without the field is a monster without
 attributes, as in a bucket answer that carries the field. \`test/fixtures/slayer/calc-monsters.json\`

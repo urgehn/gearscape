@@ -724,7 +724,7 @@ describe('curated', () => {
 });
 
 describe('tables', () => {
-  it('has the boss table, the nine item tables, the quest names, the milestones and the skilling table, the ones the files hold', () => {
+  it('has the boss table, the nine item tables, the quest names, the milestones, the skilling table and the boss prayers, the ones the files hold', () => {
     // The boss table has tests of its own (bossKeys.test.js) and a script of its own, and so
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
@@ -736,15 +736,15 @@ describe('tables', () => {
     expect([slayerTaskAliases.categories.length, slayerTaskAliases.pages.length]).toEqual([15, 8]);
     expect(slayerRequiredItems.rows).toHaveLength(30);
     expect(slayerCombatClasses.rows).toHaveLength(2);
-    // The table of the game's quest names (questNames.test.js), the milestones (milestones.test.js)
-    // and the skilling table (skilling.test.js) are checked by validate-curated.mjs beside the item
-    // tables.
+    // The table of the game's quest names (questNames.test.js), the milestones (milestones.test.js),
+    // the skilling table (skilling.test.js) and the boss prayers (bossPrayers.test.js) are checked by
+    // validate-curated.mjs beside the item tables.
     expect(Object.keys(itemTables)).toEqual([
       'wikiGroups', 'itemConditions', 'equipmentSets', 'itemEquivalents', 'variantRules', 'poweredStaffOrder', 'consumableClasses', 'itemSets', 'deathItems', 'questNames',
-      'milestones', 'skilling',
+      'milestones', 'skilling', 'bossPrayers',
     ]);
     // The sets table (equipmentSets.test.js) is checked by validate-curated.mjs beside the others.
-    // readTables is how a script gets them: with readFileSync, from the same twelve files.
+    // readTables is how a script gets them: with readFileSync, from the same thirteen files.
     expect(readTables()).toEqual(itemTables);
   });
 });
@@ -1380,7 +1380,7 @@ describe('validateItemSets', () => {
 describe('validate-curated', () => {
   const data = () => ({ equipment: equipment(), aliases: aliases(), questNames: questNames(), index: index() });
 
-  it('runs the twelve validators and says which file a problem is in', () => {
+  it('runs the thirteen validators and says which file a problem is in', () => {
     expect(curatedProblems(tables, data(), { complete: false })).toEqual([]);
 
     const broken = {
