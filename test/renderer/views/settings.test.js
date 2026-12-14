@@ -42,13 +42,15 @@ describe('settings view', () => {
     expect(Object.keys(settingsView.actions)).toEqual([
       'save-runelite-dir',
       'default-runelite-dir',
+      'activate-license',
+      'owner-override',
       'refresh-data',
       'account-show',
       'accounts-show-all',
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'completion-sound', 'live-gear', 'theme', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'license-key', 'owner-passphrase', 'slayer-auto-open', 'completion-sound', 'live-gear', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -56,11 +58,12 @@ describe('settings view', () => {
   });
 
   it('loads the settings, the sync state, the dataset status and the accounts it shows', async () => {
-    const data = settingsData({ accounts: [summary()] });
+    const data = settingsData({ accounts: [summary()], license: { unlocked: true, owner: false, hasLicense: true } });
     const api = {
       settings: { get: vi.fn(async () => data.settings) },
       accounts: { state: vi.fn(async () => data.sync), list: vi.fn(async () => data.accounts) },
       data: { status: vi.fn(async () => data.datasets) },
+      license: { get: vi.fn(async () => data.license) },
     };
 
     expect(await settingsView.load(api)).toEqual(data);
@@ -70,7 +73,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Slayer', 'Wilderness', 'Wiki data', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Slayer', 'Wilderness', 'Wiki data', 'Licence', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -962,5 +965,96 @@ describe('the Accounts section', () => {
       await expect(settingsView.actions['account-show'](ctx, { id: ALT })).rejects.toThrow('untrusted sender');
       expect(ctx.reload).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+
+describe('the Licence section', () => {
+  const LOCKED = { unlocked: false, owner: false, hasLicense: false };
+  const licenseApi = (answer) => ({ license: { activate: vi.fn(async () => answer), override: vi.fn(async () => answer) } });
+
+  it('shows the status and a key field', () => {
+    const markup = card(render(settingsData({ license: LOCKED })), 'Licence');
+    expect(markup).toContain('Locked');
+    expect(markup).toContain('data-input="license-key"');
+    expect(markup).toContain('data-enter="activate-license"');
+    expect(markup).toContain('data-action="activate-license"');
+  });
+
+  it('says unlocked, with the key on file and the owner override', () => {
+    const markup = card(render(settingsData({ license: { unlocked: true, owner: true, hasLicense: true } })), 'Licence');
+    expect(markup).toContain('Unlocked');
+    expect(markup).toContain('licence key on file');
+    expect(markup).toContain('owner override on');
+  });
+
+  it('reads the key draft from the state, not from the settings', () => {
+    const data = settingsData({ license: LOCKED });
+    expect(render(data, { licenseDraft: 'abc-123' })).toContain('value="abc-123"');
+    expect(render(data)).not.toContain('abc-123');
+  });
+
+  it('typing keeps only the drafts', () => {
+    const ctx = fakeContext(vi, { api: licenseApi({ ok: true }), data: settingsData() });
+    settingsView.inputs['license-key'](ctx, 'k');
+    settingsView.inputs['owner-passphrase'](ctx, 'p');
+    expect(ctx.state.licenseDraft).toBe('k');
+    expect(ctx.state.passphraseDraft).toBe('p');
+    expect(ctx.api.license.activate).not.toHaveBeenCalled();
+    expect(ctx.api.license.override).not.toHaveBeenCalled();
+  });
+
+  it('Activate sends the trimmed key and reports an unlock', async () => {
+    const ctx = fakeContext(vi, { api: licenseApi({ ok: true, unlocked: true }), data: settingsData(), state: { licenseDraft: '  abc  ' } });
+    await settingsView.actions['activate-license'](ctx);
+    expect(ctx.api.license.activate.mock.calls).toEqual([['abc']]);
+    expect(ctx.state.licenseMessage).toEqual({ ok: true, text: 'Unlocked' });
+    expect(ctx.state).not.toHaveProperty('licenseDraft');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['invalid', 'not recognized'],
+    ['refunded', 'refunded'],
+    ['network', 'Gumroad'],
+    ['unavailable', 'not available'],
+  ])('Activate names the reason %s and keeps the key to correct', async (reasonCode, text) => {
+    const ctx = fakeContext(vi, { api: licenseApi({ ok: false, reason: reasonCode }), data: settingsData({ license: LOCKED }), state: { licenseDraft: 'bad' } });
+    await settingsView.actions['activate-license'](ctx);
+    expect(ctx.state.licenseDraft).toBe('bad');
+    expect(render(ctx.data, ctx.state)).toContain(text);
+  });
+
+  it('Activate with an empty field asks for a key and calls nothing', async () => {
+    const ctx = fakeContext(vi, { api: licenseApi({ ok: true }), data: settingsData({ license: LOCKED }), state: { licenseDraft: '   ' } });
+    await settingsView.actions['activate-license'](ctx);
+    expect(ctx.api.license.activate).not.toHaveBeenCalled();
+    expect(render(ctx.data, ctx.state)).toContain('Enter a licence key.');
+  });
+
+  it('the owner override is a bare field after the cards, with no label or heading', () => {
+    const markup = render(settingsData({ license: LOCKED }));
+    expect(markup).toContain('data-input="owner-passphrase"');
+    expect(markup).toContain('type="password"');
+    expect(markup).not.toMatch(/owner override<|Owner override</i);
+    expect(markup.indexOf('owner-passphrase')).toBeGreaterThan(markup.indexOf('About'));
+  });
+
+  it('the override sends the passphrase and clears the draft', async () => {
+    const ctx = fakeContext(vi, { api: licenseApi({ ok: true, owner: true, unlocked: true }), data: settingsData(), state: { passphraseDraft: 'secret' } });
+    await settingsView.actions['owner-override'](ctx);
+    expect(ctx.api.license.override.mock.calls).toEqual([['secret']]);
+    expect(ctx.state).not.toHaveProperty('passphraseDraft');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the override clears the draft after a wrong passphrase too, and when the call fails', async () => {
+    const wrong = fakeContext(vi, { api: licenseApi({ ok: false }), data: settingsData(), state: { passphraseDraft: 'nope' } });
+    await settingsView.actions['owner-override'](wrong);
+    expect(wrong.state).not.toHaveProperty('passphraseDraft');
+    const failure = new Error('down');
+    const broken = fakeContext(vi, { api: { license: { override: vi.fn(async () => { throw failure; }) } }, data: settingsData(), state: { passphraseDraft: 'x' } });
+    await expect(settingsView.actions['owner-override'](broken)).rejects.toBe(failure);
+    expect(broken.state).not.toHaveProperty('passphraseDraft');
   });
 });

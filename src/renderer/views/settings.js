@@ -125,6 +125,44 @@ function slayerSection({ settings }) {
   </section>`;
 }
 
+// What an Activate that did not unlock says, by the reason the main process gives.
+const LICENSE_MESSAGES = {
+  invalid: 'That key was not recognized.',
+  refunded: 'That purchase was refunded.',
+  network: 'Could not reach Gumroad. Try again.',
+  unavailable: 'The licence service is not available.',
+};
+const LICENSE_UNKNOWN_TEXT = 'The key could not be checked.';
+
+// The licence: whether the paid features are unlocked, whether a key is on file or the owner
+// override is on, and a field for a Gumroad key. The key is a draft in the session state until
+// Activate (never stored by a keystroke); the answer of the last Activate stays under the field.
+function licenseSection({ license }, state) {
+  const status = license ?? {};
+  const notes = [status.hasLicense === true ? 'licence key on file' : null, status.owner === true ? 'owner override on' : null].filter(Boolean);
+  const message = state.licenseMessage;
+  return html`<section class="card" id="settings-license">
+    <div class="card-header"><div class="card-title">Licence</div></div>
+    <div class="setting-line"><span class="${status.unlocked === true ? 'status-ok' : 'status-missing'}">${
+      status.unlocked === true ? 'Unlocked' : 'Locked'
+    }</span>${notes.length > 0 ? html` <span class="text-muted">· ${notes.join(' · ')}</span>` : ''}</div>
+    <div class="form-row">
+      <input type="text" class="input-full" data-input="license-key" data-enter="activate-license"
+        placeholder="Licence key" aria-label="Licence key" autocomplete="off" spellcheck="false"
+        value="${state.licenseDraft ?? ''}">
+      <button type="button" class="btn btn-primary" data-action="activate-license">Activate</button>
+    </div>
+    ${message ? html`<div class="form-message"><span class="${message.ok ? 'status-ok' : 'form-error'}" role="alert">${message.text}</span></div>` : ''}
+  </section>`;
+}
+
+// A small, unlabelled passphrase field at the very end of the page: not a card, no heading. Its
+// draft lives only in the session state and is cleared on submit.
+function ownerFooter(state) {
+  return html`<div class="settings-footer"><input type="password" class="input-inline" data-input="owner-passphrase" data-enter="owner-override"
+    aria-label="Passphrase" autocomplete="off" spellcheck="false" value="${state.passphraseDraft ?? ''}"></div>`;
+}
+
 // The look the app wears (shared/themes.js): the built-in default or a premium theme. The picker
 // is a global input (renderer/index.js), which puts the choice on the root at once, so the whole
 // page changes under it; here it is only drawn, with the stored theme selected.
@@ -386,8 +424,14 @@ export default {
   // Resolves to { settings: Settings, sync: SyncState, datasets: DatasetStatus[], accounts:
   // AccountSummary[] }: the accounts it shows; the hidden ones are in the settings.
   async load(api) {
-    const [settings, sync, datasets, accounts] = await Promise.all([api.settings.get(), api.accounts.state(), api.data.status(), api.accounts.list()]);
-    return { settings, sync, datasets, accounts };
+    const [settings, sync, datasets, accounts, license] = await Promise.all([
+      api.settings.get(),
+      api.accounts.state(),
+      api.data.status(),
+      api.accounts.list(),
+      api.license.get(),
+    ]);
+    return { settings, sync, datasets, accounts, license };
   },
 
   // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }
@@ -400,7 +444,9 @@ export default {
       ${slayerSection(data)}
       ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
+      ${licenseSection(data, state)}
       ${aboutSection(data, state)}
+      ${ownerFooter(state)}
     </div>`;
   },
 
@@ -428,6 +474,43 @@ export default {
       delete ctx.state.dirDraft;
       ctx.state.dirRefused = false;
       return saveSettings(ctx, { runeliteDir: null });
+    },
+
+    // "Activate": verifies the typed key. The key is trimmed first: a pasted key often carries
+    // whitespace, and what is sent is what gets verified and stored. The draft stays on a failure
+    // so it can be corrected, and goes on success.
+    async 'activate-license'(ctx) {
+      const { state } = ctx;
+      const key = (state.licenseDraft ?? '').trim();
+      if (key === '') {
+        state.licenseMessage = { ok: false, text: 'Enter a licence key.' };
+        return ctx.reload();
+      }
+      try {
+        const result = await ctx.api.license.activate(key);
+        if (result?.ok === true) {
+          state.licenseMessage = { ok: true, text: 'Unlocked' };
+          delete state.licenseDraft;
+        } else {
+          state.licenseMessage = { ok: false, text: LICENSE_MESSAGES[result?.reason] ?? LICENSE_UNKNOWN_TEXT };
+        }
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // The owner override: the passphrase is sent once and cleared from the state at once, whatever
+    // the answer. Nothing is said on a wrong one beyond the status line staying as it was.
+    async 'owner-override'(ctx) {
+      const { state } = ctx;
+      const passphrase = state.passphraseDraft ?? '';
+      delete state.passphraseDraft;
+      if (passphrase === '') return;
+      try {
+        await ctx.api.license.override(passphrase);
+      } finally {
+        await ctx.reload();
+      }
     },
 
     // "Update wiki data": downloads every dataset anew.
@@ -483,6 +566,15 @@ export default {
   inputs: {
     'runelite-dir'(ctx, value) {
       ctx.state.dirDraft = value;
+    },
+
+    // The drafts of the licence key and of the owner passphrase: the session state only.
+    'license-key'(ctx, value) {
+      ctx.state.licenseDraft = value;
+    },
+
+    'owner-passphrase'(ctx, value) {
+      ctx.state.passphraseDraft = value;
     },
 
     // The check box of the Slayer card. Only a box that is checked turns the setting on.
