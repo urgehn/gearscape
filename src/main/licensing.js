@@ -1,6 +1,7 @@
 // Licensing: the single source of truth for "is the app unlocked". Unlocked means a verified
 // Gumroad license (cached in settings so the app works offline) or the owner override.
 import { createHash } from 'node:crypto';
+import { HttpError } from './http.js';
 
 const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 
@@ -27,16 +28,20 @@ export function createLicensing({ http, productId, settings, ownerHash, now }) {
   }
 
   async function activate(key) {
+    if (typeof key !== 'string' || key.trim() === '') return failure('invalid');
     let result;
     try {
       result = await http.postJson(VERIFY_URL, { product_id: productId, license_key: key });
     } catch (err) {
-      // A 404 (bad, disabled or revoked key) arrives as an HttpError with the body discarded.
-      return failure(err && err.name === 'HttpError' ? 'invalid' : 'network');
+      // Only a 404 (bad, disabled or revoked key) is a definitive invalid key. Everything else
+      // (offline, timeout, 5xx, 429, odd responses) is retryable, so it reports 'network'.
+      const definitive = err instanceof HttpError && err.kind === 'status' && err.status === 404;
+      return failure(definitive ? 'invalid' : 'network');
     }
     if (!result || result.success !== true) return failure('invalid');
     // success:true can still accompany a refunded or charged-back sale.
-    const purchase = result.purchase || {};
+    const purchase = result.purchase;
+    if (!purchase || typeof purchase !== 'object') return failure('invalid');
     if (purchase.refunded === true || purchase.chargebacked === true || purchase.disputed === true) {
       return failure('refunded');
     }

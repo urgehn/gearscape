@@ -58,12 +58,51 @@ describe('licensing', () => {
     expect(settings.writes).toEqual([]);
   });
 
-  it('activate treats an HttpError (404) as invalid', async () => {
+  it('activate treats an HttpError status 404 as invalid', async () => {
     const { lic, settings } = setup({
       post: () => { throw new HttpError('nope', { url: 'u', status: 404, kind: 'status' }); },
     });
     expect(await lic.activate('K')).toEqual({ ok: false, reason: 'invalid', unlocked: false });
     expect(settings.writes).toEqual([]);
+  });
+
+  for (const [label, opts] of [
+    ['kind network', { kind: 'network' }],
+    ['kind timeout', { kind: 'timeout' }],
+    ['status 500', { kind: 'status', status: 500 }],
+    ['status 429', { kind: 'status', status: 429 }],
+    ['kind parse', { kind: 'parse', status: 200 }],
+  ]) {
+    it(`activate treats an HttpError with ${label} as network`, async () => {
+      const { lic, settings } = setup({ post: () => { throw new HttpError('x', { url: 'u', ...opts }); } });
+      expect(await lic.activate('K')).toEqual({ ok: false, reason: 'network', unlocked: false });
+      expect(settings.writes).toEqual([]);
+    });
+  }
+
+  it('activate fails closed on success:true without a purchase object', async () => {
+    for (const result of [{ success: true }, { success: true, purchase: null }]) {
+      const { lic, settings } = setup({ post: () => result });
+      expect(await lic.activate('K')).toEqual({ ok: false, reason: 'invalid', unlocked: false });
+      expect(settings.writes).toEqual([]);
+    }
+  });
+
+  it('activate treats a null or undefined result as invalid', async () => {
+    for (const result of [null, undefined]) {
+      const { lic, settings } = setup({ post: () => result });
+      expect(await lic.activate('K')).toEqual({ ok: false, reason: 'invalid', unlocked: false });
+      expect(settings.writes).toEqual([]);
+    }
+  });
+
+  it('activate rejects an empty or blank key without calling http', async () => {
+    for (const key of ['', '   ', undefined, null]) {
+      const { lic, settings, calls } = setup({ post: () => clean });
+      expect(await lic.activate(key)).toEqual({ ok: false, reason: 'invalid', unlocked: false });
+      expect(calls).toEqual([]);
+      expect(settings.writes).toEqual([]);
+    }
   });
 
   it('activate on a network error reports network and stays locked', async () => {
