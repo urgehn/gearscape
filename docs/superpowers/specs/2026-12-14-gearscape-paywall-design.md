@@ -56,6 +56,13 @@ ongoing effort to run and must not require operating a server.
 
 ## The free / paid boundary
 
+**Governing rule.** Readiness and tracking are free across every boss; the
+detailed "from your own bank" setup, the Getting-there routes, and the Upgrades
+are paid wherever they appear. This keeps the hook strong (a free user sees they
+are ready and how well geared) while the build itself is the paid product, and
+it closes the paths where boss data leaks into otherwise-free surfaces (the
+Dashboard and a Slayer task that happens to be a boss).
+
 **Free (the hook):**
 
 - Progression tracking: Slayer, quests, Achievement Diaries, Combat
@@ -77,6 +84,23 @@ ongoing effort to run and must not require operating a server.
 
 On a free boss's page, the paid extras (routes, upgrades, live glow) are not
 shown; a subtle "unlock" nudge stands in their place.
+
+**The Dashboard stays free for all bosses.** Its "Ready bosses" and "Favorites"
+cards keep showing readiness, gear-fill and state for the whole catalogue — this
+is the hook. Clicking a boss that is not in the free taste leads to the unlock
+nudge; a taste boss opens its full page. Readiness intelligence is free; the
+detailed build is paid.
+
+**Slayer stays free for tracking.** The current task, its count and where to go
+are free, and non-boss task setups are free. When the task is a boss, that
+boss's detailed setup and route follow the same gating as the boss helper
+(free only if it is a taste boss). This closes the otherwise-direct bypass of
+the paid boss build through a Slayer task.
+
+**Live-gear glow is paid, so it is off for free users everywhere** — including
+on the otherwise-free skilling setups and the free Dashboard and Slayer pages.
+That is the direct consequence of the glow being a paid feature; a free page
+simply renders without it.
 
 ## Approaches considered (payment + licensing mechanism)
 
@@ -118,7 +142,10 @@ shown; a subtle "unlock" nudge stands in their place.
 - **Activation:** the user enters their Gumroad license key in the app. The app
   calls the Gumroad verify endpoint with the embedded product id and the key,
   checks `success`, checks the purchase is not `refunded` or `disputed`, and
-  stores an "unlocked" record locally in settings.
+  stores an "unlocked" record locally in settings. The app's HTTP client is
+  GET-only today, so a POST method is added for this call; the Gumroad host
+  joins the external-host allow-list (alongside the wiki, hiscores, RuneLite and
+  GitHub).
 - **Offline after activation:** the unlocked record is cached locally; the app
   does not force re-verification, so it keeps working offline. (An occasional
   background re-verify could be added later; left out of v1 to stay
@@ -143,6 +170,15 @@ shown; a subtle "unlock" nudge stands in their place.
   allow-list) and a field to enter a license key.
 - The free-boss allow-list is a small constant (owner picks the bosses; a
   sensible default of about four or five popular ones is proposed).
+- The Dashboard's "Ready bosses" and "Favorites" cards stay free for all bosses
+  (readiness, gear-fill, state). A click on a non-taste boss routes to the
+  unlock nudge instead of its paid setup page.
+- The Slayer view's task tracking and non-boss task setups stay free. A
+  boss-task's detailed setup and route check `isUnlocked()` (allowed for taste
+  bosses).
+- The premium-theme options check `isUnlocked()`; a stored premium theme falls
+  back to the default theme while locked, so a lapsed/removed unlock never
+  leaves the app on a paid theme.
 
 ### Price
 
@@ -160,6 +196,10 @@ shown; a subtle "unlock" nudge stands in their place.
 - The 2.3.0 work (live-gear glow, the GitHub update offer, the spellbook note)
   stays committed locally and becomes part of the first paywalled release rather
   than a separate free public one.
+- Confirmed with the owner: nothing has been released publicly (no Git remote,
+  no tags, the `urgehn/gearscape` repository does not exist) and there is no
+  existing free userbase to grandfather. The first public build is the paywalled
+  one; no clawback problem arises.
 
 ## What is left to the builder
 
