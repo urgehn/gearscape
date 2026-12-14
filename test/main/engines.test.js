@@ -1093,6 +1093,19 @@ describe('engines', () => {
     expect(built()).toEqual({ ...onTaskList, setups: 1 });
   });
 
+  it('a setup carries the ids worn and in the inventory, for the live-gear glow', async () => {
+    const account = holding('mid', { inventory: [{ id: 385, qty: 4 }], equipment: [{ id: 4151, qty: 1 }] });
+    const { engines, settings } = world({ account });
+
+    const on = await engines.setup(account.id, ask(VORKATH));
+    expect([...on.liveIds].sort((a, b) => a - b)).toEqual([385, 4151]);
+
+    // The ids are read fresh each call, so turning the glow off empties them without a rebuild.
+    settings.more = { liveGear: false };
+    const off = await engines.setup(account.id, ask(VORKATH));
+    expect(off.liveIds).toEqual([]);
+  });
+
   it('a change of data keeps the catalogue and redoes the readiness', async () => {
     const account = holding('mid');
     const { engines, store, id } = world({ account });
@@ -1219,7 +1232,7 @@ describe('engines', () => {
     expect(second.result).toBe(first.result);
     expect(second).toEqual(first);
 
-    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote']);
+    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'liveIds']);
     expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
     expect(first.activity).toEqual({
       id: VORKATH,
@@ -1502,6 +1515,8 @@ describe('engines', () => {
       prayer: expect.objectContaining({ parts: [expect.objectContaining({ from: 'wiki', source: 'Bryophyta' })] }),
       // Bryophyta has no curated rune-pouch note.
       pouchNote: null,
+      // The account's live ids stand without a setup too; the exact set is covered elsewhere.
+      liveIds: expect.any(Array),
     });
     expect(buildSetup).not.toHaveBeenCalled();
   });
@@ -2573,7 +2588,7 @@ describe('engines: the Slayer task', () => {
     for (const monster of view.task.monsters) expect(Object.keys(monster)).toEqual(['page', 'combatLevels', 'slayerLevel', 'attributes']);
 
     const setup = await engines.setup(id, ask(view.task.shown));
-    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote']);
+    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'liveIds']);
     expect(setup.activity).toEqual({
       id: TROLLS,
       kind: 'slayerTask',

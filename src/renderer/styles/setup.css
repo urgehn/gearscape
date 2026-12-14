@@ -526,3 +526,24 @@
   gap: 4px;
   margin-bottom: 6px;
 }
+
+/* === LIVE GEAR ===
+   An item the player is wearing or holding in the inventory right now glows green, apart from the
+   plain found tick (which also counts the bank). A cell gets a green ring; a list row gets a green
+   left edge and a faint tint, so nothing moves. liveGear.js adds the class from the view's live
+   ids; the "Live gear" setting turns it off (the engine then sends no live ids). */
+.inv-cell.inv-live,
+.inv-slot.inv-live,
+.inv-rune-slot.inv-live,
+.doll-slot.doll-live .doll-btn {
+  box-shadow: 0 0 0 1.5px rgba(var(--live-rgb), 0.85), 0 0 7px rgba(var(--live-rgb), 0.4);
+}
+
+.setup-slot.setup-live,
+.setup-item.setup-live,
+.checklist-line.setup-live,
+.inv-line.inv-live,
+.inv-rune.inv-live {
+  box-shadow: inset 2px 0 0 rgba(var(--live-rgb), 0.9);
+  background: rgba(var(--live-rgb), 0.07);
+}

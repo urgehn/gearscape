@@ -154,7 +154,7 @@ describe('bosses view', () => {
   it('is the view the contract describes', () => {
     expect(bosses.id).toBe('bosses');
     expect(bosses.title).toBe('Bosses');
-    expect(bosses.reloadOn).toEqual(['data-status']);
+    expect(bosses.reloadOn).toEqual(['data-status', 'sync-status']);
     expect(bosses.load).toBeTypeOf('function');
     expect(bosses.render).toBeTypeOf('function');
     // What the search and the order added stands after what was there.

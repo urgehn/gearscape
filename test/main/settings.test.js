@@ -21,6 +21,7 @@ const DEFAULTS = {
   favoriteBosses: [],
   theme: 'default',
   completionSound: true,
+  liveGear: true,
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,
@@ -388,6 +389,19 @@ describe('the Setup Advisor settings', () => {
     // A value that is not a boolean is left as it is.
     await settings.set({ completionSound: false });
     expect((await settings.set({ completionSound: 'yes', assumePotions: false })).completionSound).toBe(false);
+  });
+
+  it('stores whether the live-gear glow is on, on by default', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(DEFAULT_SETTINGS.liveGear).toBe(true);
+
+    expect((await settings.set({ liveGear: false })).liveGear).toBe(false);
+    expect((await readFromDisk()).liveGear).toBe(false);
+    expect((await settings.set({ liveGear: true })).liveGear).toBe(true);
+    // A value that is not a boolean is left as it is.
+    await settings.set({ liveGear: false });
+    expect((await settings.set({ liveGear: 'yes', assumePotions: false })).liveGear).toBe(false);
   });
 
   it('drops a stored value that is not valid and keeps the rest of the file', async () => {

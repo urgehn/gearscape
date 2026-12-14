@@ -6,6 +6,7 @@
 
 import { midPrice } from '../prices.js';
 import { statScore } from './index.js';
+import { expandItemSets } from './ownership.js';
 
 export const COINS = 995;
 export const PLATINUM_TOKEN = 13204;
@@ -51,6 +52,31 @@ export function ownedCounts(account) {
     if (isCount(id) && !counts.has(id)) counts.set(id, 1);
   }
   return counts;
+}
+
+// The two live containers the exporter rewrites within seconds of a change: what the player is
+// wearing and what is in the inventory right now. Not the bank or storage, which are stored.
+const LIVE_SECTIONS = ['inventory', 'equipment'];
+
+// The item ids the account has on it at this moment — worn or in the inventory — as a Set, so a
+// caller can mark what the player is already holding apart from what merely sits in the bank. Only
+// a positive count of a known id is taken, as ownedCounts does. A set item held live (an unopened
+// armour set in the inventory, say) counts as each of its pieces too, so a piece recommended by the
+// wiki glows even when it is held only as the set — the same expansion ownedCounts does for the
+// "found" tick. `sets` is resolveItemSets()'s map; without it no expansion happens. Empty when
+// neither live section is known (the client is closed, or no sync yet), so nothing is wrongly
+// marked as not-on-you.
+export function liveIds(account, sets) {
+  const live = new Map();
+  for (const name of LIVE_SECTIONS) {
+    for (const item of itemsOf(account, name) ?? []) {
+      if (isCount(item?.id) && isCount(item?.qty)) live.set(item.id, (live.get(item.id) ?? 0) + item.qty);
+    }
+  }
+  const { counts } = expandItemSets(live, sets);
+  const ids = new Set();
+  for (const [id, qty] of counts) if (qty > 0) ids.add(id);
+  return ids;
 }
 
 function firstPrice(prices, ids) {

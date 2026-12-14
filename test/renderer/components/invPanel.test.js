@@ -1,7 +1,8 @@
 // The inventory as the wiki draws it in a setup (invPanel.js): the 28 slots with their pictures,
 // the amount of a stack and the mark of what was found, and the rune pouch with its runes.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { invPanel, stackText } from '../../../src/renderer/components/invPanel.js';
+import { setLive } from '../../../src/renderer/components/liveGear.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { formatNumber } from '../../../src/shared/format.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
@@ -203,5 +204,34 @@ describe('invPanel', () => {
 
   it.each([[null], [undefined], ['inventory'], [{}]])('is empty for %j', (inventory) => {
     expect(draw(inventory)).toBe('');
+  });
+});
+
+// The live-gear glow (liveGear.js): a slot or pouch rune whose item the player has on them right
+// now carries inv-live. setLive sets the ids; the block clears it so nothing leaks into the above.
+describe('invPanel live-gear glow', () => {
+  afterEach(() => setLive([]));
+
+  const idOfFirstCell = (inventory) => {
+    const cell = inventory.cells.find((c) => Number.isInteger(c?.chosen?.id ?? c?.ref?.id));
+    return cell.chosen?.id ?? cell.ref.id;
+  };
+
+  it('glows a slot whose item the player has on them, and nothing otherwise', () => {
+    const inventory = vorkath();
+    const id = idOfFirstCell(inventory);
+
+    expect(draw(inventory)).not.toContain('inv-live');
+    setLive([id]);
+    expect(draw(inventory)).toContain('inv-live');
+  });
+
+  it('glows a pouch rune the player has on them', () => {
+    const inventory = vorkath();
+    inventory.runePouch.runes = [{ ref: { wikiName: 'Death rune', kind: 'item', id: 560, image: 'Death rune.png' }, need: 1000, have: 600 }];
+    setLive([560]);
+
+    const pouch = draw(inventory);
+    expect(pouch).toMatch(/<div class="inv-rune-slot[^"]*\binv-live\b/);
   });
 });

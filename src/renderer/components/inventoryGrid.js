@@ -11,6 +11,7 @@ import '../styles/setup.css';
 import { formatNumber } from '../../shared/format.js';
 import { html, raw } from '../html.js';
 import { itemIcon } from './itemIcon.js';
+import { isLive } from './liveGear.js';
 import { reasonLine, reasonText } from './reasonLine.js';
 
 const NO_ITEM_NAMES = 'Item names are not downloaded yet, so this inventory is shown as the wiki writes it.';
@@ -61,6 +62,10 @@ export function shownOf(cell) {
   return shown ? { name: shown.wikiName, image: shown.image } : { name: cell.clsText ?? cell.raw ?? '', image: null };
 }
 
+// The id of the item a cell is shown by: the one chosen for it, else its own, but never a text
+// placeholder's. Used to tell whether the player has that exact item on them (liveGear.js).
+export const cellId = (cell) => cell?.chosen?.id ?? (cell?.ref?.kind === 'text' ? null : cell?.ref?.id) ?? null;
+
 function box(cell, now) {
   if (!isRecord(cell)) return html`<div class="inv-cell inv-cell-empty"></div>`;
   const { name, image } = shownOf(cell);
@@ -68,7 +73,7 @@ function box(cell, now) {
   const sentence = reasonText(cell.reason, now);
   return html`<div class="inv-cell${status === null ? '' : ` ${status[0]}`}${
     cell.reason?.severity === 'warn' ? ' inv-warn' : ''
-  }" title="${sentence === '' ? name : sentence}">${
+  }${isLive(cellId(cell)) ? ' inv-live' : ''}" title="${sentence === '' ? name : sentence}">${
     typeof image === 'string' && image !== '' ? itemIcon({ name, image }) : html`<span class="inv-text">${name}</span>`
   }${status === null ? '' : mark(status)}${
     amountOf(cell) === null ? '' : html`<span class="inv-amount">${formatNumber(amountOf(cell))}</span>`
@@ -85,7 +90,7 @@ function linesOf(lines, now) {
     const status = statusOf(line?.status);
     // The item's picture, where it has one, so a line is found by it as well as by its name.
     const image = line?.ref?.image;
-    return html`<li class="inv-line${status === null ? '' : ` ${status[0]}`}">${status === null ? '' : mark(status)}${
+    return html`<li class="inv-line${status === null ? '' : ` ${status[0]}`}${isLive(line?.ref?.id) ? ' inv-live' : ''}">${status === null ? '' : mark(status)}${
       typeof image === 'string' && image !== '' ? itemIcon({ name: line.ref.wikiName, image }) : ''
     }<span class="inv-name">${
       line?.ref?.wikiName ?? line?.clsText ?? ''
@@ -116,7 +121,7 @@ function pouchOf(pouch, annotated, now) {
         : pouch.pouchFound === false ? ['Rune pouch', STATUSES.missing]
           : null;
   return html`<div class="inv-pouch"><div class="setup-sub">Rune pouch</div>${reasonLine(pouch.reason, now)}<ul class="inv-runes">${
-    listOf(pouch.runes).map((rune) => html`<li class="inv-rune">${itemIcon({ name: rune?.ref?.wikiName, image: rune?.ref?.image })}<span class="inv-name">${
+    listOf(pouch.runes).map((rune) => html`<li class="inv-rune${isLive(rune?.ref?.id) ? ' inv-live' : ''}">${itemIcon({ name: rune?.ref?.wikiName, image: rune?.ref?.image })}<span class="inv-name">${
       rune?.ref?.wikiName ?? ''
     }</span><span class="inv-count">${annotated ? counts(rune?.have, rune?.need) : formatNumber(rune?.need)}</span></li>`)
   }</ul>${

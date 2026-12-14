@@ -14,8 +14,9 @@ import '../styles/blocks.css';
 import '../styles/doll.css';
 import { formatNumber } from '../../shared/format.js';
 import { html } from '../html.js';
-import { STATUSES, amountOf, shownOf } from './inventoryGrid.js';
+import { STATUSES, amountOf, cellId, shownOf } from './inventoryGrid.js';
 import { itemIcon } from './itemIcon.js';
+import { isLive } from './liveGear.js';
 import { quietReasonLine, reasonText } from './reasonLine.js';
 import { describedBy, tipCard, tipFor } from './tipCard.js';
 
@@ -112,7 +113,7 @@ function slot(cell, key, now, tab) {
     body: [quietReasonLine(cell.reason, now), quietReasonLine(cell.warning, now), counted ? countsOf([['found', cell.have], ['needed', cell.need]]) : ''],
   });
   // An item without a picture shows its initials, as everywhere in the doll; the card names it.
-  return html`<div class="inv-slot${status === null ? '' : ` ${status[0]}`}${warned ? ' inv-warn' : ''}" ${tipFor(key)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(key)}>${
+  return html`<div class="inv-slot${status === null ? '' : ` ${status[0]}`}${warned ? ' inv-warn' : ''}${isLive(cellId(cell)) ? ' inv-live' : ''}" ${tipFor(key)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(key)}>${
     itemIcon({ name, image: hasImage(image) ? image : null })
   }${amount === '' ? '' : html`<span class="inv-stack">${amount}</span>`}${cell.noted === true ? html`<span class="inv-note-mark">noted</span>` : ''}${
     status === null ? '' : mark(status)
@@ -161,7 +162,7 @@ function pouchOf(pouch, annotated, key, now, tab) {
     const status = statusOf(runeStatus(rune, annotated));
     const amount = Number.isInteger(rune?.qty) ? rune.qty : null;
     const needed = amount === null ? ['amount', NO_AMOUNT] : ['needed', amount];
-    return html`<div class="inv-rune-slot${status === null ? '' : ` ${status[0]}`}" ${tipFor(runeKey)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(runeKey)}>${
+    return html`<div class="inv-rune-slot${status === null ? '' : ` ${status[0]}`}${isLive(rune?.ref?.id) ? ' inv-live' : ''}" ${tipFor(runeKey)}><span class="inv-hit" tabindex="${tab()}" role="img" aria-label="${name}" ${describedBy(runeKey)}>${
       itemIcon({ name, image: rune?.ref?.image })
     }${amount === null ? '' : html`<span class="inv-stack">${stackText(amount)}</span>`}${status === null ? '' : mark(status)}</span>${
       tipCard(runeKey, { icon: itemIcon({ name, image: rune?.ref?.image }), label: 'Rune pouch', name, states: status === null ? [] : [TIP_STATE_OF[runeStatus(rune, annotated)]], body: countsOf(annotated ? [['found', rune?.have], needed] : [needed]) })

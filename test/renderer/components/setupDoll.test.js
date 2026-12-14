@@ -1,7 +1,8 @@
 // The setup as the wiki draws it: the default presentation of the setup panel (setupDoll.js,
 // invPanel.js, tipCard.js behind setupPanel()). The full list of slot rows, behind the switch
 // "Details", is read by setupPanel.test.js.
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setLive } from '../../../src/renderer/components/liveGear.js';
 import { quietReasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { DOLL_SLOTS } from '../../../src/renderer/components/setupDoll.js';
 import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
@@ -1294,5 +1295,37 @@ describe('every setup', () => {
 
     expect(ring).toContain('<span class="item-icon item-icon-none" role="img" aria-label="Archers ring">AR</span>');
     expect(ring).not.toContain('<img');
+  });
+});
+
+// The live-gear glow (liveGear.js): a worn slot whose pick the player has on them right now carries
+// doll-live on its container, without a corner mark. view.liveIds (engines.js) sets the ids.
+describe('the live-gear glow', () => {
+  // Each setupPanel render resets the live set, so this is belt-and-braces; it keeps a direct
+  // invPanel/inventoryGrid test added here later from inheriting these ids.
+  afterEach(() => setLive([]));
+
+  // The owned item that fills a worn slot is the pick's ownedId; liveIds holds the ids the player
+  // has on them, so the glow lights only when that owned item is worn or in the inventory now.
+  const wornPick = (view) => Object.entries(view.result.slots).find(
+    ([key, e]) => Object.hasOwn(DOLL_SLOTS, key) && Number.isInteger(e?.pick?.ownedId),
+  ) ?? [];
+
+  it('glows a worn slot whose pick the player has on them, and nothing otherwise', () => {
+    const view = setupView('bank');
+    const [slot, entry] = wornPick(view);
+    expect(slot).toBeTruthy();
+
+    expect(slotOf(draw({ ...view, liveIds: [] }), slot)).not.toContain('doll-live');
+    expect(slotOf(draw({ ...view, liveIds: [entry.pick.ownedId] }), slot)).toContain('doll-live');
+  });
+
+  it('does not add a corner mark for live; the glow is the only cue', () => {
+    const view = setupView('bank');
+    const [slot, entry] = wornPick(view);
+    const lit = slotOf(draw({ ...view, liveIds: [entry.pick.ownedId] }), slot);
+
+    expect(lit).toContain('doll-live');
+    expect(lit).not.toContain('doll-mark-live');
   });
 });

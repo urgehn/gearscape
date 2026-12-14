@@ -36,6 +36,7 @@ import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
+import { isLive, setLive } from './liveGear.js';
 import { spellbookNote } from './spellbookNote.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
@@ -131,8 +132,9 @@ const isOpen = (expanded, slot) => isRecord(expanded) && Object.hasOwn(expanded,
 const silhouette = (slot) => slotSilhouette(slot, 'doll-silhouette');
 
 // frame: what a slot holds (below). The lower choice's mark carries its row's number.
+// 'live' is a glow on the whole slot (added by slotOf), not a corner mark, so it is left out here.
 const marksOf = (frame) =>
-  frame.marks.map((key) => html`<span class="doll-mark ${MARKS[key][0]}" aria-hidden="true">${key === 'lower' && Number.isInteger(frame.lowerRow) ? String(frame.lowerRow) : MARKS[key][1]}</span>`);
+  frame.marks.filter((key) => key !== 'live').map((key) => html`<span class="doll-mark ${MARKS[key][0]}" aria-hidden="true">${key === 'lower' && Number.isInteger(frame.lowerRow) ? String(frame.lowerRow) : MARKS[key][1]}</span>`);
 
 // The tabindex of the items of one panel, in the order they are drawn: the one given as the
 // stop (an open slot), else the first, is the stop of the Tab key; the others are reached with
@@ -164,6 +166,9 @@ function bankFrame(entry, now) {
   else if (entry.reason?.provenance === 'ESTIMATE') marks.push('estimate');
   if (warnings.length > 0) marks.push('warning');
   if (isKept(pick?.risk)) marks.push('kept');
+  // The owned item that fills the slot: it glows only when that exact item is on the player now,
+  // not when a copy sits in the bank (liveIds leaves the bank out).
+  if (isLive(pick?.ownedId)) marks.push('live');
   return {
     item: pick === null ? null : { name: pick.name, image: pick.image },
     name: 'Empty',
@@ -255,6 +260,7 @@ function recommendedFrame(list, bankKnown, now) {
   const lowerRow = list?.firstOwned?.row;
   const lower = first?.owned !== true && Number.isInteger(lowerRow);
   const marks = first === null ? [] : first.owned === true ? ['found'] : lower ? ['lower'] : bankKnown ? ['missing'] : [];
+  if (isLive(first?.ownedId)) marks.push('live');
   const [row] = listOf(list?.rows);
   return {
     item: first === null ? null : { name: first.ref?.wikiName ?? '', image: first.ref?.image },
@@ -268,12 +274,15 @@ function recommendedFrame(list, bankKnown, now) {
 
 // An item of a wiki example, or one that is carried: its picture, the amount of a stack and a
 // tick where it was found.
-function itemFrame(ref, { qty = null, owned = false } = {}) {
+function itemFrame(ref, { qty = null, owned = false, ownedId = null } = {}) {
+  // Glow by the owned item's id when there is one (a carried weapon, a wiki example's worn item);
+  // otherwise by the item's own id, so a wiki example still glows what the player has on them.
+  const liveId = Number.isInteger(ownedId) ? ownedId : ref?.id;
   return {
     item: { name: ref?.wikiName ?? '', image: ref?.image },
     name: ref?.wikiName ?? '',
     qty: Number.isInteger(qty) ? qty : null,
-    marks: owned === true ? ['found'] : [],
+    marks: [...(owned === true ? ['found'] : []), ...(isLive(liveId) ? ['live'] : [])],
     body: '',
   };
 }
@@ -281,7 +290,7 @@ function itemFrame(ref, { qty = null, owned = false } = {}) {
 // A special-attack weapon that is carried: as an item of a wiki example, and in a Wilderness setup
 // marked where the game keeps it, its card saying what it risks (its reasons).
 function carryFrame(entry, now) {
-  const frame = itemFrame(entry?.ref, { owned: entry?.owned });
+  const frame = itemFrame(entry?.ref, { owned: entry?.owned, ownedId: entry?.ownedId });
   return {
     ...frame,
     marks: isKept(entry?.risk) ? [...frame.marks, 'kept'] : frame.marks,
@@ -313,10 +322,11 @@ function slotOf(slot, frame, { key, toggles, expanded, slotLabel, tab, place = '
     label,
     name,
     qty: frame.qty === null ? '' : `\u00d7 ${formatNumber(frame.qty)}`,
-    states: frame.marks,
+    // 'live' is a glow on the slot, not a tip state, so it is left out of the card's states.
+    states: frame.marks.filter((key) => key !== 'live'),
     body: frame.body,
   });
-  return html`<div class="doll-slot${place === '' ? '' : ` ${place}`}${frame.item === null ? ' doll-slot-empty' : ''}${open ? ' doll-slot-open' : ''}" ${tipFor(id)}>${control}${card}</div>`;
+  return html`<div class="doll-slot${place === '' ? '' : ` ${place}`}${frame.item === null ? ' doll-slot-empty' : ''}${open ? ' doll-slot-open' : ''}${frame.marks.includes('live') ? ' doll-live' : ''}" ${tipFor(id)}>${control}${card}</div>`;
 }
 
 // The equipment panel: the eleven worn slots, each in its place. frames: { [slot]: frame }.
@@ -460,6 +470,8 @@ const column = (className, title, content, rove = false) =>
 // page where the setup has none of its own; then, folded, the wiki's other examples (and the
 // other inventories beside one of its own).
 export function setupDoll(view, state, parts) {
+  // What the player has worn or in the inventory right now, for the live glow on this render.
+  setLive(view?.liveIds);
   const { result } = view;
   const folds = isRecord(state?.folds) ? state.folds : {};
   // "From my bank" shows what the synced bank holds (amendment 10.6, 16.5): what of the page it

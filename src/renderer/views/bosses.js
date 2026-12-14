@@ -608,8 +608,10 @@ async function travelFor(api, open) {
 const view = {
   id: 'bosses',
   title: 'Bosses',
-  // The rows are built from the wiki datasets, so they change when those arrive.
-  reloadOn: ['data-status'],
+  // The rows are built from the wiki datasets, so they change when those arrive; a sync tick is
+  // also heard, so an open setup's live-gear glow (what the player is wearing or holding now)
+  // tracks the account. A sync reload is not forced, so it keeps the scroll and the chosen variant.
+  reloadOn: ['data-status', 'sync-status'],
 
   // What an entry of the navigation merges into the state (renderer/index.js, the action 'nav'):
   // the list, with no boss open and nothing of a boss kept. The search, the filters and the rows

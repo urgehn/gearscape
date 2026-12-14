@@ -129,6 +129,10 @@ function slayerSection({ settings }) {
 // is a global input (renderer/index.js), which puts the choice on the root at once, so the whole
 // page changes under it; here it is only drawn, with the stored theme selected.
 const THEME_TEXT = 'Changes the colours of the whole app. Your choice is kept for every account and after a restart.';
+// Whether an item the player is wearing or holding in the inventory right now glows green on the
+// setup (the live-gear feature). On by default; the engine sends the live ids only when this is not
+// a stored false, so an unchecked box turns the glow off for every setup.
+const LIVE_TEXT = 'A green glow on gear you are wearing and items in your inventory right now, on top of the found tick (which also counts your bank). Needs RuneLite open and syncing.';
 function appearanceSection({ settings }) {
   const chosen = themeOf(settings?.theme);
   return html`<section class="card" id="settings-appearance">
@@ -137,6 +141,10 @@ function appearanceSection({ settings }) {
       THEMES.map(({ id, name }) => html`<option value="${id}"${id === chosen ? html` selected` : ''}>${name}</option>`)
     }</select></div>
     <div class="setting-line text-muted">${THEME_TEXT}</div>
+    <div class="option-row"><label class="option"><input type="checkbox" data-input="live-gear"${
+      settings.liveGear !== false ? html` checked` : ''
+    }> Glow gear you have on you right now</label></div>
+    <div class="setting-line text-muted">${LIVE_TEXT}</div>
   </section>`;
 }
 
@@ -485,6 +493,12 @@ export default {
     // The check box of the Sounds card. Only a box that is checked keeps the sound on.
     'completion-sound'(ctx, value) {
       return saveSettings(ctx, { completionSound: value === true });
+    },
+
+    // The check box of the Appearance card for the live-gear glow. Only a box that is checked keeps
+    // the glow on; unchecked, the engine sends no live ids, so nothing glows on any setup.
+    'live-gear'(ctx, value) {
+      return saveSettings(ctx, { liveGear: value === true });
     },
 
     // The theme picker (appearanceSection). The root carries the choice at once (renderer/theme.js),

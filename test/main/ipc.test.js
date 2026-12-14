@@ -47,6 +47,7 @@ const SETTINGS = {
   favoriteBosses: [],
   theme: 'default',
   completionSound: true,
+  liveGear: true,
   hiddenAccountIds: [],
   hiddenAccountNames: {},
   wildernessKept: 3,

@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inventoryGrid } from '../../../src/renderer/components/inventoryGrid.js';
+import { setLive } from '../../../src/renderer/components/liveGear.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import { DAY, HOSTILE, HOSTILE_ESCAPED, NOW, count, setupView, setupViewFor } from '../views/samples.js';
@@ -473,5 +474,45 @@ describe('inventoryGrid', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// The live-gear glow: a cell whose shown item id the player has on them right now (liveGear.js)
+// carries the inv-live class. setLive sets the ids for the render; the block clears it after each
+// test so no live id leaks into the plain-grid tests above.
+describe('inventoryGrid live-gear glow', () => {
+  afterEach(() => setLive([]));
+
+  const firstCell = (markup) => slotBoxes(markup)[0];
+
+  it('glows a cell whose shown item the player has on them', () => {
+    const inventory = inventoryOf([cell()]); // a found Shark, id 385
+    expect(firstCell(draw(inventory))).not.toContain('inv-live');
+    setLive([385]);
+    expect(firstCell(draw(inventory))).toContain('inv-live');
+  });
+
+  it('does not glow a cell whose item the player does not have live', () => {
+    setLive([999]);
+    expect(firstCell(draw(inventoryOf([cell()])))).not.toContain('inv-live');
+  });
+
+  it('glows by the chosen substitute, not the wiki item', () => {
+    // A Manta ray cell satisfied by a Shark (id 385); the Shark is what the player holds.
+    const sub = cell({ raw: 'Manta ray', ref: item('Manta ray', 391), have: 0, status: 'substitute', chosen: item('Shark', 385) });
+    setLive([385]);
+    expect(firstCell(draw(inventoryOf([sub])))).toContain('inv-live');
+    setLive([391]); // the wiki item, which the player does not have
+    expect(firstCell(draw(inventoryOf([sub])))).not.toContain('inv-live');
+  });
+
+  it('glows a line and a rune the player has live', () => {
+    const line = { ref: item('Death rune', 560), need: 1, have: 1, status: 'owned', reason: reason('INV_WIKI', { have: 1, need: 1 }) };
+    setLive([560]);
+    expect(draw(inventoryOf([], { lines: [line] }))).toContain('<li class="inv-line inv-owned inv-live">');
+
+    const inventory = vorkath();
+    inventory.runePouch.runes = [{ ref: item('Death rune', 560), need: 1000, have: 600 }];
+    expect(draw(inventory)).toContain('<li class="inv-rune inv-live">');
   });
 });

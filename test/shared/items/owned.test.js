@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildItemIndex } from '../../../src/shared/items/index.js';
-import { COINS, PLATINUM_TOKEN, buildOwnedPool, ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
+import { COINS, PLATINUM_TOKEN, buildOwnedPool, liveIds, ownedCounts, poolComplete } from '../../../src/shared/items/owned.js';
 import { midPrice } from '../../../src/shared/prices.js';
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../fixtures/${name}`, import.meta.url), 'utf8'));
@@ -709,5 +709,63 @@ describe('poolComplete', () => {
     for (const subject of cases) {
       expect(poolComplete(subject)).toBe(buildOwnedPool(subject, index, data).complete);
     }
+  });
+});
+
+describe('liveIds', () => {
+  const ids = (account, sets) => [...liveIds(account, sets)].sort((a, b) => a - b);
+
+  it('takes the ids worn and in the inventory, as a Set', () => {
+    const live = liveIds(account({
+      inventory: [{ id: 4151, qty: 1 }, { id: 995, qty: 5000 }],
+      equipment: [{ id: 11832, qty: 1 }],
+    }));
+    expect(live).toBeInstanceOf(Set);
+    expect([...live].sort((a, b) => a - b)).toEqual([995, 4151, 11832]);
+  });
+
+  it('ignores the bank and storage, which are stored rather than on the player', () => {
+    expect(ids(account({
+      bank: [{ id: 4151, qty: 1 }],
+      storage: [{ id: 11832, qty: 1 }],
+      inventory: [{ id: 995, qty: 100 }],
+      equipment: [],
+    }))).toEqual([995]);
+  });
+
+  it('is empty when neither live section is known (client closed, or no sync yet)', () => {
+    expect(ids(account({ bank: [{ id: 4151, qty: 1 }] }))).toEqual([]);
+    expect(ids(account())).toEqual([]);
+  });
+
+  it('is empty for a live section that is known but empty', () => {
+    expect(ids(account({ inventory: [], equipment: [] }))).toEqual([]);
+  });
+
+  it('skips a row without a positive integer id or quantity', () => {
+    expect(ids(account({
+      inventory: [
+        { id: 4151, qty: 1 },
+        { id: 995, qty: 0 }, // nothing held
+        { id: -5, qty: 1 }, // not a real id
+        { id: 11832 }, // no quantity
+        { qty: 3 }, // no id
+      ],
+      equipment: [],
+    }))).toEqual([4151]);
+  });
+
+  it('does not count a manually-owned id, which is not worn or carried', () => {
+    expect(ids(account({ inventory: [], equipment: [], manual: [4151] }))).toEqual([]);
+  });
+
+  it('counts a set item held live as each of its pieces, the bank aside', () => {
+    // A set id that expands to two piece ids, as resolveItemSets() would give it.
+    const sets = new Map([[13072, [8839, 8840]]]);
+    expect(ids(account({ inventory: [{ id: 13072, qty: 1 }], equipment: [] }), sets)).toEqual([8839, 8840, 13072]);
+    // A set only in the bank is not on the player, so its pieces do not glow.
+    expect(ids(account({ bank: [{ id: 13072, qty: 1 }], inventory: [], equipment: [] }), sets)).toEqual([]);
+    // A piece held directly still counts even when the set is not held.
+    expect(ids(account({ inventory: [{ id: 8839, qty: 1 }], equipment: [] }), sets)).toEqual([8839]);
   });
 });

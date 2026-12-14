@@ -35,6 +35,7 @@ import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
+import { isLive, setLive } from './liveGear.js';
 import { spellbookNote } from './spellbookNote.js';
 import { itemIcon } from './itemIcon.js';
 import { prayerCard } from './prayerCard.js';
@@ -406,11 +407,18 @@ function notesOf(view, state, line = reasonLine, besideSwitch = false, besideRis
   };
 }
 
+// Whether the player has an item on them right now (liveGear.js), for the green glow. The owned id
+// is what they actually hold; it is the right id to match, since a RefView's id is the wiki's
+// display id, which a worn variant (a dose, a charged form) need not share. Falls back to the
+// display id where there is no owned id, so a plain wiki item still glows.
+const liveFor = (ownedId, ref) => isLive(Number.isInteger(ownedId) ? ownedId : ref?.id);
+
 // One item of a list under the slots: the slot it is worn in (where that is said), its icon
 // and wiki name, the amount of a stack, and a tick when it was found. reasons: what it risks in
 // the Wilderness (a weapon that is carried), drawn under it; the line then has a class of its own.
-function itemLine(ref, { slot = null, qty = null, owned = false, reasons = '' } = {}) {
-  return html`<li class="setup-item${reasons === '' ? '' : ' setup-carry'}">${slot === null ? '' : html`<span class="setup-item-slot">${slotLabel(slot)}</span>`}${iconOf(ref)}<span class="setup-item-name">${
+// live: whether the player has this item on them now, for the glow.
+function itemLine(ref, { slot = null, qty = null, owned = false, reasons = '', live = false } = {}) {
+  return html`<li class="setup-item${reasons === '' ? '' : ' setup-carry'}${live ? ' setup-live' : ''}">${slot === null ? '' : html`<span class="setup-item-slot">${slotLabel(slot)}</span>`}${iconOf(ref)}<span class="setup-item-name">${
     ref?.wikiName ?? ''
   }</span>${Number.isInteger(qty) ? html`<span class="setup-item-qty">${formatNumber(qty)}</span>` : ''}${owned === true ? TICK : ''}${reasons}</li>`;
 }
@@ -432,7 +440,7 @@ function slotMore(slotResult, now) {
   }${isRecord(alternative) ? html`<div class="setup-sub">Alternative</div>${itemReason(itemIcon(alternative.pick), alternative.reason, now)}` : ''}${
     switches.length === 0
       ? ''
-      : html`<div class="setup-sub">Switch items</div><ul class="setup-items">${switches.map((entry) => itemLine(entry?.ref, { owned: entry?.owned }))}</ul>`
+      : html`<div class="setup-sub">Switch items</div><ul class="setup-items">${switches.map((entry) => itemLine(entry?.ref, { owned: entry?.owned, live: liveFor(entry?.ownedId, entry?.ref) }))}</ul>`
   }${
     // Marks the copy that was found, so the next setup is built without it.
     isRecord(pick) && Number.isInteger(pick.ownedId)
@@ -449,7 +457,9 @@ export function slotRow(slot, slotResult, state) {
   const { now, expanded } = isRecord(state) ? state : {};
   const { pick } = slotResult;
   const open = isRecord(expanded) && Object.hasOwn(expanded, slot) && expanded[slot] === true;
-  return html`<div class="setup-slot" id="setup-slot-${slot}"><div class="setup-slot-main"><div class="setup-slot-name">${slotLabel(slot)}</div>${
+  // The glow when the player is wearing the picked item now, by its owned id (the exact copy).
+  const live = isRecord(pick) && isLive(pick.ownedId);
+  return html`<div class="setup-slot${live ? ' setup-live' : ''}" id="setup-slot-${slot}"><div class="setup-slot-main"><div class="setup-slot-name">${slotLabel(slot)}</div>${
     isRecord(pick) ? itemIcon(pick) : NO_ICON
   }<div class="setup-slot-body">${
     isRecord(pick) ? html`<div class="setup-slot-item">${pick.name}</div>` : html`<div class="setup-slot-item setup-slot-empty">Empty</div>`
@@ -515,7 +525,7 @@ const block = (title, content) => html`<div class="setup-block"><div class="setu
 function carryBlock(result, now) {
   const special = listOf(result.special);
   if (result.mode !== 'bank' || special.length === 0) return '';
-  return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned, reasons: reasonsOf(entry?.reasons, now, quietReasonLine) }))}</ul>`);
+  return block('Carry', html`<ul class="setup-items">${special.map((entry) => itemLine(entry?.ref, { owned: entry?.owned, reasons: reasonsOf(entry?.reasons, now, quietReasonLine), live: liveFor(entry?.ownedId, entry?.ref) }))}</ul>`);
 }
 
 // One line of what the task asks the player to bring (a RequiredLine): the item with its icon,
@@ -568,7 +578,8 @@ const classLabel = (line) => {
 function checklistBlock(checklist, now, line = reasonLine) {
   if (!isRecord(checklist)) return '';
   return block('Inventory', html`${line(checklist.heading, now)}<ul class="checklist">${listOf(checklist.lines).filter(isRecord).map(
-    (entry) => html`<li class="checklist-line"><span class="checklist-class">${classLabel(entry)}</span>${
+    // Glow by the item actually held (heldAs), falling back to the wiki item's display id.
+    (entry) => html`<li class="checklist-line${liveFor(entry.heldAs?.id, entry.ref) && isRecord(entry.ref) ? ' setup-live' : ''}"><span class="checklist-class">${classLabel(entry)}</span>${
       isRecord(entry.ref) ? html`${iconOf(entry.ref)}<span class="checklist-item">${entry.ref.wikiName ?? ''}</span>` : ''
     }${line(entry.reason, now)}</li>`,
   )}</ul>`);
@@ -580,7 +591,7 @@ function loadoutBlock(loadout) {
   const slots = [...WORN_SLOTS.filter((slot) => Object.hasOwn(worn, slot)), ...Object.keys(worn).filter((slot) => !WORN_SLOTS.includes(slot))];
   return block(
     `Wiki example: ${loadout?.label ?? ''}`,
-    html`<ul class="setup-items">${slots.map((slot) => itemLine(worn[slot]?.ref, { slot, qty: worn[slot]?.qty, owned: worn[slot]?.owned }))}</ul>`,
+    html`<ul class="setup-items">${slots.map((slot) => itemLine(worn[slot]?.ref, { slot, qty: worn[slot]?.qty, owned: worn[slot]?.owned, live: liveFor(worn[slot]?.ownedId, worn[slot]?.ref) }))}</ul>`,
   );
 }
 
@@ -713,6 +724,8 @@ function drawsPanel(view) {
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
+  // What the player has worn or in the inventory right now, for the live glow on this render.
+  setLive(view.liveIds);
   const panelState = isRecord(state) ? state : {};
   const { now } = panelState;
   const { result } = view;

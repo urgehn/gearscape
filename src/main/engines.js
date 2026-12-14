@@ -30,7 +30,7 @@ import { pouchNoteOf } from '../shared/bosses/pouchNote.js';
 import { prayerAnswer, prayerLevelOf, prayerRowOf } from '../shared/bosses/prayers.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
-import { buildOwnedPool } from '../shared/items/owned.js';
+import { buildOwnedPool, liveIds } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
@@ -1034,10 +1034,12 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
   //     unusable: [itemId], missing: [datasetName], prayer: PrayerAnswer|null,
-  //     pouchNote: { spellbook, purpose } | null }
+  //     pouchNote: { spellbook, purpose } | null, liveIds: [itemId] }
   // prayer: what to pray against it (prayerOf), in both modes and also where it has no setup.
   // pouchNote: the curated spellbook the boss's rune pouch is for and what its spells do
   //   (bosses/pouchNote.js), or null; a non-boss activity has none.
+  // liveIds: the ids the account has worn or in its inventory right now (owned.js liveIds), so the
+  //   renderer can mark what the player is already holding; empty when the "live gear" setting is off.
   // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown`, `monster:<slug>` or
   // `skilling:<skill or place>`. activity.kind is 'boss', 'slayerTask', 'monster' or 'skilling'.
   // variants: the summaries of the activity's variants, then in "From my bank" the set tabs the
@@ -1087,6 +1089,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       missing: SETUP_DATASETS.filter((name) => !data[name]),
       prayer: prayerOf(built, stage),
       pouchNote: pouchNoteOf(bossKeyOf(stage.id)),
+      liveIds: current.liveGear === false ? [] : [...liveIds(account, built.shared.sets)],
     };
     if (!activity) return view;
 

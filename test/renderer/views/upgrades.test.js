@@ -61,7 +61,7 @@ describe('upgrades view', () => {
     expect(upgrades.title).toBe('Upgrades');
     // The list is built from the wiki datasets, so it changes when those arrive; the account's own
     // changes arrive with it, which every view is loaded again for.
-    expect(upgrades.reloadOn).toEqual(['data-status']);
+    expect(upgrades.reloadOn).toEqual(['data-status', 'sync-status']);
     expect(Object.keys(upgrades.actions)).toEqual(['upgrade-open', 'upgrade-places', 'upgrade-more', 'upgrade-setup', 'upgrade-goal']);
     expect(Object.keys(upgrades.inputs)).toEqual(['upgrade-style-magic', 'upgrade-style-ranged', 'upgrade-style-melee']);
     expect(upgrades.smoke).toBeTypeOf('function');

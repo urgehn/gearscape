@@ -21,6 +21,9 @@
      --gold-light. */
   --gold-rgb: 200, 155, 60;
   --gold-light-rgb: 232, 186, 80;
+  /* The live-gear glow: a clear green on an item the player is wearing or holding right now
+     (liveGear.js). Green reads as "you have this on you" against every theme's dark palette. */
+  --live-rgb: 86, 214, 120;
   --text-primary: #d4c8a8;
   --text-secondary: #8a9ab8;
   --text-muted: #4a5a7a;

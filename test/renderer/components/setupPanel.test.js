@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
+import { setLive } from '../../../src/renderer/components/liveGear.js';
 import { itemIcon } from '../../../src/renderer/components/itemIcon.js';
 import { quietReasonLine, reasonLine } from '../../../src/renderer/components/reasonLine.js';
 import { FOLDED_NOTES, setupPanel, slotRow, toggleRiskMode, wikiPageUrl } from '../../../src/renderer/components/setupPanel.js';
@@ -2106,6 +2107,27 @@ describe('setupPanel (Wilderness)', () => {
       expect(markup).not.toContain(HOSTILE);
       expectNoForeignTag(markup);
     }
+  });
+});
+
+// The live-gear glow in the full list (liveGear.js): a worn row whose picked item the player has
+// on them right now carries setup-live, by the owned id (the exact copy), never a bank copy.
+describe('the live-gear glow', () => {
+  // setupPanel resets the live set on every render; this keeps a direct leaf test added here later
+  // from inheriting these ids.
+  afterEach(() => setLive([]));
+
+  const wornPick = (view) => Object.entries(view.result.slots).find(
+    ([slot, entry]) => WORN_SLOTS.includes(slot) && Number.isInteger(entry?.pick?.ownedId),
+  ) ?? [];
+
+  it('glows a worn row whose pick the player has on them, and nothing otherwise', () => {
+    const view = setupView('bank');
+    const [slot, entry] = wornPick(view);
+    expect(slot).toBeTruthy();
+
+    expect(draw({ ...view, liveIds: [] })).toContain(`<div class="setup-slot" id="setup-slot-${slot}"`);
+    expect(draw({ ...view, liveIds: [entry.pick.ownedId] })).toContain(`<div class="setup-slot setup-live" id="setup-slot-${slot}"`);
   });
 });
 

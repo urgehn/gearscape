@@ -269,9 +269,9 @@ function toggle(state, name, entry) {
 const view = {
   id: 'upgrades',
   title: 'Upgrades',
-  // The list is built from the wiki datasets, so it changes when those arrive; the account's own changes
-  // arrive with it, which every view is loaded again for.
-  reloadOn: ['data-status'],
+  // The list is built from the wiki datasets, so it changes when those arrive; a sync tick is also
+  // heard, so an open setup's live-gear glow tracks the account's worn and inventory items.
+  reloadOn: ['data-status', 'sync-status'],
 
   // Resolves to { upgrades: UpgradesView|null }, null while no account is active. The main process builds
   // the list when it is first asked for and keeps it until what it is made of changes. The list it answers

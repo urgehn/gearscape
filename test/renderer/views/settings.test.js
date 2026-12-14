@@ -48,7 +48,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'completion-sound', 'theme', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'slayer-auto-open', 'completion-sound', 'live-gear', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -194,6 +194,37 @@ describe('settings view', () => {
       // Only a checked box is on: what else arrives is off.
       await settingsView.inputs['completion-sound'](ctx, 'on');
       expect(api.settings.set.mock.calls[2]).toEqual([{ completionSound: false }]);
+    });
+  });
+
+  // The live-gear glow toggle (live-gear feature). On by default; the engine sends the live ids only
+  // for anything but a stored false, so an unchecked box turns the glow off.
+  describe('the live-gear toggle', () => {
+    const CHECKBOX = /<input type="checkbox" data-input="live-gear"([^>]*)>/;
+
+    it('settings view: the Appearance card shows the toggle, on by default', () => {
+      expect(card(render(settingsData()), 'Appearance')).toMatch(/data-input="live-gear" checked> Glow gear you have on you right now/);
+      // Off only where the setting is a stored false.
+      expect(card(render(settingsData({ settings: appSettings({ liveGear: false }) })), 'Appearance').match(CHECKBOX)[1]).toBe('');
+      // On at its default, and on a first start without an account.
+      expect(card(render(settingsData({ settings: appSettings({ liveGear: undefined }) })), 'Appearance').match(CHECKBOX)[1]).toBe(' checked');
+      expect(card(render(FRESH_INSTALL().settings), 'Appearance').match(CHECKBOX)[1]).toBe(' checked');
+    });
+
+    it('settings view: live-gear stores the checkbox', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs['live-gear'](ctx, false);
+      expect(api.settings.set.mock.calls).toEqual([[{ liveGear: false }]]);
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+
+      await settingsView.inputs['live-gear'](ctx, true);
+      expect(api.settings.set.mock.calls[1]).toEqual([{ liveGear: true }]);
+
+      // Only a checked box is on: what else arrives is off.
+      await settingsView.inputs['live-gear'](ctx, 'on');
+      expect(api.settings.set.mock.calls[2]).toEqual([{ liveGear: false }]);
     });
   });
 

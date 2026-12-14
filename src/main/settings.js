@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   favoriteBosses: Object.freeze([]), // boss keys the player starred, for quick access (Dashboard card + Bosses filter)
   theme: DEFAULT_THEME, // the look the app wears (shared/themes.js); the default is the built-in dark identity
   completionSound: true, // play a short sound when the active account finishes a task, diary, quest or Combat Achievement
+  liveGear: true, // glow a setup's items the player is wearing or holding in the inventory right now (engines.js liveIds)
   // Accounts removed from GearScape: never listed, shown or synced again until shown again
   // (sync/index.js). With each, the name it was last known by, so Settings can list it.
   hiddenAccountIds: Object.freeze([]),
@@ -147,6 +148,7 @@ function validEntries(input, validators) {
  * favoriteBosses is a list of at most 300 boss keys the player starred, kept without repeats.
  * theme is one of the ids of shared/themes.js (the look the app wears).
  * completionSound is a boolean: the sound played when the active account finishes something.
+ * liveGear is a boolean: whether a setup glows the items the player is wearing or holding now.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
@@ -164,6 +166,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     favoriteBosses: isBossKeyList,
     theme: (value) => THEME_IDS.includes(value),
     completionSound: isBoolean,
+    liveGear: isBoolean,
     hiddenAccountIds: isIdList,
     hiddenAccountNames: isNameMap,
     wildernessKept: (value) => KEPT_SETTINGS.includes(value),
