@@ -24,6 +24,7 @@ import {
   syncStatus,
   syncStatusControl,
   taskBanner,
+  updateBanner,
   viewById,
 } from './frame.js';
 import { createRemoval, followRuneLite, setDefaultAccount, useAccount } from './components/accountMenu.js';
@@ -71,16 +72,19 @@ const page = {
   status: document.getElementById('sync-status'),
   sources: document.getElementById('sources'),
   refresh: document.getElementById('refresh'),
+  update: document.getElementById('update-banner'),
   banner: document.getElementById('banner'),
   content: document.getElementById('content'),
 };
 
 // What the frame shows. `view` is the router: the id of the view on screen. `banner` is the
 // payload of the last 'slayer-task-changed' that did not bring the Slayer view up, or null.
+// `update` is the { version, url } of a newer release the main process offered, or null for none
+// or one the player dismissed.
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, sources: false, menu: null, installed: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, update: null, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -179,6 +183,7 @@ function renderFrame(state) {
   setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
+  setHtml(page.update, updateBanner(state.update));
   setHtml(page.banner, taskBanner(state.banner, Date.now()));
 }
 
@@ -379,6 +384,12 @@ const GLOBAL = {
     'open-slayer': (ctx) => ctx.navigate(SLAYER_VIEW),
     'dismiss-banner': () => {
       store.set({ banner: null });
+    },
+    // "Dismiss" of the update banner. It stays gone until the main process offers again (every few
+    // hours), and a fresh offer of the same version while it is dismissed brings it back, which is
+    // the point: the player can put it off and be reminded.
+    'dismiss-update': () => {
+      store.set({ update: null });
     },
     // The sync status of the top bar: opens or closes the Sources panel under it.
     sources: () => {
@@ -658,6 +669,9 @@ async function start() {
   api.on('data-status', () => {
     if (reloadsOn(loader.shown().view, 'data-status')) loader.reloadSoon();
   });
+  // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
+  // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
+  api.on('update-available', (update) => store.set({ update }));
 
   await Promise.all([
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.

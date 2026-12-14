@@ -206,8 +206,9 @@ describe('channel names', () => {
       dataStatus: 'gs:event:data-status',
       slayerTaskChanged: 'gs:event:slayer-task-changed',
       progressCompleted: 'gs:event:progress-completed',
+      updateAvailable: 'gs:event:update-available',
     });
-    expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net']);
+    expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com']);
   });
 
   it('are all different', () => {
@@ -231,13 +232,21 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(5);
+    expect(Object.keys(EVENTS)).toHaveLength(6);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
     expect(eventChannel('progress-completed')).toBe('gs:event:progress-completed');
     expect(eventChannel('progress-completed')).toBe(EVENTS.progressCompleted);
     for (const other of ['progressCompleted', 'progress-complete', 'Progress-Completed', 'progress:completed']) {
+      expect(eventChannel(other), other).toBeNull();
+    }
+  });
+
+  it('ipc: eventChannel knows update-available', () => {
+    expect(eventChannel('update-available')).toBe('gs:event:update-available');
+    expect(eventChannel('update-available')).toBe(EVENTS.updateAvailable);
+    for (const other of ['updateAvailable', 'update-avail', 'Update-Available', 'update:available']) {
       expect(eventChannel(other), other).toBeNull();
     }
   });
@@ -256,7 +265,11 @@ describe('isAllowedExternal', () => {
     ['https://oldschool.runescape.wiki/w/Vorkath/Strategies?action=view#Equipment', true],
     ['https://secure.runescape.com/m=hiscore_oldschool/hiscorepersonal?user1=Test%20Main', true],
     ['https://runelite.net/plugin-hub/show/account-data-exporter', true],
+    ['https://github.com/urgehn/gearscape/releases/tag/v2.3.0', true], // the update banner's link
+    ['https://github.com/urgehn/gearscape/releases/latest', true],
     ['HTTPS://OldSchool.RuneScape.Wiki/w/Zulrah', true],
+    ['https://raw.githubusercontent.com/urgehn/gearscape/main/x', false], // only github.com itself
+    ['https://api.github.com/repos/urgehn/gearscape/releases/latest', false], // no subdomains
     ['http://oldschool.runescape.wiki/w/Vorkath', false], // not https
     ['https://oldschool.runescape.wiki.evil.com/w/Vorkath', false], // lookalike host
     ['https://evil.com/oldschool.runescape.wiki', false],

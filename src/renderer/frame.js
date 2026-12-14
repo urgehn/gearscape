@@ -309,3 +309,11 @@ export function taskBanner(banner, now) {
     banner.kind === 'new' ? html`<button type="button" class="btn btn-sm btn-primary" data-action="open-slayer">Open setup</button>` : ''
   }<button type="button" class="btn btn-sm" data-action="dismiss-banner">Dismiss</button></div></div>`;
 }
+
+// The banner that offers a newer release (update.js sends 'update-available' when GitHub has one).
+// It links to the release page — the app never downloads or installs anything, the player chooses —
+// and can be dismissed. update: { version, url } or null for no offer or a dismissed one.
+export function updateBanner(update) {
+  if (!isRecord(update) || typeof update.version !== 'string' || typeof update.url !== 'string') return '';
+  return html`<div class="note-box update-banner" role="status"><span class="update-banner-text">GearScape ${update.version} is out.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="open-external" data-url="${update.url}">Download</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div></div>`;
+}

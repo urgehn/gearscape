@@ -28,6 +28,7 @@ import { eventChannel, registerIpc } from './ipc.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createSettings } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
+import { createUpdateCheck } from './update.js';
 import {
   READY_CHANNEL,
   SMOKE_PIXEL_PNG,
@@ -45,6 +46,12 @@ import { createDatasets, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
+
+// The public GitHub repository the releases are published to, for the update check (update.js).
+const UPDATE_REPO = 'urgehn/gearscape';
+// The update check asks GitHub's API for one small JSON answer; 15 seconds is plenty, and it fails
+// quietly if the network is slow or GitHub is down.
+const UPDATE_TIMEOUT_MS = 15000;
 
 // The answers of the wiki's API are large: the gear tables are 2.7 MB in one answer and a batch
 // of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
@@ -267,7 +274,18 @@ async function createServices() {
     copyText: (text) => clipboard.writeText(text),
   });
 
-  return { sync, datasets, engines, store, settings };
+  // The update check (update.js) offers a newer release and nothing more. It is built only outside a
+  // smoke run, so a smoke run never reaches GitHub, and onReady starts it only in a packaged build.
+  const updateCheck = smokeCheck
+    ? null
+    : createUpdateCheck({
+        http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: UPDATE_TIMEOUT_MS, maxConcurrent: 1 }),
+        currentVersion: app.getVersion(),
+        repo: UPDATE_REPO,
+        emit: sendToWindow,
+      });
+
+  return { sync, datasets, engines, store, settings, updateCheck };
 }
 
 function createWindow() {
@@ -337,6 +355,9 @@ async function onReady() {
   // Runs one cycle now and then one every 20 seconds. Between two cycles it looks at the
   // exporter files every five seconds while a RuneLite window is open.
   services.sync.start();
+  // Only a packaged build checks GitHub for a newer release; a development run never does. The
+  // check is built only outside a smoke run, so this is also off in a packaged smoke run.
+  if (app.isPackaged) services.updateCheck?.start();
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.
   const requests = Object.keys(DATASET_DEFS).map((name) => services.datasets.get(name).catch(() => {}));
@@ -375,7 +396,10 @@ function start() {
   });
 
   app.on('will-quit', () => {
-    if (services) services.sync.stop();
+    if (services) {
+      services.sync.stop();
+      services.updateCheck?.stop();
+    }
   });
 }
 

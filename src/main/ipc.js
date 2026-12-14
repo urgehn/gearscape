@@ -58,6 +58,8 @@ export const EVENTS = Object.freeze({
   slayerTaskChanged: 'gs:event:slayer-task-changed',
   // The active account has finished something — a quest, a diary tier or a Combat Achievement task.
   progressCompleted: 'gs:event:progress-completed',
+  // A newer release is out on GitHub (update.js); the renderer offers it, carrying { version, url }.
+  updateAvailable: 'gs:event:update-available',
 });
 
 const EVENT_PREFIX = 'gs:event:';
@@ -71,9 +73,9 @@ export function eventChannel(name) {
   return EVENT_CHANNELS.has(channel) ? channel : null;
 }
 
-// The only sites the app opens in the browser: wiki pages, hiscores pages and
-// the RuneLite plugin page.
-export const EXTERNAL_HOSTS = Object.freeze(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net']);
+// The only sites the app opens in the browser: wiki pages, hiscores pages, the RuneLite plugin
+// page, and the GitHub release page the update banner links to (update.js).
+export const EXTERNAL_HOSTS = Object.freeze(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com']);
 
 function parseExternal(url) {
   if (typeof url !== 'string') return null;

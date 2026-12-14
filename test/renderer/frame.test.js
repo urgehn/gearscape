@@ -18,6 +18,7 @@ import {
   syncStatus,
   syncStatusControl,
   taskBanner,
+  updateBanner,
   viewById,
 } from '../../src/renderer/frame.js';
 import pkg from '../../package.json';
@@ -681,4 +682,29 @@ describe('taskBanner', () => {
     expect(markup).toContain(`New Slayer task: 87 ${escapeHtml(HOSTILE)}.`);
     expect(toString(taskBanner(finishedTask({ reasons: [reason('SLAYER_TASK_DONE', { task: HOSTILE })] }), NOW))).not.toContain('<img');
   });
+});
+
+describe('updateBanner', () => {
+  const draw = (update) => toString(updateBanner(update));
+
+  it('offers the release with a Download link and a Dismiss, escaping the url', () => {
+    const markup = draw({ version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases/tag/v2.4.0' });
+    expect(markup).toContain('GearScape 2.4.0 is out.');
+    expect(markup).toContain('data-action="open-external" data-url="https://github.com/urgehn/gearscape/releases/tag/v2.4.0"');
+    expect(markup).toContain('data-action="dismiss-update"');
+  });
+
+  it('escapes a hostile version and url rather than writing them raw', () => {
+    const markup = draw({ version: '<b>x</b>', url: 'https://github.com/a?b="c"&d=<e>' });
+    expect(markup).not.toContain('<b>x</b>');
+    expect(markup).toContain('&lt;b&gt;x&lt;/b&gt;');
+    expect(markup).toContain('&amp;d=&lt;e&gt;');
+  });
+
+  it.each([[null], [undefined], [{}], [{ version: '2.4.0' }], [{ url: 'https://github.com/x' }], [{ version: 2, url: 'https://github.com/x' }]])(
+    'is empty for %j, which is not an offer',
+    (update) => {
+      expect(draw(update)).toBe('');
+    },
+  );
 });

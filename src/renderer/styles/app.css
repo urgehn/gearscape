@@ -378,6 +378,25 @@ button, input, select { font: inherit; }
   margin-left: auto;
 }
 
+/* The update banner (update.js offers a newer release): a one-line note with Download and Dismiss,
+   laid out like the task banner. */
+#update-banner:empty { display: none; }
+
+#update-banner .update-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.update-banner-text { flex: 1 1 320px; min-width: 0; }
+
+.update-banner-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* === CONTENT === */
 #content {
   flex: 1;
