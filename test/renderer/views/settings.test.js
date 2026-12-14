@@ -139,15 +139,28 @@ describe('settings view', () => {
       .map(([, value, selected, label]) => ({ value, selected: selected !== undefined, label }));
     const chosen = (markup) => optionsOf(markup).filter((option) => option.selected).map((option) => option.value);
 
+    const UNLOCKED = { unlocked: true, owner: false, hasLicense: true };
+
+    it('settings view: the Appearance card offers only the free theme while locked, and shows a stored premium one as the default', () => {
+      expect(optionsOf(render(settingsData())).map((option) => option.value)).toEqual(['default']);
+      const stored = render(settingsData({ settings: appSettings({ theme: 'ember' }) }));
+      expect(optionsOf(stored).map((option) => option.value)).toEqual(['default']);
+      expect(chosen(stored)).toEqual(['default']);
+    });
+
+    it('settings view: the About card carries the Jagex disclaimer', () => {
+      expect(card(render(settingsData()), 'About')).toContain('This content is not endorsed by or affiliated with Jagex.');
+    });
+
     it('settings view: the Appearance card offers every theme, the default chosen when none is stored', () => {
-      const options = optionsOf(render(settingsData()));
+      const options = optionsOf(render(settingsData({ license: UNLOCKED })));
       expect(options.map((option) => ({ value: option.value, label: option.label }))).toEqual(THEMES.map((theme) => ({ value: theme.id, label: escapeHtml(theme.name) })));
-      expect(chosen(render(settingsData()))).toEqual(['default']);
+      expect(chosen(render(settingsData({ license: UNLOCKED })))).toEqual(['default']);
     });
 
     it('settings view: the Appearance card marks the stored theme, and the default for a value that names none', () => {
-      expect(chosen(render(settingsData({ settings: appSettings({ theme: 'ember' }) })))).toEqual(['ember']);
-      expect(chosen(render(settingsData({ settings: appSettings({ theme: 'midnight' }) })))).toEqual(['default']);
+      expect(chosen(render(settingsData({ license: UNLOCKED, settings: appSettings({ theme: 'ember' }) })))).toEqual(['ember']);
+      expect(chosen(render(settingsData({ license: UNLOCKED, settings: appSettings({ theme: 'midnight' }) })))).toEqual(['default']);
     });
 
     it('settings view: theme stores the choice and shows the view again', async () => {

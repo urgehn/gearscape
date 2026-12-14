@@ -3,6 +3,7 @@
 // index.js applies the stored theme at the start, and the theme picker in the Settings view applies
 // a new choice at once (applyTheme does nothing when there is no document, so the view stays
 // testable in node).
+import { isPremiumTheme } from '../shared/licensing/freeTier.js';
 import { DEFAULT_THEME, themeOf } from '../shared/themes.js';
 
 export { DEFAULT_THEME, THEMES, themeOf } from '../shared/themes.js';
@@ -17,3 +18,8 @@ export function applyTheme(theme, root = globalThis.document?.documentElement ??
   if (id === DEFAULT_THEME) delete root.dataset.theme;
   else root.dataset.theme = id;
 }
+
+// The theme the app may wear: a premium theme is paid, so while locked it shows as the default even
+// when one is stored from before. The main process refuses to store one while locked; this is the
+// other half, for a value that was already there.
+export const shownTheme = (theme, unlocked) => (isPremiumTheme(theme) && !unlocked ? DEFAULT_THEME : themeOf(theme));

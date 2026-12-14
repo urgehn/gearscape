@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_THEME, THEMES, applyTheme, themeOf } from '../../src/renderer/theme.js';
+import { DEFAULT_THEME, THEMES, applyTheme, shownTheme, themeOf } from '../../src/renderer/theme.js';
 
 // A stand-in for document.documentElement: dataset is the one thing applyTheme touches.
 const fakeRoot = () => ({ dataset: {} });
@@ -35,6 +35,22 @@ describe('renderer/theme.js', () => {
     it('does nothing when there is no root, so it is safe to call without a document', () => {
       expect(() => applyTheme('ember', null)).not.toThrow();
       expect(() => applyTheme('ember', undefined)).not.toThrow();
+    });
+  });
+
+  describe('shownTheme', () => {
+    it('shows a stored premium theme as the default while locked', () => {
+      expect(shownTheme('ember', false)).toBe('default');
+      expect(shownTheme('frost', false)).toBe('default');
+    });
+    it('keeps the default, and a premium theme once unlocked', () => {
+      expect(shownTheme('default', false)).toBe('default');
+      expect(shownTheme('ember', true)).toBe('ember');
+      expect(shownTheme('frost', true)).toBe('frost');
+    });
+    it('makes the default of a value that names no theme', () => {
+      expect(shownTheme('midnight', true)).toBe('default');
+      expect(shownTheme(undefined, false)).toBe('default');
     });
   });
 });

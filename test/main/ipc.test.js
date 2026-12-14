@@ -66,7 +66,7 @@ const { unlock: _unlock, ...PAGE_SETTINGS } = SETTINGS;
 // a handler the way Electron does for the app's own window; `callFrom` lets a
 // test choose the event, to play a foreign sender.
 // `others`: accounts the store holds besides `stored`. `saved`: settings that differ from the defaults.
-function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false, others = [], saved = {}, withLicensing = true } = {}) {
+function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false, others = [], saved = {}, withLicensing = true, unlocked = false } = {}) {
   const handlers = new Map();
   const ipcMain = {
     handle: vi.fn((channel, handler) => {
@@ -151,6 +151,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   const licensing = withLicensing
     ? {
         status: vi.fn(() => ({ unlocked: false, owner: false, hasLicense: false })),
+        isUnlocked: vi.fn(() => unlocked),
         activate: vi.fn(async () => ({ ok: true, unlocked: true })),
         setOwnerOverride: vi.fn(() => ({ ok: true, owner: true, unlocked: true })),
       }
@@ -1334,6 +1335,24 @@ describe('settings', () => {
     await call(CHANNELS.settingsSet, { unlock: { key: 'forged' }, ownerUnlock: true, newsSeen: '2.1.0' });
 
     expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
+  });
+
+  it('set drops a premium theme while locked, and keeps a free one', async () => {
+    const { call, settings } = setup();
+
+    await call(CHANNELS.settingsSet, { theme: 'ember', newsSeen: '2.1.0' });
+    await call(CHANNELS.settingsSet, { theme: 'frost' });
+    await call(CHANNELS.settingsSet, { theme: 'default' });
+
+    expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }], [{}], [{ theme: 'default' }]]);
+  });
+
+  it('set keeps a premium theme when unlocked, and without a licensing service (a smoke run)', async () => {
+    for (const options of [{ unlocked: true }, { withLicensing: false }]) {
+      const { call, settings } = setup(options);
+      await call(CHANNELS.settingsSet, { theme: 'ember' });
+      expect(settings.set.mock.calls).toEqual([[{ theme: 'ember' }]]);
+    }
   });
 
   // sync.select refuses a hidden account. As the choice of the page it would say "Always using"

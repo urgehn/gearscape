@@ -9,6 +9,7 @@
 
 import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
+import { isPremiumTheme } from '../shared/licensing/freeTier.js';
 import { isRuneLiteText } from '../shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../shared/skills.js';
 
@@ -451,8 +452,11 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       const before = settings.get();
       const hidden = new Set(before.hiddenAccountIds);
       const allowed = ([key, value]) => !ACCOUNT_LIST_SETTINGS.includes(key) && !OWN_SETTINGS.includes(key) && !(CHOSEN_ACCOUNT_SETTINGS.includes(key) && hidden.has(value));
+      // A premium theme is paid: while locked it is never stored, whatever the page asks.
+      const locked = licensing !== null && !licensing.isUnlocked();
+      const unpaid = ([key, value]) => !(locked && key === 'theme' && isPremiumTheme(value));
       try {
-        return forPage(await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed))));
+        return forPage(await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed).filter(unpaid))));
       } finally {
         // Compared after the attempt, not after a success: a change stays in
         // effect for the session even when the file could not be saved.

@@ -10,6 +10,7 @@ import '../styles/settings.css';
 import { formatAge, formatNumber } from '../../shared/format.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../../shared/setup/risk.js';
+import { isPremiumTheme } from '../../shared/licensing/freeTier.js';
 import { THEMES, themeOf } from '../../shared/themes.js';
 import { idPart } from '../components/accountMenu.js';
 import { releaseList, versionLines } from '../components/appVersion.js';
@@ -18,7 +19,7 @@ import { fold, foldOpen } from '../components/fold.js';
 import { reasonList } from '../components/reasonLine.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
-import { applyTheme } from '../theme.js';
+import { applyTheme, shownTheme } from '../theme.js';
 
 const WIKI_URL = 'https://oldschool.runescape.wiki/';
 const PLUGIN_HUB_URL = 'https://runelite.net/plugin-hub';
@@ -171,12 +172,13 @@ const THEME_TEXT = 'Changes the colours of the whole app. Your choice is kept fo
 // setup (the live-gear feature). On by default; the engine sends the live ids only when this is not
 // a stored false, so an unchecked box turns the glow off for every setup.
 const LIVE_TEXT = 'A green glow on gear you are wearing and items in your inventory right now, on top of the found tick (which also counts your bank). Needs RuneLite open and syncing.';
-function appearanceSection({ settings }) {
-  const chosen = themeOf(settings?.theme);
+function appearanceSection({ settings, license }) {
+  const unlocked = license?.unlocked === true;
+  const chosen = shownTheme(settings?.theme, unlocked);
   return html`<section class="card" id="settings-appearance">
     <div class="card-header"><div class="card-title">Appearance</div></div>
     <div class="option-row settings-select"><label class="settings-select-label" for="settings-theme">Theme</label><select class="input-full input-inline" id="settings-theme" data-input="theme">${
-      THEMES.map(({ id, name }) => html`<option value="${id}"${id === chosen ? html` selected` : ''}>${name}</option>`)
+      THEMES.filter(({ id }) => unlocked || !isPremiumTheme(id)).map(({ id, name }) => html`<option value="${id}"${id === chosen ? html` selected` : ''}>${name}</option>`)
     }</select></div>
     <div class="setting-line text-muted">${THEME_TEXT}</div>
     <div class="option-row"><label class="option"><input type="checkbox" data-input="live-gear"${
@@ -387,6 +389,7 @@ function dataSection(datasets, state) {
 // conditions ask that its copyright line, the conditions and the disclaimer come with every copy:
 // the line names the license and the holder, and the whole text is one click away, behind a fold
 // as every other part of the app that is read on request.
+const JAGEX_DISCLAIMER = 'This content is not endorsed by or affiliated with Jagex.';
 function aboutSection(data, state) {
   return html`<section class="card">
     <div class="card-header"><div class="card-title">About</div></div>
@@ -400,6 +403,7 @@ function aboutSection(data, state) {
       Boss icons from RuneLite, ${BOSS_ICON_LICENSE.name}. ${BOSS_ICON_LICENSE.copyright}.
       <button type="button" class="link" data-action="open-external" data-url="${RUNELITE_URL}">runelite.net</button>
     </div>
+    <div class="setting-line">${JAGEX_DISCLAIMER}</div>
     ${fold('license', "RuneLite's license", foldOpen(state, 'license'), html`<pre>${BOSS_ICON_LICENSE.text}</pre>`, 'setting-license')}
   </section>`;
 }
@@ -597,9 +601,10 @@ export default {
     // so the whole page changes under it, and the setting holds it for every account and after a
     // restart; a value that names no theme is the default. applyTheme does nothing where there is no
     // document, so a test can call this handler.
-    theme(ctx, value) {
+    async theme(ctx, value) {
       const theme = themeOf(value);
-      applyTheme(theme);
+      const license = await ctx.api.license?.get?.().catch(() => null);
+      applyTheme(shownTheme(theme, license?.unlocked === true));
       return saveSettings(ctx, { theme });
     },
 

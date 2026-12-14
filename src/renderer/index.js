@@ -38,7 +38,7 @@ import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
 import { playChime } from './sound.js';
 import { createStore } from './store.js';
-import { applyTheme } from './theme.js';
+import { applyTheme, shownTheme } from './theme.js';
 import { tipWiring } from './tooltips.js';
 import { VIEWS } from './views/index.js';
 // The look and the motion come last: they build on the stylesheets the frame and the views
@@ -679,9 +679,11 @@ async function start() {
     loadChip(),
     // Which build runs here and since when, and the look the app wears: the theme is put on the root
     // before the first view is drawn.
-    api.settings.get().then((settings) => {
+    // A stored premium theme is painted as the default while the app is locked (a failed licence
+    // check counts as locked).
+    Promise.all([api.settings.get(), api.license?.get?.().catch(() => null)]).then(([settings, license]) => {
       store.set({ installed: settings?.installed ?? null });
-      applyTheme(settings?.theme);
+      applyTheme(shownTheme(settings?.theme, license?.unlocked === true));
     }).catch((error) => console.error('The settings could not be loaded:', error)),
   ]);
   if (VIEWS.length > 0) await navigate(VIEWS[0].id);
