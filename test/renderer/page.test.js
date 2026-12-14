@@ -46,7 +46,7 @@ describe('index.html', () => {
   // The banner of a Slayer task change stands outside the content area, so that it stays in
   // sight in every view and a view written anew does not take it away (amendment 16.8).
   it('page: index.html has the banner element renderer/index.js looks up, between the top bar and the content', () => {
-    expect(indexHtml).toMatch(/<\/header>\s*<div id="banner"><\/div>\s*<main id="content"><\/main>/);
+    expect(indexHtml).toMatch(/<\/header>\s*<div id="update-banner"><\/div>\s*<div id="banner"><\/div>\s*<main id="content"><\/main>/);
   });
 
   it('has a button "Sync now" that names its action instead of carrying code', () => {

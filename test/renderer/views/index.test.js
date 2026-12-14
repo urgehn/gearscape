@@ -403,7 +403,7 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
   it('uses every action and input it defines', () => {
     const markup = markupOf(view).join('\n');
     const unused = [
-      ...Object.keys(view.actions).filter((name) => !markup.includes(`data-action="${name}"`)),
+      ...Object.keys(view.actions).filter((name) => !markup.includes(`data-action="${name}"`) && !markup.includes(`data-enter="${name}"`)),
       ...Object.keys(view.inputs).filter((name) => !markup.includes(`data-input="${name}"`)),
     ];
 
