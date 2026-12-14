@@ -1,0 +1,20 @@
+{
+  "vardorvis": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "duke-sucellus": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "the-whisperer": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "the-leviathan": { "spellbook": "Ancient", "purpose": "Shadow spell to stun" },
+  "nex": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "amoxliatl": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "doom-of-mokhaiotl": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "sarachnis": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "kalphite-queen": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "yama": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "spindel": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "mad-angel": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "theatre-of-blood": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "theatre-of-blood-hard-mode": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "chambers-of-xeric": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "chambers-of-xeric-challenge-mode": { "spellbook": "Arceuus", "purpose": "for thralls" },
+  "abyssal-sire": { "spellbook": "Ancient", "purpose": "Shadow Barrage to stun" },
+  "kril-tsutsaroth": { "spellbook": "Ancient", "purpose": "Blood & Ice Barrage" }
+}

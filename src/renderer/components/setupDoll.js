@@ -36,6 +36,7 @@ import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { STATUSES } from './inventoryGrid.js';
 import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
+import { spellbookNote } from './spellbookNote.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { prayerCard } from './prayerCard.js';
@@ -493,13 +494,23 @@ export function setupDoll(view, state, parts) {
   // What to pray against what the setup is fought for (P5), in the field between the equipment
   // and the inventory; '' where the activity has no prayer answer (prayerCard.js).
   const prayer = prayerCard(view);
-  // Neither an equipment panel nor an inventory nor a prayer answer (a bank that is not known,
-  // and no wiki example): no layout, and no key of marks nothing shows. What stops the setup
-  // says why, above.
-  const layout = main === '' && inventories.length === 0 && prayer === ''
+  const note = spellbookNote(view);
+  // The prayer column also carries the spellbook note (which book the rune pouch is for). When
+  // there is a prayer it sits under its own sub-heading beneath it; when there is no prayer the
+  // column is headed by the note alone, so it is never a "Prayer" heading over just a spellbook.
+  // Both are pre-fight cues; keeping them together avoids a new grid column.
+  const noteBlock = note === ''
     ? ''
-    : html`<div class="doll-layout${prayer === '' ? '' : ' has-prayer'}">${main}${
-        prayer === '' ? '' : column('doll-prayer', 'Prayer', prayer)
+    : html`<div class="doll-spellbook">${prayer === '' ? '' : html`<div class="setup-sub">Spellbook</div>`}${note}</div>`;
+  const prayerBody = prayer === '' && note === '' ? '' : html`${prayer}${noteBlock}`;
+  const prayerTitle = prayer === '' ? 'Spellbook' : 'Prayer';
+  // Neither an equipment panel nor an inventory nor a prayer/spellbook answer (a bank that is not
+  // known, and no wiki example): no layout, and no key of marks nothing shows. What stops the setup
+  // says why, above.
+  const layout = main === '' && inventories.length === 0 && prayerBody === ''
+    ? ''
+    : html`<div class="doll-layout${prayerBody === '' ? '' : ' has-prayer'}">${main}${
+        prayerBody === '' ? '' : column('doll-prayer', prayerTitle, prayerBody)
       }${
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
       }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;

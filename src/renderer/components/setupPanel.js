@@ -35,6 +35,7 @@ import { fold, foldToggle } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
+import { spellbookNote } from './spellbookNote.js';
 import { itemIcon } from './itemIcon.js';
 import { prayerCard } from './prayerCard.js';
 import { quietReasonLine, reasonLine } from './reasonLine.js';
@@ -666,9 +667,11 @@ function listBody(view, state) {
   const own = listOf(result.inventories).length > 0;
   const { loadouts, inventories, extras } = shownOfPage(view);
   const show = { now: state.now, bank: result.mode === 'bank', notFound: isRecord(state.folds) && state.folds.notFound === true };
-  // Prayer leads the list, as it leads the field between the doll and the inventory (P5).
+  // Prayer leads the list, as it leads the field between the doll and the inventory (P5); the
+  // spellbook note (which book the rune pouch is for) follows it, both pre-fight cues.
   const prayer = prayerCard(view);
-  return html`${prayer === '' ? '' : block('Prayer', prayer)}${slotsOf(result, state)}${carryBlock(result, state.now)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
+  const note = spellbookNote(view);
+  return html`${prayer === '' ? '' : block('Prayer', prayer)}${note === '' ? '' : block('Spellbook', note)}${slotsOf(result, state)}${carryBlock(result, state.now)}${requiredBlock(result, state.now, reasonLine, state.bring === true)}${loadouts.map(loadoutBlock)}${
     own ? inventoryBlock(inventories, state, show) : checklistBlock(result.checklist, state.now)
   }${extrasBlock(extras, own, show)}${leftOut(view, state.now, reasonLine)}`;
 }

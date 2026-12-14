@@ -1219,7 +1219,7 @@ describe('engines', () => {
     expect(second.result).toBe(first.result);
     expect(second).toEqual(first);
 
-    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer']);
+    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote']);
     expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
     expect(first.activity).toEqual({
       id: VORKATH,
@@ -1500,6 +1500,8 @@ describe('engines', () => {
       missing: [],
       // What to pray stands without a setup too: the table's row for Bryophyta.
       prayer: expect.objectContaining({ parts: [expect.objectContaining({ from: 'wiki', source: 'Bryophyta' })] }),
+      // Bryophyta has no curated rune-pouch note.
+      pouchNote: null,
     });
     expect(buildSetup).not.toHaveBeenCalled();
   });
@@ -2571,7 +2573,7 @@ describe('engines: the Slayer task', () => {
     for (const monster of view.task.monsters) expect(Object.keys(monster)).toEqual(['page', 'combatLevels', 'slayerLevel', 'attributes']);
 
     const setup = await engines.setup(id, ask(view.task.shown));
-    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer']);
+    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote']);
     expect(setup.activity).toEqual({
       id: TROLLS,
       kind: 'slayerTask',
