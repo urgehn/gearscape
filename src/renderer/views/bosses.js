@@ -14,7 +14,6 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
-import { unlockNudge } from '../components/unlockNudge.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
@@ -23,6 +22,7 @@ import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } fr
 import { bossFacts, compactRow, favoriteStar, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, smokeSeesRisk, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
+import { unlockNudge } from '../components/unlockNudge.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { BOSS_SORTS, FULL_STATES, bossSortOf, groupRows, searchRows, sortRows } from './bossSearch.js';

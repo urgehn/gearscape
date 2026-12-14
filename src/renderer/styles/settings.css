@@ -169,3 +169,18 @@
 .settings-select > .input-inline { flex: 0 1 300px; }
 .settings-help { margin-bottom: 12px; }
 .settings-help:last-child { margin-bottom: 0; }
+
+/* The owner override field after the cards: a recessed, narrow, right-aligned box with no label. */
+.settings-footer {
+  margin-top: 24px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-faint);
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0.5;
+}
+
+.settings-footer:hover,
+.settings-footer:focus-within { opacity: 1; }
+
+.settings-footer > .input-inline { flex: 0 1 160px; }

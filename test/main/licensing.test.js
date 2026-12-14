@@ -20,6 +20,16 @@ function fakeSettings(initial = {}) {
   };
 }
 
+// Like the real settings.set: memory is updated first, then the write rejects.
+function rejectingSettings(message) {
+  const settings = fakeSettings();
+  settings.set = async (patch) => {
+    Object.assign(settings.get(), patch);
+    throw new Error(message);
+  };
+  return settings;
+}
+
 function setup({ post, settings = fakeSettings() } = {}) {
   const calls = [];
   const http = {
@@ -130,15 +140,29 @@ describe('licensing', () => {
     expect(lic.status()).toEqual({ unlocked: true, owner: true, hasLicense: false });
   });
 
-  it('setOwnerOverride toggles only with the right passphrase', () => {
+  it('setOwnerOverride toggles only with the right passphrase', async () => {
     const { lic, settings } = setup({ post: () => clean });
-    expect(lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: false, unlocked: false });
+    expect(await lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: false, unlocked: false });
     expect(settings.writes).toEqual([]);
-    expect(lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: true, unlocked: true });
+    expect(await lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: true, unlocked: true });
     // Toggled off again: still ok, because the passphrase matched.
-    expect(lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: false, unlocked: false });
+    expect(await lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: false, unlocked: false });
     // A wrong passphrase leaves the state as it is, also while the override is on.
-    lic.setOwnerOverride(PASS);
-    expect(lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: true, unlocked: true });
+    await lic.setOwnerOverride(PASS);
+    expect(await lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: true, unlocked: true });
+  });
+
+  it('activate still succeeds for the session when the settings write rejects', async () => {
+    const settings = rejectingSettings('EPERM');
+    const { lic } = setup({ post: () => clean, settings });
+    await expect(lic.activate('KEY-1')).resolves.toEqual({ ok: true, unlocked: true });
+    expect(lic.isUnlocked()).toBe(true);
+  });
+
+  it('setOwnerOverride still succeeds for the session when the settings write rejects', async () => {
+    const settings = rejectingSettings('ENOSPC');
+    const { lic } = setup({ post: () => clean, settings });
+    await expect(lic.setOwnerOverride(PASS)).resolves.toEqual({ ok: true, owner: true, unlocked: true });
+    expect(lic.isUnlocked()).toBe(true);
   });
 });

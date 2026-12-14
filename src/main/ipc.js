@@ -83,6 +83,12 @@ export function eventChannel(name) {
 // is a request of the main process and does not pass here.
 export const EXTERNAL_HOSTS = Object.freeze(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
 
+// Exact match for every listed host. The one exception is Gumroad, whose product pages are often
+// served from a seller subdomain (<seller>.gumroad.com/l/<slug>), so it also takes its subdomains.
+function isExternalHost(hostname) {
+  return EXTERNAL_HOSTS.includes(hostname) || hostname.endsWith('.gumroad.com');
+}
+
 function parseExternal(url) {
   if (typeof url !== 'string') return null;
   let parsed;
@@ -93,7 +99,7 @@ function parseExternal(url) {
   }
   const allowed =
     parsed.protocol === 'https:' &&
-    EXTERNAL_HOSTS.includes(parsed.hostname) &&
+    isExternalHost(parsed.hostname) &&
     parsed.port === '' &&
     parsed.username === '' &&
     parsed.password === '';

@@ -5,4 +5,4 @@
 - The Gumroad product sells the license key and hosts the installer download.
 - Before release the owner must set:
   - `GUMROAD_PRODUCT_ID` and `OWNER_HASH` (placeholders in `src/main/index.js`)
-  - the real Buy URL in `src/renderer/components/unlockNudge.js`
+  - the real Buy URL in `src/renderer/components/unlockNudge.js`. It may be either `gumroad.com/l/<slug>` or `<seller>.gumroad.com/l/<slug>`; both pass the open-external host check (other hosts stay exact-match)

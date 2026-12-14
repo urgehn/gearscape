@@ -287,6 +287,13 @@ describe('isAllowedExternal', () => {
     ['HTTPS://OldSchool.RuneScape.Wiki/w/Zulrah', true],
     ['https://raw.githubusercontent.com/urgehn/gearscape/main/x', false], // only github.com itself
     ['https://api.github.com/repos/urgehn/gearscape/releases/latest', false], // no subdomains
+    ['https://gumroad.com/l/x', true],
+    ['https://peachedition.gumroad.com/l/x', true], // a seller subdomain of Gumroad
+    ['https://evilgumroad.com/l/x', false],
+    ['https://gumroad.com.evil.com/l/x', false],
+    ['https://www.github.com/', false], // only Gumroad takes subdomains
+    ['https://sub.runelite.net/', false],
+    ['http://peachedition.gumroad.com/l/x', false], // not https
     ['http://oldschool.runescape.wiki/w/Vorkath', false], // not https
     ['https://oldschool.runescape.wiki.evil.com/w/Vorkath', false], // lookalike host
     ['https://evil.com/oldschool.runescape.wiki', false],

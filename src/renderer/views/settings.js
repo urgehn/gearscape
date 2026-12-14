@@ -495,9 +495,15 @@ export default {
         if (result?.ok === true) {
           state.licenseMessage = { ok: true, text: 'Unlocked' };
           delete state.licenseDraft;
+          // A premium theme stored while locked showed as the default; it takes effect now.
+          applyTheme(shownTheme(ctx.data?.settings?.theme, true));
         } else {
           state.licenseMessage = { ok: false, text: LICENSE_MESSAGES[result?.reason] ?? LICENSE_UNKNOWN_TEXT };
         }
+      } catch {
+        // The call itself failed (no answer from the main process): treat it like a network failure
+        // so the previous message does not stay.
+        state.licenseMessage = { ok: false, text: LICENSE_MESSAGES.network ?? LICENSE_UNKNOWN_TEXT };
       } finally {
         await ctx.reload();
       }

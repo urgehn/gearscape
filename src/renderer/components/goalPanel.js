@@ -19,10 +19,10 @@ import { html } from '../html.js';
 import { fold } from './fold.js';
 import { GOAL_TYPE_LABELS } from './goalRow.js';
 import { gettingThere } from './gettingThere.js';
-import { unlockNudge } from './unlockNudge.js';
 import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
 import { leafMarks, reqLines } from './reqLines.js';
 import { setupPanel, wikiPageUrl } from './setupPanel.js';
+import { unlockNudge } from './unlockNudge.js';
 
 export const NEED_TITLE = 'What do I need';
 const TITLES = {

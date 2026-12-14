@@ -45,15 +45,27 @@ export function createLicensing({ http, productId, settings, ownerHash, now }) {
     if (purchase.refunded === true || purchase.chargebacked === true || purchase.disputed === true) {
       return failure('refunded');
     }
-    settings.set({ unlock: { key, verifiedAt: now() } });
+    // settings.set is async and its write can reject (disk full, EPERM). The in-memory state is
+    // already applied, so activation still succeeds for this session; it just may not persist.
+    try {
+      await settings.set({ unlock: { key, verifiedAt: now() } });
+    } catch {
+      /* in-memory state already applied; swallow so activation still succeeds this session */
+    }
     return { ok: true, unlocked: true };
   }
 
-  function setOwnerOverride(passphrase) {
+  async function setOwnerOverride(passphrase) {
     // ok: the passphrase matched and the override was toggled (it may now be off). A wrong
     // passphrase changes nothing and answers ok:false.
     const ok = sha256hex(passphrase) === ownerHash;
-    if (ok) settings.set({ ownerUnlock: !isOwner() });
+    if (ok) {
+      try {
+        await settings.set({ ownerUnlock: !isOwner() });
+      } catch {
+        /* in-memory state already applied; swallow so the override still works this session */
+      }
+    }
     return { ok, owner: isOwner(), unlocked: isUnlocked() };
   }
 

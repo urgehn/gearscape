@@ -1026,6 +1026,42 @@ describe('the Licence section', () => {
     expect(ctx.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('a successful Activate applies the stored premium theme at once', async () => {
+    const root = { dataset: {} };
+    vi.stubGlobal('document', { documentElement: root });
+    try {
+      const data = settingsData({ license: LOCKED, settings: appSettings({ theme: 'ember' }) });
+      const ctx = fakeContext(vi, { api: licenseApi({ ok: true, unlocked: true }), data, state: { licenseDraft: 'abc' } });
+      await settingsView.actions['activate-license'](ctx);
+      expect(root.dataset.theme).toBe('ember');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a failed Activate leaves the theme alone', async () => {
+    const root = { dataset: {} };
+    vi.stubGlobal('document', { documentElement: root });
+    try {
+      const data = settingsData({ license: LOCKED, settings: appSettings({ theme: 'ember' }) });
+      const ctx = fakeContext(vi, { api: licenseApi({ ok: false, reason: 'invalid' }), data, state: { licenseDraft: 'abc' } });
+      await settingsView.actions['activate-license'](ctx);
+      expect(root.dataset).not.toHaveProperty('theme');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('Activate that throws replaces the earlier message with a failure and shows the view again', async () => {
+    const api = { license: { activate: vi.fn(async () => { throw new Error('ipc down'); }) } };
+    const ctx = fakeContext(vi, { api, data: settingsData({ license: LOCKED }), state: { licenseDraft: 'abc', licenseMessage: { ok: true, text: 'Unlocked' } } });
+    await settingsView.actions['activate-license'](ctx);
+    expect(ctx.state.licenseMessage.ok).toBe(false);
+    expect(ctx.state.licenseMessage.text).toContain('Gumroad');
+    expect(ctx.state.licenseDraft).toBe('abc');
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['invalid', 'not recognized'],
     ['refunded', 'refunded'],
