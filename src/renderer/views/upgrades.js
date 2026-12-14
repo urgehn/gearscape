@@ -15,6 +15,7 @@ import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
 import { quietReasonLine, reasonText } from '../components/reasonLine.js';
+import { unlockNudge } from '../components/unlockNudge.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 import { BOSS_SETUP_ID, openBossPatch } from './bosses.js';
@@ -279,8 +280,17 @@ const view = {
   // two to build: where another account is active once it comes, it is asked for again (up to ASKS times),
   // so that no list stands under the name of another account.
   async load(api, state) {
+    // Upgrades is paid: the license is read here, and the main process answers { locked: true } on its own
+    // for a locked account. A license that cannot be read counts as locked.
+    let unlocked = false;
+    try {
+      unlocked = (await api.license.get())?.unlocked === true;
+    } catch {
+      unlocked = false;
+    }
     let upgrades = await api.upgrades.get();
-    for (let asked = 1; asked < ASKS && isRecord(upgrades) && upgrades.accountId !== (await api.accounts.state())?.activeId; asked += 1) {
+    if (isRecord(upgrades) && upgrades.locked === true) unlocked = false;
+    for (let asked = 1; unlocked && asked < ASKS && isRecord(upgrades) && upgrades.accountId !== (await api.accounts.state())?.activeId; asked += 1) {
       upgrades = await api.upgrades.get();
     }
     // The view state lives for the session. It is tied to an account here: the rows opened and how much
@@ -290,11 +300,12 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
-    return { upgrades };
+    return { upgrades, unlocked };
   },
 
   // state: { now, accountId?, opened?: { [itemId]: true }, shown?: { [groupId]: n }, places?: { [itemId]: true } }
   render(data, state) {
+    if (data?.unlocked === false || data?.upgrades?.locked === true) return unlockNudge('Upgrades');
     const upgrades = data?.upgrades ?? null;
     if (!isRecord(upgrades)) return connectPointer(NO_ACCOUNT_TEXT);
     if (upgrades.state === 'noBank') return html`<div class="stack upgrades">${notices(upgrades)}${emptyState(BANK_UNKNOWN_TITLE, BANK_UNKNOWN_TEXT)}</div>`;

@@ -4307,6 +4307,27 @@ describe('engines: upgrades', () => {
   });
 });
 
+describe('engines: upgrades, locked', () => {
+  beforeEach(resetSpies);
+
+  it('engines: upgrades() answers { locked: true } for a locked account before any boss gear is built, and in full once unlocked', async () => {
+    const account = fx.accountWith({ bank: fx.bank('early') });
+    const locked = world({ account, isUnlocked: () => false });
+
+    expect(await locked.engines.upgrades(locked.id)).toEqual({ locked: true });
+    // No catalogue row, boss page or setup was built: the paid build was skipped.
+    expect(built()).toEqual({ catalogue: 0, pages: 0, summaries: 0, setups: 0 });
+    expect(await locked.engines.upgrades('rsn:nobody')).toBeNull();
+
+    resetSpies();
+    const open = world({ account, isUnlocked: () => true });
+    const view = await open.engines.upgrades(open.id);
+    expect(view.locked).toBeUndefined();
+    expect(view.state).toBe('ok');
+    expect(built().catalogue).toBeGreaterThan(0);
+  });
+});
+
 describe('engines: Getting there', () => {
   beforeEach(resetSpies);
 

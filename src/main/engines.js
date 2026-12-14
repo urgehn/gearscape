@@ -1371,6 +1371,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   async function upgrades(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
+    // Upgrades is a paid view and its list is built from the gear of every boss, paid ones included:
+    // a locked account is answered before any of that is built.
+    if (!isUnlocked()) return { locked: true };
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
     const current = settings.get();

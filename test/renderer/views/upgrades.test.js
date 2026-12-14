@@ -39,8 +39,9 @@ const opened = (markup, id) => {
 
 // window.gearscape as far as the view uses it: upgrades.get answers with `view`, or throws it; the account
 // of the view is the active one.
-function fakeApi(view) {
+function fakeApi(view, license = { unlocked: true, owner: false, hasLicense: true }) {
   return {
+    license: { get: vi.fn(async () => { if (license instanceof Error) throw license; return license; }) },
     upgrades: { get: vi.fn(async () => { if (view instanceof Error) throw view; return view; }) },
     accounts: { state: vi.fn(async () => ({ activeId: view?.accountId ?? null })) },
   };
@@ -74,6 +75,22 @@ describe('upgrades view', () => {
       expect(markup).toContain('<div class="note-box connect-pointer">What to get next for your gear is shown here once an account is connected.');
       expect(markup).toContain('data-action="nav" data-view="dashboard"');
       expect(markup).not.toMatch(/upgrade-head|card-title/);
+    });
+
+    it('upgrades view: locked, it shows the unlock nudge instead of the list', () => {
+      for (const data of [{ ...sample('noBank'), unlocked: false }, { ...sample('noAccount'), unlocked: false }, { upgrades: { locked: true }, unlocked: false }, { upgrades: { locked: true } }]) {
+        const markup = render(data);
+        expect(markup).toContain('Unlock Upgrades');
+        expect(markup).toContain('Upgrades is part of the paid version of GearScape.');
+        expect(markup).toContain('data-action="open-external"');
+        expect(markup).not.toMatch(/upgrade-head|connect-pointer|Bank not known/);
+      }
+    });
+
+    it('upgrades view: unlocked, it shows the normal content', () => {
+      const markup = render({ ...sample('noBank'), unlocked: true });
+      expect(markup).toContain('Bank not known');
+      expect(markup).not.toContain('Unlock Upgrades');
     });
 
     it('upgrades view: a bank nobody synced says how to have it read, and lists nothing', () => {
@@ -286,7 +303,7 @@ describe('upgrades view', () => {
       const data = await upgrades.load(api, state);
 
       expect(api.upgrades.get).toHaveBeenCalledTimes(1);
-      expect(data).toEqual({ upgrades: view });
+      expect(data).toEqual({ upgrades: view, unlocked: true });
       expect(state).toEqual({ accountId: ACCOUNT });
       // The same account keeps it.
       Object.assign(state, { opened: { 1: true } });
@@ -297,25 +314,36 @@ describe('upgrades view', () => {
       expect(state).toEqual({ accountId: null });
     });
 
+    it('carries the unlock, and asks the list once for a locked account', async () => {
+      const locked = fakeApi({ locked: true }, { unlocked: false, owner: false, hasLicense: false });
+      locked.accounts.state = vi.fn(async () => ({ activeId: ACCOUNT }));
+
+      expect(await upgrades.load(locked, {})).toEqual({ upgrades: { locked: true }, unlocked: false });
+      expect(locked.upgrades.get).toHaveBeenCalledTimes(1);
+      // The engine's word alone locks it, and a license that cannot be read fails closed.
+      expect((await upgrades.load(fakeApi({ locked: true }), {})).unlocked).toBe(false);
+      expect((await upgrades.load(fakeApi(await upgradesViewFor(), new Error('no license')), {})).unlocked).toBe(false);
+    });
+
     it('asks again where another account became active while the list was built, so that no list stands under the name of another', async () => {
       const mine = await upgradesViewFor();
       const other = { ...structuredClone(mine), accountId: 'rsn:other' };
       // Asked while the other account was active, answered once this one is.
       const answers = [other, mine];
-      const api = { upgrades: { get: vi.fn(async () => answers.shift()) }, accounts: { state: vi.fn(async () => ({ activeId: ACCOUNT })) } };
+      const api = { license: { get: async () => ({ unlocked: true }) }, upgrades: { get: vi.fn(async () => answers.shift()) }, accounts: { state: vi.fn(async () => ({ activeId: ACCOUNT })) } };
       const state = { accountId: 'rsn:other', opened: { 1: true } };
 
-      expect(await upgrades.load(api, state)).toEqual({ upgrades: mine });
+      expect(await upgrades.load(api, state)).toEqual({ upgrades: mine, unlocked: true });
       expect(api.upgrades.get).toHaveBeenCalledTimes(2);
       expect(state).toEqual({ accountId: ACCOUNT });
       // Not without end: where the account keeps changing, the third answer stands, and the reload the next
       // change of the account brings asks again.
-      const always = { upgrades: { get: vi.fn(async () => other) }, accounts: { state: async () => ({ activeId: ACCOUNT }) } };
-      expect(await upgrades.load(always, {})).toEqual({ upgrades: other });
+      const always = { license: { get: async () => ({ unlocked: true }) }, upgrades: { get: vi.fn(async () => other) }, accounts: { state: async () => ({ activeId: ACCOUNT }) } };
+      expect(await upgrades.load(always, {})).toEqual({ upgrades: other, unlocked: true });
       expect(always.upgrades.get).toHaveBeenCalledTimes(3);
       // No account at all is no other account.
       const none = fakeApi(null);
-      expect(await upgrades.load(none, {})).toEqual({ upgrades: null });
+      expect(await upgrades.load(none, {})).toEqual({ upgrades: null, unlocked: true });
       expect(none.upgrades.get).toHaveBeenCalledTimes(1);
     });
 
