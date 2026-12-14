@@ -1,0 +1,101 @@
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { HttpError } from '../../src/main/http.js';
+import { createLicensing } from '../../src/main/licensing.js';
+
+const PASS = 'owner-secret';
+const OWNER_HASH = createHash('sha256').update(PASS).digest('hex');
+
+function fakeSettings(initial = {}) {
+  let state = { unlock: null, ownerUnlock: false, ...initial };
+  const writes = [];
+  return {
+    writes,
+    get: () => state,
+    set: (patch) => {
+      writes.push(patch);
+      state = { ...state, ...patch };
+      return state;
+    },
+  };
+}
+
+function setup({ post, settings = fakeSettings() } = {}) {
+  const calls = [];
+  const http = {
+    postJson: async (url, body) => {
+      calls.push({ url, body });
+      return post(url, body);
+    },
+  };
+  const lic = createLicensing({ http, productId: 'prod1', settings, ownerHash: OWNER_HASH, now: () => 1234 });
+  return { lic, settings, calls };
+}
+
+const clean = { success: true, purchase: { refunded: false, disputed: false, chargebacked: false } };
+
+describe('licensing', () => {
+  it('activate stores the unlock and reports unlocked on a clean purchase', async () => {
+    const { lic, settings, calls } = setup({ post: () => clean });
+    expect(await lic.activate('KEY-1')).toEqual({ ok: true, unlocked: true });
+    expect(settings.writes).toEqual([{ unlock: { key: 'KEY-1', verifiedAt: 1234 } }]);
+    expect(lic.isUnlocked()).toBe(true);
+    expect(calls[0].url).toBe('https://api.gumroad.com/v2/licenses/verify');
+    expect(calls[0].body).toEqual({ product_id: 'prod1', license_key: 'KEY-1' });
+  });
+
+  for (const flag of ['refunded', 'chargebacked', 'disputed']) {
+    it(`activate refuses a ${flag} purchase even with success true`, async () => {
+      const { lic, settings } = setup({ post: () => ({ success: true, purchase: { [flag]: true } }) });
+      expect(await lic.activate('K')).toEqual({ ok: false, reason: 'refunded', unlocked: false });
+      expect(settings.writes).toEqual([]);
+    });
+  }
+
+  it('activate refuses success:false as invalid', async () => {
+    const { lic, settings } = setup({ post: () => ({ success: false }) });
+    expect(await lic.activate('K')).toEqual({ ok: false, reason: 'invalid', unlocked: false });
+    expect(settings.writes).toEqual([]);
+  });
+
+  it('activate treats an HttpError (404) as invalid', async () => {
+    const { lic, settings } = setup({
+      post: () => { throw new HttpError('nope', { url: 'u', status: 404, kind: 'status' }); },
+    });
+    expect(await lic.activate('K')).toEqual({ ok: false, reason: 'invalid', unlocked: false });
+    expect(settings.writes).toEqual([]);
+  });
+
+  it('activate on a network error reports network and stays locked', async () => {
+    const { lic, settings } = setup({ post: () => { throw new Error('offline'); } });
+    expect(await lic.activate('K')).toEqual({ ok: false, reason: 'network', unlocked: false });
+    expect(settings.writes).toEqual([]);
+  });
+
+  it('a failed activation reports the existing unlock state', async () => {
+    const settings = fakeSettings({ unlock: { key: 'OLD', verifiedAt: 1 } });
+    const { lic } = setup({ post: () => ({ success: false }), settings });
+    expect((await lic.activate('K')).unlocked).toBe(true);
+  });
+
+  it('isUnlocked is true with a stored unlock or the owner flag, false otherwise', () => {
+    const none = setup({ post: () => clean });
+    expect(none.lic.isUnlocked()).toBe(false);
+    expect(setup({ post: () => clean, settings: fakeSettings({ unlock: { key: 'A', verifiedAt: 1 } }) }).lic.isUnlocked()).toBe(true);
+    expect(setup({ post: () => clean, settings: fakeSettings({ unlock: { key: '', verifiedAt: 1 } }) }).lic.isUnlocked()).toBe(false);
+    expect(setup({ post: () => clean, settings: fakeSettings({ ownerUnlock: true }) }).lic.isUnlocked()).toBe(true);
+  });
+
+  it('status reports unlocked, owner and hasLicense', () => {
+    const { lic } = setup({ post: () => clean, settings: fakeSettings({ ownerUnlock: true }) });
+    expect(lic.status()).toEqual({ unlocked: true, owner: true, hasLicense: false });
+  });
+
+  it('setOwnerOverride toggles only with the right passphrase', () => {
+    const { lic, settings } = setup({ post: () => clean });
+    expect(lic.setOwnerOverride('wrong').owner).toBe(false);
+    expect(settings.writes).toEqual([]);
+    expect(lic.setOwnerOverride(PASS)).toEqual({ unlocked: true, owner: true, hasLicense: false });
+    expect(lic.setOwnerOverride(PASS).owner).toBe(false);
+  });
+});
