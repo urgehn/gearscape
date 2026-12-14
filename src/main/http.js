@@ -77,10 +77,10 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     }
   }
 
-  async function exchange(url, headers, signal, readBody) {
+  async function exchange(url, init, signal, readBody) {
     let response;
     try {
-      response = await fetchImpl(url, { headers, signal });
+      response = await fetchImpl(url, { ...init, signal });
     } catch (cause) {
       throw unreachable(url, cause);
     }
@@ -97,7 +97,7 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
   // The timeout starts when the request is sent, so time spent waiting in the queue does not
   // count against it. It is raced against the exchange instead of relying on fetch to reject
   // on abort: the slot is freed on time even if the fetch implementation ignores the signal.
-  function request(url, headers, readBody) {
+  function request(url, init, readBody) {
     return limit(async () => {
       const controller = new AbortController();
       let timer;
@@ -110,7 +110,7 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
         }, timeoutMs);
       });
       try {
-        return await Promise.race([exchange(url, headers, controller.signal, readBody), timedOut]);
+        return await Promise.race([exchange(url, init, controller.signal, readBody), timedOut]);
       } finally {
         clearTimeout(timer);
         // Cancels a request that timed out and releases the connection when the body was left
@@ -120,12 +120,12 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     });
   }
 
-  function getJson(url, { anyContentType = false } = {}) {
-    const headers = { 'User-Agent': agent, Accept: 'application/json' };
-    return request(url, headers, async (response) => {
+  // Reads a JSON answer. Unless anyContentType is set, the content type is checked before the
+  // body is read: an HTML error or challenge page served with status 200 must not reach
+  // JSON.parse.
+  function readJson(url, anyContentType) {
+    return async (response) => {
       if (!anyContentType) {
-        // Checked before the body is read: an HTML error or challenge page served with
-        // status 200 must not reach JSON.parse.
         const mediaType = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
         if (!mediaType.includes('json')) {
           throw new HttpError(`${hostOf(url)} sent ${mediaType || 'no content type'} instead of JSON`, {
@@ -146,12 +146,28 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
           cause,
         });
       }
-    });
+    };
+  }
+
+  function getJson(url, { anyContentType = false } = {}) {
+    const headers = { 'User-Agent': agent, Accept: 'application/json' };
+    return request(url, { headers }, readJson(url, anyContentType));
+  }
+
+  // The body travels in the request, never in the URL: HttpError keeps the url, so a license
+  // key in it would end up in error objects.
+  function postJson(url, body) {
+    const headers = {
+      'User-Agent': agent,
+      Accept: 'application/json',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    };
+    return request(url, { method: 'POST', headers, body: new URLSearchParams(body).toString() }, readJson(url, false));
   }
 
   function getText(url) {
-    return request(url, { 'User-Agent': agent }, (response) => bodyText(url, response));
+    return request(url, { headers: { 'User-Agent': agent } }, (response) => bodyText(url, response));
   }
 
-  return { getJson, getText };
+  return { getJson, getText, postJson };
 }

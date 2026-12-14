@@ -466,3 +466,43 @@ describe('getText', () => {
     expect(await result).toMatchObject({ kind: 'timeout', status: null, url: WIKITEXT_URL });
   });
 });
+
+describe('postJson', () => {
+  const VERIFY = 'https://api.gumroad.com/v2/licenses/verify';
+  const FORM = { product_id: 'p', license_key: 'k' };
+
+  it('sends a POST with a urlencoded body and parses the JSON reply', async () => {
+    const { fetchImpl } = answering({ body: '{"success":true}' });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    expect(await http.postJson(VERIFY, FORM)).toEqual({ success: true });
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe(VERIFY);
+    expect(init.method).toBe('POST');
+    expect(init.headers['Content-Type']).toBe('application/x-www-form-urlencoded');
+    expect(init.headers.Accept).toBe('application/json');
+    expect(init.headers['User-Agent']).toBe(UA);
+    expect(init.body).toBe(new URLSearchParams(FORM).toString());
+  });
+
+  it('throws HttpError on a non-2xx reply, with the host but not the body', async () => {
+    const { fetchImpl } = answering({ status: 404, body: '{"success":false}' });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    const error = await failure(http.postJson(VERIFY, FORM));
+
+    expect(error.name).toBe('HttpError');
+    expect(error).toMatchObject({ kind: 'status', status: 404 });
+    expect(error.url).not.toContain('license_key');
+    expect(error.message).toContain('api.gumroad.com');
+    expect(error.message).not.toContain('license_key');
+  });
+
+  it('throws HttpError on a non-JSON reply', async () => {
+    const { fetchImpl } = answering({ contentType: 'text/html', body: HTML_PAGE });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    expect(await failure(http.postJson(VERIFY, FORM))).toMatchObject({ name: 'HttpError', kind: 'content-type' });
+  });
+});
