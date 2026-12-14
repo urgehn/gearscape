@@ -35,6 +35,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Which build runs here and since when, and the version whose news was put away (main/installed.js).
   installed: null,
   newsSeen: null,
+  // The paywall: the cached Gumroad license activation, and the owner's override switch.
+  unlock: null,
+  ownerUnlock: false,
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -92,6 +95,10 @@ const isInstalled = (value) =>
     Number.isFinite(value.builtAt) &&
     Number.isFinite(value.since) &&
     isVersionOrNull(value.previous ?? null));
+// The cached license activation: the key as the player typed it and when it was last verified.
+const isUnlock = (value) =>
+  value === null ||
+  (typeof value === 'object' && !Array.isArray(value) && typeof value.key === 'string' && value.key.length >= 1 && Number.isFinite(value.verifiedAt));
 
 // A list or a map is kept as a frozen copy of its own: neither the caller that passed it in nor one
 // that get() handed it to can change the settings through it. The rest is kept as it is.
@@ -101,6 +108,7 @@ const KEEP = {
   wildernessRiskOff: (ids) => Object.freeze([...new Set(ids)]),
   favoriteBosses: (keys) => Object.freeze([...new Set(keys)]),
   installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
+  unlock: (value) => (value === null ? null : Object.freeze({ key: value.key, verifiedAt: value.verifiedAt })),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -150,6 +158,7 @@ function validEntries(input, validators) {
  * completionSound is a boolean: the sound played when the active account finishes something.
  * liveGear is a boolean: whether a setup glows the items the player is wearing or holding now.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
+ * unlock is null or { key, verifiedAt }: the cached license activation. ownerUnlock is a boolean: the owner override.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -174,6 +183,8 @@ export function createSettings(file, { platform = process.platform } = {}) {
     wildernessRiskOff: isActivityList,
     installed: isInstalled,
     newsSeen: isVersionOrNull,
+    unlock: isUnlock,
+    ownerUnlock: isBoolean,
   };
   let current = { ...DEFAULT_SETTINGS };
 

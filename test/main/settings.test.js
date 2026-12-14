@@ -29,6 +29,8 @@ const DEFAULTS = {
   wildernessRiskOff: [],
   installed: null,
   newsSeen: null,
+  unlock: null,
+  ownerUnlock: false,
 };
 
 let dir;
@@ -815,5 +817,43 @@ describe('which build runs here', () => {
     }
     for (const refused of [2, '2.1', '<b>', '2.1.0\n']) expect((await settings.set({ newsSeen: refused })).newsSeen).toBe('2.1.0');
     await expect(createSettings(file).load()).resolves.toMatchObject({ installed: INSTALLED, newsSeen: '2.1.0' });
+  });
+});
+
+describe('the paywall settings', () => {
+  const UNLOCK = { key: 'ABCD-1234', verifiedAt: 1_700_000_000 };
+
+  it('settings: unlock and ownerUnlock start as null and false', () => {
+    expect(DEFAULT_SETTINGS.unlock).toBeNull();
+    expect(DEFAULT_SETTINGS.ownerUnlock).toBe(false);
+  });
+
+  it('settings: a valid unlock is kept, frozen, and read again', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const answer = await settings.set({ unlock: { ...UNLOCK, extra: 1 } });
+    expect(answer.unlock).toEqual(UNLOCK);
+    expect(Object.isFrozen(answer.unlock)).toBe(true);
+    expect((await readFromDisk()).unlock).toEqual(UNLOCK);
+    await expect(createSettings(file).load()).resolves.toMatchObject({ unlock: UNLOCK });
+    expect((await settings.set({ unlock: null })).unlock).toBeNull();
+  });
+
+  it('settings: a malformed unlock is refused and the old one stays', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ unlock: UNLOCK });
+    for (const refused of ['key', [], {}, { key: 'k' }, { verifiedAt: 1 }, { key: 7, verifiedAt: 1 }, { key: '', verifiedAt: 1 }, { key: 'k', verifiedAt: '1' }, { key: 'k', verifiedAt: NaN }]) {
+      expect((await settings.set({ unlock: refused })).unlock, JSON.stringify(refused)).toEqual(UNLOCK);
+    }
+  });
+
+  it('settings: ownerUnlock takes booleans and refuses anything else', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect((await settings.set({ ownerUnlock: true })).ownerUnlock).toBe(true);
+    expect((await readFromDisk()).ownerUnlock).toBe(true);
+    for (const refused of ['yes', 1, null, undefined]) expect((await settings.set({ ownerUnlock: refused })).ownerUnlock).toBe(true);
+    expect((await settings.set({ ownerUnlock: false })).ownerUnlock).toBe(false);
   });
 });
