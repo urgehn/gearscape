@@ -16,6 +16,7 @@ import { foldOpen, openFolds, setFold } from '../components/fold.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
+import { unlockNudge } from '../components/unlockNudge.js';
 import { datasetLabel } from '../datasetLabels.js';
 import { html } from '../html.js';
 
@@ -193,7 +194,10 @@ async function setupFor(api, task, picked) {
   if (!isText(task.shown)) return { setup: null, setupFailed: false };
   try {
     // No variant is sent: the choice the account stored selects it.
-    return { setup: await api.setup.get(task.shown, null, { monster: picked }), setupFailed: false };
+    const setup = await api.setup.get(task.shown, null, { monster: picked });
+    // A paid boss while locked: the engine answers { locked: true } and the page shows the nudge.
+    if (isRecord(setup) && setup.locked === true) return { setup: null, setupFailed: false, locked: true };
+    return { setup, setupFailed: false };
   } catch (error) {
     // A setup that cannot be built must not take the task with it: the card stays, and says
     // the setup could not be shown. The error is in the log.
@@ -205,7 +209,9 @@ async function setupFor(api, task, picked) {
 async function travelFor(api, task, picked) {
   if (!travelsTo(task)) return {};
   try {
-    return { travel: await api.travel.get(task.activityId, { monster: picked }), travelFailed: false };
+    const travel = await api.travel.get(task.activityId, { monster: picked });
+    if (isRecord(travel) && travel.locked === true) return { travel: null, travelFailed: false, locked: true };
+    return { travel, travelFailed: false };
   } catch (error) {
     console.error(`Getting there for the Slayer task "${task.activityId}" could not be loaded:`, error);
     return { travel: null, travelFailed: true };
@@ -246,7 +252,11 @@ const view = {
     if (task === null) return { slayer, setup: null, setupFailed: false };
     const picked = pickedOf(task, state);
     const [setup, travel] = await Promise.all([setupFor(api, task, picked), travelFor(api, task, picked)]);
-    return { slayer, ...setup, ...travel };
+    // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.
+    const locked = setup.locked === true || travel.locked === true;
+    const { locked: _setupLocked, ...setupRest } = setup;
+    const { locked: _travelLocked, ...travelRest } = travel;
+    return { slayer, ...setupRest, ...travelRest, ...(locked ? { locked: true } : {}) };
   },
 
   // state: { now, accountId?, taskName?, monster?: page, expanded?, inventoryTab?,
@@ -260,8 +270,7 @@ const view = {
     return html`<div class="stack">
       ${slayerNotice(slayer)}
       ${taskCard(slayer, state.now, { wiki: task === null ? null : wikiLink(task, picked), after: task === null ? '' : html`${killingRow(task, picked)}${choicesRow(task)}` })}
-      ${task === null ? '' : travelCard(data, state)}
-      ${task === null ? '' : setupCard(data, state)}
+      ${task === null ? '' : data.locked === true ? unlockNudge('The boss helper') : html`${travelCard(data, state)}${setupCard(data, state)}`}
     </div>`;
   },
 

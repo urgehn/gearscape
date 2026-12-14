@@ -93,10 +93,12 @@ const withoutTier = (view) => view.state === 'task' && isRecord(view.task) && !i
 // The task in one line, with the button that opens the setup of a task that has one; above it,
 // for a task that has no tier for want of wiki data, the notice of the Slayer view.
 function taskPart(data, accountId, now) {
+  // Fails closed: only an explicit true shows a paid boss task's setup button.
+  const unlocked = data.unlocked === true;
   if (data.slayerFailed === true) return html`<div class="note-box">${SLAYER_FAILED}</div>`;
   const view = ofAccount(data.slayer, accountId);
   if (view === null) return '';
-  return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskStrip(view, now)}`;
+  return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskStrip(view, now, unlocked)}`;
 }
 
 // The steps of a NextStepsView the Dashboard shows: the first five of its first ten (top), in that
@@ -221,7 +223,7 @@ export default {
   // they could not be asked for. The account is the root of the page: without it the load fails
   // as a whole.
   async load(api) {
-    const [account, slayer, list, next, sync, datasets, settings] = await Promise.all([
+    const [account, slayer, list, next, sync, datasets, settings, license] = await Promise.all([
       api.account.get(),
       part(() => api.slayer.get(), 'Slayer task'),
       part(() => api.bosses.list(), 'boss list'),
@@ -229,6 +231,7 @@ export default {
       part(() => api.accounts.state(), 'sync state'),
       part(() => api.data.status(), 'state of the wiki data'),
       part(() => api.settings.get(), 'settings'),
+      part(() => api.license.get(), 'license'),
     ]);
     return {
       account,
@@ -241,6 +244,7 @@ export default {
       sync: sync.value,
       datasets: datasets.value,
       settings: settings.value,
+      unlocked: license.value?.unlocked === true,
     };
   },
 

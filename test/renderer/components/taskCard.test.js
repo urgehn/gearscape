@@ -281,4 +281,32 @@ describe('taskStrip', () => {
     for (const view of [null, 'task', { ...viewOf('noTask'), state: 'other' }]) expect(strip(view)).toBe('');
     expect(strip(slayerSample('hostile').slayer)).not.toContain(HOSTILE);
   });
+
+  describe('taskStrip gating', () => {
+    const OPEN = 'data-action="open-slayer"';
+    const HINT = 'task-strip-hint';
+    const taskOf = (activityId, tier = 'boss') => {
+      const view = slayerViewFor('Blue Dragons', { name: 'Task' });
+      Object.assign(view.task, { activityId, tier, opens: activityId, shown: activityId });
+      view.travelHint = reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Somewhere' });
+      return view;
+    };
+    const strip = (view, unlocked) => toString(taskStrip(view, NOW, unlocked));
+
+    it('drops the button and the route hint for a locked paid boss task', () => {
+      const markup = strip(taskOf('boss:vorkath'), false);
+      expect(markup).not.toContain(OPEN);
+      expect(markup).not.toContain(HINT);
+      expect(markup).toContain('class="task-name"');
+    });
+
+    it('keeps both when unlocked, for a taste boss, and for a non-boss task', () => {
+      for (const [view, unlocked] of [[taskOf('boss:vorkath'), true], [taskOf('boss:zulrah'), false], [taskOf('slayer:gargoyles', 'T3'), false]]) {
+        const markup = strip(view, unlocked);
+        expect(markup).toContain(OPEN);
+        expect(markup).toContain(HINT);
+      }
+      expect(strip(taskOf('boss:vorkath'))).toContain(OPEN);
+    });
+  });
 });

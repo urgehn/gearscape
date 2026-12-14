@@ -835,4 +835,38 @@ describe('slayer view: Getting there', () => {
       logged.mockRestore();
     }
   });
+
+  describe('gating a paid boss task', () => {
+    const paidTask = () => {
+      const { slayer: view } = slayerSample('bossTask');
+      Object.assign(view.task, { name: 'Vorkath', activityId: 'boss:vorkath', opens: 'boss:vorkath', shown: 'boss:vorkath' });
+      return view;
+    };
+
+    it('load notes locked when the engine answers { locked: true }, and stays non-throwing', async () => {
+      const view = paidTask();
+      const api = fakeApi(view, { locked: true }, { locked: true });
+      expect(await slayer.load(api, {})).toEqual({ slayer: view, setup: null, setupFailed: false, travel: null, travelFailed: false, locked: true });
+    });
+
+    it('renders the nudge in place of the setup and the route, and keeps the task tracking free', () => {
+      const view = paidTask();
+      const markup = render({ slayer: view, setup: null, setupFailed: false, travel: null, travelFailed: false, locked: true });
+      expect(markup).toContain('Unlock The boss helper');
+      expect(markup).not.toContain('travel-card');
+      expect(markup).not.toContain('<div class="card-title">Setup</div>');
+      expect(markup).toContain('<div class="task-name">Vorkath</div>');
+      expect(markup).toContain('30 of 30 left');
+    });
+
+    it('renders the full setup for a taste boss task and a non-boss task, and when unlocked', () => {
+      for (const kind of ['bossTask', 'blueDragons']) {
+        const markup = render(slayerSample(kind));
+        expect(markup).not.toContain('Unlock The boss helper');
+        expect(markup).toContain('<div class="card-title">Setup</div>');
+      }
+      const unlocked = slayerSample('bossTask');
+      expect(render(unlocked)).not.toContain('Unlock The boss helper');
+    });
+  });
 });

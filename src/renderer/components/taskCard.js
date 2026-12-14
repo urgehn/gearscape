@@ -12,6 +12,7 @@
 import '../styles/blocks.css';
 import '../styles/slayer.css';
 import { formatNumber } from '../../shared/format.js';
+import { isTasteBoss } from '../../shared/licensing/freeTier.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { html } from '../html.js';
 import { bossIconImg, bossIconOf } from './bossIcon.js';
@@ -160,7 +161,17 @@ function travelHintOf(view, now) {
 // way there where Getting there has one, and "Open setup" for a task that has a setup. Points, the
 // streak and the unlocks stay on the Slayer view. Nothing for a view that is none, or in a state
 // it does not know.
-export function taskStrip(view, now) {
+// Whether a task is a boss task whose boss is paid, so its setup and route are locked while the
+// account is. UX only: the engines are the real gate (a slip here leaks nothing, it only leaves a
+// button that lands on a nudge).
+function lockedPaidBoss(task, unlocked) {
+  if (unlocked !== false || !isRecord(task) || !isText(task.activityId) || !task.activityId.startsWith(BOSS_PREFIX)) return false;
+  return !isTasteBoss(task.activityId.slice(BOSS_PREFIX.length));
+}
+
+// unlocked: whether the account has the paid version (default true); where it is false, a paid
+// boss task shows neither "Open setup" nor the route hint.
+export function taskStrip(view, now, unlocked = true) {
   if (!isRecord(view)) return '';
   const task = isRecord(view.task) ? view.task : null;
   let line;
@@ -171,6 +182,7 @@ export function taskStrip(view, now) {
       isText(task.location) ? fact('Location', task.location) : ''
     }${isText(task.master) ? fact('Master', task.master) : ''}`;
   } else return '';
-  const setup = withSetupOf(view, task) ? html`<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">${OPEN_SETUP}</button>` : '';
-  return html`<section class="card task-strip" aria-label="${TITLE}"><span class="task-strip-label">${TITLE}</span>${line}${travelHintOf(view, now)}<span class="task-strip-end">${chipOf(view, now)}${setup}</span></section>`;
+  const locked = lockedPaidBoss(task, unlocked);
+  const setup = withSetupOf(view, task) && !locked ? html`<button type="button" class="btn btn-primary btn-sm" data-action="open-slayer">${OPEN_SETUP}</button>` : '';
+  return html`<section class="card task-strip" aria-label="${TITLE}"><span class="task-strip-label">${TITLE}</span>${line}${locked ? '' : travelHintOf(view, now)}<span class="task-strip-end">${chipOf(view, now)}${setup}</span></section>`;
 }

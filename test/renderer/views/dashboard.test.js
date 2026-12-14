@@ -114,7 +114,7 @@ const mixedRows = () => [
 // window.gearscape as far as the Dashboard uses it: the calls of D23 (the account, the task, the
 // boss list and the next steps), and the sync state, the state of the wiki data and the settings,
 // which the card of a first start follows.
-function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), steps = dashboardData().next, sync = syncState(), status = datasets(), settings = appSettings() } = {}) {
+function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slayer, list = bossList(), steps = dashboardData().next, sync = syncState(), status = datasets(), settings = appSettings(), license = { unlocked: true, owner: false, hasLicense: true } } = {}) {
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
@@ -127,6 +127,7 @@ function fakeApi({ account = accountAnswer(), slayerView = dashboardData().slaye
     accounts: { state: answer(sync) },
     data: { status: answer(status) },
     settings: { get: answer(settings) },
+    license: { get: answer(license) },
   };
 }
 
@@ -150,15 +151,15 @@ describe('dashboard view', () => {
       const data = dashboardData();
       const api = fakeApi({ account: data.account, slayerView: data.slayer, list: data.list });
 
-      expect(await dashboard.load(api, {})).toEqual(data);
-      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.progress.next, api.accounts.state, api.data.status, api.settings.get]) expect(call).toHaveBeenCalledExactlyOnceWith();
+      expect(await dashboard.load(api, {})).toEqual({ ...data, unlocked: true });
+      for (const call of [api.account.get, api.slayer.get, api.bosses.list, api.progress.next, api.accounts.state, api.data.status, api.settings.get, api.license.get]) expect(call).toHaveBeenCalledExactlyOnceWith();
     });
 
     it('without an account answers null for the task and the list, and what a first start needs', async () => {
       const fresh = FRESH_INSTALL().dashboard;
       const api = fakeApi({ account: null, slayerView: null, list: null, steps: null, sync: fresh.sync, status: fresh.datasets, settings: fresh.settings });
 
-      expect(await dashboard.load(api, {})).toEqual(fresh);
+      expect(await dashboard.load(api, {})).toEqual({ ...fresh, unlocked: true });
     });
 
     it('keeps the other parts when the Slayer task, the boss list or what a first start needs cannot be loaded', async () => {
@@ -166,21 +167,27 @@ describe('dashboard view', () => {
       const data = dashboardData();
 
       const noTask = await dashboard.load(fakeApi({ slayerView: new Error('the catalogue could not be built') }), {});
-      expect(noTask).toEqual({ ...data, slayer: null, slayerFailed: true });
+      expect(noTask).toEqual({ ...data, unlocked: true, slayer: null, slayerFailed: true });
 
       const noList = await dashboard.load(fakeApi({ list: new Error('the rows could not be built') }), {});
-      expect(noList).toEqual({ ...data, list: null, listFailed: true });
+      expect(noList).toEqual({ ...data, unlocked: true, list: null, listFailed: true });
 
       const noSteps = await dashboard.load(fakeApi({ steps: new Error('the goals could not be built') }), {});
-      expect(noSteps).toEqual({ ...data, next: null, nextFailed: true });
+      expect(noSteps).toEqual({ ...data, unlocked: true, next: null, nextFailed: true });
 
       const noSync = await dashboard.load(fakeApi({ sync: new Error('no state'), status: new Error('no status'), settings: new Error('no settings') }), {});
-      expect(noSync).toEqual({ ...data, sync: null, datasets: null, settings: null });
+      expect(noSync).toEqual({ ...data, unlocked: true, sync: null, datasets: null, settings: null });
 
       // Each failure is in the log.
       expect(error).toHaveBeenCalledTimes(6);
       expect(String(error.mock.calls[0][0])).toContain('Slayer task');
       expect(String(error.mock.calls[1][0])).toContain('boss list');
+    });
+
+    it('fails closed when the license cannot be read, and keeps the rest', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const data = dashboardData();
+      expect(await dashboard.load(fakeApi({ license: new Error('no license') }), {})).toEqual({ ...data, unlocked: false });
     });
 
     it('fails as a whole when the account cannot be loaded', async () => {
@@ -245,6 +252,19 @@ describe('dashboard view', () => {
     const hinted = render({ ...data, slayer: { ...data.slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } });
     expect(hinted).toContain('<div class="task-strip-hint"><div class="reason reason-quiet reason-info"><span class="reason-text">Suggested way to Taverley Dungeon: Fairy ring AKQ.</span>');
     expect(count(hinted, '<section class="card')).toBe(3);
+  });
+
+  it('dashboard: hides "Open setup" for a locked paid boss task but keeps readiness and favorites free', () => {
+    const data = dashboardData();
+    const paid = { ...data.slayer, task: { ...data.slayer.task, tier: 'boss', activityId: 'boss:vorkath', opens: 'boss:vorkath', shown: 'boss:vorkath' } };
+    const locked = render({ ...data, slayer: paid, unlocked: false });
+    expect(locked).not.toContain(OPEN_SETUP);
+    expect(count(locked, '<div class="card-title">Ready bosses</div>')).toBe(1);
+    expect(readyRows(cardOf(locked, 'Ready bosses'))).toHaveLength(6);
+    expect(locked).toContain('data-action="open-ready-boss"');
+    expect(locked).toContain('data-action="show-ready"');
+    // Unlocked keeps the button.
+    expect(count(render({ ...data, slayer: paid, unlocked: true }), OPEN_SETUP)).toBe(1);
   });
 
   it('dashboard: "All N ready" opens the Bosses view on the bosses that are ready', async () => {
