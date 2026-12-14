@@ -495,18 +495,22 @@ export function setupDoll(view, state, parts) {
   // and the inventory; '' where the activity has no prayer answer (prayerCard.js).
   const prayer = prayerCard(view);
   const note = spellbookNote(view);
-  // The prayer column also carries the spellbook note (which book the rune pouch is for), under its
-  // own sub-heading. Both are pre-fight cues; keeping them together avoids a new grid column.
-  const prayerBody = prayer === '' && note === ''
+  // The prayer column also carries the spellbook note (which book the rune pouch is for). When
+  // there is a prayer it sits under its own sub-heading beneath it; when there is no prayer the
+  // column is headed by the note alone, so it is never a "Prayer" heading over just a spellbook.
+  // Both are pre-fight cues; keeping them together avoids a new grid column.
+  const noteBlock = note === ''
     ? ''
-    : html`${prayer}${note === '' ? '' : html`<div class="doll-spellbook"><div class="setup-sub">Spellbook</div>${note}</div>`}`;
+    : html`<div class="doll-spellbook">${prayer === '' ? '' : html`<div class="setup-sub">Spellbook</div>`}${note}</div>`;
+  const prayerBody = prayer === '' && note === '' ? '' : html`${prayer}${noteBlock}`;
+  const prayerTitle = prayer === '' ? 'Spellbook' : 'Prayer';
   // Neither an equipment panel nor an inventory nor a prayer/spellbook answer (a bank that is not
   // known, and no wiki example): no layout, and no key of marks nothing shows. What stops the setup
   // says why, above.
   const layout = main === '' && inventories.length === 0 && prayerBody === ''
     ? ''
     : html`<div class="doll-layout${prayerBody === '' ? '' : ' has-prayer'}">${main}${
-        prayerBody === '' ? '' : column('doll-prayer', 'Prayer', prayerBody)
+        prayerBody === '' ? '' : column('doll-prayer', prayerTitle, prayerBody)
       }${
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
       }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;
