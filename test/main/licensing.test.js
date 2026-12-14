@@ -132,9 +132,13 @@ describe('licensing', () => {
 
   it('setOwnerOverride toggles only with the right passphrase', () => {
     const { lic, settings } = setup({ post: () => clean });
-    expect(lic.setOwnerOverride('wrong').owner).toBe(false);
+    expect(lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: false, unlocked: false });
     expect(settings.writes).toEqual([]);
-    expect(lic.setOwnerOverride(PASS)).toEqual({ unlocked: true, owner: true, hasLicense: false });
-    expect(lic.setOwnerOverride(PASS).owner).toBe(false);
+    expect(lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: true, unlocked: true });
+    // Toggled off again: still ok, because the passphrase matched.
+    expect(lic.setOwnerOverride(PASS)).toEqual({ ok: true, owner: false, unlocked: false });
+    // A wrong passphrase leaves the state as it is, also while the override is on.
+    lic.setOwnerOverride(PASS);
+    expect(lic.setOwnerOverride('wrong')).toEqual({ ok: false, owner: true, unlocked: true });
   });
 });

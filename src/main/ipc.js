@@ -183,7 +183,8 @@ const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
 const OWN_SETTINGS = ['installed', 'unlock', 'ownerUnlock'];
 // What the licence calls answer while there is no licensing service (a smoke run): locked.
 const NO_LICENSE_STATUS = Object.freeze({ unlocked: false, owner: false, hasLicense: false });
-const NO_LICENSE_ANSWER = Object.freeze({ ok: false, reason: 'unavailable', unlocked: false });
+const NO_LICENSE_ACTIVATE = Object.freeze({ ok: false, reason: 'unavailable', unlocked: false });
+const NO_LICENSE_OVERRIDE = Object.freeze({ ok: false, owner: false, unlocked: false });
 // The accounts the user chose, which never name a hidden account: one that does is left out of a
 // patch, so the menu never says "Always using" while nothing it names is shown, and the choice
 // does not come back unasked when the account is shown again.
@@ -203,6 +204,12 @@ function deriveLevels(account) {
     // skills the player is not ranked in. The exporter sends no such row.
     totalLevel: levelOf('overall') ?? sum,
   };
+}
+
+// The settings as the page sees them: without the raw license key, which stays in the main process.
+function forPage(all) {
+  const { unlock, ...rest } = all;
+  return rest;
 }
 
 export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null }) {
@@ -436,7 +443,8 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       return id === null ? null : engines.combat(id);
     },
 
-    [CHANNELS.settingsGet]: () => settings.get(),
+    // The raw license key stays in the main process: the page asks license:get for the lock status.
+    [CHANNELS.settingsGet]: () => forPage(settings.get()),
 
     async [CHANNELS.settingsSet](patch) {
       check(isPlainObject(patch), CHANNELS.settingsSet, 'an object');
@@ -444,7 +452,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       const hidden = new Set(before.hiddenAccountIds);
       const allowed = ([key, value]) => !ACCOUNT_LIST_SETTINGS.includes(key) && !OWN_SETTINGS.includes(key) && !(CHOSEN_ACCOUNT_SETTINGS.includes(key) && hidden.has(value));
       try {
-        return await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed)));
+        return forPage(await settings.set(Object.fromEntries(Object.entries(patch).filter(allowed))));
       } finally {
         // Compared after the attempt, not after a success: a change stays in
         // effect for the session even when the file could not be saved.
@@ -460,12 +468,12 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
 
     [CHANNELS.licenseActivate](key) {
       check(isString(key), CHANNELS.licenseActivate, 'a license key');
-      return licensing ? licensing.activate(key) : { ...NO_LICENSE_ANSWER };
+      return licensing ? licensing.activate(key) : { ...NO_LICENSE_ACTIVATE };
     },
 
     [CHANNELS.licenseOverride](passphrase) {
       check(isString(passphrase), CHANNELS.licenseOverride, 'a passphrase');
-      return licensing ? licensing.setOwnerOverride(passphrase) : { ...NO_LICENSE_ANSWER };
+      return licensing ? licensing.setOwnerOverride(passphrase) : { ...NO_LICENSE_OVERRIDE };
     },
 
     // Never throws: the renderer gets false for anything that was not opened.

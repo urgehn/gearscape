@@ -59,6 +59,9 @@ const SETTINGS = {
   ownerUnlock: false,
 };
 
+// What the page gets of the settings: all but the raw license key.
+const { unlock: _unlock, ...PAGE_SETTINGS } = SETTINGS;
+
 // Registers the handlers against fakes of everything they reach. `call` invokes
 // a handler the way Electron does for the app's own window; `callFrom` lets a
 // test choose the event, to play a foreign sender.
@@ -149,7 +152,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     ? {
         status: vi.fn(() => ({ unlocked: false, owner: false, hasLicense: false })),
         activate: vi.fn(async () => ({ ok: true, unlocked: true })),
-        setOwnerOverride: vi.fn(async () => ({ ok: true, unlocked: true })),
+        setOwnerOverride: vi.fn(() => ({ ok: true, owner: true, unlocked: true })),
       }
     : null;
 
@@ -1296,13 +1299,13 @@ describe('settings', () => {
   it('get gives the settings', async () => {
     const { call } = setup();
 
-    expect(await call(CHANNELS.settingsGet)).toEqual(SETTINGS);
+    expect(await call(CHANNELS.settingsGet)).toEqual(PAGE_SETTINGS);
   });
 
   it('set applies the patch and returns the new settings', async () => {
     const { call, settings } = setup();
 
-    expect(await call(CHANNELS.settingsSet, { assumePotions: false })).toEqual({ ...SETTINGS, assumePotions: false });
+    expect(await call(CHANNELS.settingsSet, { assumePotions: false })).toEqual({ ...PAGE_SETTINGS, assumePotions: false });
     expect(settings.set).toHaveBeenCalledWith({ assumePotions: false });
   });
 
@@ -1314,7 +1317,7 @@ describe('settings', () => {
     const answer = await call(CHANNELS.settingsSet, { hiddenAccountIds: [ID], hiddenAccountNames: { [ID]: 'Test Main' }, assumePotions: false });
 
     expect(settings.set.mock.calls).toEqual([[{ assumePotions: false }]]);
-    expect(answer).toEqual({ ...SETTINGS, assumePotions: false });
+    expect(answer).toEqual({ ...PAGE_SETTINGS, assumePotions: false });
   });
 
   it('set does not take from the page which build runs here, and takes the news it put away', async () => {
@@ -1380,7 +1383,7 @@ describe('settings', () => {
     const { call, settings, sync } = setup();
     const patch = { wildernessKept: 0, wildernessLimit: 50000, wildernessRiskOff: ['boss:vetion', 'slayer:greater demons'] };
 
-    expect(await call(CHANNELS.settingsSet, patch)).toEqual({ ...SETTINGS, ...patch });
+    expect(await call(CHANNELS.settingsSet, patch)).toEqual({ ...PAGE_SETTINGS, ...patch });
 
     expect(settings.set.mock.calls).toEqual([[patch]]);
     expect(sync.refresh).not.toHaveBeenCalled();
@@ -1485,6 +1488,16 @@ describe('openExternal', () => {
 });
 
 describe('licensing', () => {
+  it('settingsGet does not hand the raw license key to the page', async () => {
+    const { call } = setup({ saved: { unlock: { key: 'SECRET-KEY', verifiedAt: 1 }, ownerUnlock: true } });
+
+    const answer = await call(CHANNELS.settingsGet);
+
+    expect(JSON.stringify(answer)).not.toContain('SECRET-KEY');
+    expect(answer).not.toHaveProperty('unlock');
+    expect(answer.ownerUnlock).toBe(true);
+  });
+
   it('licenseGet answers the status of the service', async () => {
     const { call, licensing } = setup();
 
@@ -1496,7 +1509,7 @@ describe('licensing', () => {
     const { call, licensing } = setup();
 
     expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: true, unlocked: true });
-    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: true, unlocked: true });
+    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: true, owner: true, unlocked: true });
     expect(licensing.activate.mock.calls).toEqual([['KEY-1']]);
     expect(licensing.setOwnerOverride.mock.calls).toEqual([['passphrase']]);
   });
@@ -1516,6 +1529,6 @@ describe('licensing', () => {
 
     expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: false, owner: false, hasLicense: false });
     expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
-    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
+    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: false, owner: false, unlocked: false });
   });
 });

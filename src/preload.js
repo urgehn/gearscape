@@ -107,7 +107,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     set: callWith(CHANNELS.settingsSet),
   },
   license: {
-    // → { unlocked, owner, hasLicense }; activate(key) and override(passphrase) → { ok, reason?, unlocked }.
+    // → { unlocked, owner, hasLicense }; activate(key) → { ok, reason?, unlocked };
+    // override(passphrase) → { ok, owner, unlocked }, ok false for a wrong passphrase.
     get: call(CHANNELS.licenseGet),
     activate: callWith(CHANNELS.licenseActivate),
     override: callWith(CHANNELS.licenseOverride),

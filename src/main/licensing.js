@@ -50,8 +50,11 @@ export function createLicensing({ http, productId, settings, ownerHash, now }) {
   }
 
   function setOwnerOverride(passphrase) {
-    if (sha256hex(passphrase) === ownerHash) settings.set({ ownerUnlock: !isOwner() });
-    return status();
+    // ok: the passphrase matched and the override was toggled (it may now be off). A wrong
+    // passphrase changes nothing and answers ok:false.
+    const ok = sha256hex(passphrase) === ownerHash;
+    if (ok) settings.set({ ownerUnlock: !isOwner() });
+    return { ok, owner: isOwner(), unlocked: isUnlocked() };
   }
 
   return { status, activate, setOwnerOverride, isUnlocked };
