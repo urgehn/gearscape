@@ -182,8 +182,8 @@ const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
 // What the main process alone writes: which build runs here (main/installed.js), and the unlock
 // record and owner override (licensing.js). A page that could set the last two would unlock itself.
 const OWN_SETTINGS = ['installed', 'unlock', 'ownerUnlock'];
-// What the licence calls answer while there is no licensing service (a smoke run): locked.
-const NO_LICENSE_STATUS = Object.freeze({ unlocked: false, owner: false, hasLicense: false });
+// What the licence calls answer while there is no licensing service (a smoke run): the status is unlocked, as the engines are; activating and overriding do nothing.
+const NO_LICENSE_STATUS = Object.freeze({ unlocked: true, owner: false, hasLicense: false });
 const NO_LICENSE_ACTIVATE = Object.freeze({ ok: false, reason: 'unavailable', unlocked: false });
 const NO_LICENSE_OVERRIDE = Object.freeze({ ok: false, owner: false, unlocked: false });
 // The accounts the user chose, which never name a hidden account: one that does is left out of a
@@ -467,7 +467,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     },
 
     // Lock status of the app, and the two ways to unlock it. With no licensing service (a smoke
-    // run) the app reports locked and unlocking does nothing.
+    // run) the app reports unlocked, as the engines are, and unlocking does nothing.
     [CHANNELS.licenseGet]: () => (licensing ? licensing.status() : { ...NO_LICENSE_STATUS }),
 
     [CHANNELS.licenseActivate](key) {

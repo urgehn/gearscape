@@ -1543,10 +1543,10 @@ describe('licensing', () => {
     expect(licensing.setOwnerOverride).not.toHaveBeenCalled();
   });
 
-  it('without a licensing service (a smoke run) everything reports locked and nothing throws', async () => {
+  it('without a licensing service (a smoke run) the status is unlocked, like the engines, and unlocking does nothing', async () => {
     const { call } = setup({ withLicensing: false });
 
-    expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: false, owner: false, hasLicense: false });
+    expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: true, owner: false, hasLicense: false });
     expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
     expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: false, owner: false, unlocked: false });
   });
