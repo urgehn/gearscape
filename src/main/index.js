@@ -23,6 +23,7 @@ import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
+import { createLicensing } from './licensing.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createProgressWatch } from './progressWatch.js';
@@ -53,6 +54,13 @@ const UPDATE_REPO = 'urgehn/gearscape';
 // quietly if the network is slow or GitHub is down.
 const UPDATE_TIMEOUT_MS = 15000;
 
+// The licence check asks Gumroad's API for one small JSON answer.
+const LICENSE_TIMEOUT_MS = 15000;
+// TODO(owner): set before release. The product_id of the GearScape product on Gumroad.
+const GUMROAD_PRODUCT_ID = 'TODO-GUMROAD-PRODUCT-ID';
+// TODO(owner): set before release. The sha256 (hex) of the owner passphrase; never the passphrase itself.
+const OWNER_HASH = 'TODO-SHA256-HEX-OF-OWNER-PASSPHRASE';
+
 // The answers of the wiki's API are large: the gear tables are 2.7 MB in one answer and a batch
 // of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
 // about 135 kB/s would time out on every try and the setups would never arrive.
@@ -75,7 +83,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines, store, settings } once the app is ready
+let services = null; // { sync, datasets, engines, store, settings, updateCheck, licensing } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -252,7 +260,18 @@ async function createServices() {
       lookAtTask();
     },
   });
-  const engines = createEngines({ datasets, store, settings, tables });
+  // The licence (licensing.js) decides what the engines withhold. A smoke run has none and stays
+  // fully unlocked, and reaches no network: no licence check is built outside a normal run.
+  const licensing = smokeCheck
+    ? null
+    : createLicensing({
+        http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: LICENSE_TIMEOUT_MS, maxConcurrent: 1 }),
+        productId: GUMROAD_PRODUCT_ID,
+        settings,
+        ownerHash: OWNER_HASH,
+        now: () => Date.now(),
+      });
+  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true) });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
@@ -272,6 +291,7 @@ async function createServices() {
     settings,
     openExternal: (url) => shell.openExternal(url),
     copyText: (text) => clipboard.writeText(text),
+    licensing,
   });
 
   // The update check (update.js) offers a newer release and nothing more. It is built only outside a
@@ -285,7 +305,7 @@ async function createServices() {
         emit: sendToWindow,
       });
 
-  return { sync, datasets, engines, store, settings, updateCheck };
+  return { sync, datasets, engines, store, settings, updateCheck, licensing };
 }
 
 function createWindow() {

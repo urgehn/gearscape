@@ -106,6 +106,12 @@ contextBridge.exposeInMainWorld('gearscape', {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),
   },
+  license: {
+    // → { unlocked, owner, hasLicense }; activate(key) and override(passphrase) → { ok, reason?, unlocked }.
+    get: call(CHANNELS.licenseGet),
+    activate: callWith(CHANNELS.licenseActivate),
+    override: callWith(CHANNELS.licenseOverride),
+  },
   openExternal: callWith(CHANNELS.openExternal),
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |

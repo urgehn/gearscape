@@ -67,13 +67,14 @@ describe('window.gearscape', () => {
       travel: ['get'],
       progress: ['combat', 'diaries', 'goal', 'next', 'quests'],
       settings: ['get', 'set'],
+      license: ['activate', 'get', 'override'],
       openExternal: 'function',
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings, api.license]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -95,6 +96,7 @@ describe('window.gearscape', () => {
     ['progress.diaries', () => api.progress.diaries('stray'), CHANNELS.progressDiaries],
     ['progress.combat', () => api.progress.combat('stray'), CHANNELS.progressCombat],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
+    ['license.get', () => api.license.get('stray'), CHANNELS.licenseGet],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel]]);
@@ -110,6 +112,8 @@ describe('window.gearscape', () => {
     ['accounts.show', (...args) => api.accounts.show(...args), CHANNELS.accountsShow, ['rsn:iron tester', '-1234567890123456789']],
     ['accounts.remove', (...args) => api.accounts.remove(...args), CHANNELS.accountsRemove, 'rsn:iron tester'],
     ['settings.set', (...args) => api.settings.set(...args), CHANNELS.settingsSet, { assumePotions: false }],
+    ['license.activate', (...args) => api.license.activate(...args), CHANNELS.licenseActivate, 'KEY-1'],
+    ['license.override', (...args) => api.license.override(...args), CHANNELS.licenseOverride, 'passphrase'],
     ['openExternal', (...args) => api.openExternal(...args), CHANNELS.openExternal, 'https://runelite.net/'],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);

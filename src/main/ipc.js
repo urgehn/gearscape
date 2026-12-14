@@ -46,6 +46,9 @@ export const CHANNELS = Object.freeze({
   progressCombat: 'gs:progress:combat',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
+  licenseGet: 'gs:license:get',
+  licenseActivate: 'gs:license:activate',
+  licenseOverride: 'gs:license:override',
   openExternal: 'gs:openExternal',
 });
 
@@ -74,8 +77,10 @@ export function eventChannel(name) {
 }
 
 // The only sites the app opens in the browser: wiki pages, hiscores pages, the RuneLite plugin
-// page, and the GitHub release page the update banner links to (update.js).
-export const EXTERNAL_HOSTS = Object.freeze(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com']);
+// page, the GitHub release page the update banner links to (update.js), and the Gumroad product
+// page of the Buy button. This list gates openExternal only: the license check (licensing.js)
+// is a request of the main process and does not pass here.
+export const EXTERNAL_HOSTS = Object.freeze(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
 
 function parseExternal(url) {
   if (typeof url !== 'string') return null;
@@ -173,8 +178,12 @@ const isAccountIds = (value) =>
 // The settings that change through accounts.hide, accounts.show and accounts.remove alone, which
 // also take a hidden account out of the accounts the user chose and settle the account shown.
 const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
-// What the main process alone writes: which build runs here (main/installed.js).
-const OWN_SETTINGS = ['installed'];
+// What the main process alone writes: which build runs here (main/installed.js), and the unlock
+// record and owner override (licensing.js). A page that could set the last two would unlock itself.
+const OWN_SETTINGS = ['installed', 'unlock', 'ownerUnlock'];
+// What the licence calls answer while there is no licensing service (a smoke run): locked.
+const NO_LICENSE_STATUS = Object.freeze({ unlocked: false, owner: false, hasLicense: false });
+const NO_LICENSE_ANSWER = Object.freeze({ ok: false, reason: 'unavailable', unlocked: false });
 // The accounts the user chose, which never name a hidden account: one that does is left out of a
 // patch, so the menu never says "Always using" while nothing it names is shown, and the choice
 // does not come back unasked when the account is shown again.
@@ -196,7 +205,7 @@ function deriveLevels(account) {
   };
 }
 
-export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText }) {
+export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null }) {
   const activeId = () => sync.state().activeId;
   // The subjects whose way could not be worked out, said once each.
   const loggedTravel = new Set();
@@ -443,6 +452,20 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
         // Not awaited: the cycle announces its result with a sync-status event.
         if (SYNC_SETTINGS.some((key) => after[key] !== before[key])) sync.refresh();
       }
+    },
+
+    // Lock status of the app, and the two ways to unlock it. With no licensing service (a smoke
+    // run) the app reports locked and unlocking does nothing.
+    [CHANNELS.licenseGet]: () => (licensing ? licensing.status() : { ...NO_LICENSE_STATUS }),
+
+    [CHANNELS.licenseActivate](key) {
+      check(isString(key), CHANNELS.licenseActivate, 'a license key');
+      return licensing ? licensing.activate(key) : { ...NO_LICENSE_ANSWER };
+    },
+
+    [CHANNELS.licenseOverride](passphrase) {
+      check(isString(passphrase), CHANNELS.licenseOverride, 'a passphrase');
+      return licensing ? licensing.setOwnerOverride(passphrase) : { ...NO_LICENSE_ANSWER };
     },
 
     // Never throws: the renderer gets false for anything that was not opened.

@@ -55,13 +55,15 @@ const SETTINGS = {
   wildernessRiskOff: [],
   installed: null,
   newsSeen: null,
+  unlock: null,
+  ownerUnlock: false,
 };
 
 // Registers the handlers against fakes of everything they reach. `call` invokes
 // a handler the way Electron does for the app's own window; `callFrom` lets a
 // test choose the event, to play a foreign sender.
 // `others`: accounts the store holds besides `stored`. `saved`: settings that differ from the defaults.
-function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false, others = [], saved = {} } = {}) {
+function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), saveFails = false, others = [], saved = {}, withLicensing = true } = {}) {
   const handlers = new Map();
   const ipcMain = {
     handle: vi.fn((channel, handler) => {
@@ -143,6 +145,13 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   };
   const openExternal = vi.fn(async () => {});
   const copyText = vi.fn();
+  const licensing = withLicensing
+    ? {
+        status: vi.fn(() => ({ unlocked: false, owner: false, hasLicense: false })),
+        activate: vi.fn(async () => ({ ok: true, unlocked: true })),
+        setOwnerOverride: vi.fn(async () => ({ ok: true, unlocked: true })),
+      }
+    : null;
 
   const ownWindow = { sender: { id: 1 } };
   registerIpc({
@@ -155,11 +164,12 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     settings,
     openExternal,
     copyText,
+    licensing,
   });
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, copyText, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -197,9 +207,12 @@ describe('channel names', () => {
       progressCombat: 'gs:progress:combat',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
+      licenseGet: 'gs:license:get',
+      licenseActivate: 'gs:license:activate',
+      licenseOverride: 'gs:license:override',
       openExternal: 'gs:openExternal',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(33);
+    expect(Object.keys(CHANNELS)).toHaveLength(36);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -208,7 +221,7 @@ describe('channel names', () => {
       progressCompleted: 'gs:event:progress-completed',
       updateAvailable: 'gs:event:update-available',
     });
-    expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com']);
+    expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
   });
 
   it('are all different', () => {
@@ -1312,6 +1325,14 @@ describe('settings', () => {
     expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
   });
 
+  it('set does not take the unlock record or the owner override from the page', async () => {
+    const { call, settings } = setup();
+
+    await call(CHANNELS.settingsSet, { unlock: { key: 'forged' }, ownerUnlock: true, newsSeen: '2.1.0' });
+
+    expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
+  });
+
   // sync.select refuses a hidden account. As the choice of the page it would say "Always using"
   // while nothing it names is shown, and come back unasked once the account is shown again.
   it('set leaves out a manual choice or a default that names a hidden account', async () => {
@@ -1460,5 +1481,41 @@ describe('openExternal', () => {
     openExternal.mockRejectedValue(new Error('no application is registered for https'));
 
     expect(await call(CHANNELS.openExternal, 'https://runelite.net/')).toBe(false);
+  });
+});
+
+describe('licensing', () => {
+  it('licenseGet answers the status of the service', async () => {
+    const { call, licensing } = setup();
+
+    expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: false, owner: false, hasLicense: false });
+    expect(licensing.status).toHaveBeenCalledTimes(1);
+  });
+
+  it('licenseActivate and licenseOverride hand their string to the service', async () => {
+    const { call, licensing } = setup();
+
+    expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: true, unlocked: true });
+    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: true, unlocked: true });
+    expect(licensing.activate.mock.calls).toEqual([['KEY-1']]);
+    expect(licensing.setOwnerOverride.mock.calls).toEqual([['passphrase']]);
+  });
+
+  it.each([[CHANNELS.licenseActivate], [CHANNELS.licenseOverride]])('%s refuses what is not a string', async (channel) => {
+    const { call, licensing } = setup();
+
+    for (const bad of [undefined, null, 5, { key: 'x' }, ['x']]) {
+      await expect(call(channel, bad)).rejects.toThrow(TypeError);
+    }
+    expect(licensing.activate).not.toHaveBeenCalled();
+    expect(licensing.setOwnerOverride).not.toHaveBeenCalled();
+  });
+
+  it('without a licensing service (a smoke run) everything reports locked and nothing throws', async () => {
+    const { call } = setup({ withLicensing: false });
+
+    expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: false, owner: false, hasLicense: false });
+    expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
+    expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
   });
 });
