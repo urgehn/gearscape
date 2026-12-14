@@ -26,6 +26,7 @@ import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
 import { bossOnTask, canSwitchTask, forTask, setupTaskOf } from '../shared/bosses/onTask.js';
+import { pouchNoteOf } from '../shared/bosses/pouchNote.js';
 import { prayerAnswer, prayerLevelOf, prayerRowOf } from '../shared/bosses/prayers.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
@@ -1032,8 +1033,11 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   { accountId, activity: { id, kind, title, pages: [{ title, role, revid, checkedAt, stale }] }, mode,
   //     variants: [VariantSummary | TabSummary], chosen: { variantId, by: 'default'|'user'|'asked' } | null,
   //     result: SetupResult|null, extras: [InventoryResult & { from }], taskSwitch: boolean,
-  //     unusable: [itemId], missing: [datasetName], prayer: PrayerAnswer|null }
+  //     unusable: [itemId], missing: [datasetName], prayer: PrayerAnswer|null,
+  //     pouchNote: { spellbook, purpose } | null }
   // prayer: what to pray against it (prayerOf), in both modes and also where it has no setup.
+  // pouchNote: the curated spellbook the boss's rune pouch is for and what its spells do
+  //   (bosses/pouchNote.js), or null; a non-boss activity has none.
   // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown`, `monster:<slug>` or
   // `skilling:<skill or place>`. activity.kind is 'boss', 'slayerTask', 'monster' or 'skilling'.
   // variants: the summaries of the activity's variants, then in "From my bank" the set tabs the
@@ -1082,6 +1086,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       unusable: [...listOf(account.manual?.unusable)],
       missing: SETUP_DATASETS.filter((name) => !data[name]),
       prayer: prayerOf(built, stage),
+      pouchNote: pouchNoteOf(bossKeyOf(stage.id)),
     };
     if (!activity) return view;
 
