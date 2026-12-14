@@ -263,6 +263,7 @@ function pageView(data, detail, state) {
     setupFailed: data.setupFailed === true,
     travel: shownTravel(data, state),
     travelFailed: data.travelFailed === true,
+    locked: data.locked === true,
     missing: data.next.missing,
   };
   const travel = { now, open: isRecord(state.travelOpen) ? state.travelOpen : {}, folds: openFolds(state) };
@@ -295,7 +296,10 @@ async function setupFor(api, panel, state) {
   try {
     // No variant is sent: the choice the account stored selects it.
     const options = BOSS_KINDS.includes(panel.kind) ? { onTask: onTaskFor(state, bossKeyOf(panel)) } : { monster: null };
-    return { setup: await api.setup.get(activity, null, options), setupFailed: false };
+    const setup = await api.setup.get(activity, null, options);
+    // A paid boss while locked: the engine answers { locked: true }; the page shows the nudge.
+    if (isRecord(setup) && setup.locked === true) return { setup: null, setupFailed: false, locked: true };
+    return { setup, setupFailed: false };
   } catch (error) {
     console.error(`The setup "${activity}" of a step could not be loaded:`, error);
     return { setup: null, setupFailed: true };
@@ -306,7 +310,9 @@ async function travelFor(api, panel) {
   const activity = travelActivity(panel);
   if (activity === null) return {};
   try {
-    return { travel: await api.travel.get(activity), travelFailed: false };
+    const travel = await api.travel.get(activity);
+    if (isRecord(travel) && travel.locked === true) return { travel: null, travelFailed: false, locked: true };
+    return { travel, travelFailed: false };
   } catch (error) {
     console.error(`Getting there for the step "${activity}" could not be loaded:`, error);
     return { travel: null, travelFailed: true };
@@ -375,7 +381,8 @@ const view = {
       return base;
     }
     const [setup, travel] = await Promise.all([setupFor(api, detail.panel, state), travelFor(api, detail.panel)]);
-    return { ...base, detail, ...setup, ...travel };
+    const locked = setup.locked === true || travel.locked === true;
+    return { ...base, detail, ...setup, ...travel, ...(locked ? { locked: true } : {}) };
   },
 
   // state: { now, accountId?, goal?: goalId, shown?: { [group]: n }, expanded?, inventoryTab?,

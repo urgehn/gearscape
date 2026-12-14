@@ -2345,3 +2345,46 @@ describe('bosses view: Getting there', () => {
     expect(on.state.travelOpen).toEqual({});
   });
 });
+
+describe('bosses view: the paywall', () => {
+  const NUDGE = 'Unlock The boss helper';
+  const LOCKED = { locked: true };
+
+  it('a locked non-taste boss shows readiness and the nudge, not the setup or the route', async () => {
+    const list = bossList();
+    const api = fakeApi(list, LOCKED, {}, LOCKED);
+    const data = await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' });
+    expect(data).toMatchObject({ locked: true, setup: null, travel: null, setupFailed: false, travelFailed: false });
+
+    const markup = render(data, { open: 'vorkath' });
+    expect(markup).toContain('boss-detail-head');
+    expect(markup).toContain(NUDGE);
+    expect(markup).not.toContain('setup-panel');
+    expect(markup).not.toContain('travel-card');
+    expect(markup).not.toContain('<div class="card-title">Setup</div>');
+    // Only one nudge.
+    expect(markup.split(NUDGE).length).toBe(2);
+  });
+
+  it('the list stays free of the nudge', () => {
+    expect(render({ list: bossList(), setup: null })).not.toContain(NUDGE);
+  });
+
+  it('a taste or unlocked boss renders the full setup and no nudge', async () => {
+    const list = bossList();
+    const data = await bosses.load(fakeApi(list, setupView('bank'), {}, travelSample('boss', { accountId: ACCOUNT })), { accountId: ACCOUNT, open: 'vorkath' });
+    expect(data.locked).toBeUndefined();
+    const markup = render(data, { open: 'vorkath' });
+    expect(markup).toContain('setup-panel');
+    expect(markup).toContain('<section class="card travel-card">');
+    expect(markup).not.toContain(NUDGE);
+  });
+
+  it('a setup without liveIds (locked taste boss) does not crash', () => {
+    const { liveIds, ...bare } = setupView('bank');
+    expect(Object.hasOwn(bare, 'liveIds')).toBe(false);
+    const markup = render({ list: bossList(), setup: bare }, { open: 'vorkath' });
+    expect(markup).toContain('setup-panel');
+    expect(markup).not.toContain(NUDGE);
+  });
+});

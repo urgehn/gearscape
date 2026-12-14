@@ -614,3 +614,30 @@ describe('next view', () => {
     expect(count(markup, HOSTILE_ESCAPED)).toBe(1);
   });
 });
+
+describe('next view: the paywall', () => {
+  const NUDGE = 'Unlock The boss helper';
+  const detail = () => goalDetail(NEXT_GOALS.boss);
+
+  it('a locked boss step shows the nudge in place of the setup and the route, and keeps the rest', async () => {
+    const api = fakeApi({ goal: detail(), setup: { locked: true }, travel: { locked: true } });
+    const state = { goal: NEXT_GOALS.boss, accountId: ACCOUNT };
+    const data = await next.load(api, state);
+    expect(data).toMatchObject({ locked: true, setup: null, travel: null, setupFailed: false, travelFailed: false });
+    const markup = render(data, state);
+    expect(markup).toContain(NUDGE);
+    expect(markup).toContain('goal-page-head');
+    expect(markup).not.toContain('setup-panel');
+    expect(markup).not.toContain('travel-card');
+  });
+
+  it('an unlocked or taste boss step shows its setup and no nudge', async () => {
+    const api = fakeApi({ goal: detail(), setup: setupView('bank'), travel: travelSample('boss') });
+    const state = { goal: NEXT_GOALS.boss, accountId: ACCOUNT };
+    const data = await next.load(api, state);
+    expect(data.locked).toBeUndefined();
+    const markup = render(data, state);
+    expect(markup).toContain('<div class="setup-panel');
+    expect(markup).not.toContain(NUDGE);
+  });
+});

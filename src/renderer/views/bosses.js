@@ -14,6 +14,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
+import { unlockNudge } from '../components/unlockNudge.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
@@ -515,8 +516,8 @@ function detail(row, data, state, favorites) {
     <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
-    ${travelCard(row, data, state)}
-    ${setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
+    ${data.locked === true ? unlockNudge('The boss helper') : travelCard(row, data, state)}
+    ${data.locked === true || setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
 
@@ -585,7 +586,10 @@ async function setupFor(api, state, open) {
     // neither be lost nor reach another account through the view state. The one exception is the
     // setup a navigation asked for (askedOf), while that boss stays open; the view state ties it to
     // the account of the list.
-    return { setup: await api.setup.get(`boss:${open.key}`, askedOf(state, open), { onTask: onTaskFor(state, open.key) }), setupFailed: false };
+    const setup = await api.setup.get(`boss:${open.key}`, askedOf(state, open), { onTask: onTaskFor(state, open.key) });
+    // A paid boss while locked: the engine answers { locked: true } and the page shows the nudge.
+    if (isRecord(setup) && setup.locked === true) return { setup: null, setupFailed: false, locked: true };
+    return { setup, setupFailed: false };
   } catch (error) {
     // A setup that cannot be built must not take the list with it: the boss stays open,
     // so a load that failed as a whole would fail again on every try, until the app is
@@ -597,7 +601,9 @@ async function setupFor(api, state, open) {
 
 async function travelFor(api, open) {
   try {
-    return { travel: await api.travel.get(`boss:${open.key}`), travelFailed: false };
+    const travel = await api.travel.get(`boss:${open.key}`);
+    if (isRecord(travel) && travel.locked === true) return { travel: null, travelFailed: false, locked: true };
+    return { travel, travelFailed: false };
   } catch (error) {
     // The page of the boss stays, with its setup; the card says the ways could not be shown.
     console.error(`Getting there for the boss "${open.key}" could not be loaded:`, error);
@@ -645,7 +651,9 @@ const view = {
     const open = rowOf(list, state.open);
     if (open === null) return { list, setup: null, setupFailed: false };
     const [setup, travel] = await Promise.all([setupFor(api, state, open), travelFor(api, open)]);
-    return { list, ...setup, ...travel };
+    // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.
+    const locked = setup.locked === true || travel.locked === true;
+    return { list, ...setup, ...travel, ...(locked ? { locked: true } : {}) };
   },
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
@@ -662,7 +670,7 @@ const view = {
     const favorites = favoritesOf(data);
     return open === null
       ? listView(list, state, bossSortOf(data.sort), favorites)
-      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed }, state, favorites);
+      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed, locked: data.locked === true }, state, favorites);
   },
 
   actions: {

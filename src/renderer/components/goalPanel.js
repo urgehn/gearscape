@@ -19,6 +19,7 @@ import { html } from '../html.js';
 import { fold } from './fold.js';
 import { GOAL_TYPE_LABELS } from './goalRow.js';
 import { gettingThere } from './gettingThere.js';
+import { unlockNudge } from './unlockNudge.js';
 import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
 import { leafMarks, reqLines } from './reqLines.js';
 import { setupPanel, wikiPageUrl } from './setupPanel.js';
@@ -267,6 +268,7 @@ export function goalPanel(detail, parts = {}, state = {}, said = []) {
     case 'bossLearn':
     case 'bossFarm':
     case 'slayer':
+      if (parts.locked === true) return html`${needCard(bossBody(panel, now))}${unlockNudge('The boss helper')}`;
       return html`${needCard(bossBody(panel, now))}${gettingThere(parts.travel ?? null, state.travel ?? { now }, { failed: parts.travelFailed === true })}${setupCard(panel, parts, state)}`;
     default: return '';
   }
