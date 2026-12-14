@@ -33,6 +33,7 @@ import { buildItemIndex } from '../shared/items/index.js';
 import { buildOwnedPool, liveIds } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
+import { isTasteBoss } from '../shared/licensing/freeTier.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -138,6 +139,15 @@ const nextTurn = () => new Promise((resolve) => {
 // The key of a boss in the boss table, from the id of its activity; null for any other id.
 const bossKeyOf = (activityId) =>
   (typeof activityId === 'string' && activityId.startsWith(BOSS_PREFIX) ? activityId.slice(BOSS_PREFIX.length) : null);
+
+// A "paid boss" id: a boss of the boss table (boss:<key>) whose key is not one of the free
+// "taste" bosses (shared/licensing/freeTier.js). While the account is locked, the engines
+// withhold such a boss's from-bank setup, its Getting-there routes and its live-gear glow; a
+// taste boss and every non-boss activity (a Slayer category, a monster, a skill) are free.
+const isPaidBoss = (activityId) => {
+  const key = bossKeyOf(activityId);
+  return key !== null && !isTasteBoss(key);
+};
 
 // What the row of a boss in the list says of its place in the Wilderness: the zone and the
 // levels of its entry, without the source; null for a boss that has none.
@@ -475,10 +485,13 @@ function taskOfSetup(task, { activity, entry }) {
 // datasets: the dataset registry. store: the account store. settings: the settings store.
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
-// that resolves on a later turn of the event loop.
+// that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
+// paid tier (the licensing service); while it answers false the engines withhold paid-boss data
+// (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
+// existing tests and the packaged smoke run build them.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
 //     progress, goal, quests, diaries, combat, questKnown }
-export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn }) {
+export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
   let viewCache = null; // { key, view }: the last bank view, which is the active account's
@@ -1068,6 +1081,12 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const account = store.get(accountId);
     if (!account) return null;
 
+    // Paid data is withheld while the account is locked. A paid boss's whole setup resolves to a
+    // distinct { locked: true }, not the null/empty "no gear" return, so the renderer shows an
+    // unlock nudge rather than a "no setup" message. A taste boss and every non-boss activity pass.
+    const unlocked = isUnlocked();
+    if (!unlocked && isPaidBoss(activityId)) return { locked: true };
+
     const data = await read(SETUP_DATASETS);
     const built = await accountFor(account, data);
     const stage = stageOf(built, activityId, { onTask, monster });
@@ -1089,7 +1108,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       missing: SETUP_DATASETS.filter((name) => !data[name]),
       prayer: prayerOf(built, stage),
       pouchNote: pouchNoteOf(bossKeyOf(stage.id)),
-      liveIds: current.liveGear === false ? [] : [...liveIds(account, built.shared.sets)],
+      // The live-gear glow is paid: a locked account gets no liveIds on any setup, taste boss or
+      // skilling included. Only an unlocked account carries them (empty when the glow is off).
+      ...(unlocked ? { liveIds: current.liveGear === false ? [] : [...liveIds(account, built.shared.sets)] } : {}),
     };
     if (!activity) return view;
 
@@ -1175,6 +1196,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // stored: the id comes from the page.
   async function chooseSlayerSetup(accountId, choice) {
     if (!store.get(accountId)) return false;
+    // A paid boss's setup is withheld while the account is locked, so choosing it is refused the
+    // same way an invalid choice is: nothing is stored. A taste boss and the task's own setup pass.
+    if (!isUnlocked() && isPaidBoss(choice)) return false;
     const shared = await sharedFor(await read(LIST_DATASETS));
     // Read after the wait: the task is the one the account has now.
     const account = store.get(accountId);
@@ -1431,6 +1455,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const account = store.get(accountId);
     if (!account) return null;
 
+    // Getting there is paid: a paid boss's routes are withheld while the account is locked, with
+    // the same { locked: true } signal setup uses. A taste boss and a Slayer category pass.
+    if (!isUnlocked() && isPaidBoss(activityId)) return { locked: true };
+
     const data = await readTravel();
     const built = await accountFor(account, data);
     const subject = travelSubjectOf(built, activityId);
@@ -1457,6 +1485,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // boss's) and no monster; null without one. Getting there failing costs the view its hint alone.
   async function hintOf(accountId, activityId) {
     if (activityId === null || activityId === UNKNOWN_ACTIVITY) return null;
+    // The hint is the task strip's bit of Getting there, which is paid: a paid boss task shows no
+    // route hint while the account is locked. A taste boss task and a Slayer category keep theirs.
+    if (!isUnlocked() && isPaidBoss(activityId)) return null;
     try {
       return travelHint(await travel(accountId, { activityId }));
     } catch (error) {

@@ -785,11 +785,11 @@ function wildernessValues() {
 // Engines over the fixture datasets, for one account in a store. `without`: datasets that have
 // no copy. `store`: another store than the stand-in, already holding the account. The settings
 // are the defaults with the mode of `settings.mode` and whatever `settings.more` holds.
-function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues(), loads = {} } = {}) {
+function world({ account = holding('mid'), without = [], mode = 'bank', tables = fx.tables(), store = fakeStore(account), values = datasetValues(), loads = {}, isUnlocked } = {}) {
   const { datasets, renew } = registry(without, values, loads);
   const settings = { mode, more: {}, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode, ...settings.more }) };
   const yieldImpl = vi.fn(() => Promise.resolve());
-  const engines = createEngines({ datasets, store, settings, tables, yieldImpl });
+  const engines = createEngines({ datasets, store, settings, tables, yieldImpl, isUnlocked });
   return { engines, datasets, renew, store, settings, yieldImpl, id: account.id };
 }
 
@@ -4981,5 +4981,117 @@ describe('engines with the account store', () => {
 
     expect(store.get(id)).toBe(before);
     expect((await engines.setup(id, ask(VORKATH))).chosen).toEqual({ variantId: VORKATH_RANGED, by: 'default' });
+  });
+});
+
+// The paywall gate of the main-process engines (paywall plan, task 5): while the account is not
+// unlocked (isUnlocked() false) the paid boss data is withheld at the source, so a renderer that
+// asks directly gets nothing. Readiness/tracking stays free for every boss; the from-bank setup,
+// the Getting-there routes, the live-gear glow and the bosses beyond the ~5 free "taste" ones are
+// paid. VORKATH is a paid boss; ZULRAH is a taste boss (shared/licensing/freeTier.js).
+describe('engines: paywall gating', () => {
+  beforeEach(resetSpies);
+  // An account that is holding gear so its live-gear ids are not empty: Shark in the inventory,
+  // an abyssal whip worn.
+  const glowAccount = (more = {}) => holding('mid', { inventory: [{ id: 385, qty: 4 }], equipment: [{ id: 4151, qty: 1 }], ...more });
+
+  it('setup for a non-taste boss is locked when the account is not unlocked', async () => {
+    const { engines, id } = world({ isUnlocked: () => false });
+
+    expect(await engines.setup(id, ask(VORKATH))).toEqual({ locked: true });
+    // No full setup is built for a withheld boss.
+    expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('setup for a taste boss is full even when locked, but without the live-gear ids', async () => {
+    const { engines, id } = world({ account: glowAccount(), isUnlocked: () => false });
+
+    const view = await engines.setup(id, ask(ZULRAH));
+    expect(view.locked).toBeUndefined();
+    expect(view.activity).toMatchObject({ id: ZULRAH, kind: 'boss' });
+    expect(view.result).not.toBeNull();
+    // The glow itself is paid: a locked user gets no liveIds anywhere, not even an empty array.
+    expect('liveIds' in view).toBe(false);
+  });
+
+  it('setup for a boss is full with the live-gear ids when unlocked', async () => {
+    const { engines, id } = world({ account: glowAccount(), isUnlocked: () => true });
+
+    const view = await engines.setup(id, ask(VORKATH));
+    expect(view.locked).toBeUndefined();
+    expect(view.activity).toMatchObject({ id: VORKATH, kind: 'boss' });
+    expect(view.result).not.toBeNull();
+    expect([...view.liveIds].sort((a, b) => a - b)).toEqual([385, 4151]);
+  });
+
+  it('a skilling setup carries no live-gear ids when locked, though it is otherwise full', async () => {
+    const { engines, id } = world({ account: glowAccount(), isUnlocked: () => false });
+
+    const view = await engines.setup(id, ask('skilling:mining'));
+    expect(view.locked).toBeUndefined();
+    expect(view.activity.kind).toBe('skilling');
+    expect('liveIds' in view).toBe(false);
+  });
+
+  it('travel for a non-taste boss is locked when not unlocked, while a taste boss and the unlocked account are not', async () => {
+    const locked = await travelWorld({ isUnlocked: () => false });
+
+    expect(await locked.engines.travel(locked.id, { activityId: VORKATH })).toEqual({ locked: true });
+    // A taste boss is unaffected.
+    const taste = await locked.engines.travel(locked.id, { activityId: ZULRAH });
+    expect(taste.locked).toBeUndefined();
+    expect(taste.subject).toMatchObject({ kind: 'boss', id: ZULRAH });
+
+    // Unlocked, the paid boss travels as before.
+    const open = await travelWorld({ isUnlocked: () => true });
+    const openView = await open.engines.travel(open.id, { activityId: VORKATH });
+    expect(openView.locked).toBeUndefined();
+    expect(openView.subject).toMatchObject({ kind: 'boss', id: VORKATH });
+  });
+
+  it('slayer drops the route hint for a paid boss task when locked and keeps it when unlocked', async () => {
+    // An Abyssal Sire boss task whose first way, a fairy ring to the Abyssal Nexus, is open for
+    // this account (a Dramen staff in the bank, Fairytale II finished).
+    const account = fx.accountWith({
+      bank: [...fx.bank('mid'), { id: 772, qty: 1 }],
+      quests: { 'Fairytale II - Cure a Queen': 'FINISHED' },
+      slayer: slayerTask('Boss', 'Abyssal Sire'),
+    });
+    const HINT = reason('ROUTE_HINT', { methods: ['Fairy ring DIP'], place: 'Abyssal Nexus' });
+
+    const open = await travelWorld({ account, isUnlocked: () => true });
+    const openView = await open.engines.slayer(open.id);
+    expect(openView.task).toMatchObject({ activityId: 'boss:abyssal-sire', name: 'Abyssal Sire' });
+    expect(openView.travelHint).toEqual(HINT);
+
+    const locked = await travelWorld({ account, isUnlocked: () => false });
+    const lockedView = await locked.engines.slayer(locked.id);
+    // The hint is dropped, but the rest of the task (name, count, tracking) stays.
+    expect(lockedView.travelHint).toBeNull();
+    expect(lockedView.task).toMatchObject({ activityId: 'boss:abyssal-sire', name: 'Abyssal Sire', amount: openView.task.amount });
+  });
+
+  it('slayer keeps the route hint of a taste boss task even when locked', async () => {
+    // A Zulrah (taste) boss task whose first way is a Zul-andra teleport scroll, in the bank.
+    const account = withScrolls({ slayer: slayerTask('Boss', 'Zulrah') });
+    const locked = await travelWorld({ account, isUnlocked: () => false });
+
+    const view = await locked.engines.slayer(locked.id);
+    expect(view.task).toMatchObject({ activityId: ZULRAH });
+    expect(view.travelHint).toEqual(reason('ROUTE_HINT', { methods: ['Zul-andra teleport'], place: 'Zul-Andra' }));
+  });
+
+  it('chooseSlayerSetup refuses a paid boss choice when locked', async () => {
+    const locked = world({ account: onTask('Blue dragons'), isUnlocked: () => false });
+
+    expect(await locked.engines.chooseSlayerSetup(locked.id, VORKATH)).toBe(false);
+    // Refused like an invalid choice: nothing is stored.
+    expect(locked.store.setManual).not.toHaveBeenCalled();
+    // A non-boss choice the task offers is still accepted while locked.
+    expect(await locked.engines.chooseSlayerSetup(locked.id, 'generic')).toBe(true);
+
+    // Unlocked, the same paid boss choice is accepted.
+    const open = world({ account: onTask('Blue dragons'), isUnlocked: () => true });
+    expect(await open.engines.chooseSlayerSetup(open.id, VORKATH)).toBe(true);
   });
 });
