@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.3.0",
+    "date": "2026-12-14",
+    "changes": [
+      "Every boss setup now tells you which spellbook to be on, noted right by the rune pouch, so you are never left guessing which book a setup wants.",
+      "Live gear tracking: while RuneLite is open, GearScape glows the pieces you already have equipped or in your inventory — across the equipment doll, the setup list and the inventory grid — so you can see at a glance what is still missing. Turn the glow off in Settings if you prefer.",
+      "GearScape now tells you when a newer version is out on GitHub and links you straight to the release. It only ever offers — it never downloads or installs anything on its own."
+    ]
+  },
+  {
     "version": "2.2.0",
     "date": "2026-12-13",
     "changes": [
