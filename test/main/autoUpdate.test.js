@@ -21,6 +21,13 @@ function fakeAutoUpdater() {
 const build = (over = {}) => {
   const events = [];
   const autoUpdater = over.autoUpdater ?? fakeAutoUpdater();
+  // Controllable watchdog timer: no real timers, so a test can fire the stall by hand and no 2-minute
+  // handle is left dangling after the test.
+  const timers = [];
+  let nextId = 1;
+  const setTimeoutImpl = (cb) => { const id = nextId; nextId += 1; timers.push({ id, cb }); return id; };
+  const clearTimeoutImpl = (id) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); };
+  const fireTimers = () => { timers.splice(0).forEach((t) => t.cb()); };
   const engine = createAutoUpdate({
     autoUpdater,
     currentVersion: '2.3.0',
@@ -29,9 +36,18 @@ const build = (over = {}) => {
     arch: 'x64',
     emit: (event, payload) => events.push([event, payload]),
     logger: { error() {} },
+    setTimeoutImpl,
+    clearTimeoutImpl,
     ...over,
   });
-  return { engine, autoUpdater, events, statuses: () => events.filter(([e]) => e === 'update-status').map(([, p]) => p.state) };
+  return {
+    engine,
+    autoUpdater,
+    events,
+    fireTimers,
+    pendingTimers: () => timers.length,
+    statuses: () => events.filter(([e]) => e === 'update-status').map(([, p]) => p.state),
+  };
 };
 
 describe('feedUrlFor', () => {
@@ -112,5 +128,25 @@ describe('createAutoUpdate', () => {
     engine.install();
     expect(autoUpdater.installs).toBe(1);
     expect(autoUpdater.checks).toBe(0); // no need to check again
+  });
+
+  it('falls back to error if a requested check neither succeeds nor errors in time', () => {
+    const { engine, statuses, fireTimers } = build();
+    engine.arm();
+    engine.install();
+    expect(statuses()).toEqual(['downloading']); // still waiting, no stall yet
+    fireTimers(); // the watchdog fires
+    expect(statuses()).toEqual(['downloading', 'error']);
+  });
+
+  it('a resolving event clears the watchdog, so no late error arrives', () => {
+    const { engine, autoUpdater, statuses, fireTimers, pendingTimers } = build();
+    engine.arm();
+    engine.install();
+    autoUpdater.fire('update-downloaded', {}, 'notes', 'v2.4.0'); // resolves before the stall
+    expect(pendingTimers()).toBe(0);
+    fireTimers(); // nothing left to fire
+    expect(statuses()).toEqual(['downloading']); // no trailing 'error'
+    expect(autoUpdater.installs).toBe(1);
   });
 });
