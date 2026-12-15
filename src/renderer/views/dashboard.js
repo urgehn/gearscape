@@ -21,6 +21,7 @@ import { goalRow } from '../components/goalRow.js';
 import { quietReasonLine, quietReasonList } from '../components/reasonLine.js';
 import { taskStrip } from '../components/taskCard.js';
 import { html, raw } from '../html.js';
+import { modeLabel } from './account.js';
 import { addAccount, rsnInput } from './addAccount.js';
 import { sortName } from './bossSearch.js';
 import { listNotices, openBossPatch, readyListPatch, stateBadge } from './bosses.js';
@@ -198,7 +199,7 @@ function favoritesPart(data, accountId, now) {
 
 // The views a quick-card may open: a fixed list, so a forged data-view opens nothing.
 const QUICK = [
-  ['bosses', 'Bosses', 'See what you are ready for and what to bring.', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>'],
+  ['bosses', 'Bosses', 'What you are ready for and what to bring.', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>'],
   ['next', 'What\'s next', 'The best things to do next on this account.', '<path d="M5 12h14M13 6l6 6-6 6"/>'],
   ['quests', 'Quests', 'Which quests are done and which are open.', '<path d="M6 4h12v16H6zM9 9h6M9 13h6"/>'],
   ['upgrades', 'Upgrades', 'The gear that would help most.', '<path d="M12 19V5M6 11l6-6 6 6"/>'],
@@ -210,14 +211,14 @@ const plural = (count, one, many) => `${formatNumber(count)} ${count === 1 ? one
 // The hero: who the page is of, one line of what it is for, and the way to the main view.
 function heroPart(active) {
   const name = isText(active.account.rsn) ? active.account.rsn : 'your account';
-  return html`<section class="home-hero"><div class="hero-greeting">Welcome back</div><h1 class="hero-title">${name}</h1><p class="hero-desc">What to do next, and which bosses you are ready for.</p><div class="hero-actions"><button type="button" class="btn btn-primary" data-action="open-view" data-view="next">What's next</button><button type="button" class="btn" data-action="open-view" data-view="bosses">Bosses</button></div></section>`;
+  return html`<section class="home-hero"><h1 class="hero-title">${name}</h1><p class="hero-desc">What to do next, and which bosses you are ready for.</p><div class="hero-actions"><button type="button" class="btn btn-primary" data-action="open-view" data-view="next">What's next</button><button type="button" class="btn" data-action="open-view" data-view="bosses">Bosses</button></div></section>`;
 }
 
 // The status strip, from what the page has already loaded: the mode of the account, how many
 // bosses are ready, how many steps stand. A count that is not loaded is left out.
 function statusPart(data, active, accountId) {
   const items = [];
-  if (isText(active.account.mode)) items.push(html`<span class="dsb-item"><span class="dsb-dot dsb-dot-ok"></span>${active.account.mode}</span>`);
+  if (isText(active.account.mode)) items.push(html`<span class="dsb-item"><span class="dsb-dot dsb-dot-ok"></span>${modeLabel(active.account.mode)}</span>`);
   const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
   if (list !== null) items.push(html`<span class="dsb-item">${plural(readyRows(list).length, 'boss ready', 'bosses ready')}</span>`);
   const next = data.nextFailed === true ? null : ofAccount(data.next, accountId);
@@ -227,7 +228,7 @@ function statusPart(data, active, accountId) {
 
 // The quick-cards: one button per main view.
 function quickPart() {
-  return html`<div class="section-header"><div class="section-title">Jump to</div><div class="section-desc">The main views, one click away.</div></div><div class="quick-grid">${QUICK.map(([view, title, desc, icon]) =>
+  return html`<div class="section-header"><div class="section-title">Jump to</div><div class="section-desc">Jump straight to the main screens.</div></div><div class="quick-grid">${QUICK.map(([view, title, desc, icon]) =>
     html`<button type="button" class="quick-card" data-action="open-view" data-view="${view}"><svg class="qc-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${raw(icon)}</svg><span class="qc-title">${title}</span><span class="qc-desc">${desc}</span></button>`)}</div>`;
 }
 

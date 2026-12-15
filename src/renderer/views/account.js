@@ -54,6 +54,11 @@ function sectionOf(account, name) {
   return isObject(section) && section.value !== null && section.value !== undefined ? section : null;
 }
 
+// The label of a mode, as the badge shows it.
+export function modeLabel(mode) {
+  return (Object.hasOwn(MODES, mode) ? MODES[mode] : MODES.unknown)[0];
+}
+
 export function modeBadge(mode) {
   const [label, className] = Object.hasOwn(MODES, mode) ? MODES[mode] : MODES.unknown;
   return html`<span class="badge ${className}">${label}</span>`;

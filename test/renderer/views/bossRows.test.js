@@ -239,7 +239,7 @@ describe('a tile of the list', () => {
     // What its line says (the reason of the state, every blocker and every unknown) stays there
     // and is not said again behind the control.
     expect(sentencesIn(shownOf(open))).toEqual([sentence(MISSING), sentence(NOT_KNOWN), sentence(reason('EXPERIENCE_NONE')), sentence(SHORT), sentence(MET)]);
-    expect(open).toContain('<span class="boss-level boss-level-short">Slayer 80 / 87</span>');
+    expect(open).toContain('<span class="brs-item unmet">Slayer <strong>87</strong> <span class="brs-has">(80)</span></span>');
     expect(open).not.toContain('reason-tag');
   });
 

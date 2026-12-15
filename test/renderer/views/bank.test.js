@@ -222,6 +222,15 @@ describe('render', () => {
     );
   });
 
+  it('draws no value bar for an item priced at 0', () => {
+    const free = family({ key: 'free', name: 'Free item', price: 0 });
+    const dear = family({ key: 'dear', name: 'Dear item', price: 1000 });
+    const [freeCard, dearCard] = cards(render(bankView({ slots: slots({ weapon: [free, dear] }) })));
+
+    expect(freeCard).not.toContain('value-bar');
+    expect(dearCard).toContain('value-w-10');
+  });
+
   it('tags an item kept in storage', () => {
     const stored = family({ key: 'angler hat', name: 'Angler hat', slot: 'head', image: 'Angler hat.png', ownedIds: [13258], locations: ['storage'], price: null });
     const both = family({ qty: 2, locations: ['bank', 'storage'] });

@@ -388,7 +388,7 @@ describe('quests view', () => {
         .filter((piece) => !/^(?:Easy|Medium|Hard|Elite) .* Diary$/.test(piece))
         .filter((piece) => !piece.startsWith('Some wiki data is not downloaded yet') && !piece.startsWith('This page could not be shown'))
         // The freshness chips: the label of a section, its source and its age.
-        .filter((piece) => !['Skills', 'Bank', 'Diaries', 'Account Data Exporter', 'Quests', 'Quests, diaries and combat tasks for this account.'].includes(piece) && !/ ago$/.test(piece));
+        .filter((piece) => !['Skills', 'Bank', 'Diaries', 'Account Data Exporter', 'Quests', 'Quests, diaries and Combat Achievements for this account.'].includes(piece) && !/ ago$/.test(piece));
       expect(left, kind).toEqual([]);
     }
   });

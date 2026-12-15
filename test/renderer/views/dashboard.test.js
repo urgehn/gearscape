@@ -663,6 +663,14 @@ describe('Dashboard composition', () => {
     expect(markup).not.toContain('onclick');
   });
 
+  it('names the account mode as the Account view does, not by its key', () => {
+    const strip = (mode) => render(dashboardData({ account: accountAnswer(testAccount({ mode })) })).match(/<div class="dev-status-bar">[\s\S]*?<\/div>/)[0];
+    expect(strip('hardcore')).toContain('</span>Hardcore ironman</span>');
+    expect(strip('ironman')).toContain('</span>Ironman</span>');
+    expect(strip('ultimate')).toContain('</span>Ultimate ironman</span>');
+    expect(strip('hardcore')).not.toContain('>hardcore<');
+  });
+
   it('keeps every data-action of the existing sections', () => {
     const markup = render(dashboardData());
     for (const action of ['open-ready-boss', 'show-next', 'open-goal']) expect(markup).toContain(`data-action="${action}"`);

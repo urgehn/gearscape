@@ -109,7 +109,7 @@ const placesOf = (item) => (item.locations.length > 1 ? item.locations : item.lo
 // stand written out so the stylesheet and the markup can be matched; an unpriced item has no bar.
 const VALUE_STEPS = Object.freeze(['value-w-1', 'value-w-2', 'value-w-3', 'value-w-4', 'value-w-5', 'value-w-6', 'value-w-7', 'value-w-8', 'value-w-9', 'value-w-10']);
 function valueBar(item, top) {
-  if (item.price === null || !(top > 0)) return '';
+  if (item.price === null || item.price <= 0 || !(top > 0)) return '';
   const step = Math.min(VALUE_STEPS.length, Math.max(1, Math.ceil((item.price / top) * VALUE_STEPS.length)));
   return html`<span class="value-bar" aria-hidden="true"><span class="value-track"><span class="value-fill ${VALUE_STEPS[step - 1]}"></span></span></span>`;
 }
