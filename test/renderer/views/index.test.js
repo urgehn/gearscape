@@ -204,6 +204,8 @@ const SAMPLES = {
       settings: appSettings({ hiddenAccountIds: ['7300000000000000001', 'rsn:legacy one'], hiddenAccountNames: { 7300000000000000001: 'Alt Account' } }),
     }),
   ],
+  // The Help view is static: no data. One null sample is enough to render it.
+  help: [null],
 };
 
 const STATES = [
@@ -293,6 +295,7 @@ describe('view registry', () => {
       ['quests', 'Quests & Diaries'],
       ['skilling', 'Skilling'],
       ['settings', 'Settings'],
+      ['help', 'Help'],
     ]);
     const railed = NAV_GROUPS.flatMap((group) => group.views).filter((id) => VIEWS.some((view) => view.id === id));
     expect(VIEWS.map((view) => view.id).filter((id) => railed.includes(id))).toEqual(railed);
@@ -313,6 +316,10 @@ describe('view registry', () => {
     expect(names).toEqual(GLOBAL_ACTIONS);
   });
 });
+
+// Static reference views (the Help/FAQ page) have no actions and show no relative ages, so the
+// two invariants that assume every view is interactive and timed exempt them.
+const STATIC_VIEWS = new Set(['help']);
 
 describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) => {
   it('has the shape of a view module', () => {
@@ -370,6 +377,7 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
   });
 
   it('measures every age against state.now', () => {
+    if (STATIC_VIEWS.has(view.id)) return; // a static reference view shows no relative ages
     const aged = SAMPLES[view.id].filter((data) => / ago</.test(toString(view.render(data, { now: NOW }))));
 
     expect(aged.length).toBeGreaterThan(0);
@@ -387,6 +395,7 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
   });
 
   it('names only actions that exist', () => {
+    if (STATIC_VIEWS.has(view.id)) return; // a static reference view names no actions
     const known = [...Object.keys(view.actions), ...GLOBAL_ACTIONS];
     const named = markupOf(view).flatMap((markup) => [...attributes(markup, 'data-action'), ...attributes(markup, 'data-enter')]);
 

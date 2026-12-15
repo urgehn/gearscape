@@ -340,6 +340,7 @@ export const FRESH_INSTALL = () => ({
     sync: nothingFound(),
     datasets: offlineDatasets(),
   },
+  help: null,
 });
 
 // A handler context with fakes: records what a handler asks the app to do. seen() says that the

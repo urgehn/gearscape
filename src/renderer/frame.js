@@ -128,7 +128,7 @@ export const NAV_GROUPS = Object.freeze([
   Object.freeze({ label: 'Progress', views: Object.freeze(['next', 'quests', 'skilling']) }),
 ]);
 // The views pinned at the foot of the sidebar, next to the account chip.
-export const FOOT_VIEWS = Object.freeze(['settings']);
+export const FOOT_VIEWS = Object.freeze(['settings', 'help']);
 
 // A small line icon of each view, drawn in the colour of its entry (steel, and the accent where
 // it is the view on screen): a house, the bars of the game's Stats tab, a bank chest, a horned
@@ -148,6 +148,7 @@ const ICON_PATHS = {
   quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
   skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
   settings: '<path d="M11.9 2.85a3.55 3.55 0 0 0-3.85 4.7L2.9 12.7a1.6 1.6 0 0 0 2.27 2.27l5.15-5.15a3.55 3.55 0 0 0 4.7-3.85l-2.15 2.15-1.95-.4-.4-1.95z"/>',
+  help: '<path d="M6.5 7a2.5 2.5 0 1 1 3.75 2.35c-.95.55-1.75 1.1-1.75 2.15v.25"/><path d="M8.5 15.25h.01"/>',
 };
 const FALLBACK_ICON = '<circle cx="9" cy="9" r="3"/>';
 

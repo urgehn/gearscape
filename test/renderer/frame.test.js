@@ -278,14 +278,14 @@ describe('navList', () => {
   });
 
   it('draws every icon in the page itself, as lines in the colour of the text, and asks for nothing', () => {
-    for (const id of ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'next', 'settings', 'upgrades', 'quests', 'skilling', 'unknown']) {
+    for (const id of ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'next', 'settings', 'upgrades', 'quests', 'skilling', 'help', 'unknown']) {
       const icon = toString(navIcon(id));
       expect(icon, id).toMatch(/^<svg class="nav-icon" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" [^>]*aria-hidden="true" focusable="false">/);
       expect(icon, id).not.toMatch(/href|src=|url\(|<script|<image/i);
     }
     // Each view of the app has an icon of its own.
-    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'upgrades', 'next', 'settings', 'quests', 'skilling'].map((id) => toString(navIcon(id)));
-    expect(new Set(icons).size).toBe(10);
+    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'upgrades', 'next', 'settings', 'quests', 'skilling', 'help'].map((id) => toString(navIcon(id)));
+    expect(new Set(icons).size).toBe(11);
     expect(icons).not.toContain(toString(navIcon('unknown')));
   });
 
