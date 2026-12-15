@@ -2494,6 +2494,14 @@ describe('bosses view: the tile grid', () => {
     expect(render({ list: listOfRows(rows), setup: null, unlocked: true })).not.toContain('badge-free');
   });
 
+  it('ambers the gear fill on a tile when the bank covers less than half the setup', () => {
+    const gear = (filled) => ({ filled, listed: 11, coverage: filled / 11, weapon: null, higher: [], gaps: [] });
+    const low = render({ list: listOfRows([sample('a', 'ready', { gear: gear(3) })]), setup: null });
+    expect(tile(low, 'a')).toContain('boss-fact-low');
+    const high = render({ list: listOfRows([sample('b', 'ready', { gear: gear(9) })]), setup: null });
+    expect(tile(high, 'b')).not.toContain('boss-fact-low');
+  });
+
   it('a locked boss keeps its lock and its open action; a caution has its badge', () => {
     const markup = render({ list: listOfRows([sample('a', 'ready'), sample('b', 'locked'), sample('c', 'caution')]), setup: null });
 

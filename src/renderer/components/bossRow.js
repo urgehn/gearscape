@@ -74,7 +74,10 @@ export function bossFacts(row, now, kinds = ['kc', 'gear', 'gp'], withCards = tr
   const gear = isRecord(row.gear) ? row.gear : null;
   if (gear !== null && Number.isInteger(gear.filled) && Number.isInteger(gear.listed) && kinds.includes('gear')) {
     const weapon = isRecord(gear.weapon) ? gear.weapon : null;
-    fact('gear', 'boss-fact-gear', 'Gear', reasonOf(row, 'GEAR_OK') ?? reasonOf(row, 'GEAR_GAP'), html`${
+    // Amber when the bank covers less than half of the listed setup, so a "ready" state is not read
+    // as "fully geared" when much of the loadout is still missing. The fill figure itself stays.
+    const low = gear.listed > 0 && gear.filled / gear.listed < 0.5;
+    fact('gear', `boss-fact-gear${low ? ' boss-fact-low' : ''}`, 'Gear', reasonOf(row, 'GEAR_OK') ?? reasonOf(row, 'GEAR_GAP'), html`${
       weapon === null ? '' : itemIcon({ name: weapon.name, image: weapon.image })
     }<span class="boss-fact-label">Gear</span>${gear.filled}/${gear.listed}`);
   }

@@ -164,11 +164,11 @@ describe('a tile of the list', () => {
     });
     const markup = rowOf(render({ list: listOf([row]), setup: null }), 'kril');
 
-    expect(markup).toContain('<span class="boss-fact boss-fact-gear" data-tip="tip-boss-kril-gear" aria-describedby="tip-boss-kril-gear"><span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip">AW</span><span class="boss-fact-label">Gear</span>3/11</span>');
+    expect(markup).toContain('<span class="boss-fact boss-fact-gear boss-fact-low" data-tip="tip-boss-kril-gear" aria-describedby="tip-boss-kril-gear"><span class="item-icon item-icon-none" role="img" aria-label="Abyssal whip">AW</span><span class="boss-fact-label">Gear</span>3/11</span>');
     expect(sentencesIn(cardOf(markup, 'tip-boss-kril-gear'))).toEqual([sentence(gap)]);
     // A fact whose sentence the row does not hold has no card.
     const bare = rowOf(render({ list: listOf([bossRow('kril', 'caution', { gear: { variantId: 'x', variant: 'Melee', coverage: 0.3, filled: 3, listed: 11, weapon: null, gaps: [] } })]), setup: null }), 'kril');
-    expect(bare).toContain('<span class="boss-fact boss-fact-gear"><span class="boss-fact-label">Gear</span>3/11</span>');
+    expect(bare).toContain('<span class="boss-fact boss-fact-gear boss-fact-low"><span class="boss-fact-label">Gear</span>3/11</span>');
     expect(bare).not.toContain('tip-boss-kril-gear');
   });
 

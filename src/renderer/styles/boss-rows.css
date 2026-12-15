@@ -47,6 +47,10 @@
 .boss-fact-gear { grid-column: 2; }
 .boss-fact-gp { grid-column: 3; }
 
+/* A gear fill the bank covers less than halfway: amber, so a ready boss does not read as fully
+   geared. Only the figure is tinted; the "Gear" label keeps its muted colour. */
+.boss-fact-low { color: var(--orange-light); }
+
 .boss-fact-label {
   font-size: var(--text-min);
   letter-spacing: var(--label-tracking);
