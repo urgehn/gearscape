@@ -198,12 +198,13 @@ button, input, select { font: inherit; }
 /* The version and when the app was last updated, under Settings: quiet, and the way to what is new. */
 .app-version {
   display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 2px 16px 4px;
-  padding: 4px 0;
-  border: none;
-  background: none;
+  align-items: center;
+  gap: 7px;
+  margin: 2px 12px 10px;
+  padding: 6px 10px;
+  border: 1px solid rgba(var(--gold-rgb), 0.25);
+  border-radius: var(--radius);
+  background: rgba(var(--gold-rgb), 0.08);
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.45;
@@ -211,7 +212,27 @@ button, input, select { font: inherit; }
   cursor: pointer;
 }
 
-.app-version:hover .app-version-name { color: var(--text-primary); text-decoration: underline; }
+.app-version:hover { background: rgba(var(--gold-rgb), 0.15); border-color: rgba(var(--gold-rgb), 0.5); }
+
+.sv-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 6px rgba(var(--gold-rgb), 0.6);
+}
+
+.app-version-name {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--gold);
+}
+
+.app-version-date { margin-left: auto; font-size: 11px; color: var(--text-muted); }
+
+.app-version:hover .app-version-name { color: var(--gold-light); }
 
 .sidebar-profile {
   display: flex;
@@ -668,7 +689,8 @@ img.item-icon.is-missing + .item-initials { display: inline-flex; }
   }
 
   /* Room for the number alone. */
-  .app-version { align-items: center; margin-inline: 0; font-size: 10px; }
+  .app-version { justify-content: center; margin: 2px 4px 4px; padding: 4px 0; gap: 0; font-size: 10px; }
+  .sv-dot { display: none; }
   .app-version-name { font-size: 0; }
   .app-version-name::after { content: attr(data-short); font-size: 10px; }
   .app-version-date { display: none; }

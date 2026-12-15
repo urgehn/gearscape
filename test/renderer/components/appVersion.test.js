@@ -18,8 +18,16 @@ const LIST = [
 describe('the version at the foot of the sidebar', () => {
   it('says the version and when it was last updated, and leads to About', () => {
     expect(toString(versionLine(INSTALLED, BUILD))).toBe(
-      '<button type="button" class="app-version" id="app-version" data-action="about" title="What is new in this version"><span class="app-version-name" data-short="2.1.0">Version 2.1.0</span><span class="app-version-date">Updated 12 Dec 2026, 14:20</span></button>',
+      '<button type="button" class="app-version" id="app-version" data-action="about" title="What is new in this version"><span class="sv-dot" aria-hidden="true"></span><span class="app-version-name" data-short="2.1.0">Version 2.1.0</span><span class="app-version-date">Updated 12 Dec 2026, 14:20</span></button>',
     );
+  });
+
+  it('wears the badge dot and keeps its action and short number', () => {
+    const line = toString(versionLine(INSTALLED, BUILD));
+    expect(line).toContain('class="sv-dot"');
+    expect(line).toContain('data-action="about"');
+    expect(line).toContain('data-short="2.1.0"');
+    expect(line).not.toContain('onclick');
   });
 
   it('says the version alone while the day is not known, or is that of another version', () => {

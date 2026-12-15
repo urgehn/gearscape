@@ -22,7 +22,7 @@ const updatedWords = (installed, version) => (isRecord(installed) && installed.v
 // The foot of the sidebar: the version and since when it runs here, which lead to About in Settings.
 export function versionLine(installed, build = BUILD) {
   const updated = updatedWords(installed, build.version);
-  return html`<button type="button" class="app-version" id="app-version" data-action="about" title="What is new in this version"><span class="app-version-name" data-short="${build.version}">Version ${build.version}</span>${
+  return html`<button type="button" class="app-version" id="app-version" data-action="about" title="What is new in this version"><span class="sv-dot" aria-hidden="true"></span><span class="app-version-name" data-short="${build.version}">Version ${build.version}</span>${
     updated === null ? '' : html`<span class="app-version-date">${updated}</span>`
   }</button>`;
 }

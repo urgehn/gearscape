@@ -53,6 +53,38 @@
 
 .btn-primary:hover { background: var(--gold-light); border-color: var(--gold-light); color: #0f0c00; }
 
+/* A button for what cannot be taken back. */
+.btn-danger {
+  background: var(--red-dim);
+  border-color: var(--red);
+  color: var(--state-locked);
+}
+
+.btn-danger:hover { background: var(--red-dim); border-color: var(--red); color: var(--state-locked); }
+
+/* === SECTION HEADER AND DIVIDER === */
+.section-header { margin-bottom: 20px; }
+
+.section-title {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-white);
+}
+
+.section-desc {
+  margin-top: 4px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.divider {
+  height: 1px;
+  margin: 16px 0;
+  background: var(--line);
+}
+
 /* A button that reads as a link. External pages are opened by the main process. */
 .link {
   background: none;

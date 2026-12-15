@@ -50,7 +50,7 @@
   /* The accent and its soft and glowing forms. */
   --accent: var(--gold);
   --accent-bright: var(--gold-light);
-  --accent-soft: rgba(var(--gold-rgb), 0.13);
+  --accent-soft: rgba(var(--gold-rgb), 0.16);
   --accent-line: rgba(var(--gold-rgb), 0.6);
   --accent-glow: 0 0 0 1px rgba(var(--gold-light-rgb), 0.2), 0 0 14px rgba(var(--gold-light-rgb), 0.2);
   --accent-glow-strong: 0 0 0 1px rgba(var(--gold-light-rgb), 0.35), 0 0 20px rgba(var(--gold-light-rgb), 0.32);
@@ -569,6 +569,21 @@ body {
 }
 
 .btn-primary:active { background: linear-gradient(180deg, var(--accent), #d6a845); }
+
+.btn-danger {
+  background: linear-gradient(180deg, var(--red-dim), var(--bg-card));
+  box-shadow: var(--edge-light), var(--shadow-rest);
+}
+
+.btn-danger:hover {
+  border-color: var(--state-locked);
+  background: linear-gradient(180deg, var(--red-dim), var(--bg-card));
+  color: var(--state-locked);
+}
+
+.section-title { font-family: var(--font-display); }
+
+.divider { background: var(--hairline); }
 
 .link {
   color: var(--blue-light);
