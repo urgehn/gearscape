@@ -95,10 +95,20 @@ const isInstalled = (value) =>
     Number.isFinite(value.builtAt) &&
     Number.isFinite(value.since) &&
     isVersionOrNull(value.previous ?? null));
-// The cached license activation: the key as the player typed it and when it was last verified.
+// The cached license activation: the key as the player typed it, when it was last verified, and the
+// signature that binds it to this build (licensing.js). The signature is optional in the store (an
+// unsigned record is simply treated as no licence by licensing.js), but it is kept when present.
 const isUnlock = (value) =>
   value === null ||
-  (typeof value === 'object' && !Array.isArray(value) && typeof value.key === 'string' && value.key.length >= 1 && Number.isFinite(value.verifiedAt));
+  (typeof value === 'object' &&
+    !Array.isArray(value) &&
+    typeof value.key === 'string' &&
+    value.key.length >= 1 &&
+    Number.isFinite(value.verifiedAt) &&
+    (value.sig === undefined || (typeof value.sig === 'string' && value.sig.length >= 1)));
+// The owner override: false, or the signed token licensing.js writes (a 64-character hex HMAC). A
+// bare `true` is refused, so the override cannot be turned on by editing the settings file by hand.
+const isOwnerUnlock = (value) => value === false || (typeof value === 'string' && /^[0-9a-f]{64}$/.test(value));
 
 // A list or a map is kept as a frozen copy of its own: neither the caller that passed it in nor one
 // that get() handed it to can change the settings through it. The rest is kept as it is.
@@ -108,7 +118,8 @@ const KEEP = {
   wildernessRiskOff: (ids) => Object.freeze([...new Set(ids)]),
   favoriteBosses: (keys) => Object.freeze([...new Set(keys)]),
   installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
-  unlock: (value) => (value === null ? null : Object.freeze({ key: value.key, verifiedAt: value.verifiedAt })),
+  unlock: (value) =>
+    value === null ? null : Object.freeze(typeof value.sig === 'string' ? { key: value.key, verifiedAt: value.verifiedAt, sig: value.sig } : { key: value.key, verifiedAt: value.verifiedAt }),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -184,7 +195,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     installed: isInstalled,
     newsSeen: isVersionOrNull,
     unlock: isUnlock,
-    ownerUnlock: isBoolean,
+    ownerUnlock: isOwnerUnlock,
   };
   let current = { ...DEFAULT_SETTINGS };
 

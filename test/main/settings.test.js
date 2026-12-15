@@ -839,21 +839,35 @@ describe('the paywall settings', () => {
     expect((await settings.set({ unlock: null })).unlock).toBeNull();
   });
 
+  it('settings: a signed unlock keeps its signature', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const signed = { ...UNLOCK, sig: 'a'.repeat(64) };
+    expect((await settings.set({ unlock: signed })).unlock).toEqual(signed);
+    expect(Object.isFrozen((await settings.get()).unlock)).toBe(true);
+    expect((await readFromDisk()).unlock).toEqual(signed);
+    await expect(createSettings(file).load()).resolves.toMatchObject({ unlock: signed });
+  });
+
   it('settings: a malformed unlock is refused and the old one stays', async () => {
     const settings = createSettings(file);
     await settings.load();
     await settings.set({ unlock: UNLOCK });
-    for (const refused of ['key', [], {}, { key: 'k' }, { verifiedAt: 1 }, { key: 7, verifiedAt: 1 }, { key: '', verifiedAt: 1 }, { key: 'k', verifiedAt: '1' }, { key: 'k', verifiedAt: NaN }]) {
+    for (const refused of ['key', [], {}, { key: 'k' }, { verifiedAt: 1 }, { key: 7, verifiedAt: 1 }, { key: '', verifiedAt: 1 }, { key: 'k', verifiedAt: '1' }, { key: 'k', verifiedAt: NaN }, { key: 'k', verifiedAt: 1, sig: 7 }, { key: 'k', verifiedAt: 1, sig: '' }]) {
       expect((await settings.set({ unlock: refused })).unlock, JSON.stringify(refused)).toEqual(UNLOCK);
     }
   });
 
-  it('settings: ownerUnlock takes booleans and refuses anything else', async () => {
+  it('settings: ownerUnlock takes false or a 64-hex token and refuses anything else (a hand-edited true)', async () => {
     const settings = createSettings(file);
     await settings.load();
-    expect((await settings.set({ ownerUnlock: true })).ownerUnlock).toBe(true);
-    expect((await readFromDisk()).ownerUnlock).toBe(true);
-    for (const refused of ['yes', 1, null, undefined]) expect((await settings.set({ ownerUnlock: refused })).ownerUnlock).toBe(true);
+    const token = 'a'.repeat(64);
+    expect((await settings.set({ ownerUnlock: token })).ownerUnlock).toBe(token);
+    expect((await readFromDisk()).ownerUnlock).toBe(token);
+    // true, junk, a too-short or non-hex string are all refused, so the stored token stays.
+    for (const refused of [true, 'yes', 1, null, undefined, 'a'.repeat(63), `${'a'.repeat(63)}X`]) {
+      expect((await settings.set({ ownerUnlock: refused })).ownerUnlock, JSON.stringify(refused)).toBe(token);
+    }
     expect((await settings.set({ ownerUnlock: false })).ownerUnlock).toBe(false);
   });
 });

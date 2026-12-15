@@ -61,6 +61,10 @@ const LICENSE_TIMEOUT_MS = 15000;
 const GUMROAD_PRODUCT_ID = 'XUK3C9lDF1rCYpgwE_Fpog==';
 // The sha256 (hex) of the owner passphrase; never the passphrase itself.
 const OWNER_HASH = '91b0a0e78395eb3462c0b7474d24cf93005f715089ed2bd07376a32cee6288a1';
+// The app secret the licence and owner-override signatures are bound to (licensing.js). It stops a
+// hand-edited settings file from carrying a valid signature. Public in the source — it raises the
+// bar against casual tampering, it is not a defence against someone who recompiles the app.
+const LICENSE_SECRET = 'd6a5889615552504de595c5e60d13c403bdaeb79f1a8923b45a27dfcba0a3f14';
 
 // The answers of the wiki's API are large: the gear tables are 2.7 MB in one answer and a batch
 // of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
@@ -270,6 +274,7 @@ async function createServices() {
         productId: GUMROAD_PRODUCT_ID,
         settings,
         ownerHash: OWNER_HASH,
+        secret: LICENSE_SECRET,
         now: () => Date.now(),
       });
   const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true) });
@@ -401,6 +406,9 @@ async function onReady() {
     // Arm the one-click update engine (sets the feed, wires the events); it downloads nothing until
     // the player presses "Update now".
     services.autoUpdate?.arm();
+    // Re-check the cached licence against Gumroad (licensing.js): a fake, refunded or revoked key is
+    // dropped, a good one resets its offline grace. Background, never awaited, never throws.
+    Promise.resolve(services.licensing?.refresh()).catch(() => {});
   }
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.
