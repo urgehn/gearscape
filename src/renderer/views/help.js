@@ -25,7 +25,7 @@ const FAQ = [
   },
   {
     q: html`Does it work offline?`,
-    a: html`Yes. Once you've activated, it stays unlocked. No internet needed after that.`,
+    a: html`Yes. Once activated it works offline — it only needs to reach the internet about once a month to re-check your key.`,
   },
   {
     q: html`Can I use one key on more than one PC?`,
@@ -37,7 +37,7 @@ const FAQ = [
   },
   {
     q: html`How do updates work?`,
-    a: html`When a new version is out, you'll see a banner with a download link. Grab it and install over the old one.`,
+    a: html`When a new version is out, a bar appears at the top. Click Update now and it downloads, installs and restarts into the new version.`,
   },
   {
     q: html`Is this against the rules? Is it tied to Jagex?`,

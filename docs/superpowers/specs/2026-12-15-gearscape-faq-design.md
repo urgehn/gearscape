@@ -50,7 +50,7 @@ Chosen: **B**.
    In your Gumroad receipt email, and on the download page right after you buy.
 
 4. **Does it work offline?**
-   Yes. Once you've activated, it stays unlocked. No internet needed after that.
+   Yes. Once activated it works offline — it only needs to reach the internet about once a month to re-check your key.
 
 5. **Can I use one key on more than one PC?**
    Yes. Paste the same key on each.
@@ -59,7 +59,7 @@ Chosen: **B**.
    "Invalid" means the key is wrong — check for typos. Anything else is usually a connection hiccup; try again in a minute.
 
 7. **How do updates work?**
-   When a new version is out, you'll see a banner with a download link. Grab it and install over the old one.
+   When a new version is out, a bar appears at the top. Click Update now and it downloads, installs and restarts into the new version.
 
 8. **Is this against the rules? Is it tied to Jagex?**
    This content is not endorsed by or affiliated with Jagex. GearScape just reads your RuneLite export to show you plans — it doesn't play the game for you.

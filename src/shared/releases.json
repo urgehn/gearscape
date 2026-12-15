@@ -5,7 +5,8 @@
     "changes": [
       "A top-to-bottom visual refresh. Bosses open as a grid of tiles, and each boss now has its own page — what you are ready for up top, the gear in tabs, and the inventory laid out the way you bring it.",
       "The Dashboard leads with a cleaner hero and quick cards that take you straight to the screen you want.",
-      "The same polish everywhere else — Upgrades, Account, Slayer, quests and settings all got clearer cards, section headers and tidier spacing."
+      "The same polish everywhere else — Upgrades, Account, Slayer, quests and settings all got clearer cards, section headers and tidier spacing.",
+      "Updates now install themselves. When a new version is out, a bar offers Update now — one click downloads it, installs it and restarts you into it."
     ]
   },
   {
