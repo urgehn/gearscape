@@ -164,7 +164,7 @@ function renderTitle() {
 }
 
 function renderFrame(state) {
-  const status = syncStatus(state.sync, Date.now(), state.busy);
+  const status = syncStatus(state.sync, Date.now(), state.busy, state.account);
   // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
   writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
   writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view, state.installed));

@@ -159,6 +159,16 @@ describe('syncStatusControl', () => {
 });
 
 describe('syncStatus', () => {
+  const DAY = 24 * 60 * MINUTE;
+  // A sync that ran a moment ago: the newest provider run is 3 minutes old.
+  const syncedNow = () => syncState({
+    providers: {
+      hiscores: { at: NOW - 12 * MINUTE, error: null },
+      runelite: { at: NOW - 3 * MINUTE, error: null },
+      exporter: { at: NOW - 3 * MINUTE, error: null },
+    },
+  });
+
   it('says so while nothing is known yet', () => {
     expect(syncStatus(null, NOW)).toEqual({ text: 'Starting\u2026', tone: 'idle' });
   });
@@ -178,6 +188,34 @@ describe('syncStatus', () => {
     });
 
     expect(syncStatus(sync, NOW)).toEqual({ text: 'Synced 3 min ago', tone: 'ok' });
+  });
+
+  it('turns amber and names the section when the data is older than a day, though the app read it just now', () => {
+    const account = { sections: { bank: { source: 'exporter', at: NOW - 7 * DAY } } };
+    expect(syncStatus(syncedNow(), NOW, false, account)).toEqual({ text: 'Synced 3 min ago · Bank 7 d ago', tone: 'stale' });
+  });
+
+  it('names the oldest critical section when several are old', () => {
+    const account = { sections: {
+      bank: { source: 'exporter', at: NOW - 3 * DAY },
+      equipment: { source: 'exporter', at: NOW - 9 * DAY },
+      inventory: { source: 'exporter', at: NOW - 2 * DAY },
+    } };
+    expect(syncStatus(syncedNow(), NOW, false, account).text).toContain('Worn gear 9 d ago');
+  });
+
+  it('stays green when the critical sections are fresh', () => {
+    const account = { sections: { bank: { source: 'exporter', at: NOW - 2 * MINUTE }, equipment: { source: 'exporter', at: NOW - 2 * MINUTE } } };
+    expect(syncStatus(syncedNow(), NOW, false, account)).toEqual({ text: 'Synced 3 min ago', tone: 'ok' });
+  });
+
+  it('ignores a stale non-critical section, which only the Sources panel shows', () => {
+    const account = { sections: { rlPersonalBest: { source: 'runelite', at: NOW - 44 * DAY }, bank: { source: 'exporter', at: NOW - 2 * MINUTE } } };
+    expect(syncStatus(syncedNow(), NOW, false, account).tone).toBe('ok');
+  });
+
+  it('stays green when no account is passed', () => {
+    expect(syncStatus(syncedNow(), NOW).tone).toBe('ok');
   });
 
   it('names the provider that failed and what it ran into', () => {

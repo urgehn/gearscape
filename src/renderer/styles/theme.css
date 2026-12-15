@@ -394,6 +394,7 @@ body {
 
 .sync-status[data-tone="ok"]::before { background: var(--state-ready); }
 .sync-status[data-tone="warn"]::before { background: var(--state-caution); }
+.sync-status[data-tone="stale"]::before { background: var(--state-caution); }
 .sync-status[data-tone="busy"]::before { background: var(--accent-bright); }
 .sync-status:empty { display: none; }
 

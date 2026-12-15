@@ -374,6 +374,7 @@ button, input, select { font: inherit; }
 }
 
 .sync-status[data-tone="warn"] { color: var(--orange-light); }
+.sync-status[data-tone="stale"] { color: var(--orange-light); }
 .sync-status[data-tone="busy"] { color: var(--gold); }
 
 /* === SLAYER BANNER ===
