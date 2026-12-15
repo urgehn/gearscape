@@ -10,6 +10,11 @@ This project began as **PvMAdvisor 1.4.7** (git commit `559b80a` — "Baseline: 
 
 So this is a **visual restore**, not a feature change: adopt PvMAdvisor's component design language and apply it to the current views and data.
 
+**Scope clarification (2026-12-15).** The lead confirmed GearScape works almost perfectly today — what it lacks is the *finish/polish* PvMAdvisor has. So this is a polish pass over a near-complete app, not a rewrite: keep today's behaviour, lift each view to PvMAdvisor's visual finish. Three concrete wants:
+1. **Auto-update that actually fires, "like p2p monitor"** — check-on-launch, background download, restart prompt, served from GitHub. The code for this is already built (`src/main/autoUpdate.js` + `src/main/update.js`, this session). The one remaining blocker is outside the code: it needs a **public GitHub repo** with the release published (the updater points at `urgehn/gearscape`). Creating/publishing that is the lead's step — Claude never pushes or creates the repo.
+2. **The theme** — steel & gold (PvMAdvisor's palette) as the default look, premium themes kept.
+3. **Select content/assets from PvMAdvisor** — where it improves the finish and does not fight current functions, port useful assets/data (boss portraits, item/skill icons, richer copy) from baseline `559b80a`.
+
 The exact design source of truth is recoverable from git, no guessing:
 - `git show 559b80a:src/index.css` — the full design system (2227 lines).
 - `git show 559b80a:src/index.html` — the shell skeleton.
