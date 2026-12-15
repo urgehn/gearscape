@@ -322,10 +322,10 @@ export function updateBanner(update, updateState = 'idle') {
   if (!isRecord(update) || typeof update.version !== 'string' || typeof update.url !== 'string') return '';
   const open = (actions) => html`<div class="note-box update-banner" role="status">${actions}</div>`;
   if (updateState === 'downloading') {
-    return open(html`<span class="update-banner-text">Updating to GearScape ${update.version}… the app will restart.</span>`);
+    return open(html`<span class="update-banner-text">Updating to ${update.version}. GearScape will restart.</span>`);
   }
   if (updateState === 'error') {
-    return open(html`<span class="update-banner-text">Couldn't update to GearScape ${update.version} automatically.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="open-external" data-url="${update.url}">Download</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+    return open(html`<span class="update-banner-text">Couldn't update to ${update.version}.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="open-external" data-url="${update.url}">Download</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
   }
-  return open(html`<span class="update-banner-text">GearScape ${update.version} is out.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="install-update">Update now</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+  return open(html`<span class="update-banner-text">Update available: ${update.version}</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="install-update">Update now</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
 }

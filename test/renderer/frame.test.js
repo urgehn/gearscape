@@ -690,7 +690,7 @@ describe('updateBanner', () => {
 
   it('offers one-click "Update now" and a Dismiss while idle', () => {
     const markup = draw(offer);
-    expect(markup).toContain('GearScape 2.4.0 is out.');
+    expect(markup).toContain('Update available: 2.4.0');
     expect(markup).toContain('data-action="install-update"');
     expect(markup).toContain('data-action="dismiss-update"');
     // Idle names no url: the download is the error fallback, not the primary path.
@@ -699,13 +699,13 @@ describe('updateBanner', () => {
 
   it('says it is updating, with no actions, while the download runs', () => {
     const markup = draw(offer, 'downloading');
-    expect(markup).toContain('Updating to GearScape 2.4.0');
+    expect(markup).toContain('Updating to 2.4.0. GearScape will restart.');
     expect(markup).not.toContain('data-action');
   });
 
   it('falls back to the Download link on an error, escaping the url', () => {
     const markup = draw(offer, 'error');
-    expect(markup).toContain("Couldn't update to GearScape 2.4.0 automatically.");
+    expect(markup).toContain("Couldn't update to 2.4.0.");
     expect(markup).toContain('data-action="open-external" data-url="https://github.com/urgehn/gearscape/releases/tag/v2.4.0"');
     expect(markup).toContain('data-action="dismiss-update"');
   });
