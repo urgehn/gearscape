@@ -4,6 +4,12 @@
   <img alt="Windows" src="https://img.shields.io/badge/Windows%2010%2F11-x64-slate?style=flat-square">
 </p>
 
+<p align="center">
+  <a href="https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe"><img alt="Download GearScape for Windows" src="https://img.shields.io/badge/%E2%AC%87%20Download%20GearScape-Windows%2010%2F11-d8b45a?style=for-the-badge"></a>
+</p>
+
+<p align="center"><sub>One file. Download, run, done. It updates itself after that.</sub></p>
+
 # GearScape
 
 A Windows app that looks at your Old School RuneScape account and tells you, boss by boss,
@@ -20,7 +26,7 @@ digging. It knows what's in your bank, so when it says a setup is ready, it mean
 It only reads your account data. Nothing is sent to the game, nothing is injected, and it never
 touches your login.
 
-**[Download the latest release](https://github.com/urgehn/gearscape/releases/latest)**
+**[⬇ Download GearScape for Windows](https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe)** — one installer, about 150 MB. Windows may warn it's from an unknown publisher: click *More info → Run anyway*.
 
 ![Boss readiness](docs/screenshots/bosses-grid.png)
 
@@ -104,8 +110,7 @@ your computer.
 
 ## Install
 
-1. [Download the latest release](https://github.com/urgehn/gearscape/releases/latest) and run
-   the `Setup.exe`.
+1. [Download `GearScape-Setup.exe`](https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe) and run it.
 2. The installer isn't code-signed, so Windows SmartScreen may warn you. Click **More info**,
    then **Run anyway**.
 3. It installs and opens. From then on it updates itself.

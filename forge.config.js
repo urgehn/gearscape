@@ -22,6 +22,11 @@ module.exports = {
       config: {
         // The icon of the installer, Setup.exe.
         setupIcon: './assets/icon.ico',
+        // A stable installer filename (no version), so one permanent link always points at the
+        // newest build: github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe.
+        // The auto-updater reads the RELEASES manifest and the .nupkg, never this name, so a fixed
+        // name is safe. The README's Download button uses that permanent link.
+        setupExe: 'GearScape-Setup.exe',
       },
     },
     {
