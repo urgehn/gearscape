@@ -81,7 +81,8 @@ button, input, select { font: inherit; }
 #sidebar {
   width: var(--sidebar-w);
   min-width: var(--sidebar-w);
-  background: var(--bg-darkest);
+  /* A faint light from above for depth; built from the tokens, so it follows every theme. */
+  background: linear-gradient(180deg, var(--bg-dark), var(--bg-darkest) 22%);
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
@@ -285,7 +286,9 @@ button, input, select { font: inherit; }
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-dark);
+  /* A soft pool of light near the top gives the content ground depth; from the tokens, so it
+     follows every theme. */
+  background: radial-gradient(140% 80% at 50% -8%, var(--bg-mid) 0%, var(--bg-dark) 46%);
 }
 
 /* === TOPBAR === */
