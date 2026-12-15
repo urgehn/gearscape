@@ -55,7 +55,7 @@ See gap analysis areas "App shell" and "Shared design primitives" for the exact 
 
 ## Task 2: Boss Prep — main list
 
-> **Lead decision pending (list layout)** — see "Open decisions" at the foot. PvMAdvisor tile grid vs keep the current compact rows. This task is written for the **tile grid**; if the lead keeps rows, it shrinks to compact-row polish (card hover, portrait, tags) with the SAME preservation rules below.
+> **Lead chose the PvMAdvisor tile grid (2026-12-15).** Build the `.boss-grid` of `.boss-card` tiles for the main list, with the preservation rules below.
 
 **Files:**
 - Modify: `src/renderer/views/bosses.js`, `src/renderer/components/bossRow.js` (ADD a tile renderer — keep all existing exports), `src/renderer/components/bossPortrait.js`, `src/renderer/styles/bosses.css`, `src/renderer/styles/boss-rows.css`
@@ -234,7 +234,7 @@ See gap analysis area "assets/content + auto-update finish" (UX polish list only
 - **Coupling (corrected after review):** tasks are NOT all independent after T1. T2 touches `bossRow.js`, which the Dashboard (T4) imports, so T2 lands before T4 and must preserve the shared exports + `.boss-row` CSS + the `boss-more` fold. T3a/b/c share `bosses.js` + `bosses.test.js`, so they run in sequence (a/b/c), not in parallel. The remaining view tasks (T5–T8) are independent of each other once T1 is in.
 - Each view task gates on its own view test + `theme.test.js` (all-theme AA + invariants, with the migrated structural assertions) + smoke + a visual check. **The visual check + a reviewer eyeballing class↔CSS parity is the real acceptance** — no test enforces that parity.
 
-## Open decisions (lead)
+## Decisions (lead, 2026-12-15 — resolved)
 
-1. **Boss Prep main-list layout (shapes T2).** PvMAdvisor's boss list is a 3-column grid of tall tiles with a 90px portrait. GearScape's current list is a compact one-line-per-boss table across 71 bosses with KC/gear/GP fact columns + an inline expand. The tile grid is prettier (the look the lead admired) but shows far fewer bosses per screen and reflows the fact columns into wrapped chips. No data is lost (chips + kept `boss-more` fold), but scanning all 71 means more scrolling. Options: (a) tile grid, (b) keep compact rows + lighter polish, (c) compact tiles (middle). Pending the lead.
-2. **Global topbar search.** PvMAdvisor has one; GearScape does not. It is new functionality (search handler + result list + wiring), not polish, so it is OUT of this plan unless the lead wants it added as a separate task.
+1. **Boss Prep main-list layout → PvMAdvisor tile grid.** Build the `.boss-grid` of `.boss-card` tiles (T2). Keep all info (KC/gear/GP as chips + the `boss-more` expand fold); accept fewer bosses per screen.
+2. **Global topbar search → OUT.** New functionality, not polish; not in this plan. May become a separate task later.
