@@ -4,8 +4,8 @@
 import { html } from '../html.js';
 import { emptyState } from './emptyState.js';
 
-// TODO(owner): set to the real Gumroad product URL (keep the gumroad.com host so open-external is allowed)
-const BUY_URL = 'https://gumroad.com/l/gearscape';
+// The real Gumroad product URL (seller subdomain is allowed by the *.gumroad.com host check).
+const BUY_URL = 'https://urge.gumroad.com/l/gearscape';
 
 // what: the locked feature, as a phrase such as "the boss helper" or "Upgrades".
 export function unlockNudge(what) {

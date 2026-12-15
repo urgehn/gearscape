@@ -8,7 +8,7 @@ describe('unlockNudge', () => {
     const markup = toString(unlockNudge('the boss helper'));
     expect(markup).toContain('the boss helper');
     expect(markup).toContain('data-action="open-external"');
-    expect(markup).toContain('data-url="https://gumroad.com/l/gearscape"');
+    expect(markup).toContain('data-url="https://urge.gumroad.com/l/gearscape"');
   });
 
   it('points to Settings for entering a license key', () => {

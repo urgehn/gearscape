@@ -56,10 +56,10 @@ const UPDATE_TIMEOUT_MS = 15000;
 
 // The licence check asks Gumroad's API for one small JSON answer.
 const LICENSE_TIMEOUT_MS = 15000;
-// TODO(owner): set before release. The product_id of the GearScape product on Gumroad.
-const GUMROAD_PRODUCT_ID = 'TODO-GUMROAD-PRODUCT-ID';
-// TODO(owner): set before release. The sha256 (hex) of the owner passphrase; never the passphrase itself.
-const OWNER_HASH = 'TODO-SHA256-HEX-OF-OWNER-PASSPHRASE';
+// The product_id of the GearScape product on Gumroad (urge.gumroad.com/l/gearscape).
+const GUMROAD_PRODUCT_ID = 'XUK3C9lDF1rCYpgwE_Fpog==';
+// The sha256 (hex) of the owner passphrase; never the passphrase itself.
+const OWNER_HASH = '91b0a0e78395eb3462c0b7474d24cf93005f715089ed2bd07376a32cee6288a1';
 
 // The answers of the wiki's API are large: the gear tables are 2.7 MB in one answer and a batch
 // of pages 1.1 to 1.5 MB. With the 20 seconds every other request gets, a connection below
