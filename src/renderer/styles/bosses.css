@@ -101,7 +101,7 @@
   border-radius: 50%;
   background: var(--surface-card);
   color: var(--state-caution);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--shadow-rest);
   pointer-events: none;
 }
 
@@ -187,6 +187,8 @@
 .boss-card-open .bc-why { display: block; overflow: visible; }
 
 .boss-card .boss-more {
+  position: relative;
+  z-index: 2;
   margin: 0 12px 12px;
 }
 

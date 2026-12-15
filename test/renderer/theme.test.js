@@ -404,8 +404,12 @@ describe('the boss list', () => {
     expect(styleOf('.bc-tags > .badge::before', 'background')).toBe('currentColor');
     expect(styleOf('.bc-tags > .badge-muted::before', 'background')).toBe('transparent');
     expect(styleOf('.bc-tags > .badge-muted::before', 'box-shadow')).toContain('currentColor');
-    // What stops the account is said under the name in the weight of the page's text.
+    // What stops the account is said under the name, small, and no bolder than the name.
     expect(styleOf('.bc-why .reason', 'font-size')).toBe('12px');
+    expect(styleOf('.boss-card:not(.boss-card-full) .reason-block', 'font-weight')).toBe('400');
+    // The body of an open tile stands above the area of the name's button, so its links and text answer.
+    expect(Number(styleOf('.boss-card .boss-more', 'z-index'))).toBeGreaterThan(Number(styleOf('.bc-open::after', 'z-index')));
+    expect(styleOf('.boss-card .boss-more', 'position')).toBe('relative');
   });
 
   it('keeps the bar above it in sight, against the top of the content area', () => {

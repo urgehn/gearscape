@@ -1057,7 +1057,8 @@ input[type="radio"]:disabled {
 
 /* In the list the name is what a row is found by. What stops the account is said under it
    in the colour of its state, and no louder: the "Locked" beside the name carries the state. */
-.boss-row:not(.boss-row-full) .reason-block { font-weight: 400; }
+.boss-row:not(.boss-row-full) .reason-block,
+.boss-card:not(.boss-card-full) .reason-block { font-weight: 400; }
 
 .boss-title {
   font-family: var(--font-display);

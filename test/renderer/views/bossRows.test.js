@@ -286,7 +286,7 @@ describe('a tile of the list', () => {
     expect(Number(value('.bc-portrait .boss-fav', 'z-index'))).toBeGreaterThan(Number(value('.bc-open::after', 'z-index')));
     expect(Number(value('.bc-foot > *', 'z-index'))).toBeGreaterThan(Number(value('.bc-open::after', 'z-index')));
     // The caution mark casts its shadow as a box: no filter on the page.
-    expect(value('.bc-caution-badge', 'box-shadow')).toContain('rgba(0, 0, 0');
+    expect(value('.bc-caution-badge', 'box-shadow')).toBe('var(--shadow-rest)');
     expect(value('.bc-caution-badge', 'color')).toBe('var(--state-caution)');
     expect(value('.bc-lock-overlay', 'color')).toBe('var(--state-locked)');
     expect(readSheet('bosses.css')).not.toMatch(/(?<![-\w])filter:|backdrop-filter|text-shadow/);
