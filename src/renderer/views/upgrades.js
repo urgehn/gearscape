@@ -221,7 +221,7 @@ function cards(view, state) {
     if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state));
     if (group !== bands[0]) return '';
     const total = bands.reduce((sum, band) => sum + entriesOf(band).length, 0);
-    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band"><div class="upgrade-band-title">${bandTitle(band)}</div>${rowsOf(band, state)}</div>`));
+    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>${bandTitle(band)}</div>${rowsOf(band, state)}</div>`));
   });
 }
 

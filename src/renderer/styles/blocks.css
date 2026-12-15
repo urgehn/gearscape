@@ -79,6 +79,35 @@
   color: var(--text-secondary);
 }
 
+/* A value bar: how much of the dearest of its group an item is worth. The fill steps in tenths. */
+.value-bar { display: block; margin-top: 6px; }
+
+.value-track {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--surface-sunken);
+  overflow: hidden;
+}
+
+.value-fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--state-ready), var(--accent));
+}
+
+.value-w-1 { width: 10%; }
+.value-w-2 { width: 20%; }
+.value-w-3 { width: 30%; }
+.value-w-4 { width: 40%; }
+.value-w-5 { width: 50%; }
+.value-w-6 { width: 60%; }
+.value-w-7 { width: 70%; }
+.value-w-8 { width: 80%; }
+.value-w-9 { width: 90%; }
+.value-w-10 { width: 100%; }
+
 .divider {
   height: 1px;
   margin: 16px 0;

@@ -37,6 +37,20 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const isText = (value) => typeof value === 'string' && value !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
 
+// The dot before a title, tinted by the kind of the step. The classes stand written out so the
+// stylesheet and the markup can be matched.
+const STATUS_DOTS = Object.freeze({
+  quest: 'goal-status-quest',
+  diary: 'goal-status-diary',
+  ca: 'goal-status-ca',
+  unlock: 'goal-status-unlock',
+  bossLearn: 'goal-status-bossLearn',
+  bossFarm: 'goal-status-bossFarm',
+  skill: 'goal-status-skill',
+  slayer: 'goal-status-slayer',
+});
+const statusDot = (type) => html`<span class="goal-status ${typeof type === 'string' && Object.hasOwn(STATUS_DOTS, type) ? STATUS_DOTS[type] : 'goal-status-other'}" aria-hidden="true"></span>`;
+
 // The label of a kind; a kind the app does not know has none.
 const typeLabel = (type) => (typeof type === 'string' && Object.hasOwn(GOAL_TYPE_LABELS, type) ? GOAL_TYPE_LABELS[type] : '');
 
@@ -86,7 +100,7 @@ export function goalRow(goal, now, { ids = {}, advice = false } = {}) {
   const own = goalControl(goal, isText(ids.control) ? ids.control : null);
   const adviceMark = advice === true && own === '' ? markOf(goal?.advice) : null;
   const control = adviceMark === null ? own : markButton(adviceMark, isText(ids.control) ? ids.control : null);
-  return html`<div class="goal-row"><div class="goal-head"><button type="button" class="goal-name"${isText(ids.name) ? html` id="${ids.name}"` : ''} data-action="open-goal" data-goal="${goal.id}">${goal.title}</button>${
+  return html`<div class="goal-row"><div class="goal-head">${statusDot(goal.type)}<button type="button" class="goal-name"${isText(ids.name) ? html` id="${ids.name}"` : ''} data-action="open-goal" data-goal="${goal.id}">${goal.title}</button>${
     label === '' ? '' : html`<span class="goal-type">${label}</span>`
   }</div>${quietLines(ownLines(goal), now, 'goal-lines')}${quietLines(whyLines(goal), now, 'goal-why')}${control === '' ? '' : html`<div class="goal-control">${control}</div>`}</div>`;
 }

@@ -22,7 +22,7 @@ describe('goalRow', () => {
     const [zulrah] = goalsOf(view, 'now');
     const markup = draw(zulrah, { ids: { name: 'n-0', control: 'c-0' } });
     expect(markup.startsWith(
-      '<div class="goal-row"><div class="goal-head"><button type="button" class="goal-name" id="n-0" data-action="open-goal" data-goal="learn:zulrah">Zulrah</button><span class="goal-type">Boss to learn</span></div>',
+      '<div class="goal-row"><div class="goal-head"><span class="goal-status goal-status-bossLearn" aria-hidden="true"></span><button type="button" class="goal-name" id="n-0" data-action="open-goal" data-goal="learn:zulrah">Zulrah</button><span class="goal-type">Boss to learn</span></div>',
     )).toBe(true);
     // What it says of itself first, then why it stands there and what it leads to, a size smaller.
     expect(sentencesIn(markup)).toEqual([zulrah.line, ...zulrah.extra, zulrah.why, zulrah.leads].map(sentence));

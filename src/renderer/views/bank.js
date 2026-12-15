@@ -105,8 +105,17 @@ function priceOf(item) {
 // which read as if both were worn.
 const placesOf = (item) => (item.locations.length > 1 ? item.locations : item.locations.filter((location) => location !== 'bank'));
 
-function itemCard(item) {
-  return html`<div class="gear-slot">
+// How far an item's bar runs: its price against the dearest of its section, in tenths. The classes
+// stand written out so the stylesheet and the markup can be matched; an unpriced item has no bar.
+const VALUE_STEPS = Object.freeze(['value-w-1', 'value-w-2', 'value-w-3', 'value-w-4', 'value-w-5', 'value-w-6', 'value-w-7', 'value-w-8', 'value-w-9', 'value-w-10']);
+function valueBar(item, top) {
+  if (item.price === null || !(top > 0)) return '';
+  const step = Math.min(VALUE_STEPS.length, Math.max(1, Math.ceil((item.price / top) * VALUE_STEPS.length)));
+  return html`<span class="value-bar" aria-hidden="true"><span class="value-track"><span class="value-fill ${VALUE_STEPS[step - 1]}"></span></span></span>`;
+}
+
+function itemCard(item, top) {
+  return html`<div class="gear-slot item-card">
     ${itemIcon(item)}
     <div class="gs-body">
       <div class="gs-item">${item.name}${item.qty > 1 ? html` <span class="gs-qty">\u00d7 ${formatNumber(item.qty)}</span>` : ''}</div>
@@ -115,9 +124,13 @@ function itemCard(item) {
         ${placesOf(item).map((location) => html`<span class="tag">${labelOf(LOCATION_LABELS, location)}</span>`)}
         ${item.weaker ? html`<span class="badge badge-orange" title="Best version: ${item.bestName}">needs charges or repair</span>` : ''}
       </div>
+      ${valueBar(item, top)}
     </div>
   </div>`;
 }
+
+// The dearest price of a section; what the bars of its items are measured against.
+const topPrice = (items) => items.reduce((top, item) => (typeof item.price === 'number' && item.price > top ? item.price : top), 0);
 
 // The items of a section in the order chosen: as the main process sends them (the dearest
 // first), or A to Z by name.
@@ -128,9 +141,9 @@ function slotSections(view, query, sort = 'value') {
   const slots = filterSlots(view.slots, query);
   if (slots.length > 0) {
     return slots.map(
-      ({ slot, items }) => html`<section class="bank-slot">
+      ({ slot, items }, _at, _all, top = topPrice(items)) => html`<section class="bank-slot">
         <h3 class="slot-title">${slotSilhouette(slot)}${labelOf(SLOT_LABELS, slot)} <span class="slot-count">${items.length}</span></h3>
-        <div class="gear-layout">${ordered(items, sort).map(itemCard)}</div>
+        <div class="gear-layout">${ordered(items, sort).map((item) => itemCard(item, top))}</div>
       </section>`,
     );
   }
@@ -148,7 +161,7 @@ function searchBar(state) {
   return html`<div class="bank-bar"><input type="search" class="input-full" data-input="filter" placeholder="Search gear by name"
         aria-label="Search gear by name" autocomplete="off" spellcheck="false" value="${state.filter ?? ''}"><div class="boss-sort" role="group" aria-label="Order of the gear"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${BANK_SORTS.map(
     ([name, label]) =>
-      html`<button type="button" class="setup-seg" id="bank-sort-${name}" data-action="bank-sort" data-sort="${name}" aria-pressed="${name === sort ? 'true' : 'false'}">${label}</button>`,
+      html`<button type="button" class="setup-seg filter-btn" id="bank-sort-${name}" data-action="bank-sort" data-sort="${name}" aria-pressed="${name === sort ? 'true' : 'false'}">${label}</button>`,
   )}</div></div></div>`;
 }
 

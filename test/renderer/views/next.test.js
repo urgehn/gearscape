@@ -641,3 +641,17 @@ describe('next view: the paywall', () => {
     expect(markup).not.toContain(NUDGE);
   });
 });
+
+describe('next view: goal row finish', () => {
+  it('puts a status dot of its kind before each title and keeps the kind label and the open action', () => {
+    const markup = render({ next: nextStepsView(), account: accountAnswer(), detail: null, detailFailed: false });
+    const rows = markup.split('<div class="goal-row">').slice(1);
+
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row).toMatch(/^<div class="goal-head"><span class="goal-status goal-status-[A-Za-z]+" aria-hidden="true"><\/span><button type="button" class="goal-name"/);
+      expect(row).toContain('data-action="open-goal"');
+      expect(row).toContain('<span class="goal-type">');
+    }
+  });
+});

@@ -15,7 +15,7 @@ const PARTIAL = 'Value of known items';
 
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 // The item cards of a piece of markup, each as its own string.
-const cards = (markup) => markup.split('<div class="gear-slot">').slice(1);
+const cards = (markup) => markup.split('<div class="gear-slot item-card">').slice(1);
 // The name of a section stands after the picture of the game's empty slot (components/slotIcon.js).
 const SLOT_ICON = String.raw`<img class="slot-icon" src="https://oldschool\.runescape\.wiki/images/[A-Z][a-z]+_slot\.png" alt="" width="36" height="36" loading="lazy">`;
 const slotTitles = (markup) =>
@@ -48,6 +48,20 @@ describe('bank view', () => {
 });
 
 describe('render', () => {
+  it('lays each item out as an item card with a value bar scaled to the dearest of its slot; an unpriced item has none', () => {
+    const markup = render(bankView());
+    const all = cards(markup);
+
+    expect(all.length).toBeGreaterThan(0);
+    expect(markup).toContain('class="value-fill value-w-10"');
+    for (const card of all) {
+      const priced = !card.includes('gs-price-none');
+      expect(card.includes('<span class="value-bar" aria-hidden="true"><span class="value-track"><span class="value-fill value-w-')).toBe(priced);
+    }
+    // The pills of the order keep their action.
+    expect(markup).toContain('class="setup-seg filter-btn" id="bank-sort-value" data-action="bank-sort" data-sort="value"');
+  });
+
   it('sums the bank up in one line: GP, the value and the gear items, and under it what the sum is made of', () => {
     const markup = render(bankView({ unpricedCount: 0 }));
 
@@ -395,7 +409,7 @@ describe('render when something is unknown', () => {
 
     const byValue = render(view);
     expect(names(byValue)).toEqual(view.slots.flatMap((slot) => slot.items.map((item) => item.name)));
-    expect(byValue).toContain('<button type="button" class="setup-seg" id="bank-sort-value" data-action="bank-sort" data-sort="value" aria-pressed="true">Value</button>');
+    expect(byValue).toContain('<button type="button" class="setup-seg filter-btn" id="bank-sort-value" data-action="bank-sort" data-sort="value" aria-pressed="true">Value</button>');
     // The search and the order stand first, on one line.
     expect(byValue.indexOf('<div class="bank-bar">')).toBeLessThan(byValue.indexOf('<div class="bank-summary">'));
     const byName = render(view, { sort: 'name' });

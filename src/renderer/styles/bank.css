@@ -72,8 +72,8 @@
 
 .bank-slot > .gear-layout {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
 }
 
 .bank-slot .gear-slot {
@@ -87,6 +87,16 @@
   min-width: 0;
   transition: border-color var(--transition);
 }
+
+/* An item as a card: more room around it, rounder corners, and a lift at rest. */
+.bank-slot .gear-slot.item-card {
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--edge-light), var(--shadow-rest);
+}
+
+/* The order of the gear as pills. */
+.bank-bar .filter-btn { border-radius: 100px; }
 
 /* The picture of an item stands in a slot of its own, on the ground of the game's slots, as in
    the setup doll. The initials that stand in for a missing picture take the same box: without

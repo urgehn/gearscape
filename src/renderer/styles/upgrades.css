@@ -173,8 +173,39 @@
 .upgrade-more-of > .reason { margin-top: 2px; }
 
 /* === THE BANDS OF "WORTH SAVING FOR" === */
+/* Each band is a stop of a timeline: a dot on a rail that runs down to the next band. */
+.upgrade-band {
+  position: relative;
+  padding-left: 26px;
+}
+
+.upgrade-band::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: -14px;
+  left: 6px;
+  width: 2px;
+  background: var(--line);
+}
+
+.upgrade-band:last-child::before { display: none; }
 .upgrade-band + .upgrade-band { margin-top: 14px; }
 .upgrade-band-title { margin-bottom: 6px; }
+
+.roadmap-dot {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-raised);
+}
+
+.upgrade-band:first-child .roadmap-dot { border-color: var(--accent); }
 
 .upgrade-more {
   align-self: flex-start;

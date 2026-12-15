@@ -32,6 +32,33 @@
   min-width: 0;
 }
 
+/* The dot before a title, tinted by the kind of the step. */
+.goal-status {
+  flex-shrink: 0;
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--state-unknown);
+}
+
+.goal-status-quest { background: var(--accent); }
+.goal-status-diary { background: var(--blue-light); }
+.goal-status-ca { background: var(--state-caution); }
+.goal-status-unlock { background: var(--purple-light); }
+.goal-status-bossLearn,
+.goal-status-bossFarm { background: var(--state-locked); }
+.goal-status-skill { background: var(--state-ready); }
+.goal-status-slayer { background: var(--purple-light); }
+.goal-status-other { background: var(--state-unknown); }
+
+/* The kind of a step as a small pill. */
+.goal-head > .goal-type {
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 100px;
+}
+
 .goal-name {
   min-width: 0;
   padding: 0;

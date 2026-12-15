@@ -101,6 +101,15 @@ describe('upgrades view', () => {
       expect(markup).not.toMatch(/upgrade-head|card-title|Cash|Prices/);
     });
 
+    it('draws each price band as a stop of a vertical timeline, the rows and their actions kept', () => {
+      const markup = render(sample('list'));
+
+      expect(markup).toContain('<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>Up to 1M</div>');
+      expect(count(markup, 'class="upgrade-band roadmap-phase"')).toBe(2);
+      expect(markup).toContain('data-action="upgrade-open"');
+      expect(markup).toContain('data-action="upgrade-more"');
+    });
+
     it('upgrades view: the list, by what can be bought now, what is worth saving for, and what is earned', () => {
       const data = sample('list');
       const markup = render(data);
@@ -109,7 +118,7 @@ describe('upgrades view', () => {
       // heading stands twice.
       const titles = [...markup.matchAll(/<div class="card-title" role="heading" aria-level="2">([^<]*)<span class="card-count">([^<]*)<\/span>/g)].map(([, title, n]) => [title, n]);
       expect(titles).toEqual([['You can buy now', '9'], ['Worth saving for', '8'], ['To earn', '8']]);
-      expect([...markup.matchAll(/<div class="upgrade-band-title">([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Up to 1M', 'Up to 10M']);
+      expect([...markup.matchAll(/<div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"><\/span>([^<]*)<\/div>/g)].map((match) => match[1])).toEqual(['Up to 1M', 'Up to 10M']);
       // The cash the split is made by, and the age of the prices, as facts above the list.
       expect(markup).toContain(`<span class="upgrades-fact-label">Cash</span><span class="upgrades-fact-val" title="${formatNumber(350_000)} gp in coins and platinum tokens">350K</span>`);
       expect(markup).toContain('<span class="upgrades-fact-label">Prices</span><span class="upgrades-fact-val">3 min ago</span>');
@@ -149,7 +158,7 @@ describe('upgrades view', () => {
       // Each named by what it shows more of, for a reader that hears the button alone.
       expect([...markup.matchAll(/<button type="button" class="btn btn-sm upgrade-more" id="upgrade-more-([a-z0-9-]+)" data-action="upgrade-more" data-group="\1" aria-label="([^"]*)">Show more<\/button>/g)].map((match) => [match[1], match[2]]))
         .toEqual([['buy', 'Show more: You can buy now'], ['save-100000000', 'Show more: Worth saving for, up to 100M'], ['save-top', 'Show more: Worth saving for, above 100M']]);
-      expect(markup).toContain('<div class="upgrade-band-title">Above 100M</div>');
+      expect(markup).toContain('<div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>Above 100M</div>');
 
       // Shown further: ten more to buy, five more of a band.
       const more = render(data, { shown: { buy: 20, 'save-top': 10 } });
@@ -164,7 +173,7 @@ describe('upgrades view', () => {
       const band = entriesOf(data, 'save').length > 0 ? data.upgrades.groups.find((group) => group.key === 'save') : null;
       expect(band).not.toBeNull();
       data.upgrades.groups = [{ ...band, upTo: null }];
-      expect(render(data)).toContain(`<div class="upgrade-band-title">Above ${formatGp(PRICE_BANDS.at(-2))}</div>`);
+      expect(render(data)).toContain(`<div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>Above ${formatGp(PRICE_BANDS.at(-2))}</div>`);
     });
 
     it('upgrades view: an ironman reads no price, no cash and no word of buying', () => {
