@@ -42,6 +42,19 @@
   gap: 8px 24px;
 }
 
+.upgrades-sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.upgrades-sort-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.upgrades-sort > .input-inline { flex: 0 1 220px; }
+
 .upgrade-filter {
   display: inline-flex;
   align-items: center;

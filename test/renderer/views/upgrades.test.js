@@ -64,7 +64,7 @@ describe('upgrades view', () => {
     // changes arrive with it, which every view is loaded again for.
     expect(upgrades.reloadOn).toEqual(['data-status', 'sync-status']);
     expect(Object.keys(upgrades.actions)).toEqual(['upgrade-open', 'upgrade-places', 'upgrade-more', 'upgrade-setup', 'upgrade-goal']);
-    expect(Object.keys(upgrades.inputs)).toEqual(['upgrade-style-magic', 'upgrade-style-ranged', 'upgrade-style-melee']);
+    expect(Object.keys(upgrades.inputs)).toEqual(['upgrade-sort', 'upgrade-style-magic', 'upgrade-style-ranged', 'upgrade-style-melee']);
     expect(upgrades.smoke).toBeTypeOf('function');
   });
 
@@ -417,6 +417,62 @@ describe('upgrades view', () => {
       const ctx = fakeContext(vi, { data: styleView([styleEntry(1, 'Magic ring', ['magic'])]), state: { accountId: ACCOUNT, styles: { melee: true } } });
       await upgrades.actions['upgrade-open'](ctx, { item: '1' });
       expect(ctx.state.opened).toBeUndefined();
+      expect(ctx.reload).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the order control', () => {
+    const at = (n) => Array.from({ length: n }, (unused, i) => ({ activityId: `boss:b${i}`, name: `B${i}`, variantId: 'v', setup: 'Melee', row: 1, from: null, current: null, gain: 0.1, reason: reason('UPGRADE_AT', { boss: `B${i}`, setup: 'Melee', row: 1 }) }));
+    const entry = (id, name, price, places) => ({ id, name, image: null, slot: 'ring', score: 1, styles: [], bosses: places, slayer: false, price, reason: reason('UPGRADE_IMPROVES', { n: places }), at: at(places) });
+    const viewOf = (entries, extra = {}) => ({ upgrades: { state: 'ok', accountId: ACCOUNT, ironman: false, gp: 0, bank: { known: false }, missing: [], order: reason('UPGRADE_ORDER'), hidden: null, none: null, groups: [{ key: 'all', heading: 'Gear to go for', shown: 10, entries }], ...extra } });
+    const ids = (markup) => heads(markup).map(([id]) => id);
+    // id, price, setups: A dear few-setup item, a cheap many-setup item, a dearest most-setup item.
+    const THREE = [entry(1, 'A', 5_000_000, 2), entry(2, 'B', 1_000_000, 5), entry(3, 'C', 20_000_000, 9)];
+
+    it('shows the sort control with every order for a non-ironman', () => {
+      const markup = render(viewOf(THREE));
+      expect(markup).toContain('data-input="upgrade-sort"');
+      for (const key of ['best', 'setups', 'price', 'perSetup']) expect(markup).toContain(`<option value="${key}"`);
+      // None while the list is empty.
+      expect(render(viewOf([]))).not.toContain('data-input="upgrade-sort"');
+    });
+
+    it('defaults to the order the main process sent', () => {
+      expect(ids(render(viewOf(THREE)))).toEqual([1, 2, 3]);
+    });
+
+    it('reorders within the group by most setups, lowest price, or price per setup', () => {
+      expect(ids(render(viewOf(THREE), { upgradeSort: 'setups' }))).toEqual([3, 2, 1]);
+      expect(ids(render(viewOf(THREE), { upgradeSort: 'price' }))).toEqual([2, 1, 3]);
+      // A: 2.5M/setup, B: 0.2M/setup, C: ~2.22M/setup.
+      expect(ids(render(viewOf(THREE), { upgradeSort: 'perSetup' }))).toEqual([2, 3, 1]);
+    });
+
+    it('shows the order explanation only in the default order', () => {
+      expect(render(viewOf(THREE))).toContain('class="upgrades-order"');
+      expect(render(viewOf(THREE), { upgradeSort: 'setups' })).not.toContain('class="upgrades-order"');
+    });
+
+    it('offers an ironman no price order', () => {
+      const markup = render(viewOf(THREE, { ironman: true }));
+      expect(markup).toContain('<option value="setups"');
+      expect(markup).not.toContain('<option value="price"');
+      expect(markup).not.toContain('<option value="perSetup"');
+    });
+
+    it('the select changes the order and shows the list again, ignoring an unknown value', async () => {
+      const ctx = fakeContext(vi, { data: viewOf(THREE), state: {} });
+      await upgrades.inputs['upgrade-sort'](ctx, 'setups');
+      expect(ctx.state.upgradeSort).toBe('setups');
+      expect(ctx.reload).toHaveBeenCalledTimes(1);
+      await upgrades.inputs['upgrade-sort'](ctx, 'bogus');
+      expect(ctx.state.upgradeSort).toBe('setups');
+    });
+
+    it('an ironman cannot pick a price order through the handler', async () => {
+      const ctx = fakeContext(vi, { data: viewOf(THREE, { ironman: true }), state: {} });
+      await upgrades.inputs['upgrade-sort'](ctx, 'price');
+      expect(ctx.state.upgradeSort).toBeUndefined();
       expect(ctx.reload).not.toHaveBeenCalled();
     });
   });

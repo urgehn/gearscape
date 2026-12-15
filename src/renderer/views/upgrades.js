@@ -52,6 +52,21 @@ const STYLE_FILTERS = Object.freeze([
 ]);
 const COMBAT_STYLES = STYLE_FILTERS.map(([key]) => key);
 
+// The orders the list can be shown in: [key, label]. 'best' is the order the main process sends
+// (its weighted pick). The others reorder the entries within each group, so the groups and the
+// bands of "Worth saving for" stay. The price orders are not offered to an ironman, who buys
+// nothing and reads no price.
+const UPGRADE_SORTS = Object.freeze([
+  Object.freeze(['best', 'Best picks']),
+  Object.freeze(['setups', 'Most setups']),
+  Object.freeze(['price', 'Lowest price']),
+  Object.freeze(['perSetup', 'Price per setup']),
+]);
+const PRICE_SORTS = ['price', 'perSetup'];
+const sortKeys = (ironman) => UPGRADE_SORTS.filter(([key]) => ironman !== true || !PRICE_SORTS.includes(key));
+// The order in force: state.upgradeSort when it is one the account can use, else 'best'.
+const sortOf = (state, ironman) => (sortKeys(ironman).some(([key]) => key === state?.upgradeSort) ? state.upgradeSort : 'best');
+
 // The slot an item is worn in, by the key of the list.
 const SLOT_LABELS = {
   weapon: 'Weapon',
@@ -119,10 +134,30 @@ function shownOf(state, group) {
   const shown = flagsOf(state, 'shown')[groupId(group)];
   return Number.isInteger(shown) && shown >= first ? shown : first;
 }
-const shownEntries = (state, group) => entriesOf(group).slice(0, shownOf(state, group));
+// How many bosses an entry is better at: the places listed under it. The sort by "most setups"
+// and the price-per-setup both read this.
+const placeCount = (entry) => records(entry.at).length;
+// The entries of a group in the order chosen; the main-process order for 'best'. Ties keep the
+// main-process order, so a re-sort never shuffles equals. 'price' and 'perSetup' put an entry of
+// no known price last. The counts and which entries belong to the group are unchanged; only order.
+function orderedEntries(group, state, ironman) {
+  const entries = entriesOf(group);
+  const sort = sortOf(state, ironman);
+  if (sort === 'best') return entries;
+  const rank = {
+    setups: (entry) => -placeCount(entry),
+    price: (entry) => (isPrice(entry.price) ? entry.price : Infinity),
+    perSetup: (entry) => (isPrice(entry.price) && placeCount(entry) > 0 ? entry.price / placeCount(entry) : Infinity),
+  }[sort];
+  return entries
+    .map((entry, i) => ({ entry, i }))
+    .sort((a, b) => rank(a.entry) - rank(b.entry) || a.i - b.i)
+    .map((pair) => pair.entry);
+}
+const shownEntries = (state, group, ironman) => orderedEntries(group, state, ironman).slice(0, shownOf(state, group));
 
 // The entries on screen, and the one of them an id names (a data-item); null for one not on screen.
-const onScreen = (view, state) => groupsOf(view).flatMap((group) => shownEntries(state, group));
+const onScreen = (view, state) => groupsOf(view).flatMap((group) => shownEntries(state, group, view?.ironman === true));
 const entryOf = (view, state, item) => (isDigits(item) ? onScreen(view, state).find((entry) => String(entry.id) === item) ?? null : null);
 const isOpen = (state, entry) => flagsOf(state, 'opened')[String(entry.id)] === true;
 const allPlaces = (state, entry) => flagsOf(state, 'places')[String(entry.id)] === true;
@@ -199,8 +234,8 @@ const groupName = (group) => (group.key === 'save' ? `${group.heading}, ${bandTi
 
 // The rows a group shows, and "Show more" where it holds more, named by the group for a reader that hears
 // the button alone.
-function rowsOf(group, state) {
-  const shown = shownEntries(state, group);
+function rowsOf(group, state, ironman) {
+  const shown = shownEntries(state, group, ironman);
   const id = groupId(group);
   return html`<div class="upgrade-rows">${shown.map((entry) => entryRow(entry, state))}</div>${
     entriesOf(group).length > shown.length
@@ -215,13 +250,14 @@ const card = (key, heading, n, content) => html`<section class="card upgrades-gr
 // The groups as cards, in the order the main process sends them. The bands of "Worth saving for" stand
 // in one card under quiet headings, so that no heading stands twice.
 function cards(view, state) {
+  const ironman = view.ironman === true;
   const groups = groupsOf(view).filter((group) => entriesOf(group).length > 0);
   const bands = groups.filter((group) => group.key === 'save');
   return groups.map((group) => {
-    if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state));
+    if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state, ironman));
     if (group !== bands[0]) return '';
     const total = bands.reduce((sum, band) => sum + entriesOf(band).length, 0);
-    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>${bandTitle(band)}</div>${rowsOf(band, state)}</div>`));
+    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>${bandTitle(band)}</div>${rowsOf(band, state, ironman)}</div>`));
   });
 }
 
@@ -236,6 +272,17 @@ function noneOf(view, now) {
 // What was left out is said under the list, and under "No upgrades found" too: nothing found is then not
 // all there is. The style filter cuts the groups to one style or more; where it leaves nothing, a line of
 // its own says so, so that an empty page is not read as no upgrades at all.
+// The control that orders the list. Drawn only where the list, before the style filter, holds an
+// entry, as the style bar is, so an empty page carries no control. The order lives for the session.
+function sortBar(view, state) {
+  if (!groupsOf(view).some((group) => entriesOf(group).length > 0)) return '';
+  const ironman = view.ironman === true;
+  const current = sortOf(state, ironman);
+  return html`<div class="upgrades-sort"><label class="upgrades-sort-label" for="upgrade-sort">Sort</label><select class="input-full input-inline" id="upgrade-sort" data-input="upgrade-sort">${
+    sortKeys(ironman).map(([key, label]) => html`<option value="${key}"${key === current ? html` selected` : ''}>${label}</option>`)
+  }</select></div>`;
+}
+
 function listView(view, state) {
   const filtered = forStyles(view, state);
   const listedAll = groupsOf(view).some((group) => entriesOf(group).length > 0);
@@ -245,7 +292,8 @@ function listView(view, state) {
     ${bankChip(view.bank, state.now)}
     ${facts(view, state.now)}
     ${styleBar(view, state)}
-    ${listed ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
+    ${sortBar(view, state)}
+    ${listed && sortOf(state, view.ironman === true) === 'best' ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
     ${cards(filtered, state)}
     ${noneOf(view, state.now)}
     ${listedAll && !listed ? emptyState(NONE_FOR_STYLE_TITLE, NONE_FOR_STYLE_TEXT) : ''}
@@ -367,12 +415,21 @@ const view = {
     },
   },
 
-  // The boxes of the style filter. Each turns its style on or off and shows the list again; the state
-  // lives for the session and is tied to the account like the rows opened and how much is shown.
-  inputs: Object.fromEntries(STYLE_FILTERS.map(([key, , input]) => [input, (ctx, value) => {
-    ctx.state.styles = { ...flagsOf(ctx.state, 'styles'), [key]: value === true };
-    return ctx.reload();
-  }])),
+  // The boxes of the style filter, and the order select. A style box turns its style on or off; the
+  // select changes the order. Both show the list again. The style flags are tied to the account like
+  // the rows opened; the order is a plain preference, so it is not cleared when the account changes.
+  inputs: {
+    'upgrade-sort'(ctx, value) {
+      const ironman = ctx.data?.upgrades?.ironman === true;
+      if (!sortKeys(ironman).some(([key]) => key === value)) return undefined;
+      ctx.state.upgradeSort = value;
+      return ctx.reload();
+    },
+    ...Object.fromEntries(STYLE_FILTERS.map(([key, , input]) => [input, (ctx, value) => {
+      ctx.state.styles = { ...flagsOf(ctx.state, 'styles'), [key]: value === true };
+      return ctx.reload();
+    }])),
+  },
 
   // What a smoke run does once the view is on screen: it opens the first entry that is better at a boss,
   // where the page must name its places, and opens that boss on the setup the item is worn in, where the
