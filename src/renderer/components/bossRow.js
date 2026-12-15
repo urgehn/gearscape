@@ -115,3 +115,26 @@ export function compactRow(row, { now, open = false, full = false, favorite = fa
     why.length === 0 ? '' : html`<div class="boss-why">${why}</div>`
   }${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;
 }
+
+// The marks that stand on the portrait of a tile. Inline pictures, never a glyph: they take the
+// colour of their state from the stylesheet.
+const LOCK_ICON = html`<svg class="bc-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>`;
+const CAUTION_ICON = html`<svg class="bc-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 3 20h18L12 4z"></path><path d="M12 10v4"></path><path d="M12 17.5v.01"></path></svg>`;
+
+// row: a row of a BossListView. parts: as compactRow's. → markup of the row as a tile of the grid of
+// the list, with the id 'boss-row-<key>': the portrait with the favorite star in its corner (and a
+// lock over it for a boss that is locked, a mark for one that needs care), then the name, which is
+// the one button that opens the boss and whose area is the whole tile, the state and the tags, the
+// facts and the control that shows what is behind the tile, then why the boss is not ready (as
+// quiet as the row's second line). An open tile takes a full line of the grid.
+export function bossTile(row, { now, open = false, full = false, favorite = false, badges = '', body = '' }) {
+  const why = whyOf(row).map((entry) => quietReasonLine(entry, now)).filter((line) => line !== '');
+  const { facts, cards } = bossFacts(row, now);
+  const locked = row.state === 'locked';
+  const flags = `${full ? ' boss-card-full' : ''}${locked ? ' bc-locked' : ''}${open ? ' boss-card-open' : ''}`;
+  return html`<section class="boss-card${flags}" id="boss-row-${row.key}"><div class="bc-portrait">${bossPortrait(row, 'card')}${
+    locked ? html`<div class="bc-lock-overlay">${LOCK_ICON}<span class="bc-lock-label">Locked</span></div>` : ''
+  }${row.state === 'caution' ? html`<span class="bc-caution-badge" aria-hidden="true">${CAUTION_ICON}</span>` : ''}${favoriteStar(row, favorite)}</div><div class="bc-body"><button type="button" class="boss-open bc-open" data-action="open-boss" data-boss="${row.key}"><span class="boss-name">${row.name}</span></button><div class="bc-tags">${badges}</div><div class="bc-foot">${facts}<button type="button" class="btn btn-sm boss-more-btn" id="boss-more-${row.key}" data-action="boss-more" data-boss="${row.key}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${open ? 'Less' : 'More'} about ${row.name}"><span class="boss-more-sign" aria-hidden="true"></span></button></div>${
+    why.length === 0 ? '' : html`<div class="bc-why">${why}</div>`
+  }</div>${open ? html`<div class="boss-more">${body}</div>` : ''}${cards}</section>`;
+}

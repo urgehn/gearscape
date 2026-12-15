@@ -385,20 +385,27 @@ describe('the navigation', () => {
 });
 
 describe('the boss list', () => {
-  it('gives a collapsed row the head of a row in full: same inset, the name in the same letters', () => {
-    const inset = styleOf('.boss-row-full', 'padding').split(' ').at(-1);
-
-    expect(inset).toBe('14px');
-    expect(styleOf('.boss-row', 'padding-left')).toBe(inset);
-    expect(styleOf('.boss-row', 'padding-right')).toBe(inset);
+  it('gives a tile that is not ready the inset and the name of one in full: the name in the same letters', () => {
+    // The tile in full (ready, caution) stands on the card, the others on the raised surface.
+    expect(styleOf('.boss-card', 'background')).toBe('var(--sheen), var(--surface-raised)');
+    expect(styleOf('.boss-card-full', 'background')).toBe('var(--sheen), var(--surface-card)');
+    expect(styleOf('.boss-card', 'border')).toBe('1px solid var(--line)');
+    expect(styleOf('.boss-card', 'box-shadow')).toBe('var(--edge-light)');
+    expect(styleOf('.boss-card-full', 'box-shadow')).toBe('var(--edge-light), var(--shadow-rest)');
+    // The name is shared with the rows of the Dashboard.
     expect(styleOf('.boss-name', 'color')).toBe('var(--text-white)');
     expect(styleOf('.boss-name', 'font-family')).toBe('var(--font-display)');
-    const [short, full] = [styleOf('.boss-name', 'font-size'), styleOf('.boss-row-full .boss-name', 'font-size')].map(parseFloat);
-    expect(full - short).toBeGreaterThanOrEqual(0);
-    expect(full - short).toBeLessThanOrEqual(1);
-    // The name is what a row is found by: what stops the account is not set bolder than it.
-    expect(styleOf('.boss-row:not(.boss-row-full) .reason-block', 'font-weight')).toBe('400');
     expect(Number(styleOf('.boss-name', 'font-weight'))).toBeGreaterThan(400);
+    // The locked and the caution marks are of the tokens of their states.
+    expect(styleOf('.bc-lock-overlay', 'color')).toBe('var(--state-locked)');
+    expect(styleOf('.bc-caution-badge', 'color')).toBe('var(--state-caution)');
+    expect(styleOf('.bc-caution-badge', 'border')).toBe('1px solid var(--state-caution)');
+    // The state of a tile is a dot, and a ring where it is not known, as in a row.
+    expect(styleOf('.bc-tags > .badge::before', 'background')).toBe('currentColor');
+    expect(styleOf('.bc-tags > .badge-muted::before', 'background')).toBe('transparent');
+    expect(styleOf('.bc-tags > .badge-muted::before', 'box-shadow')).toContain('currentColor');
+    // What stops the account is said under the name in the weight of the page's text.
+    expect(styleOf('.bc-why .reason', 'font-size')).toBe('12px');
   });
 
   it('keeps the bar above it in sight, against the top of the content area', () => {
@@ -449,6 +456,7 @@ describe('the boss list', () => {
     expect(pixels(styleOf('.boss-bar:has(> .boss-filter-line) ~ .boss-list', 'scroll-margin-top'))).toBe(bar + gap + control + below);
     expect(pixels(styleOf('.boss-list .btn', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
     expect(pixels(styleOf('.boss-list .boss-open', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
+    expect(pixels(styleOf('.boss-list .boss-card', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
   });
 
   it('stands the lists of a boss one under the other, each parted from the one above by a line', () => {
@@ -498,7 +506,7 @@ describe('the Slayer view and the Dashboard', () => {
   it('give a ready boss the tile and the name of the boss list as one button, its tier right after it and its sentence under the name', () => {
     const [open, tags] = styleOf('.ready-bosses .boss-head', 'grid-template-columns').split(/ (?![^(]*\))/);
     expect([open, tags]).toEqual(['minmax(0, max-content)', 'minmax(0, 1fr)']);
-    // The button lays the tile and the name out as a row of the list does.
+    // The button lays the tile and the name out as a row of the Dashboard does (the tiles of the Bosses list set their own).
     const [tile] = styleOf('.boss-open', 'grid-template-columns').split(' ');
     expect(tile).toBe(styleOf('.boss-portrait-row', 'width'));
     expect(pixels(styleOf('.ready-bosses .boss-head + .reason', 'margin-left'))).toBe(pixels(tile) + pixels(styleOf('.boss-open', 'column-gap')));

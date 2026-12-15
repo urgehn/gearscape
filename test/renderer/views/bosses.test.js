@@ -40,9 +40,9 @@ const attributes = (markup, name) => [...markup.matchAll(new RegExp(`\\s${name}=
 // boss that is ready or needs care, which stand on the surface of a card, and the others. What a
 // row shows ends where the cards of its facts begin (bossRows.test.js reads those).
 const shownPart = (part) => (part.includes('<div class="tip" ') ? part.slice(0, part.indexOf('<div class="tip" ')) : part);
-const rowsIn = (markup) => markup.split('<section class="boss-row').slice(1).map((part) => shownPart(part.slice(0, part.indexOf('</section>'))));
-const fullRows = (markup) => rowsIn(markup).filter((row) => row.startsWith(' boss-row-full'));
-const shortRows = (markup) => rowsIn(markup).filter((row) => !row.startsWith(' boss-row-full'));
+const rowsIn = (markup) => markup.split('<section class="boss-card').slice(1).map((part) => shownPart(part.slice(0, part.indexOf('</section>'))));
+const fullRows = (markup) => rowsIn(markup).filter((row) => row.startsWith(' boss-card-full'));
+const shortRows = (markup) => rowsIn(markup).filter((row) => !row.startsWith(' boss-card-full'));
 // The state of the view with what is behind the "more" control of these rows shown.
 const moreOf = (...keys) => ({ more: Object.fromEntries(keys.map((key) => [key, true])) });
 const nameIn = (row) => row.match(/<span class="boss-name">([^<]*)<\/span>/)[1];
@@ -553,13 +553,15 @@ describe('bosses view', () => {
     });
 
     it('gives every row the same head, whatever its state: the button of portrait and name, state, tier, facts, the control', () => {
-      const head = (row) => row.match(/<div class="boss-head">.*?<\/div>/)[0].replace(/>[^<]+</g, '><');
+      // The tile without what only some states add (the flags of its class, the lock, the caution mark) and without
+      // what stands under its controls (the line of why).
+      const head = (row) => row.replace(/^[^>]*>/, '').replace(/<div class="bc-lock-overlay">.*?<\/svg><span[^>]*>[^<]*<\/span><\/div>|<span class="bc-caution-badge".*?<\/svg><\/span>/g, '').split('<div class="bc-why">')[0].replace(/(<\/div>)+$/, '').replace(/>[^<]+</g, '><');
       const markup = render({ list: listWith(fourRows()), setup: null });
       const heads = [...fullRows(markup), ...shortRows(markup)].map(head);
 
       // The same elements in the same order, whatever they say.
       expect(new Set(heads.map((text) => text.replace(/badge-[a-z]+|(?:data-boss|data-url|data-tip|aria-describedby|id|title|aria-label)="[^"]*"/g, ''))).size).toBe(1);
-      expect(heads[0]).toMatch(/^<div class="boss-head"><button type="button" class="boss-open" data-action="open-boss" data-boss="[^"]*"><span class="boss-portrait boss-portrait-row[^"]*"[^>]*>(?:<img [^>]*>)?<span class="boss-initials"[^>]*><\/span><\/span><span class="boss-name"><\/span><\/button><span class="badge badge-[a-z]+"><\/span><span class="boss-tags"><span class="badge badge-blue"><\/span><\/span><span class="boss-facts">.*<span class="boss-actions">/);
+      expect(heads[0]).toMatch(/^<div class="bc-portrait"><span class="boss-portrait boss-portrait-card[^"]*"[^>]*>(?:<img [^>]*>)?<span class="boss-initials"[^>]*><\/span><\/span>.*<button type="button" class="boss-fav[^>]*>.*<div class="bc-body"><button type="button" class="boss-open bc-open" data-action="open-boss" data-boss="[^"]*"><span class="boss-name"><\/span><\/button><div class="bc-tags"><span class="badge badge-[a-z]+"><\/span><span class="boss-tags"><span class="badge badge-blue"><\/span><\/span><\/div><div class="bc-foot"><span class="boss-facts">.*<button type="button" class="btn btn-sm boss-more-btn"/);
       // A boss the ladder does not list has no tier to show, in either kind of row.
       const offLadder = render({ list: listWith([bossRow('a', 'ready', { name: 'A', tier: null }), bossRow('b', 'locked', { name: 'B', tier: null })]), setup: null });
       expect([...fullRows(offLadder), ...shortRows(offLadder)].map(badgesIn)).toEqual([['Ready'], ['Locked']]);
@@ -785,7 +787,7 @@ describe('bosses view', () => {
       const rows = [bossRow('vorkath', 'ready', { name: 'Vorkath', hasSetup: true }), bossRow('giant-mole', 'ready', { name: 'Giant Mole' }),
         bossRow('zulrah', 'locked', { name: 'Zulrah', hasSetup: true }), bossRow('obor', 'unknown', { name: 'Obor' })];
       const markup = render({ list: listWith(rows), setup: null });
-      const open = (key, name) => `<button type="button" class="boss-open" data-action="open-boss" data-boss="${key}"><span class="boss-portrait boss-portrait-row`;
+      const open = (key) => `<button type="button" class="boss-open bc-open" data-action="open-boss" data-boss="${key}"><span class="boss-name">`;
 
       // A to Z: Giant Mole and Vorkath in full, Obor and Zulrah collapsed. A boss without a gear
       // table is opened the same way: its lists are read nowhere else.
@@ -793,7 +795,7 @@ describe('bosses view', () => {
       expect(fullRows(markup)[0]).toContain(open('giant-mole'));
       expect(shortRows(markup)[1]).toContain(open('zulrah'));
       expect(shortRows(markup)[0]).toContain(open('obor'));
-      expect(fullRows(markup)[1]).toMatch(/data-boss="vorkath"><span class="boss-portrait[^]*?<\/span><\/span><span class="boss-name">Vorkath<\/span><\/button>/);
+      expect(fullRows(markup)[1]).toMatch(/<div class="bc-portrait"><span class="boss-portrait boss-portrait-card[^]*?<button type="button" class="boss-open bc-open" data-action="open-boss" data-boss="vorkath"><span class="boss-name">Vorkath<\/span><\/button>/);
       expect(count(markup, 'data-action="open-boss"')).toBe(4);
       // No word changes from row to row, and the wiki is a way of the page of the boss.
       expect(markup).not.toMatch(/>(?:Setup|Details|Wiki)<\/button>/);
@@ -825,7 +827,7 @@ describe('bosses view', () => {
       expect(badgesIn(byName.get('Vorkath'))).toEqual(['Ready', 'Hard', 'On task']);
       expect(badgesIn(byName.get('Obor'))).toEqual(['Locked', 'Hard', 'On task']);
       expect(byName.get('Vorkath')).toMatch(
-        /<span class="boss-name">Vorkath<\/span><\/button><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><span class="badge badge-gold">On task<\/span><\/span>/,
+        /<span class="boss-name">Vorkath<\/span><\/button><div class="bc-tags"><span class="badge badge-green">Ready<\/span><span class="boss-tags"><span class="badge badge-blue">Hard<\/span><span class="badge badge-gold">On task<\/span><\/span>/,
       );
       // Off task, and a task that is not known, carry nothing: unknown is not yes.
       for (const name of ['Zulrah', 'Scorpia', 'Kraken']) expect(byName.get(name), name).not.toContain('On task');
@@ -1062,7 +1064,7 @@ describe('bosses view', () => {
       expect(rowNames(gwd)).toEqual(['Commander Zilyana', 'General Graardor', 'Kree&#39;arra', 'K&#39;ril Tsutsaroth', 'Nex']);
       expect(counted(gwd)).toBe('5 of 71');
       // The count stands inside the list, in front of its rows, so a search replaces it with them.
-      expect(gwd).toContain('<div class="boss-list" id="boss-list"><div class="boss-count" role="status">5 of 71</div><section class="boss-row');
+      expect(gwd).toContain('<div class="boss-list" id="boss-list"><div class="boss-count" role="status">5 of 71</div><div class="boss-grid"><section class="boss-card');
     });
 
     it('combines with the filters and keeps the order chosen', () => {
@@ -2386,5 +2388,53 @@ describe('bosses view: the paywall', () => {
     const markup = render({ list: bossList(), setup: bare }, { open: 'vorkath' });
     expect(markup).toContain('setup-panel');
     expect(markup).not.toContain(NUDGE);
+  });
+});
+
+describe('bosses view: the tile grid', () => {
+  const listOfRows = (rows) => bossList({ rows });
+  const tile = (markup, key) => {
+    const at = markup.indexOf(`id="boss-row-${key}"`);
+    const from = markup.lastIndexOf('<section', at);
+    return markup.slice(from, markup.indexOf('</section>', at) + '</section>'.length);
+  };
+  const sample = (key, state, extra = {}) => ({
+    bossKey: key, state, stateReason: reason('REQ_MET', { text: 'Hitpoints 70' }), tier: 'Hard', hard: [], soft: [], gear: null, supplies: [],
+    experience: { kc: null, pb: null, ca: null, reason: reason('EXPERIENCE_NONE') }, guide: null, positives: [],
+    blockers: state === 'locked' ? [reason('REQ_MISSING', { text: 'Slayer 87', have: 80 })] : [],
+    cautions: [], unknowns: [], key, name: key, wikiPage: key, strategyPage: `${key}/Strategies`, activityId: `boss:${key}`, hasSetup: false, ...extra,
+  });
+
+  it('draws the list as a grid of tiles with a portrait each', () => {
+    const markup = render({ list: listOfRows([sample('a', 'ready'), sample('b', 'locked')]), setup: null });
+
+    expect(markup).toContain('<div class="boss-grid">');
+    expect(count(markup, '<section class="boss-card')).toBe(2);
+    expect(count(markup, '<div class="bc-portrait">')).toBe(2);
+    expect(markup).toContain('boss-portrait-card');
+    expect(markup).not.toContain('<section class="boss-row');
+  });
+
+  it('a locked boss keeps its lock and its open action; a caution has its badge', () => {
+    const markup = render({ list: listOfRows([sample('a', 'ready'), sample('b', 'locked'), sample('c', 'caution')]), setup: null });
+
+    expect(tile(markup, 'b')).toMatch(/^<section class="boss-card[^"]* bc-locked"/);
+    expect(tile(markup, 'b')).toContain('<div class="bc-lock-overlay"><svg');
+    expect(tile(markup, 'b')).toContain('<span class="bc-lock-label">Locked</span>');
+    expect(tile(markup, 'b')).toContain('data-action="open-boss" data-boss="b"');
+    expect(tile(markup, 'a')).not.toContain('bc-lock-overlay');
+    expect(tile(markup, 'c')).toContain('<span class="bc-caution-badge" aria-hidden="true"><svg');
+    expect(tile(markup, 'a')).not.toContain('bc-caution-badge');
+  });
+
+  it('a tile keeps the fold: boss-more with aria-expanded, the why line inside it', () => {
+    const closed = render({ list: listOfRows([sample('b', 'locked')]), setup: null });
+    const open = render({ list: listOfRows([sample('b', 'locked')]), setup: null }, { more: { b: true } });
+
+    expect(tile(closed, 'b')).toContain('data-action="boss-more" data-boss="b" aria-expanded="false"');
+    expect(tile(open, 'b')).toContain('data-action="boss-more" data-boss="b" aria-expanded="true"');
+    expect(tile(closed, 'b')).toContain('<div class="bc-why">');
+    expect(tile(open, 'b')).toContain('<div class="boss-more">');
+    expect(tile(closed, 'b')).not.toContain('<div class="boss-more">');
   });
 });

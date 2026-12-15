@@ -22,6 +22,182 @@
   gap: 8px;
 }
 
+/* The bosses as a grid of tall tiles (components/bossRow.js, bossTile): a portrait on top and, under
+   it, the name, the state and the tags, the facts and why the boss is not ready. The name is the
+   one button that opens the boss and its area is the whole tile; the star and the control of
+   "more" stand above that area. An open tile takes a line of the grid for what is behind it. */
+.boss-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.boss-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--sheen), var(--surface-raised);
+  box-shadow: var(--edge-light);
+}
+
+.boss-card-full {
+  background: var(--sheen), var(--surface-card);
+  box-shadow: var(--edge-light), var(--shadow-rest);
+}
+
+.boss-card-open { grid-column: 1 / -1; }
+
+.bc-portrait {
+  position: relative;
+  display: flex;
+  height: 90px;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--line-faint);
+}
+
+/* The tile of the portrait fills the portrait of the card, edge to edge. */
+.bc-portrait .boss-portrait {
+  border: 0;
+  border-radius: 0;
+}
+
+/* A boss that is locked is dimmed under its lock. */
+.bc-locked .bc-portrait .boss-portrait { opacity: 0.35; }
+
+.bc-lock-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--state-locked);
+  pointer-events: none;
+}
+
+.bc-lock-label {
+  font-size: var(--text-min);
+  font-weight: 700;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+}
+
+/* A boss that needs care carries a small mark at the corner of its portrait. */
+.bc-caution-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--state-caution);
+  border-radius: 50%;
+  background: var(--surface-card);
+  color: var(--state-caution);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+/* The star stands in the corner of the portrait, above the area of the name's button. */
+.bc-portrait .boss-fav {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 2;
+  width: 28px;
+  height: 28px;
+  background: var(--surface-card);
+  border: 1px solid var(--line-faint);
+}
+
+.bc-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 12px;
+}
+
+/* The button of the name is as large as the tile: its pseudo-element covers it. */
+.boss-card .bc-open {
+  display: block;
+  width: 100%;
+}
+
+.bc-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.bc-open:focus-visible { outline: none; }
+.bc-open:focus-visible::after { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
+.boss-card:has(.bc-open:hover) { border-color: var(--accent-line); }
+
+.boss-card .boss-name { overflow-wrap: anywhere; }
+
+.bc-tags,
+.bc-tags .boss-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bc-tags:empty { display: none; }
+
+/* The facts wrap where the tile is narrow; the control stands at the end of their line, above the
+   area of the name's button, as the facts do (they show their card under the pointer). */
+.bc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.bc-foot > * { position: relative; z-index: 2; }
+.bc-foot .boss-more-btn { margin-left: auto; }
+
+.boss-card .boss-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* Why the boss is not ready: two lines, and the rest where the tile is opened. */
+.bc-why {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.bc-why .reason { font-size: 12px; }
+.boss-card-open .bc-why { display: block; overflow: visible; }
+
+.boss-card .boss-more {
+  margin: 0 12px 12px;
+}
+
+@media (max-width: 1099px) {
+  .boss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 679px) {
+  .boss-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 .boss-row {
   display: flex;
   flex-direction: column;

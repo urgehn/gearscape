@@ -19,7 +19,7 @@ import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
-import { bossFacts, compactRow, favoriteStar, whyOf } from '../components/bossRow.js';
+import { bossFacts, bossTile, favoriteStar, whyOf } from '../components/bossRow.js';
 import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, smokeSeesRisk, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { unlockNudge } from '../components/unlockNudge.js';
@@ -307,13 +307,13 @@ function rowMore(row, now) {
   return html`${bossLines(row, now, quietReasonLine)}${order.map((reasons) => quietReasonList(fresh(reasons), now))}${levels(row.soft)}`;
 }
 
-// One row of the list, compact (components/bossRow.js). Its name opens the boss: the lists in
-// full are read there, the setup where the wiki has a gear table, and the way to the wiki. A row
-// that is ready or needs care keeps the surface of a card, so those rows stand out of the list. A
-// state that is none of the four is not known.
+// One tile of the grid of the list (components/bossRow.js). Its name opens the boss, and the tile
+// is that button's area: the lists in full are read there, the setup where the wiki has a gear
+// table, and the way to the wiki. A tile that is ready or needs care keeps the surface of a card,
+// so those tiles stand out of the grid. A state that is none of the four is not known.
 function listRow(row, state, favorites) {
   const open = moreOpen(state, row.key);
-  return compactRow(row, {
+  return bossTile(row, {
     now: state.now,
     open,
     full: FULL_STATES.includes(row.state),
@@ -349,7 +349,7 @@ function bossRows(list, state, sort, favorites = new Set()) {
       : groupRows(shown, sort).map(
           (group) =>
             // The class is that of the heading "Not yet", which was the only one for a while.
-            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}${group.rows.map((row) => listRow(row, state, favorites))}`,
+            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}<div class="boss-grid">${group.rows.map((row) => listRow(row, state, favorites))}</div>`,
         )
   }`;
 }

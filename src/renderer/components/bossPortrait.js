@@ -32,8 +32,9 @@ import { initialsOf, wikiImageUrl, wikiThumbUrl } from './itemIcon.js';
 // The two tiles: in a row of the list and in the head of a boss, each with its width and height
 // in CSS pixels. The class is written out in full: the stylesheet check looks for each class
 // name in the source.
-export const PORTRAIT_SIZES = Object.freeze({ row: 32, head: 64 });
-const TILE_CLASSES = { row: 'boss-portrait-row', head: 'boss-portrait-head' };
+// The card of the grid of the list is 90 px high and as wide as its tile (boss-portrait.css).
+export const PORTRAIT_SIZES = Object.freeze({ row: 32, head: 64, card: 90 });
+const TILE_CLASSES = { row: 'boss-portrait-row', head: 'boss-portrait-head', card: 'boss-portrait-card' };
 // The edge of the tile (boss-portrait.css): a picture stands inside it.
 export const TILE_BORDER = 1;
 // The copy of the wiki is this many times as wide as the tile.
@@ -63,7 +64,8 @@ function wikiPicture(image, side) {
 
 // boss: { key, name, image }, a row of the boss list or the boss of its page: its key (for
 // RuneLite's icon), its name (for its initials) and the wiki file of its picture (null for none).
-// size: 'row' | 'head'. → markup of the tile.
+// size: 'row' | 'head' | 'card' (the card draws as the head does: the wiki's render first).
+// → markup of the tile.
 export function bossPortrait(boss, size = 'row') {
   const box = Object.hasOwn(PORTRAIT_SIZES, size) ? size : 'row';
   const side = PORTRAIT_SIZES[box];

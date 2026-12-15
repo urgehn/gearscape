@@ -101,7 +101,9 @@ describe('bossPortrait in the head of a boss', () => {
     // 24 by 22 pixels twice is 48 by 44; three times (72) would not fit into 62.
     expect(Math.floor(inside / 24)).toBe(2);
     expect(draw(boss('chambers-of-xeric', 'Chambers of Xeric', null), 'head')).toContain('width="48" height="44"');
-    expect(PORTRAIT_SIZES).toEqual({ row: 32, head: 64 });
+    expect(PORTRAIT_SIZES).toEqual({ row: 32, head: 64, card: 90 });
+    // The icon in the card of the grid stands at three times its size (72 by 66), inside the tile.
+    expect(Math.floor((PORTRAIT_SIZES.card - 2 * TILE_BORDER) / 24)).toBe(3);
     // A size it does not know is the size of a row.
     expect(draw(boss('vorkath', 'Vorkath', 'Vorkath.png'), 'huge')).toBe(draw(boss('vorkath', 'Vorkath', 'Vorkath.png')));
   });
@@ -273,13 +275,11 @@ describe('the tile', () => {
   it('has a fixed size, so nothing moves while the picture arrives, and shows the picture whole', () => {
     expect([value('boss-portrait.css', '.boss-portrait-row', 'width'), value('boss-portrait.css', '.boss-portrait-row', 'height')]).toEqual(['32px', '32px']);
     expect([value('boss-portrait.css', '.boss-portrait-head', 'width'), value('boss-portrait.css', '.boss-portrait-head', 'height')]).toEqual(['64px', '64px']);
+    // The card of the grid is as wide as its tile and 90 px high.
+    expect([value('boss-portrait.css', '.boss-portrait-card', 'width'), value('boss-portrait.css', '.boss-portrait-card', 'height')]).toEqual(['100%', `${PORTRAIT_SIZES.card}px`]);
     expect(value('boss-portrait.css', '.boss-portrait', 'flex-shrink')).toBe('0');
     expect(value('boss-portrait.css', '.boss-portrait', 'border')).toBe(`${TILE_BORDER}px solid var(--line-faint)`);
     expect(value('boss-portrait.css', '.boss-portrait-img', 'object-fit')).toBe('contain');
-    // The first column of a row of the list is as wide as the tile, on a narrow window too.
-    for (const rule of sheetRules('boss-rows.css').filter((entry) => entry.selectors.includes('.boss-list .boss-head') && valueIn(entry, 'grid-template-columns') !== undefined)) {
-      expect(valueIn(rule, 'grid-template-columns').split(' ')[0]).toBe(`${PORTRAIT_SIZES.row}px`);
-    }
   });
 
   it('draws RuneLite\'s icon with hard pixels at the size of its element, which nothing stretches', () => {
@@ -295,16 +295,9 @@ describe('the tile', () => {
     }
   });
 
-  it('what stands under the first line of a row starts where the name does: past the tile and the gap of the line', () => {
-    const rows = sheetRules('boss-rows.css');
-    const gaps = rows.filter((rule) => rule.selectors.includes('.boss-list .boss-head') && valueIn(rule, 'column-gap') !== undefined);
-    // One gap for the wide line and the narrow one: the narrow window keeps it.
-    expect(gaps.map((rule) => [rule.media, valueIn(rule, 'column-gap')])).toEqual([[null, '12px']]);
-    const indent = `${PORTRAIT_SIZES.row + Number.parseFloat(valueIn(gaps[0], 'column-gap'))}px`;
-    for (const selector of ['.boss-list .boss-why', '.boss-list .boss-more']) {
-      const set = rows.filter((rule) => rule.selectors.includes(selector) && valueIn(rule, 'margin-left') !== undefined);
-      expect(set.map((rule) => [rule.media, valueIn(rule, 'margin-left')]), selector).toEqual([[null, indent]]);
-    }
+  it('the first column of a Dashboard row is as wide as the tile of a row', () => {
+    const open = sheetRules('boss-rows.css').find((rule) => rule.selectors.includes('.boss-open') && valueIn(rule, 'grid-template-columns') !== undefined);
+    expect(valueIn(open, 'grid-template-columns').split(' ')[0]).toBe(`${PORTRAIT_SIZES.row}px`);
   });
 
   it('is quiet: the ground and the edge of the box of an item initials, nothing that glows or answers the pointer', () => {
