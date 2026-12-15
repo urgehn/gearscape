@@ -146,7 +146,7 @@ describe('removing an account', () => {
       '<div class="account-confirm" role="group" aria-labelledby="account-confirm-text">' +
         `<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? ${QUESTION}</div>` +
         '<div class="account-confirm-actions">' +
-        `<button type="button" class="btn btn-sm account-confirm-remove" id="account-confirm-remove" data-action="account-remove" data-id="${IRON}">Remove</button>` +
+        `<button type="button" class="btn btn-sm btn-danger account-confirm-remove" id="account-confirm-remove" data-action="account-remove" data-id="${IRON}">Remove</button>` +
         `<button type="button" class="btn btn-sm" id="account-confirm-cancel" data-action="account-remove-cancel" data-id="${IRON}">Cancel</button>` +
         '</div></div>',
     );

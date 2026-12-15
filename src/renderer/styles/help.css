@@ -52,3 +52,13 @@
   color: var(--text-secondary);
   line-height: 1.5;
 }
+
+.faq-item:hover { border-color: var(--gold-dim); }
+
+.faq-item[open] { border-color: var(--gold); }
+
+.faq-q { font-size: 14px; color: var(--text-white); }
+
+.faq-item[open] .faq-q::after { border-color: var(--gold); }
+
+.faq-a { font-size: 13px; line-height: 1.6; }

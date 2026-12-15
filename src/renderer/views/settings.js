@@ -441,6 +441,7 @@ export default {
   // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }
   render(data, state) {
     return html`<div class="stack">
+      <div class="section-header"><div class="section-title">Settings</div><div class="section-desc">Folder, accounts, look and licence.</div></div>
       ${runeliteSection(data, state)}
       ${accountsSection(data, state)}
       ${appearanceSection(data)}
@@ -450,6 +451,7 @@ export default {
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
       ${licenseSection(data, state)}
       ${aboutSection(data, state)}
+      <div class="divider" role="separator"></div>
       ${ownerFooter(state)}
     </div>`;
   },

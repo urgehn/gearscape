@@ -75,7 +75,7 @@ function accountRow(account, { follow, pinned, online, prefix }) {
 
 // In the place of the row of the account the user asked to remove: the question, Remove and Cancel.
 function confirmRow(account, prefix) {
-  return html`<div class="account-confirm" role="group" aria-labelledby="${prefix}-confirm-text"><div class="account-confirm-text" id="${prefix}-confirm-text">Remove <strong>${nameOf(account)}</strong>? ${REMOVE_NOTE}</div><div class="account-confirm-actions"><button type="button" class="btn btn-sm account-confirm-remove" id="${prefix}-confirm-remove" data-action="account-remove" data-id="${account.id}">Remove</button><button type="button" class="btn btn-sm" id="${prefix}-confirm-cancel" data-action="account-remove-cancel" data-id="${account.id}">Cancel</button></div></div>`;
+  return html`<div class="account-confirm" role="group" aria-labelledby="${prefix}-confirm-text"><div class="account-confirm-text" id="${prefix}-confirm-text">Remove <strong>${nameOf(account)}</strong>? ${REMOVE_NOTE}</div><div class="account-confirm-actions"><button type="button" class="btn btn-sm btn-danger account-confirm-remove" id="${prefix}-confirm-remove" data-action="account-remove" data-id="${account.id}">Remove</button><button type="button" class="btn btn-sm" id="${prefix}-confirm-cancel" data-action="account-remove-cancel" data-id="${account.id}">Cancel</button></div></div>`;
 }
 
 // data: { settings, sync, accounts }: the settings of the app, the SyncState and the accounts

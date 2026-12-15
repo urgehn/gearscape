@@ -247,7 +247,7 @@ const view = {
     if (tabView === null) return connectPointer(NO_ACCOUNT_TEXT);
     const tab = drawnTab(data, state);
     const detail = shownDetail(data, state);
-    return html`<div class="stack">${tabsBar(tab)}${data.detailFailed === true ? html`<div class="note-box">${DETAIL_FAILED}</div>` : ''}${chips(tab, data, state.now)}${
+    return html`<div class="stack"><div class="section-header"><div class="section-title">Quests</div><div class="section-desc">Quests, diaries and combat tasks for this account.</div></div>${tabsBar(tab)}${data.detailFailed === true ? html`<div class="note-box">${DETAIL_FAILED}</div>` : ''}${chips(tab, data, state.now)}${
       detail === null ? tabBody(tab, tabView, state) : pageView(tab, tabView, detail, state)
     }</div>`;
   },

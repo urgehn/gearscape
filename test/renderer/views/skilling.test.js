@@ -512,3 +512,9 @@ describe('skilling view', () => {
     }
   });
 });
+
+describe('the Skilling section header', () => {
+  it('opens the grid with a section header', () => {
+    expect(render(skillingSample('grid'))).toContain('<div class="section-header"><div class="section-title">Skilling</div><div class="section-desc">');
+  });
+});

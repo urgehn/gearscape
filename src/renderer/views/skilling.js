@@ -122,6 +122,7 @@ const FIGHTING = html`<p class="skilling-fighting">Attack, Strength, Defence, Hi
 function gridView(list, now) {
   const skills = listOf(list.skills).filter(isRecord);
   return html`<div class="stack">
+    <div class="section-header"><div class="section-title">Skilling</div><div class="section-desc">Pick a skill to see its gear and setup.</div></div>
     ${notices(list)}
     ${bankChip(list.bank, now)}
     ${skills.length === 0 ? emptyState('No skills', 'The list of skills is empty.') : html`<div class="skilling-grid">${skills.map(skillTile)}</div>`}

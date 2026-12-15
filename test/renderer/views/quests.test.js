@@ -69,7 +69,7 @@ describe('quests view', () => {
     for (const tab of TAB_IDS) {
       const kind = { quests: 'quests', diaries: 'diaries', combat: 'combat' }[tab];
       const markup = render(questsSample(kind), { tab });
-      expect(markup).toMatch(/^<div class="stack"><div class="progress-tabs" role="group" aria-label="Part of Quests &amp; Diaries">/);
+      expect(markup).toMatch(/^<div class="stack"><div class="section-header"><div class="section-title">Quests<\/div><div class="section-desc">[^<]+<\/div><\/div><div class="progress-tabs" role="group" aria-label="Part of Quests &amp; Diaries">/);
       for (const [id, label] of QUESTS_TABS) {
         expect(markup).toContain(`<button type="button" class="setup-seg" id="quests-tab-${id}" data-action="quests-tab" data-tab="${id}" aria-pressed="${id === tab ? 'true' : 'false'}">${escapeHtml(label)}</button>`);
       }
@@ -388,7 +388,7 @@ describe('quests view', () => {
         .filter((piece) => !/^(?:Easy|Medium|Hard|Elite) .* Diary$/.test(piece))
         .filter((piece) => !piece.startsWith('Some wiki data is not downloaded yet') && !piece.startsWith('This page could not be shown'))
         // The freshness chips: the label of a section, its source and its age.
-        .filter((piece) => !['Skills', 'Bank', 'Diaries', 'Account Data Exporter'].includes(piece) && !/ ago$/.test(piece));
+        .filter((piece) => !['Skills', 'Bank', 'Diaries', 'Account Data Exporter', 'Quests', 'Quests, diaries and combat tasks for this account.'].includes(piece) && !/ ago$/.test(piece));
       expect(left, kind).toEqual([]);
     }
   });
@@ -477,5 +477,13 @@ describe('quests view', () => {
       render(data, { tab: data.tab, quest: QUEST_PAGES.quest, tier: QUEST_PAGES.tier });
       expect(data, kind).toEqual(before);
     }
+  });
+});
+
+describe('the Quests section header', () => {
+  it('opens with a section header above the tabs', () => {
+    const markup = render(questsSample('quests'));
+    expect(markup).toContain('<div class="section-header"><div class="section-title">Quests</div><div class="section-desc">');
+    expect(markup.indexOf('section-header')).toBeLessThan(markup.indexOf('progress-tabs'));
   });
 });

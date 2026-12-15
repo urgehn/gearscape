@@ -36,3 +36,12 @@ describe('the Help view', () => {
     expect(markup).not.toContain('91b0a0e7');
   });
 });
+
+describe('the Help view header and FAQ', () => {
+  const markup = toString(help.render(null, { now: 0 }));
+
+  it('opens with a section header and keeps all ten FAQ items', () => {
+    expect(markup).toContain('<div class="section-header"><div class="section-title">Help</div><div class="section-desc">');
+    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(10);
+  });
+});

@@ -66,7 +66,7 @@ export default {
   // Static: no data, no state. The markup opens with a tag (no leading whitespace) so the
   // index.test.js /^</ check holds.
   render() {
-    return html`<div class="stack faq">${FAQ.map(
+    return html`<div class="stack faq"><div class="section-header"><div class="section-title">Help</div><div class="section-desc">Quick answers about premium, keys and your data.</div></div>${FAQ.map(
       ({ q, a }) => html`<details class="faq-item"><summary class="faq-q">${q}</summary><p class="faq-a">${a}</p></details>`,
     )}</div>`;
   },

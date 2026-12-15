@@ -1107,3 +1107,13 @@ describe('the Licence section', () => {
     expect(broken.state).not.toHaveProperty('passphraseDraft');
   });
 });
+
+describe('the Settings section header', () => {
+  it('opens with a section header and still has the theme picker and the licence gate', () => {
+    const markup = render(settingsData());
+    expect(markup).toContain('<div class="section-header"><div class="section-title">Settings</div><div class="section-desc">');
+    expect(markup).toContain('id="settings-theme" data-input="theme"');
+    expect(markup).toContain('data-action="activate-license"');
+    expect(markup).toContain('<div class="divider" role="separator"></div>');
+  });
+});
