@@ -542,7 +542,10 @@ function guideButton(row) {
 function detail(row, data, state, favorites) {
   const { now } = state;
   const setup = setupOf(row, data, state);
-  const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
+  // On a locked paid boss the setup is withheld, so the gear fill (how much of the setup the bank
+  // covers) is shown too, as a taste of what the account already has toward it. The full loadout
+  // stays paid. An unlocked boss shows its gear on the setup below, so the header stays lean.
+  const { facts } = bossFacts(row, now, data.locked === true ? ['kc', 'ca', 'gp', 'gear'] : ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
     ${unlockBanner(row, now)}

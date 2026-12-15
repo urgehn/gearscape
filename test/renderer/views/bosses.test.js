@@ -2412,6 +2412,24 @@ describe('bosses view: the paywall', () => {
     expect(markup.split(NUDGE).length).toBe(2);
   });
 
+  it('a locked boss shows its gear coverage in the header, as a taste of the paid setup', async () => {
+    const geared = listWith([bossRow('vorkath', 'locked', { name: 'Vorkath', gear: { filled: 4, listed: 11, coverage: 0.36, weapon: null, higher: [], gaps: [] } })]);
+    const data = await bosses.load(fakeApi(geared, LOCKED, {}, LOCKED), { accountId: ACCOUNT, open: 'vorkath' });
+    const markup = render(data, { open: 'vorkath' });
+    // The gear fill (how much of the setup the bank covers) is shown, but the setup itself is paid.
+    expect(markup).toContain('boss-fact-gear');
+    expect(markup).toContain('4/11');
+    expect(markup).not.toContain('setup-panel');
+    expect(markup).toContain(NUDGE);
+  });
+
+  it('an unlocked boss keeps gear off the header, since the setup below shows it', async () => {
+    const geared = listWith([bossRow('vorkath', 'ready', { name: 'Vorkath', hasSetup: true, gear: { filled: 9, listed: 11, coverage: 0.82, weapon: null, higher: [], gaps: [] } })]);
+    const data = await bosses.load(fakeApi(geared, setupView('bank'), {}, travelSample('boss', { accountId: ACCOUNT })), { accountId: ACCOUNT, open: 'vorkath' });
+    const head = render(data, { open: 'vorkath' }).split('boss-title-card')[1].split('</section>')[0];
+    expect(head).not.toContain('boss-fact-gear');
+  });
+
   it('the list stays free of the nudge', () => {
     expect(render({ list: bossList(), setup: null })).not.toContain(NUDGE);
   });
