@@ -11,6 +11,9 @@ export const THEMES = Object.freeze([
   Object.freeze({ id: 'default', name: 'Steel & Gold' }),
   Object.freeze({ id: 'ember', name: 'Ember' }),
   Object.freeze({ id: 'frost', name: 'Frost' }),
+  Object.freeze({ id: 'midnight', name: 'Midnight' }),
+  Object.freeze({ id: 'verdant', name: 'Verdant' }),
+  Object.freeze({ id: 'rose', name: 'Rose' }),
 ]);
 
 export const THEME_IDS = Object.freeze(THEMES.map((theme) => theme.id));

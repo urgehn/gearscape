@@ -160,7 +160,7 @@ describe('settings view', () => {
 
     it('settings view: the Appearance card marks the stored theme, and the default for a value that names none', () => {
       expect(chosen(render(settingsData({ license: UNLOCKED, settings: appSettings({ theme: 'ember' }) })))).toEqual(['ember']);
-      expect(chosen(render(settingsData({ license: UNLOCKED, settings: appSettings({ theme: 'midnight' }) })))).toEqual(['default']);
+      expect(chosen(render(settingsData({ license: UNLOCKED, settings: appSettings({ theme: 'crimson' }) })))).toEqual(['default']);
     });
 
     it('settings view: theme stores the choice and shows the view again', async () => {
@@ -172,7 +172,7 @@ describe('settings view', () => {
       expect(ctx.reload).toHaveBeenCalledTimes(1);
 
       // A value that names no theme is stored as the default.
-      await settingsView.inputs.theme(ctx, 'midnight');
+      await settingsView.inputs.theme(ctx, 'crimson');
       expect(api.settings.set.mock.calls[1]).toEqual([{ theme: 'default' }]);
 
       // The view is shown again when saving failed, and the error is passed on.

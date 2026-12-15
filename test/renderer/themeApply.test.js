@@ -7,7 +7,7 @@ const fakeRoot = () => ({ dataset: {} });
 describe('renderer/theme.js', () => {
   it('re-exports the shared themes, so the renderer has one import', () => {
     expect(DEFAULT_THEME).toBe('default');
-    expect(THEMES.map((theme) => theme.id)).toEqual(['default', 'ember', 'frost']);
+    expect(THEMES.map((theme) => theme.id)).toEqual(['default', 'ember', 'frost', 'midnight', 'verdant', 'rose']);
     expect(themeOf('ember')).toBe('ember');
   });
 
@@ -28,7 +28,7 @@ describe('renderer/theme.js', () => {
     it('falls back to the default for a value that names no theme', () => {
       const root = fakeRoot();
       root.dataset.theme = 'ember';
-      applyTheme('midnight', root);
+      applyTheme('crimson', root);
       expect(root.dataset.theme).toBeUndefined();
     });
 
@@ -49,7 +49,7 @@ describe('renderer/theme.js', () => {
       expect(shownTheme('frost', true)).toBe('frost');
     });
     it('makes the default of a value that names no theme', () => {
-      expect(shownTheme('midnight', true)).toBe('default');
+      expect(shownTheme('crimson', true)).toBe('default');
       expect(shownTheme(undefined, false)).toBe('default');
     });
   });

@@ -59,3 +59,81 @@
   --text-secondary: #9db2cc;
   --text-muted: #899dba;
 }
+
+/* Midnight: a deep indigo ground and a violet accent, with cool borders and hairlines. */
+:root[data-theme='midnight'] {
+  --bg-darkest: #0a0812;
+  --bg-dark: #0f0c1a;
+  --bg-mid: #181328;
+  --bg-card: #1f1934;
+  --bg-card-hover: #2a2342;
+  --bg-input: #110d1e;
+
+  --border: #2d2546;
+  --border-light: #41345f;
+  --line-faint: rgba(150, 134, 190, 0.14);
+  --hairline: linear-gradient(90deg, rgba(150, 134, 190, 0), rgba(150, 134, 190, 0.3) 14%, rgba(150, 134, 190, 0.3) 86%, rgba(150, 134, 190, 0));
+
+  --gold: #a481e0;
+  --gold-light: #c4abf5;
+  --gold-dim: #5b4788;
+  --gold-rgb: 164, 129, 224;
+  --gold-light-rgb: 196, 171, 245;
+
+  --text-white: #f1ecfa;
+  --text-primary: #d4c8ec;
+  --text-secondary: #b4a6d6;
+  --text-muted: #9183bb;
+}
+
+/* Verdant: a cool forest ground and an emerald accent, with green borders and hairlines. */
+:root[data-theme='verdant'] {
+  --bg-darkest: #060b08;
+  --bg-dark: #0b120d;
+  --bg-mid: #121d16;
+  --bg-card: #17251b;
+  --bg-card-hover: #1f3124;
+  --bg-input: #0d140f;
+
+  --border: #24362a;
+  --border-light: #35503e;
+  --line-faint: rgba(130, 170, 145, 0.14);
+  --hairline: linear-gradient(90deg, rgba(130, 170, 145, 0), rgba(130, 170, 145, 0.3) 14%, rgba(130, 170, 145, 0.3) 86%, rgba(130, 170, 145, 0));
+
+  --gold: #3bb574;
+  --gold-light: #63d898;
+  --gold-dim: #236b45;
+  --gold-rgb: 59, 181, 116;
+  --gold-light-rgb: 99, 216, 152;
+
+  --text-white: #e9f4ec;
+  --text-primary: #c3dfcd;
+  --text-secondary: #a6ccb4;
+  --text-muted: #8bba9c;
+}
+
+/* Rose: a warm plum ground and a rose accent, with warm borders and hairlines. */
+:root[data-theme='rose'] {
+  --bg-darkest: #0f0810;
+  --bg-dark: #150b17;
+  --bg-mid: #211525;
+  --bg-card: #291b2e;
+  --bg-card-hover: #35243b;
+  --bg-input: #170d19;
+
+  --border: #3a2740;
+  --border-light: #513658;
+  --line-faint: rgba(190, 140, 175, 0.14);
+  --hairline: linear-gradient(90deg, rgba(190, 140, 175, 0), rgba(190, 140, 175, 0.3) 14%, rgba(190, 140, 175, 0.3) 86%, rgba(190, 140, 175, 0));
+
+  --gold: #d879b8;
+  --gold-light: #f09ad0;
+  --gold-dim: #7c3f67;
+  --gold-rgb: 216, 121, 184;
+  --gold-light-rgb: 240, 154, 208;
+
+  --text-white: #f6ecf4;
+  --text-primary: #e4ccdf;
+  --text-secondary: #cfaec6;
+  --text-muted: #b891ad;
+}

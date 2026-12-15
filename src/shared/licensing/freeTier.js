@@ -9,7 +9,7 @@ export const TASTE_BOSSES = Object.freeze([
   'zulrah',
 ]);
 
-export const PREMIUM_THEMES = Object.freeze(['ember', 'frost']);
+export const PREMIUM_THEMES = Object.freeze(['ember', 'frost', 'midnight', 'verdant', 'rose']);
 
 export const isTasteBoss = (key) => typeof key === 'string' && TASTE_BOSSES.includes(key);
 export const isPremiumTheme = (id) => typeof id === 'string' && PREMIUM_THEMES.includes(id);

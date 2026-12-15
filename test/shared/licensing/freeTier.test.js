@@ -30,8 +30,8 @@ describe('isTasteBoss', () => {
 });
 
 describe('premium themes', () => {
-  it('lists ember and frost', () => {
-    expect([...PREMIUM_THEMES]).toEqual(['ember', 'frost']);
+  it('lists the paid themes', () => {
+    expect([...PREMIUM_THEMES]).toEqual(['ember', 'frost', 'midnight', 'verdant', 'rose']);
   });
   it('flags only the paid themes', () => {
     expect(isPremiumTheme('ember')).toBe(true);

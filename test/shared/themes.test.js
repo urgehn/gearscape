@@ -4,7 +4,7 @@ import { DEFAULT_THEME, THEMES, THEME_IDS, themeOf } from '../../src/shared/them
 describe('the themes of the app', () => {
   it('lists the default first, then the premium ones, each with an id and a name', () => {
     expect(THEMES[0]).toEqual({ id: 'default', name: 'Steel & Gold' });
-    expect(THEMES.map((theme) => theme.id)).toEqual(['default', 'ember', 'frost']);
+    expect(THEMES.map((theme) => theme.id)).toEqual(['default', 'ember', 'frost', 'midnight', 'verdant', 'rose']);
     for (const theme of THEMES) {
       expect(theme.id).toMatch(/^[a-z]+$/);
       expect(theme.name.length).toBeGreaterThan(0);
@@ -13,7 +13,7 @@ describe('the themes of the app', () => {
 
   it('names the default theme and lists the ids', () => {
     expect(DEFAULT_THEME).toBe('default');
-    expect(THEME_IDS).toEqual(['default', 'ember', 'frost']);
+    expect(THEME_IDS).toEqual(['default', 'ember', 'frost', 'midnight', 'verdant', 'rose']);
   });
 
   it('cannot be changed from the outside', () => {
@@ -27,7 +27,7 @@ describe('the themes of the app', () => {
       for (const id of THEME_IDS) expect(themeOf(id)).toBe(id);
     });
 
-    it.each([[''], ['Ember'], ['midnight'], [null], [undefined], [true], [0], [['ember']], [{ id: 'ember' }]])(
+    it.each([[''], ['Ember'], ['crimson'], [null], [undefined], [true], [0], [['ember']], [{ id: 'ember' }]])(
       'is the default for %j, which names no theme',
       (value) => {
         expect(themeOf(value)).toBe(DEFAULT_THEME);
