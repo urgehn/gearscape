@@ -21,7 +21,7 @@ const section = (source, at, value) => ({ value, at, source });
 const skills = (attack) => ({ attack: { level: attack, xp: null, rank: null } });
 const items = (...ids) => ({ items: ids.map((id) => ({ id, qty: 1 })) });
 // The manual fields of the Setup Advisor, as an account has them before the user chose anything.
-const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {} };
+const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {}, focus: null };
 
 let dir;
 let clock;
@@ -132,11 +132,11 @@ describe('load', () => {
 
     expect(second.get(HASH)).toEqual({
       ...stageOne,
-      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {} },
+      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null },
     });
     // The next change of a manual field leaves the other new fields in place.
     const changed = await second.setManual(HASH, { unusable: [4151] });
-    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {} });
+    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {}, focus: null });
   });
 
   it('revives the new manual fields a file holds and drops what is malformed in them', async () => {
@@ -167,6 +167,7 @@ describe('load', () => {
       unusable: [4151, 11865],
       variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' },
       slayerVariant: {},
+      focus: null,
     });
   });
 
@@ -802,7 +803,7 @@ describe('setManual', () => {
       },
       ...NO_CHOICES,
     });
-    expect(Object.keys(account.manual).sort()).toEqual(['owned', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
+    expect(Object.keys(account.manual).sort()).toEqual(['focus', 'owned', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
   });
 
   it('replaces only the keys the patch contains', async () => {
@@ -1255,5 +1256,46 @@ describe('remove', () => {
     await expect(store.remove(HASH)).rejects.toThrow();
 
     expect(store.get(HASH)).toBeNull();
+  });
+});
+
+describe('manual.focus', () => {
+  const FOCUS = { v: 1, target: { kind: 'boss', key: 'vorkath' }, setAt: T0 };
+  const reloadWithFocus = async (focus) => {
+    await writeFile(
+      path.join(dir, `${HASH}.json`),
+      JSON.stringify({ id: HASH, rsn: 'Test Main', sections: {}, manual: { owned: [], focus }, revision: 1, updatedAt: T0 }),
+    );
+    const second = newStore();
+    await second.load();
+    return second.get(HASH).manual.focus;
+  };
+
+  it('cleanManual keeps a well-formed focus and drops a malformed one', async () => {
+    expect(await reloadWithFocus(FOCUS)).toEqual(FOCUS);
+    const goal = { v: 1, target: { kind: 'goal', goalId: 'g1' }, setAt: T0 };
+    expect(await reloadWithFocus(goal)).toEqual(goal);
+    expect(await reloadWithFocus({ ...FOCUS, v: 2 })).toBeNull();
+    expect(await reloadWithFocus({ target: { kind: 'goal' } })).toBeNull();
+    expect(await reloadWithFocus('nope')).toBeNull();
+    expect(await reloadWithFocus({ ...FOCUS, setAt: Number.NaN })).toBeNull();
+    expect(await reloadWithFocus({ ...FOCUS, target: { kind: 'boss', key: '' } })).toBeNull();
+  });
+
+  it('emptyAccount starts with focus null', async () => {
+    const { account } = await newStore().apply({ rsn: 'Fresh Account' });
+    expect(account.manual.focus).toBeNull();
+  });
+
+  it('setManual never writes focus', async () => {
+    await writeFile(
+      path.join(dir, `${HASH}.json`),
+      JSON.stringify({ id: HASH, rsn: 'Test Main', sections: {}, manual: {}, revision: 1, updatedAt: T0 }),
+    );
+    const second = newStore();
+    await second.load();
+    const account = await second.setManual(HASH, { focus: FOCUS, owned: [1] });
+    expect(account.manual.focus).toBeNull();
+    expect(account.manual.owned).toContain(1);
   });
 });

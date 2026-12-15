@@ -42,6 +42,18 @@ function cleanChoices(map) {
   );
 }
 
+// The structure of a focus choice and nothing more: no dataset is asked whether the boss or goal
+// still exists. → the value when it is well formed, else null.
+function cleanFocus(value) {
+  if (!isPlainObject(value) || value.v !== 1 || !Number.isFinite(value.setAt)) return null;
+  const target = value.target;
+  if (!isPlainObject(target)) return null;
+  const named = (text) => typeof text === 'string' && text !== '';
+  if (target.kind === 'boss' && named(target.key)) return value;
+  if (target.kind === 'goal' && named(target.goalId)) return value;
+  return null;
+}
+
 // Keeps the well-formed parts of the manual fields of an account file, or of a manual patch. A
 // key that is missing or of the wrong type is left out of the result, so it does not replace
 // what is already stored. A file of stage 2a may hold unlocks of any boolean; a patch's unlocks
@@ -54,6 +66,10 @@ function cleanManual(patch) {
   for (const field of CHOICE_FIELDS) {
     const choices = isPlainObject(patch[field]) ? cleanChoices(patch[field]) : null;
     if (choices) clean[field] = choices;
+  }
+  if ('focus' in patch) {
+    const focus = cleanFocus(patch.focus);
+    if (focus) clean.focus = focus;
   }
   if (isPlainObject(patch.unlocks)) {
     clean.unlocks = Object.fromEntries(
@@ -119,6 +135,7 @@ function absorb(target, shadow, at) {
       unusable: idList([...account.manual.unusable, ...shadow.manual.unusable]),
       variantChoice: mergeChoices(account.manual.variantChoice, shadow.manual.variantChoice),
       slayerVariant: mergeChoices(account.manual.slayerVariant, shadow.manual.slayerVariant),
+      focus: account.manual.focus ?? shadow.manual.focus ?? null,
     },
   };
 }
@@ -265,6 +282,7 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     if (!existing) return null;
     const clean = cleanManual(patch);
     delete clean.unlocks;
+    delete clean.focus;
     if (Object.keys(clean).length === 0) return existing;
     return storeManual(existing, { ...existing.manual, ...clean });
   }

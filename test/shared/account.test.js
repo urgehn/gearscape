@@ -113,13 +113,13 @@ describe('emptyAccount', () => {
       mode: 'unknown',
       modeSource: null,
       sections: {},
-      manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
+      manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null },
       revision: 0,
       updatedAt: 0,
     });
   });
 
-  it('has the six manual fields', () => {
+  it('has the seven manual fields', () => {
     expect(emptyAccount('rsn:test main', 'Test Main').manual).toEqual({
       owned: [],
       unlocks: {},
@@ -127,6 +127,7 @@ describe('emptyAccount', () => {
       unusable: [],
       variantChoice: {},
       slayerVariant: {},
+      focus: null,
     });
   });
 
@@ -134,7 +135,8 @@ describe('emptyAccount', () => {
     const a = emptyAccount('rsn:a', 'A');
     const b = emptyAccount('rsn:b', 'B');
     expect(a.sections).not.toBe(b.sections);
-    for (const field of Object.keys(a.manual)) {
+    // focus is null, a value rather than a container, so it is not compared by identity.
+    for (const field of Object.keys(a.manual).filter((name) => name !== 'focus')) {
       expect(a.manual[field], field).not.toBe(b.manual[field]);
     }
   });

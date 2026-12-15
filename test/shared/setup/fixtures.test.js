@@ -924,6 +924,7 @@ describe('data.js', () => {
       unusable: [4151],
       variantChoice: { vorkath: 'Vorkath/Strategies#g1' },
       slayerVariant: {},
+      focus: null,
     });
     const other = accountWith({ bank: bank('mid') });
     account.sections.bank.value.items.push({ id: 1, qty: 1 });

@@ -110,8 +110,9 @@ export function emptyAccount(id, rsn) {
     sections: {},
     // What the user told the app by hand. `unusable` lists item ids marked "I can't use this";
     // `variantChoice` maps an activity id to the setup variant picked for it, and `slayerVariant`
-    // a lower-case Slayer category to 'generic' or a variant id.
-    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {} },
+    // a lower-case Slayer category to 'generic' or a variant id. `focus` is the one thing the
+    // player picked to work towards, or null.
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null },
     revision: 0,
     updatedAt: 0,
   };
