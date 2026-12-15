@@ -4911,6 +4911,22 @@ describe('engines: progress', () => {
     expect(await bare.engines.questKnown("Cook's Assistant")).toBe(false);
   });
 
+  it('engines: focusTargetKnown(accountId, target) is true for a boss row or a goal of the account, false for the rest', async () => {
+    const { engines, id } = progressWorld();
+    const view = await engines.progress(id);
+    const boss = (await engines.bosses(id)).rows[0].bossKey;
+
+    expect(await engines.focusTargetKnown(id, { kind: 'boss', key: boss })).toBe(true);
+    expect(await engines.focusTargetKnown(id, { kind: 'boss', key: 'no-such-boss' })).toBe(false);
+    expect(await engines.focusTargetKnown(id, { kind: 'goal', goalId: 'quest:cook-s-assistant' })).toBe(true);
+    expect(await engines.focusTargetKnown(id, { kind: 'goal', goalId: 'quest:no-such-quest' })).toBe(false);
+    // A target in the place of the account id (a one-argument call) knows nothing.
+    expect(await engines.focusTargetKnown({ kind: 'boss', key: boss })).toBe(false);
+    // No such account.
+    expect(await engines.focusTargetKnown('rsn:nobody', { kind: 'boss', key: boss })).toBe(false);
+    expect(view).toBeTruthy();
+  });
+
   it('engines: a missing progress dataset is named in missing and leaves its part out, nothing throws', async () => {
     const account = goalAccount('mid', 'full');
     const typesOf = (view) => [...new Set(listedGoals(view).map((goal) => goal.type))].sort();

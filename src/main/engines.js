@@ -1785,6 +1785,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return entry !== undefined && !Object.hasOwn(catalogue.questParts, entry.key);
   }
 
+  // → whether the account's data has the boss or goal a focus names: a boss by the key of a row of
+  // the boss list, a goal by the id of a goal. A null target never gets here (clearing needs no data).
+  async function focusTargetKnown(accountId, target) {
+    const found = await progressFor(accountId);
+    if (found === null) return false;
+    if (target.kind === 'boss') return found.made.rows.some((row) => row.bossKey === target.key);
+    return found.made.goals.some((goal) => goal.id === target.goalId);
+  }
+
   // Builds what hangs on the datasets alone, so that the first list does not have to. Never
   // rejects: whatever goes wrong here goes wrong again, and is reported, when a view asks.
   async function warm() {
@@ -1920,5 +1929,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown };
 }

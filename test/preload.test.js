@@ -55,7 +55,7 @@ describe('window.gearscape', () => {
 
     expect(shape).toEqual({
       accounts: ['add', 'hide', 'list', 'remove', 'select', 'show', 'state'],
-      account: ['get', 'setManual', 'setQuest', 'setUnlock'],
+      account: ['get', 'setFocus', 'setManual', 'setQuest', 'setUnlock'],
       sync: ['refresh'],
       data: ['refresh', 'status'],
       bank: ['get'],
@@ -291,6 +291,19 @@ describe('window.gearscape', () => {
       [CHANNELS.accountSetQuest, { accountId: id, name: "Cook's Assistant", state: null }],
       [CHANNELS.accountSetQuest, { accountId: undefined, name: 'Dragon Slayer II', state: 'IN_PROGRESS' }],
       [CHANNELS.accountSetQuest, { accountId: id, name: 'Dragon Slayer II', state: 'done' }],
+    ]);
+  });
+
+  it('preload: account.setFocus packs the target and the account id into one object', async () => {
+    const id = '-1234567890123456789';
+    const target = { kind: 'boss', key: 'vorkath' };
+
+    expect(await api.account.setFocus(target, id, 'stray')).toBe(`answer to ${CHANNELS.accountSetFocus}`);
+    await api.account.setFocus(null, id);
+
+    expect(electron.ipcRenderer.invoke.mock.calls).toEqual([
+      [CHANNELS.accountSetFocus, { accountId: id, target }],
+      [CHANNELS.accountSetFocus, { accountId: id, target: null }],
     ]);
   });
 

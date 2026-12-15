@@ -37,6 +37,9 @@ contextBridge.exposeInMainWorld('gearscape', {
     // state, 'NOT_STARTED', 'IN_PROGRESS' or 'FINISHED', or null to take it back. accountId: as for
     // setManual.
     setQuest: (name, state, accountId) => ipcRenderer.invoke(CHANNELS.accountSetQuest, { accountId, name, state }),
+    // The focus: target, { kind: 'boss', key } or { kind: 'goal', goalId }, or null to clear it.
+    // accountId: as for setManual.
+    setFocus: (target, accountId) => ipcRenderer.invoke(CHANNELS.accountSetFocus, { accountId, target }),
   },
   sync: {
     refresh: call(CHANNELS.syncRefresh),

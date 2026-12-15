@@ -105,6 +105,12 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
       else quests[name] = state;
       return { ...stored, manual: { ...stored.manual, quests } };
     }),
+    // As the store sets the focus: a target stores it, null clears it.
+    setFocus: vi.fn(async (id, target) => {
+      if (!stored || id !== stored.id) return null;
+      const focus = target === null ? null : { v: 1, target, setAt: 1 };
+      return { ...stored, manual: { ...stored.manual, focus } };
+    }),
   };
   const order = [];
   const datasets = {
@@ -135,6 +141,10 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     combat: vi.fn(async (id) => ({ accountId: id, tiers: [] })),
     // A quest of the data without parts: one of KNOWN_QUESTS.
     questKnown: vi.fn(async (name) => KNOWN_QUESTS.includes(name)),
+    // (accountId, target): known only when asked for the account the fake world holds, so a call
+    // without the account id first answers false.
+    focusTargetKnown: vi.fn(async (accountId, target) =>
+      accountId === ID && ((target.kind === 'boss' && target.key === 'vorkath') || (target.kind === 'goal' && GOALS.includes(target.goalId)))),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -192,6 +202,7 @@ describe('channel names', () => {
       accountSetManual: 'gs:account:setManual',
       accountSetUnlock: 'gs:account:setUnlock',
       accountSetQuest: 'gs:account:setQuest',
+      accountSetFocus: 'gs:account:setFocus',
       syncRefresh: 'gs:sync:refresh',
       dataStatus: 'gs:data:status',
       dataRefresh: 'gs:data:refresh',
@@ -219,7 +230,7 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(37);
+    expect(Object.keys(CHANNELS)).toHaveLength(38);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -790,6 +801,73 @@ describe('account:setQuest', () => {
     store.setQuest.mockRejectedValueOnce(new TypeError('the account holds the states of 400 quests already'));
 
     await expect(call(CHANNELS.accountSetQuest, { accountId: ID, name: COOK, state: 'FINISHED' })).rejects.toThrow('400 quests');
+  });
+});
+
+// The focus choice (Focus V1): a boss by key or a goal of stable id, for the account on screen.
+describe('account:setFocus', () => {
+  const BOSS = { kind: 'boss', key: 'vorkath' };
+  const GOAL = { kind: 'goal', goalId: 'quest:cook-s-assistant' };
+
+  it('ipc: gs:account:setFocus stores a known boss or goal for the active account and answers with manual.focus', async () => {
+    const { call, store, engines } = setup();
+
+    expect(await call(CHANNELS.accountSetFocus, { accountId: ID, target: BOSS, stray: 1 })).toEqual({ v: 1, target: BOSS, setAt: 1 });
+    expect(await call(CHANNELS.accountSetFocus, { accountId: ID, target: GOAL })).toEqual({ v: 1, target: GOAL, setAt: 1 });
+    expect(store.setFocus.mock.calls).toEqual([[ID, BOSS], [ID, GOAL]]);
+    // The account id is the FIRST argument and the target the second (a one-argument call always misses).
+    expect(engines.focusTargetKnown.mock.calls).toEqual([[ID, BOSS], [ID, GOAL]]);
+  });
+
+  it('ipc: gs:account:setFocus clears with null without asking the data', async () => {
+    const { call, store, engines } = setup();
+
+    expect(await call(CHANNELS.accountSetFocus, { accountId: ID, target: null })).toBeNull();
+    expect(store.setFocus.mock.calls).toEqual([[ID, null]]);
+    expect(engines.focusTargetKnown).not.toHaveBeenCalled();
+  });
+
+  it('ipc: gs:account:setFocus answers null for another account and for a target the data has not', async () => {
+    const { call, store, engines } = setup();
+    const gone = setup({ stored: null });
+
+    expect(await call(CHANNELS.accountSetFocus, { accountId: 'rsn:iron tester', target: BOSS })).toBeNull();
+    expect(engines.focusTargetKnown).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.accountSetFocus, { accountId: ID, target: { kind: 'boss', key: 'no-such-boss' } })).toBeNull();
+    expect(await call(CHANNELS.accountSetFocus, { accountId: ID, target: { kind: 'goal', goalId: 'quest:no-such-quest' } })).toBeNull();
+    expect(store.setFocus).not.toHaveBeenCalled();
+    // The active account as the store does not hold it: null.
+    expect(await gone.call(CHANNELS.accountSetFocus, { accountId: ID, target: BOSS })).toBeNull();
+  });
+
+  it('ipc: gs:account:setFocus refuses a malformed target, and a goal id that is not stable (learn:, farm:, ca:, skill:, slayer:)', async () => {
+    const { call, store, engines } = setup();
+    const nobody = setup({ activeId: null });
+    const malformed = [
+      undefined, null, 'vorkath', [BOSS],
+      ...[undefined, 'vorkath', 7, [], { kind: 'boss' }, { kind: 'boss', key: '' }, { kind: 'boss', key: 7 }, { kind: 'goal' }, { kind: 'goal', goalId: 7 },
+        { kind: 'goal', goalId: 'learn:vorkath' }, { kind: 'goal', goalId: 'farm:vorkath' }, { kind: 'goal', goalId: 'ca:easy' },
+        { kind: 'goal', goalId: 'skill:mining' }, { kind: 'goal', goalId: 'slayer:current' }, { kind: 'goal', goalId: 'cook' }, { kind: 'other', key: 'x' },
+      ].map((target) => ({ accountId: ID, target })),
+      { accountId: ID },
+      ...NO_ACCOUNT_IDS.map(([, accountId]) => ({ accountId, target: BOSS })),
+    ];
+    for (const argument of malformed) {
+      const what = String(JSON.stringify(argument));
+      await expect(call(CHANNELS.accountSetFocus, argument), what).rejects.toThrow(TypeError);
+      await expect(call(CHANNELS.accountSetFocus, argument), what).rejects.toThrow(CHANNELS.accountSetFocus);
+      // Refused before the active account is looked at.
+      await expect(nobody.call(CHANNELS.accountSetFocus, argument), what).rejects.toThrow(TypeError);
+    }
+    expect(store.setFocus).not.toHaveBeenCalled();
+    expect(engines.focusTargetKnown).not.toHaveBeenCalled();
+  });
+
+  it('account:setFocus passes a refusal of the store on', async () => {
+    const { call, store } = setup();
+    store.setFocus.mockRejectedValueOnce(new TypeError('bad focus'));
+
+    await expect(call(CHANNELS.accountSetFocus, { accountId: ID, target: BOSS })).rejects.toThrow('bad focus');
   });
 });
 

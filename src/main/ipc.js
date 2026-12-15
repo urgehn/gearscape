@@ -26,6 +26,7 @@ export const CHANNELS = Object.freeze({
   accountSetManual: 'gs:account:setManual',
   accountSetUnlock: 'gs:account:setUnlock',
   accountSetQuest: 'gs:account:setQuest',
+  accountSetFocus: 'gs:account:setFocus',
   syncRefresh: 'gs:sync:refresh',
   dataStatus: 'gs:data:status',
   dataRefresh: 'gs:data:refresh',
@@ -170,6 +171,16 @@ const messageOf = (error) => (error instanceof Error ? error.message : String(er
 const GOAL_ID = /^(?:quest|diary|ca|unlock|learn|farm|skill):[a-z0-9 :'(),.&/-]{1,160}$/;
 const SLAYER_GOAL = 'slayer:current';
 const isGoalId = (value) => isString(value) && (value === SLAYER_GOAL || GOAL_ID.test(value));
+// The focus choice (Focus V1): a boss by its key, or a goal that has a stable id (a quest, a diary
+// tier, an unlock). Not isGoalId: learn:/farm: ids move with the data, so they are never stored.
+const FOCUS_GOAL = /^(?:quest|diary|unlock):/;
+const isFocusTarget = (value) => {
+  if (value === null) return true;
+  if (!isPlainObject(value)) return false;
+  if (value.kind === 'boss') return isString(value.key) && value.key.length > 0;
+  if (value.kind === 'goal') return isString(value.goalId) && FOCUS_GOAL.test(value.goalId);
+  return false;
+};
 const QUEST_STATES = ['NOT_STARTED', 'IN_PROGRESS', 'FINISHED'];
 const MAX_QUEST_NAME = 120;
 const CONTROL = /\p{Cc}/u;
@@ -312,6 +323,21 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       if ((await engines.questKnown(name)) !== true) return null;
       const account = await store.setQuest(accountId, name, state);
       return account === null ? null : { ...account.manual.quests };
+    },
+
+    // The account's focus (a boss or a goal) set, or null to clear it. → manual.focus after the
+    // change; null, and nothing stored, when the account is not the active one or the target is
+    // none the data has (engines.focusTargetKnown(accountId, target)). Clearing is always allowed.
+    async [CHANNELS.accountSetFocus](asked) {
+      const channel = CHANNELS.accountSetFocus;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, target } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isFocusTarget(target), channel, 'a focus target or null');
+      if (accountId !== activeId()) return null;
+      if (target !== null && (await engines.focusTargetKnown(accountId, target)) !== true) return null;
+      const account = await store.setFocus(accountId, target);
+      return account === null ? null : account.manual.focus;
     },
 
     [CHANNELS.syncRefresh]: () => sync.refresh(),
