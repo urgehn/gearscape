@@ -273,6 +273,14 @@ export function buildReadiness(entry, ctx, call, summaries) {
 const placeIn = (order, value) => (order.includes(value) ? order.indexOf(value) : order.length);
 const nameOf = (row) => lower(isText(row?.name) ? row.name : row?.bossKey);
 
+// gear: { filled, listed } as a boss row carries it, or null.
+// → true when the bank covers less than half of a listed setup. False for anything else: no gear,
+// non-integer counts, or an empty list.
+export function isThinGear(gear) {
+  return isObject(gear) && Number.isInteger(gear.filled) && Number.isInteger(gear.listed)
+    && gear.listed > 0 && gear.filled / gear.listed < 0.5;
+}
+
 // rows: ReadinessResults, with the boss's `name` where the caller added it.
 // → a new list of the same rows: by state (ready, caution, unknown, locked), then by ladder tier
 // (Easy to Grandmaster, a boss without a tier last), then by name without regard to case; a row

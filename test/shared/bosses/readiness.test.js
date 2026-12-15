@@ -4,7 +4,7 @@
 // entries of the fixture catalogue and accounts made of the fixture banks.
 import { describe, expect, it } from 'vitest';
 import { buildCatalogue } from '../../../src/shared/bosses/catalogue.js';
-import { buildReadiness, killCount, sortReadiness } from '../../../src/shared/bosses/readiness.js';
+import { buildReadiness, isThinGear, killCount, sortReadiness } from '../../../src/shared/bosses/readiness.js';
 import { buildWikiItemIndex } from '../../../src/shared/items/wikiIndex.js';
 import { buildSetup, summariseVariants } from '../../../src/shared/setup/buildSetup.js';
 import { buildClassIndex } from '../../../src/shared/setup/inventory.js';
@@ -1050,5 +1050,16 @@ describe('sortReadiness', () => {
 
     expect(sorted).toHaveLength(71);
     expect(sorted.map((one) => order.indexOf(one.state))).toEqual(sorted.map((one) => order.indexOf(one.state)).sort((a, b) => a - b));
+  });
+});
+
+describe('isThinGear', () => {
+  it('is true below half coverage, false at or above, false for null', () => {
+    expect(isThinGear({ filled: 3, listed: 11 })).toBe(true);
+    expect(isThinGear({ filled: 5, listed: 11 })).toBe(true);
+    expect(isThinGear({ filled: 6, listed: 11 })).toBe(false);
+    expect(isThinGear(null)).toBe(false);
+    expect(isThinGear({ filled: 0, listed: 0 })).toBe(false);
+    expect(isThinGear({ filled: 1.5, listed: 11 })).toBe(false);
   });
 });
