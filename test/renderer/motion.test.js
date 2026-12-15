@@ -785,9 +785,13 @@ describe('styles/motion.css', () => {
 
   // Animations start by themselves, so they are held to the two marks of renderer/motion.js.
   // That only works while one file declares them all.
+  // motion.css owns in-app view motion; splash.css owns the one-time opening animation
+  // (a self-contained overlay, removed on its own animationend — see splash.js). Those two
+  // are the only stylesheets allowed to animate; nothing else (views, components, app.css) may.
   it('is the one stylesheet that animates', () => {
-    expect(declared(ALL_SHEETS, 'animation').map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
-    expect(keyframes(ALL_SHEETS).map((entry) => entry.sheet).filter((sheet) => sheet !== 'motion.css')).toEqual([]);
+    const ANIMATING = ['motion.css', 'splash.css'];
+    expect(declared(ALL_SHEETS, 'animation').map((entry) => entry.sheet).filter((sheet) => !ANIMATING.includes(sheet))).toEqual([]);
+    expect(keyframes(ALL_SHEETS).map((entry) => entry.sheet).filter((sheet) => !ANIMATING.includes(sheet))).toEqual([]);
     for (const property of ['animation-name', 'animation-duration', 'animation-iteration-count']) expect(declared(ALL_SHEETS, property)).toEqual([]);
     expect(declared(LAYER_SHEETS, 'animation').length).toBeGreaterThan(5);
   });

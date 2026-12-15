@@ -65,11 +65,13 @@ describe('index.html', () => {
   });
 
   // webpack adds its script tag to this file and leaves the rest as it is. It
-  // does not follow an image named in it, so a logo written here would point
-  // at a file the built app does not have.
+  // does not follow an image named in it, so a logo written here with a src would
+  // point at a file the built app does not have. The sidebar logo is left to the
+  // renderer; the splash's two <img>s are written here but carry no src — splash.js
+  // fills them at runtime from a bundled address — so the hazard does not apply.
   it('leaves the logo to the renderer, which gets the images from the bundler', () => {
     expect(indexHtml).toContain('<div class="sidebar-logo" id="logo"></div>');
-    expect(indexHtml).not.toMatch(/<img\b/i);
+    expect(indexHtml).not.toMatch(/<img\b[^>]*\ssrc=/i);
   });
 });
 
@@ -85,7 +87,11 @@ describe('renderer modules', () => {
     const listens = new RegExp(String.raw`addEventListener|\.on(?:${HANDLERS})\s*=(?!=)`);
     const listeners = rendererFiles.filter((file) => listens.test(codeOf(file)));
 
-    expect(listeners).toEqual(['src/renderer/index.js']);
+    // index.js owns all page-wide user-event delegation. splash.js is the one
+    // exception: the opening overlay listens for its own animationend to remove
+    // itself — a self-contained lifecycle, not user-input handling, and it runs
+    // before the app's delegation is in place.
+    expect(listeners).toEqual(['src/renderer/index.js', 'src/renderer/splash.js']);
   });
 
   it('have one click listener and one input listener for the whole page', () => {
