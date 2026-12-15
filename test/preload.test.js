@@ -69,12 +69,13 @@ describe('window.gearscape', () => {
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
       openExternal: 'function',
+      update: ['install'],
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings, api.license]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings, api.license, api.update]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -97,6 +98,7 @@ describe('window.gearscape', () => {
     ['progress.combat', () => api.progress.combat('stray'), CHANNELS.progressCombat],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
     ['license.get', () => api.license.get('stray'), CHANNELS.licenseGet],
+    ['update.install', () => api.update.install('stray'), CHANNELS.updateInstall],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel]]);

@@ -185,7 +185,7 @@ function renderFrame(state) {
   setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
-  setHtml(page.update, updateBanner(state.update));
+  setHtml(page.update, updateBanner(state.update, state.updateState));
   setHtml(page.banner, taskBanner(state.banner, Date.now()));
 }
 
@@ -387,11 +387,18 @@ const GLOBAL = {
     'dismiss-banner': () => {
       store.set({ banner: null });
     },
-    // "Dismiss" of the update banner. It stays gone until the main process offers again (every few
-    // hours), and a fresh offer of the same version while it is dismissed brings it back, which is
-    // the point: the player can put it off and be reminded.
+    // "Update now": the main process downloads the newer release and relaunches into it
+    // (autoUpdate.js); the banner says it is updating meanwhile. A build with no engine (not a
+    // packaged build) does nothing, and the banner falls back to the download link on an error.
+    'install-update': (ctx) => {
+      store.set({ updateState: 'downloading' });
+      ctx.api.update.install();
+    },
+    // "Dismiss" of the update banner. It stays gone until the main process offers again, and a fresh
+    // offer of the same version while it is dismissed brings it back, which is the point: the player
+    // can put it off and be reminded. Dismissing also clears any update-in-progress state.
     'dismiss-update': () => {
-      store.set({ update: null });
+      store.set({ update: null, updateState: 'idle' });
     },
     // The sync status of the top bar: opens or closes the Sources panel under it.
     sources: () => {
@@ -678,6 +685,13 @@ async function start() {
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
   api.on('update-available', (update) => store.set({ update }));
+  // How a one-click update is going (autoUpdate.js): a failure drops the banner back to the download
+  // link; a successful install relaunches the app, so there is nothing to show for 'ready'/'none'.
+  api.on('update-status', (payload) => {
+    const next = payload?.state;
+    if (next === 'error') store.set({ updateState: 'error' });
+    else if (next === 'downloading') store.set({ updateState: 'downloading' });
+  });
 
   await Promise.all([
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.

@@ -67,6 +67,7 @@ const GLOBAL_ACTIONS = [
   'open-external',
   'open-slayer',
   'dismiss-banner',
+  'install-update',
   'dismiss-update',
   'sources',
   'account-menu',

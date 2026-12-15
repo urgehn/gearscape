@@ -8,7 +8,7 @@ import { cpSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
 import squirrelStartup from 'electron-squirrel-startup';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
@@ -29,6 +29,7 @@ import { eventChannel, registerIpc } from './ipc.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createSettings } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
+import { createAutoUpdate } from './autoUpdate.js';
 import { createUpdateCheck } from './update.js';
 import {
   READY_CHANNEL,
@@ -281,6 +282,20 @@ async function createServices() {
     lookAtTask();
   });
 
+  // One-click updates (autoUpdate.js). Built only in a packaged build; development and smoke runs
+  // have no engine, so installUpdate is a no-op there and nothing reaches the network. onReady arms
+  // it (sets the feed, wires the events).
+  const autoUpdate = app.isPackaged && !smokeCheck
+    ? createAutoUpdate({
+        autoUpdater,
+        currentVersion: app.getVersion(),
+        repo: UPDATE_REPO,
+        platform: process.platform,
+        arch: process.arch,
+        emit: sendToWindow,
+      })
+    : null;
+
   registerIpc({
     ipcMain,
     isTrustedSender,
@@ -292,6 +307,7 @@ async function createServices() {
     openExternal: (url) => shell.openExternal(url),
     copyText: (text) => clipboard.writeText(text),
     licensing,
+    installUpdate: autoUpdate?.install,
   });
 
   // The update check (update.js) offers a newer release and nothing more. It is built only outside a
@@ -303,9 +319,12 @@ async function createServices() {
         currentVersion: app.getVersion(),
         repo: UPDATE_REPO,
         emit: sendToWindow,
+        // Check soon after start, then every quarter-hour, so a release reaches a running app within
+        // minutes rather than hours. Well under GitHub's unauthenticated rate limit.
+        everyMs: 15 * 60 * 1000,
       });
 
-  return { sync, datasets, engines, store, settings, updateCheck, licensing };
+  return { sync, datasets, engines, store, settings, updateCheck, autoUpdate, licensing };
 }
 
 function createWindow() {
@@ -377,7 +396,12 @@ async function onReady() {
   services.sync.start();
   // Only a packaged build checks GitHub for a newer release; a development run never does. The
   // check is built only outside a smoke run, so this is also off in a packaged smoke run.
-  if (app.isPackaged) services.updateCheck?.start();
+  if (app.isPackaged) {
+    services.updateCheck?.start();
+    // Arm the one-click update engine (sets the feed, wires the events); it downloads nothing until
+    // the player presses "Update now".
+    services.autoUpdate?.arm();
+  }
   // The wiki data is fetched in the background so the first view does not
   // wait for it. Offline each get() gives the cached copy or null.
   const requests = Object.keys(DATASET_DEFS).map((name) => services.datasets.get(name).catch(() => {}));

@@ -115,8 +115,15 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
   openExternal: callWith(CHANNELS.openExternal),
 
+  update: {
+    // "Update now": download the newer release and relaunch into it. Progress arrives as the
+    // 'update-status' event. A no-op in a build with no update engine (development, not packaged).
+    install: call(CHANNELS.updateInstall),
+  },
+
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
-  // 'progress-completed'. Returns a function that ends the subscription.
+  // 'progress-completed' | 'update-available' | 'update-status'. Returns a function that ends the
+  // subscription.
   on(event, callback) {
     const channel = eventChannel(event);
     // A misspelt event name would otherwise be a subscription that never fires.

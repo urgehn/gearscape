@@ -685,17 +685,33 @@ describe('taskBanner', () => {
 });
 
 describe('updateBanner', () => {
-  const draw = (update) => toString(updateBanner(update));
+  const draw = (update, state) => toString(updateBanner(update, state));
+  const offer = { version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases/tag/v2.4.0' };
 
-  it('offers the release with a Download link and a Dismiss, escaping the url', () => {
-    const markup = draw({ version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases/tag/v2.4.0' });
+  it('offers one-click "Update now" and a Dismiss while idle', () => {
+    const markup = draw(offer);
     expect(markup).toContain('GearScape 2.4.0 is out.');
+    expect(markup).toContain('data-action="install-update"');
+    expect(markup).toContain('data-action="dismiss-update"');
+    // Idle names no url: the download is the error fallback, not the primary path.
+    expect(markup).not.toContain('data-url');
+  });
+
+  it('says it is updating, with no actions, while the download runs', () => {
+    const markup = draw(offer, 'downloading');
+    expect(markup).toContain('Updating to GearScape 2.4.0');
+    expect(markup).not.toContain('data-action');
+  });
+
+  it('falls back to the Download link on an error, escaping the url', () => {
+    const markup = draw(offer, 'error');
+    expect(markup).toContain("Couldn't update to GearScape 2.4.0 automatically.");
     expect(markup).toContain('data-action="open-external" data-url="https://github.com/urgehn/gearscape/releases/tag/v2.4.0"');
     expect(markup).toContain('data-action="dismiss-update"');
   });
 
   it('escapes a hostile version and url rather than writing them raw', () => {
-    const markup = draw({ version: '<b>x</b>', url: 'https://github.com/a?b="c"&d=<e>' });
+    const markup = draw({ version: '<b>x</b>', url: 'https://github.com/a?b="c"&d=<e>' }, 'error');
     expect(markup).not.toContain('<b>x</b>');
     expect(markup).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(markup).toContain('&amp;d=&lt;e&gt;');

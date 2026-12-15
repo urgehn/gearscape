@@ -51,6 +51,8 @@ export const CHANNELS = Object.freeze({
   licenseActivate: 'gs:license:activate',
   licenseOverride: 'gs:license:override',
   openExternal: 'gs:openExternal',
+  // "Update now": the main process downloads the newer release and relaunches into it (autoUpdate.js).
+  updateInstall: 'gs:update:install',
 });
 
 // Main to renderer, one way (webContents.send).
@@ -64,6 +66,8 @@ export const EVENTS = Object.freeze({
   progressCompleted: 'gs:event:progress-completed',
   // A newer release is out on GitHub (update.js); the renderer offers it, carrying { version, url }.
   updateAvailable: 'gs:event:update-available',
+  // How a one-click update is going (autoUpdate.js): { state: 'downloading' | 'ready' | 'none' | 'error' }.
+  updateStatus: 'gs:event:update-status',
 });
 
 const EVENT_PREFIX = 'gs:event:';
@@ -219,7 +223,7 @@ function forPage(all) {
   return rest;
 }
 
-export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null }) {
+export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null, installUpdate = () => {} }) {
   const activeId = () => sync.state().activeId;
   // The subjects whose way could not be worked out, said once each.
   const loggedTravel = new Set();
@@ -484,6 +488,13 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.licenseOverride](passphrase) {
       check(isString(passphrase), CHANNELS.licenseOverride, 'a passphrase');
       return licensing ? licensing.setOwnerOverride(passphrase) : { ...NO_LICENSE_OVERRIDE };
+    },
+
+    // "Update now". The main process runs the download/install/relaunch (autoUpdate.js); a build
+    // that has no engine (development, or not packaged) does nothing. Progress comes back as the
+    // 'update-status' event, not as a return value.
+    [CHANNELS.updateInstall]() {
+      installUpdate();
     },
 
     // Never throws: the renderer gets false for anything that was not opened.

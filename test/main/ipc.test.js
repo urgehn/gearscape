@@ -147,6 +147,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     }),
   };
   const openExternal = vi.fn(async () => {});
+  const installUpdate = vi.fn();
   const copyText = vi.fn();
   const licensing = withLicensing
     ? {
@@ -169,11 +170,12 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     openExternal,
     copyText,
     licensing,
+    installUpdate,
   });
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, installUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -215,8 +217,9 @@ describe('channel names', () => {
       licenseActivate: 'gs:license:activate',
       licenseOverride: 'gs:license:override',
       openExternal: 'gs:openExternal',
+      updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(36);
+    expect(Object.keys(CHANNELS)).toHaveLength(37);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -224,6 +227,7 @@ describe('channel names', () => {
       slayerTaskChanged: 'gs:event:slayer-task-changed',
       progressCompleted: 'gs:event:progress-completed',
       updateAvailable: 'gs:event:update-available',
+      updateStatus: 'gs:event:update-status',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
   });
@@ -249,7 +253,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(6);
+    expect(Object.keys(EVENTS)).toHaveLength(7);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
@@ -1480,6 +1484,15 @@ describe('setup:copy', () => {
       throw new Error('the clipboard is in use');
     });
     expect(await call(CHANNELS.setupCopy, bankTagText('x', items))).toBe(false);
+  });
+});
+
+describe('updateInstall', () => {
+  it('runs the one-click update when asked', () => {
+    const { call, installUpdate } = setup();
+
+    call(CHANNELS.updateInstall);
+    expect(installUpdate).toHaveBeenCalledTimes(1);
   });
 });
 
