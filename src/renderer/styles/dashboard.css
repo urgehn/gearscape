@@ -33,3 +33,96 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+/* === HERO, STATUS STRIP, QUICK-GRID === */
+.home-hero {
+  position: relative;
+  padding: 24px 28px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--bg-card), var(--bg-mid));
+}
+
+.hero-greeting {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-bright);
+}
+
+.hero-title {
+  margin: 4px 0 6px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--text-primary);
+}
+
+.hero-desc {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.dev-status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.dsb-item { display: inline-flex; align-items: center; gap: 6px; }
+.dsb-sep { width: 1px; height: 14px; background: var(--border); }
+.dsb-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-secondary); }
+.dsb-dot-ok { background: var(--green-light); box-shadow: 0 0 0 2px rgba(var(--gold-rgb), 0.25); }
+
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.quick-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.quick-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--accent-line);
+  box-shadow: var(--shadow-lift);
+}
+
+.qc-icon { color: var(--accent-bright); }
+.qc-title { font-weight: 600; font-size: 14px; }
+.qc-desc { font-size: 12px; color: var(--text-secondary); }
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .two-col { grid-template-columns: minmax(0, 1fr); }
+}

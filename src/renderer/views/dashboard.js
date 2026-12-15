@@ -20,7 +20,7 @@ import { getConnected } from '../components/getConnected.js';
 import { goalRow } from '../components/goalRow.js';
 import { quietReasonLine, quietReasonList } from '../components/reasonLine.js';
 import { taskStrip } from '../components/taskCard.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { addAccount, rsnInput } from './addAccount.js';
 import { sortName } from './bossSearch.js';
 import { listNotices, openBossPatch, readyListPatch, stateBadge } from './bosses.js';
@@ -196,6 +196,41 @@ function favoritesPart(data, accountId, now) {
   return html`<section class="card dash-fav"><div class="card-header"><div class="card-title">${FAV_TITLE}</div></div><div class="ready-bosses">${rows.map((row) => favRow(row, now))}</div></section>`;
 }
 
+// The views a quick-card may open: a fixed list, so a forged data-view opens nothing.
+const QUICK = [
+  ['bosses', 'Bosses', 'See what you are ready for and what to bring.', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>'],
+  ['next', 'What\'s next', 'The best things to do next on this account.', '<path d="M5 12h14M13 6l6 6-6 6"/>'],
+  ['quests', 'Quests', 'Which quests are done and which are open.', '<path d="M6 4h12v16H6zM9 9h6M9 13h6"/>'],
+  ['upgrades', 'Upgrades', 'The gear that would help most.', '<path d="M12 19V5M6 11l6-6 6 6"/>'],
+];
+const QUICK_VIEWS = QUICK.map(([view]) => view);
+
+const plural = (count, one, many) => `${formatNumber(count)} ${count === 1 ? one : many}`;
+
+// The hero: who the page is of, one line of what it is for, and the way to the main view.
+function heroPart(active) {
+  const name = isText(active.account.rsn) ? active.account.rsn : 'your account';
+  return html`<section class="home-hero"><div class="hero-greeting">Welcome back</div><h1 class="hero-title">${name}</h1><p class="hero-desc">What to do next, and which bosses you are ready for.</p><div class="hero-actions"><button type="button" class="btn btn-primary" data-action="open-view" data-view="next">What's next</button><button type="button" class="btn" data-action="open-view" data-view="bosses">Bosses</button></div></section>`;
+}
+
+// The status strip, from what the page has already loaded: the mode of the account, how many
+// bosses are ready, how many steps stand. A count that is not loaded is left out.
+function statusPart(data, active, accountId) {
+  const items = [];
+  if (isText(active.account.mode)) items.push(html`<span class="dsb-item"><span class="dsb-dot dsb-dot-ok"></span>${active.account.mode}</span>`);
+  const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
+  if (list !== null) items.push(html`<span class="dsb-item">${plural(readyRows(list).length, 'boss ready', 'bosses ready')}</span>`);
+  const next = data.nextFailed === true ? null : ofAccount(data.next, accountId);
+  if (next !== null) items.push(html`<span class="dsb-item">${plural(firstSteps(next).length, 'next step', 'next steps')}</span>`);
+  return html`<div class="dev-status-bar">${items.map((item, index) => html`${index > 0 ? html`<span class="dsb-sep"></span>` : ''}${item}`)}</div>`;
+}
+
+// The quick-cards: one button per main view.
+function quickPart() {
+  return html`<div class="section-header"><div class="section-title">Jump to</div><div class="section-desc">The main views, one click away.</div></div><div class="quick-grid">${QUICK.map(([view, title, desc, icon]) =>
+    html`<button type="button" class="quick-card" data-action="open-view" data-view="${view}"><svg class="qc-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${raw(icon)}</svg><span class="qc-title">${title}</span><span class="qc-desc">${desc}</span></button>`)}</div>`;
+}
+
 // What one call answers, or null with `failed` set when it threw. A part that cannot be loaded
 // must not take the others with it: the Dashboard is the first view.
 async function part(call, what) {
@@ -259,10 +294,12 @@ export default {
     const accountId = active.account.id;
     return html`<div class="stack">
       ${newsCard(data.settings)}
+      ${heroPart(active)}
+      ${statusPart(data, active, accountId)}
       ${taskPart(data, accountId, state.now)}
+      ${quickPart()}
       ${favoritesPart(data, accountId, state.now)}
-      ${nextPart(data, accountId, state.now)}
-      ${readyPart(data, accountId, state.now)}
+      <div class="two-col">${nextPart(data, accountId, state.now)}${readyPart(data, accountId, state.now)}</div>
     </div>`;
   },
 
@@ -307,6 +344,12 @@ export default {
       const next = ctx.data?.next;
       if (!isRecord(next)) return undefined;
       return ctx.navigate('next', nextListPatch(next.accountId));
+    },
+
+    // A quick-card: the view it names, if it is one of the fixed few.
+    'open-view'(ctx, dataset) {
+      if (!QUICK_VIEWS.includes(dataset.view)) return undefined;
+      return ctx.navigate(dataset.view);
     },
 
     // "Got it": the news of this version stays away from now on.

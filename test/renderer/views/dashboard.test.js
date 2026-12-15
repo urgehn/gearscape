@@ -142,7 +142,7 @@ describe('dashboard view', () => {
     // The boss list hangs on the wiki data, the freshness of the task and the steps of a first
     // start on the sync.
     expect(dashboard.reloadOn).toEqual(['data-status', 'sync-status']);
-    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'open-fav-boss', 'show-ready', 'open-goal', 'show-next', 'news-seen', 'add-account']);
+    expect(Object.keys(dashboard.actions)).toEqual(['open-ready-boss', 'open-fav-boss', 'show-ready', 'open-goal', 'show-next', 'open-view', 'news-seen', 'add-account']);
     expect(Object.keys(dashboard.inputs)).toEqual(['rsn']);
   });
 
@@ -242,7 +242,7 @@ describe('dashboard view', () => {
     // From top to bottom, and nothing else: the task, the next steps and the card of bosses.
     expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Next steps</div>'));
     expect(markup.indexOf('<div class="card-title">Next steps</div>')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
-    expect(markup).toMatch(/^<div class="stack">\s*<section class="card task-strip"/);
+    expect(markup).toMatch(/^<div class="stack">\s*<section class="home-hero"[\s\S]*?<div class="dev-status-bar">[\s\S]*?<\/div>\s*<section class="card task-strip"/);
     expect(count(markup, '<section class="card')).toBe(3);
     // The Dashboard asks for no setup: no slot, no panel.
     expect(markup).not.toContain('setup-');
@@ -647,5 +647,46 @@ describe('dashboard view', () => {
     expect(render(data, state)).toBe(render(structuredClone(data), { ...state }));
     expect(data).toEqual(before);
     expect(state).toEqual({ now: NOW });
+  });
+});
+
+// The PvMAdvisor-style composition around the sections: hero, status strip, quick-grid.
+describe('Dashboard composition', () => {
+  const OPEN_VIEWS = ['bosses', 'next', 'quests', 'upgrades'];
+
+  it('renders the hero, the status strip and the quick-grid for an active account', () => {
+    const markup = render(dashboardData());
+    expect(markup).toContain('class="home-hero"');
+    expect(markup).toContain('class="dev-status-bar"');
+    expect(markup).toContain('class="quick-grid"');
+    expect(markup).toContain('Test Main');
+    expect(markup).not.toContain('onclick');
+  });
+
+  it('keeps every data-action of the existing sections', () => {
+    const markup = render(dashboardData());
+    for (const action of ['open-ready-boss', 'show-next', 'open-goal']) expect(markup).toContain(`data-action="${action}"`);
+    expect(markup).toContain('class="boss-head"');
+    expect(markup).toContain('class="ready-bosses"');
+  });
+
+  it('opens the quick-cards by an allowlisted view', () => {
+    const markup = render(dashboardData());
+    for (const view of OPEN_VIEWS) expect(markup).toContain(`data-action="open-view" data-view="${view}"`);
+  });
+
+  it('has no hero on the first start', () => {
+    const markup = render({ account: null, settings: appSettings(), sync: null, datasets: null }, {});
+    expect(markup).not.toContain('home-hero');
+    expect(markup).not.toContain('quick-grid');
+  });
+
+  it('open-view navigates only to an allowlisted view', () => {
+    const ctx = fakeContext(vi, { data: dashboardData() });
+    dashboard.actions['open-view'](ctx, { view: 'bosses' });
+    expect(ctx.navigate).toHaveBeenCalledWith('bosses');
+    ctx.navigate.mockClear();
+    expect(dashboard.actions['open-view'](ctx, { view: 'nope' })).toBeUndefined();
+    expect(ctx.navigate).not.toHaveBeenCalled();
   });
 });
