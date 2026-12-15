@@ -339,6 +339,51 @@
 .boss-readiness > .boss-lines,
 .boss-readiness > .boss-positives { grid-column: 1 / -1; }
 
+/* === UNLOCK BANNER ===
+   The requirements state of the open boss, above its title card: a solid bar of the state's
+   colour at the left, an icon, a title and the reason of the state. */
+.unlock-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--state-locked);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+.unlock-banner.caution { border-left-color: var(--state-caution); }
+.unlock-banner.ready { border-left-color: var(--state-ready); }
+.ub-icon { flex: none; color: var(--state-locked); }
+.unlock-banner.caution .ub-icon { color: var(--state-caution); }
+.unlock-banner.ready .ub-icon { color: var(--state-ready); }
+.ub-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ub-title { font-size: 14px; font-weight: 700; color: var(--text-white); }
+.ub-req { font-size: 12px; color: var(--text-secondary); }
+
+/* === MECHANICS AND MISTAKES ===
+   Drawn only where the boss's row holds such data. A danger is a solid bar at the left. */
+.boss-mechanics { gap: 12px; }
+.mechanics-list,
+.mistake-list { display: flex; flex-direction: column; gap: 6px; }
+.mechanic-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--state-ready);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+.mechanic-item.mech-danger.high { border-left-color: var(--state-locked); }
+.mechanic-item.mech-danger.medium { border-left-color: var(--state-caution); }
+.mechanic-item.mech-danger.low { border-left-color: var(--state-ready); }
+.mech-name { font-size: 13px; font-weight: 700; color: var(--text-white); }
+.mech-desc { font-size: 12px; color: var(--text-secondary); }
+.mistake-item { padding: 4px 0; font-size: 12.5px; color: var(--text-secondary); }
+.mistake-item + .mistake-item { border-top: 1px solid var(--line-faint); }
+
 /* === ONE BOSS ===
    One line: the portrait, the name, the state, the tags, what is known of the boss (each fact
    with its sentence on a card) and, at the right edge, the ways to the wiki. */

@@ -20,7 +20,7 @@ import { fold, foldOpen, foldToggle, openFolds, setFold } from '../components/fo
 import { staleChip } from '../components/freshnessChip.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { bossFacts, bossTile, favoriteStar, whyOf } from '../components/bossRow.js';
-import { quietReasonLine, quietReasonList, reasonLine, reasonList } from '../components/reasonLine.js';
+import { quietReasonLine, quietReasonList, reasonLine, reasonList, reasonText } from '../components/reasonLine.js';
 import { SETUP_MODES, fullListOf, setupPanel, smokeSeesRisk, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { unlockNudge } from '../components/unlockNudge.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -465,6 +465,38 @@ function readinessCard(row, state) {
   return parts.length === 0 ? '' : html`<section class="card boss-readiness">${parts}</section>`;
 }
 
+// The banner above the page of a boss: the requirements state as one line (locked, caution or
+// ready). It is the state of the row; the paywall nudge below is a different thing. A boss whose
+// state is not known has none. The sentence is the reason of the state, where the row has one.
+const BANNERS = {
+  locked: ['Not unlocked yet', 'M12 2a5 5 0 0 0-5 5v3H6a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V11a1 1 0 0 0-1-1h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z'],
+  caution: ['Ready, with care', 'M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z'],
+  ready: ['Ready to fight', 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 15-5-5 1.4-1.4L10 14.2l7.6-7.6L19 8l-9 9z'],
+};
+
+function unlockBanner(row, now) {
+  const banner = Object.hasOwn(BANNERS, row.state) ? BANNERS[row.state] : null;
+  if (banner === null) return '';
+  const said = isRecord(row.stateReason) ? reasonText(row.stateReason, now) : '';
+  return html`<div class="unlock-banner ${row.state}"><svg class="ub-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="${banner[1]}" fill="currentColor"/></svg><div class="ub-body"><span class="ub-title">${banner[0]}</span>${said === '' ? '' : html`<span class="ub-req">${said}</span>`}</div></div>`;
+}
+
+const DANGERS = ['high', 'medium', 'low'];
+
+// What the row says of the fights of the boss, where the catalogue holds it: mechanics (each a
+// name, a sentence and a danger) and common mistakes (sentences). The catalogue has neither today,
+// so nothing is drawn; nothing is made up here.
+function mechanicsCard(row) {
+  const mechanics = listOf(row.mechanics).filter((entry) => isRecord(entry) && isText(entry.name));
+  const mistakes = listOf(row.mistakes).filter(isText);
+  if (mechanics.length === 0 && mistakes.length === 0) return '';
+  const items = mechanics.length === 0 ? '' : html`<div class="mechanics-list">${mechanics.map(
+    (entry) => html`<div class="mechanic-item mech-danger ${DANGERS.includes(entry.danger) ? entry.danger : 'low'}"><span class="mech-name">${entry.name}</span>${isText(entry.text) ? html`<span class="mech-desc">${entry.text}</span>` : ''}</div>`,
+  )}</div>`;
+  const slips = mistakes.length === 0 ? '' : html`<div class="mistake-list">${mistakes.map((text) => html`<div class="mistake-item">${text}</div>`)}</div>`;
+  return html`<section class="card boss-mechanics">${items}${slips}</section>`;
+}
+
 // What stands in the place of the setup of the open boss: the panel, the line that the wiki
 // has no gear table, the line that the setup could not be built, or nothing while the setup
 // that arrived is not this boss's.
@@ -513,9 +545,11 @@ function detail(row, data, state, favorites) {
   const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
+    ${unlockBanner(row, now)}
     <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
+    ${mechanicsCard(row)}
     ${data.locked === true ? unlockNudge('The boss helper') : travelCard(row, data, state)}
     ${data.locked === true || setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;

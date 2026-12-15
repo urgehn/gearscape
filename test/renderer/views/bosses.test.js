@@ -1457,6 +1457,36 @@ describe('bosses view', () => {
       expect(render({ list: silent, setup: withoutSetup('quiet', 'Quiet') }, { open: 'quiet' })).not.toContain('boss-readiness');
     });
 
+    it('puts an unlock banner of the state of the boss above the title card', () => {
+      const open = (state, extra = {}) => render({ list: listWith([bossRow('obor', state, { name: 'Obor', ...extra })]), setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
+      for (const state of ['locked', 'caution', 'ready']) {
+        const markup = open(state);
+        expect(markup).toContain(`<div class="unlock-banner ${state}"`);
+        expect(markup.indexOf('unlock-banner')).toBeLessThan(markup.indexOf('boss-title-card'));
+        expect(markup).toContain('boss-title-card');
+      }
+      expect(open('locked')).toContain('<span class="ub-title">Not unlocked yet</span>');
+      // A state that is not known says nothing.
+      expect(open('unknown')).not.toContain('unlock-banner');
+      // The list has no banner.
+      expect(render({ list: listWith([bossRow('obor', 'locked', { name: 'Obor' })]), setup: null })).not.toContain('unlock-banner');
+    });
+
+    it('draws a mechanics list and a mistake list only for a boss that holds such data', () => {
+      const open = (extra) => render({ list: listWith([bossRow('obor', 'ready', { name: 'Obor', ...extra })]), setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
+      const bare = open({});
+      expect(bare).not.toContain('mechanics-list');
+      expect(bare).not.toContain('mechanic-item');
+      expect(bare).not.toContain('mistake-list');
+      const full = open({ mechanics: [{ name: 'Fire wall', text: 'Step out of it.', danger: 'high' }], mistakes: ['Standing still'] });
+      expect(full).toContain('<div class="mechanics-list">');
+      expect(full).toContain('class="mechanic-item mech-danger high"');
+      expect(full).toContain('Fire wall');
+      expect(full).toContain('<div class="mistake-list">');
+      expect(full).toContain('Standing still');
+      expect(open({ mechanics: [], mistakes: [] })).not.toContain('mechanics-list');
+    });
+
     it('hands the panel the rows that are expanded and the inventory that is chosen', () => {
       const data = { list: bossList(), setup: setupView('bank') };
 

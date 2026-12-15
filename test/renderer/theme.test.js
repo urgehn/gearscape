@@ -470,6 +470,20 @@ describe('the boss list', () => {
     expect(styleOf('.boss-readiness > .boss-positives', 'border-top')).toBe('1px solid var(--line-faint)');
   });
 
+  it('draws the unlock banner and the mechanics lists from tokens, with solid bars', () => {
+    expect(styleOf('.unlock-banner', 'background')).toBe('var(--surface-raised)');
+    expect(styleOf('.unlock-banner', 'border-left')).toBe('4px solid var(--state-locked)');
+    expect(styleOf('.unlock-banner.caution', 'border-left-color')).toBe('var(--state-caution)');
+    expect(styleOf('.unlock-banner.ready', 'border-left-color')).toBe('var(--state-ready)');
+    expect(styleOf('.ub-title', 'color')).toBe('var(--text-white)');
+    expect(styleOf('.mechanic-item.mech-danger.high', 'border-left-color')).toBe('var(--state-locked)');
+    expect(styleOf('.mechanic-item.mech-danger.medium', 'border-left-color')).toBe('var(--state-caution)');
+    expect(styleOf('.mechanic-item', 'border-left')).toBe('3px solid var(--state-ready)');
+    const css = readSheet('bosses.css');
+    const block = css.slice(css.indexOf('/* === UNLOCK BANNER'), css.indexOf('/* === ONE BOSS'));
+    expect(block).not.toMatch(/(?<![-\w])(filter|backdrop-filter|text-shadow)\s*:/);
+  });
+
   it('draws the title card of a boss and its strip of recommended levels from tokens', () => {
     expect(styleOf('.boss-title-card .boss-portrait-head', 'width')).toBe('72px');
     expect(styleOf('.brs-item', 'border-radius')).toBe('var(--radius)');
