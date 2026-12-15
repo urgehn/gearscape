@@ -40,6 +40,17 @@ const lit = (ground) => over(SHEEN, ground);
 const AA = 4.5;
 
 describe('the tokens of theme.css', () => {
+  it('frames the gear block of a setup only, never the Bank gear-layout', () => {
+    // All CSS ships as one bundle and the Bank has its own .gear-layout: the frame must be setup-scoped.
+    expect(styleOf('.setup-panel .gear-layout', 'padding')).toBe('14px 16px');
+    expect(styleOf('.setup-panel .gear-layout', 'border')).toBe('1px solid var(--line)');
+    expect(() => styleOf('.gear-layout', 'padding')).toThrow();
+    expect(() => styleOf('.gear-layout', 'border')).toThrow();
+    expect(() => styleOf('.gear-layout', 'background')).toThrow();
+    expect(() => styleOf('.bank-slot > .gear-layout', 'padding')).toThrow();
+    expect(() => styleOf('.bank-slot > .gear-layout', 'border')).toThrow();
+  });
+
   it('name the surfaces, the lines, the accent, the states, the radii, the shadows and the motion', () => {
     for (const name of [
       '--surface-frame', '--surface-page', '--surface-raised', '--surface-card', '--surface-sunken', '--surface-icon', '--sheen', '--edge-light',

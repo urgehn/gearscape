@@ -360,7 +360,7 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 
 /* The equipment, the prayer and the inventory stand together in one framed block: the
    gear on the left, the inventory on the right. */
-.gear-layout {
+.setup-panel .gear-layout {
   min-width: 0;
   padding: 14px 16px;
   border: 1px solid var(--line);
@@ -415,7 +415,7 @@ button.doll-btn:hover { border-color: var(--accent-line); }
 .inv-slot.inv-slot-empty {
   border: 1px solid var(--line-faint);
   border-radius: 3px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--surface-sunken);
 }
 
 /* A cell whose sentence is a warning has an edge in the colour of a warning. */
