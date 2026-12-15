@@ -521,11 +521,11 @@ export function setupDoll(view, state, parts) {
   // says why, above.
   const layout = main === '' && inventories.length === 0 && prayerBody === ''
     ? ''
-    : html`<div class="doll-layout${prayerBody === '' ? '' : ' has-prayer'}">${main}${
+    : html`<div class="gear-layout"><div class="doll-layout${prayerBody === '' ? '' : ' has-prayer'}">${main}${
         prayerBody === '' ? '' : column('doll-prayer', prayerTitle, prayerBody)
       }${
         inventories.length === 0 ? '' : column('doll-pack', 'Inventory', inventoryOf(inventories, panelState))
-      }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div>`;
+      }<div class="doll-col doll-side">${hasSlots ? sideOf(withSlots, panelState, parts, hint, legend) : legend}</div></div></div>`;
 
   // The other inventories of the wiki's page, side by side as far as the width allows. Where the
   // setup has no inventory of its own they are what there is to pack, and stand in sight below

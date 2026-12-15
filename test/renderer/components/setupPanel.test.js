@@ -62,7 +62,7 @@ function slotRows(markup) {
   const from = markup.indexOf('<div class="setup-slots">');
   if (from === -1) return [];
   const to = markup.indexOf('<div class="setup-block">', from);
-  return markup.slice(from, to === -1 ? undefined : to).split('<div class="setup-slot" id="setup-slot-').slice(1);
+  return markup.slice(from, to === -1 ? undefined : to).split('<div class="setup-slot gear-slot" id="setup-slot-').slice(1);
 }
 const rowOf = (markup, slot) => slotRows(markup).find((row) => row.startsWith(`${slot}"`));
 
@@ -351,7 +351,7 @@ describe('setupPanel (bank)', () => {
     const { weapon } = setupView('bank').result.slots;
     const row = toString(slotRow('weapon', weapon, { now: NOW }));
 
-    expect(row).toMatch(/^<div class="setup-slot" id="setup-slot-weapon">/);
+    expect(row).toMatch(/^<div class="setup-slot gear-slot" id="setup-slot-weapon">/);
     expect(row).toContain('Rune crossbow');
     expect(row).not.toContain('setup-slot-more');
     expect(toString(slotRow('weapon', weapon, { now: NOW, expanded: { weapon: true } }))).toContain('setup-slot-more');
@@ -1847,7 +1847,7 @@ describe('setupPanel (Wilderness)', () => {
     // In the line of controls after the mode, before the key and the switch of the panel; the
     // line that says what it is set to mean beside it, quiet, and nowhere else.
     expect(controls).toContain(`${SWITCH(true)}${quiet(noteOf(on, 'RISK_MODE'))}</span>`);
-    expect(controls.indexOf('id="setup-risk-switch"')).toBeGreaterThan(controls.indexOf('<div class="setup-modes"'));
+    expect(controls.indexOf('id="setup-risk-switch"')).toBeGreaterThan(controls.indexOf('<div class="setup-modes'));
     expect(controls.indexOf('id="setup-risk-switch"')).toBeLessThan(controls.indexOf('<span class="setup-controls-end">'));
     expect(count(markup, sentence(noteOf(on, 'RISK_MODE')))).toBe(1);
     // Off: not pressed, and the line says the setup is picked as anywhere else.
@@ -2126,8 +2126,8 @@ describe('the live-gear glow', () => {
     const [slot, entry] = wornPick(view);
     expect(slot).toBeTruthy();
 
-    expect(draw({ ...view, liveIds: [] })).toContain(`<div class="setup-slot" id="setup-slot-${slot}"`);
-    expect(draw({ ...view, liveIds: [entry.pick.ownedId] })).toContain(`<div class="setup-slot setup-live" id="setup-slot-${slot}"`);
+    expect(draw({ ...view, liveIds: [] })).toContain(`<div class="setup-slot gear-slot" id="setup-slot-${slot}"`);
+    expect(draw({ ...view, liveIds: [entry.pick.ownedId] })).toContain(`<div class="setup-slot gear-slot setup-live" id="setup-slot-${slot}"`);
   });
 });
 

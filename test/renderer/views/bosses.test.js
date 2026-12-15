@@ -1457,6 +1457,17 @@ describe('bosses view', () => {
       expect(render({ list: silent, setup: withoutSetup('quiet', 'Quiet') }, { open: 'quiet' })).not.toContain('boss-readiness');
     });
 
+    it('draws the setup of the open boss as a tab bar, a framed gear block and an inventory grid', () => {
+      const markup = render({ list: bossList(), setup: setupView('bank') }, { open: 'vorkath' });
+      // The tab bar is the switch of the setup's mode; its buttons keep their actions.
+      expect(markup).toContain('<div class="setup-modes setup-tabs"');
+      expect(markup).toContain('data-action="setup-mode"');
+      // Gear and inventory stand in one framed block; the pack keeps its 28 slots.
+      expect(markup).toContain('<div class="gear-layout"><div class="doll-layout');
+      expect(markup).toContain('<div class="inventory-grid"><div class="inv-pack ');
+      expect(markup).toContain('inv-slot');
+    });
+
     it('puts an unlock banner of the state of the boss above the title card', () => {
       const open = (state, extra = {}) => render({ list: listWith([bossRow('obor', state, { name: 'Obor', ...extra })]), setup: withoutSetup('obor', 'Obor') }, { open: 'obor' });
       for (const state of ['locked', 'caution', 'ready']) {

@@ -984,7 +984,7 @@ input[type="radio"]:disabled {
 
 /* === BANK === */
 .gs-item { font-size: 13px; }
-.gear-slot { padding: 8px 11px; }
+.bank-slot .gear-slot { padding: 8px 11px; }
 
 /* === BOSSES === */
 

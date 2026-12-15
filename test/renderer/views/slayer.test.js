@@ -561,7 +561,7 @@ describe('slayer view', () => {
       const list = render(data, ctx.state);
       expect(list).toContain('<div class="setup-panel">');
       expect(list).toContain('data-action="setup-details" data-show="list" aria-pressed="true"');
-      expect(list).toContain('<div class="setup-slot" id="setup-slot-weapon">');
+      expect(list).toContain('<div class="setup-slot gear-slot" id="setup-slot-weapon">');
       expect(list).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true"');
 
       // The switch is a way of reading, not part of a task: another task keeps it.

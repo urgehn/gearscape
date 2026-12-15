@@ -358,15 +358,28 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   gap: 10px;
 }
 
+/* The equipment, the prayer and the inventory stand together in one framed block: the
+   gear on the left, the inventory on the right. */
+.gear-layout {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  box-shadow: var(--edge-light);
+}
+
+.inventory-grid { display: inline-block; max-width: 100%; }
+
 .inv-pack {
   display: grid;
   grid-auto-rows: 38px;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--surface-frame);
+  border-radius: 6px;
   background: var(--surface-item);
-  box-shadow: 0 0 0 2px var(--surface-frame), inset 0 1px 3px rgba(0, 0, 0, 0.35);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .inv-pack-v { grid-template-columns: repeat(4, 44px); }
@@ -392,7 +405,17 @@ button.doll-btn:hover { border-color: var(--accent-line); }
   justify-content: center;
   width: 100%;
   height: 100%;
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+
+.inv-slot:not(.inv-slot-empty) > .inv-hit:hover,
+.inv-rune-slot > .inv-hit:hover { border-color: var(--line-strong); }
+
+.inv-slot.inv-slot-empty {
+  border: 1px solid var(--line-faint);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.22);
 }
 
 /* A cell whose sentence is a warning has an edge in the colour of a warning. */

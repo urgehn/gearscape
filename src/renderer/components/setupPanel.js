@@ -175,8 +175,8 @@ export function wikiPageUrl(title) {
 
 // Each position of a switch of the panel has an id, so the keyboard focus is found again on it
 // once the view was shown anew for the choice (frame.js, focusSelector).
-function modeSwitch(current) {
-  return html`<div class="setup-modes" role="group" aria-label="Setup mode">${SETUP_MODES.map(
+function modeSwitch(current, tabs = false) {
+  return html`<div class="setup-modes${tabs ? ' setup-tabs' : ''}" role="group" aria-label="Setup mode">${SETUP_MODES.map(
     ([mode, label]) =>
       html`<button type="button" class="setup-seg" id="setup-mode-${mode}" data-action="setup-mode" data-mode="${mode}" aria-pressed="${pressed(mode === current)}">${label}</button>`,
   )}</div>`;
@@ -459,7 +459,7 @@ export function slotRow(slot, slotResult, state) {
   const open = isRecord(expanded) && Object.hasOwn(expanded, slot) && expanded[slot] === true;
   // The glow when the player is wearing the picked item now, by its owned id (the exact copy).
   const live = isRecord(pick) && isLive(pick.ownedId);
-  return html`<div class="setup-slot${live ? ' setup-live' : ''}" id="setup-slot-${slot}"><div class="setup-slot-main"><div class="setup-slot-name">${slotLabel(slot)}</div>${
+  return html`<div class="setup-slot gear-slot${live ? ' setup-live' : ''}" id="setup-slot-${slot}"><div class="setup-slot-main"><div class="setup-slot-name">${slotLabel(slot)}</div>${
     isRecord(pick) ? itemIcon(pick) : NO_ICON
   }<div class="setup-slot-body">${
     isRecord(pick) ? html`<div class="setup-slot-item">${pick.name}</div>` : html`<div class="setup-slot-item setup-slot-empty">Empty</div>`
@@ -695,7 +695,7 @@ function listBody(view, state) {
 // switch and its line, or nothing. `risk`: the risk switch and its lines, or nothing.
 function controlsOf(view, state, details, withKey, task, risk = '') {
   const folds = isRecord(state.folds) ? state.folds : {};
-  return html`<div class="setup-controls">${modeSwitch(view.mode)}${task}${risk}<span class="setup-controls-end">${
+  return html`<div class="setup-controls">${modeSwitch(view.mode, state.bring === true)}${task}${risk}<span class="setup-controls-end">${
     foldToggle('copy', COPY_LABEL, folds.copy === true)
   }${
     details || !withKey ? '' : keyToggle(folds.key === true)

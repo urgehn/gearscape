@@ -184,7 +184,7 @@ export function invPanel(inventory, now, key, after = '') {
   return html`<div class="inv-panel" data-rove>${
     // An unknown bank needs no line here: the setup above already says so.
     inventory.why === 'noItemIndex' ? html`<div class="note-box">${NO_ITEM_NAMES}</div>` : ''
-  }<div class="inv-pack ${inventory.orient === 'h' ? 'inv-pack-h' : 'inv-pack-v'}">${inventory.cells.map((cell, i) => slot(cell, `${prefix}-${i}`, now, tab))}</div>${
+  }<div class="inventory-grid"><div class="inv-pack ${inventory.orient === 'h' ? 'inv-pack-h' : 'inv-pack-v'}">${inventory.cells.map((cell, i) => slot(cell, `${prefix}-${i}`, now, tab))}</div></div>${
     overflow.length === 0
       ? ''
       : html`<div class="inv-panel-more"><div class="setup-sub">Also listed by the wiki</div><div class="inv-pack-row">${overflow.map((cell, i) => slot(cell, `${prefix}-more${i}`, now, tab))}</div></div>`

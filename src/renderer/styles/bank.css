@@ -70,13 +70,13 @@
   letter-spacing: 0;
 }
 
-.gear-layout {
+.bank-slot > .gear-layout {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
   gap: 8px;
 }
 
-.gear-slot {
+.bank-slot .gear-slot {
   background: var(--bg-mid);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -93,16 +93,16 @@
 /* The picture of an item stands in a slot of its own, on the ground of the game's slots, as in
    the setup doll. The initials that stand in for a missing picture take the same box: without
    their border they measure what the picture does, and a picture that fails late moves nothing. */
-.gear-slot > .item-icon,
-.gear-slot > .item-initials {
+.bank-slot .gear-slot > .item-icon,
+.bank-slot .gear-slot > .item-initials {
   box-sizing: content-box;
   padding: 3px 2px;
   border-radius: 4px;
   background: var(--surface-item);
 }
 
-.gear-slot > .item-icon-none,
-.gear-slot > .item-initials {
+.bank-slot .gear-slot > .item-icon-none,
+.bank-slot .gear-slot > .item-initials {
   border-width: 0;
   color: var(--text-secondary);
 }

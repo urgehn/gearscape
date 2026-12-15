@@ -829,7 +829,7 @@ describe('styles/motion.css', () => {
     // The row a slot card holds stands in no list of rows, so the rule of the list does not reach it.
     const markup = toString(setupPanel(setupView('bank'), { now: NOW, expanded: { weapon: true } }));
     const slotCard = markup.slice(markup.indexOf('<section class="slot-card"'));
-    expect(slotCard).toContain('<div class="setup-slot" id="setup-slot-weapon">');
+    expect(slotCard).toContain('<div class="setup-slot gear-slot" id="setup-slot-weapon">');
     expect(slotCard).toContain('data-action="setup-toggle" data-slot="weapon" aria-expanded="true">Hide</button>');
     expect(markup).not.toContain('class="setup-slots"');
   });
