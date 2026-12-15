@@ -1,7 +1,7 @@
 {
   "name": "gearscape",
   "productName": "GearScape",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "OSRS account progress helper",
   "main": ".webpack/main",
   "private": true,
