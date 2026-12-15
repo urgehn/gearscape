@@ -1,0 +1,54 @@
+/* Help / FAQ view. A short list of collapsible questions. */
+
+.faq {
+  max-width: 640px;
+}
+
+.faq-item {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0 16px;
+}
+
+.faq-q {
+  cursor: pointer;
+  padding: 14px 0;
+  font-weight: 600;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Hide the default disclosure triangle; draw our own chevron that turns when open. */
+.faq-q::-webkit-details-marker {
+  display: none;
+}
+
+.faq-q::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--gold-dim);
+  border-bottom: 2px solid var(--gold-dim);
+  transform: rotate(45deg);
+  transition: transform var(--dur-2, 150ms) var(--ease-out, ease);
+  flex-shrink: 0;
+}
+
+.faq-item[open] .faq-q::after {
+  transform: rotate(-135deg);
+}
+
+.faq-item[open] .faq-q {
+  color: var(--gold-light);
+}
+
+.faq-a {
+  margin: 0;
+  padding: 0 0 16px;
+  color: var(--text-dim, inherit);
+  line-height: 1.5;
+}

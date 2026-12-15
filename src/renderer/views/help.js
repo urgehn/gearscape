@@ -1,0 +1,73 @@
+// Help / FAQ: a static reference page, pinned at the foot of the sidebar by Settings. Ten common
+// questions, mostly about the paywall, as native <details> so the page opens as a short list and
+// the reader expands what they need. No data and no actions — load returns null, render is pure.
+//
+// The questions and answers are written as html`` values, not interpolated strings, so the
+// apostrophes in them stay literal (an interpolated value would be escaped to &#39;). The text is
+// source, never user data, so this is safe.
+import '../styles/help.css';
+import { html } from '../html.js';
+
+// Every answer is one or two plain sentences. Keep it human and short; see the design doc
+// (docs/superpowers/specs/2026-12-15-gearscape-faq-design.md) for the agreed copy.
+const FAQ = [
+  {
+    q: html`What's free, and what's premium?`,
+    a: html`Free: five bosses (Giant Mole, General Graardor, Dagannoth Rex, Sarachnis, Zulrah), plus progress tracking, skilling, and the dashboard. Premium unlocks every other boss, upgrade paths, getting-there routes, the live-gear glow, and the extra themes.`,
+  },
+  {
+    q: html`How do I unlock premium?`,
+    a: html`Buy GearScape on Gumroad — $7, one-time. You'll get a license key. Paste it in Settings and hit Activate.`,
+  },
+  {
+    q: html`Where's my license key?`,
+    a: html`In your Gumroad receipt email, and on the download page right after you buy.`,
+  },
+  {
+    q: html`Does it work offline?`,
+    a: html`Yes. Once you've activated, it stays unlocked. No internet needed after that.`,
+  },
+  {
+    q: html`Can I use one key on more than one PC?`,
+    a: html`Yes. Paste the same key on each.`,
+  },
+  {
+    q: html`It says my key is invalid, or it won't connect.`,
+    a: html`"Invalid" means the key is wrong — check for typos. Anything else is usually a connection hiccup; try again in a minute.`,
+  },
+  {
+    q: html`How do updates work?`,
+    a: html`When a new version is out, you'll see a banner with a download link. Grab it and install over the old one.`,
+  },
+  {
+    q: html`Is this against the rules? Is it tied to Jagex?`,
+    a: html`This content is not endorsed by or affiliated with Jagex. GearScape just reads your RuneLite export to show you plans — it doesn't play the game for you.`,
+  },
+  {
+    q: html`Can I get a refund?`,
+    a: html`No refunds — it's a license key. The free version lets you try before you buy.`,
+  },
+  {
+    q: html`Where does my data go?`,
+    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress.`,
+  },
+];
+
+export default {
+  id: 'help',
+  title: 'Help',
+  actions: {},
+  inputs: {},
+
+  async load() {
+    return null;
+  },
+
+  // Static: no data, no state. The markup opens with a tag (no leading whitespace) so the
+  // index.test.js /^</ check holds.
+  render() {
+    return html`<div class="stack faq">${FAQ.map(
+      ({ q, a }) => html`<details class="faq-item"><summary class="faq-q">${q}</summary><p class="faq-a">${a}</p></details>`,
+    )}</div>`;
+  },
+};
