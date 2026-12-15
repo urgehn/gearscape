@@ -17,7 +17,7 @@ import { staleChip } from '../components/freshnessChip.js';
 import { getConnected } from '../components/getConnected.js';
 import { SECTION_LABELS } from '../components/sources.js';
 import { skillGrid } from '../components/skillGrid.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { addAccount, addForm, rsnInput } from './addAccount.js';
 
 const PLUGIN_HUB_URL = 'https://runelite.net/plugin-hub';
@@ -109,12 +109,21 @@ function chipFor(section, now, label) {
   return section ? staleChip({ label, source: section.source, at: section.at }, now) : '';
 }
 
-function statBox(label, value, sub) {
-  return html`<div class="stat-box">
+// The glyphs of the stat row: static markup, drawn in currentColor so the .stat-icon token colours
+// them. Decoration; the label stands next to it.
+const ICON_OPEN = '<svg class="stat-icon" aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">';
+const STAT_ICONS = Object.freeze({
+  quests: `${ICON_OPEN}<path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 0 2 2H9a2 2 0 0 1-2-2z"/><path d="M7 4a2 2 0 0 0-2 2v2h2M11 9h5M11 13h5"/></svg>`,
+  diaries: `${ICON_OPEN}<path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h12M9 8h6"/></svg>`,
+  combat: `${ICON_OPEN}<path d="M14 4l6-1-1 6-9 9-3-3z"/><path d="M7 14l-3 3 3 3 3-3M4 20l-1 1"/></svg>`,
+});
+
+function statBox(label, value, sub, icon) {
+  return html`<div class="stat-box">${icon ? raw(STAT_ICONS[icon]) : ''}<div class="stat-text">
     <div class="stat-label">${label}</div>
     <div class="stat-val">${value}</div>
     ${sub ? html`<div class="stat-sub">${sub}</div>` : ''}
-  </div>`;
+  </div></div>`;
 }
 
 // What stands under the form after a name was added: whether that account is the one shown now
@@ -246,23 +255,23 @@ function killCountsCard(account, lookup, now) {
 }
 
 function questsBox(section) {
-  if (section === null) return statBox('Quests', 'unknown');
+  if (section === null) return statBox('Quests', 'unknown', null, 'quests');
   const { total, finished, inProgress } = questSummary(section.value);
-  return statBox('Quests', `${formatNumber(finished)} of ${formatNumber(total)}`, `finished, ${formatNumber(inProgress)} in progress`);
+  return statBox('Quests', `${formatNumber(finished)} of ${formatNumber(total)}`, `finished, ${formatNumber(inProgress)} in progress`, 'quests');
 }
 
 function diariesBox(section) {
-  if (section === null) return statBox('Achievement diaries', 'unknown');
+  if (section === null) return statBox('Achievement diaries', 'unknown', null, 'diaries');
   const { done, total, tiers } = diarySummary(section.value);
   const perTier = tiers.map(({ tier, done: tierDone, total: tierTotal }) => `${TIER_LABELS[tier]} ${tierDone}/${tierTotal}`).join(' \u00b7 ');
-  return statBox('Achievement diaries', `${formatNumber(done)} of ${formatNumber(total)}`, `tiers done. ${perTier}`);
+  return statBox('Achievement diaries', `${formatNumber(done)} of ${formatNumber(total)}`, `tiers done. ${perTier}`, 'diaries');
 }
 
 function caBox(section) {
-  if (section === null) return statBox('Combat achievements', 'unknown');
+  if (section === null) return statBox('Combat achievements', 'unknown', null, 'combat');
   const { completed, total, tiers } = caSummary(section.value);
   const perTier = tiers.map((tier) => `${tier.name} ${tier.completed}/${tier.total}`).join(' \u00b7 ');
-  return statBox('Combat achievements', `${formatNumber(completed)} of ${formatNumber(total)}`, `tasks done. ${perTier}`);
+  return statBox('Combat achievements', `${formatNumber(completed)} of ${formatNumber(total)}`, `tasks done. ${perTier}`, 'combat');
 }
 
 function progressCard(account, now) {
@@ -281,7 +290,7 @@ function progressCard(account, now) {
               and log in once; the app then picks them up by itself.`,
             html`<button type="button" class="btn" data-action="open-external" data-url="${PLUGIN_HUB_URL}">Open the RuneLite Plugin Hub</button>`,
           )
-        : html`<div class="stats-grid">${questsBox(quests)}${diariesBox(diaries)}${caBox(ca)}</div>`
+        : html`<div class="stats-grid account-stats">${questsBox(quests)}${diariesBox(diaries)}${caBox(ca)}</div>`
     }
   </section>`;
 }

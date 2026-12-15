@@ -307,6 +307,15 @@ describe('render when values are unknown', () => {
     expect(progress).not.toContain('stat-box');
   });
 
+  it('shows the stat row as three boxes, each with a stat icon', () => {
+    const progress = card(shown(accountAnswer(fullAccount())), 'Quests, diaries and combat achievements');
+
+    expect(progress).toContain('<div class="stats-grid account-stats">');
+    expect(count(progress, '<svg class="stat-icon" aria-hidden="true"')).toBe(3);
+    expect(count(progress, '<div class="stat-box">')).toBe(3);
+    expect(count(progress, '<div class="stat-label">')).toBe(3);
+  });
+
   it('marks the one that is missing as unknown when the others are known', () => {
     const { quests, ca } = fullAccount().sections;
     const progress = card(shown(accountAnswer(testAccount({ sections: { quests, ca } }))), 'Quests, diaries and combat achievements');

@@ -77,7 +77,7 @@ describe('taskCard', () => {
     // The unlocks as a plain list of their keys in words.
     expect(unlocksOf(markup)).toBe('Aviansies, Red dragons');
     // Top to bottom: name, what is left, tier, the line of facts, the unlocks.
-    const order = ['task-name', 'task-left', 'task-tier', 'task-facts', 'task-unlocks'].map((name) => markup.indexOf(`class="${name}"`));
+    const order = ['task-name', 'task-left', 'task-tier', 'task-facts task-stat-grid', 'task-unlocks'].map((name) => markup.indexOf(`class="${name}"`));
     expect(order.every((at) => at !== -1)).toBe(true);
     expect(order).toEqual(order.toSorted((a, b) => a - b));
 

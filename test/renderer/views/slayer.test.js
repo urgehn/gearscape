@@ -97,6 +97,15 @@ describe('slayer view', () => {
       expect(markup).not.toMatch(/slayer-choose|slayer-monster|open-external|setup-panel/);
     });
 
+    it('slayer view: the facts of the task stand in the stat grid, and the actions stay', () => {
+      const markup = render(slayerSample('banshees'));
+
+      expect(markup).toContain('<div class="task-facts task-stat-grid">');
+      expect(markup).toContain('<span class="task-fact"><span class="task-fact-label">Points</span>');
+      expect(markup).toContain('data-action="open-external"');
+      expect(markup).toContain('data-action="setup-mode"');
+    });
+
     it('slayer view: a boss task without its boss shows no setup', () => {
       const markup = render(slayerSample('bossUnnamed'));
 

@@ -7,7 +7,8 @@
   padding: 20px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 24px;
+  margin-bottom: 4px;
 }
 
 .profile-avatar-big {
@@ -101,4 +102,26 @@
   gap: 8px 12px;
   font-size: 13px;
   color: var(--text-secondary);
+}
+
+/* The stat row of the progress card: a steady three columns, a glyph beside each stat. */
+.account-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.account-stats .stat-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-stats .stat-text { min-width: 0; flex: 1; }
+
+.stat-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  color: var(--gold-dim);
+}
+
+@media (max-width: 720px) {
+  .account-stats { grid-template-columns: minmax(0, 1fr); }
 }

@@ -69,7 +69,7 @@ const fact = (label, value) => html`<span class="task-fact"><span class="task-fa
 // Master and location where they are known (a task from RuneLite's settings names neither),
 // then points and streak, which are shown with a dash when they are not known: one line.
 function facts(view, task) {
-  return html`<div class="task-facts">${isText(task?.master) ? fact('Master', task.master) : ''}${
+  return html`<div class="task-facts task-stat-grid">${isText(task?.master) ? fact('Master', task.master) : ''}${
     isText(task?.location) ? fact('Location', task.location) : ''
   }${fact('Points', countText(view.points))}${fact('Streak', countText(view.streak))}</div>`;
 }
