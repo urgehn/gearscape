@@ -1299,3 +1299,83 @@ describe('manual.focus', () => {
     expect(account.manual.owned).toContain(1);
   });
 });
+
+describe('setFocus', () => {
+  const VORKATH = { kind: 'boss', key: 'vorkath' };
+  const ZULRAH = { kind: 'boss', key: 'zulrah' };
+
+  it('stores and clears a boss focus', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'X' });
+    const before = store.get(HASH).revision;
+    const set = await store.setFocus(HASH, VORKATH);
+    expect(set.manual.focus).toEqual({ v: 1, target: VORKATH, setAt: T0 });
+    expect(set.revision).toBe(before + 1);
+    expect((await readAccountFile(`${HASH}.json`)).manual.focus).toEqual({ v: 1, target: VORKATH, setAt: T0 });
+
+    const cleared = await store.setFocus(HASH, null);
+    expect(cleared.manual.focus).toBeNull();
+    expect((await readAccountFile(`${HASH}.json`)).manual.focus).toBeNull();
+  });
+
+  it('no-ops when the same target is set again, even at a later time', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'X' });
+    const first = await store.setFocus(HASH, VORKATH);
+    clock = T0 + HOUR;
+    const again = await store.setFocus(HASH, { ...VORKATH });
+    expect(again).toBe(first);
+    expect(again.revision).toBe(first.revision);
+    expect(again.manual.focus.setAt).toBe(T0);
+
+    const other = await store.setFocus(HASH, ZULRAH);
+    expect(other.revision).toBe(first.revision + 1);
+    expect(other.manual.focus.setAt).toBe(T0 + HOUR);
+  });
+
+  it('no-ops when clearing a focus that is not set', async () => {
+    const account = (await store.apply({ accountHash: HASH, rsn: 'X' })).account;
+    expect(await store.setFocus(HASH, null)).toBe(account);
+  });
+
+  it('throws on a malformed target and stores nothing', async () => {
+    await store.apply({ accountHash: HASH, rsn: 'X' });
+    const before = store.get(HASH);
+    await expect(store.setFocus(HASH, { kind: 'boss' })).rejects.toThrow(TypeError);
+    await expect(store.setFocus(HASH, { kind: 'goal', goalId: '' })).rejects.toThrow(TypeError);
+    await expect(store.setFocus(HASH, 'vorkath')).rejects.toThrow(TypeError);
+    expect(store.get(HASH)).toBe(before);
+    expect(store.get(HASH).manual.focus).toBeNull();
+  });
+
+  it('returns null for an unknown account', async () => {
+    expect(await store.setFocus('rsn:nobody', null)).toBeNull();
+  });
+});
+
+describe('absorbing an rsn: account carries its focus', () => {
+  const BOSS_A = { v: 1, target: { kind: 'boss', key: 'vorkath' }, setAt: T0 };
+  const BOSS_B = { v: 1, target: { kind: 'boss', key: 'zulrah' }, setAt: T0 + 5 };
+
+  async function mergeWith(hashFocus, rsnFocus) {
+    const base = { rsn: 'Test Main', sections: {}, revision: 1, updatedAt: T0 };
+    const manual = (focus) => ({ owned: [], unlocks: {}, quests: {}, focus });
+    await writeFile(path.join(dir, `${HASH}.json`), JSON.stringify({ ...base, id: HASH, manual: manual(hashFocus) }));
+    await writeFile(path.join(dir, 'rsn_test_main.json'), JSON.stringify({ ...base, id: 'rsn:test main', manual: manual(rsnFocus) }));
+    const second = newStore();
+    await second.load();
+    const result = await second.apply({ accountHash: HASH, rsn: 'Test Main' });
+    expect(result.absorbedId).toBe('rsn:test main');
+    return result.account.manual.focus;
+  }
+
+  it('keeps the hash account focus when both have one', async () => {
+    expect(await mergeWith(BOSS_A, BOSS_B)).toEqual(BOSS_A);
+  });
+
+  it('carries the rsn: focus when the hash account has none', async () => {
+    expect(await mergeWith(null, BOSS_B)).toEqual(BOSS_B);
+  });
+
+  it('stays null when neither has one', async () => {
+    expect(await mergeWith(null, null)).toBeNull();
+  });
+});

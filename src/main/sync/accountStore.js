@@ -287,6 +287,23 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storeManual(existing, { ...existing.manual, ...clean });
   }
 
+  // The one thing the user chose to work on (Focus V1): a boss or a goal, or null to clear it.
+  // The no-op is decided by the target alone, so setting the same target again neither bumps the
+  // revision nor rewrites the file. → the account after the change (the same object when the
+  // target is already as asked); null for an account the store does not hold. Throws a TypeError
+  // for a target that is not well formed; nothing is stored then.
+  async function setFocus(id, target) {
+    if (target !== null && !cleanFocus({ v: 1, target, setAt: 0 })) {
+      throw new TypeError('setFocus: expected a focus target or null');
+    }
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const held = existing.manual.focus?.target ?? null;
+    if (JSON.stringify(held) === JSON.stringify(target)) return existing;
+    const next = target === null ? null : { v: 1, target, setAt: now() };
+    return storeManual(existing, { ...existing.manual, focus: next });
+  }
+
   // One mark of "I have this" of Getting there (plan 5.1, D12) or of progress (the stage 3b part 1
   // plan, D8, D10): have true stores unlockId as true in manual.unlocks, null removes it. Nothing
   // stores false: a mark taken back is "not known" again. → the account after the change (the same
@@ -349,5 +366,5 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return () => listeners.delete(cb);
   }
 
-  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, remove, onChange };
+  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange };
 }
