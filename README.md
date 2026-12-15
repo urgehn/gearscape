@@ -1,50 +1,117 @@
+<p align="center">
+  <a href="https://github.com/urgehn/gearscape/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/urgehn/gearscape?style=flat-square&color=d8b45a"></a>
+  <a href="https://github.com/urgehn/gearscape/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/urgehn/gearscape/total?style=flat-square&color=4ecfe6"></a>
+  <img alt="Windows" src="https://img.shields.io/badge/Windows%2010%2F11-x64-slate?style=flat-square">
+</p>
+
 # GearScape
 
-A desktop helper for Old School RuneScape that turns your own account into
-advice: what gear to bring, which setup each boss wants, what your next step is
-across Slayer, quests, diaries and Combat Achievements, and what in your bank is
-an upgrade over what a setup shows.
+A Windows app that looks at your Old School RuneScape account and tells you, boss by boss,
+whether you're ready and what to bring. It reads what RuneLite already knows about you — your
+levels, your kill counts, your bank — and lines that up against the wiki's recommended setup for
+each boss. No more tabbing between the wiki, your bank and a spreadsheet to work out if you can
+start something.
 
-GearScape reads the data that the RuneLite [Account Data Exporter](https://runelite.net/plugin-hub/show/account-data-exporter)
-plugin writes to disk, matches it against setups curated from the
-[OSRS Wiki](https://oldschool.runescape.wiki/), and shows you, from your own
-bank and inventory, what to wear and carry.
+I built it because I kept doing that by hand. I'd pick a boss, open the wiki, read off the stats
+and the gear, then go dig through my bank to see what I actually owned. GearScape does the
+digging. It knows what's in your bank, so when it says a setup is ready, it means ready for
+*you*.
 
-## Features
+It only reads your account data. Nothing is sent to the game, nothing is injected, and it never
+touches your login.
 
-- **Boss setups from your own bank.** Every boss shows the gear and the full
-  inventory the wiki recommends, built from what you actually own — the
-  special-attack weapon, a boost, protection, a teleport, restores and food —
-  with the protection prayer to pray and the spellbook to be on.
-- **Live gear tracking.** While RuneLite is open, the pieces you already have
-  equipped or in your inventory glow across the equipment doll, the setup list
-  and the inventory grid, so you can see at a glance what is still missing.
-- **Slayer, quests, diaries and Combat Achievements.** Your current task, the
-  next quest you can start, the diary tiers within reach, and a sound when you
-  finish something.
-- **Upgrades.** What in your bank is a step up from the setup you are shown, and
-  what you still need to wear it, filterable by combat style.
-- **Getting there.** The quickest way to each boss from your own teleports and
-  items.
+**[Download the latest release](https://github.com/urgehn/gearscape/releases/latest)**
 
-## Installing
+![Boss readiness](docs/screenshots/bosses-grid.png)
 
-Download the latest `GearScape-...-Setup.exe` from the
-[Releases](../../releases/latest) page and run it. GearScape tells you when a
-newer version is out and links you to the release — it only ever offers, and
-never downloads or installs anything on its own.
+## Every boss at a glance
 
-You also need the **Account Data Exporter** plugin from the RuneLite Plugin Hub,
-which writes your account data to disk for GearScape to read. GearScape never
-logs in, never touches your RuneLite credentials, and never sends your account
-data anywhere.
+The main view is every boss you can fight, each one marked **Ready**, **Caution**, **Locked** or
+**Not known**. Ready means your stats and your gear clear the wiki's own ladder. Caution means
+something's close but not quite — a stat a few levels short, a slot you can't fill. Locked means
+a requirement you don't meet yet, and it tells you which one: a slayer level, a quest, an item
+that isn't in your bank.
 
-## Privacy
+Search it, sort it by difficulty or by how ready you are, and star the ones you care about so
+they float to the top.
 
-GearScape talks to only three hosts, all over HTTPS: the OSRS Wiki and the
-RuneScape hiscores, to build setups and read levels, and GitHub, to check for a
-newer release. It reads the exporter's files from your own machine and keeps
-everything else local.
+## Connect your account
+
+GearScape reads the data the RuneLite
+[Account Data Exporter](https://runelite.net/plugin-hub/show/account-data-exporter) plugin writes
+to disk — your levels, your kill counts, your quests and your bank. Install that plugin from the
+RuneLite Plugin Hub, and everything in the app is about *your* account from then on. The setups
+it packs come out of the gear you actually own.
+
+![Account overview](docs/screenshots/account.png)
+
+## Boss prep that uses your bank
+
+Open a boss and you get the whole picture: the levels it wants with yours in brackets, the kill
+count, and a setup built from your own bank — equipment and inventory, slot by slot, with the
+items you're missing called out and the reason each thing was chosen one hover away. It even
+works out the quickest way there from the teleports and items you own.
+
+While RuneLite is open, the pieces you already have equipped or in your inventory glow across the
+doll and the lists, so what's left to grab is obvious. When it's packed, hit **Copy to RuneLite**
+and the loadout lands in your gear setups, ready to go. No typing it out.
+
+![Boss prep](docs/screenshots/bosses-open.png)
+
+## Slayer
+
+On a task, GearScape reads it off your account — the monster, how many are left, your streak and
+points — and packs the setup for it, task-only items included. Same idea as the boss helper,
+pointed at whatever you're killing right now.
+
+![Slayer task](docs/screenshots/slayer.png)
+
+## Your bank, valued
+
+It prices everything the wiki has a price for, groups your gear by slot, and tells you what each
+piece is worth and where it is — worn, in your bank, in your inventory. Handy for seeing what
+you've got sitting around.
+
+![Bank](docs/screenshots/bank.png)
+
+## Free and paid
+
+Most of GearScape is free, and the free part is genuinely useful on its own:
+
+- Connect your account and see every boss's readiness.
+- Your account overview and your bank value.
+- The full boss helper on five bosses to try it properly: **Giant Mole, General Graardor,
+  Dagannoth Rex, Sarachnis and Zulrah**.
+
+The paid version is a one-time **$7** and unlocks the boss helper on every boss, the **Upgrades**
+view that tells you what in your bank to equip next for the biggest jump, and a handful of extra
+themes. Buy a key on [Gumroad](https://urge.gumroad.com/l/gearscape), paste it into Settings, and
+that's it — no account, no subscription.
+
+## Updates
+
+Each launch asks this repo for the newest release. If there's one, a bar appears at the top and
+**Update now** downloads and installs it for you, then restarts into the new version. Nothing is
+downloaded until you click it, and if GitHub is unreachable the check stays quiet.
+
+## What it reads, and what it doesn't
+
+GearScape reads the exporter's files from your own machine and talks to only a few hosts, all
+over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki) and the hiscores, to build setups
+and read levels; GitHub, to check for a newer release; and Gumroad, to check a license key. It
+doesn't talk to the game, it never logs in anywhere as you, and your account data never leaves
+your computer.
+
+## Install
+
+1. [Download the latest release](https://github.com/urgehn/gearscape/releases/latest) and run
+   the `Setup.exe`.
+2. The installer isn't code-signed, so Windows SmartScreen may warn you. Click **More info**,
+   then **Run anyway**.
+3. It installs and opens. From then on it updates itself.
+
+You'll also want the **Account Data Exporter** plugin from the RuneLite Plugin Hub — that's what
+gives GearScape your account to read.
 
 ## Building from source
 
@@ -54,6 +121,11 @@ npm start        # run in development
 npm test         # the test suite (Vitest)
 npm run make     # build the Windows installer into out/make/
 ```
+
+## Not affiliated with Jagex
+
+GearScape is a fan-made tool. It isn't made by, endorsed by, or associated with Jagex, and Old
+School RuneScape is a trademark of Jagex Ltd.
 
 ## License
 
