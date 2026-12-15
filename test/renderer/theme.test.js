@@ -463,9 +463,20 @@ describe('the boss list', () => {
     expect(pixels(styleOf('.boss-list .boss-card', 'scroll-margin-top'))).toBeGreaterThanOrEqual(bar);
   });
 
-  it('stands the lists of a boss one under the other, each parted from the one above by a line', () => {
-    expect(styleOf('.boss-readiness', 'flex-direction')).toBe('column');
-    expect(styleOf('.boss-readiness > * + *', 'border-top')).toBe('1px solid var(--line-faint)');
+  it('stands the lists of a boss in columns, a fold of what speaks for it parted by a line', () => {
+    expect(styleOf('.boss-readiness', 'display')).toBe('grid');
+    expect(styleOf('.boss-readiness', 'grid-template-columns')).toContain('auto-fit');
+    expect(styleOf('.boss-readiness > .boss-lines', 'grid-column')).toBe('1 / -1');
+    expect(styleOf('.boss-readiness > .boss-positives', 'border-top')).toBe('1px solid var(--line-faint)');
+  });
+
+  it('draws the title card of a boss and its strip of recommended levels from tokens', () => {
+    expect(styleOf('.boss-title-card .boss-portrait-head', 'width')).toBe('72px');
+    expect(styleOf('.brs-item', 'border-radius')).toBe('var(--radius)');
+    expect(styleOf('.brs-item', 'background')).toBe('var(--surface-raised)');
+    expect(styleOf('.brs-item.met', 'color')).toBe('var(--state-ready)');
+    expect(styleOf('.brs-item.unmet', 'color')).toBe('var(--state-caution)');
+    expect(styleOf('.brs-has', 'color')).toBe('var(--text-secondary)');
     // A list that holds nothing is not drawn, so nothing styles one.
     expect(ALL_SHEETS.map(readSheet).join('\n')).not.toContain('boss-group-empty');
   });

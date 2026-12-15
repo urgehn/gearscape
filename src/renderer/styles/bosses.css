@@ -265,8 +265,10 @@
 
 .boss-group-title { font-size: 12px; font-weight: 700; color: var(--text-secondary); }
 
-/* === RECOMMENDED LEVELS === */
-.boss-levels {
+/* === RECOMMENDED LEVELS ===
+   The strip of the title card (and of an open tile): one pill per level, with the wiki's
+   recommendation in bold and the account's own level behind it. */
+.boss-rec-stats {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -292,29 +294,38 @@
 
 .boss-and, .boss-or { color: var(--text-muted); }
 
-.boss-level {
-  padding: 1px 8px;
-  border: 1px solid var(--border);
-  border-radius: 100px;
+.brs-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.boss-level-met { border-color: var(--green-dim); color: var(--green-light); }
-.boss-level-short { border-color: var(--orange); color: var(--orange-light); }
-.boss-level-unknown { color: var(--text-muted); }
+.brs-item strong { font-weight: 700; color: var(--text-white); }
+.brs-item.met { border-color: var(--green-dim); color: var(--state-ready); }
+.brs-item.unmet { border-color: var(--orange); color: var(--state-caution); }
+.brs-has { color: var(--text-secondary); }
 
-/* === ONE BOSS ===
-   One line: the portrait, the name, the state, the tags, what is known of the boss (each fact
-   with its sentence on a card) and, at the right edge, the ways to the wiki. */
-.boss-title { font-size: 20px; font-weight: 800; color: var(--text-white); }
-
-.boss-detail-head { gap: 8px 12px; }
-.boss-detail-head > .boss-tags { display: flex; flex-wrap: wrap; gap: 3px 4px; }
+/* The title card of a boss: the head row, then the strip of recommended levels under it. */
+.boss-title-card { gap: 12px; }
+.boss-detail-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.boss-title-card .boss-portrait-head { width: 72px; height: 72px; }
+.boss-title-card > .boss-rec-stats { margin: 0; }
+.boss-detail-title-row > .boss-tags { display: flex; flex-wrap: wrap; gap: 3px 4px; }
 
 /* The facts of the head stand in a row, not in the columns of the list. */
-.boss-detail-head > .boss-facts {
+.boss-detail-title-row > .boss-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
@@ -322,14 +333,22 @@
   font-size: 13px;
 }
 
+/* What is said of the boss, in columns: what is missing beside what to watch for. A line
+   about the boss itself, and a fold, take the whole width. */
+.boss-readiness { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 24px; }
+.boss-readiness > .boss-lines,
+.boss-readiness > .boss-positives { grid-column: 1 / -1; }
+
+/* === ONE BOSS ===
+   One line: the portrait, the name, the state, the tags, what is known of the boss (each fact
+   with its sentence on a card) and, at the right edge, the ways to the wiki. */
+.boss-title { font-size: 20px; font-weight: 800; color: var(--text-white); }
+
+.boss-detail-head { gap: 8px 12px; }
+
 .boss-head-actions {
   display: flex;
   gap: 6px;
   margin-left: auto;
 }
 
-.boss-readiness {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}

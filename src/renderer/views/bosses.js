@@ -42,7 +42,7 @@ const STATES = [
 ];
 const FILTERS_LABEL = 'Filters';
 // Written out in full: the stylesheet check looks for each class name in the source.
-const LEVEL_CLASSES = { met: 'boss-level-met', short: 'boss-level-short', unknown: 'boss-level-unknown' };
+const LEVEL_CLASSES = { met: 'brs-item met', short: 'brs-item unmet', unknown: 'brs-item' };
 const SKILL_NAMES = new Map(SKILLS.map(({ key, name }) => [key, name]));
 
 // What load() ties to the account the list came back for. The filter is not account data.
@@ -260,7 +260,8 @@ const positivesOf = (row) => listOf(row.positives).filter((entry) => !SAID_ABOVE
 function level(item) {
   const className = Object.hasOwn(LEVEL_CLASSES, item.status) ? LEVEL_CLASSES[item.status] : LEVEL_CLASSES.unknown;
   // A level that is not known is shown as a dash, never as 0.
-  return html`<span class="boss-level ${className}">${SKILL_NAMES.get(item.skill) ?? item.skill} ${formatNumber(item.have)} / ${formatNumber(item.recommended)}</span>`;
+  // The skill and the level the wiki recommends; the level of the account stands behind it.
+  return html`<span class="${className}">${SKILL_NAMES.get(item.skill) ?? item.skill} <strong>${formatNumber(item.recommended)}</strong> <span class="brs-has">(${formatNumber(item.have)})</span></span>`;
 }
 
 // What stands between two levels that go together, and between two alternatives.
@@ -275,7 +276,7 @@ function levels(soft) {
   const items = listOf(soft).filter(isRecord);
   if (items.length === 0) return '';
   const blocks = [...Map.groupBy(items, (item) => item.block).values()].map((block) => [...Map.groupBy(block, (item) => item.alt).values()]);
-  return html`<div class="boss-levels"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>${blocks.map(
+  return html`<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>${blocks.map(
     (alternatives) =>
       html`<span class="boss-block">${joined(alternatives.map((alternative) => html`<span class="boss-alt">${joined(alternative.map(level), AND)}</span>`), OR)}</span>`,
   )}</div>`;
@@ -460,7 +461,6 @@ function readinessCard(row, state) {
     bossLines(row, now, reasonLine, false),
     ...GROUPS.map(([field, title]) => reasonGroup(title, row[field], now)),
     positivesGroup(row, now, foldOpen(state, 'positives')),
-    levels(row.soft),
   ].filter((part) => part !== '');
   return parts.length === 0 ? '' : html`<section class="card boss-readiness">${parts}</section>`;
 }
@@ -513,7 +513,7 @@ function detail(row, data, state, favorites) {
   const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <div class="boss-detail-head">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>
+    <section class="card boss-title-card" id="boss-detail-top"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${data.locked === true ? unlockNudge('The boss helper') : travelCard(row, data, state)}

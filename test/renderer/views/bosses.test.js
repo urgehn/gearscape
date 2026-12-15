@@ -763,13 +763,13 @@ describe('bosses view', () => {
       const [markup] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution', { soft })]), setup: null }, moreOf('caution-boss')));
 
       expect(markup).toContain(
-        '<div class="boss-levels"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>' +
+        '<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>' +
           // The first block: Attack together with Strength, or Ranged.
-          '<span class="boss-block"><span class="boss-alt"><span class="boss-level boss-level-short">Attack 82 / 85</span><span class="boss-and">+</span>' +
-          '<span class="boss-level boss-level-met">Strength 85 / 85</span></span><span class="boss-or">or</span>' +
+          '<span class="boss-block"><span class="boss-alt"><span class="brs-item unmet">Attack <strong>85</strong> <span class="brs-has">(82)</span></span><span class="boss-and">+</span>' +
+          '<span class="brs-item met">Strength <strong>85</strong> <span class="brs-has">(85)</span></span></span><span class="boss-or">or</span>' +
           // A level that is not known is a dash, never 0.
-          `<span class="boss-alt"><span class="boss-level boss-level-unknown">Ranged ${DASH} / 85</span></span></span>` +
-          '<span class="boss-block"><span class="boss-alt"><span class="boss-level boss-level-met">Prayer 70 / 43</span></span></span></div>',
+          `<span class="boss-alt"><span class="brs-item">Ranged <strong>85</strong> <span class="brs-has">(${DASH})</span></span></span></span>` +
+          '<span class="boss-block"><span class="boss-alt"><span class="brs-item met">Prayer <strong>43</strong> <span class="brs-has">(70)</span></span></span></span></div>',
       );
       expect(markup).not.toContain('Ranged 0');
     });
@@ -857,7 +857,7 @@ describe('bosses view', () => {
       // The page of a boss: in its head, among its tags.
       const head = (key) => {
         const page = render({ list, setup: null }, { open: key });
-        return page.slice(page.indexOf('<div class="boss-detail-head">'), page.indexOf('<span class="boss-head-actions">'));
+        return page.slice(page.indexOf('<section class="card boss-title-card" id="boss-detail-top">'), page.indexOf('<span class="boss-head-actions">'));
       };
       expect(head('vetion')).toMatch(new RegExp(`<span class="boss-tags"><span class="badge badge-blue">[^<]+</span>${IN}</span>`));
       expect(head('king-black-dragon')).toContain(APPROACH);
@@ -1337,7 +1337,7 @@ describe('bosses view', () => {
 
       const markup = render({ list, setup: setupView('bank') }, { open: 'vorkath' });
       const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel'));
-      const head = elementAt(markup, markup.indexOf('<div class="boss-detail-head">'));
+      const head = elementAt(markup, markup.indexOf('<section class="card boss-title-card" id="boss-detail-top">'));
 
       // The way back is the crumb of the top bar, not a button of the page.
       expect(markup).not.toContain('All bosses');
@@ -1355,7 +1355,7 @@ describe('bosses view', () => {
       expect(head).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span>');
       // The portrait stands before the name, larger than in the list; the name is what is read.
       expect(head).toContain(
-        '<div class="boss-detail-head"><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
+        '<section class="card boss-title-card" id="boss-detail-top"><div class="boss-detail-title-row"><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
           'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
           'alt="" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vorkath</h2>',
       );
@@ -1384,7 +1384,10 @@ describe('bosses view', () => {
       expect(cardOfLists.indexOf('<div class="boss-lines">')).toBe(cardOfLists.indexOf('>') + 1);
       // The way to the guide is the button of the head; the card does not offer it again.
       expect(cardOfLists).not.toContain('Wiki guide</button>');
-      expect(readiness).toContain('<span class="boss-level boss-level-met">Ranged 86 / 80</span>');
+      expect(head).toContain('<span class="brs-item met">Ranged <strong>80</strong> <span class="brs-has">(86)</span></span>');
+      // The levels stand in the title card, the lists are not laid out with them.
+      expect(head).toContain('<div class="boss-rec-stats">');
+      expect(cardOfLists).not.toContain('boss-rec-stats');
       // The setup of the boss, in the panel, drawn as the wiki draws it: the weapon in its slot.
       expect(count(markup, '<div class="setup-panel')).toBe(1);
       expect(markup).toContain('id="doll-weapon"');
@@ -1399,7 +1402,7 @@ describe('bosses view', () => {
       useBossIcons(Object.fromEntries(BOSS_ICON_FILES.map((file) => [file, `${ICONS}${file}`])));
       try {
         const list = bossList();
-        const headOf = (markup) => markup.slice(markup.indexOf('<div class="boss-detail-head">'), markup.indexOf('</h2>') + '</h2>'.length);
+        const headOf = (markup) => markup.slice(markup.indexOf('<section class="card boss-title-card" id="boss-detail-top">'), markup.indexOf('</h2>') + '</h2>'.length);
         const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
         const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
 
@@ -2359,7 +2362,7 @@ describe('bosses view: the paywall', () => {
     expect(data).toMatchObject({ locked: true, setup: null, travel: null, setupFailed: false, travelFailed: false });
 
     const markup = render(data, { open: 'vorkath' });
-    expect(markup).toContain('boss-detail-head');
+    expect(markup).toContain('boss-title-card');
     expect(markup).toContain(NUDGE);
     expect(markup).not.toContain('setup-panel');
     expect(markup).not.toContain('travel-card');

@@ -1067,14 +1067,9 @@ input[type="radio"]:disabled {
   letter-spacing: 0.005em;
 }
 
-.boss-level {
-  padding: 1px 9px;
-  border-color: var(--line);
-  background: rgba(15, 17, 23, 0.45);
-}
-
-.boss-level-met { border-color: rgba(92, 186, 110, 0.45); }
-.boss-level-short { border-color: rgba(232, 146, 60, 0.6); }
+.brs-item { border-color: var(--line); }
+.brs-item.met { border-color: rgba(92, 186, 110, 0.45); }
+.brs-item.unmet { border-color: rgba(232, 146, 60, 0.6); }
 .boss-block + .boss-block { border-left-color: var(--line); }
 
 /* The lists of a boss that hold something, one under the other, each parted from the one above
@@ -1084,7 +1079,7 @@ input[type="radio"]:disabled {
 .boss-readiness > * { min-width: 0; }
 .boss-group { gap: 6px; }
 
-.boss-readiness > * + * {
+.boss-readiness > .boss-positives {
   padding-top: 12px;
   border-top: 1px solid var(--line-faint);
 }
