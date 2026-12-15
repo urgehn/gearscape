@@ -37,5 +37,16 @@
       <main id="content"></main>
     </div>
   </div>
+
+  <!-- The opening animation (renderer/splash.js, styles/splash.css). The images are filled by the
+       renderer; the overlay ground is painted from here so there is no flash before they arrive. -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-stage">
+      <div class="splash-mark-wrap">
+        <img class="splash-mark" data-splash-mark alt="" width="128" height="128">
+      </div>
+      <img class="splash-wordmark" data-splash-wordmark alt="" width="300" height="74">
+    </div>
+  </div>
 </body>
 </html>

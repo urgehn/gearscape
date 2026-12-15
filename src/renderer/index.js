@@ -4,6 +4,7 @@
 // only file that writes markup into the page and the only one that listens
 // for events.
 import './styles/app.css';
+import './styles/splash.css';
 // The bundler copies the two images into the build; each import is the address
 // of the copy, as the page has to ask for it.
 import logoMark from '../../assets/logo-mark.png';
@@ -36,6 +37,7 @@ import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
+import { runSplash } from './splash.js';
 import { playChime } from './sound.js';
 import { createStore } from './store.js';
 import { applyTheme, shownTheme } from './theme.js';
@@ -642,6 +644,10 @@ async function smokeTaskChanges() {
 }
 
 async function start() {
+  // The opening animation. It fills the overlay's logo and lifts away on its own; a smoke run
+  // removes it at once so the view sweep is untouched. Purely visual — the app boots underneath.
+  runSplash(document.getElementById('splash'), { mark: logoMark, wordmark: logoWordmark, smoke: api.smoke });
+
   // The logo never changes, so it is written once and not with the frame.
   setHtml(page.logo, sidebarLogo({ mark: logoMark, wordmark: logoWordmark }));
   store.subscribe(renderFrame);

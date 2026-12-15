@@ -1,0 +1,126 @@
+/* The opening animation. A full-screen overlay (#splash) over the app: the logo mark scales and
+   glows in, a light sweeps across it, the wordmark rises in, then the overlay lifts and fades out
+   to reveal the app. The driver (renderer/splash.js) fills the two images and removes the overlay
+   when the overlay's own animation ends. Decorative and non-blocking (pointer-events: none); if the
+   driver never runs, the overlay still ends invisible (animation-fill-mode: forwards). */
+
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  /* Matches the window ground (#0f1117 in the main process) with a soft vignette for depth, so
+     there is no flash before the images arrive. */
+  background: radial-gradient(130% 100% at 50% 42%, #171d2a 0%, #0f1319 48%, #090b10 100%);
+  pointer-events: none;
+  animation: splash-lift 1750ms var(--ease-in-out, cubic-bezier(0.65, 0, 0.35, 1)) forwards;
+  will-change: opacity, transform;
+}
+
+.splash-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+
+.splash-mark-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  height: 128px;
+}
+
+/* The accent glow that blooms behind the mark as it arrives. */
+.splash-mark-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -42%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--gold-light-rgb, 242, 194, 122), 0.4) 0%, rgba(var(--gold-light-rgb, 242, 194, 122), 0) 68%);
+  opacity: 0;
+  animation: splash-glow 1500ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
+}
+
+/* The light sweep across the mark, once. Clipped by sitting over the square mark area. */
+.splash-mark-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.5) 50%, transparent 60%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: translateX(-120%);
+  animation: splash-sweep 760ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) 300ms forwards;
+}
+
+.splash-mark {
+  position: relative;
+  width: 128px;
+  height: 128px;
+  opacity: 0;
+  transform: scale(0.82);
+  animation: splash-mark-in 620ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
+}
+
+.splash-wordmark {
+  width: 300px;
+  max-width: 62vw;
+  height: auto;
+  opacity: 0;
+  transform: translateY(12px);
+  animation: splash-word-in 520ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) 500ms forwards;
+}
+
+@keyframes splash-mark-in {
+  0% { opacity: 0; transform: scale(0.82); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes splash-glow {
+  0% { opacity: 0; transform: scale(0.7); }
+  40% { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0.55; transform: scale(1); }
+}
+
+@keyframes splash-sweep {
+  0% { opacity: 0; transform: translateX(-120%); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(120%); }
+}
+
+@keyframes splash-word-in {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+/* The overlay holds, then lifts away. This is the longest animation, so its end is what the driver
+   listens for to remove the overlay. */
+@keyframes splash-lift {
+  0%, 68% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.03); visibility: hidden; }
+}
+
+/* Reduced motion: the logo appears at rest and the overlay cross-fades out. A moment, no movement. */
+@media (prefers-reduced-motion: reduce) {
+  #splash { animation: splash-fade 1200ms linear forwards; }
+  .splash-mark-wrap::before { animation: splash-appear 900ms ease forwards; opacity: 0.4; }
+  .splash-mark-wrap::after { animation: none; opacity: 0; }
+  .splash-mark { transform: none; animation: splash-appear 500ms ease forwards; }
+  .splash-wordmark { transform: none; animation: splash-appear 500ms ease 150ms forwards; }
+}
+
+@keyframes splash-fade {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; visibility: hidden; }
+}
+
+@keyframes splash-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
