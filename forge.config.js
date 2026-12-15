@@ -37,6 +37,20 @@ module.exports = {
       config: {},
     },
   ],
+  publishers: [
+    {
+      // Builds and uploads a GitHub release for the current version, tagged vX.Y.Z — the releases
+      // the update check (update.js) and the one-click updater (autoUpdate.js, via
+      // update.electronjs.org) read from. The release is created as a draft so it can be reviewed
+      // before it goes live; publishing the draft is what offers the update to players.
+      name: '@electron-forge/publisher-github',
+      config: {
+        repository: { owner: 'urgehn', name: 'gearscape' },
+        draft: true,
+        prerelease: false,
+      },
+    },
+  ],
   plugins: [
     {
       name: '@electron-forge/plugin-webpack',

@@ -361,7 +361,7 @@ describe('the Setup Advisor settings', () => {
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, theme: 'ember' });
   });
 
-  it.each([[''], ['Ember'], ['midnight'], [null], [undefined], [true], [0], [['ember']], [{ theme: 'ember' }]])(
+  it.each([[''], ['Ember'], ['sunrise'], [null], [undefined], [true], [0], [['ember']], [{ theme: 'ember' }]])(
     'leaves the theme as it is when set() is given %j',
     async (value) => {
       const settings = createSettings(file);
@@ -375,7 +375,7 @@ describe('the Setup Advisor settings', () => {
   );
 
   it('drops a stored theme the app does not have', async () => {
-    await fs.writeFile(file, JSON.stringify({ theme: 'midnight', assumePotions: false }));
+    await fs.writeFile(file, JSON.stringify({ theme: 'sunrise', assumePotions: false }));
 
     await expect(createSettings(file).load()).resolves.toEqual({ ...DEFAULTS, assumePotions: false });
   });
