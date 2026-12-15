@@ -187,7 +187,7 @@ describe('bosses view', () => {
       const list = bossList();
       const api = fakeApi(list);
 
-      expect(await bosses.load(api, { accountId: ACCOUNT })).toEqual({ list, setup: null, setupFailed: false, sort: 'name', favorites: [] });
+      expect(await bosses.load(api, { accountId: ACCOUNT })).toEqual({ list, unlocked: false, setup: null, setupFailed: false, sort: 'name', favorites: [] });
 
       expect(api.bosses.list).toHaveBeenCalledExactlyOnceWith();
       expect(api.setup.get).not.toHaveBeenCalled();
@@ -201,7 +201,7 @@ describe('bosses view', () => {
       // With a boss open as well: the list it goes back to is in that order.
       expect((await bosses.load(fakeApi(list, setupView('bank'), { bossSort: 'tier' }), { accountId: ACCOUNT, open: 'vorkath' })).sort).toBe('tier');
       // And without an account: the settings are not those of an account.
-      expect(await bosses.load(fakeApi(null, null, { bossSort: 'state' }), {})).toEqual({ list: null, setup: null, setupFailed: false, sort: 'state', favorites: [] });
+      expect(await bosses.load(fakeApi(null, null, { bossSort: 'state' }), {})).toEqual({ list: null, unlocked: false, setup: null, setupFailed: false, sort: 'state', favorites: [] });
 
       // Settings an older build wrote have no such key, and a value that is no order is none.
       for (const stored of [{ bossSort: undefined }, { bossSort: 'kills' }, { bossSort: null }]) {
@@ -276,7 +276,7 @@ describe('bosses view', () => {
       const state = { accountId: 'a1', open: 'vorkath' };
 
       try {
-        expect(await bosses.load(api, state)).toEqual({ list, setup: null, setupFailed: true, travel: null, travelFailed: false, sort: 'name', favorites: [] });
+        expect(await bosses.load(api, state)).toEqual({ list, unlocked: false, setup: null, setupFailed: true, travel: null, travelFailed: false, sort: 'name', favorites: [] });
 
         // Said in the log, where a smoke run finds it.
         expect(logged.mock.calls).toEqual([['The setup of the boss "vorkath" could not be loaded:', failure]]);
@@ -336,7 +336,7 @@ describe('bosses view', () => {
       const state = { accountId: 'a1', open: 'vorkath', onTask: { vorkath: true }, expanded: { weapon: true }, inventoryTab: 1, filter: { tier: 'Elite' } };
       const api = fakeApi(null);
 
-      expect(await bosses.load(api, state)).toEqual({ list: null, setup: null, setupFailed: false, sort: 'name', favorites: [] });
+      expect(await bosses.load(api, state)).toEqual({ list: null, unlocked: false, setup: null, setupFailed: false, sort: 'name', favorites: [] });
 
       expect(api.setup.get).not.toHaveBeenCalled();
       expect(state).toEqual({ accountId: null, filter: { tier: 'Elite' } });
@@ -2292,7 +2292,7 @@ describe('bosses view: Getting there', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
       const data = await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' });
-      expect(data).toEqual({ list, setup: setupView('bank'), setupFailed: false, travel: null, travelFailed: true, sort: 'name', favorites: [] });
+      expect(data).toEqual({ list, unlocked: false, setup: setupView('bank'), setupFailed: false, travel: null, travelFailed: true, sort: 'name', favorites: [] });
       expect(logged.mock.calls).toEqual([['Getting there for the boss "vorkath" could not be loaded:', failure]]);
 
       const markup = render(data, { open: 'vorkath' });
@@ -2311,7 +2311,7 @@ describe('bosses view: Getting there', () => {
 
   it('bosses view: load asks for the ways to the open boss beside its setup, and not for the list', async () => {
     const api = fakeApi(bossList(), setupView('bank'), {}, TRAVEL());
-    expect(await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' })).toEqual({ list: bossList(), setup: setupView('bank'), setupFailed: false, travel: TRAVEL(), travelFailed: false, sort: 'name', favorites: [] });
+    expect(await bosses.load(api, { accountId: ACCOUNT, open: 'vorkath' })).toEqual({ list: bossList(), unlocked: false, setup: setupView('bank'), setupFailed: false, travel: TRAVEL(), travelFailed: false, sort: 'name', favorites: [] });
     expect(api.travel.get.mock.calls).toEqual([['boss:vorkath']]);
 
     const list = fakeApi(bossList(), null, {}, TRAVEL());
@@ -2430,6 +2430,15 @@ describe('bosses view: the paywall', () => {
     expect(head).not.toContain('boss-fact-gear');
   });
 
+  it('the locked nudge names the taste bosses that are free to try', async () => {
+    const rows = [bossRow('vorkath', 'locked', { name: 'Vorkath' }), bossRow('zulrah', 'ready', { name: 'Zulrah', hasSetup: true }), bossRow('giant-mole', 'ready', { name: 'Giant Mole', hasSetup: true })];
+    const data = await bosses.load(fakeApi(listWith(rows), LOCKED, {}, LOCKED), { accountId: ACCOUNT, open: 'vorkath' });
+    const markup = render(data, { open: 'vorkath' });
+    expect(markup).toContain('Try the full guide free on');
+    expect(markup).toContain('Zulrah');
+    expect(markup).toContain('Giant Mole');
+  });
+
   it('the list stays free of the nudge', () => {
     expect(render({ list: bossList(), setup: null })).not.toContain(NUDGE);
   });
@@ -2475,6 +2484,14 @@ describe('bosses view: the tile grid', () => {
     expect(count(markup, '<div class="bc-portrait">')).toBe(2);
     expect(markup).toContain('boss-portrait-card');
     expect(markup).not.toContain('<section class="boss-row');
+  });
+
+  it('marks a taste boss "Free guide" while locked, on that boss only, and never for a buyer', () => {
+    const rows = [sample('zulrah', 'ready', { name: 'Zulrah' }), sample('vorkath', 'ready', { name: 'Vorkath' })];
+    const locked = render({ list: listOfRows(rows), setup: null, unlocked: false });
+    expect(tile(locked, 'zulrah')).toContain('Free guide');
+    expect(tile(locked, 'vorkath')).not.toContain('Free guide');
+    expect(render({ list: listOfRows(rows), setup: null, unlocked: true })).not.toContain('badge-free');
   });
 
   it('a locked boss keeps its lock and its open action; a caution has its badge', () => {

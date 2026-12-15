@@ -9,6 +9,7 @@ import '../styles/bosses.css';
 import '../styles/boss-tools.css';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
+import { TASTE_BOSSES, isTasteBoss } from '../../shared/licensing/freeTier.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
@@ -286,9 +287,25 @@ function levels(soft) {
 // Wilderness, and "On task" where the account's Slayer task is a task for it.
 const bossTags = (row) => html`<span class="boss-tags">${tierBadge(row.tier)}${wildernessBadge(row)}${onTaskBadge(row)}</span>`;
 
-// The badges of a row: its state, and its tags. The tags share one column of the list and wrap
-// there (boss-rows.css), so a badge never pushes the row onto a second grid line.
-const rowBadges = (row) => html`${stateBadge(row.state)}${bossTags(row)}`;
+// A "Free guide" badge on one of the five taste bosses, shown only while the account is not
+// unlocked, so a buyer never sees it. It tells a new user which bosses they can open in full
+// before they meet the paywall, so the paid line is understood before it is hit.
+const freeBadge = (row, unlocked) => (unlocked === true || !isTasteBoss(row.key) ? '' : html`<span class="badge badge-free">Free guide</span>`);
+
+// The names of the taste bosses the account can open in full, in the panel's order and without
+// the one named by exceptKey, as a sentence for the unlock nudge; empty when the list holds none.
+function freeBossHint(list, exceptKey) {
+  const names = new Map(listOf(list?.rows).filter(isRecord).map((r) => [r.key, r.name]));
+  const free = [...TASTE_BOSSES].filter((key) => key !== exceptKey && names.has(key)).map((key) => names.get(key));
+  if (free.length === 0) return '';
+  const joined = free.length === 1 ? free[0] : `${free.slice(0, -1).join(', ')} and ${free[free.length - 1]}`;
+  return `Try the full guide free on ${joined}.`;
+}
+
+// The badges of a row: its state, its tags, and, while not unlocked, a "Free guide" mark on a
+// taste boss. The tags share one column of the list and wrap there (boss-rows.css), so a badge
+// never pushes the row onto a second grid line.
+const rowBadges = (row, unlocked) => html`${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, unlocked)}`;
 
 // What is behind the "more" control of a row: the kill count, the Combat Achievements and the
 // guide's rate, every reason of the four lists, and the recommended levels. A row that is ready
@@ -312,14 +329,14 @@ function rowMore(row, now) {
 // is that button's area: the lists in full are read there, the setup where the wiki has a gear
 // table, and the way to the wiki. A tile that is ready or needs care keeps the surface of a card,
 // so those tiles stand out of the grid. A state that is none of the four is not known.
-function listRow(row, state, favorites) {
+function listRow(row, state, favorites, unlocked) {
   const open = moreOpen(state, row.key);
   return bossTile(row, {
     now: state.now,
     open,
     full: FULL_STATES.includes(row.state),
     favorite: favorites.has(row.key),
-    badges: rowBadges(row),
+    badges: rowBadges(row, unlocked),
     body: open ? rowMore(row, state.now) : '',
   });
 }
@@ -339,7 +356,7 @@ function noMatch(typed, filter) {
 // The inside of the list: how many rows the search and the filters leave, then those rows in
 // the order chosen, under a search those first that a word of the search begins. This is the
 // part a search or a filter replaces. sort: one of BOSS_SORTS.
-function bossRows(list, state, sort, favorites = new Set()) {
+function bossRows(list, state, sort, favorites = new Set(), unlocked = false) {
   const all = listOf(list.rows).filter(isRecord);
   if (all.length === 0) return emptyState('No bosses', 'The list of bosses is empty.');
   const typed = queryOf(state).trim();
@@ -350,7 +367,7 @@ function bossRows(list, state, sort, favorites = new Set()) {
       : groupRows(shown, sort).map(
           (group) =>
             // The class is that of the heading "Not yet", which was the only one for a while.
-            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}<div class="boss-grid">${group.rows.map((row) => listRow(row, state, favorites))}</div>`,
+            html`${group.heading === null ? '' : html`<h3 class="boss-not-yet">${group.heading}</h3>`}<div class="boss-grid">${group.rows.map((row) => listRow(row, state, favorites, unlocked))}</div>`,
         )
   }`;
 }
@@ -418,7 +435,7 @@ function moreFilters(filter, open) {
 // The list with what stands above it. The search, the state, the order and the control of the
 // other filters are one bar (boss-bar) that stays in sight while the rows scroll under it; the
 // other filters, while they are open, are its second line.
-function listView(list, state, sort, favorites) {
+function listView(list, state, sort, favorites, unlocked) {
   const filter = filterOf(state.filter);
   const more = moreFilters(filter, foldOpen(state, 'filters'));
   return html`<div class="stack">
@@ -431,7 +448,7 @@ function listView(list, state, sort, favorites) {
       ${more.toggle}
       ${more.line}
     </div>
-    <div class="boss-list" id="boss-list">${bossRows(list, state, sort, favorites)}</div>
+    <div class="boss-list" id="boss-list">${bossRows(list, state, sort, favorites, unlocked)}</div>
   </div>`;
 }
 
@@ -549,11 +566,11 @@ function detail(row, data, state, favorites) {
   return html`<div class="stack">
     ${listNotices(data.list)}
     ${unlockBanner(row, now)}
-    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
+    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${mechanicsCard(row)}
-    ${data.locked === true ? unlockNudge('The boss helper') : travelCard(row, data, state)}
+    ${data.locked === true ? unlockNudge('The boss helper', freeBossHint(data.list, row.key)) : travelCard(row, data, state)}
     ${data.locked === true || setup === '' ? '' : html`<section class="card" id="${BOSS_SETUP_ID}" tabindex="-1"><div class="card-header"><div class="card-title">Setup</div></div>${setup}</section>`}
   </div>`;
 }
@@ -563,7 +580,7 @@ function detail(row, data, state, favorites) {
 // stand in stays in sight, so the list may be scrolled far down at that moment: it is shown
 // from its first row.
 function patchList(ctx) {
-  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data)), true);
+  if (isRecord(ctx.data?.list)) ctx.patch('#boss-list', bossRows(ctx.data.list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data), ctx.data.unlocked === true), true);
 }
 
 // A filter changed. The list is written anew, and so are the positions of the state and the
@@ -685,12 +702,20 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
+    // The license says whether to mark the taste bosses "Free guide" in the grid and the nudge.
+    // A license that cannot be read counts as not unlocked, as the paid views treat it.
+    let unlocked = false;
+    try {
+      unlocked = (await api.license.get())?.unlocked === true;
+    } catch {
+      unlocked = false;
+    }
     const open = rowOf(list, state.open);
-    if (open === null) return { list, setup: null, setupFailed: false };
+    if (open === null) return { list, unlocked, setup: null, setupFailed: false };
     const [setup, travel] = await Promise.all([setupFor(api, state, open), travelFor(api, open)]);
     // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.
     const locked = setup.locked === true || travel.locked === true;
-    return { list, ...setup, ...travel, ...(locked ? { locked: true } : {}) };
+    return { list, unlocked, ...setup, ...travel, ...(locked ? { locked: true } : {}) };
   },
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
@@ -706,8 +731,8 @@ const view = {
     const open = rowOf(list, state.open);
     const favorites = favoritesOf(data);
     return open === null
-      ? listView(list, state, bossSortOf(data.sort), favorites)
-      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed, locked: data.locked === true }, state, favorites);
+      ? listView(list, state, bossSortOf(data.sort), favorites, data.unlocked === true)
+      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed, locked: data.locked === true, unlocked: data.unlocked === true }, state, favorites);
   },
 
   actions: {
@@ -876,7 +901,7 @@ const view = {
       if (rowOf(list, dataset.boss) === null) return;
       const { [dataset.boss]: open, ...others } = isRecord(ctx.state.more) ? ctx.state.more : {};
       ctx.state.more = open === true ? others : { ...others, [dataset.boss]: true };
-      ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data)));
+      ctx.patch('#boss-list', bossRows(list, ctx.state, bossSortOf(ctx.data.sort), favoritesOf(ctx.data), ctx.data.unlocked === true));
       ctx.focus(`[id="boss-more-${dataset.boss}"]`);
     },
 

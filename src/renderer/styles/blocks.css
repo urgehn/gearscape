@@ -143,6 +143,7 @@
 .badge-purple { background: rgba(138,74,204,0.18); color: var(--purple-light); border: 1px solid var(--purple); }
 .badge-orange { background: rgba(204,122,48,0.18); color: var(--orange-light); border: 1px solid var(--orange); }
 .badge-muted { background: var(--bg-mid); color: var(--text-secondary); border: 1px solid var(--border); }
+.badge-free { background: rgba(var(--gold-rgb),0.18); color: var(--gold-light); border: 1px solid var(--gold-dim); }
 
 /* === FORM FIELDS === */
 .input-full {
