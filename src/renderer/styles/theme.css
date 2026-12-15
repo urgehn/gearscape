@@ -1075,7 +1075,7 @@ input[type="radio"]:disabled {
 /* The lists of a boss that hold something, one under the other, each parted from the one above
    by a line; the levels the wiki's ladder recommends close the card. A list that holds nothing is
    not drawn: a boss the account is ready for does not open with three headings over nothing. */
-.boss-readiness { gap: 12px; }
+.boss-readiness { gap: 12px 24px; }
 .boss-readiness > * { min-width: 0; }
 .boss-group { gap: 6px; }
 

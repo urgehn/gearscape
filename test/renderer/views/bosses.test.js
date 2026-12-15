@@ -763,7 +763,7 @@ describe('bosses view', () => {
       const [markup] = fullRows(render({ list: listWith([bossRow('caution-boss', 'caution', { soft })]), setup: null }, moreOf('caution-boss')));
 
       expect(markup).toContain(
-        '<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>' +
+        '<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours in brackets)</span>' +
           // The first block: Attack together with Strength, or Ranged.
           '<span class="boss-block"><span class="boss-alt"><span class="brs-item unmet">Attack <strong>85</strong> <span class="brs-has">(82)</span></span><span class="boss-and">+</span>' +
           '<span class="brs-item met">Strength <strong>85</strong> <span class="brs-has">(85)</span></span></span><span class="boss-or">or</span>' +
@@ -857,7 +857,7 @@ describe('bosses view', () => {
       // The page of a boss: in its head, among its tags.
       const head = (key) => {
         const page = render({ list, setup: null }, { open: key });
-        return page.slice(page.indexOf('<section class="card boss-title-card" id="boss-detail-top">'), page.indexOf('<span class="boss-head-actions">'));
+        return page.slice(page.indexOf('<section class="card boss-title-card">'), page.indexOf('<span class="boss-head-actions">'));
       };
       expect(head('vetion')).toMatch(new RegExp(`<span class="boss-tags"><span class="badge badge-blue">[^<]+</span>${IN}</span>`));
       expect(head('king-black-dragon')).toContain(APPROACH);
@@ -1337,7 +1337,7 @@ describe('bosses view', () => {
 
       const markup = render({ list, setup: setupView('bank') }, { open: 'vorkath' });
       const readiness = markup.slice(0, markup.indexOf('<div class="setup-panel'));
-      const head = elementAt(markup, markup.indexOf('<section class="card boss-title-card" id="boss-detail-top">'));
+      const head = elementAt(markup, markup.indexOf('<section class="card boss-title-card">'));
 
       // The way back is the crumb of the top bar, not a button of the page.
       expect(markup).not.toContain('All bosses');
@@ -1355,7 +1355,7 @@ describe('bosses view', () => {
       expect(head).toContain('<h2 class="boss-title">Vorkath</h2><span class="badge badge-red">Locked</span><span class="boss-tags"><span class="badge badge-blue">Elite</span></span>');
       // The portrait stands before the name, larger than in the list; the name is what is read.
       expect(head).toContain(
-        '<section class="card boss-title-card" id="boss-detail-top"><div class="boss-detail-title-row"><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
+        '<section class="card boss-title-card"><div class="boss-detail-title-row"><span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" ' +
           'src="https://oldschool.runescape.wiki/images/thumb/Vorkath.png/128px-Vorkath.png" data-full="https://oldschool.runescape.wiki/images/Vorkath.png" ' +
           'alt="" width="64" height="64" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vorkath</h2>',
       );
@@ -1402,7 +1402,7 @@ describe('bosses view', () => {
       useBossIcons(Object.fromEntries(BOSS_ICON_FILES.map((file) => [file, `${ICONS}${file}`])));
       try {
         const list = bossList();
-        const headOf = (markup) => markup.slice(markup.indexOf('<section class="card boss-title-card" id="boss-detail-top">'), markup.indexOf('</h2>') + '</h2>'.length);
+        const headOf = (markup) => markup.slice(markup.indexOf('<section class="card boss-title-card">'), markup.indexOf('</h2>') + '</h2>'.length);
         const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
         const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
 

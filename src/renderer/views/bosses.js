@@ -276,7 +276,7 @@ function levels(soft) {
   const items = listOf(soft).filter(isRecord);
   if (items.length === 0) return '';
   const blocks = [...Map.groupBy(items, (item) => item.block).values()].map((block) => [...Map.groupBy(block, (item) => item.alt).values()]);
-  return html`<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours / recommended)</span>${blocks.map(
+  return html`<div class="boss-rec-stats"><span class="boss-levels-title">Recommended levels (yours in brackets)</span>${blocks.map(
     (alternatives) =>
       html`<span class="boss-block">${joined(alternatives.map((alternative) => html`<span class="boss-alt">${joined(alternative.map(level), AND)}</span>`), OR)}</span>`,
   )}</div>`;
@@ -513,7 +513,7 @@ function detail(row, data, state, favorites) {
   const { facts } = bossFacts(row, now, ['kc', 'ca', 'gp'], false);
   return html`<div class="stack">
     ${listNotices(data.list)}
-    <section class="card boss-title-card" id="boss-detail-top"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
+    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${data.locked === true ? unlockNudge('The boss helper') : travelCard(row, data, state)}
