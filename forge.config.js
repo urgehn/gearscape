@@ -43,6 +43,11 @@ module.exports = {
       // the update check (update.js) and the one-click updater (autoUpdate.js, via
       // update.electronjs.org) read from. The release is created as a draft so it can be reviewed
       // before it goes live; publishing the draft is what offers the update to players.
+      //
+      // This is the single release path: `npm run publish` (cuts the draft locally) → review on
+      // GitHub → publish the draft. The tag is taken from package.json, so it always matches the
+      // build. There is deliberately no release-on-tag CI workflow — a tag created by publishing a
+      // draft would re-trigger it and collide with the release that already exists.
       name: '@electron-forge/publisher-github',
       config: {
         repository: { owner: 'urgehn', name: 'gearscape' },
