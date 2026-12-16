@@ -1,0 +1,146 @@
+// The Advisor's recommendation core: pure, deterministic, and fed already-gathered data (boss rows
+// plus the account's playstyle), so it has no dependency on how any of that was stored or fetched.
+// It turns those inputs into three lanes and a snoozed list, each a list of recommendation objects
+// carrying their own three-register explanation.
+//
+// Lanes (the Layer 2 design):
+//   ready     — the player can do this now (readiness 'ready'), best match first
+//   almost    — nearly there (readiness 'caution'), best match first
+//   discovery — a static, deterministically diverse spread of OTHER content, so the player meets
+//               things the lanes above are not already funnelling them toward
+//   snoozed   — bosses the player postponed; kept visible and returnable, never hidden as "disliked"
+//
+// Decisions fold to the LATEST per boss (shared/playstyle/model.js): a reject removes a boss from
+// every lane; a postpone moves it to snoozed; "already doing" removes it from suggestions entirely
+// (it is a Layer-1 state, not a judgement). Scores order lanes only — they are never shown as a
+// number and never presented as a measure of taste.
+
+import { foldDecisions } from './model.js';
+import { explainWhy } from './explain.js';
+import { traitsOf } from './traits.js';
+
+export const DISCOVERY_SIZE = 4;
+
+// Internal ordering weights. Readiness dominates; the player's own signals (a star, an earlier yes,
+// a stated preference that matches) nudge order within a lane; a stated wish to avoid the Wilderness
+// pushes a Wilderness boss down. None of this is surfaced as a score.
+const STATE_BASE = { ready: 100, caution: 60, unknown: 30, locked: 10 };
+const W = { favourite: 50, accepted: 15, onTask: 25, style: 20, social: 15, length: 10, avoidWildernessPenalty: 40 };
+
+const isEmptyPrefs = (p) => !p || Object.keys(p).length === 0;
+
+// Whether the account has told the app nothing at all. At cold start the explanations show facts
+// only (explain.js), so nothing is invented for a brand-new player.
+export function isColdStart(playstyle = {}) {
+  return (
+    isEmptyPrefs(playstyle.preferences) &&
+    (playstyle.decisions?.length ?? 0) === 0 &&
+    (playstyle.favourites?.length ?? 0) === 0 &&
+    (playstyle.doing?.length ?? 0) === 0
+  );
+}
+
+function scoreOf(row, { preferences, traits, favourite, accepted }) {
+  let score = STATE_BASE[row.state] ?? STATE_BASE.unknown;
+  if (favourite) score += W.favourite;
+  if (accepted) score += W.accepted;
+  if (row.onTask) score += W.onTask;
+  const p = preferences ?? {};
+  if (p.style && traits.style === p.style) score += W.style;
+  if (p.social && traits.social && (p.social === traits.social || p.social === 'either')) score += W.social;
+  if (p.length && traits.length === p.length) score += W.length;
+  if (p.avoidWilderness && row.wilderness) score -= W.avoidWildernessPenalty;
+  return score;
+}
+
+const cmp = (a, b) => b.score - a.score || (a.name ?? a.key).localeCompare(b.name ?? b.key);
+
+// A deterministic, diverse spread: round-robin across readiness tiers so discovery never collapses
+// onto one tier, best match first within each tier, stable by name. No randomness (the module is
+// pure and must replay identically).
+function diversify(candidates, size) {
+  const buckets = new Map();
+  for (const rec of candidates) {
+    const t = String(rec.tier ?? '~');
+    if (!buckets.has(t)) buckets.set(t, []);
+    buckets.get(t).push(rec);
+  }
+  const tiers = [...buckets.keys()].sort();
+  for (const arr of buckets.values()) arr.sort(cmp);
+  const out = [];
+  let i = 0;
+  while (out.length < size && tiers.some((t) => buckets.get(t).length)) {
+    const arr = buckets.get(tiers[i % tiers.length]);
+    if (arr.length) out.push(arr.shift());
+    i += 1;
+  }
+  return out;
+}
+
+// Build the lanes from boss rows and the account's playstyle. `rows` are readiness rows
+// (engines.bosses). `playstyle` is the stored { preferences, decisions, favourites, doing }.
+export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
+  const { preferences = {}, favourites = [], doing = [] } = playstyle;
+  const fold = foldDecisions(playstyle.decisions);
+  const favSet = new Set(favourites);
+  const doingSet = new Set(doing);
+  const cold = isColdStart(playstyle);
+
+  const ready = [];
+  const almost = [];
+  const snoozed = [];
+  const discoveryPool = [];
+  let suppressedCount = 0;
+  let doingCount = 0;
+
+  for (const row of rows) {
+    const key = row.key;
+    if (doingSet.has(key)) { doingCount += 1; continue; } // already doing: never a suggestion
+    if (fold.rejected.has(key)) { suppressedCount += 1; continue; } // rejected: gone from every lane
+
+    const traits = traitsOf(key);
+    const favourite = favSet.has(key);
+    const latestDecision = fold.latest.get(key) ?? null;
+    const accepted = fold.accepted.has(key);
+    const score = scoreOf(row, { preferences, traits, favourite, accepted });
+    const rec = {
+      key,
+      name: row.name,
+      image: row.image ?? null,
+      tier: row.tier ?? null,
+      state: row.state ?? 'unknown',
+      wilderness: Boolean(row.wilderness),
+      onTask: Boolean(row.onTask),
+      favourite,
+      score,
+      decision: latestDecision,
+      why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision }),
+    };
+
+    if (fold.postponed.has(key)) { snoozed.push(rec); suppressedCount += 1; continue; }
+    if (rec.state === 'ready') ready.push(rec);
+    else if (rec.state === 'caution') almost.push(rec);
+    discoveryPool.push(rec);
+  }
+
+  ready.sort(cmp);
+  almost.sort(cmp);
+  snoozed.sort(cmp);
+  // Discovery draws from everything still eligible, minus what the lanes above already surface and
+  // minus the player's own stars (already known), then spreads across tiers.
+  const laneKeys = new Set([...ready, ...almost].map((r) => r.key));
+  const discovery = diversify(discoveryPool.filter((r) => !laneKeys.has(r.key) && !r.favourite), DISCOVERY_SIZE);
+
+  return {
+    cold,
+    lanes: { ready, almost, discovery, snoozed },
+    counts: {
+      ready: ready.length,
+      almost: almost.length,
+      discovery: discovery.length,
+      snoozed: snoozed.length,
+      doing: doingCount,
+      suppressed: suppressedCount,
+    },
+  };
+}
