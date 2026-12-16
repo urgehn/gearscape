@@ -4927,6 +4927,25 @@ describe('engines: progress', () => {
     expect(view).toBeTruthy();
   });
 
+  it('engines: progress() carries a focus summary of the chosen goal, and null without a focus', async () => {
+    const base = goalAccount('mid', 'full');
+    const none = progressWorld({ account: { ...base, manual: { ...base.manual, focus: null } } });
+    expect((await none.engines.progress(none.id)).focus).toBeNull();
+
+    const target = { kind: 'goal', goalId: 'quest:cook-s-assistant' };
+    const focused = { ...base, manual: { ...base.manual, focus: { v: 1, target, setAt: 1 } } };
+    const { engines, id } = progressWorld({ account: focused });
+    const view = await engines.progress(id);
+    // Cook's Assistant is done on this account: nothing to do, the bank section is the one it holds.
+    expect(view.focus).toEqual({
+      target,
+      title: expect.stringMatching(/\S/),
+      state: 'completed',
+      doNextCount: 0,
+      freshness: { bank: { source: 'exporter', at: expect.any(Number) }, equipment: null, inventory: null },
+    });
+  });
+
   it('engines: a missing progress dataset is named in missing and leaves its part out, nothing throws', async () => {
     const account = goalAccount('mid', 'full');
     const typesOf = (view) => [...new Set(listedGoals(view).map((goal) => goal.type))].sort();

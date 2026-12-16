@@ -41,6 +41,7 @@ import { buildGoals } from '../shared/progress/goals.js';
 import { goalPanel } from '../shared/progress/panels.js';
 import { questsView } from '../shared/progress/questsView.js';
 import { GROUPS, rankGoals } from '../shared/progress/rank.js';
+import { buildFocusPlan } from '../shared/progress/focus.js';
 import { questKey } from '../shared/requirements/evaluate.js';
 import { buildSetup, checkOtherInventories, checkSetup, defaultVariantId, listsTaskOnly, otherInventories, summariseVariants, wornIds } from '../shared/setup/buildSetup.js';
 import { buildConditionIndex } from '../shared/setup/conditions.js';
@@ -1628,8 +1629,10 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   CA_UNKNOWN), and GOAL_NONE where nothing stands to do. sources: where the quests, diaries and
   //   Combat Achievements came from, null for a section the account does not have; its times are
   //   those of the account the build was made for (D20 keys no time of a section: the Sources
-  //   panel shows the age of each section as it is now).
-  function nextStepsView(account, ranked, missing) {
+  //   panel shows the age of each section as it is now). focus: the focus plan of the account, or null;
+  //   its summary { target, title, state, doNextCount, freshness } rides along, doNextCount being the
+  //   whole plan's.
+  function nextStepsView(account, ranked, missing, focusPlan = null) {
     const sourceOf = (name) => {
       if (sectionValue(account, name) === null) return null;
       const section = account.sections[name];
@@ -1653,13 +1656,14 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       sources: { quests: sourceOf('quests'), diaries: sourceOf('diaries'), ca: sourceOf('ca') },
       counts: Object.fromEntries(groups.map(({ id, goals }) => [id, goals.length])),
       missing,
+      focus: focusPlan === null ? null : { target: focusPlan.target, title: focusPlan.title, state: focusPlan.state, doNextCount: focusPlan.doNext.length, freshness: focusPlan.freshness },
     };
   }
 
   // The progress of the account of a build (D20): its goals over the rows of the boss list, ranked,
   // and Next steps. The views of Quests & Diaries and the pages of goals are made when first asked
   // for, and kept with it. The build yields between its steps.
-  // → { account, catalogue, index, rows, task, reqCtx, goals, ranked, listed, missing, view,
+  // → { account, catalogue, index, rows, task, reqCtx, goals, ranked, listed, missing, focusPlan, view,
   //     quests, diaries, combat, details }
   async function buildProgress({ account, built, catalogue, data }) {
     const { rows } = await rowsOf(built);
@@ -1677,9 +1681,15 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     await yieldImpl();
     const listed = new Map([ranked.pinned, ...GROUPS.flatMap((group) => ranked.groups[group])].filter(Boolean).map((goal) => [goal.id, goal]));
     const missing = PROGRESS_READ.filter((name) => !data[name] || catalogue.missing.includes(name));
+    const freshness = Object.fromEntries(['bank', 'equipment', 'inventory'].map((name) => {
+      const section = account.sections?.[name];
+      return [name, section ? { source: section.source ?? null, at: section.at ?? null } : null];
+    }));
+    const skillingBoss = (key) => built.shared.bosses.get(key)?.activity?.skilling === true;
+    const focusPlan = buildFocusPlan(account.manual?.focus ?? null, { goals, rows, ranked, freshness, bossActivityId, skillingBoss });
     return {
-      account, catalogue, index: built.shared.index, rows, task, reqCtx, goals, ranked, listed, missing,
-      view: nextStepsView(account, ranked, missing),
+      account, catalogue, index: built.shared.index, rows, task, reqCtx, goals, ranked, listed, missing, focusPlan,
+      view: nextStepsView(account, ranked, missing, focusPlan),
       quests: null,
       diaries: null,
       combat: null,
