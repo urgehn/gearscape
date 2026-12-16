@@ -249,9 +249,10 @@ const view = {
     if (tabView === null) return connectPointer(NO_ACCOUNT_TEXT);
     const tab = drawnTab(data, state);
     const detail = shownDetail(data, state);
-    // The account's stored focus, as account.get() carries it on manual.focus (no new IPC): the page
-    // head shows a disabled "Your focus" where the open goal is already it.
-    const focusTarget = data.account?.account?.manual?.focus ?? null;
+    // The account's stored focus, as account.get() carries it on manual.focus (no new IPC): the stored
+    // value is the wrapper { v, target, setAt } (accountStore.cleanFocus), so the bare target is
+    // .focus.target. The page head shows a disabled "Your focus" where the open goal is already it.
+    const focusTarget = data.account?.account?.manual?.focus?.target ?? null;
     return html`<div class="stack"><div class="section-header"><div class="section-title">Quests</div><div class="section-desc">Quests, diaries and Combat Achievements for this account.</div></div>${tabsBar(tab)}${data.detailFailed === true ? html`<div class="note-box">${DETAIL_FAILED}</div>` : ''}${chips(tab, data, state.now)}${
       detail === null ? tabBody(tab, tabView, state) : pageView(tab, tabView, detail, state, focusTarget)
     }</div>`;

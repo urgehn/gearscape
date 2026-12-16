@@ -332,10 +332,11 @@ describe('quests view', () => {
   });
 
   it('set as my focus: a quest page and a diary tier page offer the button with the goal id, show the disabled "Your focus" for the current focus, and the action sets a goal focus then reloads', async () => {
-    // A goal that is already the account's focus, as account.get() carries it on manual.focus.
+    // A goal that is already the account's focus, as account.get() carries it: manual.focus is the
+    // stored WRAPPER { v, target, setAt } (accountStore.cleanFocus), not the bare target.
     const focused = (id) => {
       const base = accountAnswer();
-      return accountAnswer({ ...base.account, manual: { ...base.account.manual, focus: { kind: 'goal', goalId: id } } });
+      return accountAnswer({ ...base.account, manual: { ...base.account.manual, focus: { v: 1, target: { kind: 'goal', goalId: id }, setAt: 0 } } });
     };
 
     // A quest page, not the current focus: the head's actions lead with "Set as my focus" for the quest's id.
