@@ -7,7 +7,7 @@
 // FocusPlan {
 //   target,                                      the stored focus target (unchanged)
 //   title,                                       the boss/goal display title ('' for a gone target)
-//   state: 'active'|'needs-input'|'prepared'|'completed'|'gone',
+//   state: 'active'|'needs-input'|'ready'|'prepared'|'completed'|'gone',
 //   freshness: { bank, equipment, inventory },   ctx.freshness verbatim
 //   doNext: [Step],                              0..3, the ordered things to do
 //   needsInput: [Step],                          0..n, the unknowns the user can answer
@@ -56,11 +56,14 @@ function goalPlan(target, goals, ranked, freshness) {
   const unknownMarks = hard.filter((leaf) => leaf.status === 'unknown' && leaf.mark);
   const control = goal.control && (goal.control.kind === 'mark' || goal.control.kind === 'questState') ? goal.control : null;
 
-  // needs-input: nothing unmet is left to work towards, but an unknown the user can answer remains
-  // (an unknown requirement, or the goal-level question of whether the goal is done at all).
-  const state = unmet.length === 0 && (hard.some((leaf) => leaf.status === 'unknown') || control !== null)
-    ? 'needs-input'
-    : 'active';
+  const hasUnknown = hard.some((leaf) => leaf.status === 'unknown');
+
+  // Once nothing unmet is left to work towards: needs-input where an unknown the user can answer
+  // remains (an unknown requirement, or the goal-level question of whether the goal is done at all);
+  // otherwise ready — every requirement is met and the goal simply has not been started. While
+  // something is still unmet the plan is active. A ready goal is goal-only and never implies the
+  // boss-only 'prepared' (gear/supplies) or 'completed' (goal.done === true).
+  const state = unmet.length === 0 ? (hasUnknown || control !== null ? 'needs-input' : 'ready') : 'active';
 
   return plan(target, goal.title, state, freshness, goalDoNext(goal, unmet, ranked), goalNeedsInput(goal, unknownMarks, control));
 }

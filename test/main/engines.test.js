@@ -5069,6 +5069,24 @@ describe('engines: progress', () => {
     expect((await done.engines.focus(done.id)).optional).toBeNull();
   });
 
+  it('engines: focus() of a ready goal (every requirement met, not started) has no optional line', async () => {
+    const base = goalAccount('mid', 'full');
+    const view = await progressWorld({ account: base }).engines.progress(`${base.id}`);
+    const goals = view.groups.flatMap((group) => group.goals);
+    for (const goal of goals) {
+      const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'goal', goalId: goal.id }, setAt: 1 } } };
+      const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => true });
+      const plan = await engines.focus(id);
+      if (plan?.state !== 'ready') continue;
+      // A fully-qualified goal is settled: no upgrade suggestions, and the Upgrades list is not even built.
+      expect(plan.optional).toBeNull();
+      expect(plan.doNext).toEqual([]);
+      expect(plan.needsInput).toEqual([]);
+      return;
+    }
+    throw new Error('no ready goal in the fixture');
+  });
+
   it('engines: progress() carries a focus summary of the chosen goal, and null without a focus', async () => {
     const base = goalAccount('mid', 'full');
     const none = progressWorld({ account: { ...base, manual: { ...base.manual, focus: null } } });

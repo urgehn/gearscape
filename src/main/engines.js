@@ -1807,7 +1807,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // → FocusPlan | null (no such account, or no focus): the plan of the progress build with its
   // optional line resolved. A locked account is told that full equipment suggestions are Premium and
   // is given none; the Upgrades list is built only for an unlocked one, and then only the first three
-  // claims that lead to the target are kept. A target that is prepared, done or gone has no line.
+  // claims that lead to the target are kept. A target that is ready, prepared, done or gone has no line.
   // Kept with the progress build for as long as the lock and the Upgrades list it was made from stay
   // the same.
   async function focus(accountId) {
@@ -1816,7 +1816,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const { made } = found;
     const plan = made.focusPlan;
     if (plan === null) return null;
-    if (plan.state === 'prepared' || plan.state === 'completed' || plan.state === 'gone') return { ...plan, optional: null };
+    if (plan.state === 'prepared' || plan.state === 'completed' || plan.state === 'gone' || plan.state === 'ready') return { ...plan, optional: null };
     const unlocked = isUnlocked();
     const view = unlocked ? await upgrades(accountId) : null;
     if (made.focusResolved?.unlocked === unlocked && made.focusResolved.view === view) return made.focusResolved.plan;

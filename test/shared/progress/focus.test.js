@@ -176,6 +176,34 @@ describe('buildFocusPlan', () => {
     expect(plan.needsInput[0].control).toEqual({ kind: 'mark', id: 'progress:item:1', have: false });
   });
 
+  it('a goal that meets every requirement but is not started is ready, with no steps', () => {
+    const focused = goal('quest:ready', 'quest', {
+      done: false, status: 'met', title: 'Ready Quest',
+      leaves: [leaf({ status: 'met', req: { t: 'quest', quest: 'Prereq' }, reason: reason('REQ_MET', { text: 'Prereq Quest' }) })],
+    });
+    const plan = buildFocusPlan(focusGoal('quest:ready'), ctx([focused], []));
+
+    expect(plan.state).toBe('ready');
+    expect(plan.title).toBe('Ready Quest');
+    expect(plan.doNext).toEqual([]);
+    expect(plan.needsInput).toEqual([]);
+    expect(plan.optional).toBe(null);
+  });
+
+  it('an unmet hard leaf keeps a goal active; an unknown one makes it needs-input (ready is only the all-met case)', () => {
+    const active = goal('quest:still-active', 'quest', {
+      done: false, status: 'unmet', title: 'Still Active',
+      leaves: [leaf({ status: 'unmet', req: { t: 'item', id: 1 }, reason: reason('REQ_NOT_FOUND', { text: 'An item' }) })],
+    });
+    expect(buildFocusPlan(focusGoal('quest:still-active'), ctx([active], [])).state).toBe('active');
+
+    const unknown = goal('unlock:some-thing', 'unlock', {
+      done: false, status: 'unknown', title: 'Some Thing',
+      leaves: [leaf({ status: 'unknown', req: { t: 'item', id: 2 }, mark: { id: 'progress:item:2', have: false }, reason: reason('REQ_UNKNOWN', { text: 'Some thing' }) })],
+    });
+    expect(buildFocusPlan(focusGoal('unlock:some-thing'), ctx([unknown], [])).state).toBe('needs-input');
+  });
+
   it('a ready boss with no unknowns and full gear is prepared', () => {
     const r = row('vorkath', { state: 'ready', unknowns: [], gear: { variantId: 'v', variant: 'V', coverage: 0.9, filled: 10, listed: 11, higher: 0, weapon: null, gaps: [] } });
     const plan = buildFocusPlan(focusBoss('vorkath'), ctx([], [r]));
