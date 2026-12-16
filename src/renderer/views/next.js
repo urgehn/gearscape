@@ -345,12 +345,29 @@ function listView(data, state) {
 
 // The ways out of the page into the view that holds more of it: a boss's page in the Bosses view,
 // the Slayer task in the Slayer view. The way to the wiki follows them (goalPageHead).
-function headActions(detail) {
+function headActions(detail, focus) {
   const { panel } = detail;
   const key = bossKeyOf(panel);
   return html`${
     key === null || !isText(panel.row?.key) ? '' : html`<button type="button" class="btn btn-sm" data-action="goal-boss" data-boss="${key}">Open in Bosses</button>`
-  }${panel.kind === 'slayer' ? html`<button type="button" class="btn btn-sm" data-action="open-slayer">Open in Slayer</button>` : ''}`;
+  }${panel.kind === 'slayer' ? html`<button type="button" class="btn btn-sm" data-action="open-slayer">Open in Slayer</button>` : ''}${setFocusButton(detail, key, focus)}`;
+}
+
+// "Set as my focus" on the page of a boss or a quest, diary or unlock step. A boss is the focus by its
+// KEY (data-boss-key, no data-goal): its step id (learn:/farm:) is no focus target. A goal focus is
+// the step id. Where the page is already the focus, a disabled "Your focus" says so.
+const FOCUS_SET = 'Set as my focus';
+const FOCUS_IS = 'Your focus';
+const FOCUS_GOAL_TYPES = ['quest', 'diary', 'unlock'];
+function setFocusButton(detail, bossKey, focus) {
+  const target = focus?.target;
+  if (bossKey !== null) {
+    if (target?.kind === 'boss' && target.key === bossKey) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
+    return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${bossKey}">${FOCUS_SET}</button>`;
+  }
+  if (!FOCUS_GOAL_TYPES.includes(detail.goal?.type) || !isGoalId(detail.goal?.id)) return '';
+  if (target?.kind === 'goal' && target.goalId === detail.goal.id) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
+  return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-goal="${detail.goal.id}">${FOCUS_SET}</button>`;
 }
 
 // The state of the setup panel of a page: as the Bosses view hands it for a boss (with the step's own
@@ -378,7 +395,7 @@ function pageView(data, detail, state) {
   const travel = { now, open: isRecord(state.travelOpen) ? state.travelOpen : {}, folds: openFolds(state) };
   return html`<div class="stack">
     ${notices(data.next)}
-    ${goalPageHead(goal, headActions(detail))}
+    ${goalPageHead(goal, headActions(detail, data?.focus))}
     ${chips(data.next, data.account, now)}
     ${goalSummary(said, now, control)}
     ${goalPanel(detail, parts, { now, folds: openFolds(state), setup: setupState(panel, state), travel }, said)}
@@ -594,6 +611,20 @@ const view = {
       } finally {
         await ctx.reload();
       }
+    },
+
+    // "Set as my focus", on the page of a boss (by its key) or of a quest, diary or unlock step (by its
+    // id). The main process checks the target; the view is shown again even when saving failed.
+    async 'set-focus'(ctx, dataset) {
+      const detail = shownDetail(ctx.data, ctx.state);
+      if (detail === null) return;
+      const target = isText(dataset.bossKey) ? { kind: 'boss', key: dataset.bossKey } : { kind: 'goal', goalId: dataset.goal };
+      try {
+        await ctx.api.account.setFocus(target, detail.accountId);
+      } finally {
+        await ctx.reload();
+      }
+      focusFirst(ctx, ['[id="goal-page"]']);
     },
 
     // The controls of the setup of a page, as the Bosses and the Slayer view have them. The mode is a

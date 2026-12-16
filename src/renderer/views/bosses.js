@@ -566,7 +566,7 @@ function detail(row, data, state, favorites) {
   return html`<div class="stack">
     ${listNotices(data.list)}
     ${unlockBanner(row, now)}
-    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}</span></div>${levels(row.soft)}</section>
+    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${row.key}">Set as my focus</button></span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${mechanicsCard(row)}
@@ -863,6 +863,18 @@ const view = {
         const current = listOf(settings?.favoriteBosses);
         const next = current.includes(dataset.boss) ? current.filter((key) => key !== dataset.boss) : [...current, dataset.boss];
         await ctx.api.settings.set({ favoriteBosses: next });
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "Set as my focus", on the page of a boss: the focus is the boss by its key. Only a boss of the
+    // list on screen is taken. The view is shown again even when saving failed.
+    async 'set-focus'(ctx, dataset) {
+      const list = ctx.data?.list;
+      if (rowOf(list, dataset.bossKey) === null || typeof list?.accountId !== 'string') return;
+      try {
+        await ctx.api.account.setFocus({ kind: 'boss', key: dataset.bossKey }, list.accountId);
       } finally {
         await ctx.reload();
       }

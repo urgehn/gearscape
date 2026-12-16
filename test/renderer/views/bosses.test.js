@@ -146,7 +146,7 @@ function fakeApi(list, setup = null, stored = {}, travel = null) {
       get: vi.fn(async () => ({ ...settings })),
       set: vi.fn(async (patch) => Object.assign(settings, patch)),
     },
-    account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})) },
+    account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
   };
 }
 
@@ -171,6 +171,7 @@ describe('bosses view', () => {
       'setup-copy',
       'boss-sort',
       'boss-favorite',
+      'set-focus',
       'boss-search-clear',
       'setup-details',
       'boss-state',
@@ -2216,6 +2217,18 @@ describe('bosses view: favorites', () => {
     // The page of a starred boss carries the star, pressed, in the head actions before the links.
     const page = render({ list, setup: null, favorites: ['vorkath'] }, { open: 'vorkath' });
     expect(page).toContain('<span class="boss-head-actions"><button type="button" class="boss-fav boss-fav-on" data-action="boss-favorite" data-boss="vorkath" aria-pressed="true"');
+  });
+
+  it('set-focus: the page of a boss offers it by the boss key, and the action sets a boss focus then reloads', async () => {
+    const list = bossList();
+    const page = render({ list, setup: null }, { open: 'vorkath' });
+    expect(page).toContain('data-action="set-focus" data-boss-key="vorkath">Set as my focus</button>');
+    const ctx = fakeContext(vi, { api: fakeApi(list), data: { list, setup: null, sort: 'name', favorites: [] } });
+    await bosses.actions['set-focus'](ctx, { bossKey: 'vorkath' });
+    expect(ctx.api.account.setFocus.mock.calls).toEqual([[{ kind: 'boss', key: 'vorkath' }, list.accountId]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    await bosses.actions['set-focus'](ctx, { bossKey: 'no-such-boss' });
+    expect(ctx.api.account.setFocus).toHaveBeenCalledTimes(1);
   });
 
   it('the "Favorites only" filter stands behind "Filters" and counts in the total', () => {

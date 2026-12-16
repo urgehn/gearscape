@@ -82,7 +82,7 @@ describe('next view', () => {
     expect(next.reloadOn).toEqual(['data-status']);
     expect(Object.keys(next.actions)).toEqual([
       'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss', 'goal-skill',
-      'focus-boss', 'focus-skill', 'clear-focus',
+      'focus-boss', 'focus-skill', 'clear-focus', 'set-focus',
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk', 'setup-copy',
       'travel-place', 'travel-have',
     ]);
@@ -159,7 +159,7 @@ describe('next view', () => {
         ...Object.values(GOAL_TYPE_LABELS), ...Object.values(PROVENANCE_LABELS),
         'Slayer task', 'Do now', 'Almost there', 'Longer term', 'Show more', 'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards',
         'Bosses with open tasks of this tier', 'Bosses', 'Items', 'What this level completes', 'Advice, not required', 'Missing', 'Unknown', 'Watch out', 'In your favour',
-        'I have this', 'Undo', 'Setup', 'Agility setup', 'Wiki', 'Open in Bosses', 'Open in Slayer', 'Not set', 'Not started', 'In progress', 'Finished', 'Ready', 'Caution', 'Locked', 'Not known',
+        'I have this', 'Undo', 'Setup', 'Agility setup', 'Wiki', 'Open in Bosses', 'Open in Slayer', 'Set as my focus', 'Your focus', 'Not set', 'Not started', 'In progress', 'Finished', 'Ready', 'Caution', 'Locked', 'Not known',
       ]);
       const text = markup.replace(/<span class="reason-text">[^<]*<\/span>/g, '');
       const left = [...text.matchAll(/>([^<]+)</g)].map((match) => match[1].trim()).filter((piece) => piece !== '')
@@ -458,6 +458,32 @@ describe('next view', () => {
     expect(ctx.api.setup.choose.mock.calls).toEqual([['boss:vorkath', 'set:crystal@Vorkath/Strategies#g0', ACCOUNT]]);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
     expect(ctx.state.shared.folds.setups).toBe(false);
+  });
+
+  it('set as my focus: a quest page carries its goal id, and the action sets a goal focus then reloads', async () => {
+    const data = nextSample('quest');
+    const page = render(data, { goal: NEXT_GOALS.quest });
+    expect(page).toContain(`data-action="set-focus" data-goal="${NEXT_GOALS.quest}"`);
+    expect(page).toContain('Set as my focus');
+    const ctx = fakeContext(vi, { api: fakeApi(), data, state: { goal: NEXT_GOALS.quest } });
+    await next.actions['set-focus'](ctx, { goal: NEXT_GOALS.quest });
+    expect(ctx.api.account.setFocus.mock.calls).toEqual([[{ kind: 'goal', goalId: NEXT_GOALS.quest }, ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    const done = render({ ...data, focus: { target: { kind: 'goal', goalId: NEXT_GOALS.quest } } }, { goal: NEXT_GOALS.quest });
+    expect(done).not.toContain('data-action="set-focus"');
+    expect(done).toContain('Your focus');
+  });
+
+  it('set as my focus: a boss page carries the boss KEY, never the learn:/farm: id', async () => {
+    const data = nextSample('boss');
+    const page = render(data, { goal: NEXT_GOALS.boss });
+    expect(page).toContain('data-action="set-focus" data-boss-key="vorkath"');
+    expect(page).not.toMatch(/data-action="set-focus"[^>]*data-goal=/);
+    expect(page).not.toMatch(/data-goal="(learn|farm):/);
+    const ctx = fakeContext(vi, { api: fakeApi(), data, state: { goal: NEXT_GOALS.boss } });
+    await next.actions['set-focus'](ctx, { bossKey: 'vorkath' });
+    expect(ctx.api.account.setFocus.mock.calls).toEqual([[{ kind: 'boss', key: 'vorkath' }, ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
   });
 
   it('a boss of a page opens in the Bosses view, for the account of the steps, and no other boss does', async () => {
