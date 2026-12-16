@@ -4957,6 +4957,108 @@ describe('engines: progress', () => {
     expect(await engines.focus(id)).toBe(plan);
   });
 
+  // Fix round 1: the lock invariants and the target filters.
+  const poolOf = (view) => view.groups.flatMap((group) => group.entries);
+
+  it('engines: focus() of a free account builds no Upgrades list and carries none of it', async () => {
+    const base = goalAccount('mid', 'full');
+    const open = progressWorld({ account: base });
+    const pool = poolOf(await open.engines.upgrades(open.id));
+    const key = pool.flatMap((entry) => entry.at)[0].activityId.slice('boss:'.length);
+    const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'boss', key }, setAt: 1 } } };
+
+    // The same free account with only Next steps asked: what focus() builds on top of it is nothing.
+    resetSpies();
+    const baseline = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => false });
+    await baseline.engines.progress(baseline.id);
+    const before = built();
+    resetSpies();
+    const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => false });
+    const plan = await engines.focus(id);
+    expect(plan.optional.premium).toBe(false);
+    expect(built()).toEqual(before);
+    const text = JSON.stringify(plan);
+    expect(text).not.toContain('"groups"');
+    expect(text).not.toContain('"variantId"');
+    for (const entry of pool.slice(0, 5)) expect(text).not.toContain(JSON.stringify(entry.name));
+  });
+
+  it('engines: focus() follows the lock of the moment: a plan made open is not given to a locked account', async () => {
+    let unlocked = true;
+    const base = goalAccount('mid', 'full');
+    const open = progressWorld({ account: base });
+    const key = poolOf(await open.engines.upgrades(open.id)).flatMap((entry) => entry.at)[0].activityId.slice('boss:'.length);
+    const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'boss', key }, setAt: 1 } } };
+    const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => unlocked });
+
+    expect((await engines.focus(id)).optional.premium).toBe(true);
+    expect((await engines.focus(id)).optional.entries.length).toBeGreaterThan(0);
+    unlocked = false;
+    const locked = await engines.focus(id);
+    expect(locked.optional).toEqual({ premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') });
+    expect(JSON.stringify(locked)).not.toContain('"entries"');
+    unlocked = true;
+    expect((await engines.focus(id)).optional.premium).toBe(true);
+  });
+
+  it('engines: focus() of a Premium boss keeps only the claims at that boss, three at most', async () => {
+    const base = goalAccount('mid', 'full');
+    const open = progressWorld({ account: base });
+    const pool = poolOf(await open.engines.upgrades(open.id));
+    const ids = [...new Set(pool.flatMap((entry) => entry.at.map((at) => at.activityId)))];
+    const touching = (activityId) => pool.filter((entry) => entry.at.some((at) => at.activityId === activityId));
+    // A boss some claims do not touch, so that a dropped filter shows.
+    const activityId = ids.find((candidate) => touching(candidate).length > 0 && touching(candidate).length < pool.length);
+    expect(activityId).toBeDefined();
+    const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'boss', key: activityId.slice('boss:'.length) }, setAt: 1 } } };
+    const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => true });
+
+    const { optional } = await engines.focus(id);
+    expect(optional.entries).toEqual(touching(activityId).slice(0, 3));
+    expect(optional.entries.length).toBeLessThan(pool.length);
+    // A boss with more than three claims shows the cap.
+    const crowded = ids.find((candidate) => touching(candidate).length > 3);
+    if (crowded) {
+      const wide = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'boss', key: crowded.slice('boss:'.length) }, setAt: 1 } } };
+      const w = world({ account: wide, tables: progressTables(), values: progressValues(), isUnlocked: () => true });
+      expect((await w.engines.focus(w.id)).optional.entries).toHaveLength(3);
+    }
+  });
+
+  it('engines: focus() of a Premium goal keeps the claims of that goal, and none for a goal no claim leads to', async () => {
+    const base = { ...goalAccount('mid', 'full'), mode: 'ironman' };
+    const open = progressWorld({ account: base });
+    const earn = poolOf(await open.engines.upgrades(open.id)).filter((entry) => entry.goalId);
+    expect(earn.length).toBeGreaterThan(0);
+    const states = [];
+    for (const goalId of [...new Set(earn.map((entry) => entry.goalId))]) {
+      const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'goal', goalId }, setAt: 1 } } };
+      const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => true });
+      const plan = await engines.focus(id);
+      if (plan === null || plan.optional === null) { states.push(plan?.state ?? null); continue; }
+      expect(plan.optional.premium).toBe(true);
+      expect(plan.optional.entries).toEqual(earn.filter((entry) => entry.goalId === goalId).slice(0, 3));
+      expect(plan.optional.entries.length).toBeGreaterThan(0);
+      return;
+    }
+    throw new Error(`no earn goal was in focus-able state: ${states.join()}`);
+  });
+
+  it('engines: focus() of a Premium quest goal that is still to do has no claims, and says so with an empty list', async () => {
+    const base = goalAccount('mid', 'full');
+    const view = await progressWorld({ account: base }).engines.progress(`${base.id}`);
+    const goals = view.groups.flatMap((group) => group.goals).filter((goal) => goal.type === 'quest');
+    for (const goal of goals) {
+      const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'goal', goalId: goal.id }, setAt: 1 } } };
+      const { engines, id } = world({ account, tables: progressTables(), values: progressValues(), isUnlocked: () => true });
+      const plan = await engines.focus(id);
+      if (plan?.optional === null || plan === null) continue;
+      expect(plan.optional).toEqual({ premium: true, entries: [] });
+      return;
+    }
+    throw new Error('no open quest goal');
+  });
+
   it('engines: focus() is null without a focus or an account, and has no optional line for a goal that is done', async () => {
     const base = goalAccount('mid', 'full');
     const none = progressWorld({ account: { ...base, manual: { ...base.manual, focus: null } } });
