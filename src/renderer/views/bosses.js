@@ -654,15 +654,6 @@ async function setupFor(api, state, open) {
   }
 }
 
-// The account as the main process holds it, for its stored focus; null when it cannot be read.
-async function focusAccount(api, accountId) {
-  try {
-    return await api.account.get(accountId);
-  } catch {
-    return null;
-  }
-}
-
 async function travelFor(api, open) {
   try {
     const travel = await api.travel.get(`boss:${open.key}`);
@@ -722,7 +713,7 @@ const view = {
     }
     const open = rowOf(list, state.open);
     if (open === null) return { list, unlocked, setup: null, setupFailed: false };
-    const [setup, travel, account] = await Promise.all([setupFor(api, state, open), travelFor(api, open), focusAccount(api, accountId)]);
+    const [setup, travel, account] = await Promise.all([setupFor(api, state, open), travelFor(api, open), api.account.get().catch(() => null)]);
     // The stored focus is { v, target, setAt }; the page needs the bare target to say "Your focus".
     const focusTarget = account?.account?.manual?.focus?.target ?? null;
     // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.

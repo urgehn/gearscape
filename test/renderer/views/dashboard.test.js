@@ -492,6 +492,7 @@ describe('dashboard view', () => {
       bosses: { list: vi.fn(async () => data.list) },
       setup: { get: vi.fn(async () => setupView('bank')) },
       settings: { get: vi.fn(async () => ({ bossSort: 'name' })) },
+      account: { get: vi.fn(async () => null) },
     };
     await bosses.load(api, state);
     expect(api.setup.get.mock.calls).toEqual([['boss:zulrah', null, { onTask: false }]]);

@@ -2246,7 +2246,9 @@ describe('bosses view: favorites', () => {
   it('load: hands the bare focus target of the stored wrapper to the open boss, and asks nothing for the list', async () => {
     const list = bossList();
     const focus = { v: 1, target: { kind: 'boss', key: 'vorkath' }, setAt: 1 };
-    const open = await bosses.load(fakeApi(list, null, {}, null, focus), { accountId: ACCOUNT, open: 'vorkath' });
+    const openApi = fakeApi(list, null, {}, null, focus);
+    const open = await bosses.load(openApi, { accountId: ACCOUNT, open: 'vorkath' });
+    expect(openApi.account.get).toHaveBeenCalledExactlyOnceWith();
     expect(open.focusTarget).toEqual({ kind: 'boss', key: 'vorkath' });
     const api = fakeApi(list, null, {}, null, focus);
     expect((await bosses.load(api, { accountId: ACCOUNT })).focusTarget).toBeUndefined();
