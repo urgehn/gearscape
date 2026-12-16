@@ -15,7 +15,7 @@ import { areaKey, diaryGoalsOnScreen, diaryList, diaryMarksOnScreen } from '../c
 import { openFolds, setFold } from '../components/fold.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
-import { goalPageHead, goalPanel, goalSummary, panelBosses, panelMarks } from '../components/goalPanel.js';
+import { goalFocusButton, goalPageHead, goalPanel, goalSummary, panelBosses, panelMarks } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, questStateSelect } from '../components/goalRow.js';
 import { QUEST_FILTERS, QUEST_ORDERS, datasetNotice, questList, settableShown, shownQuests } from '../components/questList.js';
 import { markButton, markOf } from '../components/reqLines.js';
@@ -155,11 +155,13 @@ function tabBody(tab, view, state) {
   return questList(view, { now: state.now, order: state.order, filter: state.filter });
 }
 
-// The page of a quest or a tier: the head and the summary of a step's page, then "What do I need".
-function pageView(tab, view, detail, state) {
+// The page of a quest or a tier: the head and the summary of a step's page, then "What do I need". The
+// head carries "Set as my focus" (the shared goalFocusButton), as the page in Next steps does;
+// focusTarget is the account's stored focus, threaded from render.
+function pageView(tab, view, detail, state, focusTarget) {
   const { now } = state;
   const said = goalLines(detail.goal);
-  return html`${datasetNotice(view.missing)}${goalPageHead(detail.goal)}${goalSummary(said, now, pageControl(tab, view, detail))}${goalPanel(detail, { missing: view.missing }, { now, folds: openFolds(state) }, said)}`;
+  return html`${datasetNotice(view.missing)}${goalPageHead(detail.goal, goalFocusButton(detail.goal, focusTarget))}${goalSummary(said, now, pageControl(tab, view, detail))}${goalPanel(detail, { missing: view.missing }, { now, folds: openFolds(state) }, said)}`;
 }
 
 // --- Handling -------------------------------------------------------------------------------------
@@ -247,8 +249,11 @@ const view = {
     if (tabView === null) return connectPointer(NO_ACCOUNT_TEXT);
     const tab = drawnTab(data, state);
     const detail = shownDetail(data, state);
+    // The account's stored focus, as account.get() carries it on manual.focus (no new IPC): the page
+    // head shows a disabled "Your focus" where the open goal is already it.
+    const focusTarget = data.account?.account?.manual?.focus ?? null;
     return html`<div class="stack"><div class="section-header"><div class="section-title">Quests</div><div class="section-desc">Quests, diaries and Combat Achievements for this account.</div></div>${tabsBar(tab)}${data.detailFailed === true ? html`<div class="note-box">${DETAIL_FAILED}</div>` : ''}${chips(tab, data, state.now)}${
-      detail === null ? tabBody(tab, tabView, state) : pageView(tab, tabView, detail, state)
+      detail === null ? tabBody(tab, tabView, state) : pageView(tab, tabView, detail, state, focusTarget)
     }</div>`;
   },
 
@@ -319,6 +324,20 @@ const view = {
       const detail = shownDetail(ctx.data, ctx.state);
       if (detail === null || !isText(dataset.boss) || !panelBosses(detail).includes(dataset.boss)) return undefined;
       return ctx.navigate('bosses', openBossPatch(detail.accountId, dataset.boss));
+    },
+
+    // "Set as my focus" on the open quest or tier page: that goal is the target (by its id), for its
+    // account, through the same validated setFocus flow Next steps uses. The open page is the target,
+    // so a dataset that names another goal is ignored; the view is shown again even when saving failed.
+    async 'set-focus'(ctx, dataset) {
+      const detail = shownDetail(ctx.data, ctx.state);
+      if (detail === null || dataset.goal !== detail.goal.id) return;
+      try {
+        await ctx.api.account.setFocus({ kind: 'goal', goalId: detail.goal.id }, detail.accountId);
+      } finally {
+        await ctx.reload();
+      }
+      focusFirst(ctx, ['[id="goal-page"]', tabFocus(ctx)]);
     },
 
     // "I have this" and "Undo": stores the mark for the account of the tab, or takes it back, then

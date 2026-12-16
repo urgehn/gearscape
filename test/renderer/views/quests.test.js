@@ -43,7 +43,7 @@ function fakeApi({ questsView = questsTabView(), diariesView = diariesTabView(),
   });
   return {
     progress: { quests: answer(questsView), diaries: answer(diariesView), combat: answer(combatView), goal: answer(goal), next: vi.fn() },
-    account: { get: answer(account), setUnlock: vi.fn(async () => ({})), setQuest: vi.fn(async () => ({})) },
+    account: { get: answer(account), setUnlock: vi.fn(async () => ({})), setQuest: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
   };
 }
 
@@ -57,7 +57,7 @@ describe('quests view', () => {
     expect(quests.title).toBe('Quests & Diaries');
     expect(quests.reloadOn).toEqual(['data-status']);
     expect(QUESTS_TABS).toEqual([['quests', 'Quests'], ['diaries', 'Achievement Diaries'], ['combat', 'Combat Achievements']]);
-    expect(Object.keys(quests.actions)).toEqual(['quests-tab', 'quests-order', 'quests-filter', 'quests-open', 'quests-close', 'ca-more', 'ca-setup', 'goal-boss', 'progress-mark']);
+    expect(Object.keys(quests.actions)).toEqual(['quests-tab', 'quests-order', 'quests-filter', 'quests-open', 'quests-close', 'ca-more', 'ca-setup', 'goal-boss', 'set-focus', 'progress-mark']);
     expect(Object.keys(quests.inputs)).toEqual([QUEST_STATE_INPUT]);
     // Its entry of the navigation leads to the lists of its tabs, each tab as it was left.
     expect(quests.home()).toEqual({ quest: undefined, tier: undefined });
@@ -331,6 +331,55 @@ describe('quests view', () => {
     expect(otherCtx.api.account.setUnlock).not.toHaveBeenCalled();
   });
 
+  it('set as my focus: a quest page and a diary tier page offer the button with the goal id, show the disabled "Your focus" for the current focus, and the action sets a goal focus then reloads', async () => {
+    // A goal that is already the account's focus, as account.get() carries it on manual.focus.
+    const focused = (id) => {
+      const base = accountAnswer();
+      return accountAnswer({ ...base.account, manual: { ...base.account.manual, focus: { kind: 'goal', goalId: id } } });
+    };
+
+    // A quest page, not the current focus: the head's actions lead with "Set as my focus" for the quest's id.
+    const questData = questsSample('questPage');
+    const questPage = render(questData, { quest: QUEST_PAGES.quest });
+    expect(questPage).toContain(`<span class="goal-head-actions"><button type="button" class="btn btn-sm" data-action="set-focus" data-goal="${QUEST_PAGES.quest}">Set as my focus</button>`);
+    // A diary tier page: the same button with the tier's goal id, on the Achievement Diaries tab.
+    const tierData = questsSample('tierPage');
+    const tierPage = render(tierData, { tab: 'diaries', tier: QUEST_PAGES.tier });
+    expect(tierPage).toContain(`<span class="goal-head-actions"><button type="button" class="btn btn-sm" data-action="set-focus" data-goal="${QUEST_PAGES.tier}">Set as my focus</button>`);
+
+    // When this goal is already the focus: a disabled "Your focus", and no set-focus button anywhere.
+    const questIsFocus = render({ ...questData, account: focused(QUEST_PAGES.quest) }, { quest: QUEST_PAGES.quest });
+    expect(questIsFocus).toContain('<span class="goal-head-actions"><button type="button" class="btn btn-sm" disabled>Your focus</button>');
+    expect(questIsFocus).not.toContain('data-action="set-focus"');
+    const tierIsFocus = render({ ...tierData, account: focused(QUEST_PAGES.tier) }, { tab: 'diaries', tier: QUEST_PAGES.tier });
+    expect(tierIsFocus).toContain('<button type="button" class="btn btn-sm" disabled>Your focus</button>');
+    expect(tierIsFocus).not.toContain('data-action="set-focus"');
+    // Another goal being the focus still offers the button for this page.
+    expect(render({ ...questData, account: focused(QUEST_PAGES.tier) }, { quest: QUEST_PAGES.quest })).toContain(`data-action="set-focus" data-goal="${QUEST_PAGES.quest}"`);
+
+    // The action: a goal focus for the open page's account, through the same setFocus flow, then a reload.
+    const ctx = fakeContext(vi, { api: fakeApi(), data: questData, state: { quest: QUEST_PAGES.quest } });
+    await quests.actions['set-focus'](ctx, { goal: QUEST_PAGES.quest });
+    expect(ctx.api.account.setFocus.mock.calls).toEqual([[{ kind: 'goal', goalId: QUEST_PAGES.quest }, ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.navigate).not.toHaveBeenCalled();
+    expect(ctx.focus.mock.calls[0]).toEqual(['[id="goal-page"]']);
+    // A tier page: the diary id is the target.
+    const tierCtx = fakeContext(vi, { api: fakeApi(), data: tierData, state: { tab: 'diaries', tier: QUEST_PAGES.tier } });
+    await quests.actions['set-focus'](tierCtx, { goal: QUEST_PAGES.tier });
+    expect(tierCtx.api.account.setFocus.mock.calls).toEqual([[{ kind: 'goal', goalId: QUEST_PAGES.tier }, ACCOUNT]]);
+
+    // Nothing while no page is open, nor for a goal that is not the open page (the open page is the target).
+    const noPage = fakeContext(vi, { api: fakeApi(), data: questsSample('quests'), state: {} });
+    await quests.actions['set-focus'](noPage, { goal: QUEST_PAGES.quest });
+    expect(noPage.api.account.setFocus).not.toHaveBeenCalled();
+    expect(noPage.reload).not.toHaveBeenCalled();
+    const wrong = fakeContext(vi, { api: fakeApi(), data: questData, state: { quest: QUEST_PAGES.quest } });
+    await quests.actions['set-focus'](wrong, { goal: 'quest:no-such-quest' });
+    expect(wrong.api.account.setFocus).not.toHaveBeenCalled();
+    expect(wrong.reload).not.toHaveBeenCalled();
+  });
+
   it('combat view: Setup opens the boss of the row, and no other; Show more shows ten more', async () => {
     const data = questsSample('combat');
     const [first] = data.view.ready;
@@ -365,7 +414,7 @@ describe('quests view', () => {
       ...Object.values(GOAL_TYPE_LABELS), ...Object.values(PROVENANCE_LABELS), ...QUESTS_TABS.map(([, label]) => label),
       'Your quests', 'Quests finished', 'Quest points', 'not known', 'Quests', 'Order', 'Show', 'Optimal quest guide order', 'A–Z', 'State', 'Not finished', 'All quests',
       'Not set', 'Not started', 'In progress', 'Finished', 'Not known', 'Closest', 'Areas', 'Easy', 'Medium', 'Hard', 'Elite', 'Done', 'Not done', 'I have this', 'Undo',
-      'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards', 'Advice, not required', 'Setup', 'Wiki', 'Points', 'Tier', 'Points a task', 'Points required',
+      'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards', 'Advice, not required', 'Setup', 'Wiki', 'Set as my focus', 'Your focus', 'Points', 'Tier', 'Points a task', 'Points required',
       'Tasks', 'Reached', 'Yes', 'No', 'Marked', 'Open tasks at bosses you are ready for', 'Tasks at bosses you are ready for', 'Tasks by boss', 'Show more', 'Ready', 'Caution', 'Locked', 'Master', 'Grandmaster',
     ]);
     for (const kind of QUESTS_KINDS) {

@@ -20,7 +20,8 @@ import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { oldestStale, staleChip } from '../components/freshnessChip.js';
-import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
+import { isGoalId } from '../components/goalId.js';
+import { BOSS_KINDS, FOCUS_IS, FOCUS_SET, goalFocusButton, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
 import { quietReasonLine, reasonList } from '../components/reasonLine.js';
@@ -65,9 +66,6 @@ const PAGE_FIELDS = ['expanded', 'inventoryTab', 'travelOpen'];
 // The activities Getting there answers for (plan 5.1): a boss, or a Slayer task GearScape has data for.
 const TRAVEL_ACTIVITY = /^(?:boss:[a-z0-9-]{1,80}|slayer:[a-z0-9 ]{1,80})$/;
 const UNKNOWN_TASK = 'slayer:unknown';
-// The ids of the steps, as the main process takes them (5.9): only these are asked for or put into a
-// selector of the page.
-const GOAL_ID = /^(?:(?:quest|diary|ca|unlock|learn|farm|skill):[a-z0-9 :'(),.&/-]{1,160}|slayer:current)$/;
 const QUEST_STATES = QUEST_STATE_OPTIONS.map(([value]) => value);
 
 const listOf = (value) => (Array.isArray(value) ? value : []);
@@ -75,7 +73,9 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const isText = (value) => typeof value === 'string' && value !== '';
 const records = (value) => listOf(value).filter(isRecord);
 const isDigits = (value) => typeof value === 'string' && /^\d+$/.test(value);
-export const isGoalId = (value) => typeof value === 'string' && GOAL_ID.test(value);
+// Re-exported for the tests and the navigation patches: the id check lives in components/goalId.js so
+// the shared goal focus button can use it without a component importing this view.
+export { isGoalId };
 
 // accountId: the account of the steps a step was chosen from (the Dashboard's). goalId: that step.
 // → the patch a navigation to this view merges into its state to open the step's page: nothing of
@@ -366,20 +366,16 @@ function headActions(detail, focus) {
 }
 
 // "Set as my focus" on the page of a boss or a quest, diary or unlock step. A boss is the focus by its
-// KEY (data-boss-key, no data-goal): its step id (learn:/farm:) is no focus target. A goal focus is
-// the step id. Where the page is already the focus, a disabled "Your focus" says so.
-const FOCUS_SET = 'Set as my focus';
-const FOCUS_IS = 'Your focus';
-const FOCUS_GOAL_TYPES = ['quest', 'diary', 'unlock'];
+// KEY (data-boss-key, no data-goal): its step id (learn:/farm:) is no focus target. The goal branch is
+// the shared goalFocusButton (components/goalPanel.js), which Quests & Diaries draws too; here it is
+// wrapped with the boss branch. Where the page is already the focus, a disabled "Your focus" says so.
 function setFocusButton(detail, bossKey, focus) {
   const target = focus?.target;
   if (bossKey !== null) {
     if (target?.kind === 'boss' && target.key === bossKey) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
     return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${bossKey}">${FOCUS_SET}</button>`;
   }
-  if (!FOCUS_GOAL_TYPES.includes(detail.goal?.type) || !isGoalId(detail.goal?.id)) return '';
-  if (target?.kind === 'goal' && target.goalId === detail.goal.id) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
-  return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-goal="${detail.goal.id}">${FOCUS_SET}</button>`;
+  return goalFocusButton(detail.goal, target);
 }
 
 // The state of the setup panel of a page: as the Bosses view hands it for a boss (with the step's own

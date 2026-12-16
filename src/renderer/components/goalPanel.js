@@ -17,6 +17,7 @@ import { reason } from '../../shared/setup/reasons.js';
 import { SKILLING_SKILLS, SKILLS } from '../../shared/skills.js';
 import { html } from '../html.js';
 import { fold } from './fold.js';
+import { isGoalId } from './goalId.js';
 import { GOAL_TYPE_LABELS } from './goalRow.js';
 import { gettingThere } from './gettingThere.js';
 import { quietReasonLine, reasonLine, reasonList } from './reasonLine.js';
@@ -233,6 +234,20 @@ function wikiButton(title) {
 export function goalPageHead(goal, before = '') {
   const type = Object.hasOwn(GOAL_TYPE_LABELS, goal.type) ? GOAL_TYPE_LABELS[goal.type] : '';
   return html`<div class="goal-page-head" id="goal-page" tabindex="-1"><h2 class="goal-title">${goal.title}</h2>${type === '' ? '' : html`<span class="goal-type">${type}</span>`}<span class="goal-head-actions">${before}${wikiButton(goal.wikiPage)}</span></div>`;
+}
+
+// "Set as my focus" for a quest, diary or unlock goal, the one button Next steps and Quests & Diaries
+// both put ahead of the Wiki button in the head (goalPageHead's `before` slot). A goal is the focus by
+// its id; where this goal is already the focus (focusTarget: the account's stored target), a disabled
+// "Your focus" says so; nothing for a goal of another kind or an id the main process would not take. A
+// boss is the focus by its key, not a goal id, so Next steps wraps this with its own boss branch.
+export const FOCUS_SET = 'Set as my focus';
+export const FOCUS_IS = 'Your focus';
+export const FOCUS_GOAL_TYPES = ['quest', 'diary', 'unlock'];
+export function goalFocusButton(goal, focusTarget) {
+  if (!FOCUS_GOAL_TYPES.includes(goal?.type) || !isGoalId(goal?.id)) return '';
+  if (focusTarget?.kind === 'goal' && focusTarget.goalId === goal.id) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
+  return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-goal="${goal.id}">${FOCUS_SET}</button>`;
 }
 
 // said: the reasons of the summary (goalLines of goalRow.js), in full with their tags. control: the
