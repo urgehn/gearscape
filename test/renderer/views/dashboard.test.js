@@ -724,6 +724,13 @@ describe('Dashboard composition', () => {
       expect(markup).toContain('Change');
     });
 
+    it('dashboard: a needs-input focus says it needs an answer, not a 0-step count', () => {
+      const markup = render(withFocus(focusOf({ state: 'needs-input', doNextCount: 0 })));
+      expect(markup).not.toMatch(/\d+ steps?/);
+      expect(markup).toContain('Vorkath');
+      expect(markup).toContain(sentence(reason('FOCUS_NEEDS_INPUT')));
+    });
+
     it('dashboard: counts the focus own steps, not the capped dashboard list, and says "1 step"', () => {
       expect(render(withFocus(focusOf({ doNextCount: 1 })))).toMatch(/1 step\b(?!s)/);
       expect(render(withFocus(focusOf({ doNextCount: 12 })))).toContain('12 steps');

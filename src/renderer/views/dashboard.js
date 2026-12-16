@@ -106,13 +106,13 @@ function taskPart(data, accountId, now) {
 
 // The focus in one line: its title, how many things there are to do (or, for a focus that is ready,
 // set up, done or gone, one sentence from the shared reason catalogue — the identical wording the
-// next-steps Focus section uses), the chip of the oldest critical data when it is old, and the two
+// next-steps Focus section uses; a focus that needs an answer says its own catalogue sentence too), the chip of the oldest critical data when it is old, and the two
 // ways to the plan. Nothing where the focus is not known (an older answer has none).
 export function focusPart(data, accountId, now) {
   const next = ofAccount(data.next, accountId);
   const focus = next?.focus;
   if (focus == null) return '';
-  const code = FOCUS_STATE_REASON[focus.state];
+  const code = FOCUS_STATE_REASON[focus.state] ?? (focus.state === 'needs-input' ? 'FOCUS_NEEDS_INPUT' : undefined);
   const count = Number.isFinite(focus.doNextCount) ? focus.doNextCount : 0;
   const status = code ? reasonSentence(reason(code), { now }) : `${formatNumber(count)} ${count === 1 ? 'step' : 'steps'} to do`;
   const stale = oldestStale(focus.freshness, now);

@@ -13,6 +13,7 @@ import { TASTE_BOSSES, isTasteBoss } from '../../shared/licensing/freeTier.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
+import { bossFocusButton } from '../components/goalPanel.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
@@ -566,7 +567,7 @@ function detail(row, data, state, favorites) {
   return html`<div class="stack">
     ${listNotices(data.list)}
     ${unlockBanner(row, now)}
-    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${row.key}">Set as my focus</button></span></div>${levels(row.soft)}</section>
+    <section class="card boss-title-card"><div class="boss-detail-title-row">${bossPortrait(row, 'head')}<h2 class="boss-title">${row.name}</h2>${stateBadge(row.state)}${bossTags(row)}${freeBadge(row, data.unlocked)}${facts}<span class="boss-head-actions">${favoriteStar(row, favorites.has(row.key))}${guideButton(row)}${wikiButton(row.wikiPage)}${bossFocusButton(row.key, data.focusTarget ?? null)}</span></div>${levels(row.soft)}</section>
     ${bankChip(data.list.bank, now)}
     ${readinessCard(row, state)}
     ${mechanicsCard(row)}
@@ -653,6 +654,15 @@ async function setupFor(api, state, open) {
   }
 }
 
+// The account as the main process holds it, for its stored focus; null when it cannot be read.
+async function focusAccount(api, accountId) {
+  try {
+    return await api.account.get(accountId);
+  } catch {
+    return null;
+  }
+}
+
 async function travelFor(api, open) {
   try {
     const travel = await api.travel.get(`boss:${open.key}`);
@@ -712,10 +722,12 @@ const view = {
     }
     const open = rowOf(list, state.open);
     if (open === null) return { list, unlocked, setup: null, setupFailed: false };
-    const [setup, travel] = await Promise.all([setupFor(api, state, open), travelFor(api, open)]);
+    const [setup, travel, account] = await Promise.all([setupFor(api, state, open), travelFor(api, open), focusAccount(api, accountId)]);
+    // The stored focus is { v, target, setAt }; the page needs the bare target to say "Your focus".
+    const focusTarget = account?.account?.manual?.focus?.target ?? null;
     // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.
     const locked = setup.locked === true || travel.locked === true;
-    return { list, unlocked, ...setup, ...travel, ...(locked ? { locked: true } : {}) };
+    return { list, unlocked, ...(focusTarget === null ? {} : { focusTarget }), ...setup, ...travel, ...(locked ? { locked: true } : {}) };
   },
 
   // state: { now, accountId?, open?: bossKey, onTask?: { [bossKey]: true }, expanded?,
@@ -732,7 +744,7 @@ const view = {
     const favorites = favoritesOf(data);
     return open === null
       ? listView(list, state, bossSortOf(data.sort), favorites, data.unlocked === true)
-      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed, locked: data.locked === true, unlocked: data.unlocked === true }, state, favorites);
+      : detail(open, { list, setup: data.setup ?? null, setupFailed: data.setupFailed, travel: data.travel ?? null, travelFailed: data.travelFailed, locked: data.locked === true, unlocked: data.unlocked === true, focusTarget: data.focusTarget ?? null }, state, favorites);
   },
 
   actions: {

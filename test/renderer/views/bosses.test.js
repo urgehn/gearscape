@@ -132,7 +132,7 @@ const withoutSetup = (key, title, missing = []) => ({
 // window.gearscape as far as the view uses it. setup.get answers with `setup`, or with what
 // `setup` returns for the mode the settings hold at that moment. `stored`: settings the app
 // holds besides its defaults. travel.get answers with `travel` (Getting there).
-function fakeApi(list, setup = null, stored = {}, travel = null) {
+function fakeApi(list, setup = null, stored = {}, travel = null, focus = undefined) {
   const settings = { setupMode: 'bank', bossSort: 'name', ...stored };
   return {
     bosses: { list: vi.fn(async () => list) },
@@ -146,7 +146,7 @@ function fakeApi(list, setup = null, stored = {}, travel = null) {
       get: vi.fn(async () => ({ ...settings })),
       set: vi.fn(async (patch) => Object.assign(settings, patch)),
     },
-    account: { setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
+    account: { get: vi.fn(async () => ({ account: { manual: focus === undefined ? {} : { focus } }, derived: {} })), setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
   };
 }
 
@@ -2229,6 +2229,28 @@ describe('bosses view: favorites', () => {
     expect(ctx.reload).toHaveBeenCalledTimes(1);
     await bosses.actions['set-focus'](ctx, { bossKey: 'no-such-boss' });
     expect(ctx.api.account.setFocus).toHaveBeenCalledTimes(1);
+  });
+
+  it('set-focus: the page of the boss that is the focus says "Your focus", disabled; any other focus still offers the button', () => {
+    const list = bossList();
+    const here = render({ list, setup: null, focusTarget: { kind: 'boss', key: 'vorkath' } }, { open: 'vorkath' });
+    expect(here).toContain('<button type="button" class="btn btn-sm" disabled>Your focus</button>');
+    expect(here).not.toContain('Set as my focus');
+    for (const focusTarget of [{ kind: 'boss', key: 'zulrah' }, { kind: 'goal', goalId: 'quest:x' }, null]) {
+      const other = render({ list, setup: null, focusTarget }, { open: 'vorkath' });
+      expect(other).toContain('data-action="set-focus" data-boss-key="vorkath">Set as my focus</button>');
+      expect(other).not.toContain('Your focus');
+    }
+  });
+
+  it('load: hands the bare focus target of the stored wrapper to the open boss, and asks nothing for the list', async () => {
+    const list = bossList();
+    const focus = { v: 1, target: { kind: 'boss', key: 'vorkath' }, setAt: 1 };
+    const open = await bosses.load(fakeApi(list, null, {}, null, focus), { accountId: ACCOUNT, open: 'vorkath' });
+    expect(open.focusTarget).toEqual({ kind: 'boss', key: 'vorkath' });
+    const api = fakeApi(list, null, {}, null, focus);
+    expect((await bosses.load(api, { accountId: ACCOUNT })).focusTarget).toBeUndefined();
+    expect(api.account.get).not.toHaveBeenCalled();
   });
 
   it('the "Favorites only" filter stands behind "Filters" and counts in the total', () => {

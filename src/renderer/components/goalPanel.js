@@ -243,6 +243,11 @@ export function goalPageHead(goal, before = '') {
 // boss is the focus by its key, not a goal id, so Next steps wraps this with its own boss branch.
 export const FOCUS_SET = 'Set as my focus';
 export const FOCUS_IS = 'Your focus';
+// A boss is the focus by its key; the same button for the boss page of Bosses and of Next steps.
+export const bossFocusButton = (bossKey, focusTarget) =>
+  focusTarget?.kind === 'boss' && focusTarget.key === bossKey
+    ? html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`
+    : html`<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${bossKey}">${FOCUS_SET}</button>`;
 export const FOCUS_GOAL_TYPES = ['quest', 'diary', 'unlock'];
 export function goalFocusButton(goal, focusTarget) {
   if (!FOCUS_GOAL_TYPES.includes(goal?.type) || !isGoalId(goal?.id)) return '';

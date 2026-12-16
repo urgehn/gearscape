@@ -21,7 +21,7 @@ import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { oldestStale, staleChip } from '../components/freshnessChip.js';
 import { isGoalId } from '../components/goalId.js';
-import { BOSS_KINDS, FOCUS_IS, FOCUS_SET, goalFocusButton, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
+import { BOSS_KINDS, bossFocusButton, goalFocusButton, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
 import { quietReasonLine, reasonList } from '../components/reasonLine.js';
@@ -371,10 +371,7 @@ function headActions(detail, focus) {
 // wrapped with the boss branch. Where the page is already the focus, a disabled "Your focus" says so.
 function setFocusButton(detail, bossKey, focus) {
   const target = focus?.target;
-  if (bossKey !== null) {
-    if (target?.kind === 'boss' && target.key === bossKey) return html`<button type="button" class="btn btn-sm" disabled>${FOCUS_IS}</button>`;
-    return html`<button type="button" class="btn btn-sm" data-action="set-focus" data-boss-key="${bossKey}">${FOCUS_SET}</button>`;
-  }
+  if (bossKey !== null) return bossFocusButton(bossKey, target);
   return goalFocusButton(detail.goal, target);
 }
 

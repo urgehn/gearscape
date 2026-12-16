@@ -1511,12 +1511,15 @@ const CATALOGUE = {
   FOCUS_GONE: ['RULE', 'info', '', '', 'This focus is no longer available. Choose a new one.'],
   // A goal that meets every requirement but has not been started (goal-only; distinct from prepared).
   FOCUS_READY: ['RULE', 'info', '', '', "You meet every requirement — ready to start."],
+  // A focus that waits on the player's own answers (the unknowns Next steps lists); not a settled state, so not in FOCUS_STATE_REASON.
+  FOCUS_NEEDS_INPUT: ['RULE', 'info', '', '', 'Needs your answer.'],
   FOCUS_REVIEW_SETUP: ['RULE', 'info', '', '', 'Review your setup for this boss.'],
 };
 
 // The one state→reason map the dashboard and the next-steps Focus section both read, so a settled
 // focus says the identical sentence in both places. 'active' and 'needs-input' are not here: they
-// are built from the plan's own steps, not a fixed sentence.
+// are built from the plan's own steps, not a fixed sentence (the dashboard strip says FOCUS_NEEDS_INPUT
+// for the latter on its own; do not add it here, or Next steps would hide the questions).
 export const FOCUS_STATE_REASON = Object.freeze({
   prepared: 'FOCUS_PREPARED', completed: 'FOCUS_COMPLETED', gone: 'FOCUS_GONE', ready: 'FOCUS_READY',
 });
