@@ -36,10 +36,10 @@
       "effect": null,
       "validated": true,
       "evidence": [
-        { "page": "Salve amulet", "quote": "granting a 16.67% increase in the wearer's Attack and Strength when fighting undead monsters" },
-        { "page": "Salve amulet (e)", "quote": "granting a 20% increase (from 16.67%) in the wearer's Attack and Strength when fighting undead monsters" },
-        { "page": "Salve amulet(i)", "quote": "granting an additional 16.67% increase in the wearer's ranged accuracy and damage, as well as a 15% increase for magic, when fighting undead monsters" },
-        { "page": "Salve amulet(ei)", "quote": "granting a 20% increase in the wearer's accuracy and damage for melee, ranged, and magic when fighting undead monsters" }
+        { "page": "Salve amulet" },
+        { "page": "Salve amulet (e)" },
+        { "page": "Salve amulet(i)" },
+        { "page": "Salve amulet(ei)" }
       ],
       "source": "https://oldschool.runescape.wiki/w/Salve_amulet"
     },
@@ -92,12 +92,12 @@
       "effect": { "any": "In the Wilderness this gives 50% accuracy and damage while it is charged with revenant ether." },
       "validated": true,
       "evidence": [
-        { "page": "Craw's bow", "quote": "an additional 50% ranged accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
-        { "page": "Webweaver bow", "quote": "When attacking any NPC in the Wilderness, an additional 50% ranged accuracy and damage boost is applied." },
-        { "page": "Viggora's chainmace", "quote": "an additional 50% melee accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
-        { "page": "Ursine chainmace", "quote": "an additional 50% melee accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
-        { "page": "Thammaron's sceptre", "quote": "an additional 50% magic accuracy and damage boost is applied when attacking any NPC in the Wilderness" },
-        { "page": "Accursed sceptre", "quote": "an additional 50% magic accuracy and damage boost is applied when attacking any NPC in the Wilderness" }
+        { "page": "Craw's bow" },
+        { "page": "Webweaver bow" },
+        { "page": "Viggora's chainmace" },
+        { "page": "Ursine chainmace" },
+        { "page": "Thammaron's sceptre" },
+        { "page": "Accursed sceptre" }
       ],
       "source": [
         "https://oldschool.runescape.wiki/w/Craw's_bow",
@@ -117,9 +117,9 @@
       "effect": { "any": "Against dragons this gives extra accuracy and damage." },
       "validated": true,
       "evidence": [
-        { "page": "Dragon hunter lance", "quote": "The lance's dragonbane passive effect is its 20% increased accuracy and damage when fighting draconic creatures" },
-        { "page": "Dragon hunter crossbow", "quote": "The dragon hunter crossbow's dragonbane passive effect is its 30% increase in ranged accuracy and 25% increase in damage when fighting draconic creatures" },
-        { "page": "Dragon hunter wand", "quote": "The wand's dragonbane passive effect is that its accuracy is increased by 75% and damage increased by 40% when fighting draconic creatures" }
+        { "page": "Dragon hunter lance" },
+        { "page": "Dragon hunter crossbow" },
+        { "page": "Dragon hunter wand" }
       ],
       "source": [
         "https://oldschool.runescape.wiki/w/Dragon_hunter_lance",
@@ -136,11 +136,11 @@
       "effect": { "any": "Against demons this gives extra accuracy and damage." },
       "validated": true,
       "evidence": [
-        { "page": "Arclight", "quote": "When used against demonic monsters, Arclight provides a 70% increase in accuracy and damage." },
-        { "page": "Emberlight", "quote": "Emberlight retains the same characteristics as Arclight (70% increased accuracy and damage against demons)" },
-        { "page": "Darklight", "quote": "When used against demonic monsters, however, Darklight provides a 60% increase in accuracy and damage." },
-        { "page": "Silverlight", "quote": "When using Silverlight to fight against demonic monsters, the player's maximum hit and accuracy are increased by 60%." },
-        { "page": "Scorching bow", "quote": "has a 30% accuracy and damage bonus against demonic creatures" }
+        { "page": "Arclight" },
+        { "page": "Emberlight" },
+        { "page": "Darklight" },
+        { "page": "Silverlight" },
+        { "page": "Scorching bow" }
       ],
       "source": [
         "https://oldschool.runescape.wiki/w/Arclight",
@@ -159,12 +159,12 @@
       "effect": { "any": "Against kalphites this gives extra damage." },
       "validated": true,
       "evidence": [
-        { "page": "Keris", "quote": "It deals 33% bonus damage against all kalphites and scabarites" },
-        { "page": "Keris partisan", "quote": "The keris partisan retains the effects of the keris, dealing 33% bonus damage against all kalphites and scabarites" },
-        { "page": "Keris partisan of breaching", "quote": "including the 33% bonus damage against Kalphites and Scabarites" },
-        { "page": "Keris partisan of corruption", "quote": "dealing 33% bonus damage against all kalphites and scabarites" },
-        { "page": "Keris partisan of the sun", "quote": "dealing 33% bonus damage against all kalphites and scabarites" },
-        { "page": "Keris partisan of amascut", "quote": "If fighting kalphites or scabarites, this variant has a damage bonus of 15%" }
+        { "page": "Keris" },
+        { "page": "Keris partisan" },
+        { "page": "Keris partisan of breaching" },
+        { "page": "Keris partisan of corruption" },
+        { "page": "Keris partisan of the sun" },
+        { "page": "Keris partisan of amascut" }
       ],
       "source": [
         "https://oldschool.runescape.wiki/w/Keris",
@@ -184,9 +184,9 @@
       "effect": { "any": "Against rats this adds 10 to your maximum hit." },
       "validated": true,
       "evidence": [
-        { "page": "Bone mace", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." },
-        { "page": "Bone shortbow", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." },
-        { "page": "Bone staff", "quote": "As a rat bone weapon, it is effective against all types of rats by adding 10 damage to the player's maximum hit." }
+        { "page": "Bone mace" },
+        { "page": "Bone shortbow" },
+        { "page": "Bone staff" }
       ],
       "source": [
         "https://oldschool.runescape.wiki/w/Bone_mace",
@@ -203,7 +203,7 @@
       "effect": { "any": "Against golems this gives 15% accuracy and damage." },
       "validated": true,
       "evidence": [
-        { "page": "Barronite mace", "quote": "It also has a 15% damage and accuracy bonus against golems" }
+        { "page": "Barronite mace" }
       ],
       "source": "https://oldschool.runescape.wiki/w/Barronite_mace"
     },
@@ -216,7 +216,7 @@
       "effect": { "any": "Against shades this gives 25% more damage." },
       "validated": true,
       "evidence": [
-        { "page": "Gadderhammer", "quote": "possessing a 25% damage bonus against shades" }
+        { "page": "Gadderhammer" }
       ],
       "source": "https://oldschool.runescape.wiki/w/Gadderhammer"
     }

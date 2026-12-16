@@ -11,6 +11,7 @@ import { validateSlayerAliases, validateSlayerCombatClasses, validateSlayerRequi
 import { buildRequiredIndex } from '../../../src/shared/setup/required.js';
 import { taskKey } from '../../../src/shared/slayer/taskName.js';
 import { categories, classIndex, conditionIndex, equipment, index, monsterRows, questNames, taskList, taskNames } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
@@ -728,7 +729,8 @@ describe('required items', () => {
 });
 
 describe('combat classes', () => {
-  const { slayerCombatClasses } = tables;
+  // Ships stripped of its quotes; reconstructed from the evidence sidecar for the shape and quote checks.
+  const slayerCombatClasses = fullTable('slayerCombatClasses');
   const classRow = (change = {}) => ({
     category: 'Aviansie',
     classes: ['ranged', 'magic'],

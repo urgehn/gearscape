@@ -12,9 +12,13 @@ import { tables } from '../../../src/shared/data/index.js';
 import { SKILLING_SKILLS, axeSpeeds, goodsRows, toolRows, validateSkilling } from '../../../src/shared/data/validate.js';
 import { SKILL_KEYS } from '../../../src/shared/skills.js';
 import { SKILLING_GOLDEN, equipment, index, toolPages } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
 const FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../src/shared/data/skilling.json');
-const shipped = JSON.parse(readFileSync(FILE, 'utf8'));
+// The table as it ships (stripped of its quotes) and the whole table with them put back from the
+// evidence sidecar: the tests hold the whole table to its own quotes and the pages they came from.
+const stripped = JSON.parse(readFileSync(FILE, 'utf8'));
+const shipped = fullTable('skilling');
 const copy = () => structuredClone(shipped);
 
 // Every { page, quote } of the table.
@@ -55,7 +59,7 @@ const placeRow = (table, id) => table.places.find((row) => row.id === `skilling:
 
 describe('skilling.json', () => {
   it('skilling: the shipped table passes against the slices, the tool pages and its quotes', () => {
-    expect(tables.skilling).toEqual(shipped);
+    expect(tables.skilling).toEqual(stripped);
     expect(Object.keys(shipped)).toEqual(['generatedAt', 'about', 'estimate', 'tools', 'handTools', 'swaps', 'outfits', 'light', 'skills', 'places']);
     // What no quote backs is named, with its provenance.
     expect(shipped.estimate).toEqual(['moves', 'product', 'scope', 'order']);

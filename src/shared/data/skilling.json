@@ -8,18 +8,18 @@
       "skill": "mining",
       "speed": { "unit": "ticks between rolls", "lowerIsBetter": true },
       "evidence": [
-        { "page": "Pickaxe", "quote": "Pickaxes can either be held in the inventory or wielded as a weapon with the requisite Attack level." },
-        { "page": "Pickaxe", "quote": "Higher-level pickaxes grant more frequent opportunities to obtain an ore from a rock" }
+        { "page": "Pickaxe" },
+        { "page": "Pickaxe" }
       ],
       "rows": [
-        { "name": "Bronze pickaxe", "level": 1, "attack": 1, "speed": 8, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Bronze pickaxe}} |1 |1" }] },
-        { "name": "Iron pickaxe", "level": 1, "attack": 1, "speed": 7, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Iron pickaxe}} |1 |1" }] },
-        { "name": "Steel pickaxe", "level": 6, "attack": 5, "speed": 6, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Steel pickaxe}} |6 |5" }] },
-        { "name": "Black pickaxe", "level": 11, "attack": 10, "speed": 5, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Black pickaxe}} |11 |10" }] },
-        { "name": "Mithril pickaxe", "level": 21, "attack": 20, "speed": 5, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Mithril pickaxe}} |21 |20" }] },
-        { "name": "Adamant pickaxe", "level": 31, "attack": 30, "speed": 4, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Adamant pickaxe}} |31 |30" }] },
-        { "name": "Rune pickaxe", "level": 41, "attack": 40, "speed": 3, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Rune pickaxe}} |41 |40" }] },
-        { "name": "Dragon pickaxe", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Dragon pickaxe}} |61 |60" }] },
+        { "name": "Bronze pickaxe", "level": 1, "attack": 1, "speed": 8, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Iron pickaxe", "level": 1, "attack": 1, "speed": 7, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Steel pickaxe", "level": 6, "attack": 5, "speed": 6, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Black pickaxe", "level": 11, "attack": 10, "speed": 5, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Mithril pickaxe", "level": 21, "attack": 20, "speed": 5, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Adamant pickaxe", "level": 31, "attack": 30, "speed": 4, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Rune pickaxe", "level": 41, "attack": 40, "speed": 3, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Dragon pickaxe", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe" }] },
         {
           "name": "Crystal pickaxe",
           "level": 71,
@@ -29,22 +29,21 @@
           "wield": { "t": "skill", "skill": "agility", "level": 50 },
           "evidence": [
             {
-              "page": "Pickaxe",
-              "quote": "{{plinkt|Crystal pickaxe}} |71{{efn|Also requires completion of [[Song of the Elves]] to use.}} |70{{efn|Also requires {{SCP|Agility|50|link=yes}} to wield.}}"
+              "page": "Pickaxe"
             },
-            { "page": "Crystal pickaxe", "quote": "It requires 71 Mining and Song of the Elves to create and use, with 50 Agility and 70 Attack required to wield it." }
+            { "page": "Crystal pickaxe" }
           ]
         },
-        { "name": "Gilded pickaxe", "level": 41, "attack": 40, "speed": 3, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Gilded pickaxe}} |41 |40" }] },
-        { "name": "3rd Age pickaxe", "level": 61, "attack": 65, "speed": 2.83, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|3rd Age pickaxe}} |61 |65" }] },
-        { "name": "Dragon pickaxe (upgraded)", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Dragon pickaxe (upgraded)}} |61 |60" }] },
-        { "name": "Dragon pickaxe (or)", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Dragon pickaxe (or)}} |61 |60" }] },
+        { "name": "Gilded pickaxe", "level": 41, "attack": 40, "speed": 3, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "3rd Age pickaxe", "level": 61, "attack": 65, "speed": 2.83, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Dragon pickaxe (upgraded)", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe" }] },
+        { "name": "Dragon pickaxe (or)", "level": 61, "attack": 60, "speed": 2.83, "evidence": [{ "page": "Pickaxe" }] },
         {
           "name": "Dragon pickaxe (or) (Trailblazer)",
           "level": 61,
           "attack": 60,
           "speed": 2.83,
-          "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Dragon pickaxe (or) (Trailblazer)}} |61 |60" }]
+          "evidence": [{ "page": "Pickaxe" }]
         },
         {
           "name": "Dragon pickaxe (or) (Trailblazer Reloaded)",
@@ -52,7 +51,7 @@
           "attack": 60,
           "speed": 2.83,
           "item": { "name": "Dragon pickaxe (or) (Trailblazer)", "version": "Trailblazer Reloaded" },
-          "evidence": [{ "page": "Pickaxe", "quote": "{{plinkt|Dragon pickaxe (or) (Trailblazer Reloaded)|pic=Dragon pickaxe (or) (Trailblazer Reloaded)}} |61 |60" }]
+          "evidence": [{ "page": "Pickaxe" }]
         },
         {
           "name": "Infernal pickaxe",
@@ -60,9 +59,9 @@
           "attack": 60,
           "speed": 2.83,
           "evidence": [
-            { "page": "Pickaxe", "quote": "{{plinkt|Infernal pickaxe}} |61{{efn|Also requires {{SCP|Smithing|85|link=yes}} to use.|name=\"ipick\"}} |60" },
-            { "page": "Infernal pickaxe", "quote": "requires level 61 Mining to use and 60 Attack to wield" },
-            { "page": "Infernal pickaxe", "quote": "requiring level 85 Smithing to create" }
+            { "page": "Pickaxe" },
+            { "page": "Infernal pickaxe" },
+            { "page": "Infernal pickaxe" }
           ]
         },
         {
@@ -72,8 +71,8 @@
           "speed": 2.83,
           "looks": ["Infernal pickaxe (or) (Trailblazer Reloaded)"],
           "evidence": [
-            { "page": "Pickaxe", "quote": "{{plinkt|Infernal pickaxe (or)}} |61{{efn|name=\"ipick\"}} |60" },
-            { "page": "Infernal pickaxe (or) (Trailblazer Reloaded)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the pickaxe." }
+            { "page": "Pickaxe" },
+            { "page": "Infernal pickaxe (or) (Trailblazer Reloaded)" }
           ]
         }
       ]
@@ -83,19 +82,19 @@
       "skill": "woodcutting",
       "speed": { "unit": "percent of the Bronze axe", "lowerIsBetter": false },
       "evidence": [
-        { "page": "Axe", "quote": "Axes can either be held in the inventory or wielded as a weapon with the requisite Attack level." },
-        { "page": "Axe", "quote": "|Bronze Axe | -- |150% |200% |225% |250% |300% |350% |385% |402.5%" },
-        { "page": "Felling axe", "quote": "Felling axes chop wood at the same tick frequency and have the same success rates as their standard counterparts." },
-        { "page": "Felling axe", "quote": "If the player has no Forester's rations, the felling axe will function like a regular axe of the same tier." }
+        { "page": "Axe" },
+        { "page": "Axe" },
+        { "page": "Felling axe" },
+        { "page": "Felling axe" }
       ],
       "rows": [
-        { "name": "Bronze axe", "level": 1, "attack": 1, "speed": 100, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Bronze axe}} |1 |1" }] },
-        { "name": "Iron axe", "level": 1, "attack": 1, "speed": 150, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Iron axe}} |1 |1" }] },
-        { "name": "Steel axe", "level": 6, "attack": 5, "speed": 200, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Steel axe}} |6 |5" }] },
-        { "name": "Black axe", "level": 11, "attack": 10, "speed": 225, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Black axe}} |11 |10" }] },
-        { "name": "Mithril axe", "level": 21, "attack": 20, "speed": 250, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Mithril axe}} |21 |20" }] },
-        { "name": "Adamant axe", "level": 31, "attack": 30, "speed": 300, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Adamant axe}} |31 |30" }] },
-        { "name": "Rune axe", "level": 41, "attack": 40, "speed": 350, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Rune axe}} |41 |40" }] },
+        { "name": "Bronze axe", "level": 1, "attack": 1, "speed": 100, "evidence": [{ "page": "Axe" }] },
+        { "name": "Iron axe", "level": 1, "attack": 1, "speed": 150, "evidence": [{ "page": "Axe" }] },
+        { "name": "Steel axe", "level": 6, "attack": 5, "speed": 200, "evidence": [{ "page": "Axe" }] },
+        { "name": "Black axe", "level": 11, "attack": 10, "speed": 225, "evidence": [{ "page": "Axe" }] },
+        { "name": "Mithril axe", "level": 21, "attack": 20, "speed": 250, "evidence": [{ "page": "Axe" }] },
+        { "name": "Adamant axe", "level": 31, "attack": 30, "speed": 300, "evidence": [{ "page": "Axe" }] },
+        { "name": "Rune axe", "level": 41, "attack": 40, "speed": 350, "evidence": [{ "page": "Axe" }] },
         {
           "name": "Dragon axe",
           "level": 61,
@@ -103,8 +102,8 @@
           "speed": 385,
           "looks": ["Dragon axe (or)"],
           "evidence": [
-            { "page": "Axe", "quote": "{{plinkt|Dragon axe}} |61 |60" },
-            { "page": "Dragon axe (or)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the axe." }
+            { "page": "Axe" },
+            { "page": "Dragon axe (or)" }
           ]
         },
         {
@@ -115,18 +114,18 @@
           "needs": { "t": "quest", "quest": "Song of the Elves", "state": "completed" },
           "wield": { "t": "skill", "skill": "agility", "level": 50 },
           "evidence": [
-            { "page": "Axe", "quote": "{{plinkt|Crystal axe}}{{efn|Also requires the [[Song of the Elves]] quest and 50 [[Agility]] to use.}} |71 |70" },
-            { "page": "Crystal axe", "quote": "It requires level 71 Woodcutting and Song of the Elves to create and use, with 50 Agility and 70 Attack required to wield it." }
+            { "page": "Axe" },
+            { "page": "Crystal axe" }
           ]
         },
-        { "name": "Bronze felling axe", "level": 1, "attack": 1, "speed": 100, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Bronze felling axe}} |1 |1" }] },
-        { "name": "Iron felling axe", "level": 1, "attack": 1, "speed": 150, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Iron felling axe}} |1 |1" }] },
-        { "name": "Steel felling axe", "level": 6, "attack": 5, "speed": 200, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Steel felling axe}} |6 |5" }] },
-        { "name": "Black felling axe", "level": 11, "attack": 10, "speed": 225, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Black felling axe}} |11 |10" }] },
-        { "name": "Mithril felling axe", "level": 21, "attack": 20, "speed": 250, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Mithril felling axe}} |21 |20" }] },
-        { "name": "Adamant felling axe", "level": 31, "attack": 30, "speed": 300, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Adamant felling axe}} |31 |30" }] },
-        { "name": "Rune felling axe", "level": 41, "attack": 40, "speed": 350, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Rune felling axe}} |41 |40" }] },
-        { "name": "Dragon felling axe", "level": 61, "attack": 60, "speed": 385, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Dragon felling axe}} |61 |60" }] },
+        { "name": "Bronze felling axe", "level": 1, "attack": 1, "speed": 100, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Iron felling axe", "level": 1, "attack": 1, "speed": 150, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Steel felling axe", "level": 6, "attack": 5, "speed": 200, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Black felling axe", "level": 11, "attack": 10, "speed": 225, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Mithril felling axe", "level": 21, "attack": 20, "speed": 250, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Adamant felling axe", "level": 31, "attack": 30, "speed": 300, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Rune felling axe", "level": 41, "attack": 40, "speed": 350, "felling": true, "evidence": [{ "page": "Axe" }] },
+        { "name": "Dragon felling axe", "level": 61, "attack": 60, "speed": 385, "felling": true, "evidence": [{ "page": "Axe" }] },
         {
           "name": "Crystal felling axe",
           "level": 71,
@@ -134,10 +133,10 @@
           "speed": 402.5,
           "felling": true,
           "needs": { "t": "all", "of": [{ "t": "quest", "quest": "Song of the Elves", "state": "completed" }, { "t": "skill", "skill": "agility", "level": 50 }] },
-          "evidence": [{ "page": "Axe", "quote": "{{plinkt|Crystal felling axe}}{{efn|Also requires the [[Song of the Elves]] quest and 50 [[Agility]] to use.}} |71 |70" }]
+          "evidence": [{ "page": "Axe" }]
         },
-        { "name": "Blessed axe", "level": 21, "attack": 20, "speed": null, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Blessed axe}} |21 |20" }] },
-        { "name": "Gilded axe", "level": 41, "attack": 40, "speed": null, "evidence": [{ "page": "Axe", "quote": "{{plinkt|Gilded axe}} |41 |40" }] },
+        { "name": "Blessed axe", "level": 21, "attack": 20, "speed": null, "evidence": [{ "page": "Axe" }] },
+        { "name": "Gilded axe", "level": 41, "attack": 40, "speed": null, "evidence": [{ "page": "Axe" }] },
         {
           "name": "Infernal axe",
           "level": 61,
@@ -146,29 +145,29 @@
           "speedOf": "Dragon axe",
           "looks": ["Infernal axe (or)", "Infernal axe (or) (Trailblazer Reloaded)"],
           "evidence": [
-            { "page": "Axe", "quote": "{{plinkt|Infernal axe}}<ref>Also requires 85 [[Firemaking]] to use.</ref> |61 |60" },
-            { "page": "Infernal axe", "quote": "requiring 61 Woodcutting and 85 Firemaking to create" },
-            { "page": "Infernal axe", "quote": "When fully degraded, the infernal axe behaves the same as a dragon axe" },
-            { "page": "Infernal axe (or)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the axe." },
-            { "page": "Infernal axe (or) (Trailblazer Reloaded)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the axe." }
+            { "page": "Axe" },
+            { "page": "Infernal axe" },
+            { "page": "Infernal axe" },
+            { "page": "Infernal axe (or)" },
+            { "page": "Infernal axe (or) (Trailblazer Reloaded)" }
           ]
         },
-        { "name": "3rd Age axe", "level": 61, "attack": 65, "speed": null, "evidence": [{ "page": "Axe", "quote": "{{plinkt|3rd Age axe}} |61 |65" }] },
-        { "name": "3rd Age felling axe", "level": 61, "attack": 65, "speed": null, "felling": true, "evidence": [{ "page": "Axe", "quote": "{{plinkt|3rd Age felling axe}} |61 |65" }] }
+        { "name": "3rd Age axe", "level": 61, "attack": 65, "speed": null, "evidence": [{ "page": "Axe" }] },
+        { "name": "3rd Age felling axe", "level": 61, "attack": 65, "speed": null, "felling": true, "evidence": [{ "page": "Axe" }] }
       ]
     },
     "harpoon": {
       "label": "harpoon",
       "skill": "fishing",
       "speed": { "unit": "percent of the Harpoon", "lowerIsBetter": false },
-      "evidence": [{ "page": "Harpoon", "quote": "The barb-tail harpoon is wieldable, allowing saving one inventory space over an ordinary harpoon." }],
+      "evidence": [{ "page": "Harpoon" }],
       "rows": [
         {
           "name": "Harpoon",
           "level": 35,
           "attack": null,
           "speed": 100,
-          "evidence": [{ "page": "Harpoon", "quote": "It can be used to catch tuna at level 35" }, { "page": "Harpoon", "quote": "as part of the Fishing skill" }]
+          "evidence": [{ "page": "Harpoon" }, { "page": "Harpoon" }]
         },
         {
           "name": "Barb-tail harpoon",
@@ -177,9 +176,9 @@
           "speed": 100,
           "speedOf": "Harpoon",
           "evidence": [
-            { "page": "Barb-tail harpoon", "quote": "it functions as a wieldable harpoon in Fishing" },
-            { "page": "Harpoon", "quote": "It can be used to catch tuna at level 35" },
-            { "page": "Barb-tail harpoon", "quote": "does not have a minimum Attack level requirement" }
+            { "page": "Barb-tail harpoon" },
+            { "page": "Harpoon" },
+            { "page": "Barb-tail harpoon" }
           ]
         },
         {
@@ -189,9 +188,9 @@
           "speed": 120,
           "looks": ["Dragon harpoon (or)"],
           "evidence": [
-            { "page": "Dragon harpoon", "quote": "requires 61 Fishing to use and 60 Attack to wield" },
-            { "page": "Dragon harpoon", "quote": "a 20% increased catch rate compared to the regular harpoon" },
-            { "page": "Dragon harpoon (or)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the harpoon." }
+            { "page": "Dragon harpoon" },
+            { "page": "Dragon harpoon" },
+            { "page": "Dragon harpoon (or)" }
           ]
         },
         {
@@ -202,11 +201,11 @@
           "speedOf": "Dragon harpoon",
           "looks": ["Infernal harpoon (or)", "Infernal harpoon (or) (Trailblazer Reloaded)"],
           "evidence": [
-            { "page": "Infernal harpoon", "quote": "requiring 75 Fishing and 85 Cooking to craft" },
-            { "page": "Infernal harpoon", "quote": "When fully degraded, the infernal harpoon behaves the same as a dragon harpoon" },
-            { "page": "Dragon harpoon", "quote": "requires 61 Fishing to use and 60 Attack to wield" },
-            { "page": "Infernal harpoon (or)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the harpoon." },
-            { "page": "Infernal harpoon (or) (Trailblazer Reloaded)", "quote": "The kit gives no additional bonuses, and is only used to add aesthetics to the harpoon." }
+            { "page": "Infernal harpoon" },
+            { "page": "Infernal harpoon" },
+            { "page": "Dragon harpoon" },
+            { "page": "Infernal harpoon (or)" },
+            { "page": "Infernal harpoon (or) (Trailblazer Reloaded)" }
           ]
         },
         {
@@ -217,9 +216,9 @@
           "needs": { "t": "quest", "quest": "Song of the Elves", "state": "completed" },
           "wield": { "t": "skill", "skill": "agility", "level": 50 },
           "evidence": [
-            { "page": "Crystal harpoon", "quote": "It requires 71 Fishing, 70 Attack, and 50 Agility to wield" },
-            { "page": "Crystal harpoon", "quote": "created via crystal singing after finishing Song of the Elves" },
-            { "page": "Crystal harpoon", "quote": "the charged harpoon provides a 35% increased catch rate over the regular harpoon" }
+            { "page": "Crystal harpoon" },
+            { "page": "Crystal harpoon" },
+            { "page": "Crystal harpoon" }
           ]
         }
       ]
@@ -233,19 +232,19 @@
           "name": "Imcando hammer",
           "looks": ["Imcando hammer (off-hand)"],
           "says": "Does everything a hammer does, worn or carried.",
-          "evidence": [{ "page": "Imcando hammer", "quote": "it can be used as a hammer, both while equipped and unequipped, in any way that a normal hammer can be used" }]
+          "evidence": [{ "page": "Imcando hammer" }]
         },
         {
           "name": "Hammer",
           "says": "The tool for anvils and furniture.",
           "saysFor": { "construction": "Builds the furniture, with a saw.", "smithing": "Works the bars on an anvil." },
-          "evidence": [{ "page": "Hammer", "quote": "A hammer is a tool used in the Smithing skill to make items at an Anvil and in the Construction skill to make furniture." }]
+          "evidence": [{ "page": "Hammer" }]
         },
         {
           "name": "Hallowed hammer",
           "standsIn": false,
           "says": "Never bends a nail in the Hallowed Sepulchre, and works nowhere else.",
-          "evidence": [{ "page": "Hallowed Sepulchre", "quote": "This hammer will never break nails when repairing [[Bridge (Hallowed Sepulchre)|Broken Bridge]]s.<br/>This hammer is wieldable and cannot be used anywhere outside of the crypt." }]
+          "evidence": [{ "page": "Hallowed Sepulchre" }]
         }
       ]
     },
@@ -257,8 +256,7 @@
           "says": "Builds furniture up to three levels above your Construction level.",
           "evidence": [
             {
-              "page": "Saw",
-              "quote": "functionally identical to the normal saw, but with the added bonus that it allows players to build furniture up to three levels above their Construction level"
+              "page": "Saw"
             }
           ]
         },
@@ -266,12 +264,12 @@
           "name": "Amy's saw",
           "looks": ["Amy's saw (off-hand)"],
           "says": "A saw that can be worn, which saves an inventory slot.",
-          "evidence": [{ "page": "Skilling equipment", "quote": "Wieldable variant of a saw, saving an inventory space." }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "name": "Saw",
           "says": "Used with a hammer to build furniture.",
-          "evidence": [{ "page": "Saw", "quote": "It is used along with a hammer in the Construction skill to create furniture." }]
+          "evidence": [{ "page": "Saw" }]
         }
       ]
     },
@@ -283,12 +281,11 @@
           "with": ["Knife"],
           "says": "Fletches 1 tick faster after the first item, worn or carried, and still needs a knife to start the cut.",
           "evidence": [
-            { "page": "Fletching knife", "quote": "reduces the time to complete various Fletching actions by 1 tick for all but the first item being fletched" },
+            { "page": "Fletching knife" },
             {
-              "page": "Fletching knife",
-              "quote": "This effect is active whether it is in the inventory or equipped in the off-hand slot, though the wielder will still need a knife in their inventory to use on logs to initiate the cutting"
+              "page": "Fletching knife"
             },
-            { "page": "Fletching knife", "quote": "It can also perform most functions of a regular knife" }
+            { "page": "Fletching knife" }
           ]
         },
         {
@@ -296,8 +293,8 @@
           "says": "Cuts logs for Fletching, food for Cooking and webs.",
           "saysFor": { "fletching": "Cuts the logs." },
           "evidence": [
-            { "page": "Knife", "quote": "primarily used for fletching logs in the Fletching skill and cutting food in the Cooking skill" },
-            { "page": "Knife", "quote": "it can be used to cut through webs and setup Hunter traps" }
+            { "page": "Knife" },
+            { "page": "Knife" }
           ]
         }
       ]
@@ -309,8 +306,8 @@
           "name": "Jeweller's chisel",
           "says": "Has a 10% chance to cut two gems at once and works as a normal chisel otherwise.",
           "evidence": [
-            { "page": "Jeweller's chisel", "quote": "it functions as a normal chisel when used in other situations" },
-            { "page": "Jeweller's chisel", "quote": "It also has a 10% chance to cut two gems at once when cutting any gem" }
+            { "page": "Jeweller's chisel" },
+            { "page": "Jeweller's chisel" }
           ]
         },
         {
@@ -318,8 +315,8 @@
           "says": "Cuts gems and limestone, and gems into bolt tips.",
           "saysFor": { "crafting": "Cuts gems and limestone.", "fletching": "Cuts gems into bolt tips." },
           "evidence": [
-            { "page": "Chisel", "quote": "used in the Crafting skill to cut and shape hard non-metals, mainly gems and limestone" },
-            { "page": "Chisel", "quote": "Chisels are also used in Fletching to cut gems into bolt tips." }
+            { "page": "Chisel" },
+            { "page": "Chisel" }
           ]
         }
       ]
@@ -333,16 +330,15 @@
           "says": "Raises the chance of extra crops by 10% on herbs, allotments and several other patches, worn or carried.",
           "evidence": [
             {
-              "page": "Magic secateurs",
-              "quote": "When equipped or in the inventory, the magic secateurs increase the base chance of additional crop yield beyond the minimum number, by 10%"
+              "page": "Magic secateurs"
             },
-            { "page": "Magic secateurs", "quote": "Just like normal secateurs, magic secateurs can be used to cure the disease of trees" }
+            { "page": "Magic secateurs" }
           ]
         },
         {
           "name": "Secateurs",
           "says": "Prunes diseased leaves from trees and bushes.",
-          "evidence": [{ "page": "Secateurs", "quote": "Secateurs are used to prune diseased leaves from trees or bushes grown using the Farming skill." }]
+          "evidence": [{ "page": "Secateurs" }]
         }
       ]
     }
@@ -351,17 +347,17 @@
     {
       "name": "Bruma torch",
       "offHand": "Bruma torch (off-hand)",
-      "evidence": [{ "page": "Wintertodt/Strategies", "quote": "an inventory space may be saved by wielding the torch in either hand" }]
+      "evidence": [{ "page": "Wintertodt/Strategies" }]
     },
     {
       "name": "Amy's saw",
       "offHand": "Amy's saw (off-hand)",
-      "evidence": [{ "page": "Amy's saw", "quote": "The saw can be wielded in the shield slot by converting it to its off-hand variant via the \"Swap\" option" }]
+      "evidence": [{ "page": "Amy's saw" }]
     },
     {
       "name": "Imcando hammer",
       "offHand": "Imcando hammer (off-hand)",
-      "evidence": [{ "page": "Imcando hammer", "quote": "The hammer can be swapped via the \"Swap\" option, converting it to its off-hand variant so that it can be equipped in the shield slot." }]
+      "evidence": [{ "page": "Imcando hammer" }]
     }
   ],
   "outfits": {
@@ -460,13 +456,12 @@
       "scope": "everywhere",
       "requires": null,
       "evidence": [
-        { "page": "Skilling equipment", "quote": "Reduces character weight by 25 kg" },
-        { "page": "Skilling equipment", "quote": "Increases run energy regeneration rate by 30%" },
+        { "page": "Skilling equipment" },
+        { "page": "Skilling equipment" },
         {
-          "page": "Graceful outfit",
-          "quote": "Players may recolour their graceful outfits to one of twelve different colours, and can mix and match colours for each piece while still receiving the set bonus."
+          "page": "Graceful outfit"
         },
-        { "page": "Graceful outfit", "quote": "The Agility cape is an exception to this and can be used as a substitute for the graceful cape for the graceful set effect." }
+        { "page": "Graceful outfit" }
       ]
     },
     "carpenter": {
@@ -477,7 +472,7 @@
       "says": "The full outfit gives 2.5% more Construction experience.",
       "scope": "everywhere",
       "requires": null,
-      "evidence": [{ "page": "Carpenter's outfit", "quote": "It provides a small boost to experience received when training Construction – a total of 2.5% when the full set is equipped." }]
+      "evidence": [{ "page": "Carpenter's outfit" }]
     },
     "farmer": {
       "label": "Farmer's outfit",
@@ -488,9 +483,9 @@
       "scope": "everywhere",
       "requires": { "t": "skill", "skill": "farming", "level": 34 },
       "evidence": [
-        { "page": "Skilling equipment", "quote": "{{plinkt|Farmer's outfit|pic=Farmer's strawhat}} | * 2.5% experience boost" },
-        { "page": "Farmer's outfit", "quote": "A Farming level of 34 is required to wear any of the pieces" },
-        { "page": "Farmer's outfit", "quote": "body type A characters obtain the farmer's jacket while body type B characters obtain the farmer's shirt" }
+        { "page": "Skilling equipment" },
+        { "page": "Farmer's outfit" },
+        { "page": "Farmer's outfit" }
       ]
     },
     "pyromancer": {
@@ -502,8 +497,8 @@
       "scope": "everywhere",
       "requires": null,
       "evidence": [
-        { "page": "Pyromancer outfit", "quote": "It provides a small boost to experience received when training Firemaking - a total of 2.5% when the full set is equipped." },
-        { "page": "Skilling equipment", "quote": "* 2.5% experience boost * Counts as [[Warmth#Warm clothing|warm clothing]]" }
+        { "page": "Pyromancer outfit" },
+        { "page": "Skilling equipment" }
       ]
     },
     "angler": {
@@ -526,12 +521,11 @@
         "Spirit angler boots": { "t": "skill", "skill": "fishing", "level": 35 }
       },
       "evidence": [
-        { "page": "Angler's outfit", "quote": "grants 2.5% additional experience from all Fishing activities when worn" },
-        { "page": "Angler's outfit", "quote": "Equipping any item in the set requires level 34 Fishing." },
-        { "page": "Spirit angler's outfit", "quote": "Equipping any piece in the set requires level 35 Fishing." },
+        { "page": "Angler's outfit" },
+        { "page": "Angler's outfit" },
+        { "page": "Spirit angler's outfit" },
         {
-          "page": "Spirit angler's outfit",
-          "quote": "Pieces of the spirit angler's outfit can be equipped alongside pieces of the angler's outfit for the purpose of receiving the extra 0.5% set XP bonus."
+          "page": "Spirit angler's outfit"
         }
       ]
     },
@@ -543,7 +537,7 @@
       "says": "The full outfit raises the catch rate of hunter creatures by 2.5%.",
       "scope": "everywhere",
       "requires": null,
-      "evidence": [{ "page": "Guild hunter outfit", "quote": "when the full set is worn, increases the catch rate of hunter creatures by 2.5%" }]
+      "evidence": [{ "page": "Guild hunter outfit" }]
     },
     "prospector": {
       "label": "Prospector kit",
@@ -559,9 +553,9 @@
       "scope": "everywhere",
       "requires": null,
       "evidence": [
-        { "page": "Prospector kit", "quote": "The full set, when worn, grants +2.5% bonus Mining experience." },
-        { "page": "Prospector kit", "quote": "Pieces from both versions of the kit may be worn together to obtain the set bonus" },
-        { "page": "Prospector kit", "quote": "Players who have completed the elite Varrock Diary may wear Varrock armour 4 in place of the jacket." }
+        { "page": "Prospector kit" },
+        { "page": "Prospector kit" },
+        { "page": "Prospector kit" }
       ]
     },
     "zealot": {
@@ -574,10 +568,9 @@
       "requires": null,
       "evidence": [
         {
-          "page": "Zealot's robes",
-          "quote": "The robes provide a 1.25% chance per piece to prevent various remains from being consumed whilst training Prayer – totalling 5% with the full set equipped"
+          "page": "Zealot's robes"
         },
-        { "page": "Skilling equipment", "quote": "5.0% chance to save bones / ensouled heads" }
+        { "page": "Skilling equipment" }
       ]
     },
     "eye": {
@@ -590,8 +583,7 @@
       "requires": null,
       "evidence": [
         {
-          "page": "Raiments of the Eye",
-          "quote": "Each piece of the outfit grants a 10% bonus runes, and an additional 20% bonus is provided when wearing the full set for a maximum bonus of 60%."
+          "page": "Raiments of the Eye"
         }
       ]
     },
@@ -605,11 +597,10 @@
       "requires": null,
       "evidence": [
         {
-          "page": "Smiths' Uniform",
-          "quote": "Each piece gives a 20% chance to speed up Smithing actions performed at an anvil by 1 tick (from 5 to 4), up to a 100% chance with the full set."
+          "page": "Smiths' Uniform"
         },
-        { "page": "Smiths' Uniform", "quote": "Each piece also gives a 20% chance to give increased progress on preforms in the Giants' Foundry" },
-        { "page": "Smiths' Uniform", "quote": "the smiths gloves can be used on a pair of ice gloves to create smiths gloves (i), which combines the effects of both" }
+        { "page": "Smiths' Uniform" },
+        { "page": "Smiths' Uniform" }
       ]
     },
     "rogue": {
@@ -622,12 +613,10 @@
       "requires": null,
       "evidence": [
         {
-          "page": "Rogue equipment",
-          "quote": "Each piece increases the chance of receiving double loot by 15%, unless all five components are worn together, in which case the odds of doubling the loot becomes 100%."
+          "page": "Rogue equipment"
         },
         {
-          "page": "Rogue equipment",
-          "quote": "The set effect does not affect stealing from chests, stalls, or activities such as Pyramid Plunder, Hallowed Sepulchre, or Underwater Agility and Thieving."
+          "page": "Rogue equipment"
         }
       ]
     },
@@ -640,18 +629,18 @@
       "scope": "everywhere",
       "requires": { "t": "skill", "skill": "woodcutting", "level": 44 },
       "evidence": [
-        { "page": "Lumberjack outfit", "quote": "wearing the complete set grants an additional set bonus of 0.5%, resulting in a total of 2.5% for the entire set" },
-        { "page": "Lumberjack outfit", "quote": "Equipping any piece of the outfit requires 44 Woodcutting." },
-        { "page": "Forestry outfit", "quote": "Equipping any piece of the outfit requires 44 Woodcutting." },
-        { "page": "Lumberjack outfit", "quote": "Pieces of the Forestry outfit will act as lumberjack pieces to obtain the set bonus." }
+        { "page": "Lumberjack outfit" },
+        { "page": "Lumberjack outfit" },
+        { "page": "Forestry outfit" },
+        { "page": "Lumberjack outfit" }
       ]
     }
   },
   "light": {
     "pieces": { "cape": ["Max cape", "Spottier cape"], "hands": ["Penance gloves"], "feet": ["Boots of lightness"] },
     "evidence": [
-      { "page": "Hallowed Sepulchre/Strategies", "quote": "| cape1 = {{plink|Max cape}}/ {{plink|Agility cape}} / {{plink|Graceful cape}}" },
-      { "page": "Graceful outfit", "quote": "other items, such as the boots of lightness, spottier cape, and penance gloves, reduce more weight than their graceful counterparts, but they do not grant the run energy restoration bonus" }
+      { "page": "Hallowed Sepulchre/Strategies" },
+      { "page": "Graceful outfit" }
     ]
   },
   "skills": [
@@ -667,8 +656,8 @@
           "scope": "everywhere",
           "requires": { "t": "skill", "skill": "agility", "level": 70 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Passively reduces run energy drain by 15% with 500 or more charges" },
-            { "page": "Ring of endurance", "quote": "requires level 70 in the Agility skill to equip" }
+            { "page": "Skilling equipment" },
+            { "page": "Ring of endurance" }
           ]
         },
         {
@@ -677,7 +666,7 @@
           "says": "Uses 80% less oxygen at the underwater Agility and Thieving course.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Reduces Oxygen depletion in the Underwater Agility/Thieving area by 80%" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         }
       ],
       "pack": [],
@@ -696,7 +685,7 @@
           "says": "Does everything a hammer does, and leaves its inventory slot free.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Imcando hammer", "quote": "it can be used as a hammer, both while equipped and unequipped, in any way that a normal hammer can be used" }]
+          "evidence": [{ "page": "Imcando hammer" }]
         },
         {
           "slot": "shield",
@@ -704,7 +693,7 @@
           "says": "A saw that can be worn, which saves an inventory slot.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Wieldable variant of a saw, saving an inventory space." }]
+          "evidence": [{ "page": "Skilling equipment" }]
         }
       ],
       "pack": [
@@ -713,7 +702,7 @@
         {
           "names": ["Plank sack"],
           "says": "Holds 28 planks that are used straight from the sack.",
-          "evidence": [{ "page": "Plank sack", "quote": "The sack holds a total of 28 planks of any type, they do not have any weight while inside, and can be used directly from the sack." }]
+          "evidence": [{ "page": "Plank sack" }]
         }
       ],
       "moves": false,
@@ -731,7 +720,7 @@
           "says": "Food never burns while you wear it.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Food will never be burned while cooking" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "hands",
@@ -740,8 +729,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Cooking gauntlets", "quote": "significantly decrease the likelihood of burning lobsters, swordfish, cooked kyatt, monkfish, sharks, and anglerfish when cooking them" },
-            { "page": "Cooking gauntlets", "quote": "They do not work on other types of food." }
+            { "page": "Cooking gauntlets" },
+            { "page": "Cooking gauntlets" }
           ]
         }
       ],
@@ -760,12 +749,12 @@
         {
           "names": ["Needle"],
           "says": "Sews leather and dragon leather, with thread.",
-          "evidence": [{ "page": "Needle", "quote": "A needle is an item used along with thread to create armour out of leather and dragon leather through the Crafting skill." }]
+          "evidence": [{ "page": "Needle" }]
         },
         {
           "names": ["Glassblowing pipe"],
           "says": "Shapes molten glass.",
-          "evidence": [{ "page": "Glassblowing pipe", "quote": "A glassblowing pipe is a tool used to make items from molten glass using the Crafting skill." }]
+          "evidence": [{ "page": "Glassblowing pipe" }]
         }
       ],
       "moves": false,
@@ -783,7 +772,7 @@
           "says": "Raises the chance of extra crops by 10% on herbs, allotments and several other patches.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Magic secateurs", "quote": "When equipped or in the inventory, the magic secateurs increase the base chance of additional crop yield beyond the minimum number, by 10%" }]
+          "evidence": [{ "page": "Magic secateurs" }]
         },
         {
           "slot": "cape",
@@ -791,7 +780,7 @@
           "says": "Herb patches yield 5% more while you wear it.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Herb patches have a 5% increase in yield" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "neck",
@@ -799,7 +788,7 @@
           "says": "Has a 25% chance to plant an allotment with one seed instead of three.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Amulet of bounty", "quote": "there is a 25% chance to use one seed instead of three when planting them in allotment patches" }]
+          "evidence": [{ "page": "Amulet of bounty" }]
         },
         {
           "slot": "neck",
@@ -808,66 +797,66 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Monitors the state of a Farming patch, informing the player if the patch has become diseased, died, or becomes fully grown" },
-            { "page": "Amulet of Nature", "quote": "It can only be bound to one patch at a time" }
+            { "page": "Skilling equipment" },
+            { "page": "Amulet of Nature" }
           ]
         }
       ],
       "pack": [
         { "job": "secateurs" },
-        { "names": ["Spade"], "says": "Harvests and clears patches.", "evidence": [{ "page": "Spade", "quote": "One of its major uses is in the Farming skill" }] },
+        { "names": ["Spade"], "says": "Harvests and clears patches.", "evidence": [{ "page": "Spade" }] },
         {
           "names": ["Seed dibber"],
           "says": "Plants seeds in a patch, which barbarian planting does without it.",
           "evidence": [
-            { "page": "Seed dibber", "quote": "A seed dibber is used to plant seeds in Farming patches." },
-            { "page": "Seed dibber", "quote": "Partial completion of the Farming portion of the Barbarian Training miniquest allows players to plant seeds without requiring a seed dibber." }
+            { "page": "Seed dibber" },
+            { "page": "Seed dibber" }
           ]
         },
         {
           "names": ["Rake"],
           "says": "Clears the weeds from a patch.",
-          "evidence": [{ "page": "Rake", "quote": "Rakes are used in the Farming skill to remove weeds from farming patches." }]
+          "evidence": [{ "page": "Rake" }]
         },
         {
           "names": ["Bottomless compost bucket"],
           "says": "Gets two uses out of each bucket of compost.",
-          "evidence": [{ "page": "Bottomless compost bucket", "quote": "With each bucket of compost added, it gains two charges, effectively doubling the use of a single bucket of compost." }]
+          "evidence": [{ "page": "Bottomless compost bucket" }]
         },
         {
           "names": ["Ultracompost", "Supercompost", "Compost"],
           "says": "Treats a patch, which keeps disease away and raises the yield.",
           "notWith": ["Bottomless compost bucket"],
           "evidence": [
-            { "page": "Farming training", "quote": "Always treat herb patches with ultracompost. This minimises the chance of disease, increases the expected yield" },
-            { "page": "Bottomless compost bucket", "quote": "can be filled with compost, supercompost, or ultracompost" }
+            { "page": "Farming training" },
+            { "page": "Bottomless compost bucket" }
           ]
         },
         {
           "names": ["Gricoller's can", "Watering can(8)", "Watering can(7)", "Watering can(6)", "Watering can(5)", "Watering can(4)", "Watering can(3)", "Watering can(2)", "Watering can(1)", "Watering can"],
           "says": "Waters allotments, flowers, hops and seedlings.",
           "evidence": [
-            { "page": "Watering can", "quote": "used in the Farming skill to water allotment, flower, and hops patches, as well as to water seedlings to grow saplings" },
-            { "page": "Watering can", "quote": "Gricoller's can, an untradeable reward from Tithe Farm, holds 1,000 charges." }
+            { "page": "Watering can" },
+            { "page": "Watering can" }
           ]
         },
         {
           "names": ["Seed box"],
           "says": "Holds six kinds of seeds in one slot and plants straight from the box.",
-          "evidence": [{ "page": "Seed box", "quote": "store up to 2,147,483,647 seeds of six different types" }, { "page": "Seed box", "quote": "This item can be used directly on a farming patch." }]
+          "evidence": [{ "page": "Seed box" }, { "page": "Seed box" }]
         },
         {
           "names": ["Silklined herb sack", "Herb sack"],
           "says": "Keeps the grimy herbs out of the inventory, up to 30 of each or 100 when silklined.",
           "evidence": [
-            { "page": "Herb sack", "quote": "store up to 30 of each type of grimy normal herbs" },
-            { "page": "Silklined herb sack", "quote": "It will store up to 100 of each of the grimy normal herbs instead of 30" }
+            { "page": "Herb sack" },
+            { "page": "Silklined herb sack" }
           ]
         }
       ],
       "moves": true,
       "product": "harvest",
-      "bosses": [{ "key": "hespori", "evidence": [{ "page": "Hespori/Strategies", "quote": "Hespori can be periodically killed in the Farming Guild, grown from a hespori seed." }] }]
+      "bosses": [{ "key": "hespori", "evidence": [{ "page": "Hespori/Strategies" }] }]
     },
     {
       "skill": "firemaking",
@@ -878,7 +867,7 @@
         {
           "names": ["Tinderbox"],
           "says": "Lights the logs.",
-          "evidence": [{ "page": "Tinderbox", "quote": "The tinderbox is used primarily for lighting fires by clicking 'use' on the tinderbox, then clicking a log." }]
+          "evidence": [{ "page": "Tinderbox" }]
         }
       ],
       "moves": true,
@@ -888,15 +877,14 @@
           "key": "wintertodt",
           "evidence": [
             {
-              "page": "Pay-to-play Firemaking training",
-              "quote": "Subduing Wintertodt from level 50 Firemaking onwards is a slower, but profitable and low-effort alternative to burning logs."
+              "page": "Pay-to-play Firemaking training"
             }
           ],
           "adds": [
             {
               "names": ["Tinderbox", "Bruma torch", "Bruma torch (off-hand)"],
               "says": "Lights the braziers.",
-              "evidence": [{ "page": "Wintertodt/Strategies", "quote": "A tinderbox or bruma torch is required to relight the braziers, and an inventory space may be saved by wielding the torch in either hand." }]
+              "evidence": [{ "page": "Wintertodt/Strategies" }]
             }
           ],
           "warm": {
@@ -906,11 +894,11 @@
             "prefer": "pyromancer",
             "first": ["hands", "head"],
             "evidence": [
-              { "page": "Wintertodt/Strategies", "quote": "4 warm items should be equipped at all times throughout the fight." },
-              { "page": "Wintertodt/Strategies", "quote": "Pieces of the pyromancer outfit are preferred once the player has obtained them, as in addition to being warm clothing, they also offer an experience bonus." },
-              { "page": "Wintertodt/Strategies", "quote": "If you need to replace part of a graceful outfit with warm items to hit the 4-item requirement, opt to replace the gloves and hood first" },
-              { "page": "Warmth", "quote": "| {{plinkt|Infernal axe}}s (will not use any charges when chopping [[bruma root]]s)" },
-              { "page": "Warmth", "quote": "| {{plinkt|Bruma torch}} (can be used instead of a [[Tinderbox]] to light braziers)" }
+              { "page": "Wintertodt/Strategies" },
+              { "page": "Wintertodt/Strategies" },
+              { "page": "Wintertodt/Strategies" },
+              { "page": "Warmth" },
+              { "page": "Warmth" }
             ]
           }
         }
@@ -927,7 +915,7 @@
           "says": "A rod that can be worn, which saves an inventory slot.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Wieldable variant of a fishing rod, barbarian rod and fly fishing rod, saving an inventory space" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "cape",
@@ -936,8 +924,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Allows storing a combined total of 28 raw fish of any type except for harpoonfish" },
-            { "page": "Fish sack barrel", "quote": "It is an equipable version of the fish barrel and has the same functions" }
+            { "page": "Skilling equipment" },
+            { "page": "Fish sack barrel" }
           ]
         },
         {
@@ -948,8 +936,8 @@
           "requires": null,
           "notAt": ["boss:tempoross"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "The easy, medium, hard, and elite diaries all give a 2%, 4%, 6%, and 8% chance (respectively) of catching two fish at once." },
-            { "page": "Skilling equipment", "quote": "Gives a 2/4/6/8% chance to catch two fish at once everywhere when equipped (no additional XP is given), excluding Tempoross" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -960,8 +948,8 @@
           "requires": null,
           "notAt": ["boss:tempoross"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "The easy, medium, hard, and elite diaries all give a 2%, 4%, 6%, and 8% chance (respectively) of catching two fish at once." },
-            { "page": "Skilling equipment", "quote": "Gives a 2/4/6/8% chance to catch two fish at once everywhere when equipped (no additional XP is given), excluding Tempoross" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -972,8 +960,8 @@
           "requires": null,
           "notAt": ["boss:tempoross"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "The easy, medium, hard, and elite diaries all give a 2%, 4%, 6%, and 8% chance (respectively) of catching two fish at once." },
-            { "page": "Skilling equipment", "quote": "Gives a 2/4/6/8% chance to catch two fish at once everywhere when equipped (no additional XP is given), excluding Tempoross" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -984,8 +972,8 @@
           "requires": null,
           "notAt": ["boss:tempoross"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "The easy, medium, hard, and elite diaries all give a 2%, 4%, 6%, and 8% chance (respectively) of catching two fish at once." },
-            { "page": "Skilling equipment", "quote": "Gives a 2/4/6/8% chance to catch two fish at once everywhere when equipped (no additional XP is given), excluding Tempoross" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Skilling equipment" }
           ]
         }
       ],
@@ -995,8 +983,8 @@
           "says": "The tool for barbarian fishing.",
           "requires": { "t": "skill", "skill": "fishing", "level": 48 },
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "Barbarian fishing: Barbarian rod and usable baits" },
-            { "page": "Pay-to-play Fishing training", "quote": "Even though Barbarian Fishing becomes available at level 48" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Pay-to-play Fishing training" }
           ]
         },
         {
@@ -1005,55 +993,55 @@
           "requires": { "t": "skill", "skill": "fishing", "level": 20 },
           "notWith": ["Pearl barbarian rod", "Barbarian rod"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "Fly fishing: Fly fishing rod and feathers for bait." },
-            { "page": "Pay-to-play Fishing training", "quote": "Levels 20–47/58: Fly fishing" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Pay-to-play Fishing training" }
           ]
         },
         {
           "names": ["Pearl fishing rod", "Fishing rod", "Oily fishing rod"],
           "says": "The tool for bait fishing.",
           "notWith": ["Pearl barbarian rod", "Barbarian rod", "Pearl fly fishing rod", "Fly fishing rod"],
-          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Bait fishing: Fishing rod and some fishing bait." }]
+          "evidence": [{ "page": "Pay-to-play Fishing training" }]
         },
         {
           "names": ["Feather"],
           "says": "The bait for fly fishing and barbarian fishing.",
           "onlyWith": ["Pearl barbarian rod", "Barbarian rod", "Pearl fly fishing rod", "Fly fishing rod"],
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "Fly fishing: Fly fishing rod and feathers for bait." },
-            { "page": "Pay-to-play Fishing training", "quote": "usable baits: fishing baits, feathers, fish offcuts, roe, or caviar" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Pay-to-play Fishing training" }
           ]
         },
         {
           "names": ["Fishing bait"],
           "says": "The bait for a fishing rod.",
           "onlyWith": ["Pearl fishing rod", "Fishing rod", "Oily fishing rod"],
-          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Bait fishing: Fishing rod and some fishing bait." }]
+          "evidence": [{ "page": "Pay-to-play Fishing training" }]
         },
         {
           "names": ["Lobster pot"],
           "says": "The tool for cage fishing.",
           "requires": { "t": "skill", "skill": "fishing", "level": 40 },
           "evidence": [
-            { "page": "Pay-to-play Fishing training", "quote": "Cage fishing: Lobster pot, not consumable." },
-            { "page": "Fishing Trawler", "quote": "{{plinkt|Raw lobster}} |{{SCP|Fishing|40}}" }
+            { "page": "Pay-to-play Fishing training" },
+            { "page": "Fishing Trawler" }
           ]
         },
         {
           "names": ["Small fishing net", "Big fishing net"],
           "says": "The tool for net fishing.",
-          "evidence": [{ "page": "Pay-to-play Fishing training", "quote": "Net fishing: Small fishing net, not consumable." }]
+          "evidence": [{ "page": "Pay-to-play Fishing training" }]
         },
         {
           "names": ["Fish barrel"],
           "says": "Holds 28 raw fish.",
           "notWith": ["Fish sack barrel"],
-          "evidence": [{ "page": "Fish barrel", "quote": "The barrel is able to store a combined total of 28 raw fish of any type except for harpoonfish (from Tempoross)" }]
+          "evidence": [{ "page": "Fish barrel" }]
         },
         {
           "names": ["Tackle box"],
           "says": "Keeps bait in one slot, which can be used while it is stored.",
-          "evidence": [{ "page": "Tackle box", "quote": "Equipment must be taken out of the tackle box to be used, but bait can be used while it is stored inside the box." }]
+          "evidence": [{ "page": "Tackle box" }]
         }
       ],
       "moves": true,
@@ -1063,8 +1051,7 @@
           "key": "tempoross",
           "evidence": [
             {
-              "page": "Pay-to-play Fishing training",
-              "quote": "Fighting the Tempoross on mass worlds offers relatively fast experience and requires fairly low amount of effort compared to the tick manipulation methods."
+              "page": "Pay-to-play Fishing training"
             }
           ]
         }
@@ -1082,8 +1069,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Fletching knife", "quote": "reduces the time to complete various Fletching actions by 1 tick for all but the first item being fletched" },
-            { "page": "Fletching knife", "quote": "This effect is active whether it is in the inventory or equipped in the off-hand slot, though the wielder will still need a knife in their inventory to use on logs to initiate the cutting" }
+            { "page": "Fletching knife" },
+            { "page": "Fletching knife" }
           ]
         }
       ],
@@ -1093,7 +1080,7 @@
         {
           "names": ["Bow string spool"],
           "says": "Strings 27 bows per inventory instead of 14.",
-          "evidence": [{ "page": "Bow string spool", "quote": "allowing the player to string 27 bows per inventory rather than 14" }]
+          "evidence": [{ "page": "Bow string spool" }]
         }
       ],
       "moves": false,
@@ -1111,7 +1098,7 @@
           "says": "Has a 10% chance to save the secondary ingredient.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Grants a 10% chance to save a secondary ingredient when mixing potions." }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "neck",
@@ -1119,7 +1106,7 @@
           "says": "Has a 15% chance to make the potion with an extra dose.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Alchemist's amulet", "quote": "there is a 15% chance the player will create a potion with an extra dose when brewing potions" }]
+          "evidence": [{ "page": "Alchemist's amulet" }]
         },
         {
           "slot": "neck",
@@ -1127,7 +1114,7 @@
           "says": "Has a 5% chance to make 4 doses instead of 3.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Amulet of chemistry", "quote": "there is a 5% chance that you will create a 4-dose potion rather than a 3-dose potion when brewing potions" }]
+          "evidence": [{ "page": "Amulet of chemistry" }]
         },
         {
           "slot": "cape",
@@ -1135,27 +1122,27 @@
           "says": "Uses grimy herbs straight away and gives the experience of cleaning them.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Herblore cape", "quote": "while the cape is equipped, grimy herbs can be used to create unfinished potions; doing so gives the experience of cleaning the herb" }]
+          "evidence": [{ "page": "Herblore cape" }]
         }
       ],
       "pack": [
         {
           "names": ["Pestle and mortar"],
           "says": "Crushes the ingredients that need it.",
-          "evidence": [{ "page": "Pestle and mortar", "quote": "The pestle and mortar is a tool used to crush items for use in Herblore" }]
+          "evidence": [{ "page": "Pestle and mortar" }]
         },
         {
           "names": ["Silklined herb sack", "Herb sack"],
           "says": "Keeps the grimy herbs out of the inventory, up to 30 of each or 100 when silklined.",
           "evidence": [
-            { "page": "Herb sack", "quote": "store up to 30 of each type of grimy normal herbs" },
-            { "page": "Silklined herb sack", "quote": "It will store up to 100 of each of the grimy normal herbs instead of 30" }
+            { "page": "Herb sack" },
+            { "page": "Silklined herb sack" }
           ]
         },
         {
           "names": ["Reagent pouch"],
           "says": "Holds 26 of each secondary ingredient.",
-          "evidence": [{ "page": "Reagent pouch", "quote": "The pouch holds up to 26 of each Herblore secondary ingredient." }]
+          "evidence": [{ "page": "Reagent pouch" }]
         }
       ],
       "moves": false,
@@ -1174,8 +1161,8 @@
           "scope": "everywhere",
           "requires": { "t": "skill", "skill": "hunter", "level": 50 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives +2 boost to Hunter when uncharged, or +4 when charged with gryphon feathers" },
-            { "page": "Horn of Plenty", "quote": "Requiring level 50 Hunter to equip, the horn provides a passive invisible +2 boost to the Hunter skill." }
+            { "page": "Skilling equipment" },
+            { "page": "Horn of Plenty" }
           ]
         },
         {
@@ -1185,8 +1172,8 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "hunter", "level": 15 },
           "evidence": [
-            { "page": "Hunter training", "quote": "to catch butterflies at levels 15–39" },
-            { "page": "Kourend Woodland", "quote": "The following [[Hunter]] creatures are found in this area: {| class=\"wikitable align-right-1 align-center-2\" !Level ! colspan=2 |Creature !Technique |- |9||{{plinkt|Copper longtail|pic=Copper longtail icon}}||[[Bird snare]] |- |15||{{plinkt|Ruby harvest|pic=Ruby harvest icon}}||[[Butterfly net]]" }
+            { "page": "Hunter training" },
+            { "page": "Kourend Woodland" }
           ]
         },
         {
@@ -1196,8 +1183,8 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "hunter", "level": 9 },
           "evidence": [
-            { "page": "Hunter training", "quote": "to track kebbits at levels 9–15 and 49-73" },
-            { "page": "Hunter training", "quote": "After getting level 9 with the history quiz in Varrock, Follow the steps below. When getting close to the next level, the player may use Hunter potions to boost the Hunter level" }
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
@@ -1206,7 +1193,7 @@
           "says": "Shows the whole track of creatures caught with a noose wand.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Ring of pursuit", "quote": "When worn, it will reveal the entire track of hunter creatures (excluding herbiboars) caught via noose wand." }]
+          "evidence": [{ "page": "Ring of pursuit" }]
         },
         {
           "slot": "neck",
@@ -1215,8 +1202,8 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "hunter", "level": 24 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Decreases the chance of receiving an empty nest while dismantling bird houses on Fossil Island" },
-            { "page": "Strung rabbit foot", "quote": "players must have level 24 Hunter to wear the strung rabbit foot" }
+            { "page": "Skilling equipment" },
+            { "page": "Strung rabbit foot" }
           ]
         }
       ],
@@ -1227,11 +1214,11 @@
           "requires": { "t": "all", "of": [{ "t": "skill", "skill": "hunter", "level": 27 }, { "t": "quest", "quest": "Eagles' Peak", "state": "partial" }] },
           "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
           "evidence": [
-            { "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" },
-            { "page": "Hunter training", "quote": "this may be the point to choose to start training Hunter normally. Otherwise, this quest rewards 5,000 XP for a minimum final level of 26, which unlocks [[Willow bird house|willow bird houses]] and [[Sapphire glacialis]]. The player will also be at most 230 XP (or a +1 boost) away from level 27 for [[Eagles' Peak]] to unlock [[Box trap|box traps]]" },
-            { "page": "Hunter training", "quote": "Requires partial completion of the Eagles' Peak quest to be able to set box traps." },
-            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
-            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
@@ -1242,10 +1229,10 @@
           "notWith": ["Box trap"],
           "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
           "evidence": [
-            { "page": "Hunter training", "quote": "You need a rope and small fishing net for each trap." },
-            { "page": "Hunter training", "quote": "Two traps can be set at levels 29–39, and three traps can be set beginning at level 40. Drop the swamp lizards as soon as possible to reduce run energy consumption. Wearing [[weight-reducing clothing]] may be useful for maintaining run energy. Players can gain around 20,000–28,000 experience per hour at levels 29–37. With three traps, the experience rates are increased to around 40,000–45,000 experience per hour. Upon reaching level 37, it is strongly recommended to bring four [[hunter potion]]s to boost the Hunter level" },
-            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
-            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
@@ -1254,9 +1241,9 @@
           "onlyWith": ["Small fishing net"],
           "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
           "evidence": [
-            { "page": "Hunter training", "quote": "You need a rope and small fishing net for each trap." },
-            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
-            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
@@ -1265,23 +1252,23 @@
           "notWith": ["Box trap", "Small fishing net"],
           "count": [[1, 2], [40, 3], [60, 4], [80, 5]],
           "evidence": [
-            { "page": "Feldip Hills", "quote": "Bird snares: Crimson swifts and Tropical wagtails" },
-            { "page": "Hunter training", "quote": "Levelling up Hunter allows players to lay more traps at once." },
-            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+            { "page": "Feldip Hills" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
           "names": ["Large meat pouch", "Small meat pouch"],
           "says": "Keeps hunter meat out of the inventory, up to 14 pieces or 28 in the large one.",
-          "evidence": [{ "page": "Large meat pouch", "quote": "can store up to 28 pieces of raw hunter meat" }, { "page": "Small meat pouch", "quote": "can store up to 14 pieces of raw hunter meat" }]
+          "evidence": [{ "page": "Large meat pouch" }, { "page": "Small meat pouch" }]
         },
         {
           "names": ["Large fur pouch", "Medium fur pouch", "Small fur pouch"],
           "says": "Keeps hunter furs out of the inventory, up to 28 in the large one.",
           "evidence": [
-            { "page": "Large fur pouch", "quote": "can store up to 28 furs acquired from hunter creatures" },
-            { "page": "Medium fur pouch", "quote": "can store up to 21 furs acquired from hunter creatures" },
-            { "page": "Small fur pouch", "quote": "can store up to 14 furs acquired from hunter creatures" }
+            { "page": "Large fur pouch" },
+            { "page": "Medium fur pouch" },
+            { "page": "Small fur pouch" }
           ]
         }
       ],
@@ -1301,8 +1288,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to mine an extra ore in standard rocks, granting experience for both ores mined" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 3]] affects rocks up to [[Adamantite rocks|adamantite]], as well as [[Soft clay rocks|soft clay]]." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1312,10 +1299,9 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to mine an extra ore in standard rocks, granting experience for both ores mined" },
+            { "page": "Skilling equipment" },
             {
-              "page": "Skilling equipment",
-              "quote": "[[Varrock armour 2]] affects rocks up to [[Mithril rocks|mithril]], as well as [[Lovakite rocks|lovakite]], [[Sandstone rocks|sandstone]], and [[Granite rocks|granite]]."
+              "page": "Skilling equipment"
             }
           ]
         },
@@ -1326,8 +1312,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to mine an extra ore in standard rocks, granting experience for both ores mined" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 1]] affects rocks up to [[Gold rocks|gold]], as well as [[Rock Formation|tephra]]." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1337,9 +1323,9 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "mining", "level": 70 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a chance to prevent rocks from becoming depleted after mining an ore from them" },
-            { "page": "Skilling equipment", "quote": "[[Expert mining gloves]] combine the effects of standard and superior gloves, while also affecting [[amethyst crystals]]." },
-            { "page": "Expert mining gloves", "quote": "They require 70 Mining to wear." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" },
+            { "page": "Expert mining gloves" }
           ]
         },
         {
@@ -1349,9 +1335,9 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "mining", "level": 55 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a chance to prevent rocks from becoming depleted after mining an ore from them" },
-            { "page": "Skilling equipment", "quote": "[[Superior mining gloves]] affect [[Mithril rocks|mithril]], [[Adamantite rocks|adamantite]], and [[Runite rocks|runite]]." },
-            { "page": "Superior mining gloves", "quote": "Despite technically only requiring level 55 Mining to equip" }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" },
+            { "page": "Superior mining gloves" }
           ]
         },
         {
@@ -1361,9 +1347,9 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "mining", "level": 20 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a chance to prevent rocks from becoming depleted after mining an ore from them" },
-            { "page": "Skilling equipment", "quote": "[[Mining gloves|Standard mining gloves]] affect [[Silver rocks|silver]], [[Coal rocks|coal]], and [[Gold rocks|gold]]." },
-            { "page": "Mining gloves", "quote": "Despite technically only requiring level 20 Mining to equip" }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" },
+            { "page": "Mining gloves" }
           ]
         },
         {
@@ -1373,8 +1359,8 @@
           "scope": "everywhere",
           "requires": null,
           "evidence": [
-            { "page": "Celestial signet", "quote": "The celestial ring gives players an invisible +4 boost to Mining regardless of charges" },
-            { "page": "Celestial signet", "quote": "a 10% chance to not use a charge when using crystal equipment" }
+            { "page": "Celestial signet" },
+            { "page": "Celestial signet" }
           ]
         },
         {
@@ -1383,7 +1369,7 @@
           "says": "An unseen boost of 4 Mining levels.",
           "scope": "everywhere",
           "requires": null,
-          "evidence": [{ "page": "Celestial ring", "quote": "Whether the ring is or isn't charged, it provides players an invisible +4 boost to Mining" }]
+          "evidence": [{ "page": "Celestial ring" }]
         },
         {
           "slot": "cape",
@@ -1392,8 +1378,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 5% chance of receiving an extra ore while mining ore up to adamantite, granting experience for both ores mined" },
-            { "page": "Golem crafting", "quote": "| cape1 = {{plink|Max cape}} / {{plink|Mining cape}}" }
+            { "page": "Skilling equipment" },
+            { "page": "Golem crafting" }
           ]
         },
         {
@@ -1403,8 +1389,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Increases the chance of obtaining uncut gems while mining and increases the speed of mining gem rock" },
-            { "page": "Skilling equipment", "quote": "Only when the amulet has at least one charge." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         }
       ],
@@ -1412,21 +1398,21 @@
         {
           "names": ["Coal bag"],
           "says": "Holds up to 27 coal, 36 with a Smithing cape on.",
-          "evidence": [{ "page": "Coal bag", "quote": "The coal bag holds up to 27 pieces of coal (36 if a Smithing cape is equipped)." }]
+          "evidence": [{ "page": "Coal bag" }]
         },
         {
           "names": ["Gem sack", "Gem bag", "Gem tote"],
           "says": "Keeps uncut gems out of the inventory, up to 60 of each.",
           "evidence": [
-            { "page": "Gem sack", "quote": "It can hold 60 of each (480 total) uncut gems" },
-            { "page": "Gem bag", "quote": "It can hold 60 of each (300 total) uncut gems" },
-            { "page": "Gem tote", "quote": "It can hold 20 of each (60 total) uncut gems" }
+            { "page": "Gem sack" },
+            { "page": "Gem bag" },
+            { "page": "Gem tote" }
           ]
         }
       ],
       "moves": true,
       "product": "ore",
-      "bosses": [{ "key": "zalcano", "evidence": [{ "page": "Pay-to-play Mining training", "quote": "Zalcano can be a viable training option for players past level 70 Mining" }] }]
+      "bosses": [{ "key": "zalcano", "evidence": [{ "page": "Pay-to-play Mining training" }] }]
     },
     { "skill": "prayer", "tool": null, "outfits": ["zealot"], "items": [], "pack": [], "moves": false, "product": "bones", "bosses": [] },
     {
@@ -1441,8 +1427,8 @@
           "scope": "everywhere",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Allows access to any runic altar without a talisman or tiara" },
-            { "page": "Skilling equipment", "quote": "Prevents essence pouches from degrading when filling them" }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1451,7 +1437,7 @@
           "says": "Keeps essence pouches from wearing out.",
           "scope": "everywhere",
           "requires": null,
-          "evidence": [{ "page": "Runecraft cape", "quote": "Runecrafting pouches will no longer degrade if a Runecrafting skillcape or Max cape is worn while filling the pouch." }]
+          "evidence": [{ "page": "Runecraft cape" }]
         },
         {
           "slot": "shield",
@@ -1460,8 +1446,8 @@
           "scope": "everywhere",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Can be lit with one of six logs to provide various boosts inside and outside the Guardians of the rift minigame" },
-            { "page": "Abyssal lantern", "quote": "The Abyssal lantern will work from your inventory and does not have to be equipped to receive its benefits." }
+            { "page": "Skilling equipment" },
+            { "page": "Abyssal lantern" }
           ]
         },
         {
@@ -1470,7 +1456,7 @@
           "says": "Makes combination runes with 100% success.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Gives a 100% success rate in making combination runes through the Runecrafting skill" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         }
       ],
       "pack": [
@@ -1479,8 +1465,8 @@
           "says": "Holds 8 more essence, and up to 40 from level 85.",
           "requires": { "t": "skill", "skill": "runecraft", "level": 25 },
           "evidence": [
-            { "page": "Colossal pouch", "quote": "!Full uses before decay |- |25 |8 |40 |- |50 |16 |20 |- |75 |27 |11 |- |85 |40 |8" },
-            { "page": "Colossal pouch", "quote": "requires the unboosted levels of 25 Runecraft and 56 Crafting" }
+            { "page": "Colossal pouch" },
+            { "page": "Colossal pouch" }
           ]
         },
         {
@@ -1490,10 +1476,9 @@
           "notWith": ["Colossal pouch"],
           "evidence": [
             {
-              "page": "Pay-to-play Runecraft training",
-              "quote": "!{{SCP|Runecraft}} level !Capacity !Cumulative capacity !Uses before decay (approx.) |- |{{plinkt|Small pouch}} |1 |3 |3 |No decay |- |{{plinkt|Medium pouch}} |25 |6 |9 |45 |- |{{plinkt|Large pouch}} |50 |9 |18 |29 |- |{{plinkt|Giant pouch}} |75 |12"
+              "page": "Pay-to-play Runecraft training"
             },
-            { "page": "Colossal pouch", "quote": "Players cannot receive additional essence pouches if they own a colossal pouch." }
+            { "page": "Colossal pouch" }
           ]
         },
         {
@@ -1503,10 +1488,9 @@
           "notWith": ["Colossal pouch"],
           "evidence": [
             {
-              "page": "Pay-to-play Runecraft training",
-              "quote": "!{{SCP|Runecraft}} level !Capacity !Cumulative capacity !Uses before decay (approx.) |- |{{plinkt|Small pouch}} |1 |3 |3 |No decay |- |{{plinkt|Medium pouch}} |25 |6 |9 |45 |- |{{plinkt|Large pouch}} |50 |9"
+              "page": "Pay-to-play Runecraft training"
             },
-            { "page": "Colossal pouch", "quote": "Players cannot receive additional essence pouches if they own a colossal pouch." }
+            { "page": "Colossal pouch" }
           ]
         },
         {
@@ -1516,10 +1500,9 @@
           "notWith": ["Colossal pouch"],
           "evidence": [
             {
-              "page": "Pay-to-play Runecraft training",
-              "quote": "!{{SCP|Runecraft}} level !Capacity !Cumulative capacity !Uses before decay (approx.) |- |{{plinkt|Small pouch}} |1 |3 |3 |No decay |- |{{plinkt|Medium pouch}} |25 |6"
+              "page": "Pay-to-play Runecraft training"
             },
-            { "page": "Colossal pouch", "quote": "Players cannot receive additional essence pouches if they own a colossal pouch." }
+            { "page": "Colossal pouch" }
           ]
         },
         {
@@ -1528,8 +1511,8 @@
           "requires": { "t": "skill", "skill": "runecraft", "level": 1 },
           "notWith": ["Colossal pouch"],
           "evidence": [
-            { "page": "Pay-to-play Runecraft training", "quote": "!{{SCP|Runecraft}} level !Capacity !Cumulative capacity !Uses before decay (approx.) |- |{{plinkt|Small pouch}} |1 |3" },
-            { "page": "Colossal pouch", "quote": "Players cannot receive additional essence pouches if they own a colossal pouch." }
+            { "page": "Pay-to-play Runecraft training" },
+            { "page": "Colossal pouch" }
           ]
         }
       ],
@@ -1549,7 +1532,7 @@
           "says": "Does everything a hammer does, and leaves its inventory slot free.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Imcando hammer", "quote": "it can be used as a hammer, both while equipped and unequipped, in any way that a normal hammer can be used" }]
+          "evidence": [{ "page": "Imcando hammer" }]
         },
         {
           "slot": "cape",
@@ -1558,8 +1541,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Makes the coal bag capable of holding 36 coal instead of 27" },
-            { "page": "Skilling equipment", "quote": "Acts as a pair of goldsmith gauntlets" }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1568,7 +1551,7 @@
           "says": "Works as goldsmith gauntlets.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Smithing cape", "quote": "The Smithing skillcape and the [[max cape]] now provide the effect of the [[goldsmithing gauntlets]] when worn" }]
+          "evidence": [{ "page": "Smithing cape" }]
         },
         {
           "slot": "hands",
@@ -1576,7 +1559,7 @@
           "says": "Gives 2.5 times the experience for smelting gold ore.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Goldsmith gauntlets", "quote": "about 2.5 times as much as without the gauntlets" }]
+          "evidence": [{ "page": "Goldsmith gauntlets" }]
         },
         {
           "slot": "body",
@@ -1585,8 +1568,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to smelt two bars at once when using the Edgeville furnace" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 4]] affects all bars." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1596,8 +1579,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to smelt two bars at once when using the Edgeville furnace" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 3]] affects bars up to [[Adamantite bar|adamantite]]." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1607,8 +1590,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to smelt two bars at once when using the Edgeville furnace" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 2]] affects bars up to [[Mithril bar|mithril]]." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         },
         {
@@ -1618,8 +1601,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Gives a 10% chance to smelt two bars at once when using the Edgeville furnace" },
-            { "page": "Skilling equipment", "quote": "[[Varrock armour 1]] affects bars up to [[Steel bar|steel]]." }
+            { "page": "Skilling equipment" },
+            { "page": "Skilling equipment" }
           ]
         }
       ],
@@ -1628,7 +1611,7 @@
         {
           "names": ["Coal bag"],
           "says": "Holds up to 27 coal, 36 with a Smithing cape on.",
-          "evidence": [{ "page": "Coal bag", "quote": "The coal bag holds up to 27 pieces of coal (36 if a Smithing cape is equipped)." }]
+          "evidence": [{ "page": "Coal bag" }]
         }
       ],
       "moves": false,
@@ -1646,7 +1629,7 @@
           "says": "Pickpocketing has an additional 10% chance to succeed.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Additional 10% chance of being successful when pickpocketing" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "hands",
@@ -1655,9 +1638,9 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "hunter", "level": 54 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Reduces pickpocketing failure rate by 5%" },
-            { "page": "Gloves of silence", "quote": "requiring 54 Hunter to wear" },
-            { "page": "Thieving training", "quote": "or completely obsolete after completing the hard Ardougne Diary" }
+            { "page": "Skilling equipment" },
+            { "page": "Gloves of silence" },
+            { "page": "Thieving training" }
           ]
         },
         {
@@ -1666,7 +1649,7 @@
           "says": "Has a 25% chance to spare you the stun when a pickpocket fails.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "25% chance of not getting hit and stunned when unsuccessfully pickpocketing an NPC" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "neck",
@@ -1674,7 +1657,7 @@
           "says": "Uses 80% less oxygen at the underwater Agility and Thieving course.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Reduces Oxygen depletion in the Underwater Agility/Thieving area by 80%" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         }
       ],
       "pack": [
@@ -1682,8 +1665,8 @@
           "names": ["Lockpick"],
           "says": "Opens some locks and makes others easier to open.",
           "evidence": [
-            { "page": "Lockpick", "quote": "A lockpick is an item used with the Thieving skill that can be used on certain locked objects." },
-            { "page": "Lockpick", "quote": "While some objects require a lockpick to be unlocked, certain objects are instead only made easier to open." }
+            { "page": "Lockpick" },
+            { "page": "Lockpick" }
           ]
         }
       ],
@@ -1702,7 +1685,7 @@
           "says": "Gives 1 extra log from regular trees.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Skilling equipment", "quote": "Grants 1 extra logs while wearing with no additional experience (only regular logs)" }]
+          "evidence": [{ "page": "Skilling equipment" }]
         },
         {
           "slot": "cape",
@@ -1712,8 +1695,7 @@
           "requires": null,
           "evidence": [
             {
-              "page": "Skilling equipment",
-              "quote": "Allows storing of Forestry-related items, as well as a combined total of 28 logs of any type. Also allows players to spawn Forestry events"
+              "page": "Skilling equipment"
             }
           ]
         },
@@ -1724,8 +1706,8 @@
           "scope": "general",
           "requires": null,
           "evidence": [
-            { "page": "Forestry kit", "quote": "used to store a variety of Forestry-related items" },
-            { "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }
+            { "page": "Forestry kit" },
+            { "page": "Forestry kit" }
           ]
         },
         {
@@ -1734,7 +1716,7 @@
           "says": "Has an additional 10% chance of a bird nest.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Woodcutting cape", "quote": "players will have an additional 10% chance of a bird nest falling while chopping trees" }]
+          "evidence": [{ "page": "Woodcutting cape" }]
         },
         {
           "slot": "hands",
@@ -1742,7 +1724,7 @@
           "says": "Raises the chance of the kind of bird nest you pick by 20%.",
           "scope": "general",
           "requires": null,
-          "evidence": [{ "page": "Twitcher's gloves", "quote": "the player will have a 20% increased chance to receive a specific type of bird nest whenever they receive one from Woodcutting" }]
+          "evidence": [{ "page": "Twitcher's gloves" }]
         },
         {
           "slot": "neck",
@@ -1751,8 +1733,8 @@
           "scope": "general",
           "requires": { "t": "skill", "skill": "hunter", "level": 24 },
           "evidence": [
-            { "page": "Skilling equipment", "quote": "Increases the drop rate of egg nests from 3/100 to 3/95. This is done by removing 5 seed nest rolls" },
-            { "page": "Strung rabbit foot", "quote": "players must have level 24 Hunter to wear the strung rabbit foot" }
+            { "page": "Skilling equipment" },
+            { "page": "Strung rabbit foot" }
           ]
         }
       ],
@@ -1761,13 +1743,13 @@
           "names": ["Log basket"],
           "says": "Holds 28 logs.",
           "notWith": ["Forestry basket"],
-          "evidence": [{ "page": "Log basket", "quote": "A log basket is an item that allows players to store a combined total of 28 logs of any type." }]
+          "evidence": [{ "page": "Log basket" }]
         },
         {
           "names": ["Forester's ration"],
           "says": "Gives 10% more experience with a felling axe.",
           "onlyWith": ["Bronze felling axe", "Iron felling axe", "Steel felling axe", "Black felling axe", "Mithril felling axe", "Adamant felling axe", "Rune felling axe", "Dragon felling axe", "Crystal felling axe", "3rd Age felling axe"],
-          "evidence": [{ "page": "Axe", "quote": "Felling axes used with Forester's rations in their inventory or inside their Forestry kit offer 10% more Woodcutting experience than regular axes" }]
+          "evidence": [{ "page": "Axe" }]
         }
       ],
       "moves": true,
@@ -1784,19 +1766,19 @@
       "gear": "skill",
       "requires": { "t": "all", "of": [{ "t": "skill", "skill": "agility", "level": 52 }, { "t": "quest", "quest": "Sins of the Father", "state": "completed" }] },
       "wilderness": null,
-      "evidence": [{ "page": "Hallowed Sepulchre", "quote": "available to players with level 52 Agility and completion of Sins of the Father" }],
+      "evidence": [{ "page": "Hallowed Sepulchre" }],
       "adds": [
         {
           "names": [
             "Dorgeshuun crossbow", "Rune crossbow", "Adamant crossbow", "Mithril crossbow", "Steel crossbow", "Iron crossbow", "Bronze crossbow", "Blurite crossbow", "Dragon crossbow", "Armadyl crossbow", "Zaryte crossbow"
           ],
           "says": "Fires the grapple.",
-          "evidence": [{ "page": "Hallowed Sepulchre/Strategies", "quote": "a crossbow and Mith grapple" }]
+          "evidence": [{ "page": "Hallowed Sepulchre/Strategies" }]
         },
         {
           "names": ["Hallowed grapple", "Mith grapple"],
           "says": "Shot with a crossbow.",
-          "evidence": [{ "page": "Hallowed Sepulchre/Strategies", "quote": "The [[Hallowed grapple]] always grapples successfully." }]
+          "evidence": [{ "page": "Hallowed Sepulchre/Strategies" }]
         }
       ]
     },
@@ -1808,7 +1790,7 @@
       "gear": "skill",
       "requires": { "t": "all", "of": [{ "t": "quest", "quest": "Cabin Fever", "state": "completed" }, { "t": "skill", "skill": "cooking", "level": 40 }] },
       "wilderness": null,
-      "evidence": [{ "page": "Trouble Brewing", "quote": "you must have completed the Cabin Fever quest and have at least 40 Cooking" }]
+      "evidence": [{ "page": "Trouble Brewing" }]
     },
     {
       "id": "skilling:golem-crafting",
@@ -1820,15 +1802,14 @@
       "wilderness": null,
       "evidence": [
         {
-          "page": "Golem crafting",
-          "quote": "a Crafting training method located on the island of Wyrmscraig that players learn to do upon completion of Fallen From Grace. As such, the activity itself requires level 60 Crafting to do."
+          "page": "Golem crafting"
         }
       ],
       "adds": [
         {
           "job": "hammer",
           "says": "Starts each golem, with a chisel and four sunstones.",
-          "evidence": [{ "page": "Golem crafting", "quote": "This requires a chisel, a hammer, and four sunstones per golem." }]
+          "evidence": [{ "page": "Golem crafting" }]
         }
       ]
     },
@@ -1840,7 +1821,7 @@
       "gear": "skill",
       "requires": null,
       "wilderness": null,
-      "evidence": [{ "page": "Tangleroot", "quote": "The fastest method on average to receive Tangleroot is by frequently farming cactus" }]
+      "evidence": [{ "page": "Tangleroot" }]
     },
     {
       "id": "skilling:fishing-trawler",
@@ -1850,7 +1831,7 @@
       "gear": "skill",
       "requires": { "t": "skill", "skill": "fishing", "level": 15 },
       "wilderness": null,
-      "evidence": [{ "page": "Fishing Trawler", "quote": "The minigame can be played at any level, but 15 Fishing is required to receive any rewards." }]
+      "evidence": [{ "page": "Fishing Trawler" }]
     },
     {
       "id": "skilling:black-chinchompas",
@@ -1862,13 +1843,11 @@
       "wilderness": { "zone": "in", "minLevel": 32, "maxLevel": 36, "source": "https://oldschool.runescape.wiki/w/Hunter_training" },
       "evidence": [
         {
-          "page": "Hunter training",
-          "quote": "Requires partial completion of the Eagles' Peak quest to be able to set box traps. Hunting black chinchompas offers the fastest Hunter experience from level 73 onwards"
+          "page": "Hunter training"
         },
-        { "page": "Hunter training", "quote": "They can only be found in the Wilderness Hunter area in level 32–36 Wilderness" },
+        { "page": "Hunter training" },
         {
-          "page": "Hunter training",
-          "quote": "It is generally best to use equipment that prioritises magic defence while having good defences against melee and ranged attacks."
+          "page": "Hunter training"
         }
       ],
       "wears": "defence",
@@ -1878,21 +1857,21 @@
           "says": "Catches the chinchompas. Bring one for each trap your level lets you lay.",
           "count": [[1, 3], [40, 4], [60, 5], [80, 6]],
           "evidence": [
-            { "page": "Hunter training", "quote": "[[Box trap]]s to catch embertailed jerboas at levels 39–43 and chinchompas at level 73" },
-            { "page": "Hunter training", "quote": "Training Hunter within the Wilderness allows players to deploy an extra trap." },
-            { "page": "Hunter training", "quote": "!Concurrent traps !Wilderness |- |1 |2 |3 |- |40 |3 |4 |- |60 |4 |5 |- |80 |5 |6" }
+            { "page": "Hunter training" },
+            { "page": "Hunter training" },
+            { "page": "Hunter training" }
           ]
         },
         {
           "names": ["Royal seed pod", "Amulet of glory(6)", "Amulet of glory(5)", "Amulet of glory(4)", "Amulet of glory(3)", "Amulet of glory(2)", "Amulet of glory(1)"],
           "says": "Teleports you out from up to level 30 Wilderness.",
-          "evidence": [{ "page": "Hunter training", "quote": "Players will also need a teleport that works up to level 30 Wilderness, such as a [[royal seed pod]] or an [[amulet of glory]]" }]
+          "evidence": [{ "page": "Hunter training" }]
         },
         {
           "names": ["Anti-venom+(4)"],
           "says": "Cures the venom of a player's weapon.",
           "notWith": ["Serpentine helm"],
-          "evidence": [{ "page": "Hunter training", "quote": "Players will also need to bring an [[anti-venom+]] to cure venom or wear a serpentine helm" }]
+          "evidence": [{ "page": "Hunter training" }]
         }
       ]
     },
@@ -1905,9 +1884,9 @@
       "requires": { "t": "all", "of": [{ "t": "skill", "skill": "mining", "level": 50 }, { "t": "quest", "quest": "Bone Voyage", "state": "completed" }] },
       "wilderness": null,
       "evidence": [
-        { "page": "Volcanic Mine", "quote": "To enter the mine, players must have level 50 Mining." },
-        { "page": "Volcanic Mine", "quote": "underneath the Fossil Island Volcano" },
-        { "page": "Pay-to-play Woodcutting training", "quote": "To access Fossil Island, players must have completed Bone Voyage." }
+        { "page": "Volcanic Mine" },
+        { "page": "Volcanic Mine" },
+        { "page": "Pay-to-play Woodcutting training" }
       ]
     },
     {
@@ -1920,10 +1899,9 @@
       "wilderness": null,
       "evidence": [
         {
-          "page": "Shooting Stars",
-          "quote": "!Size !{{SCP|Mining}} Level !Crash chance |- |9 || 90 || 20% |- |8 || 80 || 25% |- |7 || 70 || 30% |- |6 || 60 || 25% |- |5 || 50 || {{NA}} |- |4 || 40 || {{NA}} |- |3 || 30 || {{NA}} |- |2 || 20 || {{NA}} |- |1 || 10 || {{NA}}"
+          "page": "Shooting Stars"
         },
-        { "page": "Shooting Stars", "quote": "Each layer has an associated Mining level requirement, decreasing with each layer that is mined through." }
+        { "page": "Shooting Stars" }
       ]
     },
     {
@@ -1934,28 +1912,28 @@
       "gear": "skill",
       "requires": { "t": "skill", "skill": "mining", "level": 43 },
       "wilderness": null,
-      "evidence": [{ "page": "Blast mine/Strategies", "quote": "* {{SCP|Mining|43|link=yes}}" }],
+      "evidence": [{ "page": "Blast mine/Strategies" }],
       "pack": [
         {
           "job": "chisel",
           "says": "Excavates the rock for the dynamite.",
-          "evidence": [{ "page": "Blast mine/Strategies", "quote": "* [[Chisel]]" }, { "page": "Blast mine/Strategies", "quote": "Excavate, place, and light dynamite on rock 1" }]
+          "evidence": [{ "page": "Blast mine/Strategies" }, { "page": "Blast mine/Strategies" }]
         },
         {
           "names": ["Tinderbox"],
           "says": "Lights the dynamite.",
-          "evidence": [{ "page": "Blast mine/Strategies", "quote": "Excavate, place, and light dynamite on rock 1" }, { "page": "Blast mine/Strategies", "quote": "* [[Tinderbox]]" }]
+          "evidence": [{ "page": "Blast mine/Strategies" }, { "page": "Blast mine/Strategies" }]
         },
         {
           "names": ["Dynamite"],
           "says": "Goes into the rock, one for each blasted ore.",
           "count": "free",
-          "evidence": [{ "page": "Blast mine/Strategies", "quote": "1 {{x}} [[dynamite]] for each [[blasted ore]] mined" }]
+          "evidence": [{ "page": "Blast mine/Strategies" }]
         },
         {
           "names": ["Stamina potion(4)"],
           "says": "Restores run energy.",
-          "evidence": [{ "page": "Blast mine/Strategies", "quote": "* [[Super energy]] or [[stamina potions]] – filling the remaining slots, if losing run energy" }]
+          "evidence": [{ "page": "Blast mine/Strategies" }]
         }
       ]
     },
@@ -1967,17 +1945,17 @@
       "gear": "skill",
       "requires": { "t": "skill", "skill": "mining", "level": 35 },
       "wilderness": null,
-      "evidence": [{ "page": "Sandstone rocks", "quote": "Sandstone rocks are a mineable rock, which require level 35 Mining" }],
+      "evidence": [{ "page": "Sandstone rocks" }],
       "pack": [
         {
           "names": ["Waterskin(4)", "Waterskin(3)", "Waterskin(2)", "Waterskin(1)"],
           "says": "Keeps the desert heat from hurting you in the quarry and the Necropolis.",
-          "evidence": [{ "page": "Sandstone rocks", "quote": "The first two areas are subject to [[desert heat]], so players mining there need [[waterskin]]s" }]
+          "evidence": [{ "page": "Sandstone rocks" }]
         },
         {
           "names": ["Stamina potion(4)"],
           "says": "Restores run energy.",
-          "evidence": [{ "page": "Sandstone rocks", "quote": "it is highly recommended that players bring [[stamina potion]]s or other energy restoring items" }]
+          "evidence": [{ "page": "Sandstone rocks" }]
         }
       ]
     },
@@ -1991,12 +1969,10 @@
       "wilderness": { "zone": "in", "minLevel": 38, "maxLevel": 38, "source": "https://oldschool.runescape.wiki/w/Pay-to-play_Prayer_training" },
       "evidence": [
         {
-          "page": "Pay-to-play Prayer training",
-          "quote": "Offering bones at the altar within the Wilderness' Chaos Temple is a slightly slower but much cheaper alternative to the gilded altar in a POH. As the temple is located in a multi-combat area within level 38 Wilderness"
+          "page": "Pay-to-play Prayer training"
         },
         {
-          "page": "Pay-to-play Prayer training",
-          "quote": "It is generally best prioritise Magic defence while having decent defensive bonuses against Melee and Ranged attacks."
+          "page": "Pay-to-play Prayer training"
         }
       ],
       "wears": "defence",
@@ -2040,7 +2016,7 @@
       "gear": "skill",
       "requires": { "t": "all", "of": [{ "t": "quest", "quest": "Temple of the Eye", "state": "completed" }, { "t": "skill", "skill": "runecraft", "level": 27 }] },
       "wilderness": null,
-      "evidence": [{ "page": "Guardians of the Rift", "quote": "Completion of the Temple of the Eye quest and 27 Runecraft" }]
+      "evidence": [{ "page": "Guardians of the Rift" }]
     },
     {
       "id": "skilling:abyss",
@@ -2051,8 +2027,8 @@
       "requires": { "t": "quest", "quest": "Enter the Abyss", "state": "completed" },
       "wilderness": { "zone": "approach", "minLevel": 5, "maxLevel": 5, "source": "https://oldschool.runescape.wiki/w/Pay-to-play_Runecraft_training" },
       "evidence": [
-        { "page": "Abyss/Strategies", "quote": "Before entering the Abyss, players must complete the Enter the Abyss miniquest." },
-        { "page": "Pay-to-play Runecraft training", "quote": "The Abyss can be accessed through the Mage of Zamorak in level 5 Wilderness north of Edgeville" }
+        { "page": "Abyss/Strategies" },
+        { "page": "Pay-to-play Runecraft training" }
       ]
     },
     {
@@ -2064,9 +2040,9 @@
       "requires": { "t": "skill", "skill": "sailing", "level": 28 },
       "wilderness": null,
       "evidence": [
-        { "page": "Boat combat", "quote": "Proper ship combat is unlocked once the player has reached level 28 Sailing" },
-        { "page": "Boat combat", "quote": "When fired by a player, the player's visible Ranged level is used instead of their Sailing level" },
-        { "page": "Boat combat", "quote": "Maximise prayer bonus as the cannon does not use the accuracy or strength bonus from this slot." }
+        { "page": "Boat combat" },
+        { "page": "Boat combat" },
+        { "page": "Boat combat" }
       ],
       "wears": "ranged",
       "pack": [
@@ -2074,14 +2050,14 @@
           "names": ["Dragon cannonball", "Rune cannonball", "Adamant cannonball", "Mithril cannonball", "Steel cannonball", "Iron cannonball", "Bronze cannonball"],
           "says": "Fired by the cannon, which takes those of its own tier and below.",
           "evidence": [
-            { "page": "Boat combat", "quote": "After a cannon is built, the player must have cannonballs in their inventory or storage." },
-            { "page": "Boat combat", "quote": "can fire all types of cannonballs at or below its own tier" }
+            { "page": "Boat combat" },
+            { "page": "Boat combat" }
           ]
         },
         {
           "names": ["Rosewood repair kit", "Ironwood repair kit", "Camphor repair kit", "Mahogany repair kit", "Teak repair kit", "Oak repair kit", "Repair kit"],
           "says": "Repairs the boat in a fight.",
-          "evidence": [{ "page": "Boat combat", "quote": "Players can repair their ship from damage incurred by monsters via repair kits" }]
+          "evidence": [{ "page": "Boat combat" }]
         }
       ]
     },
@@ -2093,17 +2069,17 @@
       "gear": "skill",
       "requires": { "t": "quest", "quest": "The Giant Dwarf", "state": "started" },
       "wilderness": null,
-      "evidence": [{ "page": "Blast Furnace", "quote": "Started The Giant Dwarf to gain access to Keldagrim." }],
+      "evidence": [{ "page": "Blast Furnace" }],
       "pack": [
         {
           "names": ["Coal bag"],
           "says": "Brings the coal in fewer trips.",
-          "evidence": [{ "page": "Blast Furnace/Strategies", "quote": "A [[coal bag]] is highly recommended when smelting an ore that requires coal, as it greatly reduces the required number of trips" }]
+          "evidence": [{ "page": "Blast Furnace/Strategies" }]
         },
         {
           "names": ["Stamina potion(4)"],
           "says": "Restores run energy.",
-          "evidence": [{ "page": "Blast Furnace/Strategies", "quote": "Run energy restoration options such as [[stamina potion]]s should be withdrawn and used as needed" }]
+          "evidence": [{ "page": "Blast Furnace/Strategies" }]
         }
       ]
     },
@@ -2115,23 +2091,23 @@
       "gear": "skill",
       "requires": { "t": "quest", "quest": "Prince Ali Rescue", "state": "completed" },
       "wilderness": null,
-      "evidence": [{ "page": "Sorceress's Garden", "quote": "may be accessed after the completion of Prince Ali Rescue" }],
+      "evidence": [{ "page": "Sorceress's Garden" }],
       "pack": [
         {
           "names": ["Pestle and mortar"],
           "says": "Makes the sq'irk juice.",
-          "evidence": [{ "page": "Sorceress's Garden", "quote": "the required amount of sq'irk for making the juice, one pestle and mortar" }]
+          "evidence": [{ "page": "Sorceress's Garden" }]
         },
         {
           "names": ["Beer glass"],
           "says": "Holds the juice, one for each.",
           "count": "free",
-          "evidence": [{ "page": "Sorceress's Garden", "quote": "one pestle and mortar, optional potions/boosters and the remaining space as beer glasses" }]
+          "evidence": [{ "page": "Sorceress's Garden" }]
         },
         {
           "names": ["Stamina potion(4)"],
           "says": "Restores run energy.",
-          "evidence": [{ "page": "Sorceress's Garden", "quote": "use [[Stamina potion|stamina]] or [[super energy]] potions if possible" }]
+          "evidence": [{ "page": "Sorceress's Garden" }]
         }
       ]
     },
@@ -2144,9 +2120,9 @@
       "requires": { "t": "skill", "skill": "thieving", "level": 84 },
       "wilderness": { "zone": "in", "minLevel": 52, "maxLevel": 56, "source": "https://oldschool.runescape.wiki/w/Rogues'_Castle" },
       "evidence": [
-        { "page": "Chest (Rogues' Castle)/Strategies", "quote": "* {{SCP|Thieving|84|link=yes}}" },
-        { "page": "Rogues' Castle", "quote": "The Rogues' Castle is a building located in the deep Wilderness, specifically in levels 52-56." },
-        { "page": "Chest (Rogues' Castle)/Strategies", "quote": "* Gear with high {{SCP|Prayer}}[[Prayer bonus]]" }
+        { "page": "Chest (Rogues' Castle)/Strategies" },
+        { "page": "Rogues' Castle" },
+        { "page": "Chest (Rogues' Castle)/Strategies" }
       ],
       "wears": "prayer"
     },
@@ -2158,24 +2134,24 @@
       "gear": "skill",
       "requires": null,
       "wilderness": null,
-      "evidence": [{ "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }],
+      "evidence": [{ "page": "Forestry kit" }],
       "pack": [
         {
           "names": ["Forestry basket", "Forestry kit"],
           "says": "Holds your Forestry items and lets you start Forestry events.",
-          "evidence": [{ "page": "Forestry kit", "quote": "used to store a variety of Forestry-related items" }, { "page": "Forestry kit", "quote": "The Forestry kit is required for players to spawn events" }]
+          "evidence": [{ "page": "Forestry kit" }, { "page": "Forestry kit" }]
         },
         {
           "names": ["Log basket"],
           "says": "Holds 28 logs.",
           "notWith": ["Forestry basket"],
-          "evidence": [{ "page": "Log basket", "quote": "allows players to store a combined total of 28 logs of any type" }]
+          "evidence": [{ "page": "Log basket" }]
         },
         {
           "names": ["Forester's ration"],
           "says": "Gives 10% more experience with a felling axe.",
           "onlyWith": ["Bronze felling axe", "Iron felling axe", "Steel felling axe", "Black felling axe", "Mithril felling axe", "Adamant felling axe", "Rune felling axe", "Dragon felling axe", "Crystal felling axe", "3rd Age felling axe"],
-          "evidence": [{ "page": "Axe", "quote": "Felling axes used with Forester's rations in their inventory or inside their Forestry kit offer 10% more Woodcutting experience than regular axes" }]
+          "evidence": [{ "page": "Axe" }]
         }
       ]
     },
@@ -2187,7 +2163,7 @@
       "gear": "skill",
       "requires": { "t": "all", "of": [{ "t": "skill", "skill": "woodcutting", "level": 65 }, { "t": "quest", "quest": "Bone Voyage", "state": "completed" }] },
       "wilderness": null,
-      "evidence": [{ "page": "Sulliuscep/Strategies", "quote": "*{{SCP|Woodcutting|65|link=yes}}" }, { "page": "Sulliuscep/Strategies", "quote": "Completion of Bone Voyage" }]
+      "evidence": [{ "page": "Sulliuscep/Strategies" }, { "page": "Sulliuscep/Strategies" }]
     }
   ]
 }

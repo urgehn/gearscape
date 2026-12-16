@@ -12,10 +12,14 @@ import { readWearSentence, requirementOf } from '../../../scripts/data/wear-sent
 import { tables } from '../../../src/shared/data/index.js';
 import { validateWearRequirements } from '../../../src/shared/data/validate.js';
 import { describeReq, evaluateReq } from '../../../src/shared/requirements/evaluate.js';
+import { fullTable } from './fullTables.js';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const json = (file) => JSON.parse(readFileSync(path.join(REPO, file), 'utf8'));
-const shipped = json('src/shared/data/wear-requirements.json');
+// The table as it ships (stripped of its sentences and notes) and the whole table with them put
+// back from the evidence sidecar: the tests hold the whole table to its own sentences.
+const stripped = json('src/shared/data/wear-requirements.json');
+const shipped = fullTable('wearRequirements');
 const rowOf = (name, table = shipped) => table.rows.find((row) => row.names.includes(name));
 
 // The quests the table names, as the quest bucket and the quest list would give them.
@@ -40,7 +44,7 @@ function problemsOf(name, change, more) {
 
 describe('wear-requirements.json', () => {
   it('wear: the shipped table passes, and without the pages, the quests and the index only its shape is held', () => {
-    expect(tables.wearRequirements).toEqual(shipped);
+    expect(tables.wearRequirements).toEqual(stripped);
     expect(Object.keys(shipped)).toEqual(['generatedAt', 'about', 'rows']);
     expect(check(shipped)).toEqual([]);
     expect(validateWearRequirements(shipped)).toEqual([]);

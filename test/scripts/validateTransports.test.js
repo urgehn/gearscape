@@ -5,11 +5,13 @@
 // here reads the saved data or the network.
 import { describe, expect, it } from 'vitest';
 import { bucketSpells, checkTransports, reportLines, transportSections } from '../../scripts/data/validate-transports.mjs';
-import { tables } from '../../src/shared/data/index.js';
 import { index, questNames, rawPage, taskPages } from '../shared/setup/data.js';
 import { sourcePages, spellRows, standInPlacePages, standInSpellRows, strategyPages, travelTaskPages } from '../shared/travel/data.js';
+import { fullTable } from '../shared/data/fullTables.js';
 
-const { transports } = tables;
+// The bundle ships the table stripped of its quotes (licensing "2A"); the script holds every quote
+// to its saved page, so the test runs it against the whole table with the quotes put back.
+const transports = fullTable('transports');
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const UC = 'Unlockable content';
 

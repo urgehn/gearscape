@@ -23,16 +23,16 @@
 // row with destinations that name none; the connectors; and the rows, destinations and codes by
 // kind and by validated. Nothing is fetched and nothing is written.
 
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bucketSpellbook, validateTransports } from '../../src/shared/data/validate.js';
 import { parseWays, transportSection } from '../../src/shared/travel/sections.js';
 import { buildTransportIndex, linkKey, resolveRef } from '../../src/shared/travel/transports.js';
+import { readFullTable } from './evidence.mjs';
 import { savedData } from './validate-curated.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
 
-const TABLE_FILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/transports.json');
+const TABLE_FILE = 'transports.json';
 const SOURCES = ['strategy', 'task', 'place'];
 // A link whose target holds one of these words is like a transport: one no row resolves is listed.
 const TRANSPORT_WORDS = [
@@ -235,7 +235,9 @@ export function savedTransportData(saved) {
     ...[...strategyPages, ...taskPages, ...placePages, ...distinct(texts(saved.travelSources))].filter((page) => typeof page.content === 'string').map((page) => [page.title, page.content]),
   ]);
   return {
-    table: JSON.parse(readFileSync(TABLE_FILE, 'utf8')),
+    // The table ships without its quotes (licensing "2A"); they come back from the evidence sidecar,
+    // since validateTransports holds every quote to its saved page.
+    table: readFullTable(TABLE_FILE),
     index,
     sections: transportSections({ strategyPages, taskPages, placePages, quests: saved.quests }),
     pages,

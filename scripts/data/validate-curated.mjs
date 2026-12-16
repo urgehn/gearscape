@@ -90,6 +90,7 @@ import {
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
 import { readQuestList } from '../../src/shared/progress/quests.js';
 import { normaliseGearBucketRows, parsePage } from '../../src/shared/setup/page.js';
+import { STRIP_KEYS, withEvidence } from './evidence.mjs';
 import { enumNames, exporterUnlockNames, loadSaved, savedRoot } from './saved.mjs';
 import { proposeWear, wearText } from './wear-sentences.mjs';
 
@@ -126,10 +127,20 @@ const NOTABLE_UNLOCKS = 'Template:Optimal quest guide/Recommended Quests';
 // The pages the death table is held to, by their titles on the wiki.
 const DEATH_PAGE_TITLES = ['(broken)', '(l)', 'Perdu'];
 
-// → { wikiGroups, itemConditions, … }: the thirteen tables as a script gets them, read from their files.
+// → { wikiGroups, itemConditions, … }: the thirteen tables as a script gets them, read from their
+// files exactly as they ship — without the wiki prose, which lives in the gitignored sidecar.
 export function readTables(dir = DATA_DIR) {
   return Object.fromEntries(
     Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
+  );
+}
+
+// The same tables with the wiki prose put back from the sidecar (scripts/data/evidence.mjs): what
+// the validators need, since they hold every quote, sentence and note to its saved page. Throws when
+// the sidecar is missing, so a run never validates the stripped tables by accident.
+export function readFullTables(dir = DATA_DIR) {
+  return Object.fromEntries(
+    Object.entries(readTables(dir)).map(([name, table]) => [name, STRIP_KEYS[FILES[name]] ? withEvidence(FILES[name], table) : table]),
   );
 }
 
@@ -466,7 +477,7 @@ export function notValidatedLine(itemConditions, itemPages) {
 }
 
 function main(argv) {
-  const tables = readTables();
+  const tables = readFullTables();
   const saved = loadSaved(savedRoot(argv));
   const data = savedData(saved);
   const { byPage } = normaliseGearBucketRows(saved.bucketRows);

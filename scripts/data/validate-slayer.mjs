@@ -46,6 +46,7 @@ import { findTemplates, plainText, stripInert, topLevel } from '../../src/shared
 import { createSlayerCatalogue } from '../../src/shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, resolveTask, taskKey } from '../../src/shared/slayer/taskName.js';
 import { pageEntries } from './check-parsers.mjs';
+import { STRIP_KEYS, withEvidence } from './evidence.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
 import { readTables, savedData } from './validate-curated.mjs';
 
@@ -70,10 +71,15 @@ const TRUSTED_BY = { item: 'Earmuffs', link: 'Banshee' };
 const ITEM_TEMPLATES = ['plinkt', 'plinkp'];
 
 // → { slayerTaskAliases, bossKeys, slayerRequiredItems, slayerCombatClasses }: the Slayer tables
-// and the boss table a task name is read with, as a script gets them: read from their files.
+// and the boss table a task name is read with, as a script gets them. The combat-classes table
+// ships without its quotes (licensing "2A"); they are put back from the evidence sidecar
+// (scripts/data/evidence.mjs), since combatClassProblems() holds them to the saved task pages.
 export function readSlayerTables(dir = DATA_DIR) {
   return Object.fromEntries(
-    Object.entries(FILES).map(([name, file]) => [name, JSON.parse(readFileSync(path.join(dir, file), 'utf8'))]),
+    Object.entries(FILES).map(([name, file]) => {
+      const table = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
+      return [name, STRIP_KEYS[file] ? withEvidence(file, table) : table];
+    }),
   );
 }
 

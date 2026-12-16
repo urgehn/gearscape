@@ -7,8 +7,12 @@ import { tables } from '../../../src/shared/data/index.js';
 import { validateEquipmentSets } from '../../../src/shared/data/validate.js';
 import { buildConditionIndex } from '../../../src/shared/setup/conditions.js';
 import { aliases, equipment, index, rawSetPages, setPages } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
-const { equipmentSets, itemConditions } = tables;
+// The sets table ships without its quotes (licensing "2A"); this is the whole table with the quotes
+// put back from the evidence sidecar, which the figure and quote checks need.
+const equipmentSets = fullTable('equipmentSets');
+const { itemConditions } = tables;
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 
 const IDS = ['void', 'crystal', 'dharok', 'shayzien5', 'justiciar', 'obsidian', 'ahrim', 'karil', 'guthan', 'torag', 'verac', 'bloodMoon', 'blueMoon', 'eclipseMoon'];

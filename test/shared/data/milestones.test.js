@@ -12,10 +12,14 @@ import { MILESTONE_KINDS, MILESTONE_TAGS, validateMilestones } from '../../../sr
 import { readQuestList } from '../../../src/shared/progress/quests.js';
 import { milestoneLeads, questListHtml, questRows, unlockableContent, unlocksPage } from '../progress/data.js';
 import { index } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const json = (file) => JSON.parse(readFileSync(path.resolve(HERE, '../../../src/shared/data', file), 'utf8'));
-const shipped = json('milestones.json');
+// The table as it ships (stripped of its quotes) and the whole table with them put back from the
+// evidence sidecar: every leaf's quote is held to a saved page, so the checks need the whole table.
+const stripped = json('milestones.json');
+const shipped = fullTable('milestones');
 const questNameTable = json('quest-names.json');
 const bossKeys = json('boss-keys.json');
 const WIKI = 'https://oldschool.runescape.wiki/w/';
@@ -67,7 +71,7 @@ const leavesOf = (req) => (req === null ? [] : req.t === 'all' || req.t === 'any
 
 describe('milestones.json', () => {
   it('milestones: the shipped table has the shape of 5.5, unique ids, and only kinds and tags of the list', () => {
-    expect(tables.milestones).toEqual(shipped);
+    expect(tables.milestones).toEqual(stripped);
     expect(Object.keys(shipped)).toEqual(['generatedAt', 'about', 'estimate', 'rows']);
     // weight and tags are the table's judgement, provenance ESTIMATE, and the table says so.
     expect(shipped.estimate).toEqual(['weight', 'tags']);

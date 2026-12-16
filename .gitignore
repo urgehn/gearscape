@@ -90,3 +90,8 @@ typings/
 
 # Electron-Forge
 out/
+
+# Wiki-evidence sidecar: the verbatim OSRS Wiki prose kept out of the shipped bundle
+# (licensing remediation "2A"). Build/test-time only, never committed, never published.
+evidence/
+wiki-evidence.json

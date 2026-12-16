@@ -12,6 +12,7 @@ import { PRAYERS, PRAYER_IDS, prayerAnswer, prayerRowOf } from '../../../src/sha
 import { tables } from '../../../src/shared/data/index.js';
 import { validateBossPrayers } from '../../../src/shared/data/validate.js';
 import { aliases, equipment, index, questNames } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = path.resolve(HERE, '../../fixtures/prayer');
@@ -19,6 +20,9 @@ const protectPages = () => JSON.parse(readFileSync(path.join(FIXTURE_DIR, 'prote
 const pageMap = (pages) => new Map(pages.map((page) => [page.title, page.content]));
 
 const { bossKeys, bossPrayers } = tables;
+// The shipped table ships without its quotes (licensing "2A"); this is the whole table, with the
+// quotes put back from the evidence sidecar, for the checks that hold each quote's length and page.
+const fullBossPrayers = fullTable('bossPrayers');
 const DATE = '2026-12-12';
 
 // A part and a row as the table writes them, with some of the fields replaced.
@@ -32,7 +36,7 @@ const check = (table, more = {}) => validateBossPrayers(table, { bossKeys: TEST_
 
 describe('boss-prayers.json', () => {
   it('is sound: every key is a boss of the boss table, once, and every part in its lengths', () => {
-    expect(validateBossPrayers(bossPrayers, { bossKeys })).toEqual([]);
+    expect(validateBossPrayers(fullBossPrayers, { bossKeys })).toEqual([]);
     expect(bossPrayers.generatedAt).toMatch(/^\d{4}-\d\d-\d\d$/);
     // Read the way a script reads it.
     expect(readTables().bossPrayers).toEqual(bossPrayers);
@@ -40,7 +44,7 @@ describe('boss-prayers.json', () => {
 
   it('has a row for a boss of each kind to begin with, and the next ones fill it in: what is missing is said in one line', () => {
     for (const key of ['dagannoth-rex', 'kraken', 'scurrius']) expect(prayerRowOf(bossPrayers, key), key).not.toBeNull();
-    const problems = validateBossPrayers(bossPrayers, { bossKeys, complete: true });
+    const problems = validateBossPrayers(fullBossPrayers, { bossKeys, complete: true });
     const missing = bossKeys.rows.length - bossPrayers.rows.length;
     expect(problems).toEqual(missing === 0 ? [] : [expect.stringMatching(new RegExp(`^${missing} of the ${bossKeys.rows.length} bosses have no row: `))]);
   });

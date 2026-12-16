@@ -40,13 +40,13 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Void Knight equipment", "quote": "+10% to melee damage and accuracy" },
-        { "page": "Void Knight equipment", "quote": "+10% to ranged damage and accuracy" },
-        { "page": "Void Knight equipment", "quote": "+45% to magic accuracy" },
-        { "page": "Void Knight equipment", "quote": "In addition to one of the three helmets, the player also needs to wear all of the items below" },
-        { "page": "Elite Void Knight equipment", "quote": "The set has two pieces, the elite void top and elite void robe" },
-        { "page": "Elite Void Knight equipment", "quote": "counts as Void Knight gear for the purpose of Void Knight equipment's set effects" },
-        { "page": "Elite Void Knight equipment", "quote": "provides an additional damage boost of 2.5% to the Ranged set and 5% to the Magic set" }
+        { "page": "Void Knight equipment" },
+        { "page": "Void Knight equipment" },
+        { "page": "Void Knight equipment" },
+        { "page": "Void Knight equipment" },
+        { "page": "Elite Void Knight equipment" },
+        { "page": "Elite Void Knight equipment" },
+        { "page": "Elite Void Knight equipment" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Void_Knight_equipment", "https://oldschool.runescape.wiki/w/Elite_Void_Knight_equipment"]
@@ -71,7 +71,7 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Crystal equipment", "quote": "Each crystal armour piece has a bonus effect when equipped to give a damage and accuracy increase to the crystal bow and bow of Faerdhinen, adding up to a total 15% damage and 30% accuracy bonus when the full set is equipped." }
+        { "page": "Crystal equipment" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Crystal_equipment"]
@@ -95,9 +95,9 @@
       "effect": { "any": "Wretched Strength: Attacks do more damage as the player's Hitpoints decrease." },
       "enhancedEffect": "25% chance of recoiling 15% of damage taken.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Wretched Strength: Attacks do more damage as the player's Hitpoints decrease." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "25% chance of recoiling 15% of damage taken." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -124,9 +124,9 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Lizardman shaman/Strategies", "quote": "Acid spit - The shaman spits a large ball of acid at the player's current location." },
-        { "page": "Lizardman shaman/Strategies", "quote": "Wearing the full tier 5 Shayzien set negates all damage done by this attack, though you can still be poisoned." },
-        { "page": "Slayer equipment", "quote": "Protecting from the poison attack of the lizardman shamans" }
+        { "page": "Lizardman shaman/Strategies" },
+        { "page": "Lizardman shaman/Strategies" },
+        { "page": "Slayer equipment" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Lizardman_shaman/Strategies", "https://oldschool.runescape.wiki/w/Slayer_equipment"]
@@ -151,7 +151,7 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Justiciar armour", "quote": "When the full set of Justiciar armour is equipped, the player gains a set effect that reduces all combat damage outside of PvP and typeless damage." }
+        { "page": "Justiciar armour" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Justiciar_armour"]
@@ -174,7 +174,7 @@
       "effect": { "any": "When the full set of obsidian armour is worn, a 10% damage and accuracy bonus is applied to obsidian melee weapons." },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Obsidian armour", "quote": "When the full set of obsidian armour is worn, a 10% damage and accuracy bonus is applied to obsidian melee weapons" }
+        { "page": "Obsidian armour" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Obsidian_armour"]
@@ -198,9 +198,9 @@
       "effect": { "any": "Blighted Aura: Successful magical attacks have a 25% chance of lowering the enemy's Strength by 5 levels." },
       "enhancedEffect": "Ahrim's staff can autocast Ancient Magicks. Also grants a 25% chance of combat spells dealing 30% more damage.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Blighted Aura: Successful magical attacks have a 25% chance of lowering the enemy's Strength by 5 levels." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "Ahrim's staff can autocast Ancient Magicks. Also grants a 25% chance of combat spells dealing 30% more damage." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -224,9 +224,9 @@
       "effect": { "any": "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." },
       "enhancedEffect": "25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Tainted Shot: Successful ranged attacks have a 25% chance of lowering the enemy's Agility level by 20%." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -250,9 +250,9 @@
       "effect": { "any": "Infestation: Attacks have a 25% chance of replenishing the player's health equal to the damage dealt." },
       "enhancedEffect": "Ability to heal up to 10 Hitpoints above base Hitpoints level.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Infestation: Attacks have a 25% chance of replenishing the player's health equal to the damage dealt." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "Ability to heal up to 10 Hitpoints above base Hitpoints level." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -276,9 +276,9 @@
       "effect": { "any": "Corruption: Successful melee attacks have a 25% chance of lowering the victim's run energy by 20%." },
       "enhancedEffect": "Defence level invisibly increased by 1% for every 1 Hitpoint missing.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Corruption: Successful melee attacks have a 25% chance of lowering the victim's run energy by 20%." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "Defence level invisibly increased by 1% for every 1 Hitpoint missing." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -302,9 +302,9 @@
       "effect": { "any": "Defiler: Attacks have a 25% chance of ignoring any armour, Defence, and protection prayers." },
       "enhancedEffect": "+7 additional Prayer bonus, on top of the amulet's +3.",
       "evidence": [
-        { "page": "Barrows equipment", "quote": "Defiler: Attacks have a 25% chance of ignoring any armour, Defence, and protection prayers." },
-        { "page": "Amulet of the Damned", "quote": "The following bonuses are granted if a player wears a full set of Barrows equipment in conjunction with the Amulet of the Damned." },
-        { "page": "Amulet of the Damned", "quote": "+7 additional Prayer bonus, on top of the amulet's +3." }
+        { "page": "Barrows equipment" },
+        { "page": "Amulet of the Damned" },
+        { "page": "Amulet of the Damned" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Barrows_equipment", "https://oldschool.runescape.wiki/w/Amulet_of_the_Damned"]
@@ -330,8 +330,8 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Blood Moon armour", "quote": "When the dual macuahuitl is worn with all the blood moon armour pieces, the player gains the Bloodrager set effect where the dual macuahuitl has a 33% chance upon a successful hit to attack one tick earlier than usual, allowing the player to attack again after 3 ticks." },
-        { "page": "Blood Moon armour", "quote": "It is possible for the set effect to activate even if one or more of the armour pieces are broken." }
+        { "page": "Blood Moon armour" },
+        { "page": "Blood Moon armour" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Blood_Moon_armour"]
@@ -357,8 +357,8 @@
       },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Blue Moon armour", "quote": "Frostweaver: Gives the Blue Moon spear a chance to perform a melee attack instantly, without any action delays, after the player casts a spell that would bind, freeze or root a target." },
-        { "page": "Blue Moon armour", "quote": "It is possible for the set effect to activate even if one or more of the armour pieces are broken." }
+        { "page": "Blue Moon armour" },
+        { "page": "Blue Moon armour" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Blue_Moon_armour"]
@@ -382,8 +382,8 @@
       "effect": { "any": "Eclipse: Successful attacks with the eclipse atlatl gives a 20% chance to inflict a burn on any non-immune target." },
       "enhancedEffect": null,
       "evidence": [
-        { "page": "Eclipse Moon armour", "quote": "Eclipse: Successful attacks with the eclipse atlatl gives a 20% chance to inflict a burn on any non-immune target." },
-        { "page": "Eclipse Moon armour", "quote": "It is possible for the set effect to activate even if one or more of the armour pieces are broken." }
+        { "page": "Eclipse Moon armour" },
+        { "page": "Eclipse Moon armour" }
       ],
       "validated": true,
       "source": ["https://oldschool.runescape.wiki/w/Eclipse_Moon_armour"]

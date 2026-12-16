@@ -24,8 +24,7 @@
       ],
       "evidence": [
         {
-          "page": "Protect from Melee",
-          "quote": "Protect from Melee is an overhead Melee protection prayer accessible to players with a Prayer level of at least 43."
+          "page": "Protect from Melee"
         }
       ],
       "validated": true,
@@ -70,8 +69,7 @@
       ],
       "evidence": [
         {
-          "page": "Chivalry",
-          "quote": "To gain access to this prayer, players must complete the King's Ransom quest and the Knight Waves Training Grounds activity, along with having level 65 Defence and 60 Prayer."
+          "page": "Chivalry"
         }
       ],
       "validated": true,
@@ -116,8 +114,7 @@
       ],
       "evidence": [
         {
-          "page": "Piety",
-          "quote": "To gain access to this prayer, players must complete the quest King's Ransom and the Knight Waves Training Grounds activity, along with having level 70 Defence and 70 Prayer."
+          "page": "Piety"
         }
       ],
       "validated": true,
@@ -157,12 +154,10 @@
       ],
       "evidence": [
         {
-          "page": "Rigour",
-          "quote": "Rigour is a forgotten prayer requiring 74 Prayer and 70 Defence to use."
+          "page": "Rigour"
         },
         {
-          "page": "Rigour",
-          "quote": "To unlock Rigour, players must obtain a dexterous prayer scroll which is a tradeable reward from the Chambers of Xeric"
+          "page": "Rigour"
         }
       ],
       "validated": true,
@@ -202,12 +197,10 @@
       ],
       "evidence": [
         {
-          "page": "Augury",
-          "quote": "Augury is a forgotten prayer requiring a Prayer level of 77 and a Defence level of 70 to use."
+          "page": "Augury"
         },
         {
-          "page": "Augury",
-          "quote": "To unlock Augury, players must obtain an arcane prayer scroll which is a tradeable reward from the Chambers of Xeric"
+          "page": "Augury"
         }
       ],
       "validated": true,
@@ -241,12 +234,10 @@
       ],
       "evidence": [
         {
-          "page": "Preserve",
-          "quote": "Preserve is a forgotten prayer that requires a Prayer level of 55 to activate."
+          "page": "Preserve"
         },
         {
-          "page": "Preserve",
-          "quote": "To unlock this prayer, players must read the torn prayer scroll, which can be obtained as a reward from the Chambers of Xeric"
+          "page": "Preserve"
         }
       ],
       "validated": true,
@@ -285,12 +276,10 @@
       ],
       "evidence": [
         {
-          "page": "Fire cape",
-          "quote": "In order to obtain the fire cape, players must survive all waves of TzHaar Fight Caves and defeat TzTok-Jad."
+          "page": "Fire cape"
         },
         {
-          "page": "Fire cape",
-          "quote": "It is the second best melee cape in the game, outclassed only by the infernal cape."
+          "page": "Fire cape"
         }
       ],
       "validated": true,
@@ -318,8 +307,7 @@
       ],
       "evidence": [
         {
-          "page": "Infernal cape",
-          "quote": "The infernal cape is the most powerful melee cape in terms of overall bonuses, awarded for defeating TzKal-Zuk in the Inferno."
+          "page": "Infernal cape"
         }
       ],
       "validated": true,
@@ -342,8 +330,7 @@
       ],
       "evidence": [
         {
-          "page": "God capes",
-          "quote": "The God capes are a set of magic capes awarded from the Mage Arena I miniquest."
+          "page": "God capes"
         }
       ],
       "validated": true,
@@ -369,8 +356,7 @@
       ],
       "evidence": [
         {
-          "page": "Quest point cape",
-          "quote": "The quest point cape is a cape of accomplishment that can be obtained by players who have completed all quests (excluding miniquests)."
+          "page": "Quest point cape"
         }
       ],
       "validated": true,
@@ -419,12 +405,10 @@
       ],
       "evidence": [
         {
-          "page": "Unlockable content",
-          "quote": "|Ava's accumulator||||Animal Magnetism quest||Level 50 Ranged version of Ava's device"
+          "page": "Unlockable content"
         },
         {
-          "page": "Unlockable content",
-          "quote": "|Ava's assembler||||Animal Magnetism and Dragon Slayer II quests||"
+          "page": "Unlockable content"
         }
       ],
       "validated": true,
@@ -488,16 +472,13 @@
       ],
       "evidence": [
         {
-          "page": "Ava's assembler",
-          "quote": "Ava's assembler is the upgraded version of Ava's accumulator that requires level 70 Ranged to equip."
+          "page": "Ava's assembler"
         },
         {
-          "page": "Ava's assembler",
-          "quote": "To obtain the assembler, players must take 75 mithril arrows, Ava's accumulator (or 4,999 coins), and Vorkath's head (which can only be obtained by killing Vorkath after completion of Dragon Slayer II) to Ava in Draynor Manor."
+          "page": "Ava's assembler"
         },
         {
-          "page": "Unlockable content",
-          "quote": "|Ava's assembler||||Animal Magnetism and Dragon Slayer II quests||"
+          "page": "Unlockable content"
         }
       ],
       "validated": true,
@@ -526,8 +507,7 @@
       ],
       "evidence": [
         {
-          "page": "Mythical cape",
-          "quote": "The mythical cape is a cape that can only be worn by those who have completed the Dragon Slayer II quest."
+          "page": "Mythical cape"
         }
       ],
       "validated": true,
@@ -566,12 +546,10 @@
       ],
       "evidence": [
         {
-          "page": "Barrows gloves",
-          "quote": "Barrows gloves are gloves that can be purchased for 130,000 coins"
+          "page": "Barrows gloves"
         },
         {
-          "page": "Barrows gloves",
-          "quote": "after completing the entire Recipe for Disaster quest"
+          "page": "Barrows gloves"
         }
       ],
       "validated": true,
@@ -628,16 +606,13 @@
       ],
       "evidence": [
         {
-          "page": "Dragon defender",
-          "quote": "The dragon defender can only be obtained from the stronger level 106 Cyclopes found exclusively in the Warrior Guild's basement."
+          "page": "Dragon defender"
         },
         {
-          "page": "Dragon defender",
-          "quote": "The dragon defender is the second strongest defender, behind the Avernic defender."
+          "page": "Dragon defender"
         },
         {
-          "page": "Warriors' Guild",
-          "quote": "Only players with a combined Attack and Strength level of at least 130 (or level 99 in either skill), are allowed entry"
+          "page": "Warriors' Guild"
         }
       ],
       "validated": true,
@@ -673,12 +648,10 @@
       ],
       "evidence": [
         {
-          "page": "Fighter torso",
-          "quote": "It can be purchased from Commander Connad for 375 honour points in all four roles, and one Penance Queen kill."
+          "page": "Fighter torso"
         },
         {
-          "page": "Fighter torso",
-          "quote": "The fighter torso (called the Penance torso in the Barbarian Assault Reward Shop) is armour"
+          "page": "Fighter torso"
         }
       ],
       "validated": true,
@@ -729,12 +702,10 @@
       ],
       "evidence": [
         {
-          "page": "Berserker ring (i)",
-          "quote": "The berserker ring (i) is an upgraded version of the regular berserker ring."
+          "page": "Berserker ring (i)"
         },
         {
-          "page": "Berserker ring (i)",
-          "quote": "It is imbued using 650,000 Nightmare Zone reward points or 325,000 with the hard tier of Combat Achievements, 260 Soul Wars Zeal Tokens, or a scroll of imbuing purchased for 200 Emir's Arena reward points."
+          "page": "Berserker ring (i)"
         }
       ],
       "validated": true,
@@ -774,12 +745,10 @@
       ],
       "evidence": [
         {
-          "page": "Imbued heart",
-          "quote": "The imbued heart is a magic-boosting item dropped by superior slayer monsters, which are rare encounters unlocked after purchasing the unlock Bigger and Badder for 50 Slayer reward points from any Slayer master."
+          "page": "Imbued heart"
         },
         {
-          "page": "Imbued heart",
-          "quote": "An imbued heart can be upgraded to a saturated heart"
+          "page": "Imbued heart"
         }
       ],
       "validated": true,
@@ -818,16 +787,13 @@
       ],
       "evidence": [
         {
-          "page": "Ferocious gloves",
-          "quote": "The gloves are untradeable, but can be made from a piece of hydra leather"
+          "page": "Ferocious gloves"
         },
         {
-          "page": "Ferocious gloves",
-          "quote": "Players must complete Dragon Slayer II to access the vault."
+          "page": "Ferocious gloves"
         },
         {
-          "page": "Ferocious gloves",
-          "quote": "The ferocious gloves are a pair of melee gloves"
+          "page": "Ferocious gloves"
         }
       ],
       "validated": true,
@@ -914,16 +880,13 @@
       ],
       "evidence": [
         {
-          "page": "Slayer helmet",
-          "quote": "A Slayer helmet is a piece of headgear made by combining a nose peg, facemask, earmuffs, spiny helmet, enchanted gem, and a black mask together."
+          "page": "Slayer helmet"
         },
         {
-          "page": "Slayer helmet",
-          "quote": "The helmet can be created by players with level 55 Crafting (boosts work) and who have unlocked the \"Malevolent masquerade\" ability for 400 Slayer reward points."
+          "page": "Slayer helmet"
         },
         {
-          "page": "Slayer helmet (i)",
-          "quote": "The Slayer helmet (i), requiring a Defence level of 10 to wear"
+          "page": "Slayer helmet (i)"
         }
       ],
       "validated": true,
@@ -976,12 +939,10 @@
       ],
       "evidence": [
         {
-          "page": "Slayer helmet (i)",
-          "quote": "Players can imbue the Slayer helmet using either 1,250,000 Nightmare Zone reward points (625,000 when the hard tier of Combat Achievements are complete), 500 Soul Wars Zeal Tokens, or by using a scroll of imbuing purchased from the Emir's Arena."
+          "page": "Slayer helmet (i)"
         },
         {
-          "page": "Slayer helmet (i)",
-          "quote": "The Slayer helmet (i), requiring a Defence level of 10 to wear"
+          "page": "Slayer helmet (i)"
         }
       ],
       "validated": true,
@@ -1061,16 +1022,13 @@
       ],
       "evidence": [
         {
-          "page": "Void Knight equipment",
-          "quote": "is a set of armour which can be purchased from the Void Knights with the commendation points earned from Pest Control."
+          "page": "Void Knight equipment"
         },
         {
-          "page": "Void Knight equipment",
-          "quote": "To buy or equip any of the items (besides the seal), a player must have 42 Attack, Strength, Defence, Hitpoints, Ranged, and Magic, along with 22 Prayer."
+          "page": "Void Knight equipment"
         },
         {
-          "page": "Unlockable content",
-          "quote": "200 Commendation points each to upgrade the Void knight top/Void knight robe to their elite counterpart."
+          "page": "Unlockable content"
         }
       ],
       "validated": true,
@@ -1131,16 +1089,13 @@
       ],
       "evidence": [
         {
-          "page": "Elite Void Knight equipment",
-          "quote": "The set has two pieces, the elite void top and elite void robe, and becomes available after completing the hard Western Provinces Diary."
+          "page": "Elite Void Knight equipment"
         },
         {
-          "page": "Elite Void Knight equipment",
-          "quote": "Upgrading to elite void costs 200 commendation points for each piece"
+          "page": "Elite Void Knight equipment"
         },
         {
-          "page": "Unlockable content",
-          "quote": "200 Commendation points each to upgrade the Void knight top/Void knight robe to their elite counterpart."
+          "page": "Unlockable content"
         }
       ],
       "validated": true,
@@ -1179,12 +1134,10 @@
       ],
       "evidence": [
         {
-          "page": "Crystal saw",
-          "quote": "A crystal saw is an item made from a crystal saw seed by invoking a singing bowl in either Brimstail's cave or Prifddinas."
+          "page": "Crystal saw"
         },
         {
-          "page": "Crystal saw",
-          "quote": "The seed is awarded to players who complete The Eyes of Glouphrie quest."
+          "page": "Crystal saw"
         }
       ],
       "validated": true,
@@ -1221,12 +1174,10 @@
       ],
       "evidence": [
         {
-          "page": "Dragon scimitar",
-          "quote": "It can only be wielded by players who have 60 Attack and have completed the Monkey Madness I quest. It may be purchased from Daga on Ape Atoll for 100,000 coins."
+          "page": "Dragon scimitar"
         },
         {
-          "page": "Dragon scimitar",
-          "quote": "The dragon scimitar is the strongest scimitar"
+          "page": "Dragon scimitar"
         }
       ],
       "validated": true,
@@ -1265,12 +1216,10 @@
       ],
       "evidence": [
         {
-          "page": "Helm of neitiznot",
-          "quote": "The Helm of Neitiznot is a helmet awarded to players upon completing The Fremennik Isles quest"
+          "page": "Helm of neitiznot"
         },
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "allows a basilisk jaw to be combined with a helm of Neitiznot to create the Neitiznot faceguard"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -1315,12 +1264,10 @@
       ],
       "evidence": [
         {
-          "page": "Neitiznot faceguard",
-          "quote": "The Neitiznot faceguard is an upgraded helm of Neitiznot that requires 70 Defence and completion of The Fremennik Exiles to wear."
+          "page": "Neitiznot faceguard"
         },
         {
-          "page": "Neitiznot faceguard",
-          "quote": "It can be made by combining a helm of Neitiznot and a basilisk jaw"
+          "page": "Neitiznot faceguard"
         }
       ],
       "validated": true,
@@ -1359,12 +1306,10 @@
       ],
       "evidence": [
         {
-          "page": "Iban's staff",
-          "quote": "It is obtained by defeating the evil mage Iban at the end of the Underground Pass quest."
+          "page": "Iban's staff"
         },
         {
-          "page": "Iban's staff",
-          "quote": "The Dark Mage in West Ardougne will upgrade an Iban's staff to an Iban's staff (u)"
+          "page": "Iban's staff"
         }
       ],
       "validated": true,
@@ -1419,16 +1364,13 @@
       ],
       "evidence": [
         {
-          "page": "Black mask",
-          "quote": "The black mask is a rare drop from cave horrors. Killing them requires 58 Slayer and completion of the Cabin Fever quest"
+          "page": "Black mask"
         },
         {
-          "page": "Black mask",
-          "quote": "players can imbue a black mask, making it into a black mask (i)"
+          "page": "Black mask"
         },
         {
-          "page": "Black mask",
-          "quote": "can combine a black mask with other items of Slayer headgear to make a slayer helmet"
+          "page": "Black mask"
         }
       ],
       "validated": true,
@@ -1456,8 +1398,7 @@
       ],
       "evidence": [
         {
-          "page": "Magic secateurs",
-          "quote": "Magic secateurs are obtained during the quest Fairytale I - Growing Pains from Malignius Mortifer, south of Falador."
+          "page": "Magic secateurs"
         }
       ],
       "validated": true,
@@ -1506,16 +1447,13 @@
       ],
       "evidence": [
         {
-          "page": "Dramen staff",
-          "quote": "The dramen staff allows players to enter Zanaris from the shed in the Lumbridge Swamp after completion of the Lost City quest."
+          "page": "Dramen staff"
         },
         {
-          "page": "Dramen staff",
-          "quote": "Players can obtain the staff by using a knife on a dramen branch, which requires a Crafting level of 31."
+          "page": "Dramen staff"
         },
         {
-          "page": "Dramen staff",
-          "quote": "players upgrade their staff into a lunar staff"
+          "page": "Dramen staff"
         }
       ],
       "validated": true,
@@ -1539,8 +1477,7 @@
       ],
       "evidence": [
         {
-          "page": "Rada's blessing 4",
-          "quote": "Rada's blessing 4 is an Achievement diary reward for completing all elite Kourend & Kebos Diary tasks."
+          "page": "Rada's blessing 4"
         }
       ],
       "validated": true,
@@ -1566,8 +1503,7 @@
       ],
       "evidence": [
         {
-          "page": "Slayer helmet",
-          "quote": "who have unlocked the \"Malevolent masquerade\" ability for 400 Slayer reward points"
+          "page": "Slayer helmet"
         }
       ],
       "validated": true,
@@ -1594,8 +1530,7 @@
       ],
       "evidence": [
         {
-          "page": "Imbued heart",
-          "quote": "after purchasing the unlock Bigger and Badder for 50 Slayer reward points from any Slayer master"
+          "page": "Imbued heart"
         }
       ],
       "validated": true,
@@ -1620,8 +1555,7 @@
       ],
       "evidence": [
         {
-          "page": "Slayer ring (eternal)",
-          "quote": "having purchased the Ring bling unlock from any Slayer master for 150 Slayer reward points"
+          "page": "Slayer ring (eternal)"
         }
       ],
       "validated": true,
@@ -1668,8 +1602,7 @@
       ],
       "evidence": [
         {
-          "page": "Herb sack",
-          "quote": "A herb sack is an item that can be bought from Slayer masters for 750 Slayer reward points or from Farmer Gricoller's Rewards for 250 Tithe Farm points. Buying one requires level 58 in Herblore"
+          "page": "Herb sack"
         }
       ],
       "validated": true,
@@ -1692,8 +1625,7 @@
       ],
       "evidence": [
         {
-          "page": "Ancient Magicks",
-          "quote": "Ancient Magicks (also known as Ancients) are a series of Magic spells unlocked upon completion of the quest Desert Treasure I."
+          "page": "Ancient Magicks"
         }
       ],
       "validated": true,
@@ -1731,12 +1663,10 @@
       ],
       "evidence": [
         {
-          "page": "Lunar spellbook",
-          "quote": "The Lunar spellbook is a spellbook that players can access upon completion of the quest Lunar Diplomacy"
+          "page": "Lunar spellbook"
         },
         {
-          "page": "Lunar spellbook",
-          "quote": "65 Magic and 40 Defence without boosts are required to cast any Lunar spell."
+          "page": "Lunar spellbook"
         }
       ],
       "validated": true,
@@ -1775,16 +1705,13 @@
       ],
       "evidence": [
         {
-          "page": "Vengeance",
-          "quote": "Vengeance is a level 94 Lunar spell"
+          "page": "Vengeance"
         },
         {
-          "page": "Vengeance",
-          "quote": "As with all Lunar spells, the quest Lunar Diplomacy must be completed to cast Vengeance."
+          "page": "Vengeance"
         },
         {
-          "page": "Lunar spellbook",
-          "quote": "65 Magic and 40 Defence without boosts are required to cast any Lunar spell."
+          "page": "Lunar spellbook"
         }
       ],
       "validated": true,
@@ -1818,12 +1745,10 @@
       ],
       "evidence": [
         {
-          "page": "Ice Barrage",
-          "quote": "Ice Barrage is the highest tier Ice spell from the Ancient Magicks spellbook, available at level 94 Magic."
+          "page": "Ice Barrage"
         },
         {
-          "page": "Ice Barrage",
-          "quote": "As with all Ancient Magicks spells the quest Desert Treasure I must be completed to cast this spell."
+          "page": "Ice Barrage"
         }
       ],
       "validated": true,
@@ -1862,12 +1787,10 @@
       ],
       "evidence": [
         {
-          "page": "Arceuus spellbook",
-          "quote": "Requires having the Book of the Dead equipped or in the player's inventory (which is obtained upon completion of A Kingdom Divided)."
+          "page": "Arceuus spellbook"
         },
         {
-          "page": "Thrall",
-          "quote": "Thralls are undead beings which can be summoned to attack enemies."
+          "page": "Thrall"
         }
       ],
       "validated": false,
@@ -1896,8 +1819,7 @@
       ],
       "evidence": [
         {
-          "page": "Book of the Dead",
-          "quote": "The Book of the Dead is an equipable book obtained as a reward from completing A Kingdom Divided."
+          "page": "Book of the Dead"
         }
       ],
       "validated": true,
@@ -1952,20 +1874,16 @@
       ],
       "evidence": [
         {
-          "page": "Fairy ring",
-          "quote": "The fairy ring transportation system is unlocked by members after starting the Fairytale II - Cure a Queen quest and getting permission from the Fairy Godfather."
+          "page": "Fairy ring"
         },
         {
-          "page": "Fairy ring",
-          "quote": "Players can access the fairy ring system from any fairy ring while wielding either a dramen staff or lunar staff."
+          "page": "Fairy ring"
         },
         {
-          "page": "Fairy ring",
-          "quote": "If the elite Lumbridge & Draynor Diary is completed, no staff of either kind is needed."
+          "page": "Fairy ring"
         },
         {
-          "page": "Fairy ring",
-          "quote": "Note that Fairytale I - Growing Pains must be completed to access the fairy rings."
+          "page": "Fairy ring"
         }
       ],
       "validated": true,
@@ -1988,8 +1906,7 @@
       ],
       "evidence": [
         {
-          "page": "Spirit tree",
-          "quote": "Completion of the Tree Gnome Village quest is required for access to the network."
+          "page": "Spirit tree"
         }
       ],
       "validated": true,
@@ -2012,8 +1929,7 @@
       ],
       "evidence": [
         {
-          "page": "Ardougne cloak 1",
-          "quote": "The Ardougne cloak 1 is a reward from completing the easy Ardougne Diary"
+          "page": "Ardougne cloak 1"
         }
       ],
       "validated": true,
@@ -2037,8 +1953,7 @@
       ],
       "evidence": [
         {
-          "page": "Explorer's ring 2",
-          "quote": "The Explorer's ring 2 is a reward from completing the medium Lumbridge & Draynor Diary."
+          "page": "Explorer's ring 2"
         }
       ],
       "validated": true,
@@ -2062,8 +1977,7 @@
       ],
       "evidence": [
         {
-          "page": "Morytania legs 3",
-          "quote": "The Morytania legs 3 is a reward for completing all of the tasks in the hard Morytania Diary"
+          "page": "Morytania legs 3"
         }
       ],
       "validated": true,
@@ -2086,8 +2000,7 @@
       ],
       "evidence": [
         {
-          "page": "Royal seed pod",
-          "quote": "The royal seed pod is rewarded to the player by King Narnode Shareen after completing Monkey Madness II."
+          "page": "Royal seed pod"
         }
       ],
       "validated": true,
@@ -2116,8 +2029,7 @@
       ],
       "evidence": [
         {
-          "page": "Ectophial",
-          "quote": "The ectophial is a reward for completing the Ghosts Ahoy quest."
+          "page": "Ectophial"
         }
       ],
       "validated": true,
@@ -2163,16 +2075,13 @@
       ],
       "evidence": [
         {
-          "page": "Slayer ring (eternal)",
-          "quote": "namely 75 Crafting and having purchased the Ring bling unlock from any Slayer master for 150 Slayer reward points"
+          "page": "Slayer ring (eternal)"
         },
         {
-          "page": "Slayer ring (eternal)",
-          "quote": "Players can obtain an eternal gem by killing superior slayer monsters"
+          "page": "Slayer ring (eternal)"
         },
         {
-          "page": "Slayer ring (eternal)",
-          "quote": "The Slayer ring (eternal) is a special slayer ring"
+          "page": "Slayer ring (eternal)"
         }
       ],
       "validated": true,
@@ -2195,8 +2104,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "The Grand Tree — Unlocks the gnome glider transport system"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2219,8 +2127,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "Eagles' Peak — Unlocks the eagle transport system"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2243,8 +2150,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "Enlightened Journey — Unlocks the balloon transport system"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2272,8 +2178,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "A Taste of Hope — Rewards Drakan's medallion"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2312,8 +2217,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "Client of Kourend — Unlocks the Kourend Castle Teleport spell and corresponding teleport tablet, and rewards Kharedst's memoirs; A Kingdom Divided upgrades it to the Book of the dead"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2348,12 +2252,10 @@
       ],
       "evidence": [
         {
-          "page": "Knight Waves Training Ground",
-          "quote": "Players must have completed the King's Ransom quest to enter."
+          "page": "Knight Waves Training Ground"
         },
         {
-          "page": "Knight Waves Training Ground",
-          "quote": "After completing the training room, players unlock the Chivalry (level 60 Prayer and 65 Defence) and Piety (level 70 Prayer and 70 Defence) prayers."
+          "page": "Knight Waves Training Ground"
         }
       ],
       "validated": true,
@@ -2394,8 +2296,7 @@
       ],
       "evidence": [
         {
-          "page": "Warriors' Guild",
-          "quote": "Only players with a combined Attack and Strength level of at least 130 (or level 99 in either skill), are allowed entry"
+          "page": "Warriors' Guild"
         }
       ],
       "validated": true,
@@ -2438,12 +2339,10 @@
       ],
       "evidence": [
         {
-          "page": "Unlockable content",
-          "quote": "Partial completion of the Troll Stronghold quest and having talked to the the dying knight."
+          "page": "Unlockable content"
         },
         {
-          "page": "Unlockable content",
-          "quote": "Either 60 Agility or 60 Strength is required to navigate pass the boulder blocking access to the entrance to God Wars Dungeon."
+          "page": "Unlockable content"
         }
       ],
       "validated": true,
@@ -2466,8 +2365,7 @@
       ],
       "evidence": [
         {
-          "page": "Myths' Guild",
-          "quote": "The player can gain access by helping uncover the lost history of the origin of dragons by completing the Dragon Slayer II quest."
+          "page": "Myths' Guild"
         }
       ],
       "validated": true,
@@ -2491,8 +2389,7 @@
       ],
       "evidence": [
         {
-          "page": "Prifddinas",
-          "quote": "In order to enter the city, the quest Song of the Elves must be completed."
+          "page": "Prifddinas"
         }
       ],
       "validated": true,
@@ -2515,8 +2412,7 @@
       ],
       "evidence": [
         {
-          "page": "Fossil Island",
-          "quote": "In order to reach the island, players must have completed the Bone Voyage quest."
+          "page": "Fossil Island"
         }
       ],
       "validated": true,
@@ -2539,8 +2435,7 @@
       ],
       "evidence": [
         {
-          "page": "Template:Optimal quest guide/Recommended Quests",
-          "quote": "Lost City — Unlocks Zanaris"
+          "page": "Template:Optimal quest guide/Recommended Quests"
         }
       ],
       "validated": true,
@@ -2563,8 +2458,7 @@
       ],
       "evidence": [
         {
-          "page": "Ape Atoll",
-          "quote": "It is only accessible to players who have partially or fully completed the Monkey Madness I quest."
+          "page": "Ape Atoll"
         }
       ],
       "validated": true,
@@ -2587,8 +2481,7 @@
       ],
       "evidence": [
         {
-          "page": "Abyss",
-          "quote": "Accessing this area of the Abyss requires completion of the miniquest Enter the Abyss."
+          "page": "Abyss"
         }
       ],
       "validated": true,
@@ -2611,8 +2504,7 @@
       ],
       "evidence": [
         {
-          "page": "Kandarin headgear 1",
-          "quote": "The Kandarin headgear 1 is a reward from completing the easy Kandarin Diary tasks"
+          "page": "Kandarin headgear 1"
         }
       ],
       "validated": true,
@@ -2636,8 +2528,7 @@
       ],
       "evidence": [
         {
-          "page": "Bonecrusher",
-          "quote": "The bonecrusher is a reward from the hard Morytania Diary."
+          "page": "Bonecrusher"
         }
       ],
       "validated": true,
@@ -2676,12 +2567,10 @@
       ],
       "evidence": [
         {
-          "page": "Zenyte shard",
-          "quote": "The zenyte shard is a rare drop received from tortured and demonic gorillas in the Crash Site Cavern, which can be accessed after completion of Monkey Madness II."
+          "page": "Zenyte shard"
         },
         {
-          "page": "Zenyte shard",
-          "quote": "In order to create an uncut zenyte, the shard must be fused with a cut onyx"
+          "page": "Zenyte shard"
         }
       ],
       "validated": true,
@@ -2710,12 +2599,10 @@
       ],
       "evidence": [
         {
-          "page": "Ornate rejuvenation pool",
-          "quote": "The ornate rejuvenation pool can be built in the pool space of the superior garden in a player-owned house."
+          "page": "Ornate rejuvenation pool"
         },
         {
-          "page": "Ornate rejuvenation pool",
-          "quote": "It requires 90 Construction to upgrade the fancy rejuvenation pool"
+          "page": "Ornate rejuvenation pool"
         }
       ],
       "validated": true,

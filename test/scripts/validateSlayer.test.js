@@ -19,6 +19,7 @@ import {
   tierReport,
 } from '../../scripts/data/validate-slayer.mjs';
 import { tables } from '../../src/shared/data/index.js';
+import { fullTable } from '../shared/data/fullTables.js';
 import { createSlayerCatalogue } from '../../src/shared/slayer/catalogue.js';
 import {
   GOLDEN,
@@ -55,7 +56,8 @@ describe('validate-slayer', () => {
     const read = readSlayerTables();
 
     expect(Object.keys(read)).toEqual(['slayerTaskAliases', 'bossKeys', 'slayerRequiredItems', 'slayerCombatClasses']);
-    expect(read.slayerCombatClasses).toEqual(tables.slayerCombatClasses);
+    // readSlayerTables puts the quotes back from the evidence sidecar; the bundle ships them stripped.
+    expect(read.slayerCombatClasses).toEqual(fullTable('slayerCombatClasses'));
     expect(read.slayerTaskAliases).toEqual(tables.slayerTaskAliases);
     expect(read.bossKeys).toEqual(tables.bossKeys);
     expect(read.slayerRequiredItems).toEqual(tables.slayerRequiredItems);

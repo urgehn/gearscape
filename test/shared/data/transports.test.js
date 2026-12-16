@@ -4,12 +4,14 @@
 // so a slip of the hand in the table fails here. The evidence of D27 is checked against the
 // saved pages by scripts/data/validate-transports.mjs (test/scripts/validateTransports.test.js).
 import { describe, expect, it } from 'vitest';
-import { tables } from '../../../src/shared/data/index.js';
 import { bucketSpellbook, validateTransports } from '../../../src/shared/data/validate.js';
 import { linkKey } from '../../../src/shared/travel/transports.js';
 import { questNames } from '../setup/data.js';
+import { fullTable } from './fullTables.js';
 
-const { transports } = tables;
+// The shipped table ships without its quotes (licensing "2A"); this is the whole table with the
+// quotes put back from the evidence sidecar, which the shape and evidence checks need.
+const transports = fullTable('transports');
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 
 const quest = (name, state = 'completed') => ({ t: 'quest', quest: name, state });

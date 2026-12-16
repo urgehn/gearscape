@@ -10,7 +10,7 @@ import {
   curatedProblems, deathPageTexts, deathPagesLine, lesserFormProblems, milestoneLines, milestonePagesOf, milestoneQuestsOf, notValidatedLine, orderExceptionProblems, pageTexts, questListPagesOf,
   questNamesLine, questPagesOf, readTables, ruledTableProblems, setPagesLine, setQuotePages, skillingLines, skillingPagesOf, wearGaps, wearLines, wearPagesOf,
 } from '../../../scripts/data/validate-curated.mjs';
-import { tables } from '../../../src/shared/data/index.js';
+import { tables as bundled } from '../../../src/shared/data/index.js';
 import { LESSER_FORMS } from '../../../src/shared/data/lesser-forms.js';
 import { GODS_AT, GOD_ITEMS, ONE_ELEMENT_ITEMS, WORN_AT } from '../../../src/shared/data/order-exceptions.js';
 import {
@@ -29,11 +29,17 @@ import { milestoneLeads, questEnum, questListHtml, questRows, unlockableContent,
 import {
   SKILLING_GOLDEN, activityEnv, aliases, deathPages, equipment, index, questNames, setPages, skillingRawPage, syntheticActivity, toolPages, weaponLists,
 } from '../setup/data.js';
+import { fullTables } from './fullTables.js';
 
 const WIKI = 'https://oldschool.runescape.wiki/w/';
 const SOURCE = `${WIKI}Test_page`;
 const GODS = ['Ancient', 'Armadyl', 'Bandos', 'Guthix', 'Saradomin', 'Zamorak'];
 
+// The bundle ships the tables stripped of their wiki prose (licensing "2A"); the validators hold
+// every quote, sentence and note to its saved page, so they run against the whole tables with the
+// prose put back from the evidence sidecar. Only the readTables() check below wants the stripped
+// files, and it reads them straight off disk against the stripped bundle (bundled).
+const tables = fullTables();
 const { wikiGroups, itemConditions, equipmentSets, itemEquivalents, variantRules, poweredStaffOrder, consumableClasses, itemSets } = tables;
 
 const groupNamed = (name) => wikiGroups.groups.find((group) => group.names[0] === name);
@@ -730,7 +736,7 @@ describe('tables', () => {
     // have the Slayer tables (slayerTables.test.js, validate-slayer.mjs). The list of travel pages
     // is generated (build-travel-pages.mjs) and checked below; the table of transport methods has
     // tests of its own (transports.test.js) and a script of its own (validate-transports.mjs).
-    const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, travelPages, transports, ...itemTables } = tables;
+    const { bossKeys, slayerTaskAliases, slayerRequiredItems, slayerCombatClasses, travelPages, transports, ...itemTables } = bundled;
     expect(Object.keys(travelPages)).toEqual(['generatedAt', 'places', 'monsterPages', 'konarAreas', 'goneMonsterPages']);
     expect(Object.keys(transports)).toEqual(['generatedAt', 'fairyCodesFrom', 'fairyCodes', 'notWays', 'methods']);
     expect(bossKeys.rows).toHaveLength(71);

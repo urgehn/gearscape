@@ -40,6 +40,7 @@ import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wi
 import { fitsList, offeredSlot } from '../../src/shared/upgrades/upgrades.js';
 import { offlineNetwork, syntheticAccount } from '../dry-run.mjs';
 import { readBossKeys } from './build-boss-keys.mjs';
+import { stripText, updateSidecar, withEvidence } from './evidence.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
 import { datasetValues, readQuestNames, readTravelList, writeDatasetCache } from './seed-cache.mjs';
 import { milestoneQuestsOf, readTables, savedData, wearPagesOf } from './validate-curated.mjs';
@@ -281,7 +282,10 @@ async function main(argv) {
   const saved = loadSaved(root);
   const pages = wearPagesOf(saved);
   if (pages === null) throw new Error('the lead sections of the upgrade candidates are not saved; nothing written');
-  const before = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
+  // The file ships stripped of its sentences and notes (licensing "2A"); the reviewed-hash below is
+  // taken over the whole row, so the table that is already there is read back with its prose put back
+  // from the evidence sidecar (scripts/data/evidence.mjs).
+  const before = existsSync(out) ? withEvidence('wear-requirements.json', JSON.parse(readFileSync(out, 'utf8'))) : null;
   const quests = milestoneQuestsOf(savedData(saved), readTables().questNames) ?? [];
   const candidates = await upgradeCandidates(saved);
   const { table, also, unread } = buildWearRequirements({ candidates, pages, quests, before });
@@ -295,8 +299,12 @@ async function main(argv) {
     for (const sentence of also.get(row.page) ?? []) console.log(`    it also says: ${sentence}`);
   }
 
-  writeFileSync(path.resolve(out), fileText(table));
-  console.log(`${table.rows.length} rows written, ${table.rows.filter((row) => !row.reviewed).length} to read → ${path.resolve(out)}`);
+  // Write the file without its sentences and notes, and keep the removed prose in the evidence
+  // sidecar: the bundle ships no verbatim wiki text (licensing "2A"), the validators read it back.
+  const { text, entries } = stripText('wear-requirements.json', fileText(table));
+  writeFileSync(path.resolve(out), text);
+  updateSidecar('wear-requirements.json', entries);
+  console.log(`${table.rows.length} rows written (prose to the evidence sidecar), ${table.rows.filter((row) => !row.reviewed).length} to read → ${path.resolve(out)}`);
   if (faults.length > 0) process.exitCode = 1;
 }
 
