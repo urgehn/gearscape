@@ -34,6 +34,7 @@ import {
   dashboardData,
   datasets,
   fakeContext,
+  nextFocusSamples,
   nextSample,
   nextStepsView,
   questsSample,
@@ -184,7 +185,7 @@ const SAMPLES = {
   // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
   upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
   // The list in each of its states, and a page of each kind (the states below open them).
-  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample)],
+  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
   // The grid in each of its states, and the page of a skill (the states below open it) on its general

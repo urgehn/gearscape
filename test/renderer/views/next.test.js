@@ -10,7 +10,7 @@ import { setupPanel } from '../../../src/renderer/components/setupPanel.js';
 import { pageTitle } from '../../../src/renderer/frame.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import { openBossPatch } from '../../../src/renderer/views/bosses.js';
-import next, { GROUP_SHOWN, SMOKE_PAGE_SIGHTS, isGoalId, nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
+import next, { GROUP_SHOWN, SMOKE_PAGE_SIGHTS, goalsOnScreen, isGoalId, listedGoals, marksOnScreen, nextGoalPatch, nextListPatch, questsOnScreen } from '../../../src/renderer/views/next.js';
 import { openSkillPatch } from '../../../src/renderer/views/skilling.js';
 import { PROVENANCE_LABELS, reason, reasonSentence } from '../../../src/shared/setup/reasons.js';
 import {
@@ -57,14 +57,14 @@ function cardOf(markup, marker) {
 
 // window.gearscape as far as the view uses it. Each call answers what it is given, or throws it
 // when it is an Error.
-function fakeApi({ steps = nextStepsView(), account = accountAnswer(), goal = null, setup = null, travel = null } = {}) {
+function fakeApi({ steps = nextStepsView(), account = accountAnswer(), goal = null, setup = null, travel = null, focus = null } = {}) {
   const answer = (value) => vi.fn(async () => {
     if (value instanceof Error) throw value;
     return value;
   });
   return {
-    progress: { next: answer(steps), goal: answer(goal) },
-    account: { get: answer(account), setUnlock: vi.fn(async () => ({})), setQuest: vi.fn(async () => ({})), setManual: vi.fn(async () => null) },
+    progress: { next: answer(steps), focus: answer(focus), goal: answer(goal) },
+    account: { get: answer(account), setUnlock: vi.fn(async () => ({})), setQuest: vi.fn(async () => ({})), setManual: vi.fn(async () => null), setFocus: vi.fn(async () => null) },
     setup: { get: answer(setup), choose: vi.fn(async () => true) },
     travel: { get: answer(travel) },
     settings: { set: vi.fn(async (patch) => patch) },
@@ -82,6 +82,7 @@ describe('next view', () => {
     expect(next.reloadOn).toEqual(['data-status']);
     expect(Object.keys(next.actions)).toEqual([
       'open-goal', 'close-goal', 'next-more', 'progress-mark', 'goal-boss', 'goal-skill',
+      'focus-boss', 'focus-skill', 'clear-focus',
       'setup-mode', 'setup-variant', 'setup-details', 'setup-toggle', 'setup-unusable', 'setup-inventory', 'setup-on-task', 'setup-risk', 'setup-copy',
       'travel-place', 'travel-have',
     ]);
@@ -253,7 +254,7 @@ describe('next view', () => {
 
   it('loads the list without a step open, ties its state to the account, and goes back to the list for a step that is gone or failed', async () => {
     const list = fakeApi();
-    expect(await next.load(list, {})).toEqual({ next: nextStepsView(), account: accountAnswer(), detail: null, detailFailed: false });
+    expect(await next.load(list, {})).toEqual({ next: nextStepsView(), account: accountAnswer(), detail: null, detailFailed: false, focus: null });
     expect(list.progress.goal).not.toHaveBeenCalled();
     // No account: nothing else is asked, and the view points to getting connected.
     const none = fakeApi({ steps: null });
@@ -511,7 +512,7 @@ describe('next view', () => {
     function live({ steps = nextStepsView({ trim: true }), pages = (goalId) => goalDetail(goalId), setup = setupOf, travel = (activity) => travelSample('boss', { id: activity }) } = {}) {
       const api = {
         ...fakeApi({ steps }),
-        progress: { next: vi.fn(async () => steps), goal: vi.fn(async (goalId) => pages(goalId)) },
+        progress: { next: vi.fn(async () => steps), focus: vi.fn(async () => null), goal: vi.fn(async (goalId) => pages(goalId)) },
         setup: { get: vi.fn(async (activity) => setup(activity)), choose: vi.fn(async () => true) },
         travel: { get: vi.fn(async (activity) => travel(activity)) },
       };
@@ -653,5 +654,161 @@ describe('next view: goal row finish', () => {
       expect(row).toContain('data-action="open-goal"');
       expect(row).toContain('<span class="goal-type">');
     }
+  });
+});
+
+// The focus plan (Focus V1, task 11): the one boss or goal the player chose, at the top of the list.
+// A full FocusPlan rides in on api.progress.focus() as data.focus. Its control-bearing steps and its
+// goal steps must reach the on-screen sets so their controls and links are honoured; its steps are
+// drawn by focusRow (never goalRow), which shows each step's reason and the right action for its kind.
+describe('next view: the focus section', () => {
+  const GOAL_ID = 'quest:a-focus-only-quest';
+  const MARK_ID = 'progress:manual:reach-30-chompy-or-jubbly-bird-kills';
+  const QUEST_NAME = 'A Focus Quest';
+  const goalStep = { id: GOAL_ID, kind: 'goal', goalId: GOAL_ID, reason: reason('REQ_MISSING', { text: 'A focus-only quest' }) };
+  const markStep = { id: 'diary:focus-tier', kind: 'mark', goalId: 'diary:focus-tier', reason: reason('REQ_UNKNOWN', { text: 'Chompy or Jubbly bird kills' }), control: { kind: 'mark', id: MARK_ID, have: false } };
+  const questStep = { id: GOAL_ID, kind: 'questState', goalId: GOAL_ID, reason: reason('REQ_UNKNOWN', { text: QUEST_NAME }), control: { kind: 'questState', name: QUEST_NAME } };
+
+  // A FocusPlan as api.progress.focus() answers it: a goal being worked on, needing one unknown mark
+  // answered, with the Premium note for its optional line.
+  const focusPlan = (overrides = {}) => ({
+    target: { kind: 'goal', goalId: GOAL_ID },
+    title: 'A focus-only quest',
+    state: 'needs-input',
+    freshness: { bank: null, equipment: null, inventory: null },
+    doNext: [goalStep],
+    needsInput: [markStep],
+    optional: { premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') },
+    ...overrides,
+  });
+  // The list of the sample account, with a focus riding along.
+  const withFocus = (focus) => ({ ...nextSample('list'), focus });
+  const focusCardOf = (data, state = {}) => cardOf(render(data, state), 'next-focus');
+
+  it('shows the section and exposes its control/goal steps to the on-screen sets, not to listedGoals', () => {
+    const data = withFocus(focusPlan());
+    const markup = render(data);
+    expect(markup).toContain('id="next-focus"');
+    // Drawn by focusRow: the step's reason sentence is in the HTML (goalRow reads no reason and would drop it).
+    expect(markup).toContain(sentence(goalStep.reason));
+    expect(markup).toContain(sentence(markStep.reason));
+    // The mark control is reachable, so progress-mark is honoured, and drawn on screen.
+    expect(marksOnScreen(data, {}).has(MARK_ID)).toBe(true);
+    expect(markup).toContain(`data-action="progress-mark" data-mark="${MARK_ID}" data-have="yes"`);
+    // The goal step opens from the focus section (goalsOnScreen), but listedGoals stays focus-free.
+    expect(goalsOnScreen(data, {}).has(GOAL_ID)).toBe(true);
+    expect(listedGoals(data.next, {}).map((goal) => goal.id)).not.toContain(GOAL_ID);
+    // A quest-state step's select is reachable too, and drawn.
+    const quests = withFocus(focusPlan({ needsInput: [questStep] }));
+    expect(questsOnScreen(quests, {}).has(QUEST_NAME)).toBe(true);
+    expect(render(quests)).toContain(`data-input="${QUEST_STATE_INPUT}" data-quest="${QUEST_NAME}"`);
+  });
+
+  it('draws a boss step as focus-boss and a skill step as focus-skill, never the no-op goal-boss/goal-skill', () => {
+    const section = focusCardOf(withFocus(focusPlan({
+      target: { kind: 'boss', key: 'vorkath' }, title: 'Vorkath', state: 'active', needsInput: [], optional: null,
+      doNext: [
+        { id: 'boss:vorkath', kind: 'boss', bossKey: 'vorkath', reason: reason('FOCUS_REVIEW_SETUP') },
+        { id: 'skill:agility', kind: 'skill', skill: 'agility', reason: reason('FOCUS_SETUP_COVERAGE', { filled: 2, listed: 5 }) },
+      ],
+    })));
+    expect(section).toContain('data-action="focus-boss" data-boss-key="vorkath"');
+    expect(section).toContain('data-action="focus-skill" data-skill="agility"');
+    expect(section).not.toContain('goal-boss');
+    expect(section).not.toContain('goal-skill');
+    expect(section).toContain(sentence(reason('FOCUS_REVIEW_SETUP')));
+  });
+
+  it('gives the section and its rows ids that are disjoint from the step rows and groups of the list', () => {
+    const section = focusCardOf(withFocus(focusPlan()));
+    expect(section).toContain('id="next-focus"');
+    expect(section).toContain('id="focus-doNext-0"');
+    expect(section).toContain('id="focus-needsInput-0"');
+    expect(section).not.toContain('id="next-goal-');
+    expect(section).not.toContain('id="next-group-');
+  });
+
+  it('a prepared focus says its state, offers a new focus and a way to the setup, with no step rows', () => {
+    const section = focusCardOf(withFocus(focusPlan({
+      target: { kind: 'boss', key: 'vorkath' }, title: 'Vorkath', state: 'prepared', doNext: [], needsInput: [], optional: null,
+    })));
+    expect(section).toContain(sentence(reason('FOCUS_PREPARED')));
+    expect(section).toContain('data-action="clear-focus"');
+    expect(section).toContain('Choose a new focus');
+    expect(section).toContain('data-action="focus-boss" data-boss-key="vorkath"');
+    expect(section).toContain('Open setup');
+    expect(section).not.toContain('focus-doNext');
+    expect(section).not.toContain('focus-needsInput');
+  });
+
+  it('a completed or gone focus says its state and offers a new focus', () => {
+    const done = focusCardOf(withFocus(focusPlan({ state: 'completed', doNext: [], needsInput: [], optional: null })));
+    expect(done).toContain(sentence(reason('FOCUS_COMPLETED')));
+    expect(done).toContain('data-action="clear-focus"');
+    const gone = focusCardOf(withFocus(focusPlan({ title: '', state: 'gone', doNext: [], needsInput: [], optional: null })));
+    expect(gone).toContain(sentence(reason('FOCUS_GONE')));
+    expect(gone).toContain('data-action="clear-focus"');
+  });
+
+  it('resolves the optional upgrade line: a Premium note, a quiet empty line, or up to three entries', () => {
+    expect(focusCardOf(withFocus(focusPlan({ optional: { premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') } }))))
+      .toContain(sentence(reason('FOCUS_OPTIONAL_PREMIUM')));
+    expect(focusCardOf(withFocus(focusPlan({ optional: { premium: true, entries: [] } })))).toContain('No suggestions for this target.');
+    const entries = [
+      { name: 'Twisted bow', price: 1_200_000_000 },
+      { name: 'Scythe of Vitur', price: 800_000_000 },
+      { name: 'Avernic defender', price: 90_000_000 },
+      { name: 'Dragon claws', price: 70_000_000 },
+    ];
+    const list = focusCardOf(withFocus(focusPlan({ optional: { premium: true, entries } })));
+    for (const entry of entries.slice(0, 3)) expect(list).toContain(entry.name);
+    expect(list).not.toContain('Dragon claws');
+  });
+
+  it('shows the chip of the oldest critical data when it is old', () => {
+    const old = focusPlan({ freshness: { bank: { source: 'exporter', at: NOW - 3 * DAY }, equipment: null, inventory: null } });
+    expect(focusCardOf(withFocus(old))).toContain('<span class="chip-label">Bank</span>');
+  });
+
+  it('renders no focus section when the account has no focus (null or undefined)', () => {
+    expect(render(withFocus(null))).not.toContain('next-focus');
+    const data = nextSample('list');
+    expect(data.focus).toBeUndefined();
+    expect(render(data)).not.toContain('next-focus');
+  });
+
+  it('a focus mark step\'s "I have this" stores the mark for the view\'s account', async () => {
+    const ctx = fakeContext(vi, { api: fakeApi(), data: withFocus(focusPlan()), state: {} });
+    await next.actions['progress-mark'](ctx, { mark: MARK_ID, have: 'yes' });
+    expect(ctx.api.account.setUnlock.mock.calls).toEqual([[MARK_ID, true, ACCOUNT]]);
+  });
+
+  it('clear-focus clears the stored focus of the view\'s account, then reloads', async () => {
+    const ctx = fakeContext(vi, { api: fakeApi(), data: withFocus(focusPlan({ state: 'prepared', doNext: [], needsInput: [], optional: null })), state: {} });
+    await next.actions['clear-focus'](ctx, {});
+    expect(ctx.api.account.setFocus.mock.calls).toEqual([[null, ACCOUNT]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    // Without an account nothing is sent.
+    const none = fakeContext(vi, { api: fakeApi(), data: { next: null, focus: focusPlan() }, state: {} });
+    await next.actions['clear-focus'](none, {});
+    expect(none.api.account.setFocus).not.toHaveBeenCalled();
+  });
+
+  it('focus-boss and focus-skill open the boss and skill pages for the view\'s account', async () => {
+    const data = withFocus(focusPlan({ target: { kind: 'boss', key: 'vorkath' } }));
+    const boss = fakeContext(vi, { api: fakeApi(), data, state: {} });
+    await next.actions['focus-boss'](boss, { bossKey: 'vorkath' });
+    expect(boss.navigate.mock.calls).toEqual([['bosses', openBossPatch(ACCOUNT, 'vorkath')]]);
+    const skill = fakeContext(vi, { api: fakeApi(), data, state: {} });
+    await next.actions['focus-skill'](skill, { skill: 'agility' });
+    expect(skill.navigate.mock.calls).toEqual([['skilling', openSkillPatch(ACCOUNT, 'agility')]]);
+    // Nothing for an empty key, nor without an account.
+    const bad = fakeContext(vi, { api: fakeApi(), data, state: {} });
+    for (const dataset of [{ bossKey: '' }, { bossKey: undefined }]) await next.actions['focus-boss'](bad, dataset);
+    for (const dataset of [{ skill: '' }, { skill: undefined }]) await next.actions['focus-skill'](bad, dataset);
+    const noAccount = fakeContext(vi, { api: fakeApi(), data: { next: null, focus: data.focus }, state: {} });
+    await next.actions['focus-boss'](noAccount, { bossKey: 'vorkath' });
+    expect(bad.navigate).not.toHaveBeenCalled();
+    expect(noAccount.navigate).not.toHaveBeenCalled();
   });
 });

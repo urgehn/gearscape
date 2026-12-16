@@ -118,6 +118,67 @@
 .next-notes .reason-list,
 .next-order .reason { max-width: 100%; }
 
+/* === THE FOCUS SECTION (Focus V1) === */
+/* The one boss or goal the player chose, at the top of the list: its heading carries the target's
+   title, and its body stacks the chip, the step rows, and the optional upgrade line. */
+.focus-target {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.focus-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* One step: its sentence, then the control or link its kind calls for. */
+.focus-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.focus-row-said { flex: 1 1 60%; min-width: 0; }
+
+/* A focus that is set up, done or gone: its sentence, then the controls side by side. */
+.focus-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The optional upgrade line: a plain list of what leads to the target, or a quiet line when none does. */
+.focus-optional {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.focus-entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.focus-entry-price {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-none {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 /* === THE REQUIREMENT LINES === */
 .goal-reqs {
   display: flex;

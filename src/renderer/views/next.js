@@ -13,12 +13,13 @@
 import '../styles/blocks.css';
 import '../styles/progress.css';
 import { isUnlockId } from '../../shared/account.js';
-import { formatNumber } from '../../shared/format.js';
+import { formatGp, formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
+import { reason } from '../../shared/setup/reasons.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
-import { staleChip } from '../components/freshnessChip.js';
+import { oldestStale, staleChip } from '../components/freshnessChip.js';
 import { BOSS_KINDS, goalPageHead, goalPanel, goalSummary, panelBosses, panelGoals, panelMarks, panelSkill } from '../components/goalPanel.js';
 import { QUEST_STATE_INPUT, QUEST_STATE_OPTIONS, goalControl, goalLines, goalRow } from '../components/goalRow.js';
 import { travelActions } from '../components/gettingThere.js';
@@ -43,6 +44,18 @@ const CHIP_SECTIONS = [['skills', 'Skills'], ['bank', 'Bank'], ['quests', 'Quest
 
 const NO_ACCOUNT_TEXT = 'The next steps of an account are shown here once an account is connected.';
 const DETAIL_FAILED = 'This step could not be shown because of an error in GearScape. The rest of the page is not affected.';
+
+// The focus section (Focus V1): its heading, the labels of its controls, the quiet line where a
+// Premium list leads nowhere, and the reason codes for a focus that is set up, done or gone. The
+// steps whose kind puts them in the on-screen sets (the others navigate and need no membership).
+const FOCUS_TITLE = 'Focus';
+const FOCUS_OPEN = 'Open';
+const FOCUS_OPEN_SETUP = 'Open setup';
+const FOCUS_CLEAR = 'Choose a new focus';
+const FOCUS_NO_SUGGESTIONS = 'No suggestions for this target.';
+const FOCUS_SETTLED_REASON = Object.freeze({ prepared: 'FOCUS_PREPARED', completed: 'FOCUS_COMPLETED', gone: 'FOCUS_GONE' });
+const FOCUS_SET_KINDS = ['goal', 'mark', 'questState'];
+const isPrice = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
 // What load() ties to the account the steps came back for: the step open and what was opened on its
 // page, the rows shown of each group.
@@ -88,11 +101,24 @@ function shownOf(state, id) {
 }
 
 // The steps on screen of the list: the pinned task and the steps each group shows (those of "State not
-// known" only while its fold is open).
-function listedGoals(next, state) {
+// known" only while its fold is open). The focus steps are NOT here: this is also what smoke() runs,
+// and focus pseudo-steps must not leak into it or any count (focusStepGoals carries them instead).
+export function listedGoals(next, state) {
   if (!isRecord(next)) return [];
   const groups = [...STEP_GROUPS.map(([id]) => id), ...(foldOpen(state, 'goalGroup') ? [UNKNOWN_GROUP] : [])];
   return [...(isRecord(next.pinned) ? [next.pinned] : []), ...groups.flatMap((id) => goalsOf(next, id).slice(0, shownOf(state, id)))];
+}
+
+// The focus steps that carry a control ('mark'/'questState') or open a goal ('goal'), as goal-row-
+// compatible records { id, control } so the three on-screen sets below honour them on the list path.
+// A 'goal' step links by its goalId; a control step carries its control. Boss/skill/setup steps
+// navigate (focus-boss/focus-skill) and need no membership, so they are left out.
+function focusStepGoals(data) {
+  const focus = data?.focus;
+  if (!isRecord(focus)) return [];
+  return [...records(focus.doNext), ...records(focus.needsInput)]
+    .filter((step) => FOCUS_SET_KINDS.includes(step.kind))
+    .map((step) => ({ id: step.goalId ?? step.id, control: isRecord(step.control) ? step.control : null }));
 }
 
 // The GoalDetail on screen: the page of the step the state names, for the account of the steps; null
@@ -140,25 +166,26 @@ function shownTravel(data, state) {
 // The marks the view on screen offers: the controls of the steps listed and the marks of the advice
 // their rows carry, and on a page those of the step and of its leaves. The only ids "I have this"
 // and "Undo" send.
-function marksOnScreen(data, state) {
+export function marksOnScreen(data, state) {
   const detail = shownDetail(data, state);
-  const goals = detail === null ? listedGoals(data?.next, state) : [detail.goal];
+  const goals = detail === null ? [...listedGoals(data?.next, state), ...focusStepGoals(data)] : [detail.goal];
   const controls = goals.map((goal) => (goal?.control?.kind === 'mark' ? markOf(goal.control) : null)).filter((mark) => mark !== null).map((mark) => mark.id);
   const advice = detail === null ? goals.map((goal) => markOf(goal?.advice)).filter((mark) => mark !== null).map((mark) => mark.id) : [];
   return new Set([...controls, ...advice, ...(detail === null ? [] : panelMarks(detail))]);
 }
 
 // The quests whose state select is on screen.
-function questsOnScreen(data, state) {
+export function questsOnScreen(data, state) {
   const detail = shownDetail(data, state);
-  const goals = detail === null ? listedGoals(data?.next, state) : [detail.goal];
+  const goals = detail === null ? [...listedGoals(data?.next, state), ...focusStepGoals(data)] : [detail.goal];
   return new Set(goals.filter((goal) => goal?.control?.kind === 'questState' && isText(goal.control.name)).map((goal) => goal.control.name));
 }
 
-// The steps a title on screen opens: those listed, and on a page the steps a skill level completes.
-function goalsOnScreen(data, state) {
+// The steps a title on screen opens: those listed and the focus goal steps, and on a page the steps a
+// skill level completes.
+export function goalsOnScreen(data, state) {
   const detail = shownDetail(data, state);
-  return new Set(detail === null ? listedGoals(data?.next, state).map((goal) => goal.id) : panelGoals(detail));
+  return new Set(detail === null ? [...listedGoals(data?.next, state), ...focusStepGoals(data)].map((goal) => goal.id) : panelGoals(detail));
 }
 
 // --- The list -----------------------------------------------------------------------------------
@@ -217,6 +244,87 @@ function pinnedCard(next, state) {
   return html`<section class="card next-pinned"><div class="card-header"><div class="card-title">${PINNED_TITLE}</div></div><div class="goal-rows">${goalRow(next.pinned, state.now, { ids: rowIds('pinned', 0) })}</div></section>`;
 }
 
+// --- The focus section (Focus V1) ---------------------------------------------------------------
+
+// The key of the boss a focus is for, or null for a goal focus or a gone target: a prepared focus's
+// "Open setup" link leads to the boss page.
+const focusBossKey = (focus) => (focus?.target?.kind === 'boss' && isText(focus.target.key) ? focus.target.key : null);
+
+// The one control or link a Focus step carries, by its kind: a goal step opens its goal (open-goal,
+// reachable once it is in goalsOnScreen); a boss/setup step opens the boss page (focus-boss, never
+// goal-boss, which no-ops in the list); a skill step opens the skill page (focus-skill); a
+// mark/questState step the control only the user can answer it with (goalControl). id: the row's own
+// id, which the control's id is built from.
+function focusAction(step, id) {
+  if (step.kind === 'goal' && isGoalId(step.goalId)) {
+    return html`<button type="button" class="btn btn-sm focus-open" data-action="open-goal" data-goal="${step.goalId}">${FOCUS_OPEN}</button>`;
+  }
+  if ((step.kind === 'boss' || step.kind === 'setup') && isText(step.bossKey)) {
+    return html`<button type="button" class="btn btn-sm focus-open" data-action="focus-boss" data-boss-key="${step.bossKey}">${step.kind === 'setup' ? FOCUS_OPEN_SETUP : FOCUS_OPEN}</button>`;
+  }
+  if (step.kind === 'skill' && isText(step.skill)) {
+    return html`<button type="button" class="btn btn-sm focus-open" data-action="focus-skill" data-skill="${step.skill}">${FOCUS_OPEN}</button>`;
+  }
+  if (step.kind === 'mark' || step.kind === 'questState') {
+    return goalControl({ control: step.control, title: isText(step.control?.name) ? step.control.name : '' }, `${id}-control`);
+  }
+  return '';
+}
+
+// One Focus step as a row: the sentence the main process gave it (its reason, never a goal row's
+// line/why — this is why Steps are not drawn through goalRow), and the control or link its kind
+// calls for. id: the row's own id, of the focus- space so it never clashes with a step row of a group.
+function focusRow(step, now, { id }) {
+  const said = quietReasonLine(step.reason, now);
+  const action = focusAction(step, id);
+  return html`<div class="focus-row" id="${id}">${said === '' ? '' : html`<div class="focus-row-said">${said}</div>`}${
+    action === '' ? '' : html`<div class="focus-row-action">${action}</div>`
+  }</div>`;
+}
+
+// The optional upgrade line (engines.focus() resolves it): the Premium note while the account is
+// locked or has no list; a quiet line where nothing in the list leads to the target; else up to three
+// entries, each its name and its price (upgrades.js exports no entry row to reuse, so a plain list).
+function focusOptional(optional, now) {
+  if (!isRecord(optional)) return '';
+  if (optional.premium !== true) return quietReasonLine(optional.note, now);
+  const entries = records(optional.entries).slice(0, 3);
+  if (entries.length === 0) return html`<div class="focus-none">${FOCUS_NO_SUGGESTIONS}</div>`;
+  return html`<div class="focus-optional">${entries.map((entry) => html`<div class="focus-entry"><span class="focus-entry-name">${entry.name}</span>${
+    isPrice(entry.price) ? html`<span class="focus-entry-price">${formatGp(entry.price)}</span>` : ''
+  }</div>`)}</div>`;
+}
+
+// The heading of the section: "Focus" and, beside it, the target's title (empty for a gone target).
+const focusHead = (focus) => html`<div class="card-header"><div class="card-title">${FOCUS_TITLE}${
+  isText(focus.title) ? html`<span class="focus-target">${focus.title}</span>` : ''
+}</div></div>`;
+
+const clearFocusButton = () => html`<button type="button" class="btn btn-sm focus-clear" data-action="clear-focus">${FOCUS_CLEAR}</button>`;
+
+// The focus plan at the top of the list (Focus V1): a focus that is set up, done or gone says one
+// sentence and offers a new focus (a prepared focus also a way to its setup); a focus being worked on
+// lists what to do now then the unknowns to answer, its optional upgrade line, and the chip of the
+// oldest critical data when it is old. Nothing where the account has no focus (null or undefined).
+function focusCard(data, state) {
+  const focus = data.focus;
+  if (focus == null) return '';
+  const { now } = state;
+  const settled = typeof focus.state === 'string' && Object.hasOwn(FOCUS_SETTLED_REASON, focus.state) ? FOCUS_SETTLED_REASON[focus.state] : undefined;
+  if (settled !== undefined) {
+    const bossKey = focus.state === 'prepared' ? focusBossKey(focus) : null;
+    return html`<section class="card next-focus" id="next-focus">${focusHead(focus)}<div class="focus-body">${quietReasonLine(reason(settled), now)}<div class="focus-controls">${
+      bossKey === null ? '' : html`<button type="button" class="btn btn-sm focus-open" data-action="focus-boss" data-boss-key="${bossKey}">${FOCUS_OPEN_SETUP}</button>`
+    }${clearFocusButton()}</div></div></section>`;
+  }
+  const stale = oldestStale(focus.freshness, now);
+  const doNext = records(focus.doNext).map((step, i) => focusRow(step, now, { id: `focus-doNext-${i}` }));
+  const needsInput = records(focus.needsInput).map((step, i) => focusRow(step, now, { id: `focus-needsInput-${i}` }));
+  return html`<section class="card next-focus" id="next-focus">${focusHead(focus)}<div class="focus-body">${
+    stale === null ? '' : staleChip(stale, now)
+  }${doNext}${needsInput}${focusOptional(focus.optional, now)}</div></section>`;
+}
+
 function listView(data, state) {
   const { next } = data;
   const notes = reasonList(next.notes, state.now);
@@ -226,6 +334,7 @@ function listView(data, state) {
     ${notices(next)}
     ${chips(next, data.account, state.now)}
     ${notes === '' ? '' : html`<div class="next-notes">${notes}</div>`}
+    ${focusCard(data, state)}
     ${pinnedCard(next, state)}
     ${STEP_GROUPS.map((group) => groupCard(next, state, group))}
     ${unknownFold(next, state)}
@@ -357,7 +466,13 @@ const view = {
   // travelFailed }. next is null while no account is active; account is what account.get() answered
   // (the age of the sections), null where it threw; detail is asked for while a step is open.
   async load(api, state) {
-    const [next, account] = await Promise.all([api.progress.next(), part(() => api.account.get(), 'account')]);
+    // The focus plan rides along with the steps: a failed call must not take the whole view with it,
+    // so it defaults to null (part() logs and returns null).
+    const [next, account, focus] = await Promise.all([
+      api.progress.next(),
+      part(() => api.account.get(), 'account'),
+      part(() => api.progress.focus(), 'focus'),
+    ]);
     // The view state lives for the session. It is tied to an account here: the step open and what was
     // opened on its page are gone before anything is asked for another account.
     const accountId = isRecord(next) && isText(next.accountId) ? next.accountId : null;
@@ -365,7 +480,7 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
-    const base = { next, account, detail: null, detailFailed: false };
+    const base = { next, account, detail: null, detailFailed: false, focus };
     if (accountId === null || !isGoalId(state.goal)) return base;
     let detail;
     try {
@@ -451,6 +566,34 @@ const view = {
       const detail = shownDetail(ctx.data, ctx.state);
       if (!isText(dataset.skill) || panelSkill(detail) !== dataset.skill) return undefined;
       return ctx.navigate('skilling', openSkillPatch(detail.accountId, dataset.skill));
+    },
+
+    // A boss of the focus section: its page in the Bosses view, for the account of the steps. Not
+    // goal-boss, which early-returns unless a detail page is open, so it would no-op in the list.
+    'focus-boss'(ctx, dataset) {
+      const next = ctx.data?.next;
+      if (!isRecord(next) || !isText(next.accountId) || !isText(dataset.bossKey)) return undefined;
+      return ctx.navigate('bosses', openBossPatch(next.accountId, dataset.bossKey));
+    },
+
+    // A skill of the focus section: its page in the Skilling view, for the account of the steps.
+    'focus-skill'(ctx, dataset) {
+      const next = ctx.data?.next;
+      if (!isRecord(next) || !isText(next.accountId) || !isText(dataset.skill)) return undefined;
+      return ctx.navigate('skilling', openSkillPatch(next.accountId, dataset.skill));
+    },
+
+    // "Choose a new focus": clears the stored focus of the account of the steps (the main process
+    // checks the id and throws on undefined), then shows the view again — the list, with no focus
+    // section. The view is shown again even when clearing failed.
+    async 'clear-focus'(ctx) {
+      const next = ctx.data?.next;
+      if (!isRecord(next) || !isText(next.accountId)) return;
+      try {
+        await ctx.api.account.setFocus(null, next.accountId);
+      } finally {
+        await ctx.reload();
+      }
     },
 
     // The controls of the setup of a page, as the Bosses and the Slayer view have them. The mode is a

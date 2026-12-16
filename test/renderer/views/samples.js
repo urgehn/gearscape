@@ -1458,6 +1458,42 @@ export function nextSample(kind) {
   return structuredClone(NEXT_SAMPLES[kind]());
 }
 
+// The focus plans (Focus V1, task 11) that ride along on data.focus (api.progress.focus()): a boss
+// being worked on, with a boss step, a setup step and a skill step to do and an unknown to answer,
+// its optional upgrade line the Premium note; and a boss that is prepared, which says so and offers a
+// new focus and a way to its setup. Every sentence is a reason of the catalogue; the ids are the
+// sample account's. These exercise the focus section's rows, controls and links.
+const FOCUS_PLANS = () => [
+  {
+    target: { kind: 'boss', key: 'vorkath' },
+    title: 'Vorkath',
+    state: 'needs-input',
+    freshness: { bank: { source: 'exporter', at: SYNCED }, equipment: null, inventory: null },
+    doNext: [
+      { id: 'boss:vorkath', kind: 'boss', bossKey: 'vorkath', reason: reason('FOCUS_REVIEW_SETUP') },
+      { id: 'focus:setup', kind: 'setup', bossKey: 'vorkath', reason: reason('FOCUS_SETUP_COVERAGE', { filled: 2, listed: 5 }) },
+      { id: 'skill:agility', kind: 'skill', skill: 'agility', reason: reason('FOCUS_REVIEW_SETUP') },
+    ],
+    needsInput: [{ id: 'boss:vorkath', kind: 'boss', bossKey: 'vorkath', reason: reason('FOCUS_REVIEW_SETUP') }],
+    optional: { premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') },
+  },
+  {
+    target: { kind: 'boss', key: 'vorkath' },
+    title: 'Vorkath',
+    state: 'prepared',
+    freshness: { bank: null, equipment: null, inventory: null },
+    doNext: [],
+    needsInput: [],
+    optional: null,
+  },
+];
+
+// → Next steps data for the renderer tests with a focus plan riding along, each over the list of the
+// sample account. A new object on every call.
+export function nextFocusSamples() {
+  return FOCUS_PLANS().map((focus) => ({ ...nextSample('list'), focus }));
+}
+
 // === Quests & Diaries ===
 // The three tabs' views (plan 5.7) are built from the progress fixtures as the engines build them
 // (questsView, diariesView and combatView of src/shared/progress), for the sample account in a form
