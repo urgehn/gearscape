@@ -4927,6 +4927,46 @@ describe('engines: progress', () => {
     expect(view).toBeTruthy();
   });
 
+  // The account of progressWorld() with a boss in focus: the boss the first claim of Upgrades is made at.
+  async function focusedOnBoss(isUnlocked) {
+    const base = goalAccount('mid', 'full');
+    const open = progressWorld({ account: base });
+    const view = await open.engines.upgrades(open.id);
+    const activityId = view.groups.flatMap((group) => group.entries).flatMap((entry) => entry.at)[0].activityId;
+    const key = activityId.slice('boss:'.length);
+    const account = { ...base, manual: { ...base.manual, focus: { v: 1, target: { kind: 'boss', key }, setAt: 1 } } };
+    return { ...world({ account, tables: progressTables(), values: progressValues(), isUnlocked }), key, activityId };
+  }
+
+  it('engines: focus() of a free account says the optional line is Premium and gives no upgrade', async () => {
+    const { engines, id, key } = await focusedOnBoss(() => false);
+    const plan = await engines.focus(id);
+    expect(plan.target).toEqual({ kind: 'boss', key });
+    expect(['prepared', 'completed', 'gone']).not.toContain(plan.state);
+    expect(plan.optional).toEqual({ premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') });
+    expect(plan.optional.entries).toBeUndefined();
+  });
+
+  it('engines: focus() of a Premium account gives at most three upgrades, all at the boss in focus', async () => {
+    const { engines, id, activityId } = await focusedOnBoss(() => true);
+    const plan = await engines.focus(id);
+    expect(plan.optional.premium).toBe(true);
+    expect(plan.optional.entries.length).toBeGreaterThan(0);
+    expect(plan.optional.entries.length).toBeLessThanOrEqual(3);
+    for (const entry of plan.optional.entries) expect(entry.at.some((at) => at.activityId === activityId)).toBe(true);
+    expect(await engines.focus(id)).toBe(plan);
+  });
+
+  it('engines: focus() is null without a focus or an account, and has no optional line for a goal that is done', async () => {
+    const base = goalAccount('mid', 'full');
+    const none = progressWorld({ account: { ...base, manual: { ...base.manual, focus: null } } });
+    expect(await none.engines.focus(none.id)).toBeNull();
+    expect(await none.engines.focus('rsn:nobody')).toBeNull();
+    const target = { kind: 'goal', goalId: 'quest:cook-s-assistant' };
+    const done = progressWorld({ account: { ...base, manual: { ...base.manual, focus: { v: 1, target, setAt: 1 } } } });
+    expect((await done.engines.focus(done.id)).optional).toBeNull();
+  });
+
   it('engines: progress() carries a focus summary of the chosen goal, and null without a focus', async () => {
     const base = goalAccount('mid', 'full');
     const none = progressWorld({ account: { ...base, manual: { ...base.manual, focus: null } } });

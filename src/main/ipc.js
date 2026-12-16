@@ -42,6 +42,7 @@ export const CHANNELS = Object.freeze({
   upgradesGet: 'gs:upgrades:get',
   travelGet: 'gs:travel:get',
   progressNext: 'gs:progress:next',
+  progressFocus: 'gs:progress:focus',
   progressGoal: 'gs:progress:goal',
   progressQuests: 'gs:progress:quests',
   progressDiaries: 'gs:progress:diaries',
@@ -454,6 +455,12 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.progressNext]() {
       const id = activeId();
       return id === null ? null : engines.progress(id);
+    },
+
+    // The plan of the focus of the active account, its optional upgrade line resolved.
+    [CHANNELS.progressFocus]() {
+      const id = activeId();
+      return id === null ? null : engines.focus(id);
     },
 
     [CHANNELS.progressGoal](asked) {

@@ -1804,6 +1804,36 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return found.made.goals.some((goal) => goal.id === target.goalId);
   }
 
+  // → FocusPlan | null (no such account, or no focus): the plan of the progress build with its
+  // optional line resolved. A locked account is told that full equipment suggestions are Premium and
+  // is given none; the Upgrades list is built only for an unlocked one, and then only the first three
+  // claims that lead to the target are kept. A target that is prepared, done or gone has no line.
+  // Kept with the progress build for as long as the lock and the Upgrades list it was made from stay
+  // the same.
+  async function focus(accountId) {
+    const found = await progressFor(accountId);
+    if (found === null) return null;
+    const { made } = found;
+    const plan = made.focusPlan;
+    if (plan === null) return null;
+    if (plan.state === 'prepared' || plan.state === 'completed' || plan.state === 'gone') return { ...plan, optional: null };
+    const unlocked = isUnlocked();
+    const view = unlocked ? await upgrades(accountId) : null;
+    if (made.focusResolved?.unlocked === unlocked && made.focusResolved.view === view) return made.focusResolved.plan;
+    let optional;
+    if (!unlocked || view === null || view.locked) {
+      optional = { premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') };
+    } else {
+      const { target } = plan;
+      const wanted = target.kind === 'boss' ? bossActivityId(target.key) : null;
+      const entries = (view.groups ?? []).flatMap((group) => group.entries ?? []).filter((entry) =>
+        (target.kind === 'boss' ? (entry.at ?? []).some((at) => at.activityId === wanted) : entry.goalId === target.goalId)).slice(0, 3);
+      optional = { premium: true, entries };
+    }
+    made.focusResolved = { unlocked, view, plan: { ...plan, optional } };
+    return made.focusResolved.plan;
+  }
+
   // Builds what hangs on the datasets alone, so that the first list does not have to. Never
   // rejects: whatever goes wrong here goes wrong again, and is reported, when a view asks.
   async function warm() {
@@ -1939,5 +1969,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown };
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus };
 }

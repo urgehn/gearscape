@@ -100,6 +100,7 @@ contextBridge.exposeInMainWorld('gearscape', {
     // Next steps, the page of one goal ('quest:<slug>', 'diary:<area>:<tier>', … or
     // 'slayer:current'), and the three tabs of Quests & Diaries, for the active account.
     next: call(CHANNELS.progressNext),
+    focus: call(CHANNELS.progressFocus),
     goal: (goalId) => ipcRenderer.invoke(CHANNELS.progressGoal, { goalId }),
     quests: call(CHANNELS.progressQuests),
     diaries: call(CHANNELS.progressDiaries),

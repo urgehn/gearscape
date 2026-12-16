@@ -134,6 +134,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     upgrades: vi.fn(async (id) => ({ accountId: id, state: 'ok', groups: [] })),
     travel: vi.fn(async (id, asked) => ({ accountId: id, asked })),
     progress: vi.fn(async (id) => ({ accountId: id, groups: [] })),
+    focus: vi.fn(async (id) => ({ accountId: id, optional: null })),
     // A goal the data has: one of GOALS.
     goal: vi.fn(async (id, goalId) => (GOALS.includes(goalId) ? { accountId: id, goal: { id: goalId }, panel: null } : null)),
     quests: vi.fn(async (id) => ({ accountId: id, rows: [] })),
@@ -218,6 +219,7 @@ describe('channel names', () => {
       upgradesGet: 'gs:upgrades:get',
       travelGet: 'gs:travel:get',
       progressNext: 'gs:progress:next',
+      progressFocus: 'gs:progress:focus',
       progressGoal: 'gs:progress:goal',
       progressQuests: 'gs:progress:quests',
       progressDiaries: 'gs:progress:diaries',
@@ -230,7 +232,7 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(38);
+    expect(Object.keys(CHANNELS)).toHaveLength(39);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -910,6 +912,7 @@ describe('skilling', () => {
 describe('progress', () => {
   const VIEWS = [
     ['progressNext', 'progress', { accountId: ID, groups: [] }],
+    ['progressFocus', 'focus', { accountId: ID, optional: null }],
     ['progressQuests', 'quests', { accountId: ID, rows: [] }],
     ['progressDiaries', 'diaries', { accountId: ID, areas: [] }],
     ['progressCombat', 'combat', { accountId: ID, tiers: [] }],
