@@ -24,6 +24,27 @@ export function ageText(source, at, now) {
 // rule of the chip's dot. Data without a moment is not called old.
 export const isStale = (at, now) => Number.isFinite(at) && at > 0 && now - at > STALE_MS;
 
+// The account's own gear and wealth, with the top bar's labels for them. These are what the
+// exporter writes, and read as fresh when they are a week old they mislead the most: "synced now"
+// must never be taken to mean the bank is fresh. The quieter sections (quests, personal bests, \u2026)
+// are left to the Sources panel, so the bar is not amber forever over a figure that rarely matters
+// at a glance.
+export const CRITICAL_SECTIONS = [['bank', 'Bank'], ['equipment', 'Worn gear'], ['inventory', 'Inventory']];
+
+// The oldest critical section of `sections` (a map name -> { source, at, ... } | undefined, such as
+// an account's sections) that is older than a day, as { label, source, at }, or null when none is.
+// `at` is the moment the data was captured, not the moment the app last read the file, so this is
+// how old the data itself is.
+export function oldestStale(sections, now) {
+  if (sections === null || typeof sections !== 'object') return null;
+  let oldest = null;
+  for (const [key, label] of CRITICAL_SECTIONS) {
+    const section = sections[key];
+    if (section && isStale(section.at, now) && (oldest === null || section.at < oldest.at)) oldest = { label, source: section.source, at: section.at };
+  }
+  return oldest;
+}
+
 // `at` and `now` are epoch milliseconds. `label` is optional and names what
 // the chip is about ("Bank") where the place it stands in does not say so.
 export function freshnessChip({ label, source, at }, now) {

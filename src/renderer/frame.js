@@ -7,7 +7,7 @@ import { formatAge, formatNumber } from '../shared/format.js';
 import { accountMenu } from './components/accountMenu.js';
 import { versionLine } from './components/appVersion.js';
 import { emptyState } from './components/emptyState.js';
-import { ageText, isStale } from './components/freshnessChip.js';
+import { ageText, oldestStale } from './components/freshnessChip.js';
 import { reasonList } from './components/reasonLine.js';
 import { html, raw } from './html.js';
 
@@ -58,27 +58,6 @@ export function focusSelector(element) {
 
 const PROVIDER_LABELS = { hiscores: 'Hiscores', runelite: 'RuneLite', exporter: 'Account Data Exporter' };
 
-// The account's own gear and wealth, with the top bar's labels for them. These are what the
-// exporter writes, and read as fresh when they are a week old they mislead the most: "synced now"
-// must never be taken to mean the bank is fresh. The quieter sections (quests, personal bests, \u2026)
-// are left to the Sources panel, so the bar is not amber forever over a figure that rarely matters
-// at a glance.
-const CRITICAL_SECTIONS = [['bank', 'Bank'], ['equipment', 'Worn gear'], ['inventory', 'Inventory']];
-
-// The oldest critical section of the account that is older than a day, as { label, section }, or
-// null when none is. `at` is the moment the data was captured, not the moment the app last read
-// the file, so this is how old the data itself is.
-function oldestStale(account, now) {
-  const sections = account !== null && typeof account === 'object' && typeof account.sections === 'object' ? account.sections : null;
-  if (sections === null) return null;
-  let oldest = null;
-  for (const [key, label] of CRITICAL_SECTIONS) {
-    const section = sections[key];
-    if (section && isStale(section.at, now) && (oldest === null || section.at < oldest.section.at)) oldest = { label, section };
-  }
-  return oldest;
-}
-
 // The one line of sync status in the topbar. sync is the SyncState of the main process, or null
 // before the first one arrived. busy: a refresh the user asked for is running. account: the active
 // account's { sections } (as the Sources panel takes it), so the bar can tell "the app read the
@@ -101,9 +80,9 @@ export function syncStatus(sync, now, busy = false, account = null) {
 
   const latest = Math.max(0, ...providers.map((provider) => (Number.isFinite(provider.at) ? provider.at : 0)));
   if (latest > 0) {
-    const stale = oldestStale(account, now);
+    const stale = oldestStale(account?.sections ?? null, now);
     if (stale !== null) {
-      return { text: `Synced ${formatAge(latest, now)} \u00b7 ${stale.label} ${ageText(stale.section.source, stale.section.at, now)}`, tone: 'stale' };
+      return { text: `Synced ${formatAge(latest, now)} \u00b7 ${stale.label} ${ageText(stale.source, stale.at, now)}`, tone: 'stale' };
     }
     return { text: `Synced ${formatAge(latest, now)}`, tone: 'ok' };
   }
