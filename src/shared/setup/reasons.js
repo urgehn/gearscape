@@ -1504,12 +1504,22 @@ const CATALOGUE = {
 
   // The focus plan.
   FOCUS_SETUP_COVERAGE: ['ACCOUNT', 'info', 'filled listed', '', 'Your synced bank covers {filled} of {listed} setup slots.'],
-  FOCUS_PREPARED: ['RULE', 'info', '', '', 'Preparation complete — no remaining access or setup gap.'],
+  // The text is generic (no gear word) because a skilling boss reaches prepared with no gear to judge.
+  FOCUS_PREPARED: ['RULE', 'info', '', '', "You're ready — nothing left to prepare."],
   FOCUS_COMPLETED: ['RULE', 'info', '', '', 'Done.'],
   FOCUS_OPTIONAL_PREMIUM: ['RULE', 'info', '', '', 'Full equipment suggestions are part of GearScape Premium.'],
   FOCUS_GONE: ['RULE', 'info', '', '', 'This focus is no longer available. Choose a new one.'],
+  // A goal that meets every requirement but has not been started (goal-only; distinct from prepared).
+  FOCUS_READY: ['RULE', 'info', '', '', "You meet every requirement — ready to start."],
   FOCUS_REVIEW_SETUP: ['RULE', 'info', '', '', 'Review your setup for this boss.'],
 };
+
+// The one state→reason map the dashboard and the next-steps Focus section both read, so a settled
+// focus says the identical sentence in both places. 'active' and 'needs-input' are not here: they
+// are built from the plan's own steps, not a fixed sentence.
+export const FOCUS_STATE_REASON = Object.freeze({
+  prepared: 'FOCUS_PREPARED', completed: 'FOCUS_COMPLETED', gone: 'FOCUS_GONE', ready: 'FOCUS_READY',
+});
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
 

@@ -338,6 +338,7 @@ const CATALOGUE = [
   'FOCUS_COMPLETED RULE info',
   'FOCUS_OPTIONAL_PREMIUM RULE info',
   'FOCUS_GONE RULE info',
+  'FOCUS_READY RULE info',
   'FOCUS_REVIEW_SETUP RULE info',
 ].map((line) => line.split(' '));
 
@@ -2153,10 +2154,11 @@ const SENTENCES = [
   ['UPGRADE_EARN_STEP', { step: 'unknown' }, 'Its goal stands in Next steps under State not known.'],
   // The focus plan.
   ['FOCUS_SETUP_COVERAGE', { filled: 5, listed: 11 }, 'Your synced bank covers 5 of 11 setup slots.'],
-  ['FOCUS_PREPARED', {}, 'Preparation complete \u2014 no remaining access or setup gap.'],
+  ['FOCUS_PREPARED', {}, "You're ready \u2014 nothing left to prepare."],
   ['FOCUS_COMPLETED', {}, 'Done.'],
   ['FOCUS_OPTIONAL_PREMIUM', {}, 'Full equipment suggestions are part of GearScape Premium.'],
   ['FOCUS_GONE', {}, 'This focus is no longer available. Choose a new one.'],
+  ['FOCUS_READY', {}, 'You meet every requirement \u2014 ready to start.'],
   ['FOCUS_REVIEW_SETUP', {}, 'Review your setup for this boss.'],
 ];
 
@@ -2196,8 +2198,9 @@ describe('reasons: the catalogue', () => {
     // table for modest gear (VARIANT_PAST).
     // The full trip adds ten: 3 of the setups that are for a Slayer task (HELMET_PROTECTS, in 9.2;
     // TASK_ONLY and TASK_FOR, in 9.5), and 7 of the full trip (TRIP_FILLED to TRIP_SLOT, in 9.6).
-    expect(codes).toHaveLength(290);
-    expect(new Set(codes).size).toBe(290);
+    // Focus V1's ready state adds one (FOCUS_READY): 290 + 1.
+    expect(codes).toHaveLength(291);
+    expect(new Set(codes).size).toBe(291);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

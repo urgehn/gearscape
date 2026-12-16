@@ -776,10 +776,22 @@ describe('next view: the focus section', () => {
     expect(gone).toContain('data-action="clear-focus"');
   });
 
+  it('a ready goal focus says its state, offers an open-goal button and a new focus, and puts the goal on screen', () => {
+    const data = withFocus(focusPlan({ state: 'ready', doNext: [], needsInput: [], optional: null }));
+    const section = focusCardOf(data);
+    expect(section).toContain(sentence(reason('FOCUS_READY')));
+    expect(section).toContain(`data-action="open-goal" data-goal="${GOAL_ID}"`);
+    expect(section).toContain('data-action="clear-focus"');
+    expect(section).not.toContain('focus-doNext');
+    expect(section).not.toContain('focus-needsInput');
+    // The Open button no-ops unless the target goal is in the on-screen set.
+    expect(goalsOnScreen(data, {}).has(GOAL_ID)).toBe(true);
+  });
+
   it('resolves the optional upgrade line: a Premium note, a quiet empty line, or up to three entries', () => {
     expect(focusCardOf(withFocus(focusPlan({ optional: { premium: false, note: reason('FOCUS_OPTIONAL_PREMIUM') } }))))
       .toContain(sentence(reason('FOCUS_OPTIONAL_PREMIUM')));
-    expect(focusCardOf(withFocus(focusPlan({ optional: { premium: true, entries: [] } })))).toContain('No suggestions for this target.');
+    expect(focusCardOf(withFocus(focusPlan({ optional: { premium: true, entries: [] } })))).toContain('No upgrade suggestions for this focus right now.');
     const entries = [
       { name: 'Twisted bow', price: 1_200_000_000 },
       { name: 'Scythe of Vitur', price: 800_000_000 },

@@ -729,14 +729,20 @@ describe('Dashboard composition', () => {
       expect(render(withFocus(focusOf({ doNextCount: 12 })))).toContain('12 steps');
     });
 
-    it('dashboard: a focus without old data has no chip; a settled focus says its state, not a count', () => {
+    it('dashboard: a focus without old data has no chip; a settled focus says its state (from the catalogue), not a count', () => {
       const fresh = render(withFocus(focusOf({ freshness: { bank: { source: 'exporter', at: NOW }, equipment: null, inventory: null } })));
       expect(fresh).not.toContain('chip-label');
-      for (const state of ['prepared', 'completed', 'gone']) {
+      const CODES = { prepared: 'FOCUS_PREPARED', completed: 'FOCUS_COMPLETED', gone: 'FOCUS_GONE', ready: 'FOCUS_READY' };
+      for (const [state, code] of Object.entries(CODES)) {
         const markup = render(withFocus(focusOf({ state })));
         expect(markup).not.toMatch(/\d+ steps?/);
         expect(markup).toContain('Vorkath');
+        // Identical wording to the next-steps Focus section: the shared reason catalogue.
+        expect(markup).toContain(sentence(reason(code)));
       }
+      // Spot-check the exact approved copy of the two that changed / were added.
+      expect(render(withFocus(focusOf({ state: 'prepared' })))).toContain(sentence(reason('FOCUS_PREPARED')));
+      expect(render(withFocus(focusOf({ state: 'ready' })))).toContain(sentence(reason('FOCUS_READY')));
     });
 
     it('dashboard: no focus renders nothing and the rest of the page stays', () => {

@@ -14,6 +14,7 @@ import { BUILD } from '../../shared/build.js';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
 import { DASHBOARD_SHOWN } from '../../shared/progress/rank.js';
+import { FOCUS_STATE_REASON, reason, reasonSentence } from '../../shared/setup/reasons.js';
 import { newsCard } from '../components/appVersion.js';
 import { bossFacts, openButton } from '../components/bossRow.js';
 import { oldestStale, staleChip } from '../components/freshnessChip.js';
@@ -103,23 +104,17 @@ function taskPart(data, accountId, now) {
   return html`${withoutTier(view) ? slayerNotice(view) : ''}${taskStrip(view, now, unlocked)}`;
 }
 
-// What a focus that is no longer being worked on says in place of a count.
-const FOCUS_STATE_LINE = {
-  prepared: 'You are set up for this.',
-  completed: 'You are done with this.',
-  gone: 'This is no longer available.',
-};
-
-// The focus in one line: its title, how many things there are to do (or, for a focus that is set up,
-// done or gone, one sentence), the chip of the oldest critical data when it is old, and the two ways
-// to the plan. Nothing where the focus is not known (an older answer has none).
+// The focus in one line: its title, how many things there are to do (or, for a focus that is ready,
+// set up, done or gone, one sentence from the shared reason catalogue — the identical wording the
+// next-steps Focus section uses), the chip of the oldest critical data when it is old, and the two
+// ways to the plan. Nothing where the focus is not known (an older answer has none).
 export function focusPart(data, accountId, now) {
   const next = ofAccount(data.next, accountId);
   const focus = next?.focus;
   if (focus == null) return '';
-  const settled = FOCUS_STATE_LINE[focus.state];
+  const code = FOCUS_STATE_REASON[focus.state];
   const count = Number.isFinite(focus.doNextCount) ? focus.doNextCount : 0;
-  const status = settled ?? `${formatNumber(count)} ${count === 1 ? 'step' : 'steps'} to do`;
+  const status = code ? reasonSentence(reason(code), { now }) : `${formatNumber(count)} ${count === 1 ? 'step' : 'steps'} to do`;
   const stale = oldestStale(focus.freshness, now);
   return html`<section class="card dash-focus"><span class="dash-focus-title">${focus.title}</span><span class="dash-focus-status">${status}</span>${
     stale === null ? '' : staleChip(stale, now)

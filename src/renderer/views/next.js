@@ -15,7 +15,7 @@ import '../styles/progress.css';
 import { isUnlockId } from '../../shared/account.js';
 import { formatGp, formatNumber } from '../../shared/format.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
-import { reason } from '../../shared/setup/reasons.js';
+import { FOCUS_STATE_REASON, reason } from '../../shared/setup/reasons.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
@@ -45,15 +45,15 @@ const CHIP_SECTIONS = [['skills', 'Skills'], ['bank', 'Bank'], ['quests', 'Quest
 const NO_ACCOUNT_TEXT = 'The next steps of an account are shown here once an account is connected.';
 const DETAIL_FAILED = 'This step could not be shown because of an error in GearScape. The rest of the page is not affected.';
 
-// The focus section (Focus V1): its heading, the labels of its controls, the quiet line where a
-// Premium list leads nowhere, and the reason codes for a focus that is set up, done or gone. The
+// The focus section (Focus V1): its heading, the labels of its controls, and the quiet line where a
+// Premium list leads nowhere. The sentence of a settled focus (ready, set up, done or gone) comes
+// from FOCUS_STATE_REASON in reasons.js, shared with the dashboard so both say the same thing. The
 // steps whose kind puts them in the on-screen sets (the others navigate and need no membership).
 const FOCUS_TITLE = 'Focus';
 const FOCUS_OPEN = 'Open';
 const FOCUS_OPEN_SETUP = 'Open setup';
 const FOCUS_CLEAR = 'Choose a new focus';
-const FOCUS_NO_SUGGESTIONS = 'No suggestions for this target.';
-const FOCUS_SETTLED_REASON = Object.freeze({ prepared: 'FOCUS_PREPARED', completed: 'FOCUS_COMPLETED', gone: 'FOCUS_GONE' });
+const FOCUS_NO_SUGGESTIONS = 'No upgrade suggestions for this focus right now.';
 const FOCUS_SET_KINDS = ['goal', 'mark', 'questState'];
 const isPrice = (value) => typeof value === 'number' && Number.isFinite(value) && value > 0;
 
@@ -116,9 +116,15 @@ export function listedGoals(next, state) {
 function focusStepGoals(data) {
   const focus = data?.focus;
   if (!isRecord(focus)) return [];
-  return [...records(focus.doNext), ...records(focus.needsInput)]
+  const goals = [...records(focus.doNext), ...records(focus.needsInput)]
     .filter((step) => FOCUS_SET_KINDS.includes(step.kind))
     .map((step) => ({ id: step.goalId ?? step.id, control: isRecord(step.control) ? step.control : null }));
+  // A ready goal has no steps, so its Open-the-goal button would no-op; add the target goal itself so
+  // it is on screen (the list path, as above, where goalsOnScreen reads this).
+  if (focus.state === 'ready' && focus.target?.kind === 'goal' && isGoalId(focus.target.goalId)) {
+    goals.push({ id: focus.target.goalId, control: null });
+  }
+  return goals;
 }
 
 // The GoalDetail on screen: the page of the step the state names, for the account of the steps; null
@@ -302,20 +308,26 @@ const focusHead = (focus) => html`<div class="card-header"><div class="card-titl
 
 const clearFocusButton = () => html`<button type="button" class="btn btn-sm focus-clear" data-action="clear-focus">${FOCUS_CLEAR}</button>`;
 
-// The focus plan at the top of the list (Focus V1): a focus that is set up, done or gone says one
-// sentence and offers a new focus (a prepared focus also a way to its setup); a focus being worked on
-// lists what to do now then the unknowns to answer, its optional upgrade line, and the chip of the
-// oldest critical data when it is old. Nothing where the account has no focus (null or undefined).
+// The goal a ready focus opens: the stored goal target, when it is a goal with a valid id. null for
+// any other state or target, so only a ready goal focus shows the Open-the-goal button.
+const focusGoalId = (focus) => (focus?.state === 'ready' && focus.target?.kind === 'goal' && isGoalId(focus.target.goalId) ? focus.target.goalId : null);
+
+// The focus plan at the top of the list (Focus V1): a focus that is ready, set up, done or gone says
+// one sentence and offers a new focus (a prepared focus also a way to its setup, a ready goal a way to
+// open the goal); a focus being worked on lists what to do now then the unknowns to answer, its
+// optional upgrade line, and the chip of the oldest critical data when it is old. Nothing where the
+// account has no focus (null or undefined).
 function focusCard(data, state) {
   const focus = data.focus;
   if (focus == null) return '';
   const { now } = state;
-  const settled = typeof focus.state === 'string' && Object.hasOwn(FOCUS_SETTLED_REASON, focus.state) ? FOCUS_SETTLED_REASON[focus.state] : undefined;
+  const settled = typeof focus.state === 'string' && Object.hasOwn(FOCUS_STATE_REASON, focus.state) ? FOCUS_STATE_REASON[focus.state] : undefined;
   if (settled !== undefined) {
     const bossKey = focus.state === 'prepared' ? focusBossKey(focus) : null;
+    const goalId = focusGoalId(focus);
     return html`<section class="card next-focus" id="next-focus">${focusHead(focus)}<div class="focus-body">${quietReasonLine(reason(settled), now)}<div class="focus-controls">${
       bossKey === null ? '' : html`<button type="button" class="btn btn-sm focus-open" data-action="focus-boss" data-boss-key="${bossKey}">${FOCUS_OPEN_SETUP}</button>`
-    }${clearFocusButton()}</div></div></section>`;
+    }${goalId === null ? '' : html`<button type="button" class="btn btn-sm focus-open" data-action="open-goal" data-goal="${goalId}">${FOCUS_OPEN}</button>`}${clearFocusButton()}</div></div></section>`;
   }
   const stale = oldestStale(focus.freshness, now);
   const doNext = records(focus.doNext).map((step, i) => focusRow(step, now, { id: `focus-doNext-${i}` }));
