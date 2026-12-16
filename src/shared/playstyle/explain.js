@@ -33,7 +33,7 @@ export function factLines(row) {
   const out = [];
   if (!row) return out;
   if (row.wilderness) out.push(line('fact', 'This fight is in the Wilderness — you can be attacked and lose items here.'));
-  if (row.onTask) out.push(line('fact', 'This is your current Slayer task.'));
+  if (row.onTask === true) out.push(line('fact', 'This is your current Slayer task.'));
   if (row.state === 'ready') out.push(line('fact', 'Your gear and stats cover the usual setup.'));
   else if (row.state === 'caution') out.push(line('fact', 'You can take this on, with a few gaps in the usual setup.'));
   else if (row.state === 'locked') out.push(line('fact', 'Some requirements for this are not met yet.'));

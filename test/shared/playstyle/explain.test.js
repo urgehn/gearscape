@@ -18,6 +18,10 @@ describe('factLines', () => {
     expect(ready.some((l) => /Slayer task/.test(l.text))).toBe(true);
     expect(ready.some((l) => /cover the usual setup/.test(l.text))).toBe(true);
   });
+
+  it("does not claim a Slayer task when onTask is 'unknown'", () => {
+    expect(factLines({ state: 'ready', onTask: 'unknown' }).some((l) => /Slayer task/.test(l.text))).toBe(false);
+  });
 });
 
 describe('youLines', () => {

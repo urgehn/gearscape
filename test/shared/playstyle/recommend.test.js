@@ -70,6 +70,15 @@ describe('ordering within a lane', () => {
   });
 });
 
+describe('onTask normalisation', () => {
+  it("treats a row onTask of 'unknown' as not on task", () => {
+    const rows = [row('a', 'ready', { onTask: 'unknown' })];
+    const { lanes } = buildRecommendations({ rows });
+    expect(lanes.ready[0].onTask).toBe(false);
+    expect(lanes.ready[0].why.some((l) => /Slayer task/.test(l.text))).toBe(false);
+  });
+});
+
 describe('cold start explanations', () => {
   it('a fresh account gets fact-only why lines', () => {
     const rows = [row('a', 'ready', { onTask: true })];

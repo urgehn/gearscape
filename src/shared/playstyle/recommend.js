@@ -44,7 +44,7 @@ function scoreOf(row, { preferences, traits, favourite, accepted }) {
   let score = STATE_BASE[row.state] ?? STATE_BASE.unknown;
   if (favourite) score += W.favourite;
   if (accepted) score += W.accepted;
-  if (row.onTask) score += W.onTask;
+  if (row.onTask === true) score += W.onTask;
   const p = preferences ?? {};
   if (p.style && traits.style === p.style) score += W.style;
   if (p.social && traits.social && (p.social === traits.social || p.social === 'either')) score += W.social;
@@ -110,7 +110,7 @@ export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
       tier: row.tier ?? null,
       state: row.state ?? 'unknown',
       wilderness: Boolean(row.wilderness),
-      onTask: Boolean(row.onTask),
+      onTask: row.onTask === true, // the row's onTask may be 'unknown'; only a firm yes counts
       favourite,
       score,
       decision: latestDecision,
