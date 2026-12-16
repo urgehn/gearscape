@@ -1906,7 +1906,7 @@ describe('buildSetup: set tabs', () => {
       ],
       crystal: [reason('SET_EFFECT', {
         set: 'crystal armour',
-        effect: 'Each crystal armour piece has a bonus effect when equipped to give a damage and accuracy increase to the crystal bow and bow of Faerdhinen, adding up to a total 15% damage and 30% accuracy bonus when the full set is equipped.',
+        effect: 'Each piece of crystal armour boosts the crystal bow and the bow of Faerdhinen; with the whole set worn the boost reaches 15% to damage and 30% to accuracy.',
       }, CRYSTAL)],
     };
     for (const tab of tabs) {

@@ -67,7 +67,7 @@
       "clashes": ["taskHeadgear"],
       "brokenCounts": false,
       "effect": {
-        "any": "Each crystal armour piece has a bonus effect when equipped to give a damage and accuracy increase to the crystal bow and bow of Faerdhinen, adding up to a total 15% damage and 30% accuracy bonus when the full set is equipped."
+        "any": "Each piece of crystal armour boosts the crystal bow and the bow of Faerdhinen; with the whole set worn the boost reaches 15% to damage and 30% to accuracy."
       },
       "enhancedEffect": null,
       "evidence": [
@@ -120,7 +120,7 @@
       "clashes": ["taskHeadgear"],
       "brokenCounts": false,
       "effect": {
-        "any": "Acid spit: The shaman spits a large ball of acid at the player's current location. Wearing the full tier 5 Shayzien set negates all damage done by this attack, though you can still be poisoned."
+        "any": "Acid spit: the full tier 5 Shayzien set stops all damage from a Lizardman shaman's acid spit, though it can still poison you."
       },
       "enhancedEffect": null,
       "evidence": [
@@ -147,7 +147,7 @@
       "clashes": ["taskHeadgear"],
       "brokenCounts": false,
       "effect": {
-        "any": "When the full set of Justiciar armour is equipped, the player gains a set effect that reduces all combat damage outside of PvP and typeless damage."
+        "any": "With the full Justiciar set worn, the player takes less of all combat damage outside PvP, and less typeless damage too."
       },
       "enhancedEffect": null,
       "evidence": [
@@ -171,7 +171,7 @@
       "enhancer": null,
       "clashes": ["taskHeadgear"],
       "brokenCounts": false,
-      "effect": { "any": "When the full set of obsidian armour is worn, a 10% damage and accuracy bonus is applied to obsidian melee weapons." },
+      "effect": { "any": "With the full obsidian set worn, obsidian melee weapons gain a 10% boost to both damage and accuracy." },
       "enhancedEffect": null,
       "evidence": [
         { "page": "Obsidian armour" }
@@ -326,7 +326,7 @@
       "clashes": ["taskHeadgear"],
       "brokenCounts": true,
       "effect": {
-        "any": "When the dual macuahuitl is worn with all the blood moon armour pieces, the player gains the Bloodrager set effect where the dual macuahuitl has a 33% chance upon a successful hit to attack one tick earlier than usual, allowing the player to attack again after 3 ticks."
+        "any": "Bloodrager: with the dual macuahuitl and the full blood moon set worn, a successful hit has a 33% chance to come one tick sooner, so the dual macuahuitl attacks again after 3 ticks."
       },
       "enhancedEffect": null,
       "evidence": [
@@ -353,7 +353,7 @@
       "clashes": ["taskHeadgear"],
       "brokenCounts": true,
       "effect": {
-        "any": "Frostweaver: Gives the Blue Moon spear a chance to perform a melee attack instantly, without any action delays, after the player casts a spell that would bind, freeze or root a target."
+        "any": "Frostweaver: after the player casts a bind, freeze or root spell, the Blue Moon spear may land an instant melee hit with no delay."
       },
       "enhancedEffect": null,
       "evidence": [
@@ -379,7 +379,7 @@
       "enhancer": null,
       "clashes": ["taskHeadgear"],
       "brokenCounts": true,
-      "effect": { "any": "Eclipse: Successful attacks with the eclipse atlatl gives a 20% chance to inflict a burn on any non-immune target." },
+      "effect": { "any": "Eclipse: a successful hit from the eclipse atlatl has a 20% chance to set a burn on any target that is not immune." },
       "enhancedEffect": null,
       "evidence": [
         { "page": "Eclipse Moon armour" },

@@ -90,7 +90,7 @@ describe('equipment sets', () => {
     ]);
   });
 
-  it('equipmentSets: the effect lines are the wiki\'s words, with the page of each quote among the sources', () => {
+  it('equipmentSets: the effect lines read as sentences, with the page of each quote among the sources', () => {
     const { sets } = equipmentSets;
     expect(sets.void.effect.byClass.ranged).toBe('+10% to ranged damage and accuracy.');
     // What the Elite pieces add is a line of its own, for the two classes the wiki names.
@@ -101,7 +101,7 @@ describe('equipment sets', () => {
       page: 'Elite Void Knight equipment',
     });
     expect(IDS.filter((id) => sets[id].upgrade)).toEqual(['void']);
-    expect(sets.obsidian.effect).toEqual({ any: 'When the full set of obsidian armour is worn, a 10% damage and accuracy bonus is applied to obsidian melee weapons.' });
+    expect(sets.obsidian.effect).toEqual({ any: 'With the full obsidian set worn, obsidian melee weapons gain a 10% boost to both damage and accuracy.' });
     expect(sets.karil.enhancedEffect).toBe('25% chance of hitting twice with one attack. The second hit will deal half the damage of the first hit.');
     for (const id of IDS) {
       const pages = [...new Set(sets[id].evidence.map((entry) => entry.page))];
