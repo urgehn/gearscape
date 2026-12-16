@@ -238,6 +238,17 @@ const SECTION_READERS = { skills: levelsOf, slayer: taskOf };
 // cycle stores skills, quests and the Slayer task again under a new time and so raises the
 // revision; keyed by the revision, all rows would be built again three times a minute although
 // nothing they say has changed.
+// The manual fields the boss list and the setups read: everything but the Personal Playstyle
+// Advisor's own state (manual.playstyle). Editing a preference or logging a decision must not bust
+// the boss or setup caches, so that key is left out of the digest. A shallow clone, never a delete:
+// accounts handed out by the store are shared and read-only (accountStore.js).
+function dataManual(account) {
+  const manual = account?.manual;
+  if (manual === null || typeof manual !== 'object') return null;
+  const { playstyle, ...rest } = manual;
+  return rest;
+}
+
 export function accountDataKey(account) {
   const isAccount = account !== null && typeof account === 'object';
   if (isAccount && dataKeys.has(account)) return dataKeys.get(account);
@@ -250,7 +261,7 @@ export function accountDataKey(account) {
   const parts = [
     account?.id ?? null,
     DATA_SECTIONS.map(read),
-    account?.manual ?? null,
+    dataManual(account),
     bank?.at ?? null,
     bank?.source ?? null,
   ];

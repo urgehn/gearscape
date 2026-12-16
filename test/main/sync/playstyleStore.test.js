@@ -1,0 +1,159 @@
+// The account store's Personal Playstyle Advisor setters, and the cache-key guarantee that lets
+// them run without busting the boss/setup caches: accountDataKey must ignore manual.playstyle and
+// must never mutate the shared account object.
+import { mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { emptyAccount } from '../../../src/shared/account.js';
+import { createAccountStore } from '../../../src/main/sync/accountStore.js';
+import { accountDataKey } from '../../../src/main/engines.js';
+
+const T0 = Date.UTC(2026, 11, 17, 12, 0, 0);
+
+describe('accountDataKey excludes manual.playstyle', () => {
+  it('does not mutate the shared account, and strips playstyle for the digest', () => {
+    const account = emptyAccount('hash-1', 'Tester');
+    account.manual.playstyle.decisions.push({ ts: 1, target: 'zulrah', action: 'accept' });
+    const before = JSON.stringify(account.manual.playstyle);
+    accountDataKey(account);
+    // The playstyle data is still there afterwards — a shallow clone, never a delete on the live object.
+    expect(JSON.stringify(account.manual.playstyle)).toBe(before);
+  });
+
+  it('two accounts that differ only in playstyle hash the same', () => {
+    const a = emptyAccount('hash-2', 'Tester');
+    const b = emptyAccount('hash-2', 'Tester');
+    b.manual.playstyle.preferences.style = 'ranged';
+    b.manual.playstyle.decisions.push({ ts: 5, target: 'vorkath', action: 'reject', reason: 'taste' });
+    b.manual.playstyle.favourites.push('zulrah');
+    expect(accountDataKey(a)).toBe(accountDataKey(b));
+  });
+
+  it('an account with no playstyle key hashes the same as one with the empty playstyle (legacy back-compat)', () => {
+    const legacy = emptyAccount('hash-3', 'Tester');
+    delete legacy.manual.playstyle; // a file written before Layer 2a
+    const current = emptyAccount('hash-3', 'Tester');
+    expect(accountDataKey(legacy)).toBe(accountDataKey(current));
+  });
+
+  it('still changes when a non-playstyle manual field changes (cache stays correct)', () => {
+    const a = emptyAccount('hash-4', 'Tester');
+    const b = emptyAccount('hash-4', 'Tester');
+    b.manual.unusable = [4151];
+    expect(accountDataKey(a)).not.toBe(accountDataKey(b));
+  });
+});
+
+describe('playstyle store setters', () => {
+  let dir;
+  let clock;
+  let store;
+  const newStore = () => createAccountStore(dir, { now: () => clock });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-playstyle-'));
+    clock = T0;
+    store = newStore();
+    await store.load();
+    await store.apply({ accountHash: 'hash-9', rsn: 'Main' });
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const playstyle = () => store.get('hash-9').manual.playstyle;
+
+  it('merges stated preferences per key and persists across a reload', async () => {
+    await store.setPlaystylePreferences('hash-9', { style: 'magic', social: 'solo' });
+    await store.setPlaystylePreferences('hash-9', { style: 'ranged' }); // style changes, social stays
+    expect(playstyle().preferences).toEqual({ style: 'ranged', social: 'solo' });
+
+    const reloaded = newStore();
+    await reloaded.load();
+    expect(reloaded.get('hash-9').manual.playstyle.preferences).toEqual({ style: 'ranged', social: 'solo' });
+  });
+
+  it('appends a stamped decision and refuses a malformed one', async () => {
+    clock = T0 + 1000;
+    await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
+    clock = T0 + 2000;
+    await store.appendPlaystyleDecision('hash-9', { target: 'vorkath', action: 'reject', reason: 'taste' });
+    const before = playstyle().decisions.length;
+    await store.appendPlaystyleDecision('hash-9', { target: 'tob', action: 'reject' }); // no reason → refused
+    expect(playstyle().decisions.length).toBe(before);
+    expect(playstyle().decisions).toEqual([
+      { ts: T0 + 1000, target: 'zulrah', action: 'accept' },
+      { ts: T0 + 2000, target: 'vorkath', action: 'reject', reason: 'taste' },
+    ]);
+  });
+
+  it('toggles doing and favourites as sets', async () => {
+    await store.setPlaystyleDoing('hash-9', 'zulrah', true);
+    await store.setPlaystyleDoing('hash-9', 'zulrah', true); // idempotent
+    await store.setPlaystyleFavourite('hash-9', 'vorkath', true);
+    expect(playstyle().doing).toEqual(['zulrah']);
+    expect(playstyle().favourites).toEqual(['vorkath']);
+    await store.setPlaystyleDoing('hash-9', 'zulrah', false);
+    expect(playstyle().doing).toEqual([]);
+  });
+
+  it('clears by scope', async () => {
+    await store.setPlaystylePreferences('hash-9', { style: 'magic' });
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
+    await store.clearPlaystyle('hash-9', 'preferences');
+    expect(playstyle().preferences).toEqual({});
+    expect(playstyle().decisions).toHaveLength(1); // decisions untouched
+    await store.clearPlaystyle('hash-9', 'all');
+    expect(playstyle()).toEqual({ preferences: {}, decisions: [], favourites: [], doing: [] });
+  });
+
+  it('a no-op setter does not bump the revision', async () => {
+    const before = store.get('hash-9').revision;
+    await store.setPlaystyleDoing('hash-9', 'zulrah', false); // removing one not present
+    expect(store.get('hash-9').revision).toBe(before);
+  });
+
+  it('a setter for an unknown account returns null', async () => {
+    expect(await store.setPlaystylePreferences('nope', { style: 'magic' })).toBeNull();
+  });
+});
+
+describe('absorb folds playstyle on an rsn → hash merge', () => {
+  let dir;
+  let clock;
+  const newStore = () => createAccountStore(dir, { now: () => clock });
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-playstyle-merge-'));
+    clock = T0;
+  });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('unions decisions, favourites and doing; prefers the hash account preferences', async () => {
+    const store = newStore();
+    await store.load();
+    // An rsn-only account first learns the player's taste.
+    await store.apply({ rsn: 'Iron Main' }); // id rsn:iron main
+    await store.setPlaystylePreferences('rsn:iron main', { style: 'magic', social: 'solo' });
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('rsn:iron main', { target: 'zulrah', action: 'accept' });
+    // Then the exporter reports the same player under a stable hash, which folds the rsn account in.
+    clock = T0 + 20;
+    await store.apply({ accountHash: 'hash-merge', rsn: 'Iron Main' });
+    await store.setPlaystylePreferences('hash-merge', { style: 'ranged' }); // hash account's own pref
+    clock = T0 + 30;
+    await store.appendPlaystyleDecision('hash-merge', { target: 'vorkath', action: 'postpone' });
+    // A second sync under the hash re-runs the merge path; nothing is lost or duplicated.
+    clock = T0 + 40;
+    const { account } = await store.apply({ accountHash: 'hash-merge', rsn: 'Iron Main' });
+    const ps = account.manual.playstyle;
+    expect(ps.preferences).toEqual({ style: 'ranged', social: 'solo' });
+    expect(new Set(ps.decisions.map((d) => d.target))).toEqual(new Set(['zulrah', 'vorkath']));
+    expect(ps.decisions).toHaveLength(2);
+  });
+});

@@ -5,6 +5,15 @@
 import { readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { MAX_UNLOCKS, applyPartial, emptyAccount, isUnlockId, normaliseRsn } from '../../shared/account.js';
+import {
+  MAX_DOING,
+  MAX_FAVOURITES,
+  addDecision,
+  cleanPlaystyle,
+  cleanPreferences,
+  emptyPlaystyle,
+  mergePlaystyle,
+} from '../../shared/playstyle/model.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
@@ -81,6 +90,9 @@ function cleanManual(patch) {
       Object.entries(patch.quests).filter(([, state]) => QUEST_STATES.has(state)),
     );
   }
+  // The Personal Playstyle Advisor's state (Layer 2a). A file that has it revives with it; the
+  // dedicated setters below are the only path that writes it (setManual drops it, like focus).
+  if ('playstyle' in patch) clean.playstyle = cleanPlaystyle(patch.playstyle);
   return clean;
 }
 
@@ -136,6 +148,9 @@ function absorb(target, shadow, at) {
       variantChoice: mergeChoices(account.manual.variantChoice, shadow.manual.variantChoice),
       slayerVariant: mergeChoices(account.manual.slayerVariant, shadow.manual.slayerVariant),
       focus: account.manual.focus ?? shadow.manual.focus ?? null,
+      // Idempotent so a crash between the write and the shadow's removal, which folds the same two
+      // accounts again, never duplicates or loses playstyle history (mergePlaystyle).
+      playstyle: mergePlaystyle(account.manual.playstyle, shadow.manual.playstyle),
     },
   };
 }
@@ -283,8 +298,76 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     const clean = cleanManual(patch);
     delete clean.unlocks;
     delete clean.focus;
+    delete clean.playstyle; // written only through the dedicated playstyle setters below
     if (Object.keys(clean).length === 0) return existing;
     return storeManual(existing, { ...existing.manual, ...clean });
+  }
+
+  // --- The Personal Playstyle Advisor (Layer 2a) --------------------------------------------------
+  // All of these write manual.playstyle as a whole through storeManual: one atomic write, a higher
+  // revision, the listeners told. Each is a no-op (returns the same object, no new revision) when the
+  // change would store what is already there. → the account after the change; null for an account the
+  // store does not hold. The engine excludes manual.playstyle from accountDataKey, so these never
+  // bust the boss or setup caches.
+  const playstyleOf = (account) => cleanPlaystyle(account.manual.playstyle);
+  function storePlaystyle(existing, playstyle) {
+    const next = cleanPlaystyle(playstyle); // only well-formed playstyle ever reaches disk
+    if (JSON.stringify(playstyleOf(existing)) === JSON.stringify(next)) return existing;
+    return storeManual(existing, { ...existing.manual, playstyle: next });
+  }
+
+  // The player's stated long-term preferences (A), merged key by key: a patch sets or changes the
+  // keys it names and leaves the rest. Only the player's own choices reach here.
+  async function setPlaystylePreferences(id, patch) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    return storePlaystyle(existing, { ...current, preferences: { ...current.preferences, ...cleanPreferences(patch) } });
+  }
+
+  // One decision about a boss (C), stamped with the time and appended to the log (deduped, sorted,
+  // capped by addDecision). A malformed decision stores nothing.
+  async function appendPlaystyleDecision(id, decision) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    const stamped = isPlainObject(decision) ? { ...decision, ts: now() } : decision;
+    return storePlaystyle(existing, { ...current, decisions: addDecision(current.decisions, stamped) });
+  }
+
+  // "I'm already on this" / taking that back (the doing state, not a decision): on adds the boss key,
+  // off removes it.
+  async function setPlaystyleDoing(id, key, on) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    const set = new Set(current.doing);
+    if (on) set.add(key); else set.delete(key);
+    return storePlaystyle(existing, { ...current, doing: [...set].slice(-MAX_DOING) });
+  }
+
+  // A per-account favourite boss starred or unstarred (Layer 2a's per-account favourites).
+  async function setPlaystyleFavourite(id, key, on) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    const set = new Set(current.favourites);
+    if (on) set.add(key); else set.delete(key);
+    return storePlaystyle(existing, { ...current, favourites: [...set].slice(-MAX_FAVOURITES) });
+  }
+
+  // A reset: 'preferences' clears the stated preferences, 'decisions' clears the decision log,
+  // 'all' clears everything playstyle (favourites and doing included).
+  async function clearPlaystyle(id, scope) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    const next =
+      scope === 'all' ? emptyPlaystyle()
+      : scope === 'preferences' ? { ...current, preferences: {} }
+      : scope === 'decisions' ? { ...current, decisions: [] }
+      : current;
+    return storePlaystyle(existing, next);
   }
 
   // The one thing the user chose to work on (Focus V1): a boss or a goal, or null to clear it.
@@ -366,5 +449,8 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return () => listeners.delete(cb);
   }
 
-  return { load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange };
+  return {
+    load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
+    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourite, clearPlaystyle,
+  };
 }

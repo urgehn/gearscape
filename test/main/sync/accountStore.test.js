@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readJson, writeJsonAtomic } from '../../../src/main/jsonFile.js';
+import { emptyPlaystyle } from '../../../src/shared/playstyle/model.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 
 // The store's file functions are wrapped in spies so tests can count, delay or fail disk
@@ -21,7 +22,7 @@ const section = (source, at, value) => ({ value, at, source });
 const skills = (attack) => ({ attack: { level: attack, xp: null, rank: null } });
 const items = (...ids) => ({ items: ids.map((id) => ({ id, qty: 1 })) });
 // The manual fields of the Setup Advisor, as an account has them before the user chose anything.
-const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {}, focus: null };
+const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() };
 
 let dir;
 let clock;
@@ -132,11 +133,11 @@ describe('load', () => {
 
     expect(second.get(HASH)).toEqual({
       ...stageOne,
-      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null },
+      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() },
     });
     // The next change of a manual field leaves the other new fields in place.
     const changed = await second.setManual(HASH, { unusable: [4151] });
-    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {}, focus: null });
+    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() });
   });
 
   it('revives the new manual fields a file holds and drops what is malformed in them', async () => {
@@ -168,6 +169,7 @@ describe('load', () => {
       variantChoice: { 'boss:vorkath': 'Vorkath/Ranged' },
       slayerVariant: {},
       focus: null,
+      playstyle: emptyPlaystyle(),
     });
   });
 
@@ -803,7 +805,7 @@ describe('setManual', () => {
       },
       ...NO_CHOICES,
     });
-    expect(Object.keys(account.manual).sort()).toEqual(['focus', 'owned', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
+    expect(Object.keys(account.manual).sort()).toEqual(['focus', 'owned', 'playstyle', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
   });
 
   it('replaces only the keys the patch contains', async () => {

@@ -3,6 +3,7 @@
 // Pure logic with no Node, Electron or DOM imports, so main and renderer can both use it.
 
 import { slugOf } from './format.js';
+import { emptyPlaystyle } from './playstyle/model.js';
 
 // Sources allowed per section, most trusted first. A source that is not listed for a
 // section is never stored there.
@@ -112,7 +113,9 @@ export function emptyAccount(id, rsn) {
     // `variantChoice` maps an activity id to the setup variant picked for it, and `slayerVariant`
     // a lower-case Slayer category to 'generic' or a variant id. `focus` is the one thing the
     // player picked to work towards, or null.
-    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null },
+    // `playstyle` is the Personal Playstyle Advisor's per-account state (preferences, the decision
+    // log, favourites and "already doing"); see shared/playstyle/model.js.
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() },
     revision: 0,
     updatedAt: 0,
   };
