@@ -332,13 +332,20 @@ const CATALOGUE = [
   'UPGRADE_NONE ACCOUNT info',
   // The review of the Upgrades page: where an item to earn stands in Next steps.
   'UPGRADE_EARN_STEP ACCOUNT info',
+  // The focus plan.
+  'FOCUS_SETUP_COVERAGE ACCOUNT info',
+  'FOCUS_PREPARED RULE info',
+  'FOCUS_COMPLETED RULE info',
+  'FOCUS_OPTIONAL_PREMIUM RULE info',
+  'FOCUS_GONE RULE info',
+  'FOCUS_REVIEW_SETUP RULE info',
 ].map((line) => line.split(' '));
 
 // The codes of the progress sentences (the plan's 5.8).
 const PROGRESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'GOAL_MET'), CATALOGUE.findIndex(([code]) => code === 'UPGRADE_IMPROVES')).map(([code]) => code);
 
 // The codes of the Upgrades page (the stage 3b part 2 plan, section 7).
-const UPGRADE_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'UPGRADE_IMPROVES')).map(([code]) => code);
+const UPGRADE_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'UPGRADE_IMPROVES'), CATALOGUE.findIndex(([code]) => code === 'FOCUS_SETUP_COVERAGE')).map(([code]) => code);
 
 // The codes the Wilderness plan adds (its 5.4).
 const WILDERNESS_CODES = CATALOGUE.slice(CATALOGUE.findIndex(([code]) => code === 'WILDERNESS_BOSS'), CATALOGUE.findIndex(([code]) => code === 'GOAL_MET')).map(([code]) => code);
@@ -2144,6 +2151,13 @@ const SENTENCES = [
   ['UPGRADE_EARN_STEP', { step: 'almost' }, 'Its goal stands in Next steps under Almost there.'],
   ['UPGRADE_EARN_STEP', { step: 'later' }, 'Its goal stands in Next steps under Longer term.'],
   ['UPGRADE_EARN_STEP', { step: 'unknown' }, 'Its goal stands in Next steps under State not known.'],
+  // The focus plan.
+  ['FOCUS_SETUP_COVERAGE', { filled: 5, listed: 11 }, 'Your synced bank covers 5 of 11 setup slots.'],
+  ['FOCUS_PREPARED', {}, 'Preparation complete \u2014 no remaining access or setup gap.'],
+  ['FOCUS_COMPLETED', {}, 'Done.'],
+  ['FOCUS_OPTIONAL_PREMIUM', {}, 'Full equipment suggestions are part of GearScape Premium.'],
+  ['FOCUS_GONE', {}, 'This focus is no longer available. Choose a new one.'],
+  ['FOCUS_REVIEW_SETUP', {}, 'Review your setup for this boss.'],
 ];
 
 const sentenceOf = (code, params) => reasonSentence(reason(code, params), { now: NOW });
@@ -2182,8 +2196,8 @@ describe('reasons: the catalogue', () => {
     // table for modest gear (VARIANT_PAST).
     // The full trip adds ten: 3 of the setups that are for a Slayer task (HELMET_PROTECTS, in 9.2;
     // TASK_ONLY and TASK_FOR, in 9.5), and 7 of the full trip (TRIP_FILLED to TRIP_SLOT, in 9.6).
-    expect(codes).toHaveLength(284);
-    expect(new Set(codes).size).toBe(284);
+    expect(codes).toHaveLength(290);
+    expect(new Set(codes).size).toBe(290);
     expect(WILDERNESS_CODES).toHaveLength(41);
     expect(PROGRESS_CODES).toHaveLength(56);
     expect(Object.keys(REASON_CODES).sort()).toEqual([...codes].sort());

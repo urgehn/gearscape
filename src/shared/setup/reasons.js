@@ -1501,6 +1501,14 @@ const CATALOGUE = {
     later: 'Its goal stands in Next steps under Longer term.',
     unknown: 'Its goal stands in Next steps under State not known.',
   })],
+
+  // The focus plan.
+  FOCUS_SETUP_COVERAGE: ['ACCOUNT', 'info', 'filled listed', '', 'Your synced bank covers {filled} of {listed} setup slots.'],
+  FOCUS_PREPARED: ['RULE', 'info', '', '', 'Preparation complete — no remaining access or setup gap.'],
+  FOCUS_COMPLETED: ['RULE', 'info', '', '', 'Done.'],
+  FOCUS_OPTIONAL_PREMIUM: ['RULE', 'info', '', '', 'Full equipment suggestions are part of GearScape Premium.'],
+  FOCUS_GONE: ['RULE', 'info', '', '', 'This focus is no longer available. Choose a new one.'],
+  FOCUS_REVIEW_SETUP: ['RULE', 'info', '', '', 'Review your setup for this boss.'],
 };
 
 const words = (text) => Object.freeze(text === '' ? [] : text.split(' '));
@@ -1518,6 +1526,7 @@ const SENTENCES = Object.fromEntries(Object.entries(CATALOGUE).map(([code, row])
 
 // Parameters that are numbers and are shown through a formatter instead of as they are.
 const NUMBER_FORMATS = {
+  FOCUS_SETUP_COVERAGE: { filled: formatNumber, listed: formatNumber },
   // Without a time to measure against the age is not known; it is never taken to be zero.
   BANK_AGE: { at: (at, now) => formatDuration(typeof now === 'number' ? now - at : null) },
   PAGE_STALE: { at: formatDay },
