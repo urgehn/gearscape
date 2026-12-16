@@ -12,7 +12,7 @@ import { goalRow } from '../../../src/renderer/components/goalRow.js';
 import { taskCard, taskStrip } from '../../../src/renderer/components/taskCard.js';
 import { escapeHtml, toString } from '../../../src/renderer/html.js';
 import bosses, { listNotices, openBossPatch, readyListPatch } from '../../../src/renderer/views/bosses.js';
-import dashboard, { READY_SHOWN, firstSteps, readyOrder } from '../../../src/renderer/views/dashboard.js';
+import dashboard, { READY_SHOWN, firstSteps, focusPart, readyOrder } from '../../../src/renderer/views/dashboard.js';
 import { nextGoalPatch, nextListPatch } from '../../../src/renderer/views/next.js';
 import slayer, { slayerNotice } from '../../../src/renderer/views/slayer.js';
 import { formatNumber } from '../../../src/shared/format.js';
@@ -25,6 +25,7 @@ import {
   accountAnswer,
   appSettings,
   bossList,
+  DAY,
   count,
   dashboardData,
   datasets,
@@ -696,5 +697,64 @@ describe('Dashboard composition', () => {
     ctx.navigate.mockClear();
     expect(dashboard.actions['open-view'](ctx, { view: 'nope' })).toBeUndefined();
     expect(ctx.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('focus strip', () => {
+    const focusOf = (overrides = {}) => ({
+      target: { kind: 'boss', key: 'vorkath' },
+      title: 'Vorkath',
+      state: 'active',
+      doNextCount: 2,
+      freshness: { bank: { source: 'exporter', at: NOW - 7 * DAY }, equipment: null, inventory: null },
+      ...overrides,
+    });
+    const withFocus = (focus) => {
+      const data = dashboardData();
+      data.next = { ...data.next, focus };
+      return data;
+    };
+
+    it('dashboard: shows the focus in one line: title, count of steps, the stale chip and two controls', () => {
+      const markup = render(withFocus(focusOf()));
+      expect(markup).toContain('Vorkath');
+      expect(markup).toMatch(/2 steps/);
+      expect(markup).toContain('chip-label">Bank<');
+      expect(markup).toContain('data-action="show-next"');
+      expect(markup).toContain('Open plan');
+      expect(markup).toContain('Change');
+    });
+
+    it('dashboard: counts the focus own steps, not the capped dashboard list, and says "1 step"', () => {
+      expect(render(withFocus(focusOf({ doNextCount: 1 })))).toMatch(/1 step\b(?!s)/);
+      expect(render(withFocus(focusOf({ doNextCount: 12 })))).toContain('12 steps');
+    });
+
+    it('dashboard: a focus without old data has no chip; a settled focus says its state, not a count', () => {
+      const fresh = render(withFocus(focusOf({ freshness: { bank: { source: 'exporter', at: NOW }, equipment: null, inventory: null } })));
+      expect(fresh).not.toContain('chip-label');
+      for (const state of ['prepared', 'completed', 'gone']) {
+        const markup = render(withFocus(focusOf({ state })));
+        expect(markup).not.toMatch(/\d+ steps?/);
+        expect(markup).toContain('Vorkath');
+      }
+    });
+
+    it('dashboard: no focus renders nothing and the rest of the page stays', () => {
+      const data = withFocus(null);
+      expect(focusPart(data, data.next.accountId, NOW)).toBe('');
+      const markup = render(data);
+      expect(markup).not.toContain('dash-focus');
+      expect(markup).toContain('quick-grid');
+      const gone = dashboardData();
+      delete gone.next.focus;
+      expect(focusPart(gone, gone.next.accountId, NOW)).toBe('');
+      const nullSlayer = { ...withFocus(null), slayer: null };
+      expect(render(nullSlayer)).toContain('quick-grid');
+    });
+
+    it('dashboard: a focus of another account is not shown', () => {
+      const data = withFocus(focusOf());
+      expect(focusPart(data, 'other', NOW)).toBe('');
+    });
   });
 });
