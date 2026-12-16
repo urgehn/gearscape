@@ -16,6 +16,7 @@
 // that says requirement quotes its sentence", "the quote is N to M characters of the page"). read
 // readSidecar() and withEvidence() throw when the sidecar itself is missing.
 
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +54,60 @@ export function sidecarPath() {
 }
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+// --- the revision manifest --------------------------------------------------------------------
+//
+// The sidecar is bound to one revision of the stripped files by a manifest of their SHA-256 hashes,
+// kept under the reserved key `_manifest`. The validators recompute the hashes when they read the
+// sidecar (withEvidence / readFullTable) and refuse to run against a sidecar built for different file
+// bytes, so prose from a stale or foreign revision can never be stitched onto the wrong data. Missing
+// OR mismatched evidence always fails loudly; there is no soft path. The structural path-drift throws
+// of applyEvidence are the second layer, under this one.
+
+// The reserved sidecar key the manifest lives under; never the name of a data file.
+export const MANIFEST_KEY = '_manifest';
+// Bumped only when the manifest's own shape changes, so an old sidecar is refused, not misread.
+export const SCHEMA_VERSION = '1';
+
+// The SHA-256 of a shipped file's bytes, as hex.
+export function fileHash(file, dir = DATA_DIR) {
+  return createHash('sha256').update(readFileSync(path.join(dir, file))).digest('hex');
+}
+
+// Builds the manifest for every prose file from the bytes on disk. `builtAt` (a date string) is
+// passed in, never read from the clock here, so the module stays deterministic for the tests; a build
+// script is free to pass the day.
+export function buildManifest({ dir = DATA_DIR, builtAt = null, schemaVersion = SCHEMA_VERSION } = {}) {
+  const files = {};
+  for (const file of PROSE_FILES) files[file] = fileHash(file, dir);
+  return { schemaVersion, builtAt, files };
+}
+
+// A copy of the sidecar with a fresh manifest attached under MANIFEST_KEY (any earlier one replaced).
+export function attachManifest(sidecar, options = {}) {
+  return { ...sidecar, [MANIFEST_KEY]: buildManifest(options) };
+}
+
+// Throws unless the sidecar's manifest matches the bytes of every prose file in `dir`. The message
+// names the file and points at the recovery doc and the GEARSCAPE_WIKI_EVIDENCE override, so a sidecar
+// from another revision, or one with no manifest, fails loudly with a way forward.
+export function verifyManifest(sidecar, dir = DATA_DIR) {
+  const manifest = sidecar?.[MANIFEST_KEY];
+  if (!isPlainObject(manifest) || !isPlainObject(manifest.files)) {
+    throw new Error('the wiki-evidence sidecar has no revision manifest (it predates the hash check or is incomplete); '
+      + 'restore the matching sidecar (see scripts/data/EVIDENCE.md) or rebuild it, or set GEARSCAPE_WIKI_EVIDENCE to the matching copy.');
+  }
+  if (manifest.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error(`the wiki-evidence sidecar manifest is schema ${manifest.schemaVersion}, not ${SCHEMA_VERSION}; `
+      + 'rebuild the sidecar (see scripts/data/EVIDENCE.md).');
+  }
+  for (const file of PROSE_FILES) {
+    if (manifest.files[file] !== fileHash(file, dir)) {
+      throw new Error(`the wiki-evidence sidecar is for a different revision of ${file} (hash mismatch); `
+        + 'restore the matching sidecar (see scripts/data/EVIDENCE.md) or rebuild it, or set GEARSCAPE_WIKI_EVIDENCE to the matching copy.');
+    }
+  }
+}
 
 // Walks `node`, removing every key of `keys` wherever it stands (in objects, at any depth, inside
 // arrays too), and records what it removed. → entries: [{ path, value }], path the keys and array
@@ -125,8 +180,9 @@ export function applyEvidence(file, stripped, entries) {
 // evidence never slips through on stripped data.
 export function readSidecar(at = sidecarPath()) {
   if (!existsSync(at)) {
-    throw new Error(`the wiki-evidence sidecar is not at ${at}. Regenerate it with "node scripts/data/split-evidence.mjs" `
-      + 'or by rebuilding the data from the saved wiki pages. Set GEARSCAPE_WIKI_EVIDENCE to point elsewhere.');
+    throw new Error(`the wiki-evidence sidecar is not at ${at}. It is kept out of the repository (licensing "2A"), so a `
+      + 'fresh clone has none and the validators fail here until it is restored: copy it from the canonical store or set '
+      + 'GEARSCAPE_WIKI_EVIDENCE to its path, or rebuild it with "node scripts/data/split-evidence.mjs" (see scripts/data/EVIDENCE.md).');
   }
   return JSON.parse(readFileSync(at, 'utf8'));
 }
@@ -139,17 +195,20 @@ export function writeSidecar(sidecar, at = sidecarPath()) {
 
 // Replaces one file's records in the sidecar on disk and leaves the others alone, for a build script
 // that regenerates a single table.
-export function updateSidecar(file, entries, at = sidecarPath()) {
+export function updateSidecar(file, entries, at = sidecarPath(), { dir = DATA_DIR, builtAt = null, schemaVersion = SCHEMA_VERSION } = {}) {
   const sidecar = existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : {};
   sidecar[file] = entries;
-  writeSidecar(sidecar, at);
+  // Rebind the manifest to the files on disk now that one of them has been rewritten.
+  writeSidecar(attachManifest(sidecar, { dir, builtAt, schemaVersion }), at);
 }
 
 // file: a shipped file name. stripped: its contents without prose. → the whole table, with the
 // sidecar's prose put back. Throws when the sidecar, or this file's records in it, are missing, so a
 // caller can never validate stripped data by accident. A file with no prose needs no records.
-export function withEvidence(file, stripped, at = sidecarPath()) {
+export function withEvidence(file, stripped, at = sidecarPath(), dir = DATA_DIR) {
   const sidecar = readSidecar(at);
+  // Refuse a sidecar built for a different revision of the stripped files before touching its prose.
+  verifyManifest(sidecar, dir);
   const entries = sidecar[file];
   if (entries === undefined) {
     if (!(file in STRIP_KEYS)) return structuredClone(stripped);
@@ -162,7 +221,7 @@ export function withEvidence(file, stripped, at = sidecarPath()) {
 // whole table from the stripped bundle and the sidecar.
 export function readFullTable(file, dir = DATA_DIR, at = sidecarPath()) {
   const stripped = JSON.parse(readFileSync(path.join(dir, file), 'utf8'));
-  return withEvidence(file, stripped, at);
+  return withEvidence(file, stripped, at, dir);
 }
 
 // --- stripping the text, not just the data ----------------------------------------------------

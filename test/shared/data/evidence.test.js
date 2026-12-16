@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  DATA_DIR, PROSE_FILES, STRIP_KEYS, applyEvidence, readSidecar, splitEvidence, withEvidence,
+  DATA_DIR, MANIFEST_KEY, PROSE_FILES, STRIP_KEYS, applyEvidence, buildManifest, readSidecar, splitEvidence, verifyManifest, withEvidence,
 } from '../../../scripts/data/evidence.mjs';
 
 // A made-up table with prose at several depths: a standalone quote, quotes inside an evidence list,
@@ -74,5 +74,22 @@ describe('the shipped files and the sidecar on disk', () => {
     expect(again.entries).toEqual(sidecar[file]);
     // Every stripped key is a key the sidecar knows how to restore.
     for (const key of STRIP_KEYS[file]) expect(JSON.stringify(stripped)).not.toContain(`"${key}":`);
+  });
+});
+
+describe('the revision manifest binds the sidecar to one revision of the files', () => {
+  it('passes for the sidecar on disk against the shipped files', () => {
+    expect(() => verifyManifest(readSidecar())).not.toThrow();
+  });
+
+  it('throws, naming the file, when a stripped file no longer matches its hash', () => {
+    const good = buildManifest({ builtAt: '2026-12-16' });
+    const tampered = { [MANIFEST_KEY]: { ...good, files: { ...good.files, 'skilling.json': '0'.repeat(64) } } };
+    expect(() => verifyManifest(tampered)).toThrow(/different revision of skilling\.json/);
+  });
+
+  it('throws when there is no manifest, and when the schema is unknown', () => {
+    expect(() => verifyManifest({})).toThrow(/no revision manifest/);
+    expect(() => verifyManifest({ [MANIFEST_KEY]: { ...buildManifest({}), schemaVersion: '0' } })).toThrow(/schema 0/);
   });
 });

@@ -303,7 +303,7 @@ async function main(argv) {
   // sidecar: the bundle ships no verbatim wiki text (licensing "2A"), the validators read it back.
   const { text, entries } = stripText('wear-requirements.json', fileText(table));
   writeFileSync(path.resolve(out), text);
-  updateSidecar('wear-requirements.json', entries);
+  updateSidecar('wear-requirements.json', entries, undefined, { builtAt: new Date().toISOString().slice(0, 10) });
   console.log(`${table.rows.length} rows written (prose to the evidence sidecar), ${table.rows.filter((row) => !row.reviewed).length} to read → ${path.resolve(out)}`);
   if (faults.length > 0) process.exitCode = 1;
 }

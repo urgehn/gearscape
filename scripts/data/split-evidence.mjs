@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DATA_DIR, PROSE_FILES, STRIP_KEYS, readSidecar, sidecarPath, stripText, withEvidence, writeSidecar,
+  applyEvidence, attachManifest, DATA_DIR, PROSE_FILES, STRIP_KEYS, readSidecar, sidecarPath, stripText, writeSidecar,
 } from './evidence.mjs';
 
 // Whether the text still holds any of a file's prose keys as a member.
@@ -42,8 +42,9 @@ function main(argv) {
       if (!Array.isArray(sidecar[file])) {
         throw new Error(`${file} is already stripped but the sidecar at ${at} has no records for it; its prose would be lost`);
       }
-      // Confirm the stripped file and the sidecar still rebuild a whole table.
-      withEvidence(file, JSON.parse(raw), at);
+      // Confirm the stripped file and the sidecar still rebuild a whole table. applyEvidence, not
+      // withEvidence: the manifest is about to be rewritten here, so its check must not gate the regen.
+      applyEvidence(file, JSON.parse(raw), sidecar[file]);
       console.log(`${file}: already stripped (${sidecar[file].length} records in the sidecar)`);
       continue;
     }
@@ -58,8 +59,9 @@ function main(argv) {
     return;
   }
   for (const { full, text } of toWrite) writeFileSync(full, text);
-  writeSidecar(nextSidecar, at);
-  console.log(`\nwrote ${toWrite.length} stripped files and the sidecar → ${at}`);
+  // Bind the sidecar to the bytes just written with a SHA-256 revision manifest.
+  writeSidecar(attachManifest(nextSidecar, { builtAt: new Date().toISOString().slice(0, 10) }), at);
+  console.log(`\nwrote ${toWrite.length} stripped files and the sidecar (with its revision manifest) → ${at}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {
