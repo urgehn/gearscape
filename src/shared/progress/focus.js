@@ -98,7 +98,9 @@ function goalNeedsInput(goal, unknownMarks, control) {
     id: goal.id, kind: 'mark', goalId: goal.id, reason: leaf.reason, control: { kind: 'mark', ...leaf.mark },
   }));
   if (control !== null) {
-    steps.push({ id: goal.id, kind: control.kind, goalId: goal.id, reason: goal.state ?? goal.title, control });
+    // goal.control is only set when done === null, and there goal.state is always the
+    // GOAL_STATE_UNKNOWN Reason, so no bare string can ever flow into a step's reason.
+    steps.push({ id: goal.id, kind: control.kind, goalId: goal.id, reason: goal.state, control });
   }
   return steps;
 }

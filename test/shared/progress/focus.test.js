@@ -100,6 +100,57 @@ describe('buildFocusPlan', () => {
     expect(plan.optional).toBe(null);
   });
 
+  it('goal doNext orders the linked goals by rank group, Do now first', () => {
+    // Three named goals, one in each of the first three rank groups:
+    const now = goal('quest:now', 'quest', { done: false, status: 'met', title: 'Now Quest' });                 // hard met, no caution → now
+    const almost = goal('quest:almost', 'quest', { done: false, status: 'met', caution: true, title: 'Almost Quest' }); // hard met but caution → almost
+    const later = goal('quest:later', 'quest', {                                                                // an unmet item leaf, not nearly there → later
+      done: false, status: 'unmet', title: 'Later Quest',
+      leaves: [leaf({ status: 'unmet', req: { t: 'item', id: 9 }, reason: reason('REQ_NOT_FOUND', { text: 'An item' }) })],
+    });
+    // The focus goal names them in scrambled tree order (later, now, almost):
+    const focused = goal('quest:focus', 'quest', {
+      done: false, status: 'unmet', title: 'Focus Quest',
+      leaves: [
+        leaf({ status: 'unmet', req: { t: 'quest', quest: 'Later' }, named: 'quest:later', reason: reason('REQ_MISSING', { text: 'Later Quest' }) }),
+        leaf({ status: 'unmet', req: { t: 'quest', quest: 'Now' }, named: 'quest:now', reason: reason('REQ_MISSING', { text: 'Now Quest' }) }),
+        leaf({ status: 'unmet', req: { t: 'quest', quest: 'Almost' }, named: 'quest:almost', reason: reason('REQ_MISSING', { text: 'Almost Quest' }) }),
+      ],
+    });
+    const c = ctx([focused, now, almost, later], []);
+    // The ranked buckets really hold these ids (so groupIndex has something to find):
+    expect(c.ranked.groups.now.map((g) => g.id)).toContain('quest:now');
+    expect(c.ranked.groups.almost.map((g) => g.id)).toContain('quest:almost');
+    expect(c.ranked.groups.later.map((g) => g.id)).toContain('quest:later');
+
+    const plan = buildFocusPlan(focusGoal('quest:focus'), c);
+    expect(plan.state).toBe('active');
+    expect(plan.doNext.map((step) => step.goalId)).toEqual(['quest:now', 'quest:almost', 'quest:later']);
+  });
+
+  it('goal doNext caps at three steps', () => {
+    const focused = goal('quest:focus', 'quest', {
+      done: false, status: 'unmet',
+      leaves: [1, 2, 3, 4].map((n) => leaf({ status: 'unmet', req: { t: 'item', id: n }, reason: reason('REQ_NOT_FOUND', { text: `Item ${n}` }) })),
+    });
+    const plan = buildFocusPlan(focusGoal('quest:focus'), ctx([focused], []));
+    expect(plan.state).toBe('active');
+    expect(plan.doNext).toHaveLength(3);
+  });
+
+  it('a goal whose done state is unknown emits the goal-level control as a needs-input step', () => {
+    const state = reason('GOAL_STATE_UNKNOWN', { kind: 'quest' });
+    const control = { kind: 'questState', name: 'Some Quest' };
+    const focused = goal('quest:some', 'quest', { done: null, status: 'met', title: 'Some Quest', state, control });
+    const plan = buildFocusPlan(focusGoal('quest:some'), ctx([focused], []));
+
+    expect(plan.state).toBe('needs-input');
+    expect(plan.doNext).toEqual([]);
+    expect(plan.needsInput).toHaveLength(1);
+    expect(plan.needsInput[0]).toEqual({ id: 'quest:some', kind: 'questState', goalId: 'quest:some', reason: state, control });
+    expect(plan.needsInput[0].reason).toBe(state);
+  });
+
   it('a completed goal carries no steps', () => {
     const focused = goal('diary:varrock:easy', 'diary', { done: true, title: 'Easy Varrock Diary' });
     const plan = buildFocusPlan(focusGoal('diary:varrock:easy'), ctx([focused], []));
@@ -171,9 +222,9 @@ describe('buildFocusPlan', () => {
     const plan = buildFocusPlan(focusBoss('vorkath'), ctx([], [r]));
 
     expect(plan.state).toBe('active');
-    expect(plan.doNext[0].kind).toBe('boss');
-    expect(plan.doNext.length).toBeLessThanOrEqual(3);
     expect(plan.doNext).toHaveLength(3);
+    // blockers first, then the one setup step; the caution is the step dropped by the cap.
+    expect(plan.doNext.map((step) => step.kind)).toEqual(['boss', 'boss', 'setup']);
   });
 
   it('a skilling boss needs no gear: ready with no unknowns is prepared and carries no setup step', () => {
