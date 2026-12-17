@@ -1658,5 +1658,13 @@ export function playstyleSamples() {
     },
     // An account whose data has nothing to suggest yet: empty lanes, preferences still editable.
     { view: { ...base } },
+    // A ready lane past its 12-card cap: the lane shows 12 and the "Show all" control (ps-show-more).
+    {
+      view: {
+        ...base,
+        lanes: { ...empty, ready: Array.from({ length: 13 }, (_, i) => psRec(`ready-${i}`, `Ready Boss ${i}`)) },
+        counts: { ...counts, ready: 13 },
+      },
+    },
   ];
 }
