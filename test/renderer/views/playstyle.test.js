@@ -3,6 +3,7 @@
 // preferences. The handlers act only on a boss on screen and for the active account.
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
+import { openBossPatch } from '../../../src/renderer/views/bosses.js';
 import view, { keysOnScreen } from '../../../src/renderer/views/playstyle.js';
 import { NOW, fakeContext } from './samples.js';
 
@@ -43,6 +44,10 @@ const fakeApi = () => ({
     setDoing: vi.fn(async () => []),
     setFavourites: vi.fn(async () => []),
     clear: vi.fn(async () => ({})),
+  },
+  account: {
+    get: vi.fn(async () => ({ account: { manual: { focus: { target: null } } } })),
+    setFocus: vi.fn(async () => ({})),
   },
 });
 
@@ -227,7 +232,7 @@ describe('playstyle lane cap (show more / show fewer)', () => {
   });
 
   it('load() resets expansion when the account changes, but keeps it for the same account', async () => {
-    const api = { playstyle: { get: vi.fn(async () => psView({ accountId: 'acc-1' })) } };
+    const api = { playstyle: { get: vi.fn(async () => psView({ accountId: 'acc-1' })) }, account: { get: vi.fn(async () => null) } };
     const state = { ...view.home(), accountId: 'acc-1', expanded: { ready: true } };
     await view.load(api, state);
     expect(state.expanded).toEqual({ ready: true });
@@ -381,5 +386,76 @@ describe('playstyle preference inputs', () => {
     await view.inputs['ps-pref'](ctx, 'x', el({ axis: 'bogus' }));
     await view.inputs['ps-pref'](ctx, true, el({ axis: 'reward', reward: 'bogus' }));
     expect(ctx.api.playstyle.setPreferences).not.toHaveBeenCalled();
+  });
+});
+
+describe('playstyle go actions (open setup, set focus)', () => {
+  const onScreen = (extra = {}) => psView({ lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] }, ...extra });
+
+  it('renders a go row apart from the four decision buttons', () => {
+    const markup = render({ view: onScreen({ focusKey: null }) });
+    expect(markup).toContain('data-action="ps-open-setup" data-key="zulrah"');
+    expect(markup).toContain('data-action="ps-set-focus" data-key="zulrah"');
+    expect(markup).toContain('class="ps-go"');
+    const actions = markup.slice(markup.indexOf('class="ps-actions"'), markup.indexOf('class="ps-go"'));
+    expect(actions).not.toContain('ps-set-focus');
+    expect(actions).not.toContain('ps-open-setup');
+  });
+
+  it('renders a disabled "Your focus" with no setter for the focused boss', () => {
+    const markup = render({ view: onScreen({ focusKey: 'zulrah' }) });
+    expect(markup).toContain('Your focus');
+    expect(markup).not.toContain('data-action="ps-set-focus"');
+    expect(markup).toMatch(/<button[^>]*disabled[^>]*>Your focus<\/button>/);
+  });
+
+  it('ps-open-setup navigates to the boss in Bosses', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-open-setup'](ctx, { key: 'zulrah' });
+    expect(ctx.navigate).toHaveBeenCalledWith('bosses', openBossPatch(ACC, 'zulrah'));
+  });
+
+  it('ps-set-focus sets a boss focus for the account, then reloads', async () => {
+    const ctx = ctxWith(onScreen({ focusKey: null }));
+    await view.actions['ps-set-focus'](ctx, { key: 'zulrah' });
+    expect(ctx.api.account.setFocus).toHaveBeenCalledWith({ kind: 'boss', key: 'zulrah' }, ACC);
+    expect(ctx.reload).toHaveBeenCalled();
+  });
+
+  it('a null setFocus result does not throw and still reloads', async () => {
+    const ctx = ctxWith(onScreen());
+    ctx.api.account.setFocus.mockResolvedValue(null);
+    await expect(view.actions['ps-set-focus'](ctx, { key: 'zulrah' })).resolves.not.toThrow();
+    expect(ctx.reload).toHaveBeenCalled();
+  });
+
+  it('ps-set-focus on the already-focused boss fires no setter', async () => {
+    const ctx = ctxWith(onScreen({ focusKey: 'zulrah' }));
+    await view.actions['ps-set-focus'](ctx, { key: 'zulrah' });
+    expect(ctx.api.account.setFocus).not.toHaveBeenCalled();
+  });
+
+  it('both actions ignore a key not on screen', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-open-setup'](ctx, { key: 'nope' });
+    await view.actions['ps-set-focus'](ctx, { key: 'nope' });
+    expect(ctx.navigate).not.toHaveBeenCalled();
+    expect(ctx.api.account.setFocus).not.toHaveBeenCalled();
+  });
+
+  it('load() attaches the boss focus key, or null for other/no focus', async () => {
+    const api = fakeApi();
+    api.account.get.mockResolvedValue({ account: { manual: { focus: { target: { kind: 'boss', key: 'zulrah' } } } } });
+    expect((await view.load(api, view.home())).view.focusKey).toBe('zulrah');
+    api.account.get.mockResolvedValue({ account: { manual: { focus: { target: { kind: 'quest', key: 'x' } } } } });
+    expect((await view.load(api, view.home())).view.focusKey).toBeNull();
+    api.account.get.mockResolvedValue(null);
+    expect((await view.load(api, view.home())).view.focusKey).toBeNull();
+  });
+
+  it('load() keeps the no-account pointer when there is no view', async () => {
+    const api = fakeApi();
+    api.playstyle.get.mockResolvedValue(null);
+    expect((await view.load(api, view.home())).view).toBeNull();
   });
 });

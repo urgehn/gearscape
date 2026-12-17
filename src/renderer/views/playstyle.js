@@ -26,6 +26,7 @@ import { tierBadge } from '../components/badges.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
 import { html } from '../html.js';
+import { openBossPatch } from './bosses.js';
 
 const NO_ACCOUNT_TEXT = 'Your personal boss recommendations appear here once an account is connected.';
 const COLD_WELCOME =
@@ -143,10 +144,25 @@ function acceptButton(rec, planned) {
     : html`<button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Yes, I'll do this</button>`;
 }
 
+// The "go" actions of a card, kept in their own row apart from the four decision buttons: open the
+// boss's setup in Bosses, or make it the account's Focus (disabled once it already is).
+function goRow(rec, focusKey) {
+  const isFocus = isText(focusKey) && rec.key === focusKey;
+  return html`<div class="ps-go">
+      <button type="button" class="btn btn-sm" data-action="ps-open-setup" data-key="${rec.key}">Open setup</button>${
+        isFocus
+          ? html`<button type="button" class="btn btn-sm" disabled>Your focus</button>`
+          : html`<button type="button" class="btn btn-sm" data-action="ps-set-focus" data-key="${rec.key}">Set as my focus</button>`
+      }
+    </div>`;
+}
+
 // A suggestion card (ready / almost / discovery). `rejecting` is true while its reasons are open. A
 // boss whose latest decision is an accept is Planned: a gold badge marks it and the accept button
 // becomes its undo. Planned stays in its own lane (accept never moves a card to "I'm on this").
-function recCard(rec, rejecting) {
+// focusKey: the boss key that is the account's current focus, or null; that card's "Set as my focus"
+// reads "Your focus" and is disabled.
+function recCard(rec, rejecting, focusKey) {
   const planned = rec.decision?.action === 'accept';
   return html`<article class="card ps-card" id="ps-card-${rec.key}">
     <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
@@ -164,6 +180,7 @@ function recCard(rec, rejecting) {
       <button type="button" class="btn btn-sm" data-action="ps-doing" data-key="${rec.key}">I'm on this</button>
       <button type="button" class="btn btn-sm ${rejecting ? 'ps-reject-open' : ''}" data-action="ps-reject" data-key="${rec.key}" aria-expanded="${rejecting ? 'true' : 'false'}">Not for me</button>
     </div>
+    ${goRow(rec, focusKey)}
     ${rejecting ? rejectReasons(rec) : ''}
   </article>`;
 }
@@ -199,7 +216,7 @@ function lane([id, title, blurb], view, state) {
   const shown = capped && !expanded ? recs.slice(0, LANE_CAP) : recs;
   const total = Number.isInteger(view.counts?.[id]) ? view.counts[id] : recs.length;
   return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>
-    <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
+    <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key, view.focusKey))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
 }
 
 function snoozedSection(view, state) {
@@ -233,7 +250,7 @@ const view = {
 
   // Resolves to { view: PlaystyleView | null }. view is null while no account is active.
   async load(api, state) {
-    const playstyle = await api.playstyle.get();
+    const [playstyle, account] = await Promise.all([api.playstyle.get(), api.account.get().catch(() => null)]);
     const accountId = isRecord(playstyle) && isText(playstyle.accountId) ? playstyle.accountId : null;
     // The open reason picker belongs to the account on screen; drop it when the account changes.
     if (state.accountId !== accountId) {
@@ -243,7 +260,11 @@ const view = {
     }
     // A reason picker for a boss no longer on screen must not linger.
     if (isText(state.rejecting) && !keysOnScreen(playstyle).has(state.rejecting)) delete state.rejecting;
-    return { view: playstyle };
+    if (!isRecord(playstyle)) return { view: playstyle };
+    // The boss the account is focused on, if its focus is a boss (the card for it reads "Your focus").
+    const target = account?.account?.manual?.focus?.target;
+    const focusKey = isRecord(target) && target.kind === 'boss' && isText(target.key) ? target.key : null;
+    return { view: { ...playstyle, focusKey } };
   },
 
   // state: { now, accountId?, rejecting?: bossKey }
@@ -269,6 +290,25 @@ const view = {
       delete ctx.state.rejecting;
       try {
         await ctx.api.playstyle.decide(dataset.key, dataset.decision, undefined, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "Open setup": jumps to this boss in the Bosses view.
+    async 'ps-open-setup'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      await ctx.navigate('bosses', openBossPatch(v.accountId, dataset.key));
+    },
+
+    // "Set as my focus": makes this boss the account's Focus (the channel the Bosses page uses). A
+    // boss that already is the focus is left alone; a refused set (null) still reloads.
+    async 'ps-set-focus'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key) || dataset.key === v.focusKey) return;
+      try {
+        await ctx.api.account.setFocus({ kind: 'boss', key: dataset.key }, v.accountId);
       } finally {
         await ctx.reload();
       }
