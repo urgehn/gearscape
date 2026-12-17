@@ -41,6 +41,12 @@ const LANES = [
   ['discovery', 'Goals to work toward', 'Locked, or not checked yet — bosses to aim for.'],
 ];
 
+// Lanes that show at most LANE_CAP cards with a Show all / Show fewer control. A lane opts in by its
+// id here (e.g. a later "longTerm" lane). Discovery is already capped upstream and Snoozed has its own
+// renderer, so neither is listed.
+const LANE_CAP = 12;
+const PAGINATED_LANES = new Set(['ready', 'almost']);
+
 // How a readiness state reads on a card, and the badge class it borrows from the Bosses view.
 const STATE_BADGE = {
   ready: ['Ready', 'badge-green'],
@@ -177,11 +183,23 @@ function snoozedCard(rec, rejecting) {
   </article>`;
 }
 
+// The "Show all N" / "Show fewer" row under a capped lane.
+function moreRow(id, expanded, total) {
+  return html`<div class="ps-lane-more"><button type="button" class="btn btn-sm" data-action="ps-show-more" data-lane="${id}" aria-expanded="${expanded ? 'true' : 'false'}">${
+    expanded ? 'Show fewer' : `Show all ${total}`
+  }</button></div>`;
+}
+
 function lane([id, title, blurb], view, state) {
   const recs = listOf(view.lanes?.[id]);
   if (recs.length === 0) return '';
+  // Only a lane named in PAGINATED_LANES is capped; it reads its expanded flag from state.expanded.
+  const capped = PAGINATED_LANES.has(id) && recs.length > LANE_CAP;
+  const expanded = capped && state.expanded?.[id] === true;
+  const shown = capped && !expanded ? recs.slice(0, LANE_CAP) : recs;
+  const total = Number.isInteger(view.counts?.[id]) ? view.counts[id] : recs.length;
   return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>
-    <div class="ps-cards">${recs.map((rec) => recCard(rec, state.rejecting === rec.key))}</div></section>`;
+    <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
 }
 
 function snoozedSection(view, state) {
@@ -210,7 +228,7 @@ const view = {
   reloadOn: ['data-status'],
 
   home() {
-    return { rejecting: undefined };
+    return { rejecting: undefined, expanded: {} };
   },
 
   // Resolves to { view: PlaystyleView | null }. view is null while no account is active.
@@ -220,6 +238,7 @@ const view = {
     // The open reason picker belongs to the account on screen; drop it when the account changes.
     if (state.accountId !== accountId) {
       delete state.rejecting;
+      state.expanded = {};
       state.accountId = accountId;
     }
     // A reason picker for a boss no longer on screen must not linger.
@@ -261,6 +280,14 @@ const view = {
       const v = ctx.data?.view;
       if (!isRecord(v) || !keysOnScreen(v).has(dataset.key)) return undefined;
       ctx.state.rejecting = ctx.state.rejecting === dataset.key ? undefined : dataset.key;
+      return ctx.reload();
+    },
+
+    // "Show all N" / "Show fewer" under a capped lane: toggles that lane's expansion (view state only).
+    'ps-show-more'(ctx, dataset) {
+      if (!PAGINATED_LANES.has(dataset.lane)) return undefined;
+      const expanded = isRecord(ctx.state.expanded) ? ctx.state.expanded : {};
+      ctx.state.expanded = { ...expanded, [dataset.lane]: expanded[dataset.lane] !== true };
       return ctx.reload();
     },
 

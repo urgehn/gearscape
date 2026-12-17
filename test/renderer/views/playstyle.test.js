@@ -159,6 +159,84 @@ describe('playstyle card tier chip', () => {
   });
 });
 
+describe('playstyle lane cap (show more / show fewer)', () => {
+  const many = (n, prefix) => Array.from({ length: n }, (_, i) => rec(`${prefix}-${i}`));
+  const bigView = (over = {}) => psView({
+    lanes: { ready: many(20, 'r'), almost: many(20, 'a'), discovery: many(20, 'd'), snoozed: many(20, 's') },
+    counts: { ready: 20, almost: 20, discovery: 20, snoozed: 20, doing: 0, suppressed: 0 },
+    ...over,
+  });
+  const cardsIn = (html, id) => {
+    const start = html.indexOf(`id="ps-lane-${id}"`);
+    const rest = html.slice(start + 1);
+    const next = rest.search(/<section class="ps-lane"/);
+    const section = next === -1 ? rest : rest.slice(0, next);
+    return { section, cards: (section.match(/class="card ps-card/g) ?? []).length };
+  };
+
+  it('starts collapsed: home() has no lane expanded', () => {
+    expect(view.home().expanded).toEqual({});
+  });
+
+  it('caps ready and almost at 12 cards with a "Show all 20" control', () => {
+    const html = render({ view: bigView() }, view.home());
+    for (const id of ['ready', 'almost']) {
+      const { section, cards } = cardsIn(html, id);
+      expect(cards).toBe(12);
+      expect(section).toContain('data-action="ps-show-more"');
+      expect(section).toContain(`data-lane="${id}"`);
+      expect(section).toContain('Show all 20');
+    }
+  });
+
+  it('shows no control when a lane fits under the cap', () => {
+    const html = render({ view: psView({ lanes: { ready: many(12, 'r'), almost: [], discovery: [], snoozed: [] }, counts: { ready: 12, almost: 0, discovery: 0, snoozed: 0 } }) }, view.home());
+    expect(html).not.toContain('ps-show-more');
+  });
+
+  it('renders every card and "Show fewer" once the lane is expanded', () => {
+    const html = render({ view: bigView() }, { expanded: { ready: true } });
+    const ready = cardsIn(html, 'ready');
+    expect(ready.cards).toBe(20);
+    expect(ready.section).toContain('Show fewer');
+    expect(ready.section).not.toContain('Show all');
+    expect(cardsIn(html, 'almost').cards).toBe(12); // expansion is per lane
+  });
+
+  it('never gives Discovery or Snoozed the control, however large', () => {
+    const html = render({ view: bigView() }, view.home());
+    expect(cardsIn(html, 'discovery').section).not.toContain('ps-show-more');
+    expect(cardsIn(html, 'discovery').cards).toBe(20);
+    expect(cardsIn(html, 'snoozed').section).not.toContain('ps-show-more');
+    expect(cardsIn(html, 'snoozed').cards).toBe(20);
+  });
+
+  it('ps-show-more toggles the lane open and closed, and reloads', async () => {
+    const ctx = ctxWith(bigView(), view.home());
+    await view.actions['ps-show-more'](ctx, { lane: 'almost' });
+    expect(ctx.state.expanded.almost).toBe(true);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    await view.actions['ps-show-more'](ctx, { lane: 'almost' });
+    expect(ctx.state.expanded.almost).toBeFalsy();
+  });
+
+  it('ps-show-more refuses a lane that is not paginated', async () => {
+    const ctx = ctxWith(bigView(), view.home());
+    for (const lane of ['discovery', 'snoozed', 'bogus', undefined]) await view.actions['ps-show-more'](ctx, { lane });
+    expect(ctx.state.expanded).toEqual({});
+  });
+
+  it('load() resets expansion when the account changes, but keeps it for the same account', async () => {
+    const api = { playstyle: { get: vi.fn(async () => psView({ accountId: 'acc-1' })) } };
+    const state = { ...view.home(), accountId: 'acc-1', expanded: { ready: true } };
+    await view.load(api, state);
+    expect(state.expanded).toEqual({ ready: true });
+    api.playstyle.get = vi.fn(async () => psView({ accountId: 'acc-2' }));
+    await view.load(api, state);
+    expect(state.expanded).toEqual({});
+  });
+});
+
 describe('keysOnScreen', () => {
   it('collects every lane, snoozed and doing key', () => {
     const v = psView({ lanes: { ready: [rec('a')], almost: [rec('b')], discovery: [rec('c')], snoozed: [rec('d')] }, doing: [{ key: 'e', name: 'e' }] });

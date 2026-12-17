@@ -74,6 +74,12 @@
   gap: 12px;
 }
 
+.ps-lane-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
 /* A recommendation card */
 .ps-card {
   display: flex;
