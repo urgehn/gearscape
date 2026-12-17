@@ -1,0 +1,1130 @@
+{
+  "generatedAt": "2026-12-17",
+  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. This skeleton carries only reliably-derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making). Authored/estimated mechanic fields (e.g. prayerSwitching, style, social, length, complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches and registered under estimate[] then. Derived from in-repo data; no wiki prose copied.",
+  "estimate": [],
+  "rows": [
+    {
+      "key": "abyssal-sire",
+      "prayerStyles": [
+        "melee",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire",
+      "evidence": [
+        {
+          "page": "Abyssal Sire/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "alchemical-hydra",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra",
+      "evidence": [
+        {
+          "page": "Alchemical Hydra/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "amoxliatl",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Amoxliatl",
+      "evidence": [
+        {
+          "page": "Amoxliatl/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "araxxor",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Araxxor",
+      "evidence": [
+        {
+          "page": "Araxxor/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "artio",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Artio",
+      "evidence": [
+        {
+          "page": "Artio/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "barrows-chests",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Barrows",
+      "evidence": [
+        {
+          "page": "Barrows/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "brutus",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": false,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Brutus",
+        "https://oldschool.runescape.wiki/w/Boss",
+        "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"
+      ],
+      "evidence": [
+        {
+          "page": "Brutus/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "bryophyta",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Bryophyta",
+      "evidence": [
+        {
+          "page": "Bryophyta"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "callisto",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Callisto",
+      "evidence": [
+        {
+          "page": "Callisto/Strategies"
+        },
+        {
+          "page": "Callisto"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "calvarion",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Calvar'ion",
+      "evidence": [
+        {
+          "page": "Calvar'ion/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "cerberus",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Cerberus",
+      "evidence": [
+        {
+          "page": "Cerberus/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "chambers-of-xeric",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric",
+      "evidence": [
+        {
+          "page": "Tekton"
+        },
+        {
+          "page": "Vanguard"
+        },
+        {
+          "page": "Vasa Nistirio"
+        },
+        {
+          "page": "Vespula"
+        },
+        {
+          "page": "Muttadile"
+        },
+        {
+          "page": "Skeletal Mystic"
+        },
+        {
+          "page": "Lizardman shaman (Chambers of Xeric)"
+        },
+        {
+          "page": "Great Olm"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "chambers-of-xeric-challenge-mode",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode",
+      "evidence": [
+        {
+          "page": "Tekton"
+        },
+        {
+          "page": "Vanguard"
+        },
+        {
+          "page": "Vasa Nistirio"
+        },
+        {
+          "page": "Vespula"
+        },
+        {
+          "page": "Muttadile"
+        },
+        {
+          "page": "Skeletal Mystic"
+        },
+        {
+          "page": "Lizardman shaman (Chambers of Xeric)"
+        },
+        {
+          "page": "Great Olm"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "chaos-elemental",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental",
+      "evidence": [
+        {
+          "page": "Chaos Elemental/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "chaos-fanatic",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic",
+      "evidence": [
+        {
+          "page": "Chaos Fanatic"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "commander-zilyana",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana",
+      "evidence": [
+        {
+          "page": "Commander Zilyana/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "corporeal-beast",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast",
+      "evidence": [
+        {
+          "page": "Corporeal Beast/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "crazy-archaeologist",
+      "prayerStyles": [
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist",
+      "evidence": [
+        {
+          "page": "Crazy archaeologist/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "dagannoth-prime",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime",
+      "evidence": [
+        {
+          "page": "Dagannoth Kings/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "dagannoth-rex",
+      "prayerStyles": [
+        "melee",
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex",
+      "evidence": [
+        {
+          "page": "Dagannoth Kings/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "dagannoth-supreme",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme",
+      "evidence": [
+        {
+          "page": "Dagannoth Kings/Strategies"
+        },
+        {
+          "page": "Dagannoth Supreme"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "deranged-archaeologist",
+      "prayerStyles": [
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist",
+      "evidence": [
+        {
+          "page": "Deranged archaeologist/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "doom-of-mokhaiotl",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl",
+      "evidence": [
+        {
+          "page": "Doom of Mokhaiotl/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "duke-sucellus",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus",
+      "evidence": [
+        {
+          "page": "Duke Sucellus/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "general-graardor",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/General_Graardor",
+      "evidence": [
+        {
+          "page": "General Graardor/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "giant-mole",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Giant_Mole",
+        "https://oldschool.runescape.wiki/w/Boss"
+      ],
+      "evidence": [
+        {
+          "page": "Giant Mole"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "grotesque-guardians",
+      "prayerStyles": [
+        "melee",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
+      "evidence": [
+        {
+          "page": "Grotesque Guardians/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "hespori",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Hespori",
+      "evidence": [
+        {
+          "page": "Hespori"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "kalphite-queen",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen",
+      "evidence": [
+        {
+          "page": "Kalphite Queen/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "king-black-dragon",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon",
+      "evidence": [
+        {
+          "page": "King Black Dragon/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "kraken",
+      "prayerStyles": [],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Kraken",
+      "evidence": [
+        {
+          "page": "Kraken"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "kreearra",
+      "prayerStyles": [
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Kree'arra",
+      "evidence": [
+        {
+          "page": "Kree'arra/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "kril-tsutsaroth",
+      "prayerStyles": [
+        "melee",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth",
+      "evidence": [
+        {
+          "page": "K'ril Tsutsaroth/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "lunar-chests",
+      "prayerStyles": [],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril",
+      "evidence": [
+        {
+          "page": "Moons of Peril"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "mad-angel",
+      "prayerStyles": [
+        "melee",
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Mad_Angel",
+      "evidence": [
+        {
+          "page": "Mad Angel/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "maggot-king",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Maggot_King",
+      "evidence": [
+        {
+          "page": "Maggot King/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "mimic",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/The_Mimic",
+      "evidence": [
+        {
+          "page": "The Mimic"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "nex",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Nex",
+      "evidence": [
+        {
+          "page": "Nex/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "nightmare",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Nightmare",
+      "evidence": [
+        {
+          "page": "The Nightmare/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "phosanis-nightmare",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare",
+      "evidence": [
+        {
+          "page": "Phosani's Nightmare/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "obor",
+      "prayerStyles": [
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Obor",
+      "evidence": [
+        {
+          "page": "Obor"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "phantom-muspah",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah",
+      "evidence": [
+        {
+          "page": "Phantom Muspah/Strategies"
+        },
+        {
+          "page": "Phantom Muspah"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "sarachnis",
+      "prayerStyles": [
+        "melee",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Sarachnis",
+      "evidence": [
+        {
+          "page": "Sarachnis"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "scorpia",
+      "prayerStyles": [
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Scorpia",
+      "evidence": [
+        {
+          "page": "Scorpia/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "scurrius",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Scurrius",
+      "evidence": [
+        {
+          "page": "Scurrius/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "shellbane-gryphon",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon",
+      "evidence": [
+        {
+          "page": "Shellbane gryphon/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "skotizo",
+      "prayerStyles": [
+        "melee",
+        "magic"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Skotizo",
+      "evidence": [
+        {
+          "page": "Skotizo/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "sol-heredit",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Sol_Heredit",
+      "evidence": [
+        {
+          "page": "Fortis Colosseum/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "spindel",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Spindel",
+        "https://oldschool.runescape.wiki/w/Spindel/Strategies"
+      ],
+      "evidence": [
+        {
+          "page": "Spindel/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "tempoross",
+      "prayerStyles": [],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Tempoross",
+      "evidence": [],
+      "reviewed": false
+    },
+    {
+      "key": "the-gauntlet",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
+      "evidence": [
+        {
+          "page": "Crystalline Hunllef"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "the-corrupted-gauntlet",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
+      "evidence": [
+        {
+          "page": "Corrupted Hunllef"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "the-hueycoatl",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl",
+      "evidence": [
+        {
+          "page": "The Hueycoatl/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "the-leviathan",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Leviathan",
+      "evidence": [
+        {
+          "page": "The Leviathan/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "the-royal-titans",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Royal_Titans",
+      "evidence": [
+        {
+          "page": "Royal Titans/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "the-whisperer",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/The_Whisperer",
+      "evidence": [
+        {
+          "page": "The Whisperer/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "theatre-of-blood",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood",
+      "evidence": [
+        {
+          "page": "Theatre of Blood/Strategies"
+        },
+        {
+          "page": "Nylocas Vasilias"
+        },
+        {
+          "page": "Sotetseg"
+        },
+        {
+          "page": "Xarpus"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "theatre-of-blood-hard-mode",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode",
+      "evidence": [
+        {
+          "page": "Theatre of Blood/Strategies"
+        },
+        {
+          "page": "Nylocas Vasilias"
+        },
+        {
+          "page": "Sotetseg"
+        },
+        {
+          "page": "Xarpus"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "thermonuclear-smoke-devil",
+      "prayerStyles": [],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil",
+      "evidence": [
+        {
+          "page": "Thermonuclear smoke devil/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "tombs-of-amascut",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
+      "evidence": [
+        {
+          "page": "Tombs of Amascut/Strategies"
+        },
+        {
+          "page": "Zebak"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "tombs-of-amascut-expert-mode",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": [
+        "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
+        "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"
+      ],
+      "evidence": [
+        {
+          "page": "Tombs of Amascut/Strategies"
+        },
+        {
+          "page": "Zebak"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "tzkal-zuk",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk",
+      "evidence": [
+        {
+          "page": "Inferno/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "tztok-jad",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/TzTok-Jad",
+      "evidence": [
+        {
+          "page": "TzTok-Jad"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "vardorvis",
+      "prayerStyles": [
+        "melee",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Vardorvis",
+      "evidence": [
+        {
+          "page": "Vardorvis/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "venenatis",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Venenatis",
+      "evidence": [
+        {
+          "page": "Venenatis"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "vetion",
+      "prayerStyles": [
+        "melee"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Vet'ion",
+      "evidence": [
+        {
+          "page": "Vet'ion/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "vorkath",
+      "prayerStyles": [
+        "magic"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Vorkath",
+      "evidence": [
+        {
+          "page": "Vorkath/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "wintertodt",
+      "prayerStyles": [],
+      "rewardGp": false,
+      "source": "https://oldschool.runescape.wiki/w/Wintertodt",
+      "evidence": [],
+      "reviewed": false
+    },
+    {
+      "key": "yama",
+      "prayerStyles": [
+        "melee",
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Yama",
+      "evidence": [
+        {
+          "page": "Yama/Strategies"
+        }
+      ],
+      "reviewed": false
+    },
+    {
+      "key": "zalcano",
+      "prayerStyles": [],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Zalcano",
+      "evidence": [],
+      "reviewed": false
+    },
+    {
+      "key": "zulrah",
+      "prayerStyles": [
+        "magic",
+        "missiles"
+      ],
+      "rewardGp": true,
+      "source": "https://oldschool.runescape.wiki/w/Zulrah",
+      "evidence": [
+        {
+          "page": "Zulrah"
+        }
+      ],
+      "reviewed": false
+    }
+  ]
+}
