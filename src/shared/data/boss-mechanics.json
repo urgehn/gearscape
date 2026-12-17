@@ -21,7 +21,8 @@
       "length": "short",
       "rewardExtra": [
         "uniques",
-        "pet"
+        "pet",
+        "progression"
       ],
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire",
       "evidence": [
@@ -552,7 +553,8 @@
       "length": "long",
       "rewardExtra": [
         "uniques",
-        "pet"
+        "pet",
+        "progression"
       ],
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl",
       "evidence": [
@@ -643,8 +645,7 @@
       "length": "short",
       "rewardExtra": [
         "uniques",
-        "pet",
-        "progression"
+        "pet"
       ],
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
       "evidence": [
@@ -1243,7 +1244,8 @@
       "social": "group",
       "length": "short",
       "rewardExtra": [
-        "uniques"
+        "uniques",
+        "progression"
       ],
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans",
       "evidence": [

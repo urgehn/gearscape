@@ -23,7 +23,8 @@
       "length": "short",
       "rewardExtra": [
         "uniques",
-        "pet"
+        "pet",
+        "progression"
       ]
     },
     "alchemical-hydra": {
@@ -220,7 +221,8 @@
       "length": "long",
       "rewardExtra": [
         "uniques",
-        "pet"
+        "pet",
+        "progression"
       ]
     },
     "duke-sucellus": {
@@ -257,8 +259,7 @@
       "length": "short",
       "rewardExtra": [
         "uniques",
-        "pet",
-        "progression"
+        "pet"
       ]
     },
     "hespori": {
@@ -498,7 +499,8 @@
       "social": "group",
       "length": "short",
       "rewardExtra": [
-        "uniques"
+        "uniques",
+        "progression"
       ]
     },
     "the-whisperer": {
