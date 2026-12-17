@@ -1,6 +1,7 @@
 // The three-register explanation builders, and the two honesty rules the design insists on: no line
 // ever claims the player's taste, and a cold-start account sees facts only.
 import { describe, expect, it } from 'vitest';
+import { reason } from '../../../src/shared/setup/reasons.js';
 import { REGISTERS, explainWhy, factLines, guessLines, youLines } from '../../../src/shared/playstyle/explain.js';
 
 // Grammar that would assert the player's taste rather than report what they told the app. If any
@@ -97,5 +98,46 @@ describe('explainWhy cold start', () => {
     const lastFact = order.lastIndexOf('fact');
     expect(lastFact).toBeLessThan(firstYou);
     expect(firstYou).toBeLessThan(firstGuess);
+  });
+});
+
+describe('gap lines from the row\'s own reasons', () => {
+  const miss = (text, have) => reason('REQ_MISSING', { text, have });
+  const lockedRow = { state: 'locked', blockers: [miss('70 Agility', '60'), miss('Dragon Slayer II'), miss('90 Magic')] };
+  const unknownRow = { state: 'unknown', unknowns: [reason('REQ_UNKNOWN', { text: '70 Agility' })] };
+
+  it('a locked row names what is missing, capped at two, not the generic line', () => {
+    const lines = factLines(lockedRow);
+    expect(lines).toHaveLength(2);
+    expect(lines.every((l) => l.register === 'fact')).toBe(true);
+    expect(lines[0].text).toMatch(/70 Agility/);
+    expect(lines.some((l) => /not met yet/.test(l.text))).toBe(false);
+  });
+
+  it('an unknown row says what cannot be checked', () => {
+    const lines = factLines(unknownRow);
+    expect(lines).toEqual([{ register: 'fact', text: 'Not known: 70 Agility.' }]);
+  });
+
+  it('keeps showing the gap facts at cold start, and still no you/guess lines', () => {
+    const cold = explainWhy({ row: lockedRow, cold: true, preferences: { style: 'magic' }, traits: { style: 'magic' }, favourite: true });
+    expect(cold.length).toBe(2);
+    expect(cold.every((l) => l.register === 'fact')).toBe(true);
+  });
+
+  it('threads now into reasonSentence (BANK_AGE is measured against it)', () => {
+    const row = { state: 'unknown', unknowns: [reason('BANK_AGE', { source: 'exporter', at: 0 })] };
+    const a = factLines(row, { now: 60_000 });
+    const b = factLines(row, { now: 3 * 3600 * 1000 });
+    expect(a[0].text).not.toBe(b[0].text);
+  });
+
+  it('a malformed reason yields no line and never throws', () => {
+    const row = { state: 'locked', blockers: [{ code: 'NOT_A_REAL_CODE' }, null, miss('70 Agility', '60')] };
+    let lines;
+    expect(() => { lines = factLines(row); }).not.toThrow();
+    expect(lines).toHaveLength(1);
+    expect(lines[0].text).toMatch(/70 Agility/);
+    expect(factLines({ state: 'unknown', unknowns: [{ code: 'NOT_A_REAL_CODE' }] })).toEqual([]);
   });
 });

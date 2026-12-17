@@ -1997,7 +1997,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     // Favourites fall back to the legacy global list until the account has written its own, so a star
     // made in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
     const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses, stored.favouritesSeeded === true);
-    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites } });
+    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites }, now: Date.now() });
     return {
       accountId: account.id,
       preferences: stored.preferences ?? {},

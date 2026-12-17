@@ -1,6 +1,7 @@
 // The recommendation core: lanes, suppression, ordering and deterministic discovery. Pure, so it
 // runs on synthetic rows with no store or engine behind it.
 import { describe, expect, it } from 'vitest';
+import { reason } from '../../../src/shared/setup/reasons.js';
 import { DISCOVERY_SIZE, buildRecommendations, isColdStart } from '../../../src/shared/playstyle/recommend.js';
 
 const row = (key, state, extra = {}) => ({ key, name: key, state, tier: extra.tier ?? 't1', wilderness: false, onTask: false, ...extra });
@@ -115,5 +116,18 @@ describe('discovery', () => {
     const a = buildRecommendations({ rows });
     const b = buildRecommendations({ rows });
     expect(laneKeys(a.lanes.discovery)).toEqual(laneKeys(b.lanes.discovery));
+  });
+});
+
+describe('why lines from the row reasons', () => {
+  it('carries the blocker sentence into the card and survives a malformed reason', () => {
+    const good = row('g', 'locked', { blockers: [reason('REQ_MISSING', { text: '70 Agility' })] });
+    const bad = row('b', 'locked', { blockers: [{ code: 'NOT_A_REAL_CODE' }] });
+    let out;
+    expect(() => { out = buildRecommendations({ rows: [good, bad], now: 1 }); }).not.toThrow();
+    const all = [...out.lanes.discovery];
+    const g = all.find((r) => r.key === 'g');
+    expect(g).toBeTruthy();
+    expect(g.why.some((l) => /70 Agility/.test(l.text))).toBe(true);
   });
 });

@@ -15,6 +15,7 @@
 //     so a brand-new account is never greeted with invented personalization.
 
 import { LENGTHS, SOCIAL, STYLES } from './model.js';
+import { checkReason, reasonSentence } from '../setup/reasons.js';
 
 export const REGISTERS = Object.freeze(['fact', 'you', 'guess']);
 
@@ -29,14 +30,33 @@ const socialWord = (s) => (SOCIAL.includes(s) ? SOCIAL_WORDS[s] : null);
 const lengthWord = (l) => (LENGTHS.includes(l) ? LENGTH_WORDS[l] : null);
 
 // Account facts drawn from the readiness row. Always allowed, in any state, cold start included.
-export function factLines(row) {
+// Gap lines come from the row's own Reasons (what is missing / what cannot be checked). reasonSentence
+// throws on a malformed reason, and this runs inside the whole Advisor build, so a faulty reason is
+// skipped rather than allowed to take every lane down.
+const GAP_LINES = 2;
+function gapLines(reasons, now) {
+  const out = [];
+  for (const r of Array.isArray(reasons) ? reasons : []) {
+    if (out.length >= GAP_LINES) break;
+    try {
+      if (checkReason(r).length > 0) continue;
+      out.push(line('fact', reasonSentence(r, { now })));
+    } catch { /* malformed reason: no line */ }
+  }
+  return out;
+}
+
+export function factLines(row, { now } = {}) {
   const out = [];
   if (!row) return out;
   if (row.wilderness) out.push(line('fact', 'This fight is in the Wilderness — you can be attacked and lose items here.'));
   if (row.onTask === true) out.push(line('fact', 'This is your current Slayer task.'));
   if (row.state === 'ready') out.push(line('fact', 'Your gear and stats cover the usual setup.'));
   else if (row.state === 'caution') out.push(line('fact', 'You can take this on, with a few gaps in the usual setup.'));
-  else if (row.state === 'locked') out.push(line('fact', 'Some requirements for this are not met yet.'));
+  else if (row.state === 'locked') {
+    const gaps = gapLines(row.blockers, now);
+    out.push(...(gaps.length ? gaps : [line('fact', 'Some requirements for this are not met yet.')]));
+  } else if (row.state === 'unknown') out.push(...gapLines(row.unknowns, now));
   return out;
 }
 
@@ -73,8 +93,8 @@ export function guessLines({ traits } = {}) {
 // The ordered why-list for one recommendation: facts (gold), then the player's own choices (blue),
 // then neutral activity notes (purple). At cold start — the player has told the app nothing anywhere
 // — only facts are shown, so a new account sees no invented personalization.
-export function explainWhy({ row, cold, preferences, traits, favourite, doing, latestDecision } = {}) {
-  const facts = factLines(row);
+export function explainWhy({ row, cold, preferences, traits, favourite, doing, latestDecision, now } = {}) {
+  const facts = factLines(row, { now });
   if (cold) return facts;
   return [
     ...facts,

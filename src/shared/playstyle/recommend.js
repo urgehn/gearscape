@@ -82,7 +82,7 @@ function diversify(candidates, size) {
 
 // Build the lanes from boss rows and the account's playstyle. `rows` are readiness rows
 // (engines.bosses). `playstyle` is the stored { preferences, decisions, favourites, doing }.
-export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
+export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now() } = {}) {
   const { preferences = {}, favourites = [], doing = [] } = playstyle;
   const fold = foldDecisions(playstyle.decisions);
   const favSet = new Set(favourites);
@@ -118,7 +118,7 @@ export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
       favourite,
       score,
       decision: latestDecision,
-      why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision }),
+      why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision, now }),
     };
 
     if (fold.postponed.has(key)) { snoozed.push(rec); suppressedCount += 1; continue; }
