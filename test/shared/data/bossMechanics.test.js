@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LENGTHS, REWARDS } from '../../../src/shared/playstyle/model.js';
+import { LENGTHS, LEVELS, REWARDS } from '../../../src/shared/playstyle/model.js';
 import { featuresOf, WEIGHTS } from '../../../src/shared/bosses/mechanicsFeatures.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
@@ -15,9 +15,15 @@ const bossKeys = json('boss-keys.json').rows;
 const prayerRows = new Map(json('boss-prayers.json').rows.map((row) => [row.key, row]));
 const ORDER = ['melee', 'magic', 'missiles'];
 const authored = json('boss-mechanics-authored.json');
-const ESTIMATE = ['prayerSwitching', 'style', 'social', 'length', 'rewardExtra'];
+const ESTIMATE = [
+  'prayerSwitching', 'style', 'social', 'length', 'rewardExtra',
+  'complexity', 'movement', 'positioning', 'specialAttacks', 'gearSwitching',
+];
+const FEEL_LEVELS = ['complexity', 'movement', 'positioning'];
+const FEEL_BOOLS = ['specialAttacks', 'gearSwitching'];
+const DERIVED_CONTEXT = ['wilderness', 'slayerTask'];
 const REWARD_EXTRA = ['uniques', 'pet', 'progression'];
-const ALLOWED_FIELDS = ['key', 'prayerStyles', 'rewardGp', ...ESTIMATE, 'source', 'evidence', 'reviewed'];
+const ALLOWED_FIELDS = ['key', 'prayerStyles', 'rewardGp', ...DERIVED_CONTEXT, ...ESTIMATE, 'source', 'evidence', 'reviewed'];
 const rowOf = (key) => mechanics.rows.find((r) => r.key === key);
 
 describe('boss-mechanics.json', () => {
@@ -39,7 +45,7 @@ describe('boss-mechanics.json', () => {
 
   it('registers only the authored estimate fields under estimate[], and rows carry only allowed fields', () => {
     expect(mechanics.estimate).toEqual(ESTIMATE);
-    for (const other of ['prayerStyles', 'rewardGp', 'key', 'source', 'evidence', 'reviewed']) {
+    for (const other of ['prayerStyles', 'rewardGp', 'wilderness', 'slayerTask', 'key', 'source', 'evidence', 'reviewed']) {
       expect(mechanics.estimate).not.toContain(other);
     }
     const seen = new Set();
@@ -203,6 +209,77 @@ describe('boss-mechanics.json', () => {
         }
       }
       expect(compared).toBeGreaterThan(0);
+    });
+  });
+
+  describe('combat-feel estimates and derived context (B6.4)', () => {
+    const count = (field) => mechanics.rows.filter((r) => Object.hasOwn(r, field)).length;
+    const dist = (field) => {
+      const out = {};
+      for (const r of mechanics.rows) if (Object.hasOwn(r, field)) out[String(r[field])] = (out[String(r[field])] ?? 0) + 1;
+      return out;
+    };
+
+    it('exports the LEVELS enum, frozen', () => {
+      expect(LEVELS).toEqual(['low', 'medium', 'high']);
+      expect(Object.isFrozen(LEVELS)).toBe(true);
+    });
+
+    it('keeps every present feel value inside its enum, never null', () => {
+      for (const row of mechanics.rows) {
+        for (const f of FEEL_LEVELS) if (Object.hasOwn(row, f)) expect(LEVELS, `${row.key}.${f}`).toContain(row[f]);
+        for (const f of FEEL_BOOLS) if (Object.hasOwn(row, f)) expect(typeof row[f], `${row.key}.${f}`).toBe('boolean');
+      }
+    });
+
+    it('locks the feel coverage and distributions', () => {
+      for (const f of [...FEEL_LEVELS, ...FEEL_BOOLS]) expect(count(f), f).toBe(48);
+      expect(dist('complexity')).toEqual({ low: 6, medium: 21, high: 21 });
+      expect(dist('movement')).toEqual({ low: 15, medium: 12, high: 21 });
+      expect(dist('positioning')).toEqual({ low: 8, medium: 18, high: 22 });
+      expect(dist('specialAttacks')).toEqual({ true: 33, false: 15 });
+      expect(dist('gearSwitching')).toEqual({ true: 9, false: 39 });
+      const none = mechanics.rows.filter((r) => ![...FEEL_LEVELS, ...FEEL_BOOLS].some((f) => Object.hasOwn(r, f)));
+      expect(none).toHaveLength(23);
+    });
+
+    it('pins the feel axes to the authored source over all 71 (drift guard)', () => {
+      for (const boss of bossKeys) {
+        const row = rowOf(boss.key);
+        const src = authored.rows[boss.key] ?? {};
+        for (const f of [...FEEL_LEVELS, ...FEEL_BOOLS]) {
+          expect(Object.hasOwn(row, f), `${boss.key}.${f} presence`).toBe(src[f] != null);
+          if (src[f] != null) expect(row[f], `${boss.key}.${f}`).toBe(src[f]);
+        }
+      }
+    });
+
+    it('derives wilderness and slayerTask as booleans on all 71, from boss-keys', () => {
+      expect(bossKeys.filter((b) => b.wilderness != null)).toHaveLength(11);
+      for (const boss of bossKeys) {
+        const row = rowOf(boss.key);
+        expect(row.wilderness, boss.key).toBe(boss.wilderness != null);
+        expect(row.slayerTask, boss.key).toBe(typeof boss.slayerTaskName === 'string' && boss.slayerTaskName.length > 0);
+        expect(typeof row.wilderness, boss.key).toBe('boolean');
+        expect(typeof row.slayerTask, boss.key).toBe('boolean');
+      }
+      expect(mechanics.rows.filter((r) => r.wilderness)).toHaveLength(11);
+      expect(mechanics.rows.filter((r) => r.slayerTask)).toHaveLength(41);
+    });
+
+    it('keeps derived context out of estimate[] and stores no task name', () => {
+      for (const f of DERIVED_CONTEXT) {
+        expect(mechanics.estimate).not.toContain(f);
+        expect(authored.estimate).not.toContain(f);
+      }
+      expect(JSON.stringify(mechanics.rows)).not.toContain('slayerTaskName');
+    });
+
+    it('treats unknown feel as no claim, never a negative token', () => {
+      const tokens = [...featuresOf({}).keys()];
+      expect(tokens.filter((t) => /^(complexity|movement|positioning|specialAttacks|gearSwitching)/.test(t))).toEqual([]);
+      const obor = rowOf('obor');
+      for (const f of [...FEEL_LEVELS, ...FEEL_BOOLS]) expect(Object.hasOwn(obor, f), f).toBe(false);
     });
   });
 });

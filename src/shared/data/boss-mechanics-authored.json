@@ -1,12 +1,17 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "Hand-authored GearScape ESTIMATE of boss encounter mechanics for the future similarity engine (B6.2: prayerSwitching, style, social; B6.3: length, rewardExtra). Provenance estimate: GearScape judgements, not wiki facts and not copied from wiki prose. null/omitted/empty = no claim. Reward values are model-knowledge estimates (the wiki was not contacted). Reviewed by hand across all 71 bosses; reviewed flag stays false until separate sign-off. Merged with derived fields by scripts/data/build-boss-mechanics.mjs into boss-mechanics.json.",
+  "about": "Hand-authored GearScape ESTIMATE of boss encounter mechanics for the future similarity engine (B6.2: prayerSwitching, style, social; B6.3: length, rewardExtra; B6.4: complexity, movement, positioning, specialAttacks, gearSwitching). Provenance estimate: GearScape judgements, not wiki facts and not copied from wiki prose. null/omitted/empty = no claim. Reward values are model-knowledge estimates (the wiki was not contacted). Reviewed by hand across all 71 bosses; reviewed flag stays false until separate sign-off. Merged with derived fields by scripts/data/build-boss-mechanics.mjs into boss-mechanics.json.",
   "estimate": [
     "prayerSwitching",
     "style",
     "social",
     "length",
-    "rewardExtra"
+    "rewardExtra",
+    "complexity",
+    "movement",
+    "positioning",
+    "specialAttacks",
+    "gearSwitching"
   ],
   "rubric": {
     "prayerSwitching": "true iff the STANDARD kill requires using more than one overhead protection prayer during a normal encounter — within a fight (flick to match alternating attacks) or across sequential sub-targets/phases fought in one trip. false iff a single overhead suffices the whole fight, including 'pick one method/gear' bosses and GWD-style fights where you pray the boss's one style throughout. null where the basis is genuinely insufficient. Seeded from within-part multi-prayer, then every row reviewed by hand; known sequential cases (Barrows brothers, the Dagannoth Kings trio, Kalphite Queen two phases, Abyssal Sire phases) corrected to true; within-part false-positives where you still pray one overhead (e.g. Sarachnis) corrected to false.",
@@ -14,7 +19,13 @@
     "social": "solo (standard kill is solo), group (content designed for / requiring a team: raids, duo bosses, public mass activities), either (commonly done both solo and grouped). null where unsure. Mirrors traits.js group set exactly.",
     "length": "Typical duration of ONE normal combat encounter, two-bucket model (LENGTHS = short|long), null where too variable or the model does not fit. short = a single boss kill, seconds to ~2 min. long = a sustained, multi-stage/multi-wave encounter that is long by design: raids, the Gauntlet, wave-caves (Fight Caves / Inferno), the Colosseum, and notoriously long solo bosses. null = duration swings too hard with group size (mass vs solo), sits between the two buckets, or the combat-pace model does not transfer (skilling minigames, reward chests). Not a grind/collection-log total — one encounter.",
     "rewardExtra": "Reward PROFILE of the activity (REWARDS minus gp, which is the derived rewardGp). Array subset of [uniques, pet, progression]; empty/omitted = insufficient basis. uniques = signature unique drops people clearly farm the boss for. pet = the boss has a relevant pet drop. progression = yields a concrete account-progression unlock or BiS / near-BiS upgrade (capes that gate content, BiS gear, BiS rings/boots/gloves, raid gear, quest-gated unlocks). NOT marked just because a drop table exists. This is motivation metadata, NOT a combat-similarity signal (DD1: player motivation tier). ESTIMATE from model knowledge only — the wiki was not contacted (hard rule), so reward values are GearScape judgements, not verified facts.",
-    "_note_length_weight_conflict": "B6.1 featuresOf weights `length` at MECHANIC_WEIGHT (3) and `rewardExtra` at CATEGORY_WEIGHT (1). Per DD1, length is a SECONDARY preference that must not alone create a strong mechanical match, and reward is player-motivation (not mechanical similarity at all). featuresOf is NOT modified this batch (per B6.3 instructions) and the catalogue is unwired from it, so authored length/reward change no scoring. The length=MECHANIC_WEIGHT placement is reported as an avvik for separate review."
+    "_note_length_weight_conflict": "B6.1 featuresOf weights `length` at MECHANIC_WEIGHT (3) and `rewardExtra` at CATEGORY_WEIGHT (1). Per DD1, length is a SECONDARY preference that must not alone create a strong mechanical match, and reward is player-motivation (not mechanical similarity at all). featuresOf is NOT modified this batch (per B6.3 instructions) and the catalogue is unwired from it, so authored length/reward change no scoring. The length=MECHANIC_WEIGHT placement is reported as an avvik for separate review.",
+    "complexity": "Mechanical complexity, NOT difficulty. How many distinct mechanics the player must actively track/respond to. low = tank-and-spank, one or two simple things (basic slayer bosses, KBD). medium = a handful of mechanics/phases (prayer flicks + a special or two + some movement; GWD, DKs, Vorkath). high = many interleaved mechanics/phases (raids, Inferno, Nex, DT2, Nightmare, Gauntlet). null = insufficient basis / too variable.",
+    "movement": "Active movement requirement during the fight. low = stand still / minimal (KBD, kraken, thermy, GWD). medium = regular repositioning / some dodging (Vorkath, Cerberus, wildy bosses). high = constant movement/dodging/kiting (Inferno, raids, Gauntlet, DT2, Nightmare). null = unknown.",
+    "positioning": "Importance of SPATIAL positioning (safespots, tile precision, add/boss placement, stacking) — distinct from raw movement. low = position barely matters. medium = some positioning matters (lures, minion placement). high = precise positioning central (raid rooms, Olm, Verzik, Gauntlet tiles, Zuk pillar, Sire vents, Fight Caves safespot). null = unknown.",
+    "specialAttacks": "boolean. true = the boss has MEANINGFUL special-attack mechanics the player must respond to (Vorkath acid/spawn, Zulrah clouds/phases, Hydra specials, Cerberus triple+lava+ghosts, raid-boss specials, DT2 specials). false = only standard auto-attacks, no signature special to react to (KBD, mole, GWD generals, DKs, Barrows passive effects). NOT merely the existence of an attack animation. null = unsure.",
+    "gearSwitching": "boolean. true = the STANDARD kill REQUIRES switching combat style/gear mid-encounter (Zulrah range<->mage per phase; raids multi-style rooms; Gauntlet Hunllef range<->mage). false = single-style fight; any switching is optional DPS optimization (Vorkath, Hydra, Cerberus, GWD, DKs, DT2 mono+prayer). This is NOT prayer switching (that is prayerSwitching). null = unsure.",
+    "_feel_groups": "Raids/duos: author normal and CM/HM/Expert variants consistently (same feel). Skilling (tempoross/wintertodt/zalcano) and non-combat reward chests (lunar-chests): all five feel axes null — the combat-feel model does not apply. Thin/AFK bosses (kraken, thermy, KBD, mole): honest low/low/low/false/false. Obscure/brand-new bosses with thin mechanical knowledge: null (do not guess)."
   },
   "rows": {
     "abyssal-sire": {
@@ -25,7 +36,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "alchemical-hydra": {
       "prayerSwitching": true,
@@ -36,7 +52,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "amoxliatl": {
       "prayerSwitching": false,
@@ -55,7 +76,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "artio": {
       "prayerSwitching": true,
@@ -65,14 +91,24 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "barrows-chests": {
       "prayerSwitching": true,
       "social": "solo",
       "rewardExtra": [
         "uniques"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "brutus": {
       "prayerSwitching": false,
@@ -94,7 +130,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "calvarion": {
       "social": "solo",
@@ -103,7 +144,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "cerberus": {
       "prayerSwitching": true,
@@ -113,7 +159,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "chambers-of-xeric": {
       "prayerSwitching": true,
@@ -123,7 +174,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "chambers-of-xeric-challenge-mode": {
       "prayerSwitching": true,
@@ -133,7 +189,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "chaos-elemental": {
       "prayerSwitching": false,
@@ -161,7 +222,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "corporeal-beast": {
       "prayerSwitching": false,
@@ -170,7 +236,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "crazy-archaeologist": {
       "prayerSwitching": false,
@@ -188,7 +259,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "dagannoth-rex": {
       "prayerSwitching": true,
@@ -198,7 +274,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "dagannoth-supreme": {
       "prayerSwitching": true,
@@ -208,7 +289,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "deranged-archaeologist": {
       "prayerSwitching": false,
@@ -233,7 +319,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "general-graardor": {
       "prayerSwitching": false,
@@ -243,7 +334,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "giant-mole": {
       "prayerSwitching": false,
@@ -251,7 +347,12 @@
       "length": "short",
       "rewardExtra": [
         "pet"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "grotesque-guardians": {
       "prayerSwitching": true,
@@ -260,7 +361,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "hespori": {
       "prayerSwitching": false,
@@ -278,7 +384,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "king-black-dragon": {
       "prayerSwitching": false,
@@ -287,7 +398,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "kraken": {
       "prayerSwitching": false,
@@ -298,7 +414,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "kreearra": {
       "prayerSwitching": false,
@@ -308,7 +429,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "kril-tsutsaroth": {
       "prayerSwitching": false,
@@ -318,7 +444,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "lunar-chests": {
       "prayerSwitching": false,
@@ -349,7 +480,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "nightmare": {
       "prayerSwitching": true,
@@ -358,7 +494,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "phosanis-nightmare": {
       "prayerSwitching": true,
@@ -368,7 +509,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "obor": {
       "prayerSwitching": false,
@@ -386,7 +532,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "sarachnis": {
       "prayerSwitching": false,
@@ -395,7 +546,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "scorpia": {
       "prayerSwitching": false,
@@ -413,7 +569,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "shellbane-gryphon": {
       "prayerSwitching": false,
@@ -436,7 +597,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "spindel": {
       "prayerSwitching": false,
@@ -446,7 +612,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "tempoross": {
       "prayerSwitching": false,
@@ -463,7 +634,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "the-corrupted-gauntlet": {
       "prayerSwitching": true,
@@ -473,7 +649,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "the-hueycoatl": {
       "prayerSwitching": true,
@@ -493,7 +674,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "the-royal-titans": {
       "social": "group",
@@ -511,7 +697,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "theatre-of-blood": {
       "prayerSwitching": true,
@@ -521,7 +712,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "theatre-of-blood-hard-mode": {
       "prayerSwitching": true,
@@ -531,7 +727,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "thermonuclear-smoke-devil": {
       "prayerSwitching": false,
@@ -541,7 +742,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false
     },
     "tombs-of-amascut": {
       "prayerSwitching": true,
@@ -551,7 +757,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "tombs-of-amascut-expert-mode": {
       "prayerSwitching": true,
@@ -561,7 +772,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     },
     "tzkal-zuk": {
       "prayerSwitching": true,
@@ -572,7 +788,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "tztok-jad": {
       "prayerSwitching": true,
@@ -583,7 +804,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "vardorvis": {
       "prayerSwitching": true,
@@ -593,7 +819,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "venenatis": {
       "prayerSwitching": false,
@@ -603,7 +834,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "vetion": {
       "social": "either",
@@ -612,7 +848,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "vorkath": {
       "prayerSwitching": false,
@@ -622,7 +863,12 @@
       "rewardExtra": [
         "uniques",
         "pet"
-      ]
+      ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false
     },
     "wintertodt": {
       "prayerSwitching": false,
@@ -656,7 +902,12 @@
         "uniques",
         "pet",
         "progression"
-      ]
+      ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true
     }
   }
 }

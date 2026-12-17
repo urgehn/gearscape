@@ -1,12 +1,17 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. Other mechanic fields (e.g. complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.",
+  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making, wilderness from boss-keys wilderness, slayerTask from boss-keys slayerTaskName) come from in-repo data; wilderness and slayerTask are contextual booleans, not estimates. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra, complexity, movement, positioning, specialAttacks, gearSwitching) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. complexity, movement and positioning are low/medium/high levels; specialAttacks and gearSwitching are booleans. No wiki prose copied.",
   "estimate": [
     "prayerSwitching",
     "style",
     "social",
     "length",
-    "rewardExtra"
+    "rewardExtra",
+    "complexity",
+    "movement",
+    "positioning",
+    "specialAttacks",
+    "gearSwitching"
   ],
   "rows": [
     {
@@ -16,6 +21,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -24,6 +31,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire",
       "evidence": [
         {
@@ -39,6 +51,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "style": "mixed",
       "social": "solo",
@@ -48,6 +62,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra",
       "evidence": [
         {
@@ -62,6 +81,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -83,6 +104,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -91,6 +114,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Araxxor",
       "evidence": [
         {
@@ -107,6 +135,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -115,6 +145,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Artio",
       "evidence": [
         {
@@ -131,11 +166,18 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "rewardExtra": [
         "uniques"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Barrows",
       "evidence": [
         {
@@ -150,6 +192,8 @@
         "melee"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "length": "short",
       "source": [
@@ -170,6 +214,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -192,6 +238,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -200,6 +248,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Callisto",
       "evidence": [
         {
@@ -217,6 +270,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -224,6 +279,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion",
       "evidence": [
         {
@@ -240,6 +300,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -248,6 +310,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Cerberus",
       "evidence": [
         {
@@ -264,6 +331,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -272,6 +341,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric",
       "evidence": [
         {
@@ -309,6 +383,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -317,6 +393,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode",
       "evidence": [
         {
@@ -352,6 +433,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -373,6 +456,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -395,6 +480,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -403,6 +490,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana",
       "evidence": [
         {
@@ -417,6 +509,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "either",
       "rewardExtra": [
@@ -424,6 +518,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast",
       "evidence": [
         {
@@ -438,6 +537,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -458,6 +559,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -466,6 +569,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime",
       "evidence": [
         {
@@ -481,6 +589,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -489,6 +599,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex",
       "evidence": [
         {
@@ -504,6 +619,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -512,6 +629,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme",
       "evidence": [
         {
@@ -529,6 +651,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -548,6 +672,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "solo",
       "length": "long",
@@ -570,6 +696,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -578,6 +706,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus",
       "evidence": [
         {
@@ -594,6 +727,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -602,6 +737,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/General_Graardor",
       "evidence": [
         {
@@ -616,12 +756,19 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
         "pet"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": [
         "https://oldschool.runescape.wiki/w/Giant_Mole",
         "https://oldschool.runescape.wiki/w/Boss"
@@ -640,6 +787,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -647,6 +796,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
       "evidence": [
         {
@@ -662,6 +816,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -683,6 +839,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -690,6 +848,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen",
       "evidence": [
         {
@@ -704,6 +867,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -711,6 +876,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon",
       "evidence": [
         {
@@ -723,6 +893,8 @@
       "key": "kraken",
       "prayerStyles": [],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "style": "magic",
       "social": "solo",
@@ -732,6 +904,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Kraken",
       "evidence": [
         {
@@ -746,6 +923,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -754,6 +933,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Kree'arra",
       "evidence": [
         {
@@ -769,6 +953,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -777,6 +963,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "low",
+      "positioning": "medium",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth",
       "evidence": [
         {
@@ -789,6 +980,8 @@
       "key": "lunar-chests",
       "prayerStyles": [],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "rewardExtra": [
         "uniques"
@@ -808,6 +1001,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel",
@@ -826,6 +1021,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Maggot_King",
@@ -842,6 +1039,8 @@
         "melee"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -864,6 +1063,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "rewardExtra": [
@@ -871,6 +1072,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Nex",
       "evidence": [
         {
@@ -887,6 +1093,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "either",
       "rewardExtra": [
@@ -894,6 +1102,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare",
       "evidence": [
         {
@@ -910,6 +1123,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "solo",
       "length": "long",
@@ -918,6 +1133,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare",
       "evidence": [
         {
@@ -932,6 +1152,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -954,6 +1176,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -962,6 +1186,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah",
       "evidence": [
         {
@@ -980,6 +1209,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -987,6 +1218,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Sarachnis",
       "evidence": [
         {
@@ -1001,6 +1237,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -1024,6 +1262,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -1031,6 +1271,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Scurrius",
       "evidence": [
         {
@@ -1045,6 +1290,8 @@
         "melee"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon",
@@ -1062,6 +1309,8 @@
         "magic"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -1085,6 +1334,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "solo",
       "length": "long",
@@ -1093,6 +1344,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit",
       "evidence": [
         {
@@ -1109,6 +1365,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -1117,6 +1375,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": [
         "https://oldschool.runescape.wiki/w/Spindel",
         "https://oldschool.runescape.wiki/w/Spindel/Strategies"
@@ -1132,6 +1395,8 @@
       "key": "tempoross",
       "prayerStyles": [],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "rewardExtra": [
         "uniques",
@@ -1148,6 +1413,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "solo",
       "length": "long",
@@ -1156,6 +1423,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -1171,6 +1443,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "solo",
       "length": "long",
@@ -1179,6 +1453,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -1195,6 +1474,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -1219,6 +1500,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -1227,6 +1510,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan",
       "evidence": [
         {
@@ -1241,6 +1529,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "social": "group",
       "length": "short",
       "rewardExtra": [
@@ -1262,6 +1552,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -1270,6 +1562,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer",
       "evidence": [
         {
@@ -1286,6 +1583,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -1294,6 +1593,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood",
       "evidence": [
         {
@@ -1319,6 +1623,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -1327,6 +1633,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode",
       "evidence": [
         {
@@ -1348,6 +1659,8 @@
       "key": "thermonuclear-smoke-devil",
       "prayerStyles": [],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "solo",
       "length": "short",
@@ -1356,6 +1669,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "low",
+      "movement": "low",
+      "positioning": "low",
+      "specialAttacks": false,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil",
       "evidence": [
         {
@@ -1372,6 +1690,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -1380,6 +1700,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
       "evidence": [
         {
@@ -1399,6 +1724,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "group",
       "length": "long",
@@ -1407,6 +1734,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": [
         "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
         "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"
@@ -1429,6 +1761,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "style": "ranged",
       "social": "solo",
@@ -1438,6 +1772,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk",
       "evidence": [
         {
@@ -1453,6 +1792,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "style": "ranged",
       "social": "solo",
@@ -1462,6 +1803,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad",
       "evidence": [
         {
@@ -1477,6 +1823,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "social": "solo",
       "length": "short",
@@ -1485,6 +1833,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Vardorvis",
       "evidence": [
         {
@@ -1499,6 +1852,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "prayerSwitching": false,
       "social": "either",
       "length": "short",
@@ -1507,6 +1862,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Venenatis",
       "evidence": [
         {
@@ -1521,6 +1881,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "wilderness": true,
+      "slayerTask": true,
       "social": "either",
       "length": "short",
       "rewardExtra": [
@@ -1528,6 +1890,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Vet'ion",
       "evidence": [
         {
@@ -1542,6 +1909,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": false,
       "style": "ranged",
       "social": "solo",
@@ -1550,6 +1919,11 @@
         "uniques",
         "pet"
       ],
+      "complexity": "medium",
+      "movement": "medium",
+      "positioning": "medium",
+      "specialAttacks": true,
+      "gearSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Vorkath",
       "evidence": [
         {
@@ -1562,6 +1936,8 @@
       "key": "wintertodt",
       "prayerStyles": [],
       "rewardGp": false,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "rewardExtra": [
         "uniques",
@@ -1579,6 +1955,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": true,
       "social": "either",
       "length": "short",
@@ -1598,6 +1976,8 @@
       "key": "zalcano",
       "prayerStyles": [],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": false,
       "prayerSwitching": false,
       "rewardExtra": [
         "uniques",
@@ -1614,6 +1994,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "wilderness": false,
+      "slayerTask": true,
       "prayerSwitching": true,
       "style": "mixed",
       "social": "solo",
@@ -1623,6 +2005,11 @@
         "pet",
         "progression"
       ],
+      "complexity": "high",
+      "movement": "high",
+      "positioning": "high",
+      "specialAttacks": true,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Zulrah",
       "evidence": [
         {

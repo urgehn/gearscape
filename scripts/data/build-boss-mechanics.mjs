@@ -7,8 +7,14 @@
 //   prayerStyles  the distinct prayer styles over the parts of the boss's row in boss-prayers.json
 //   rewardGp      whether the boss's row in boss-keys.json lists any money-making guide
 //
-//   prayerSwitching, style, social, length, rewardExtra  the hand-authored estimates in boss-mechanics-authored.json,
-//                 merged in only where a value is set there (never written as null or an empty list)
+//   wilderness    DERIVED context: boss-keys wilderness != null (an object for wilderness bosses, null otherwise)
+//   slayerTask    DERIVED context: boss-keys slayerTaskName is a non-empty string (only the boolean is stored,
+//                 never the task name). Both are exhaustive over the 71 rows, so always a known true/false.
+//                 They are not estimates and are not listed in estimate[].
+//
+//   prayerSwitching, style, social, length, rewardExtra, complexity, movement, positioning, specialAttacks,
+//   gearSwitching  the hand-authored estimates in boss-mechanics-authored.json, merged in only where a value
+//                 is set there (never written as null or an empty list; false is a real claim and is written)
 //
 // It reads boss-keys.json, boss-prayers.json and boss-mechanics-authored.json only (no saved wiki
 // data, no network), writes one row per boss-keys row in the same order, and is deterministic: a
@@ -26,8 +32,11 @@ const DATA = path.resolve(HERE, '../../src/shared/data');
 const OUT_FILE = path.join(DATA, 'boss-mechanics.json');
 
 const GENERATED_AT = '2026-12-17';
-const ABOUT = "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. Other mechanic fields (e.g. complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.";
-const ESTIMATE = ['prayerSwitching', 'style', 'social', 'length', 'rewardExtra'];
+const ABOUT = "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making, wilderness from boss-keys wilderness, slayerTask from boss-keys slayerTaskName) come from in-repo data; wilderness and slayerTask are contextual booleans, not estimates. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra, complexity, movement, positioning, specialAttacks, gearSwitching) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. complexity, movement and positioning are low/medium/high levels; specialAttacks and gearSwitching are booleans. No wiki prose copied.";
+const ESTIMATE = [
+  'prayerSwitching', 'style', 'social', 'length', 'rewardExtra',
+  'complexity', 'movement', 'positioning', 'specialAttacks', 'gearSwitching',
+];
 
 const readJson = (file) => JSON.parse(readFileSync(path.join(DATA, file), 'utf8'));
 
@@ -48,6 +57,8 @@ export function buildBossMechanics() {
       key: boss.key,
       prayerStyles: PRAYER_IDS.filter((style) => styles.has(style)),
       rewardGp: Array.isArray(boss.moneyMaking) && boss.moneyMaking.length > 0,
+      wilderness: boss.wilderness != null,
+      slayerTask: typeof boss.slayerTaskName === 'string' && boss.slayerTaskName.length > 0,
       ...estimates,
       source: boss.source, // a URL string, or a list of them where boss-keys.json has a list
       evidence: [...new Set(parts.map((part) => part.source))].map((page) => ({ page })),

@@ -24,6 +24,7 @@ export const REJECT_REASONS = Object.freeze(['taste', 'too_hard', 'grind', 'have
 export const STYLES = Object.freeze(['melee', 'ranged', 'magic', 'mixed']);
 export const SOCIAL = Object.freeze(['solo', 'group', 'either']);
 export const LENGTHS = Object.freeze(['short', 'long']);
+export const LEVELS = Object.freeze(['low', 'medium', 'high']);
 export const REWARDS = Object.freeze(['gp', 'uniques', 'pet', 'progression']);
 
 // Caps keep a patch or a decision stream from growing an account file without end, as the quest and
