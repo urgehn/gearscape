@@ -1,7 +1,9 @@
 // The Personal Playstyle Advisor view (Layer 2a): the one screen where the app acts like a personal
 // OSRS assistant. It never presents a guess as a fact. The main process (engines.playstyle) hands it
-// three lanes — what the player can do now, what they are almost ready for, and goals to work toward
-// (locked or not-yet-checked bosses) — plus a snoozed list and the bosses they are already on. Each
+// four lanes — what the player can do now (Ready now), what they are almost ready for (Almost there),
+// long-term goals they meet the stats for but face a big gear, supply or access climb to reach
+// (Long-term goals), and locked or not-yet-checked bosses to explore (Goals to work toward) — plus a
+// snoozed list and the bosses they are already on. Each
 // card explains itself in three registers the player can tell apart at a glance: account facts, what
 // the player told the app, and hedged notes about the activity.
 //
@@ -237,8 +239,8 @@ function doingSection(view) {
 }
 
 function emptyLanes(view) {
-  const { ready = 0, almost = 0, discovery = 0 } = isRecord(view.counts) ? view.counts : {};
-  return ready + almost + discovery === 0;
+  const { ready = 0, almost = 0, longTerm = 0, discovery = 0 } = isRecord(view.counts) ? view.counts : {};
+  return ready + almost + longTerm + discovery === 0;
 }
 
 const view = {

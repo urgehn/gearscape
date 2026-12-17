@@ -479,6 +479,15 @@ describe('playstyle long-term goals lane', () => {
     expect((section.match(/class="card ps-card/g) ?? []).length).toBe(12);
     expect(section).toContain('Show all 20');
   });
+  it('does not show the no-suggestions note when only the long-term lane has cards', () => {
+    const html = render({ view: psView({ lanes: lanes({ longTerm: [rec('gm')] }), counts: { ready: 0, almost: 0, longTerm: 1, discovery: 0 } }) });
+    expect(html).toContain('id="ps-lane-longTerm"');
+    expect(html).not.toContain('No boss suggestions yet');
+  });
+  it('shows the no-suggestions note when every count is zero', () => {
+    const html = render({ view: psView({ lanes: lanes(), counts: { ready: 0, almost: 0, longTerm: 0, discovery: 0 } }) });
+    expect(html).toContain('No boss suggestions yet');
+  });
   it('keysOnScreen includes long-term cards', () => {
     expect(keysOnScreen(psView({ lanes: lanes({ longTerm: [rec('gm')] }) })).has('gm')).toBe(true);
   });
