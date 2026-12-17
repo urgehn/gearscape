@@ -210,7 +210,8 @@ function favRow(row, now) {
 function favoritesPart(data, accountId, now) {
   const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
   if (list === null) return '';
-  const keys = effectiveFavourites(data.account?.account?.manual?.playstyle?.favourites, data.settings?.favoriteBosses);
+  const ps = data.account?.account?.manual?.playstyle;
+  const keys = effectiveFavourites(ps?.favourites, data.settings?.favoriteBosses, ps?.favouritesSeeded === true);
   if (keys.length === 0) return '';
   const byKey = new Map(listOf(list.rows).filter(isRecord).map((row) => [row.key, row]));
   const rows = keys.map((key) => byKey.get(key)).filter((row) => row !== undefined);
@@ -341,7 +342,8 @@ export default {
     'open-fav-boss'(ctx, dataset) {
       const { list } = ctx.data ?? {};
       if (!isRecord(list) || !isText(dataset.boss)) return undefined;
-      const keys = effectiveFavourites(ctx.data?.account?.account?.manual?.playstyle?.favourites, ctx.data?.settings?.favoriteBosses);
+      const ps = ctx.data?.account?.account?.manual?.playstyle;
+      const keys = effectiveFavourites(ps?.favourites, ctx.data?.settings?.favoriteBosses, ps?.favouritesSeeded === true);
       const row = listOf(list.rows).find((candidate) => isRecord(candidate) && candidate.key === dataset.boss);
       if (row === undefined || !keys.includes(dataset.boss)) return undefined;
       return ctx.navigate('bosses', openBossPatch(list.accountId, row.key));

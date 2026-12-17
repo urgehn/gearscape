@@ -95,29 +95,31 @@ describe('playstyle store setters', () => {
     ]);
   });
 
-  it('toggles doing and favourites as sets', async () => {
+  it('toggles the doing set, and refuses a removal of one not present', async () => {
     await store.setPlaystyleDoing('hash-9', 'zulrah', true);
     await store.setPlaystyleDoing('hash-9', 'zulrah', true); // idempotent
-    await store.setPlaystyleFavourite('hash-9', 'vorkath', true);
     expect(playstyle().doing).toEqual(['zulrah']);
-    expect(playstyle().favourites).toEqual(['vorkath']);
     await store.setPlaystyleDoing('hash-9', 'zulrah', false);
     expect(playstyle().doing).toEqual([]);
   });
 
-  it('sets the whole favourites list at once, cleaned, and persists it across a reload', async () => {
-    await store.setPlaystyleFavourite('hash-9', 'zulrah', true);
-    // A wholesale write replaces the list (how the Bosses/Dashboard import the legacy global list),
-    // dropping repeats and anything that is not a boss key.
+  it('sets the whole favourites list at once, cleaned, marks the account seeded, and persists across a reload', async () => {
+    // A wholesale write replaces the list (how the Advisor/Bosses/Dashboard import the legacy global
+    // list), dropping repeats and anything that is not a boss key.
     await store.setPlaystyleFavourites('hash-9', ['vorkath', 'vorkath', 'kraken', 'Not A Key!']);
     expect(playstyle().favourites).toEqual(['vorkath', 'kraken']);
+    expect(playstyle().favouritesSeeded).toBe(true); // a per-account write seeds the account
 
     const reloaded = newStore();
     await reloaded.load();
     expect(reloaded.get('hash-9').manual.playstyle.favourites).toEqual(['vorkath', 'kraken']);
+    expect(reloaded.get('hash-9').manual.playstyle.favouritesSeeded).toBe(true); // the mark survives a reload
 
+    // Unstarring everything leaves an empty list that STICKS: the account stays seeded, so the read
+    // (shared/playstyle/favourites.js) will not fall back to the legacy global list and resurrect it.
     await store.setPlaystyleFavourites('hash-9', 'nonsense'); // a non-array clears the list
     expect(playstyle().favourites).toEqual([]);
+    expect(playstyle().favouritesSeeded).toBe(true);
   });
 
   it('clears by scope', async () => {

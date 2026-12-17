@@ -86,6 +86,13 @@ describe('cleanPlaystyle', () => {
     expect(out.doing).toEqual(['vorkath']);
     expect(out.decisions).toHaveLength(1);
   });
+
+  it('carries favouritesSeeded only when it is strictly true (an unseeded account has no such key)', () => {
+    expect(cleanPlaystyle({ favouritesSeeded: true }).favouritesSeeded).toBe(true);
+    expect('favouritesSeeded' in cleanPlaystyle({ favouritesSeeded: 1 })).toBe(false);
+    expect('favouritesSeeded' in cleanPlaystyle({})).toBe(false);
+    expect('favouritesSeeded' in emptyPlaystyle()).toBe(false);
+  });
 });
 
 describe('addDecision', () => {
@@ -149,5 +156,13 @@ describe('mergePlaystyle (absorb)', () => {
     const twice = mergePlaystyle(once, shadow);
     expect(twice).toEqual(once);
     expect(twice.decisions).toHaveLength(2); // the shared zulrah accept is not duplicated
+  });
+
+  it('seeds the merge when either side is seeded (never un-seeds), and stays idempotent with the mark', () => {
+    expect('favouritesSeeded' in mergePlaystyle(target, shadow)).toBe(false); // neither side seeded
+    expect(mergePlaystyle({ ...target, favouritesSeeded: true }, shadow).favouritesSeeded).toBe(true);
+    expect(mergePlaystyle(target, { ...shadow, favouritesSeeded: true }).favouritesSeeded).toBe(true);
+    const once = mergePlaystyle({ ...target, favouritesSeeded: true }, shadow);
+    expect(mergePlaystyle(once, shadow)).toEqual(once);
   });
 });

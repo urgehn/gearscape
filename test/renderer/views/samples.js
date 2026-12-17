@@ -1632,7 +1632,7 @@ const PS_GUESS = { register: 'guess', text: 'Usually fought with magic.' };
 export function playstyleSamples() {
   const empty = { ready: [], almost: [], discovery: [], snoozed: [] };
   const counts = { ready: 0, almost: 0, discovery: 0, snoozed: 0, doing: 0, suppressed: 0 };
-  const base = { accountId: 'playstyle-sample', preferences: {}, cold: false, lanes: empty, doing: [], counts, dataAt: NOW };
+  const base = { accountId: 'playstyle-sample', preferences: {}, cold: false, lanes: empty, doing: [], counts };
   return [
     // Cold start: the welcome and one ready card to answer.
     { view: { ...base, cold: true, lanes: { ...empty, ready: [psRec('zulrah', 'Zulrah', { why: [PS_FACT, PS_YOU, PS_GUESS] })] }, counts: { ...counts, ready: 1 } } },

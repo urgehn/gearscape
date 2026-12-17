@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
+import { emptyPlaystyle } from '../../../src/shared/playstyle/model.js';
 import {
   SKILLING_GOLDEN as SKILLING_GOLDEN_OF_THE_CUTTER,
   WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER,
@@ -925,6 +926,7 @@ describe('data.js', () => {
       variantChoice: { vorkath: 'Vorkath/Strategies#g1' },
       slayerVariant: {},
       focus: null,
+      playstyle: emptyPlaystyle(),
     });
     const other = accountWith({ bank: bank('mid') });
     account.sections.bank.value.items.push({ id: 1, qty: 1 });

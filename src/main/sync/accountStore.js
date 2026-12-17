@@ -349,24 +349,16 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storePlaystyle(existing, { ...current, doing: [...set].slice(-MAX_DOING) });
   }
 
-  // A per-account favourite boss starred or unstarred (Layer 2a's per-account favourites).
-  async function setPlaystyleFavourite(id, key, on) {
-    const existing = accounts.get(id);
-    if (!existing) return null;
-    const current = playstyleOf(existing);
-    const set = new Set(current.favourites);
-    if (on) set.add(key); else set.delete(key);
-    return storePlaystyle(existing, { ...current, favourites: [...set].slice(-MAX_FAVOURITES) });
-  }
-
-  // The whole favourites list set at once, cleaned and capped on the way to disk. The Bosses and
-  // Dashboard views use this so the first per-account write can import the legacy global list as one
-  // (src/shared/playstyle/favourites.js). A non-array clears the list.
+  // The whole favourites list set at once, cleaned and capped on the way to disk. The Advisor, Bosses
+  // and Dashboard views all star through this (always toggling the effective list), so the first
+  // per-account write imports the legacy global list as one (src/shared/playstyle/favourites.js). The
+  // write also marks the account seeded, so from here on its own list stands even when empty and
+  // unstarring every favourite sticks (favouritesSeeded, model.js). A non-array clears the list.
   async function setPlaystyleFavourites(id, keys) {
     const existing = accounts.get(id);
     if (!existing) return null;
     const current = playstyleOf(existing);
-    return storePlaystyle(existing, { ...current, favourites: Array.isArray(keys) ? keys : [] });
+    return storePlaystyle(existing, { ...current, favourites: Array.isArray(keys) ? keys : [], favouritesSeeded: true });
   }
 
   // A reset: 'preferences' clears the stated preferences, 'decisions' clears the decision log,
@@ -464,6 +456,6 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
 
   return {
     load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
-    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourite, setPlaystyleFavourites, clearPlaystyle,
+    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourites, clearPlaystyle,
   };
 }

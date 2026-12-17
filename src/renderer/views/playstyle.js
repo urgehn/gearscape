@@ -278,13 +278,17 @@ const view = {
     },
 
     // Star / unstar a boss as a per-account favourite. The whole list is written (toggled from the
-    // effective favourites the view carries), so the first star on an account imports the legacy
-    // global list rather than dropping it (shared/playstyle/favourites.js).
+    // effective favourites), so the first star on an account imports the legacy global list rather
+    // than dropping it (shared/playstyle/favourites.js). The favourites are re-read fresh first (the
+    // view's own copy can be stale between a quick second press and its reload), so two fast presses
+    // each toggle from what the one before saved, as the Bosses view does (bosses.js boss-favorite).
     async 'ps-fav'(ctx, dataset) {
       const v = ctx.data?.view;
       if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
       try {
-        await ctx.api.playstyle.setFavourites(toggleFavourite(listOf(v.favourites), dataset.key), v.accountId);
+        const fresh = await ctx.api.playstyle.get();
+        const base = listOf(isRecord(fresh) ? fresh.favourites : v.favourites);
+        await ctx.api.playstyle.setFavourites(toggleFavourite(base, dataset.key), v.accountId);
       } finally {
         await ctx.reload();
       }

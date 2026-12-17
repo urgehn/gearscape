@@ -10,7 +10,7 @@
 import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
 import { isPremiumTheme } from '../shared/licensing/freeTier.js';
-import { DECISION_ACTIONS, REJECT_REASONS } from '../shared/playstyle/model.js';
+import { DECISION_ACTIONS, MAX_FAVOURITES, REJECT_REASONS } from '../shared/playstyle/model.js';
 import { isRuneLiteText } from '../shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../shared/skills.js';
 
@@ -52,7 +52,6 @@ export const CHANNELS = Object.freeze({
   playstyleSetPreferences: 'gs:playstyle:setPreferences',
   playstyleDecide: 'gs:playstyle:decide',
   playstyleSetDoing: 'gs:playstyle:setDoing',
-  playstyleSetFavourite: 'gs:playstyle:setFavourite',
   playstyleSetFavourites: 'gs:playstyle:setFavourites',
   playstyleClear: 'gs:playstyle:clear',
   settingsGet: 'gs:settings:get',
@@ -551,27 +550,16 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       return account === null ? null : account.manual.playstyle.doing;
     },
 
-    // A per-account favourite boss starred or unstarred. → the stored favourites, or null.
-    async [CHANNELS.playstyleSetFavourite](asked) {
-      const channel = CHANNELS.playstyleSetFavourite;
-      check(isPlainObject(asked), channel, 'an object');
-      const { accountId, key, on } = asked;
-      check(isAccountId(accountId), channel, 'an account id');
-      check(isBossKey(key), channel, 'a boss key');
-      check(typeof on === 'boolean', channel, 'on as true or false');
-      if (accountId !== activeId()) return null;
-      const account = await store.setPlaystyleFavourite(accountId, key, on);
-      return account === null ? null : account.manual.playstyle.favourites;
-    },
-
-    // The whole favourites list set at once (the Bosses/Dashboard views import the legacy global list
-    // on the first per-account write this way). → the stored favourites, or null.
+    // The whole favourites list set at once (the Advisor/Bosses/Dashboard views import the legacy
+    // global list on the first per-account write this way). Bounded like the other array inputs that
+    // cross this boundary (isAccountIds), so a buggy renderer can't make us walk an oversized list. →
+    // the stored favourites, or null.
     async [CHANNELS.playstyleSetFavourites](asked) {
       const channel = CHANNELS.playstyleSetFavourites;
       check(isPlainObject(asked), channel, 'an object');
       const { accountId, keys } = asked;
       check(isAccountId(accountId), channel, 'an account id');
-      check(Array.isArray(keys) && keys.every(isBossKey), channel, 'a list of boss keys');
+      check(Array.isArray(keys) && keys.length <= MAX_FAVOURITES && keys.every(isBossKey), channel, 'a list of boss keys');
       if (accountId !== activeId()) return null;
       const account = await store.setPlaystyleFavourites(accountId, keys);
       return account === null ? null : account.manual.playstyle.favourites;

@@ -1986,25 +1986,23 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // The Personal Playstyle Advisor's view for an account: the boss rows (as the Bosses view sees
   // them) turned into ready / almost / discovery lanes and a snoozed list by the pure recommendation
   // core, on top of the account's stored playstyle. → PlaystyleView | null (no such account).
-  //   { accountId, preferences, cold, lanes: { ready, almost, discovery, snoozed }, counts,
-  //     dataAt, missing } — dataAt/missing come straight from the boss list so the view can show the
-  //   same freshness state. Reading manual.playstyle never busts the boss cache (accountDataKey).
+  //   { accountId, preferences, favourites, cold, lanes: { ready, almost, discovery, snoozed },
+  //     doing, counts } — the favourites are the effective list (per-account, else the legacy global
+  //   one). Reading manual.playstyle never busts the boss cache (accountDataKey excludes it).
   async function playstyle(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
     const view = await bosses(accountId);
     const stored = account.manual.playstyle ?? emptyPlaystyle();
-    // Favourites fall back to the legacy global list until the account has its own, so a star made
-    // in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
-    const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses);
+    // Favourites fall back to the legacy global list until the account has written its own, so a star
+    // made in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
+    const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses, stored.favouritesSeeded === true);
     const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites } });
     return {
       accountId: account.id,
       preferences: stored.preferences ?? {},
       favourites,
       ...built,
-      dataAt: view?.dataAt ?? null,
-      missing: view?.missing ?? [],
     };
   }
 

@@ -869,7 +869,8 @@ const view = {
       if (typeof accountId !== 'string') return;
       try {
         const [account, settings] = await Promise.all([ctx.api.account.get(), ctx.api.settings.get()]);
-        const base = effectiveFavourites(account?.account?.manual?.playstyle?.favourites, settings?.favoriteBosses);
+        const ps = account?.account?.manual?.playstyle;
+        const base = effectiveFavourites(ps?.favourites, settings?.favoriteBosses, ps?.favouritesSeeded === true);
         await ctx.api.playstyle.setFavourites(toggleFavourite(base, dataset.boss), accountId);
       } finally {
         await ctx.reload();
@@ -1027,12 +1028,15 @@ async function travelSmoke(getContext, where) {
 // that is none of the three is A to Z. The list and the settings are asked for together.
 async function loadWithOrder(api, state) {
   // One account fetch, shared with view.load: it needs the account for favourites, and an open boss
-  // reads its focus from the same fetch (bosses.js load).
-  const accountPromise = api.account.get().catch(() => null);
+  // reads its focus from the same fetch (bosses.js load). A failed (or absent) account read is null,
+  // which leaves the favourites to fall back to the legacy global list.
+  const accountPromise = api.account?.get ? api.account.get().catch(() => null) : Promise.resolve(null);
   const [data, settings, account] = await Promise.all([view.load(api, state, accountPromise), api.settings.get(), accountPromise]);
-  // Favourites are per-account (manual.playstyle.favourites); an account with none yet shows the
-  // legacy global list (shared/playstyle/favourites.js), so nothing starred before Layer 2a is lost.
-  const favorites = effectiveFavourites(account?.account?.manual?.playstyle?.favourites, settings?.favoriteBosses);
+  // Favourites are per-account (manual.playstyle.favourites); an account that has not written its own
+  // yet shows the legacy global list (shared/playstyle/favourites.js), so nothing starred before
+  // Layer 2a is lost.
+  const ps = account?.account?.manual?.playstyle;
+  const favorites = effectiveFavourites(ps?.favourites, settings?.favoriteBosses, ps?.favouritesSeeded === true);
   return { ...data, sort: bossSortOf(settings?.bossSort), favorites };
 }
 

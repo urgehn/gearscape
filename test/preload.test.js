@@ -66,7 +66,7 @@ describe('window.gearscape', () => {
       upgrades: ['get'],
       travel: ['get'],
       progress: ['combat', 'diaries', 'focus', 'goal', 'next', 'quests'],
-      playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourite', 'setFavourites', 'setPreferences'],
+      playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourites', 'setPreferences'],
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
       openExternal: 'function',

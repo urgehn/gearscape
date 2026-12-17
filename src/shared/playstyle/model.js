@@ -31,7 +31,6 @@ export const REWARDS = Object.freeze(['gp', 'uniques', 'pet', 'progression']);
 export const MAX_DECISIONS = 500;
 export const MAX_FAVOURITES = 300;
 export const MAX_DOING = 300;
-export const MAX_REWARDS = REWARDS.length;
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isBossKey = (value) => typeof value === 'string' && /^[a-z0-9-]{1,80}$/.test(value);
@@ -96,6 +95,9 @@ export function cleanDecisions(list) {
 
 // The well-formed parts of a whole playstyle object (a file's or a patch's). Each field defaults to
 // empty, so a legacy file with no playstyle revives to the empty shape and nothing is dropped.
+// `favouritesSeeded` is carried only when truthy: an account that has written its own favourites at
+// least once is seeded, and an empty favourites list then means a deliberate zero, not "unmigrated"
+// (shared/playstyle/favourites.js stops falling back to the legacy global list once seeded).
 export function cleanPlaystyle(value) {
   const playstyle = emptyPlaystyle();
   if (!isPlainObject(value)) return playstyle;
@@ -103,6 +105,7 @@ export function cleanPlaystyle(value) {
   playstyle.decisions = cleanDecisions(value.decisions);
   playstyle.favourites = keyList(value.favourites, MAX_FAVOURITES);
   playstyle.doing = keyList(value.doing, MAX_DOING);
+  if (value.favouritesSeeded === true) playstyle.favouritesSeeded = true;
   return playstyle;
 }
 
@@ -156,5 +159,7 @@ export function mergePlaystyle(target, shadow) {
     decisions: cleanDecisions([...s.decisions, ...t.decisions]),
     favourites: keyList([...s.favourites, ...t.favourites], MAX_FAVOURITES),
     doing: keyList([...s.doing, ...t.doing], MAX_DOING),
+    // Seeded if either side was: a merge must never un-seed an account and resurrect the legacy list.
+    ...(t.favouritesSeeded || s.favouritesSeeded ? { favouritesSeeded: true } : {}),
   };
 }

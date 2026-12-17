@@ -5355,6 +5355,12 @@ describe('playstyle view', () => {
     account.manual.playstyle = { preferences: {}, decisions: [], favourites: ['vorkath'], doing: [] };
     const own = await w.engines.playstyle(account.id);
     expect(own.favourites).toEqual(['vorkath']);
+
+    // A seeded account with an empty list keeps it empty: the legacy global list (still set above)
+    // is not resurrected on the next load, so unstarring every favourite sticks (favouritesSeeded).
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [], favouritesSeeded: true };
+    const seeded = await w.engines.playstyle(account.id);
+    expect(seeded.favourites).toEqual([]);
   });
 
   it('drops an already-doing boss from the lanes without busting the boss cache', async () => {

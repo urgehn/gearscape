@@ -22,6 +22,16 @@ describe('effectiveFavourites', () => {
     out.push('vorkath');
     expect(per).toEqual(['zulrah']);
   });
+
+  it('a seeded account keeps its own empty list instead of resurrecting the legacy global list', () => {
+    // Once the account has written its own favourites (seeded), an empty own list is a deliberate
+    // zero, not "unmigrated": the legacy global list must not reappear.
+    expect(effectiveFavourites([], ['vorkath', 'kraken'], true)).toEqual([]);
+    // Unseeded and empty still falls back (the pre-first-write display).
+    expect(effectiveFavourites([], ['vorkath', 'kraken'], false)).toEqual(['vorkath', 'kraken']);
+    // A seeded account with its own list shows that list, untouched by the global one.
+    expect(effectiveFavourites(['zulrah'], ['vorkath'], true)).toEqual(['zulrah']);
+  });
 });
 
 describe('toggleFavourite', () => {

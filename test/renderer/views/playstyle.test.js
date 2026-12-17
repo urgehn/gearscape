@@ -40,7 +40,6 @@ const fakeApi = () => ({
     setPreferences: vi.fn(async () => ({})),
     decide: vi.fn(async () => []),
     setDoing: vi.fn(async () => []),
-    setFavourite: vi.fn(async () => []),
     setFavourites: vi.fn(async () => []),
     clear: vi.fn(async () => ({})),
   },
@@ -176,16 +175,27 @@ describe('playstyle actions', () => {
   });
 
   it('ps-fav writes the whole toggled list, importing the legacy favourites', async () => {
-    // The view carries the effective favourites; a first star must keep the legacy ones.
+    // ps-fav re-reads the effective favourites fresh, then toggles; a first star must keep the legacy ones.
     const ctx = ctxWith(psView({ favourites: ['vorkath'], lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }));
+    ctx.api.playstyle.get.mockResolvedValue(psView({ favourites: ['vorkath'] }));
     await view.actions['ps-fav'](ctx, { key: 'zulrah' });
     expect(ctx.api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath', 'zulrah'], ACC);
   });
 
   it('ps-fav unstars by removing the key from the list', async () => {
     const ctx = ctxWith(psView({ favourites: ['vorkath', 'zulrah'], lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }));
+    ctx.api.playstyle.get.mockResolvedValue(psView({ favourites: ['vorkath', 'zulrah'] }));
     await view.actions['ps-fav'](ctx, { key: 'zulrah' });
     expect(ctx.api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath'], ACC);
+  });
+
+  it('ps-fav toggles from the freshly read favourites, not the stale view copy', async () => {
+    // The view rendered with no favourites, but one was starred since; ps-fav must act on the fresh
+    // list (what the previous write saved), the way the Bosses view re-reads before toggling.
+    const ctx = ctxWith(psView({ favourites: [], lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }));
+    ctx.api.playstyle.get.mockResolvedValue(psView({ favourites: ['vorkath'] }));
+    await view.actions['ps-fav'](ctx, { key: 'zulrah' });
+    expect(ctx.api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath', 'zulrah'], ACC);
   });
 
   it('ps-clear resets the preferences', async () => {

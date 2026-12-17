@@ -109,7 +109,7 @@ contextBridge.exposeInMainWorld('gearscape', {
   // The Personal Playstyle Advisor for the active account. accountId: as for account.setManual —
   // the view names the account it was drawn for, and a call for another account changes nothing.
   playstyle: {
-    // → PlaystyleView | null: { accountId, preferences, cold, lanes, counts, dataAt, missing }.
+    // → PlaystyleView | null: { accountId, preferences, favourites, cold, lanes, doing, counts }.
     get: call(CHANNELS.playstyleGet),
     // preferences: a patch of stated preferences ({ style?, social?, length?, rewards?, avoidWilderness? }).
     setPreferences: (preferences, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetPreferences, { accountId, preferences }),
@@ -118,9 +118,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     decide: (target, action, reason, accountId) => ipcRenderer.invoke(CHANNELS.playstyleDecide, { accountId, target, action, reason }),
     // "I'm already on this" / taking it back: key a boss key, on true/false. → the stored doing list.
     setDoing: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetDoing, { accountId, key, on }),
-    // Star / unstar a favourite boss. → the stored favourites.
-    setFavourite: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetFavourite, { accountId, key, on }),
-    // Set the whole favourites list at once (Bosses/Dashboard import the legacy list this way). → the stored favourites.
+    // Set the whole favourites list at once (the views star by toggling the effective list, so the
+    // first per-account write imports the legacy global list this way). → the stored favourites.
     setFavourites: (keys, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetFavourites, { accountId, keys }),
     // Reset: scope 'preferences' | 'decisions' | 'all'. → the stored playstyle after the reset.
     clear: (scope, accountId) => ipcRenderer.invoke(CHANNELS.playstyleClear, { accountId, scope }),
