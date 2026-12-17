@@ -7,8 +7,8 @@
 //   prayerStyles  the distinct prayer styles over the parts of the boss's row in boss-prayers.json
 //   rewardGp      whether the boss's row in boss-keys.json lists any money-making guide
 //
-//   prayerSwitching, style, social  the hand-authored estimates in boss-mechanics-authored.json,
-//                 merged in only where a value is set there (never written as null)
+//   prayerSwitching, style, social, length, rewardExtra  the hand-authored estimates in boss-mechanics-authored.json,
+//                 merged in only where a value is set there (never written as null or an empty list)
 //
 // It reads boss-keys.json, boss-prayers.json and boss-mechanics-authored.json only (no saved wiki
 // data, no network), writes one row per boss-keys row in the same order, and is deterministic: a
@@ -26,8 +26,8 @@ const DATA = path.resolve(HERE, '../../src/shared/data');
 const OUT_FILE = path.join(DATA, 'boss-mechanics.json');
 
 const GENERATED_AT = '2026-12-17';
-const ABOUT = "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. Other mechanic fields (e.g. length, complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.";
-const ESTIMATE = ['prayerSwitching', 'style', 'social'];
+const ABOUT = "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. Other mechanic fields (e.g. complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.";
+const ESTIMATE = ['prayerSwitching', 'style', 'social', 'length', 'rewardExtra'];
 
 const readJson = (file) => JSON.parse(readFileSync(path.join(DATA, file), 'utf8'));
 
@@ -40,7 +40,10 @@ export function buildBossMechanics() {
     const styles = new Set(parts.flatMap((part) => part.pray));
     const mine = authored[boss.key] ?? {};
     const estimates = {};
-    for (const field of ESTIMATE) if (mine[field] != null) estimates[field] = mine[field];
+    for (const field of ESTIMATE) {
+      const value = mine[field];
+      if (value != null && !(Array.isArray(value) && value.length === 0)) estimates[field] = value;
+    }
     return {
       key: boss.key,
       prayerStyles: PRAYER_IDS.filter((style) => styles.has(style)),

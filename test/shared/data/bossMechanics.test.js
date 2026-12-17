@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { LENGTHS, REWARDS } from '../../../src/shared/playstyle/model.js';
+import { featuresOf, WEIGHTS } from '../../../src/shared/bosses/mechanicsFeatures.js';
 
 const ROOT = path.resolve(import.meta.dirname, '../../..');
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8');
@@ -13,7 +15,8 @@ const bossKeys = json('boss-keys.json').rows;
 const prayerRows = new Map(json('boss-prayers.json').rows.map((row) => [row.key, row]));
 const ORDER = ['melee', 'magic', 'missiles'];
 const authored = json('boss-mechanics-authored.json');
-const ESTIMATE = ['prayerSwitching', 'style', 'social'];
+const ESTIMATE = ['prayerSwitching', 'style', 'social', 'length', 'rewardExtra'];
+const REWARD_EXTRA = ['uniques', 'pet', 'progression'];
 const ALLOWED_FIELDS = ['key', 'prayerStyles', 'rewardGp', ...ESTIMATE, 'source', 'evidence', 'reviewed'];
 const rowOf = (key) => mechanics.rows.find((r) => r.key === key);
 
@@ -111,7 +114,41 @@ describe('boss-mechanics.json', () => {
         if (Object.hasOwn(row, 'prayerSwitching')) expect([true, false], row.key).toContain(row.prayerSwitching);
         if (Object.hasOwn(row, 'style')) expect(['melee', 'ranged', 'magic', 'mixed'], row.key).toContain(row.style);
         if (Object.hasOwn(row, 'social')) expect(['solo', 'group', 'either'], row.key).toContain(row.social);
+        if (Object.hasOwn(row, 'length')) expect(LENGTHS, row.key).toContain(row.length);
+        if (Object.hasOwn(row, 'rewardExtra')) {
+          expect(Array.isArray(row.rewardExtra), row.key).toBe(true);
+          expect(row.rewardExtra.length, row.key).toBeGreaterThan(0);
+          for (const el of row.rewardExtra) expect(REWARD_EXTRA, row.key).toContain(el);
+        }
         for (const field of ESTIMATE) expect(row[field], `${row.key}.${field}`).not.toBeNull();
+      }
+    });
+
+    it('uses exactly the existing LENGTHS enum and never gp in rewardExtra (B6.3)', () => {
+      expect(LENGTHS).toEqual(['short', 'long']);
+      expect(REWARDS).toEqual(['gp', ...REWARD_EXTRA]);
+      for (const row of mechanics.rows) {
+        expect(row.rewardExtra ?? [], row.key).not.toContain('gp');
+      }
+    });
+
+    it('treats unknown length/rewardExtra as no claim, never a negative (B6.3)', () => {
+      for (const view of [{}, { length: null }, { rewardExtra: [] }, { length: undefined, rewardExtra: null }]) {
+        const tokens = [...featuresOf(view).keys()];
+        expect(tokens.filter((t) => t.startsWith('length:') || t.startsWith('rewardExtra:'))).toEqual([]);
+      }
+    });
+
+    it('keeps reward a weak context, not a combat-similarity token (B6.3)', () => {
+      expect(WEIGHTS.rewardExtra).toBe(WEIGHTS.rewardGp);
+      expect(WEIGHTS.rewardExtra).toBeLessThan(WEIGHTS.style);
+      expect(WEIGHTS.rewardExtra).toBeLessThan(WEIGHTS.prayerSwitching);
+      expect(read('src/shared/bosses/mechanicsFeatures.js')).not.toContain('boss-mechanics');
+    });
+
+    it('does not feed catalogue length into similarity this batch (B6.3 isolation)', () => {
+      for (const file of ['src/shared/playstyle/recommend.js', 'src/shared/bosses/mechanicsFeatures.js']) {
+        expect(read(file), file).not.toContain('boss-mechanics');
       }
     });
 
@@ -121,6 +158,8 @@ describe('boss-mechanics.json', () => {
       expect(count('prayerSwitching')).toBe(68);
       expect(count('style')).toBe(6);
       expect(count('social')).toBe(63);
+      expect(count('length')).toBe(63);
+      expect(count('rewardExtra')).toBe(66);
     });
 
     it('is pinned to the authored source (drift guard)', () => {
@@ -130,9 +169,9 @@ describe('boss-mechanics.json', () => {
         const row = rowOf(boss.key);
         const src = authored.rows[boss.key] ?? {};
         for (const field of ESTIMATE) {
-          const present = src[field] != null;
+          const present = src[field] != null && !(Array.isArray(src[field]) && src[field].length === 0);
           expect(Object.hasOwn(row, field), `${boss.key}.${field} presence`).toBe(present);
-          if (present) expect(row[field], `${boss.key}.${field}`).toBe(src[field]);
+          if (present) expect(row[field], `${boss.key}.${field}`).toEqual(src[field]);
         }
       }
     });

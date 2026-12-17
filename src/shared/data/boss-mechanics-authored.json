@@ -1,295 +1,660 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "Hand-authored GearScape ESTIMATE of boss encounter mechanics for the future similarity engine (B6.2: prayerSwitching, style, social). Provenance estimate: these are GearScape judgements, not wiki facts and not copied from wiki prose. null/omitted = no claim. Reviewed by hand across all 71 bosses; reviewed flag stays false until separate sign-off. Merged with derived fields by scripts/data/build-boss-mechanics.mjs into boss-mechanics.json.",
+  "about": "Hand-authored GearScape ESTIMATE of boss encounter mechanics for the future similarity engine (B6.2: prayerSwitching, style, social; B6.3: length, rewardExtra). Provenance estimate: GearScape judgements, not wiki facts and not copied from wiki prose. null/omitted/empty = no claim. Reward values are model-knowledge estimates (the wiki was not contacted). Reviewed by hand across all 71 bosses; reviewed flag stays false until separate sign-off. Merged with derived fields by scripts/data/build-boss-mechanics.mjs into boss-mechanics.json.",
   "estimate": [
     "prayerSwitching",
     "style",
-    "social"
+    "social",
+    "length",
+    "rewardExtra"
   ],
   "rubric": {
     "prayerSwitching": "true iff the STANDARD kill requires using more than one overhead protection prayer during a normal encounter — within a fight (flick to match alternating attacks) or across sequential sub-targets/phases fought in one trip. false iff a single overhead suffices the whole fight, including 'pick one method/gear' bosses and GWD-style fights where you pray the boss's one style throughout. null where the basis is genuinely insufficient. Seeded from within-part multi-prayer, then every row reviewed by hand; known sequential cases (Barrows brothers, the Dagannoth Kings trio, Kalphite Queen two phases, Abyssal Sire phases) corrected to true; within-part false-positives where you still pray one overhead (e.g. Sarachnis) corrected to false.",
     "style": "The player's own attack style the standard kill is built around (melee|ranged|magic|mixed). null where the boss is commonly killed with more than one style at the player's choice (most bosses) — restraint over coverage. Mirrors traits.js exactly where traits sets it (no contradiction).",
-    "social": "solo (standard kill is solo), group (content designed for / requiring a team: raids, duo bosses, public mass activities), either (commonly done both solo and grouped). null where unsure. Mirrors traits.js group set exactly."
+    "social": "solo (standard kill is solo), group (content designed for / requiring a team: raids, duo bosses, public mass activities), either (commonly done both solo and grouped). null where unsure. Mirrors traits.js group set exactly.",
+    "length": "Typical duration of ONE normal combat encounter, two-bucket model (LENGTHS = short|long), null where too variable or the model does not fit. short = a single boss kill, seconds to ~2 min. long = a sustained, multi-stage/multi-wave encounter that is long by design: raids, the Gauntlet, wave-caves (Fight Caves / Inferno), the Colosseum, and notoriously long solo bosses. null = duration swings too hard with group size (mass vs solo), sits between the two buckets, or the combat-pace model does not transfer (skilling minigames, reward chests). Not a grind/collection-log total — one encounter.",
+    "rewardExtra": "Reward PROFILE of the activity (REWARDS minus gp, which is the derived rewardGp). Array subset of [uniques, pet, progression]; empty/omitted = insufficient basis. uniques = signature unique drops people clearly farm the boss for. pet = the boss has a relevant pet drop. progression = yields a concrete account-progression unlock or BiS / near-BiS upgrade (capes that gate content, BiS gear, BiS rings/boots/gloves, raid gear, quest-gated unlocks). NOT marked just because a drop table exists. This is motivation metadata, NOT a combat-similarity signal (DD1: player motivation tier). ESTIMATE from model knowledge only — the wiki was not contacted (hard rule), so reward values are GearScape judgements, not verified facts.",
+    "_note_length_weight_conflict": "B6.1 featuresOf weights `length` at MECHANIC_WEIGHT (3) and `rewardExtra` at CATEGORY_WEIGHT (1). Per DD1, length is a SECONDARY preference that must not alone create a strong mechanical match, and reward is player-motivation (not mechanical similarity at all). featuresOf is NOT modified this batch (per B6.3 instructions) and the catalogue is unwired from it, so authored length/reward change no scoring. The length=MECHANIC_WEIGHT placement is reported as an avvik for separate review."
   },
   "rows": {
     "abyssal-sire": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "alchemical-hydra": {
       "prayerSwitching": true,
       "style": "mixed",
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "amoxliatl": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "araxxor": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "artio": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "barrows-chests": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "brutus": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "length": "short"
     },
     "bryophyta": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "callisto": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "calvarion": {
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "cerberus": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "chambers-of-xeric": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "chambers-of-xeric-challenge-mode": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "chaos-elemental": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "chaos-fanatic": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "commander-zilyana": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "corporeal-beast": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "crazy-archaeologist": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "dagannoth-prime": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "dagannoth-rex": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "dagannoth-supreme": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "deranged-archaeologist": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short"
     },
     "doom-of-mokhaiotl": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "duke-sucellus": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "general-graardor": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "giant-mole": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "pet"
+      ]
     },
     "grotesque-guardians": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "hespori": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "kalphite-queen": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "king-black-dragon": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "kraken": {
       "prayerSwitching": false,
       "style": "magic",
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "kreearra": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "kril-tsutsaroth": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "lunar-chests": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "mad-angel": {
-      "prayerSwitching": true
+      "prayerSwitching": true,
+      "length": "short"
     },
     "maggot-king": {
-      "prayerSwitching": true
+      "prayerSwitching": true,
+      "length": "short"
     },
     "mimic": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "nex": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "nightmare": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "phosanis-nightmare": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "obor": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "phantom-muspah": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "sarachnis": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "scorpia": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "scurrius": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "shellbane-gryphon": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "length": "short"
     },
     "skotizo": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "sol-heredit": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "spindel": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "tempoross": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "the-gauntlet": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "the-corrupted-gauntlet": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "the-hueycoatl": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "the-leviathan": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "the-royal-titans": {
-      "social": "group"
+      "social": "group",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ]
     },
     "the-whisperer": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "theatre-of-blood": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "theatre-of-blood-hard-mode": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "thermonuclear-smoke-devil": {
       "prayerSwitching": false,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "tombs-of-amascut": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "tombs-of-amascut-expert-mode": {
       "prayerSwitching": true,
-      "social": "group"
+      "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "tzkal-zuk": {
       "prayerSwitching": true,
       "style": "ranged",
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "tztok-jad": {
       "prayerSwitching": true,
       "style": "ranged",
-      "social": "solo"
+      "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "vardorvis": {
       "prayerSwitching": true,
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "venenatis": {
       "prayerSwitching": false,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "vetion": {
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     },
     "vorkath": {
       "prayerSwitching": false,
       "style": "ranged",
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "wintertodt": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "yama": {
       "prayerSwitching": true,
-      "social": "either"
+      "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "zalcano": {
-      "prayerSwitching": false
+      "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ]
     },
     "zulrah": {
       "prayerSwitching": true,
       "style": "mixed",
-      "social": "solo"
+      "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ]
     }
   }
 }

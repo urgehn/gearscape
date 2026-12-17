@@ -1,10 +1,12 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. Other mechanic fields (e.g. length, complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.",
+  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. Other mechanic fields (e.g. complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.",
   "estimate": [
     "prayerSwitching",
     "style",
-    "social"
+    "social",
+    "length",
+    "rewardExtra"
   ],
   "rows": [
     {
@@ -16,6 +18,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire",
       "evidence": [
         {
@@ -34,6 +41,12 @@
       "prayerSwitching": true,
       "style": "mixed",
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra",
       "evidence": [
         {
@@ -50,6 +63,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Amoxliatl",
       "evidence": [
         {
@@ -66,6 +84,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Araxxor",
       "evidence": [
         {
@@ -84,6 +108,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Artio",
       "evidence": [
         {
@@ -102,6 +132,9 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Barrows",
       "evidence": [
         {
@@ -117,6 +150,7 @@
       ],
       "rewardGp": false,
       "prayerSwitching": false,
+      "length": "short",
       "source": [
         "https://oldschool.runescape.wiki/w/Brutus",
         "https://oldschool.runescape.wiki/w/Boss",
@@ -137,6 +171,10 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Bryophyta",
       "evidence": [
         {
@@ -155,6 +193,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Callisto",
       "evidence": [
         {
@@ -173,6 +217,12 @@
       ],
       "rewardGp": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion",
       "evidence": [
         {
@@ -191,6 +241,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Cerberus",
       "evidence": [
         {
@@ -209,6 +265,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric",
       "evidence": [
         {
@@ -248,6 +310,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode",
       "evidence": [
         {
@@ -285,6 +353,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental",
       "evidence": [
         {
@@ -301,6 +374,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic",
       "evidence": [
         {
@@ -318,6 +396,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana",
       "evidence": [
         {
@@ -334,6 +418,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast",
       "evidence": [
         {
@@ -350,6 +439,10 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist",
       "evidence": [
         {
@@ -366,6 +459,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime",
       "evidence": [
         {
@@ -383,6 +482,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex",
       "evidence": [
         {
@@ -400,6 +505,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme",
       "evidence": [
         {
@@ -419,6 +530,7 @@
       "rewardGp": false,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist",
       "evidence": [
         {
@@ -437,6 +549,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl",
       "evidence": [
         {
@@ -453,6 +570,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus",
       "evidence": [
         {
@@ -471,6 +594,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/General_Graardor",
       "evidence": [
         {
@@ -487,6 +616,10 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "pet"
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Giant_Mole",
         "https://oldschool.runescape.wiki/w/Boss"
@@ -507,6 +640,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
       "evidence": [
         {
@@ -524,6 +663,11 @@
       "rewardGp": false,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Hespori",
       "evidence": [
         {
@@ -540,6 +684,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen",
       "evidence": [
         {
@@ -556,6 +705,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon",
       "evidence": [
         {
@@ -571,6 +725,12 @@
       "prayerSwitching": false,
       "style": "magic",
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Kraken",
       "evidence": [
         {
@@ -587,6 +747,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Kree'arra",
       "evidence": [
         {
@@ -604,6 +770,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth",
       "evidence": [
         {
@@ -617,6 +789,9 @@
       "prayerStyles": [],
       "rewardGp": true,
       "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril",
       "evidence": [
         {
@@ -633,6 +808,7 @@
       ],
       "rewardGp": true,
       "prayerSwitching": true,
+      "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel",
       "evidence": [
         {
@@ -650,6 +826,7 @@
       ],
       "rewardGp": true,
       "prayerSwitching": true,
+      "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Maggot_King",
       "evidence": [
         {
@@ -666,6 +843,10 @@
       "rewardGp": false,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Mimic",
       "evidence": [
         {
@@ -684,6 +865,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "group",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Nex",
       "evidence": [
         {
@@ -702,6 +888,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare",
       "evidence": [
         {
@@ -720,6 +911,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare",
       "evidence": [
         {
@@ -736,6 +933,10 @@
       "rewardGp": false,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Obor",
       "evidence": [
         {
@@ -754,6 +955,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah",
       "evidence": [
         {
@@ -774,6 +981,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Sarachnis",
       "evidence": [
         {
@@ -790,6 +1002,11 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Scorpia",
       "evidence": [
         {
@@ -808,6 +1025,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Scurrius",
       "evidence": [
         {
@@ -823,6 +1045,7 @@
       ],
       "rewardGp": false,
       "prayerSwitching": false,
+      "length": "short",
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon",
       "evidence": [
         {
@@ -840,6 +1063,11 @@
       "rewardGp": false,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Skotizo",
       "evidence": [
         {
@@ -858,6 +1086,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit",
       "evidence": [
         {
@@ -876,6 +1110,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Spindel",
         "https://oldschool.runescape.wiki/w/Spindel/Strategies"
@@ -892,6 +1132,10 @@
       "prayerStyles": [],
       "rewardGp": true,
       "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Tempoross",
       "evidence": [],
       "reviewed": false
@@ -905,6 +1149,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -922,6 +1172,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -940,6 +1196,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl",
       "evidence": [
         {
@@ -958,6 +1220,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan",
       "evidence": [
         {
@@ -973,6 +1241,10 @@
       ],
       "rewardGp": true,
       "social": "group",
+      "length": "short",
+      "rewardExtra": [
+        "uniques"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans",
       "evidence": [
         {
@@ -990,6 +1262,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer",
       "evidence": [
         {
@@ -1008,6 +1286,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood",
       "evidence": [
         {
@@ -1035,6 +1319,12 @@
       "rewardGp": false,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode",
       "evidence": [
         {
@@ -1058,6 +1348,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil",
       "evidence": [
         {
@@ -1076,6 +1372,12 @@
       "rewardGp": false,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
       "evidence": [
         {
@@ -1097,6 +1399,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "group",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": [
         "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
         "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"
@@ -1122,6 +1430,12 @@
       "prayerSwitching": true,
       "style": "ranged",
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk",
       "evidence": [
         {
@@ -1140,6 +1454,12 @@
       "prayerSwitching": true,
       "style": "ranged",
       "social": "solo",
+      "length": "long",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad",
       "evidence": [
         {
@@ -1157,6 +1477,12 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Vardorvis",
       "evidence": [
         {
@@ -1173,6 +1499,12 @@
       "rewardGp": true,
       "prayerSwitching": false,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Venenatis",
       "evidence": [
         {
@@ -1188,6 +1520,12 @@
       ],
       "rewardGp": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Vet'ion",
       "evidence": [
         {
@@ -1205,6 +1543,11 @@
       "prayerSwitching": false,
       "style": "ranged",
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Vorkath",
       "evidence": [
         {
@@ -1218,6 +1561,10 @@
       "prayerStyles": [],
       "rewardGp": false,
       "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Wintertodt",
       "evidence": [],
       "reviewed": false
@@ -1232,6 +1579,11 @@
       "rewardGp": true,
       "prayerSwitching": true,
       "social": "either",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Yama",
       "evidence": [
         {
@@ -1245,6 +1597,10 @@
       "prayerStyles": [],
       "rewardGp": true,
       "prayerSwitching": false,
+      "rewardExtra": [
+        "uniques",
+        "pet"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Zalcano",
       "evidence": [],
       "reviewed": false
@@ -1259,6 +1615,12 @@
       "prayerSwitching": true,
       "style": "mixed",
       "social": "solo",
+      "length": "short",
+      "rewardExtra": [
+        "uniques",
+        "pet",
+        "progression"
+      ],
       "source": "https://oldschool.runescape.wiki/w/Zulrah",
       "evidence": [
         {
