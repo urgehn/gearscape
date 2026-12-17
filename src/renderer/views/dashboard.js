@@ -225,7 +225,8 @@ function favoritesPart(data, accountId, now) {
 // The views a quick-card may open: a fixed list, so a forged data-view opens nothing.
 const QUICK = [
   ['bosses', 'Bosses', 'What you are ready for and what to bring.', '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/>'],
-  ['next', 'What\'s next', 'The best things to do next on this account.', '<path d="M5 12h14M13 6l6 6-6 6"/>'],
+  ['next', 'Next steps', 'The best things to do next on this account.', '<path d="M5 12h14M13 6l6 6-6 6"/>'],
+  ['playstyle', 'Playstyle', 'Bosses that fit how you play.', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'],
   ['quests', 'Quests', 'Which quests are done and which are open.', '<path d="M6 4h12v16H6zM9 9h6M9 13h6"/>'],
   ['upgrades', 'Upgrades', 'The gear that would help most.', '<path d="M12 19V5M6 11l6-6 6 6"/>'],
 ];
@@ -236,7 +237,7 @@ const plural = (count, one, many) => `${formatNumber(count)} ${count === 1 ? one
 // The hero: who the page is of, one line of what it is for, and the way to the main view.
 function heroPart(active) {
   const name = isText(active.account.rsn) ? active.account.rsn : 'your account';
-  return html`<section class="home-hero"><h1 class="hero-title">${name}</h1><p class="hero-desc">What to do next, and which bosses you are ready for.</p><div class="hero-actions"><button type="button" class="btn btn-primary" data-action="open-view" data-view="next">What's next</button><button type="button" class="btn" data-action="open-view" data-view="bosses">Bosses</button></div></section>`;
+  return html`<section class="home-hero"><h1 class="hero-title">${name}</h1><p class="hero-desc">What to do next, and which bosses you are ready for.</p><div class="hero-actions"><button type="button" class="btn btn-primary" data-action="open-view" data-view="next">Next steps</button><button type="button" class="btn" data-action="open-view" data-view="bosses">Bosses</button></div></section>`;
 }
 
 // The status strip, from what the page has already loaded: the mode of the account, how many

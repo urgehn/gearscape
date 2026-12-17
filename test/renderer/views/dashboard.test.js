@@ -582,8 +582,8 @@ describe('dashboard view', () => {
     expect(failed).toContain('class="card task-strip"');
     expect(readyRows(failed)).toHaveLength(6);
     // An answer for another account is not shown, nor one while no account is.
-    expect(render(dashboardData({ next: { ...view, accountId: 'rsn:iron tester' } }))).not.toContain('Next steps');
-    expect(render(dashboardData({ next: null }))).not.toContain('Next steps');
+    expect(render(dashboardData({ next: { ...view, accountId: 'rsn:iron tester' } }))).not.toContain('<div class="card-title">Next steps</div>');
+    expect(render(dashboardData({ next: null }))).not.toContain('<div class="card-title">Next steps</div>');
   });
 
   it('dashboard: a step opens its page in Next steps, and All next steps the list, for the account of the steps', async () => {
@@ -655,7 +655,7 @@ describe('dashboard view', () => {
 
 // The PvMAdvisor-style composition around the sections: hero, status strip, quick-grid.
 describe('Dashboard composition', () => {
-  const OPEN_VIEWS = ['bosses', 'next', 'quests', 'upgrades'];
+  const OPEN_VIEWS = ['bosses', 'next', 'playstyle', 'quests', 'upgrades'];
 
   it('renders the hero, the status strip and the quick-grid for an active account', () => {
     const markup = render(dashboardData());
@@ -684,6 +684,23 @@ describe('Dashboard composition', () => {
   it('opens the quick-cards by an allowlisted view', () => {
     const markup = render(dashboardData());
     for (const view of OPEN_VIEWS) expect(markup).toContain(`data-action="open-view" data-view="${view}"`);
+  });
+
+  it('surfaces the Playstyle advisor as a quick card that opens the playstyle view', () => {
+    const markup = render(dashboardData());
+    expect(markup).toContain('data-action="open-view" data-view="playstyle"');
+    expect(markup).toContain('Bosses that fit how you play.');
+    const ctx = fakeContext(vi, { data: dashboardData() });
+    dashboard.actions['open-view'](ctx, { view: 'playstyle' });
+    expect(ctx.navigate).toHaveBeenCalledWith('playstyle');
+  });
+
+  it('calls the next view "Next steps" on the hero and the quick card, never "What\'s next"', () => {
+    const markup = render(dashboardData());
+    expect(markup).not.toContain("What's next");
+    expect(markup).not.toContain('What&#39;s next');
+    expect(markup).toContain('data-action="open-view" data-view="next">Next steps</button>');
+    expect(markup).toMatch(/data-view="next"[^>]*>[\s\S]*?Next steps/);
   });
 
   it('has no hero on the first start', () => {

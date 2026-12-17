@@ -30,7 +30,7 @@ import { openBossPatch } from './bosses.js';
 
 const NO_ACCOUNT_TEXT = 'Your personal boss recommendations appear here once an account is connected.';
 const COLD_WELCOME =
-  'This is your playstyle advisor. Tell it what you enjoy and it lines up bosses to match — what you can do now, what you are close to, and a few to aim for. It only ever goes on what the game shows and what you tell it, and you can change your mind on anything.';
+  'This is Playstyle, your personal boss advisor. Tell it what you enjoy and it lines up bosses to match — what you can do now, what you are close to, and a few to aim for. It only ever goes on what the game shows and what you tell it, and you can change your mind on anything.';
 
 const LANES = [
   ['ready', 'Ready now', 'Bosses your gear and stats already cover.'],
