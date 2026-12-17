@@ -5327,7 +5327,7 @@ describe('playstyle view', () => {
     const base = await engines.playstyle(id);
     expect(base.accountId).toBe(id);
     expect(base.cold).toBe(true); // nothing stored yet
-    expect(Object.keys(base.lanes).sort()).toEqual(['almost', 'discovery', 'ready', 'snoozed']);
+    expect(Object.keys(base.lanes).sort()).toEqual(['almost', 'discovery', 'longTerm', 'ready', 'snoozed']);
     expect(base.counts.ready + base.counts.almost + base.counts.discovery).toBeGreaterThan(0);
     // At cold start every surfaced boss explains itself with facts only.
     for (const rec of [...base.lanes.ready, ...base.lanes.almost, ...base.lanes.discovery]) {
