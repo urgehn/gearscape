@@ -5335,6 +5335,28 @@ describe('playstyle view', () => {
     }
   });
 
+  it('falls back to the legacy global favourites until the account has its own', async () => {
+    const account = holding('mid');
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
+    const w = world({ account });
+    const base = await w.engines.playstyle(account.id);
+    // A boss the account can reach (favourites are excluded from the discovery lane, so pick from the
+    // ready/almost lanes).
+    const key = [...base.lanes.ready, ...base.lanes.almost][0].key;
+    // No per-account favourites yet: the view reports the legacy global list, and that boss reads as
+    // a favourite (shared/playstyle/favourites.js).
+    w.settings.more.favoriteBosses = [key];
+    const legacy = await w.engines.playstyle(account.id);
+    expect(legacy.favourites).toEqual([key]);
+    const favOf = (view, k) => [...view.lanes.ready, ...view.lanes.almost].find((r) => r.key === k)?.favourite;
+    expect(favOf(legacy, key)).toBe(true);
+
+    // Once the account has its own favourites, the legacy list no longer shows here.
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: ['vorkath'], doing: [] };
+    const own = await w.engines.playstyle(account.id);
+    expect(own.favourites).toEqual(['vorkath']);
+  });
+
   it('drops an already-doing boss from the lanes without busting the boss cache', async () => {
     const account = holding('mid');
     account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };

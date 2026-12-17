@@ -26,6 +26,7 @@ const rec = (key, over = {}) => ({
 const psView = (over = {}) => ({
   accountId: ACC,
   preferences: {},
+  favourites: [],
   cold: false,
   lanes: { ready: [], almost: [], discovery: [], snoozed: [] },
   doing: [],
@@ -40,6 +41,7 @@ const fakeApi = () => ({
     decide: vi.fn(async () => []),
     setDoing: vi.fn(async () => []),
     setFavourite: vi.fn(async () => []),
+    setFavourites: vi.fn(async () => []),
     clear: vi.fn(async () => ({})),
   },
 });
@@ -173,10 +175,17 @@ describe('playstyle actions', () => {
     expect(ctx2.api.playstyle.setDoing).toHaveBeenCalledWith('vorkath', false, ACC);
   });
 
-  it('ps-fav toggles the star from its current state', async () => {
-    const ctx = ctxWith(onScreen());
-    await view.actions['ps-fav'](ctx, { key: 'zulrah', on: 'false' });
-    expect(ctx.api.playstyle.setFavourite).toHaveBeenCalledWith('zulrah', true, ACC);
+  it('ps-fav writes the whole toggled list, importing the legacy favourites', async () => {
+    // The view carries the effective favourites; a first star must keep the legacy ones.
+    const ctx = ctxWith(psView({ favourites: ['vorkath'], lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }));
+    await view.actions['ps-fav'](ctx, { key: 'zulrah' });
+    expect(ctx.api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath', 'zulrah'], ACC);
+  });
+
+  it('ps-fav unstars by removing the key from the list', async () => {
+    const ctx = ctxWith(psView({ favourites: ['vorkath', 'zulrah'], lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }));
+    await view.actions['ps-fav'](ctx, { key: 'zulrah' });
+    expect(ctx.api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath'], ACC);
   });
 
   it('ps-clear resets the preferences', async () => {

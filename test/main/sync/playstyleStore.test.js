@@ -105,6 +105,21 @@ describe('playstyle store setters', () => {
     expect(playstyle().doing).toEqual([]);
   });
 
+  it('sets the whole favourites list at once, cleaned, and persists it across a reload', async () => {
+    await store.setPlaystyleFavourite('hash-9', 'zulrah', true);
+    // A wholesale write replaces the list (how the Bosses/Dashboard import the legacy global list),
+    // dropping repeats and anything that is not a boss key.
+    await store.setPlaystyleFavourites('hash-9', ['vorkath', 'vorkath', 'kraken', 'Not A Key!']);
+    expect(playstyle().favourites).toEqual(['vorkath', 'kraken']);
+
+    const reloaded = newStore();
+    await reloaded.load();
+    expect(reloaded.get('hash-9').manual.playstyle.favourites).toEqual(['vorkath', 'kraken']);
+
+    await store.setPlaystyleFavourites('hash-9', 'nonsense'); // a non-array clears the list
+    expect(playstyle().favourites).toEqual([]);
+  });
+
   it('clears by scope', async () => {
     await store.setPlaystylePreferences('hash-9', { style: 'magic' });
     clock = T0 + 10;

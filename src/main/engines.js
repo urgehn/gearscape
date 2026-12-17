@@ -34,6 +34,7 @@ import { buildOwnedPool, liveIds } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { isTasteBoss } from '../shared/licensing/freeTier.js';
+import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
@@ -1993,10 +1994,14 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     if (!account) return null;
     const view = await bosses(accountId);
     const stored = account.manual.playstyle ?? emptyPlaystyle();
-    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: stored });
+    // Favourites fall back to the legacy global list until the account has its own, so a star made
+    // in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
+    const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses);
+    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites } });
     return {
       accountId: account.id,
       preferences: stored.preferences ?? {},
+      favourites,
       ...built,
       dataAt: view?.dataAt ?? null,
       missing: view?.missing ?? [],

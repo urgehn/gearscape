@@ -15,6 +15,7 @@
 // such, and only ever set by the player.
 import '../styles/blocks.css';
 import '../styles/playstyle.css';
+import { toggleFavourite } from '../../shared/playstyle/favourites.js';
 import { LENGTHS, REJECT_REASONS, REWARDS, SOCIAL, STYLES } from '../../shared/playstyle/model.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
@@ -276,12 +277,14 @@ const view = {
       }
     },
 
-    // Star / unstar a boss as a per-account favourite.
+    // Star / unstar a boss as a per-account favourite. The whole list is written (toggled from the
+    // effective favourites the view carries), so the first star on an account imports the legacy
+    // global list rather than dropping it (shared/playstyle/favourites.js).
     async 'ps-fav'(ctx, dataset) {
       const v = ctx.data?.view;
       if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
       try {
-        await ctx.api.playstyle.setFavourite(dataset.key, dataset.on !== 'true', v.accountId);
+        await ctx.api.playstyle.setFavourites(toggleFavourite(listOf(v.favourites), dataset.key), v.accountId);
       } finally {
         await ctx.reload();
       }

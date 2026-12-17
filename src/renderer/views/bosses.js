@@ -10,6 +10,7 @@ import '../styles/boss-tools.css';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
 import { TASTE_BOSSES, isTasteBoss } from '../../shared/licensing/freeTier.js';
+import { effectiveFavourites, toggleFavourite } from '../../shared/playstyle/favourites.js';
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
@@ -692,7 +693,9 @@ const view = {
   // while a boss of the list is open, { travel: TravelView|null, travelFailed: boolean }. list
   // is null while no account is active; setup and travel are asked for only while a boss of the
   // list is open, side by side; setupFailed and travelFailed say that asking for one threw.
-  async load(api, state) {
+  // `accountPromise`, when given (by loadWithOrder), is the account fetch already in flight for the
+  // favourites, so an open boss reads its focus from that one fetch rather than asking again.
+  async load(api, state, accountPromise = null) {
     const list = await api.bosses.list();
     // The view state lives for the session and belongs to no account, so it is tied to one
     // here: what was open, expanded or switched on for one account is gone before anything is
@@ -713,7 +716,7 @@ const view = {
     }
     const open = rowOf(list, state.open);
     if (open === null) return { list, unlocked, setup: null, setupFailed: false };
-    const [setup, travel, account] = await Promise.all([setupFor(api, state, open), travelFor(api, open), api.account.get().catch(() => null)]);
+    const [setup, travel, account] = await Promise.all([setupFor(api, state, open), travelFor(api, open), accountPromise ?? api.account.get().catch(() => null)]);
     // The stored focus is { v, target, setAt }; the page needs the bare target to say "Your focus".
     const focusTarget = account?.account?.manual?.focus?.target ?? null;
     // locked is set when either answer was the engine's { locked: true }; it is absent otherwise.
@@ -851,21 +854,23 @@ const view = {
       }
     },
 
-    // The star of a boss, on its row or on its page: adds the boss to the starred list of the
-    // settings, or, pressed again, takes it out. A favorite holds for every account and after a
-    // restart, and shows on the Dashboard and under the "Favorites only" filter. Only a boss of the
-    // list on screen is starred. The toggle reads the starred list fresh from the settings rather
-    // than from the view's own data, which is a reload behind: two quick presses then each act on
-    // what the one before saved, instead of both acting on the stale list (toggleRiskMode). The
-    // view is shown again even when saving failed, as the main process keeps the change for the
-    // session.
+    // The star of a boss, on its row or on its page: adds the boss to the active account's favourites
+    // (manual.playstyle.favourites), or, pressed again, takes it out. A favourite is per-account now
+    // and shows on the Dashboard, the Playstyle advisor and under the "Favorites only" filter. Only a
+    // boss of the list on screen is starred. The toggle reads the favourites fresh (account + settings)
+    // rather than from the view's own data, which is a reload behind: two quick presses then each act
+    // on what the one before saved, not both on the stale list (toggleRiskMode). The whole list is
+    // written, so the first star on an account imports the legacy global list rather than dropping it
+    // (shared/playstyle/favourites.js). The view is shown again even when saving failed, as the main
+    // process keeps the change for the session.
     async 'boss-favorite'(ctx, dataset) {
       if (rowOf(ctx.data?.list, dataset.boss) === null) return;
+      const accountId = ctx.data?.list?.accountId;
+      if (typeof accountId !== 'string') return;
       try {
-        const settings = await ctx.api.settings.get();
-        const current = listOf(settings?.favoriteBosses);
-        const next = current.includes(dataset.boss) ? current.filter((key) => key !== dataset.boss) : [...current, dataset.boss];
-        await ctx.api.settings.set({ favoriteBosses: next });
+        const [account, settings] = await Promise.all([ctx.api.account.get(), ctx.api.settings.get()]);
+        const base = effectiveFavourites(account?.account?.manual?.playstyle?.favourites, settings?.favoriteBosses);
+        await ctx.api.playstyle.setFavourites(toggleFavourite(base, dataset.boss), accountId);
       } finally {
         await ctx.reload();
       }
@@ -1021,8 +1026,14 @@ async function travelSmoke(getContext, where) {
 // order of the list, a setting of the app, so it is there again after a restart. A setting
 // that is none of the three is A to Z. The list and the settings are asked for together.
 async function loadWithOrder(api, state) {
-  const [data, settings] = await Promise.all([view.load(api, state), api.settings.get()]);
-  return { ...data, sort: bossSortOf(settings?.bossSort), favorites: listOf(settings?.favoriteBosses) };
+  // One account fetch, shared with view.load: it needs the account for favourites, and an open boss
+  // reads its focus from the same fetch (bosses.js load).
+  const accountPromise = api.account.get().catch(() => null);
+  const [data, settings, account] = await Promise.all([view.load(api, state, accountPromise), api.settings.get(), accountPromise]);
+  // Favourites are per-account (manual.playstyle.favourites); an account with none yet shows the
+  // legacy global list (shared/playstyle/favourites.js), so nothing starred before Layer 2a is lost.
+  const favorites = effectiveFavourites(account?.account?.manual?.playstyle?.favourites, settings?.favoriteBosses);
+  return { ...data, sort: bossSortOf(settings?.bossSort), favorites };
 }
 
 // The steps of view.smoke(), those of the first Wilderness boss, and then, on the list it went back

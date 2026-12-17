@@ -13,6 +13,7 @@ import '../styles/dashboard.css';
 import { BUILD } from '../../shared/build.js';
 import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
 import { formatNumber } from '../../shared/format.js';
+import { effectiveFavourites } from '../../shared/playstyle/favourites.js';
 import { DASHBOARD_SHOWN } from '../../shared/progress/rank.js';
 import { FOCUS_STATE_REASON, reason, reasonSentence } from '../../shared/setup/reasons.js';
 import { newsCard } from '../components/appVersion.js';
@@ -201,14 +202,15 @@ function favRow(row, now) {
   }</span>${facts}</div>${quietReasonLine(row.stateReason, now)}${cards}</section>`;
 }
 
-// The bosses the player starred (settings.favoriteBosses), in the order they were starred, each a
-// click from its page. Nothing where none is starred, or the list is not loaded, or no starred key
-// still names a row of the list (a boss dropped from the catalogue). The quick way back to a boss
-// the player fights often, above the ready bosses.
+// The bosses the player starred (the active account's manual.playstyle.favourites, falling back to
+// the legacy global list), in the order they were starred, each a click from its page. Nothing where
+// none is starred, or the list is not loaded, or no starred key still names a row of the list (a boss
+// dropped from the catalogue). The quick way back to a boss the player fights often, above the ready
+// bosses.
 function favoritesPart(data, accountId, now) {
   const list = data.listFailed === true ? null : ofAccount(data.list, accountId);
   if (list === null) return '';
-  const keys = listOf(data.settings?.favoriteBosses);
+  const keys = effectiveFavourites(data.account?.account?.manual?.playstyle?.favourites, data.settings?.favoriteBosses);
   if (keys.length === 0) return '';
   const byKey = new Map(listOf(list.rows).filter(isRecord).map((row) => [row.key, row]));
   const rows = keys.map((key) => byKey.get(key)).filter((row) => row !== undefined);
@@ -339,7 +341,7 @@ export default {
     'open-fav-boss'(ctx, dataset) {
       const { list } = ctx.data ?? {};
       if (!isRecord(list) || !isText(dataset.boss)) return undefined;
-      const keys = listOf(ctx.data?.settings?.favoriteBosses);
+      const keys = effectiveFavourites(ctx.data?.account?.account?.manual?.playstyle?.favourites, ctx.data?.settings?.favoriteBosses);
       const row = listOf(list.rows).find((candidate) => isRecord(candidate) && candidate.key === dataset.boss);
       if (row === undefined || !keys.includes(dataset.boss)) return undefined;
       return ctx.navigate('bosses', openBossPatch(list.accountId, row.key));

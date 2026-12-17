@@ -53,6 +53,7 @@ export const CHANNELS = Object.freeze({
   playstyleDecide: 'gs:playstyle:decide',
   playstyleSetDoing: 'gs:playstyle:setDoing',
   playstyleSetFavourite: 'gs:playstyle:setFavourite',
+  playstyleSetFavourites: 'gs:playstyle:setFavourites',
   playstyleClear: 'gs:playstyle:clear',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
@@ -560,6 +561,19 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(typeof on === 'boolean', channel, 'on as true or false');
       if (accountId !== activeId()) return null;
       const account = await store.setPlaystyleFavourite(accountId, key, on);
+      return account === null ? null : account.manual.playstyle.favourites;
+    },
+
+    // The whole favourites list set at once (the Bosses/Dashboard views import the legacy global list
+    // on the first per-account write this way). → the stored favourites, or null.
+    async [CHANNELS.playstyleSetFavourites](asked) {
+      const channel = CHANNELS.playstyleSetFavourites;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, keys } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(Array.isArray(keys) && keys.every(isBossKey), channel, 'a list of boss keys');
+      if (accountId !== activeId()) return null;
+      const account = await store.setPlaystyleFavourites(accountId, keys);
       return account === null ? null : account.manual.playstyle.favourites;
     },
 

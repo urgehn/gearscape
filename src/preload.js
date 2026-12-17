@@ -120,6 +120,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     setDoing: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetDoing, { accountId, key, on }),
     // Star / unstar a favourite boss. → the stored favourites.
     setFavourite: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetFavourite, { accountId, key, on }),
+    // Set the whole favourites list at once (Bosses/Dashboard import the legacy list this way). → the stored favourites.
+    setFavourites: (keys, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetFavourites, { accountId, keys }),
     // Reset: scope 'preferences' | 'decisions' | 'all'. → the stored playstyle after the reset.
     clear: (scope, accountId) => ipcRenderer.invoke(CHANNELS.playstyleClear, { accountId, scope }),
   },

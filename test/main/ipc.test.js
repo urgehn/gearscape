@@ -123,6 +123,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     appendPlaystyleDecision: vi.fn(async (id, decision) => (stored && id === stored.id ? withPlaystyle(stored, { decisions: [{ ...decision, ts: 1 }] }) : null)),
     setPlaystyleDoing: vi.fn(async (id, key, on) => (stored && id === stored.id ? withPlaystyle(stored, { doing: on ? [key] : [] }) : null)),
     setPlaystyleFavourite: vi.fn(async (id, key, on) => (stored && id === stored.id ? withPlaystyle(stored, { favourites: on ? [key] : [] }) : null)),
+    setPlaystyleFavourites: vi.fn(async (id, keys) => (stored && id === stored.id ? withPlaystyle(stored, { favourites: Array.isArray(keys) ? keys : [] }) : null)),
     clearPlaystyle: vi.fn(async (id, scope) => (stored && id === stored.id ? withPlaystyle(stored, {}) : null)),
   };
   const order = [];
@@ -243,6 +244,7 @@ describe('channel names', () => {
       playstyleDecide: 'gs:playstyle:decide',
       playstyleSetDoing: 'gs:playstyle:setDoing',
       playstyleSetFavourite: 'gs:playstyle:setFavourite',
+      playstyleSetFavourites: 'gs:playstyle:setFavourites',
       playstyleClear: 'gs:playstyle:clear',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
@@ -252,7 +254,7 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(45);
+    expect(Object.keys(CHANNELS)).toHaveLength(46);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1720,6 +1722,14 @@ describe('playstyle', () => {
     expect(await call(CHANNELS.playstyleSetFavourite, { accountId: ID, key: 'vorkath', on: true })).toEqual(['vorkath']);
     expect(store.setPlaystyleFavourite).toHaveBeenCalledWith(ID, 'vorkath', true);
     await expect(call(CHANNELS.playstyleSetDoing, { accountId: ID, key: 'zulrah', on: 'yes' })).rejects.toThrow(TypeError);
+  });
+
+  it('setFavourites writes the whole list and refuses a non-boss-key', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleSetFavourites, { accountId: ID, keys: ['vorkath', 'zulrah'] })).toEqual(['vorkath', 'zulrah']);
+    expect(store.setPlaystyleFavourites).toHaveBeenCalledWith(ID, ['vorkath', 'zulrah']);
+    await expect(call(CHANNELS.playstyleSetFavourites, { accountId: ID, keys: ['Not A Key!'] })).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS.playstyleSetFavourites, { accountId: ID, keys: 'vorkath' })).rejects.toThrow(TypeError);
   });
 
   it('clear accepts the three scopes and refuses another', async () => {

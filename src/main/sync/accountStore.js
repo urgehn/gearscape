@@ -359,6 +359,16 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storePlaystyle(existing, { ...current, favourites: [...set].slice(-MAX_FAVOURITES) });
   }
 
+  // The whole favourites list set at once, cleaned and capped on the way to disk. The Bosses and
+  // Dashboard views use this so the first per-account write can import the legacy global list as one
+  // (src/shared/playstyle/favourites.js). A non-array clears the list.
+  async function setPlaystyleFavourites(id, keys) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    return storePlaystyle(existing, { ...current, favourites: Array.isArray(keys) ? keys : [] });
+  }
+
   // A reset: 'preferences' clears the stated preferences, 'decisions' clears the decision log,
   // 'all' clears everything playstyle (favourites and doing included).
   async function clearPlaystyle(id, scope) {
@@ -454,6 +464,6 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
 
   return {
     load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
-    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourite, clearPlaystyle,
+    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourite, setPlaystyleFavourites, clearPlaystyle,
   };
 }

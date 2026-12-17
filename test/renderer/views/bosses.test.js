@@ -134,6 +134,10 @@ const withoutSetup = (key, title, missing = []) => ({
 // holds besides its defaults. travel.get answers with `travel` (Getting there).
 function fakeApi(list, setup = null, stored = {}, travel = null, focus = undefined) {
   const settings = { setupMode: 'bank', bossSort: 'name', ...stored };
+  // The active account's per-account favourites (manual.playstyle.favourites). The playstyle setter
+  // writes them and account.get reflects them, so two quick toggles each act on what the last saved.
+  const favourites = [];
+  const manualOf = () => ({ ...(focus === undefined ? {} : { focus }), playstyle: { favourites: [...favourites] } });
   return {
     bosses: { list: vi.fn(async () => list) },
     setup: {
@@ -146,7 +150,8 @@ function fakeApi(list, setup = null, stored = {}, travel = null, focus = undefin
       get: vi.fn(async () => ({ ...settings })),
       set: vi.fn(async (patch) => Object.assign(settings, patch)),
     },
-    account: { get: vi.fn(async () => ({ account: { manual: focus === undefined ? {} : { focus } }, derived: {} })), setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
+    account: { get: vi.fn(async () => ({ account: { manual: manualOf() }, derived: {} })), setManual: vi.fn(async () => null), setUnlock: vi.fn(async () => ({})), setFocus: vi.fn(async () => null) },
+    playstyle: { setFavourites: vi.fn(async (keys) => { favourites.length = 0; favourites.push(...(Array.isArray(keys) ? keys : [])); return [...favourites]; }) },
   };
 }
 
@@ -1915,9 +1920,9 @@ describe('bosses view', () => {
         [{ bossSort: 'tier' }],
         [{ bossSort: 'state' }],
         [{ bossSort: 'name' }],
-        [{ favoriteBosses: ['kril-tsutsaroth'] }],
-        [{ favoriteBosses: [] }],
       ]);
+      // The star on then off the first boss goes to the per-account favourites, not the settings.
+      expect(api.playstyle.setFavourites.mock.calls).toEqual([[['kril-tsutsaroth'], list.accountId], [[], list.accountId]]);
       expect(api.setup.get.mock.calls.every((call) => call[0] === 'boss:kril-tsutsaroth' && call[1] === null)).toBe(true);
       // Open, bank mode, the weapon slot opened, Recommended, bank mode again, the full list of
       // slot rows and back, closed; then by difficulty, by readiness, A to Z; then the star on and
@@ -2243,16 +2248,18 @@ describe('bosses view: favorites', () => {
     }
   });
 
-  it('load: hands the bare focus target of the stored wrapper to the open boss, and asks nothing for the list', async () => {
+  it('load: reads the account once (for the favourites) and hands its bare focus target to the open boss', async () => {
     const list = bossList();
     const focus = { v: 1, target: { kind: 'boss', key: 'vorkath' }, setAt: 1 };
     const openApi = fakeApi(list, null, {}, null, focus);
     const open = await bosses.load(openApi, { accountId: ACCOUNT, open: 'vorkath' });
+    // One fetch, shared between the favourites and the open boss's focus.
     expect(openApi.account.get).toHaveBeenCalledExactlyOnceWith();
     expect(open.focusTarget).toEqual({ kind: 'boss', key: 'vorkath' });
     const api = fakeApi(list, null, {}, null, focus);
     expect((await bosses.load(api, { accountId: ACCOUNT })).focusTarget).toBeUndefined();
-    expect(api.account.get).not.toHaveBeenCalled();
+    // The list still needs the account for its favourites, so it is read once even with no boss open.
+    expect(api.account.get).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('the "Favorites only" filter stands behind "Filters" and counts in the total', () => {
@@ -2261,32 +2268,36 @@ describe('bosses view: favorites', () => {
     expect(open).toContain('<span class="boss-filter-count" id="boss-filter-count"> (1)</span>');
   });
 
-  it('boss-favorite stars a boss, and pressed again takes the star off; an unknown boss does nothing', async () => {
-    // The toggle reads the starred list fresh off the settings, not off ctx.data (a reload behind).
+  it('boss-favorite stars a boss per-account, and pressed again takes the star off; an unknown boss does nothing', async () => {
+    const accountId = bossList().accountId;
+    // The toggle reads the favourites fresh off the account (and the legacy list), not off ctx.data
+    // (a reload behind), and writes the whole list to the per-account path.
     const api = fakeApi(bossList());
     const add = fakeContext(vi, { api, data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
     await bosses.actions['boss-favorite'](add, { boss: 'vorkath' });
-    expect(api.settings.set).toHaveBeenCalledWith({ favoriteBosses: ['vorkath'] });
+    expect(api.playstyle.setFavourites).toHaveBeenCalledWith(['vorkath'], accountId);
+    expect(api.settings.set).not.toHaveBeenCalled();
     expect(add.reload).toHaveBeenCalledTimes(1);
 
-    // A list the settings already hold: the boss is taken out, the rest kept.
+    // An account with only the legacy global list: the first write imports it and takes the boss out,
+    // keeping the rest.
     const started = fakeApi(bossList(), null, { favoriteBosses: ['vorkath', 'zulrah'] });
     const starred = fakeContext(vi, { api: started, data: { list: bossList(), setup: null, sort: 'name', favorites: ['vorkath', 'zulrah'] } });
     await bosses.actions['boss-favorite'](starred, { boss: 'vorkath' });
-    expect(started.settings.set).toHaveBeenLastCalledWith({ favoriteBosses: ['zulrah'] });
+    expect(started.playstyle.setFavourites).toHaveBeenLastCalledWith(['zulrah'], accountId);
 
-    // Two quick presses, the second before the first reload refreshed ctx.data: each acts on what
-    // the one before saved, so the star ends off, not stuck on.
+    // Two quick presses, the second before the first reload refreshed ctx.data: each acts on what the
+    // one before saved (account.get reflects the write), so the star ends off, not stuck on.
     const quick = fakeApi(bossList());
     const first = fakeContext(vi, { api: quick, data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
     const second = fakeContext(vi, { api: quick, data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
     await bosses.actions['boss-favorite'](first, { boss: 'vorkath' });
     await bosses.actions['boss-favorite'](second, { boss: 'vorkath' });
-    expect(quick.settings.set.mock.calls).toEqual([[{ favoriteBosses: ['vorkath'] }], [{ favoriteBosses: [] }]]);
+    expect(quick.playstyle.setFavourites.mock.calls).toEqual([[['vorkath'], accountId], [[], accountId]]);
 
     const none = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
     await bosses.actions['boss-favorite'](none, { boss: 'no-such-boss' });
-    expect(none.api.settings.set).not.toHaveBeenCalled();
+    expect(none.api.playstyle.setFavourites).not.toHaveBeenCalled();
     expect(none.reload).not.toHaveBeenCalled();
   });
 });
