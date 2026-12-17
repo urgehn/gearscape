@@ -16,6 +16,7 @@
 
 import { LENGTHS, SOCIAL, STYLES } from './model.js';
 import { checkReason, reasonSentence } from '../setup/reasons.js';
+import { LADDER_TIERS } from '../bosses/ladder.js';
 
 export const REGISTERS = Object.freeze(['fact', 'you', 'guess']);
 
@@ -52,7 +53,13 @@ export function factLines(row, { now } = {}) {
   if (row.wilderness) out.push(line('fact', 'This fight is in the Wilderness — you can be attacked and lose items here.'));
   if (row.onTask === true) out.push(line('fact', 'This is your current Slayer task.'));
   if (row.state === 'ready') out.push(line('fact', 'Your gear and stats cover the usual setup.'));
-  else if (row.state === 'caution') out.push(line('fact', 'You can take this on, with a few gaps in the usual setup.'));
+  else if (row.state === 'caution') {
+    const gaps = gapLines(row.cautions, now);
+    out.push(...(gaps.length ? gaps : [line('fact', 'You can take this on, with a few gaps in the usual setup.')]));
+    if (LADDER_TIERS.indexOf(row.tier) >= LADDER_TIERS.indexOf('Elite')) {
+      out.push(line('fact', `This is ${row.tier}-tier — you meet the stat floor, but the usual gear, supplies and access are a big step up.`));
+    }
+  }
   else if (row.state === 'locked') {
     const gaps = gapLines(row.blockers, now);
     out.push(...(gaps.length ? gaps : [line('fact', 'Some requirements for this are not met yet.')]));

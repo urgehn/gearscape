@@ -1,13 +1,15 @@
 // The Advisor's recommendation core: pure, deterministic, and fed already-gathered data (boss rows
 // plus the account's playstyle), so it has no dependency on how any of that was stored or fetched.
-// It turns those inputs into three lanes and a snoozed list, each a list of recommendation objects
+// It turns those inputs into four lanes and a snoozed list, each a list of recommendation objects
 // carrying their own three-register explanation.
 //
 // Lanes (the Layer 2 design):
 //   ready     — the player can do this now (readiness 'ready'), best match first
-//   almost    — nearly there (readiness 'caution'), best match first
-//   discovery — a static, deterministic spread of what the lanes above do NOT cover. Since ready and
-//               almost absorb every row the player can do or is close to, discovery is drawn from the
+//   almost    — nearly there (readiness 'caution', Easy/Medium/Hard or unknown tier), best match first
+//   longTerm  — Elite+ 'caution': the stat floor is met but the gear, supplies and access are a big
+//               climb, so it is a goal to build toward, not "nearly there". Easiest tier first.
+//   discovery — a static, deterministic spread of what the lanes above do NOT cover. Since ready, almost and
+//               longTerm absorb every row the player can do or is close to, discovery is drawn from the
 //               remaining `unknown`/`locked` rows — longer-term GOALS to work toward (the view titles
 //               the lane "Goals to work toward"), spread across difficulty tiers so it never collapses
 //               onto one. Honestly labelled per card (a locked/unknown badge), never claimed as doable.
@@ -21,8 +23,12 @@
 import { foldDecisions } from './model.js';
 import { explainWhy } from './explain.js';
 import { traitsOf } from './traits.js';
+import { LADDER_TIERS } from '../bosses/ladder.js';
 
 export const DISCOVERY_SIZE = 4;
+
+// Index of the first tier (Elite) whose caution rows count as long-term goals rather than almost-there.
+const ELITE_INDEX = LADDER_TIERS.indexOf('Elite');
 
 // Internal ordering weights. Readiness dominates; the player's own signals (a star, an earlier yes,
 // a stated preference that matches) nudge order within a lane; a stated wish to avoid the Wilderness
@@ -91,6 +97,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
 
   const ready = [];
   const almost = [];
+  const longTerm = [];
   const snoozed = [];
   const doingRecs = [];
   const discoveryPool = [];
@@ -123,26 +130,28 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
 
     if (fold.postponed.has(key)) { snoozed.push(rec); suppressedCount += 1; continue; }
     if (rec.state === 'ready') ready.push(rec);
-    else if (rec.state === 'caution') almost.push(rec);
+    else if (rec.state === 'caution') (LADDER_TIERS.indexOf(rec.tier) >= ELITE_INDEX ? longTerm : almost).push(rec);
     discoveryPool.push(rec);
   }
 
   ready.sort(cmp);
   almost.sort(cmp);
+  longTerm.sort((a, b) => LADDER_TIERS.indexOf(a.tier) - LADDER_TIERS.indexOf(b.tier) || cmp(a, b));
   snoozed.sort(cmp);
   // Discovery draws from everything still eligible, minus what the lanes above already surface and
   // minus the player's own stars (already known), then spreads across tiers.
-  const laneKeys = new Set([...ready, ...almost].map((r) => r.key));
+  const laneKeys = new Set([...ready, ...almost, ...longTerm].map((r) => r.key));
   const discovery = diversify(discoveryPool.filter((r) => !laneKeys.has(r.key) && !r.favourite), DISCOVERY_SIZE);
 
   doingRecs.sort((a, b) => (a.name ?? a.key).localeCompare(b.name ?? b.key));
   return {
     cold,
-    lanes: { ready, almost, discovery, snoozed },
+    lanes: { ready, almost, longTerm, discovery, snoozed },
     doing: doingRecs,
     counts: {
       ready: ready.length,
       almost: almost.length,
+      longTerm: longTerm.length,
       discovery: discovery.length,
       snoozed: snoozed.length,
       doing: doingRecs.length,

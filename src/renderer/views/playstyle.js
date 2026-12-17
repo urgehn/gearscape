@@ -34,19 +34,22 @@ const COLD_WELCOME =
 
 const LANES = [
   ['ready', 'Ready now', 'Bosses your gear and stats already cover.'],
-  ['almost', 'Almost there', 'A few gaps between you and these.'],
+  ['almost', 'Almost there', 'Close now — the gap is gear, supplies or access you can cover soon.'],
+  // Elite+ caution rows: the stat floor is met but the practical climb is big. Kept apart from Discovery
+  // (below), which is about content that is locked or not checked, not content that is far away.
+  ['longTerm', 'Long-term goals', 'You meet the stats, but the gear, supplies or access is a big climb — pinnacle bosses to build toward.'],
   // Discovery draws from what the lanes above do NOT cover — bosses whose requirements are not met yet
   // (locked) or that cannot be checked from your account yet (unknown). So it reads as longer-term
   // goals, not sideways variety at your level; the title and blurb say that plainly. The qualification
   // logic is unchanged — only the presentation now matches what the lane actually holds.
-  ['discovery', 'Goals to work toward', 'Locked, or not checked yet — bosses to aim for.'],
+  ['discovery', 'Goals to work toward', 'Locked or not checked yet — bosses to explore as you unlock them.'],
 ];
 
 // Lanes that show at most LANE_CAP cards with a Show all / Show fewer control. A lane opts in by its
 // id here (e.g. a later "longTerm" lane). Discovery is already capped upstream and Snoozed has its own
 // renderer, so neither is listed.
 const LANE_CAP = 12;
-const PAGINATED_LANES = new Set(['ready', 'almost']);
+const PAGINATED_LANES = new Set(['ready', 'almost', 'longTerm']);
 
 // How a readiness state reads on a card, and the badge class it borrows from the Bosses view.
 const STATE_BADGE = {
@@ -77,7 +80,7 @@ const isBossKey = (value) => isText(value) && /^[a-z0-9-]{1,80}$/.test(value);
 // Every boss key on screen, so a handler never acts on a key the view is not currently showing.
 function keysOnScreen(view) {
   const lanes = isRecord(view?.lanes) ? view.lanes : {};
-  const laneKeys = [...listOf(lanes.ready), ...listOf(lanes.almost), ...listOf(lanes.discovery), ...listOf(lanes.snoozed)].map((rec) => rec.key);
+  const laneKeys = [...listOf(lanes.ready), ...listOf(lanes.almost), ...listOf(lanes.longTerm), ...listOf(lanes.discovery), ...listOf(lanes.snoozed)].map((rec) => rec.key);
   return new Set([...laneKeys, ...listOf(view?.doing).map((rec) => rec.key)]);
 }
 

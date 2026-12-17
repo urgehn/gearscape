@@ -459,3 +459,27 @@ describe('playstyle go actions (open setup, set focus)', () => {
     expect((await view.load(api, view.home())).view).toBeNull();
   });
 });
+
+describe('playstyle long-term goals lane', () => {
+  const many = (n, prefix) => Array.from({ length: n }, (_, i) => rec(`${prefix}-${i}`));
+  const lanes = (over) => ({ ready: [], almost: [], longTerm: [], discovery: [], snoozed: [], ...over });
+  it('renders a distinct Long-term goals lane between almost and Goals to work toward', () => {
+    const html = render({ view: psView({ lanes: lanes({ almost: [rec('a')], longTerm: [rec('gm')], discovery: [rec('d')] }) }) });
+    expect(html).toContain('id="ps-lane-longTerm"');
+    expect(html).toContain('Long-term goals');
+    expect(html).toContain('Goals to work toward');
+    expect(html.indexOf('ps-lane-almost')).toBeLessThan(html.indexOf('ps-lane-longTerm'));
+    expect(html.indexOf('ps-lane-longTerm')).toBeLessThan(html.indexOf('ps-lane-discovery'));
+  });
+  it('omits the lane when empty and caps it at 12', () => {
+    expect(render({ view: psView({ lanes: lanes({ ready: [rec('z')] }) }) })).not.toContain('ps-lane-longTerm');
+    const html = render({ view: psView({ lanes: lanes({ longTerm: many(20, 'g') }), counts: { longTerm: 20 } }) }, view.home());
+    const start = html.indexOf('id="ps-lane-longTerm"');
+    const section = html.slice(start);
+    expect((section.match(/class="card ps-card/g) ?? []).length).toBe(12);
+    expect(section).toContain('Show all 20');
+  });
+  it('keysOnScreen includes long-term cards', () => {
+    expect(keysOnScreen(psView({ lanes: lanes({ longTerm: [rec('gm')] }) })).has('gm')).toBe(true);
+  });
+});

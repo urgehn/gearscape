@@ -141,3 +141,27 @@ describe('gap lines from the row\'s own reasons', () => {
     expect(factLines({ state: 'unknown', unknowns: [{ code: 'NOT_A_REAL_CODE' }] })).toEqual([]);
   });
 });
+
+describe('caution rows: the real gap, plus a long-term line for Elite+', () => {
+  const gap = reason('REQ_MISSING', { text: '70 Agility' });
+  const longTermRe = /big step up/;
+  it('an Elite+ caution names the gap and carries the long-term line', () => {
+    const lines = factLines({ state: 'caution', tier: 'Grandmaster', cautions: [gap] });
+    expect(lines.some((l) => /70 Agility/.test(l.text))).toBe(true);
+    expect(lines.some((l) => longTermRe.test(l.text) && /Grandmaster/.test(l.text))).toBe(true);
+    expect(lines.every((l) => l.register === 'fact')).toBe(true);
+  });
+  it('an Easy/Medium/Hard caution has the gap but no long-term line', () => {
+    const lines = factLines({ state: 'caution', tier: 'Hard', cautions: [gap] });
+    expect(lines.some((l) => /70 Agility/.test(l.text))).toBe(true);
+    expect(lines.some((l) => longTermRe.test(l.text))).toBe(false);
+  });
+  it('falls back to a generic line and survives a malformed reason', () => {
+    expect(factLines({ state: 'caution', tier: 'Hard' }).length).toBeGreaterThan(0);
+    expect(() => factLines({ state: 'caution', tier: 'Elite', cautions: [{ code: 'NOPE' }] })).not.toThrow();
+  });
+  it('cold start still shows facts only', () => {
+    const why = explainWhy({ row: { state: 'caution', tier: 'Master', cautions: [gap] }, cold: true, traits: { style: 'melee' } });
+    expect(why.every((l) => l.register === 'fact')).toBe(true);
+  });
+});

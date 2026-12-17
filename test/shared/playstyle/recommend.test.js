@@ -131,3 +131,30 @@ describe('why lines from the row reasons', () => {
     expect(g.why.some((l) => /70 Agility/.test(l.text))).toBe(true);
   });
 });
+
+describe('long-term goals lane (Elite+ caution)', () => {
+  const out = (rows) => buildRecommendations({ rows, now: 1 });
+  it('routes an Elite+ caution to longTerm, not almost', () => {
+    const { lanes, counts } = out([row('gm', 'caution', { tier: 'Grandmaster' }), row('el', 'caution', { tier: 'Elite' })]);
+    expect(laneKeys(lanes.longTerm).sort()).toEqual(['el', 'gm']);
+    expect(laneKeys(lanes.almost)).toEqual([]);
+    expect(counts.longTerm).toBe(2);
+  });
+  it('keeps an Easy/Medium/Hard or null-tier caution in almost', () => {
+    const { lanes } = out([row('h', 'caution', { tier: 'Hard' }), row('n', 'caution', { tier: null })]);
+    expect(laneKeys(lanes.almost).sort()).toEqual(['h', 'n']);
+    expect(laneKeys(lanes.longTerm)).toEqual([]);
+  });
+  it('keeps locked and unknown rows in discovery only, and longTerm out of discovery', () => {
+    const { lanes } = out([
+      row('l', 'locked', { tier: 'Grandmaster' }), row('u', 'unknown', { tier: 'Master' }), row('gm', 'caution', { tier: 'Grandmaster' }),
+    ]);
+    expect(laneKeys(lanes.discovery).sort()).toEqual(['l', 'u']);
+    expect(laneKeys(lanes.almost)).toEqual([]);
+    expect(laneKeys(lanes.longTerm)).toEqual(['gm']);
+  });
+  it('orders longTerm easiest tier first', () => {
+    const { lanes } = out([row('a', 'caution', { tier: 'Grandmaster' }), row('b', 'caution', { tier: 'Elite' }), row('c', 'caution', { tier: 'Master' })]);
+    expect(laneKeys(lanes.longTerm)).toEqual(['b', 'c', 'a']);
+  });
+});
