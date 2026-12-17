@@ -1,7 +1,11 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. This skeleton carries only reliably-derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making). Authored/estimated mechanic fields (e.g. prayerSwitching, style, social, length, complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches and registered under estimate[] then. Derived from in-repo data; no wiki prose copied.",
-  "estimate": [],
+  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making) come from in-repo data. The estimate[] fields (prayerSwitching, style, social) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. Other mechanic fields (e.g. length, complexity, movement, positioning, specialAttacks, gearSwitching) are added in later batches. No wiki prose copied.",
+  "estimate": [
+    "prayerSwitching",
+    "style",
+    "social"
+  ],
   "rows": [
     {
       "key": "abyssal-sire",
@@ -10,6 +14,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Abyssal_Sire",
       "evidence": [
         {
@@ -25,6 +31,9 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "style": "mixed",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Alchemical_Hydra",
       "evidence": [
         {
@@ -39,6 +48,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Amoxliatl",
       "evidence": [
         {
@@ -53,6 +64,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Araxxor",
       "evidence": [
         {
@@ -69,6 +82,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Artio",
       "evidence": [
         {
@@ -85,6 +100,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Barrows",
       "evidence": [
         {
@@ -99,6 +116,7 @@
         "melee"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
       "source": [
         "https://oldschool.runescape.wiki/w/Brutus",
         "https://oldschool.runescape.wiki/w/Boss",
@@ -117,6 +135,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Bryophyta",
       "evidence": [
         {
@@ -133,6 +153,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Callisto",
       "evidence": [
         {
@@ -150,6 +172,7 @@
         "melee"
       ],
       "rewardGp": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Calvar'ion",
       "evidence": [
         {
@@ -166,6 +189,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Cerberus",
       "evidence": [
         {
@@ -182,6 +207,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric",
       "evidence": [
         {
@@ -219,6 +246,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode",
       "evidence": [
         {
@@ -254,6 +283,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Chaos_Elemental",
       "evidence": [
         {
@@ -268,6 +299,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Chaos_Fanatic",
       "evidence": [
         {
@@ -283,6 +316,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Commander_Zilyana",
       "evidence": [
         {
@@ -297,6 +332,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Corporeal_Beast",
       "evidence": [
         {
@@ -311,6 +348,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Crazy_archaeologist",
       "evidence": [
         {
@@ -325,6 +364,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime",
       "evidence": [
         {
@@ -340,6 +381,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex",
       "evidence": [
         {
@@ -355,6 +398,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme",
       "evidence": [
         {
@@ -372,6 +417,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Deranged_archaeologist",
       "evidence": [
         {
@@ -388,6 +435,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Doom_of_Mokhaiotl",
       "evidence": [
         {
@@ -402,6 +451,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Duke_Sucellus",
       "evidence": [
         {
@@ -418,6 +469,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/General_Graardor",
       "evidence": [
         {
@@ -432,6 +485,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": [
         "https://oldschool.runescape.wiki/w/Giant_Mole",
         "https://oldschool.runescape.wiki/w/Boss"
@@ -450,6 +505,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Grotesque_Guardians",
       "evidence": [
         {
@@ -465,6 +522,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Hespori",
       "evidence": [
         {
@@ -479,6 +538,8 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Kalphite_Queen",
       "evidence": [
         {
@@ -493,6 +554,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/King_Black_Dragon",
       "evidence": [
         {
@@ -505,6 +568,9 @@
       "key": "kraken",
       "prayerStyles": [],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "style": "magic",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Kraken",
       "evidence": [
         {
@@ -519,6 +585,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Kree'arra",
       "evidence": [
         {
@@ -534,6 +602,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/K'ril_Tsutsaroth",
       "evidence": [
         {
@@ -546,6 +616,7 @@
       "key": "lunar-chests",
       "prayerStyles": [],
       "rewardGp": true,
+      "prayerSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Moons_of_Peril",
       "evidence": [
         {
@@ -561,6 +632,7 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Mad_Angel",
       "evidence": [
         {
@@ -577,6 +649,7 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Maggot_King",
       "evidence": [
         {
@@ -591,6 +664,8 @@
         "melee"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/The_Mimic",
       "evidence": [
         {
@@ -607,6 +682,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Nex",
       "evidence": [
         {
@@ -623,6 +700,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/The_Nightmare",
       "evidence": [
         {
@@ -639,6 +718,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Phosani's_Nightmare",
       "evidence": [
         {
@@ -653,6 +734,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Obor",
       "evidence": [
         {
@@ -669,6 +752,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Phantom_Muspah",
       "evidence": [
         {
@@ -687,6 +772,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Sarachnis",
       "evidence": [
         {
@@ -701,6 +788,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Scorpia",
       "evidence": [
         {
@@ -717,6 +806,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Scurrius",
       "evidence": [
         {
@@ -731,6 +822,7 @@
         "melee"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Shellbane_gryphon",
       "evidence": [
         {
@@ -746,6 +838,8 @@
         "magic"
       ],
       "rewardGp": false,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Skotizo",
       "evidence": [
         {
@@ -762,6 +856,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Sol_Heredit",
       "evidence": [
         {
@@ -778,6 +874,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": [
         "https://oldschool.runescape.wiki/w/Spindel",
         "https://oldschool.runescape.wiki/w/Spindel/Strategies"
@@ -793,6 +891,7 @@
       "key": "tempoross",
       "prayerStyles": [],
       "rewardGp": true,
+      "prayerSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Tempoross",
       "evidence": [],
       "reviewed": false
@@ -804,6 +903,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -819,6 +920,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/The_Gauntlet",
       "evidence": [
         {
@@ -835,6 +938,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/The_Hueycoatl",
       "evidence": [
         {
@@ -851,6 +956,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/The_Leviathan",
       "evidence": [
         {
@@ -865,6 +972,7 @@
         "melee"
       ],
       "rewardGp": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Royal_Titans",
       "evidence": [
         {
@@ -880,6 +988,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/The_Whisperer",
       "evidence": [
         {
@@ -896,6 +1006,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood",
       "evidence": [
         {
@@ -921,6 +1033,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode",
       "evidence": [
         {
@@ -942,6 +1056,8 @@
       "key": "thermonuclear-smoke-devil",
       "prayerStyles": [],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Thermonuclear_smoke_devil",
       "evidence": [
         {
@@ -958,6 +1074,8 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": true,
+      "social": "group",
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
       "evidence": [
         {
@@ -977,6 +1095,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "group",
       "source": [
         "https://oldschool.runescape.wiki/w/Tombs_of_Amascut",
         "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"
@@ -999,6 +1119,9 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": true,
+      "style": "ranged",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/TzKal-Zuk",
       "evidence": [
         {
@@ -1014,6 +1137,9 @@
         "missiles"
       ],
       "rewardGp": false,
+      "prayerSwitching": true,
+      "style": "ranged",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/TzTok-Jad",
       "evidence": [
         {
@@ -1029,6 +1155,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Vardorvis",
       "evidence": [
         {
@@ -1043,6 +1171,8 @@
         "melee"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Venenatis",
       "evidence": [
         {
@@ -1057,6 +1187,7 @@
         "melee"
       ],
       "rewardGp": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Vet'ion",
       "evidence": [
         {
@@ -1071,6 +1202,9 @@
         "magic"
       ],
       "rewardGp": true,
+      "prayerSwitching": false,
+      "style": "ranged",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Vorkath",
       "evidence": [
         {
@@ -1083,6 +1217,7 @@
       "key": "wintertodt",
       "prayerStyles": [],
       "rewardGp": false,
+      "prayerSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Wintertodt",
       "evidence": [],
       "reviewed": false
@@ -1095,6 +1230,8 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "social": "either",
       "source": "https://oldschool.runescape.wiki/w/Yama",
       "evidence": [
         {
@@ -1107,6 +1244,7 @@
       "key": "zalcano",
       "prayerStyles": [],
       "rewardGp": true,
+      "prayerSwitching": false,
       "source": "https://oldschool.runescape.wiki/w/Zalcano",
       "evidence": [],
       "reviewed": false
@@ -1118,6 +1256,9 @@
         "missiles"
       ],
       "rewardGp": true,
+      "prayerSwitching": true,
+      "style": "mixed",
+      "social": "solo",
       "source": "https://oldschool.runescape.wiki/w/Zulrah",
       "evidence": [
         {

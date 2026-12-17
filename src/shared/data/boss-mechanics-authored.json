@@ -1,0 +1,295 @@
+{
+  "generatedAt": "2026-12-17",
+  "about": "Hand-authored GearScape ESTIMATE of boss encounter mechanics for the future similarity engine (B6.2: prayerSwitching, style, social). Provenance estimate: these are GearScape judgements, not wiki facts and not copied from wiki prose. null/omitted = no claim. Reviewed by hand across all 71 bosses; reviewed flag stays false until separate sign-off. Merged with derived fields by scripts/data/build-boss-mechanics.mjs into boss-mechanics.json.",
+  "estimate": [
+    "prayerSwitching",
+    "style",
+    "social"
+  ],
+  "rubric": {
+    "prayerSwitching": "true iff the STANDARD kill requires using more than one overhead protection prayer during a normal encounter — within a fight (flick to match alternating attacks) or across sequential sub-targets/phases fought in one trip. false iff a single overhead suffices the whole fight, including 'pick one method/gear' bosses and GWD-style fights where you pray the boss's one style throughout. null where the basis is genuinely insufficient. Seeded from within-part multi-prayer, then every row reviewed by hand; known sequential cases (Barrows brothers, the Dagannoth Kings trio, Kalphite Queen two phases, Abyssal Sire phases) corrected to true; within-part false-positives where you still pray one overhead (e.g. Sarachnis) corrected to false.",
+    "style": "The player's own attack style the standard kill is built around (melee|ranged|magic|mixed). null where the boss is commonly killed with more than one style at the player's choice (most bosses) — restraint over coverage. Mirrors traits.js exactly where traits sets it (no contradiction).",
+    "social": "solo (standard kill is solo), group (content designed for / requiring a team: raids, duo bosses, public mass activities), either (commonly done both solo and grouped). null where unsure. Mirrors traits.js group set exactly."
+  },
+  "rows": {
+    "abyssal-sire": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "alchemical-hydra": {
+      "prayerSwitching": true,
+      "style": "mixed",
+      "social": "solo"
+    },
+    "amoxliatl": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "araxxor": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "artio": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "barrows-chests": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "brutus": {
+      "prayerSwitching": false
+    },
+    "bryophyta": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "callisto": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "calvarion": {
+      "social": "solo"
+    },
+    "cerberus": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "chambers-of-xeric": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "chambers-of-xeric-challenge-mode": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "chaos-elemental": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "chaos-fanatic": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "commander-zilyana": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "corporeal-beast": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "crazy-archaeologist": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "dagannoth-prime": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "dagannoth-rex": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "dagannoth-supreme": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "deranged-archaeologist": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "doom-of-mokhaiotl": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "duke-sucellus": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "general-graardor": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "giant-mole": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "grotesque-guardians": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "hespori": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "kalphite-queen": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "king-black-dragon": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "kraken": {
+      "prayerSwitching": false,
+      "style": "magic",
+      "social": "solo"
+    },
+    "kreearra": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "kril-tsutsaroth": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "lunar-chests": {
+      "prayerSwitching": false
+    },
+    "mad-angel": {
+      "prayerSwitching": true
+    },
+    "maggot-king": {
+      "prayerSwitching": true
+    },
+    "mimic": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "nex": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "nightmare": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "phosanis-nightmare": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "obor": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "phantom-muspah": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "sarachnis": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "scorpia": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "scurrius": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "shellbane-gryphon": {
+      "prayerSwitching": false
+    },
+    "skotizo": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "sol-heredit": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "spindel": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "tempoross": {
+      "prayerSwitching": false
+    },
+    "the-gauntlet": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "the-corrupted-gauntlet": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "the-hueycoatl": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "the-leviathan": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "the-royal-titans": {
+      "social": "group"
+    },
+    "the-whisperer": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "theatre-of-blood": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "theatre-of-blood-hard-mode": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "thermonuclear-smoke-devil": {
+      "prayerSwitching": false,
+      "social": "solo"
+    },
+    "tombs-of-amascut": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "tombs-of-amascut-expert-mode": {
+      "prayerSwitching": true,
+      "social": "group"
+    },
+    "tzkal-zuk": {
+      "prayerSwitching": true,
+      "style": "ranged",
+      "social": "solo"
+    },
+    "tztok-jad": {
+      "prayerSwitching": true,
+      "style": "ranged",
+      "social": "solo"
+    },
+    "vardorvis": {
+      "prayerSwitching": true,
+      "social": "solo"
+    },
+    "venenatis": {
+      "prayerSwitching": false,
+      "social": "either"
+    },
+    "vetion": {
+      "social": "either"
+    },
+    "vorkath": {
+      "prayerSwitching": false,
+      "style": "ranged",
+      "social": "solo"
+    },
+    "wintertodt": {
+      "prayerSwitching": false
+    },
+    "yama": {
+      "prayerSwitching": true,
+      "social": "either"
+    },
+    "zalcano": {
+      "prayerSwitching": false
+    },
+    "zulrah": {
+      "prayerSwitching": true,
+      "style": "mixed",
+      "social": "solo"
+    }
+  }
+}

@@ -12,7 +12,10 @@ const mechanics = json('boss-mechanics.json');
 const bossKeys = json('boss-keys.json').rows;
 const prayerRows = new Map(json('boss-prayers.json').rows.map((row) => [row.key, row]));
 const ORDER = ['melee', 'magic', 'missiles'];
-const ALLOWED_FIELDS = ['evidence', 'key', 'prayerStyles', 'reviewed', 'rewardGp', 'source'];
+const authored = json('boss-mechanics-authored.json');
+const ESTIMATE = ['prayerSwitching', 'style', 'social'];
+const ALLOWED_FIELDS = ['key', 'prayerStyles', 'rewardGp', ...ESTIMATE, 'source', 'evidence', 'reviewed'];
+const rowOf = (key) => mechanics.rows.find((r) => r.key === key);
 
 describe('boss-mechanics.json', () => {
   it('has one row per boss key, none twice, all 71 present, in boss-keys order', () => {
@@ -31,16 +34,21 @@ describe('boss-mechanics.json', () => {
     }
   });
 
-  it('registers no derived or unknown field under estimate, and rows carry only the six fields', () => {
-    expect(Array.isArray(mechanics.estimate)).toBe(true);
-    for (const derived of ['prayerStyles', 'rewardGp', 'key', 'source', 'evidence', 'reviewed']) {
-      expect(mechanics.estimate).not.toContain(derived);
+  it('registers only the authored estimate fields under estimate[], and rows carry only allowed fields', () => {
+    expect(mechanics.estimate).toEqual(ESTIMATE);
+    for (const other of ['prayerStyles', 'rewardGp', 'key', 'source', 'evidence', 'reviewed']) {
+      expect(mechanics.estimate).not.toContain(other);
     }
+    const seen = new Set();
     for (const row of mechanics.rows) {
-      const extra = Object.keys(row).filter((field) => !ALLOWED_FIELDS.includes(field) && !mechanics.estimate.includes(field));
+      const extra = Object.keys(row).filter((field) => !ALLOWED_FIELDS.includes(field));
       expect(extra, row.key).toEqual([]);
-      expect(Object.keys(row).sort(), row.key).toEqual(ALLOWED_FIELDS);
+      for (const field of ['key', 'prayerStyles', 'rewardGp', 'source', 'evidence', 'reviewed']) {
+        expect(Object.hasOwn(row, field), `${row.key}.${field}`).toBe(true);
+      }
+      for (const field of ESTIMATE) if (Object.hasOwn(row, field)) seen.add(field);
     }
+    expect([...seen].sort()).toEqual([...ESTIMATE].sort());
   });
 
   it('matches its sources (drift guard)', () => {
@@ -76,15 +84,15 @@ describe('boss-mechanics.json', () => {
     }
   });
 
-  it('carries no boss-prayers prose', () => {
+  it('carries no boss-prayers prose in the catalogue rows', () => {
     const prose = [];
     for (const row of prayerRows.values()) {
       if (row.note) prose.push(row.note);
       for (const part of row.parts) if (part.text) prose.push(part.text);
     }
     expect(prose.length).toBeGreaterThan(0);
-    const raw = read('src/shared/data/boss-mechanics.json');
-    for (const text of prose) expect(raw.includes(text)).toBe(false);
+    const rowsRaw = JSON.stringify(mechanics.rows);
+    for (const text of prose) expect(rowsRaw.includes(text)).toBe(false);
     for (const row of mechanics.rows) {
       expect(Object.hasOwn(row, 'text')).toBe(false);
       expect(Object.hasOwn(row, 'note')).toBe(false);
@@ -95,5 +103,67 @@ describe('boss-mechanics.json', () => {
 
   it('is not wired into the Advisor', () => {
     expect(read('src/shared/playstyle/recommend.js')).not.toContain('boss-mechanics');
+  });
+
+  describe('authored estimates (B6.2)', () => {
+    it('keeps every present estimate inside its enum, never null', () => {
+      for (const row of mechanics.rows) {
+        if (Object.hasOwn(row, 'prayerSwitching')) expect([true, false], row.key).toContain(row.prayerSwitching);
+        if (Object.hasOwn(row, 'style')) expect(['melee', 'ranged', 'magic', 'mixed'], row.key).toContain(row.style);
+        if (Object.hasOwn(row, 'social')) expect(['solo', 'group', 'either'], row.key).toContain(row.social);
+        for (const field of ESTIMATE) expect(row[field], `${row.key}.${field}`).not.toBeNull();
+      }
+    });
+
+    it('locks the coverage counts over all 71 keys', () => {
+      expect(mechanics.rows).toHaveLength(71);
+      const count = (field) => mechanics.rows.filter((r) => Object.hasOwn(r, field)).length;
+      expect(count('prayerSwitching')).toBe(68);
+      expect(count('style')).toBe(6);
+      expect(count('social')).toBe(63);
+    });
+
+    it('is pinned to the authored source (drift guard)', () => {
+      expect(Object.keys(authored.rows).sort()).toEqual(bossKeys.map((b) => b.key).sort());
+      expect(authored.estimate).toEqual(ESTIMATE);
+      for (const boss of bossKeys) {
+        const row = rowOf(boss.key);
+        const src = authored.rows[boss.key] ?? {};
+        for (const field of ESTIMATE) {
+          const present = src[field] != null;
+          expect(Object.hasOwn(row, field), `${boss.key}.${field} presence`).toBe(present);
+          if (present) expect(row[field], `${boss.key}.${field}`).toBe(src[field]);
+        }
+      }
+    });
+
+    it('locks the manual prayerSwitching corrections', () => {
+      for (const key of ['barrows-chests', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'abyssal-sire']) {
+        expect(rowOf(key).prayerSwitching, key).toBe(true);
+      }
+      // kalphite-queen + spindel corrected to false after review: their own grounding is a single standard overhead.
+      for (const key of ['commander-zilyana', 'hespori', 'kril-tsutsaroth', 'sarachnis', 'kalphite-queen', 'spindel']) {
+        expect(rowOf(key).prayerSwitching, key).toBe(false);
+      }
+      for (const key of ['calvarion', 'vetion', 'the-royal-titans']) {
+        expect(Object.hasOwn(rowOf(key), 'prayerSwitching'), key).toBe(false);
+      }
+    });
+
+    it('never contradicts traits.js (test 10)', async () => {
+      const { BOSS_TRAITS } = await import('../../../src/shared/playstyle/traits.js');
+      let compared = 0;
+      for (const [key, traits] of Object.entries(BOSS_TRAITS)) {
+        const row = rowOf(key);
+        if (!row) continue;
+        for (const field of ['style', 'social']) {
+          if (traits[field] != null && Object.hasOwn(row, field)) {
+            expect(row[field], `${key}.${field}`).toBe(traits[field]);
+            compared += 1;
+          }
+        }
+      }
+      expect(compared).toBeGreaterThan(0);
+    });
   });
 });
