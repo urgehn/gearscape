@@ -338,19 +338,19 @@ describe('boss-mechanics.json', () => {
 
     it('throws on an invalid reviewed entry, naming the boss and field', () => {
       const cases = {
-        wilderness: ['wilderness'],
-        slayerTask: ['slayerTask'],
-        prayerStyles: ['prayerStyles'],
-        rewardGp: ['rewardGp'],
-        source: ['source'],
-        absent: ['gearSwitching'],
-        duplicate: ['specialAttacks', 'specialAttacks'],
-        nonString: [7],
+        wilderness: [['wilderness'], /^x: reviewed field "wilderness" is not an authored estimate field$/],
+        slayerTask: [['slayerTask'], /^x: reviewed field "slayerTask" is not an authored estimate field$/],
+        prayerStyles: [['prayerStyles'], /^x: reviewed field "prayerStyles" is not an authored estimate field$/],
+        rewardGp: [['rewardGp'], /^x: reviewed field "rewardGp" is not an authored estimate field$/],
+        source: [['source'], /^x: reviewed field "source" is not an authored estimate field$/],
+        absent: [['gearSwitching'], /^x: reviewed field "gearSwitching" has no authored value$/],
+        duplicate: [['specialAttacks', 'specialAttacks'], /^x: reviewed field "specialAttacks" is listed twice$/],
+        nonString: [[7], /^x: reviewed entry 7 is not a string$/],
       };
-      for (const [name, list] of Object.entries(cases)) {
+      for (const [name, [list, re]] of Object.entries(cases)) {
         const input = base();
         input.authored.x.reviewed = list;
-        expect(() => buildBossMechanics(input), name).toThrow(/x:/);
+        expect(() => buildBossMechanics(input), name).toThrow(re);
       }
       const ok = base();
       ok.authored.x.reviewed = ['specialAttacks', 'prayerSwitching'];
