@@ -488,6 +488,16 @@ describe('playstyle long-term goals lane', () => {
     const html = render({ view: psView({ lanes: lanes(), counts: { ready: 0, almost: 0, longTerm: 0, discovery: 0 } }) });
     expect(html).toContain('No boss suggestions yet');
   });
+  it('labels a caution card "Caution" in the long-term lane, keeping the orange chip', () => {
+    const html = render({ view: psView({ lanes: lanes({ longTerm: [rec('gm', { state: 'caution' })] }) }) });
+    expect(html).toContain('<span class="badge badge-orange">Caution</span>');
+    expect(html).not.toContain('Almost');
+  });
+  it('still labels a caution card "Almost" in the almost lane', () => {
+    const html = render({ view: psView({ lanes: lanes({ almost: [rec('a', { state: 'caution' })] }) }) });
+    expect(html).toContain('<span class="badge badge-orange">Almost</span>');
+    expect(html).not.toContain('>Caution<');
+  });
   it('keysOnScreen includes long-term cards', () => {
     expect(keysOnScreen(psView({ lanes: lanes({ longTerm: [rec('gm')] }) })).has('gm')).toBe(true);
   });

@@ -126,8 +126,10 @@ function whyList(rec) {
   return html`<ul class="ps-why">${why.map((line) => html`<li class="ps-why-line ${WHY_CLASS[line.register] ?? ''}" data-register="${line.register}">${line.text}</li>`)}</ul>`;
 }
 
-function stateBadge(rec) {
-  const [label, cls] = STATE_BADGE[rec.state] ?? STATE_BADGE.unknown;
+function stateBadge(rec, lane) {
+  const [mapped, cls] = STATE_BADGE[rec.state] ?? STATE_BADGE.unknown;
+  // A long-term card is not "almost" anything; match the Bosses view's "Caution".
+  const label = rec.state === 'caution' && lane === 'longTerm' ? 'Caution' : mapped;
   return html`<span class="badge ${cls}">${label}</span>`;
 }
 
@@ -166,12 +168,12 @@ function goRow(rec, focusKey) {
 // boss whose latest decision is an accept is Planned: a gold badge marks it and the accept button
 // becomes its undo. Planned stays in its own lane (accept never moves a card to "I'm on this").
 // focusKey: the boss key that is the account's current focus, or null; that card's "Set as my focus"
-// reads "Your focus" and is disabled.
-function recCard(rec, rejecting, focusKey) {
+// reads "Your focus" and is disabled. lane: the lane id, so a long-term caution card reads "Caution".
+function recCard(rec, rejecting, focusKey, lane) {
   const planned = rec.decision?.action === 'accept';
   return html`<article class="card ps-card" id="ps-card-${rec.key}">
     <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
-      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${tierBadge(rec.tier)}${stateBadge(rec)}${
+      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${tierBadge(rec.tier)}${stateBadge(rec, lane)}${
         rec.wilderness ? html`<span class="badge badge-red">Wilderness</span>` : ''
       }${rec.onTask ? html`<span class="badge badge-blue">On task</span>` : ''}${
         planned ? html`<span class="badge badge-gold">Planned</span>` : ''
@@ -221,7 +223,7 @@ function lane([id, title, blurb], view, state) {
   const shown = capped && !expanded ? recs.slice(0, LANE_CAP) : recs;
   const total = Number.isInteger(view.counts?.[id]) ? view.counts[id] : recs.length;
   return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>
-    <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key, view.focusKey))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
+    <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key, view.focusKey, id))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
 }
 
 function snoozedSection(view, state) {
