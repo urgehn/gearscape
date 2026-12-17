@@ -29,6 +29,7 @@ describe('youLines', () => {
     expect(youLines({ favourite: true })).toEqual([{ register: 'you', text: 'You starred this.' }]);
     expect(youLines({ doing: true })[0].text).toMatch(/already doing/);
     expect(youLines({ latestDecision: { action: 'postpone' } })[0].text).toMatch(/set this aside/);
+    expect(youLines({ latestDecision: { action: 'accept' } })[0].text).toMatch(/said yes/);
   });
 
   it('emits a preference line only when the preference bears on THIS boss', () => {

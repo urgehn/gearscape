@@ -47,6 +47,7 @@ export function youLines({ preferences, traits, row, favourite, doing, latestDec
   const out = [];
   if (favourite) out.push(line('you', 'You starred this.'));
   if (doing) out.push(line('you', "You marked this as something you're already doing."));
+  if (latestDecision?.action === 'accept') out.push(line('you', 'You said yes to this earlier.'));
   if (latestDecision?.action === 'postpone') out.push(line('you', 'You set this aside earlier — it is back on the list.'));
   const p = preferences ?? {};
   const t = traits ?? {};
