@@ -66,6 +66,7 @@ describe('window.gearscape', () => {
       upgrades: ['get'],
       travel: ['get'],
       progress: ['combat', 'diaries', 'focus', 'goal', 'next', 'quests'],
+      playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourite', 'setPreferences'],
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
       openExternal: 'function',
@@ -75,7 +76,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.settings, api.license, api.update]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });

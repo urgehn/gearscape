@@ -30,6 +30,12 @@ function account({ skills, source = 'hiscores' } = {}) {
   };
 }
 
+// An account with one field of its playstyle changed, for the store stand-ins to hand back.
+const withPlaystyle = (acc, patch) => ({
+  ...acc,
+  manual: { ...acc.manual, playstyle: { preferences: {}, decisions: [], favourites: [], doing: [], ...patch } },
+});
+
 const STATUS = [{ name: 'prices', fetchedAt: AT, ttlMs: 300000, error: null }];
 // What the stand-in engines know of progress: goals by id, and quests whose state can be set by hand
 // (a part of Recipe for Disaster among them; not the quest itself, whose state is its parts').
@@ -111,6 +117,13 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
       const focus = target === null ? null : { v: 1, target, setAt: 1 };
       return { ...stored, manual: { ...stored.manual, focus } };
     }),
+    // The playstyle setters. Each stand-in just records the call and returns an account whose
+    // manual.playstyle reflects the one change, so a handler test can read the sub-object back.
+    setPlaystylePreferences: vi.fn(async (id, patch) => (stored && id === stored.id ? withPlaystyle(stored, { preferences: { ...patch } }) : null)),
+    appendPlaystyleDecision: vi.fn(async (id, decision) => (stored && id === stored.id ? withPlaystyle(stored, { decisions: [{ ...decision, ts: 1 }] }) : null)),
+    setPlaystyleDoing: vi.fn(async (id, key, on) => (stored && id === stored.id ? withPlaystyle(stored, { doing: on ? [key] : [] }) : null)),
+    setPlaystyleFavourite: vi.fn(async (id, key, on) => (stored && id === stored.id ? withPlaystyle(stored, { favourites: on ? [key] : [] }) : null)),
+    clearPlaystyle: vi.fn(async (id, scope) => (stored && id === stored.id ? withPlaystyle(stored, {}) : null)),
   };
   const order = [];
   const datasets = {
@@ -146,6 +159,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     // without the account id first answers false.
     focusTargetKnown: vi.fn(async (accountId, target) =>
       accountId === ID && ((target.kind === 'boss' && target.key === 'vorkath') || (target.kind === 'goal' && GOALS.includes(target.goalId)))),
+    playstyle: vi.fn(async (id) => ({ accountId: id, preferences: {}, cold: true, lanes: { ready: [], almost: [], discovery: [], snoozed: [] }, counts: {} })),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -224,6 +238,12 @@ describe('channel names', () => {
       progressQuests: 'gs:progress:quests',
       progressDiaries: 'gs:progress:diaries',
       progressCombat: 'gs:progress:combat',
+      playstyleGet: 'gs:playstyle:get',
+      playstyleSetPreferences: 'gs:playstyle:setPreferences',
+      playstyleDecide: 'gs:playstyle:decide',
+      playstyleSetDoing: 'gs:playstyle:setDoing',
+      playstyleSetFavourite: 'gs:playstyle:setFavourite',
+      playstyleClear: 'gs:playstyle:clear',
       settingsGet: 'gs:settings:get',
       settingsSet: 'gs:settings:set',
       licenseGet: 'gs:license:get',
@@ -232,7 +252,7 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(39);
+    expect(Object.keys(CHANNELS)).toHaveLength(45);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1650,5 +1670,62 @@ describe('licensing', () => {
     expect(await call(CHANNELS.licenseGet)).toEqual({ unlocked: true, owner: false, hasLicense: false });
     expect(await call(CHANNELS.licenseActivate, 'KEY-1')).toEqual({ ok: false, reason: 'unavailable', unlocked: false });
     expect(await call(CHANNELS.licenseOverride, 'passphrase')).toEqual({ ok: false, owner: false, unlocked: false });
+  });
+});
+
+describe('playstyle', () => {
+  it('playstyle:get returns the advisor view for the active account, null with none', async () => {
+    const { call, engines } = setup();
+    expect(await call(CHANNELS.playstyleGet)).toMatchObject({ accountId: ID, lanes: { ready: [], almost: [], discovery: [], snoozed: [] } });
+    expect(engines.playstyle).toHaveBeenCalledWith(ID);
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS.playstyleGet)).toBeNull();
+  });
+
+  it('setPreferences stores the patch for the active account and answers with the preferences', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleSetPreferences, { accountId: ID, preferences: { style: 'magic' } })).toEqual({ style: 'magic' });
+    expect(store.setPlaystylePreferences).toHaveBeenCalledWith(ID, { style: 'magic' });
+  });
+
+  it('setPreferences changes nothing for a non-active account', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleSetPreferences, { accountId: 'rsn:other', preferences: { style: 'magic' } })).toBeNull();
+    expect(store.setPlaystylePreferences).not.toHaveBeenCalled();
+  });
+
+  it('decide appends an accept/postpone and a reject with a reason', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleDecide, { accountId: ID, target: 'zulrah', action: 'accept' })).toEqual([{ ts: 1, target: 'zulrah', action: 'accept' }]);
+    expect(store.appendPlaystyleDecision).toHaveBeenCalledWith(ID, { target: 'zulrah', action: 'accept' });
+    await call(CHANNELS.playstyleDecide, { accountId: ID, target: 'tob', action: 'reject', reason: 'taste' });
+    expect(store.appendPlaystyleDecision).toHaveBeenLastCalledWith(ID, { target: 'tob', action: 'reject', reason: 'taste' });
+  });
+
+  it('decide refuses a bad target, a bad action, a reject with no/bad reason, and a reason on a non-reject', async () => {
+    const { call, store } = setup();
+    const channel = CHANNELS.playstyleDecide;
+    await expect(call(channel, { accountId: ID, target: 'Not A Key!', action: 'accept' })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'maybe' })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'reject' })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'reject', reason: 'nope' })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'accept', reason: 'taste' })).rejects.toThrow(TypeError);
+    expect(store.appendPlaystyleDecision).not.toHaveBeenCalled();
+  });
+
+  it('setDoing and setFavourite toggle a boss key, and refuse a non-boolean', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleSetDoing, { accountId: ID, key: 'zulrah', on: true })).toEqual(['zulrah']);
+    expect(store.setPlaystyleDoing).toHaveBeenCalledWith(ID, 'zulrah', true);
+    expect(await call(CHANNELS.playstyleSetFavourite, { accountId: ID, key: 'vorkath', on: true })).toEqual(['vorkath']);
+    expect(store.setPlaystyleFavourite).toHaveBeenCalledWith(ID, 'vorkath', true);
+    await expect(call(CHANNELS.playstyleSetDoing, { accountId: ID, key: 'zulrah', on: 'yes' })).rejects.toThrow(TypeError);
+  });
+
+  it('clear accepts the three scopes and refuses another', async () => {
+    const { call, store } = setup();
+    await call(CHANNELS.playstyleClear, { accountId: ID, scope: 'all' });
+    expect(store.clearPlaystyle).toHaveBeenCalledWith(ID, 'all');
+    await expect(call(CHANNELS.playstyleClear, { accountId: ID, scope: 'everything' })).rejects.toThrow(TypeError);
   });
 });

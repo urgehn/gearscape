@@ -106,6 +106,23 @@ contextBridge.exposeInMainWorld('gearscape', {
     diaries: call(CHANNELS.progressDiaries),
     combat: call(CHANNELS.progressCombat),
   },
+  // The Personal Playstyle Advisor for the active account. accountId: as for account.setManual —
+  // the view names the account it was drawn for, and a call for another account changes nothing.
+  playstyle: {
+    // → PlaystyleView | null: { accountId, preferences, cold, lanes, counts, dataAt, missing }.
+    get: call(CHANNELS.playstyleGet),
+    // preferences: a patch of stated preferences ({ style?, social?, length?, rewards?, avoidWilderness? }).
+    setPreferences: (preferences, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetPreferences, { accountId, preferences }),
+    // One decision about a boss: action 'accept' | 'reject' | 'postpone'; reason only for a reject
+    // ('taste' | 'too_hard' | 'grind' | 'have_drops'). → the stored decision log.
+    decide: (target, action, reason, accountId) => ipcRenderer.invoke(CHANNELS.playstyleDecide, { accountId, target, action, reason }),
+    // "I'm already on this" / taking it back: key a boss key, on true/false. → the stored doing list.
+    setDoing: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetDoing, { accountId, key, on }),
+    // Star / unstar a favourite boss. → the stored favourites.
+    setFavourite: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetFavourite, { accountId, key, on }),
+    // Reset: scope 'preferences' | 'decisions' | 'all'. → the stored playstyle after the reset.
+    clear: (scope, accountId) => ipcRenderer.invoke(CHANNELS.playstyleClear, { accountId, scope }),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),

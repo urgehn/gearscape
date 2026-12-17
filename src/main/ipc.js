@@ -10,6 +10,7 @@
 import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
 import { isPremiumTheme } from '../shared/licensing/freeTier.js';
+import { DECISION_ACTIONS, REJECT_REASONS } from '../shared/playstyle/model.js';
 import { isRuneLiteText } from '../shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../shared/skills.js';
 
@@ -47,6 +48,12 @@ export const CHANNELS = Object.freeze({
   progressQuests: 'gs:progress:quests',
   progressDiaries: 'gs:progress:diaries',
   progressCombat: 'gs:progress:combat',
+  playstyleGet: 'gs:playstyle:get',
+  playstyleSetPreferences: 'gs:playstyle:setPreferences',
+  playstyleDecide: 'gs:playstyle:decide',
+  playstyleSetDoing: 'gs:playstyle:setDoing',
+  playstyleSetFavourite: 'gs:playstyle:setFavourite',
+  playstyleClear: 'gs:playstyle:clear',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -187,6 +194,11 @@ const MAX_QUEST_NAME = 120;
 const CONTROL = /\p{Cc}/u;
 const isQuestName = (value) => isString(value) && value.length >= 1 && value.length <= MAX_QUEST_NAME && !CONTROL.test(value);
 const isQuestState = (value) => value === null || QUEST_STATES.includes(value);
+
+// A boss key as the catalogue spells it, the one id space the Playstyle Advisor uses for a decision
+// target, an "already doing" and a favourite (same form the store accepts, shared/playstyle/model.js).
+const isBossKey = (value) => isString(value) && /^[a-z0-9-]{1,80}$/.test(value);
+const PLAYSTYLE_SCOPES = ['preferences', 'decisions', 'all'];
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -485,6 +497,83 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.progressCombat]() {
       const id = activeId();
       return id === null ? null : engines.combat(id);
+    },
+
+    // The Personal Playstyle Advisor's view for the active account (engines.playstyle): the lanes,
+    // counts and freshness. Reading it never busts the boss cache.
+    [CHANNELS.playstyleGet]() {
+      const id = activeId();
+      return id === null ? null : engines.playstyle(id);
+    },
+
+    // The player's stated preferences, merged key by key. → the stored preferences, or null when
+    // the call names an account that is not the active one.
+    async [CHANNELS.playstyleSetPreferences](asked) {
+      const channel = CHANNELS.playstyleSetPreferences;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, preferences } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isPlainObject(preferences), channel, 'a preferences patch');
+      if (accountId !== activeId()) return null;
+      const account = await store.setPlaystylePreferences(accountId, preferences);
+      return account === null ? null : account.manual.playstyle.preferences;
+    },
+
+    // One decision about a boss: accept, reject (with a reason) or postpone. The store stamps the
+    // time and appends it. → the stored decision log, or null for a non-active account.
+    async [CHANNELS.playstyleDecide](asked) {
+      const channel = CHANNELS.playstyleDecide;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, target, action, reason } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isBossKey(target), channel, 'a boss key');
+      check(DECISION_ACTIONS.includes(action), channel, 'accept, reject or postpone');
+      if (action === 'reject') check(REJECT_REASONS.includes(reason), channel, 'a reject reason');
+      else check(reason === undefined || reason === null, channel, 'no reason unless rejecting');
+      if (accountId !== activeId()) return null;
+      const decision = { target, action, ...(action === 'reject' ? { reason } : {}) };
+      const account = await store.appendPlaystyleDecision(accountId, decision);
+      return account === null ? null : account.manual.playstyle.decisions;
+    },
+
+    // "I'm already on this" / taking that back — the doing state, not a decision. → the stored
+    // doing list, or null for a non-active account.
+    async [CHANNELS.playstyleSetDoing](asked) {
+      const channel = CHANNELS.playstyleSetDoing;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, key, on } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isBossKey(key), channel, 'a boss key');
+      check(typeof on === 'boolean', channel, 'on as true or false');
+      if (accountId !== activeId()) return null;
+      const account = await store.setPlaystyleDoing(accountId, key, on);
+      return account === null ? null : account.manual.playstyle.doing;
+    },
+
+    // A per-account favourite boss starred or unstarred. → the stored favourites, or null.
+    async [CHANNELS.playstyleSetFavourite](asked) {
+      const channel = CHANNELS.playstyleSetFavourite;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, key, on } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isBossKey(key), channel, 'a boss key');
+      check(typeof on === 'boolean', channel, 'on as true or false');
+      if (accountId !== activeId()) return null;
+      const account = await store.setPlaystyleFavourite(accountId, key, on);
+      return account === null ? null : account.manual.playstyle.favourites;
+    },
+
+    // Reset playstyle: 'preferences', 'decisions', or 'all'. → the stored playstyle after the reset,
+    // or null for a non-active account.
+    async [CHANNELS.playstyleClear](asked) {
+      const channel = CHANNELS.playstyleClear;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, scope } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(PLAYSTYLE_SCOPES.includes(scope), channel, 'preferences, decisions or all');
+      if (accountId !== activeId()) return null;
+      const account = await store.clearPlaystyle(accountId, scope);
+      return account === null ? null : account.manual.playstyle;
     },
 
     // The raw license key stays in the main process: the page asks license:get for the lock status.
