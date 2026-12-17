@@ -157,7 +157,7 @@ describe('next view', () => {
       const names = new Set([...(data.detail?.panel?.bosses ?? []).map((boss) => escapeHtml(boss.name)), ...(data.detail?.panel?.items ?? []).map((item) => escapeHtml(item.name))].filter(Boolean));
       const LABELS = new Set([
         ...Object.values(GOAL_TYPE_LABELS), ...Object.values(PROVENANCE_LABELS),
-        'Slayer task', 'Do now', 'Almost there', 'Longer term', 'Show more', 'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards',
+        'Slayer task', 'Browse bosses', "Pick something to work toward: open a boss, quest, diary or unlock and press 'Set as my focus'.", 'Do now', 'Almost there', 'Longer term', 'Show more', 'What do I need', 'Requirements', 'Items needed', 'Enemies to defeat', 'Rewards',
         'Bosses with open tasks of this tier', 'Bosses', 'Items', 'What this level completes', 'Advice, not required', 'Missing', 'Unknown', 'Watch out', 'In your favour',
         'I have this', 'Undo', 'Setup', 'Agility setup', 'Wiki', 'Open in Bosses', 'Open in Slayer', 'Set as my focus', 'Your focus', 'Not set', 'Not started', 'In progress', 'Finished', 'Ready', 'Caution', 'Locked', 'Not known',
       ]);
@@ -808,11 +808,15 @@ describe('next view: the focus section', () => {
     expect(focusCardOf(withFocus(old))).toContain('<span class="chip-label">Bank</span>');
   });
 
-  it('renders no focus section when the account has no focus (null or undefined)', () => {
-    expect(render(withFocus(null))).not.toContain('next-focus');
-    const data = nextSample('list');
-    expect(data.focus).toBeUndefined();
-    expect(render(data)).not.toContain('next-focus');
+  it('shows the cold-start invitation instead of a plan when the account has no focus (null or undefined)', () => {
+    for (const data of [withFocus(null), nextSample('list')]) {
+      const markup = render(data);
+      expect(markup).not.toContain('id="next-focus"');
+      expect(markup).toContain('Pick something to work toward');
+      expect(markup).toContain('data-action="nav" data-view="bosses"');
+    }
+    expect(nextSample('list').focus).toBeUndefined();
+    expect(render(withFocus(focusPlan()))).not.toContain('Pick something to work toward');
   });
 
   it('a focus mark step\'s "I have this" stores the mark for the view\'s account', async () => {

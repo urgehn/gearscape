@@ -18,6 +18,7 @@ import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { FOCUS_STATE_REASON, reason } from '../../shared/setup/reasons.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
+import { focusColdStart } from '../components/focusColdStart.js';
 import { fold, foldOpen, openFolds, setFold } from '../components/fold.js';
 import { oldestStale, staleChip } from '../components/freshnessChip.js';
 import { isGoalId } from '../components/goalId.js';
@@ -315,11 +316,11 @@ const focusGoalId = (focus) => (focus?.state === 'ready' && focus.target?.kind =
 // The focus plan at the top of the list (Focus V1): a focus that is ready, set up, done or gone says
 // one sentence and offers a new focus (a prepared focus also a way to its setup, a ready goal a way to
 // open the goal); a focus being worked on lists what to do now then the unknowns to answer, its
-// optional upgrade line, and the chip of the oldest critical data when it is old. Nothing where the
-// account has no focus (null or undefined).
+// optional upgrade line, and the chip of the oldest critical data when it is old. The cold-start
+// invitation where the account has no focus (null or undefined).
 function focusCard(data, state) {
   const focus = data.focus;
-  if (focus == null) return '';
+  if (focus == null) return focusColdStart();
   const { now } = state;
   const settled = typeof focus.state === 'string' && Object.hasOwn(FOCUS_STATE_REASON, focus.state) ? FOCUS_STATE_REASON[focus.state] : undefined;
   if (settled !== undefined) {

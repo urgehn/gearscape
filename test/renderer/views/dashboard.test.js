@@ -240,11 +240,12 @@ describe('dashboard view', () => {
       '<div class="card-header"><div><div class="card-title">Ready bosses</div><div class="card-sub">Hardest you are ready for first</div></div><button type="button" class="btn btn-sm" data-action="show-ready">All 16 ready</button></div>',
     );
 
-    // From top to bottom, and nothing else: the task, the next steps and the card of bosses.
+    // From top to bottom, and nothing else: the task, the focus invitation (no focus in the sample), the next steps and the card of bosses.
     expect(markup.indexOf('class="card task-strip"')).toBeLessThan(markup.indexOf('<div class="card-title">Next steps</div>'));
     expect(markup.indexOf('<div class="card-title">Next steps</div>')).toBeLessThan(markup.indexOf('<div class="card-title">Ready bosses</div>'));
     expect(markup).toMatch(/^<div class="stack">\s*<section class="home-hero"[\s\S]*?<div class="dev-status-bar">[\s\S]*?<\/div>\s*<section class="card task-strip"/);
-    expect(count(markup, '<section class="card')).toBe(3);
+    expect(count(markup, '<section class="card')).toBe(4);
+    expect(count(markup, '<section class="card focus-start')).toBe(1);
     // The Dashboard asks for no setup: no slot, no panel.
     expect(markup).not.toContain('setup-');
     // Nor for Getting there: its hint comes with the task (SlayerView.travelHint), quietly in the line.
@@ -252,7 +253,7 @@ describe('dashboard view', () => {
     expect(markup).not.toContain('travel-');
     const hinted = render({ ...data, slayer: { ...data.slayer, travelHint: reason('ROUTE_HINT', { methods: ['Fairy ring AKQ'], place: 'Taverley Dungeon' }) } });
     expect(hinted).toContain('<div class="task-strip-hint"><div class="reason reason-quiet reason-info"><span class="reason-text">Suggested way to Taverley Dungeon: Fairy ring AKQ.</span>');
-    expect(count(hinted, '<section class="card')).toBe(3);
+    expect(count(hinted, '<section class="card')).toBe(4);
   });
 
   it('dashboard: hides "Open setup" for a locked paid boss task but keeps readiness and favorites free', () => {
@@ -753,15 +754,19 @@ describe('Dashboard composition', () => {
       expect(render(withFocus(focusOf({ state: 'ready' })))).toContain(sentence(reason('FOCUS_READY')));
     });
 
-    it('dashboard: no focus renders nothing and the rest of the page stays', () => {
+    it('dashboard: no focus shows the cold-start invitation with a Browse bosses nav button, and the rest of the page stays', () => {
       const data = withFocus(null);
-      expect(focusPart(data, data.next.accountId, NOW)).toBe('');
+      const part = toString(focusPart(data, data.next.accountId, NOW));
+      expect(part).toContain('Pick something to work toward');
+      expect(part).toContain('data-action="nav" data-view="bosses"');
+      expect(part).toContain('Browse bosses');
       const markup = render(data);
       expect(markup).not.toContain('dash-focus');
+      expect(markup).toContain('Pick something to work toward');
       expect(markup).toContain('quick-grid');
       const gone = dashboardData();
       delete gone.next.focus;
-      expect(focusPart(gone, gone.next.accountId, NOW)).toBe('');
+      expect(toString(focusPart(gone, gone.next.accountId, NOW))).toContain('data-view="bosses"');
       const nullSlayer = { ...withFocus(null), slayer: null };
       expect(render(nullSlayer)).toContain('quick-grid');
     });

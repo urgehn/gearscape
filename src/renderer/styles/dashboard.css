@@ -122,3 +122,5 @@
 .dash-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; }
 .dash-focus-title { font-weight: 600; }
 .dash-focus-status { color: var(--text-muted, inherit); margin-right: auto; }
+.focus-start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; }
+.focus-start-text { margin-right: auto; }
