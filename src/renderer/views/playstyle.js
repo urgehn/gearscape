@@ -22,6 +22,7 @@ import '../styles/blocks.css';
 import '../styles/playstyle.css';
 import { toggleFavourite } from '../../shared/playstyle/favourites.js';
 import { LENGTHS, REJECT_REASONS, REWARDS, SOCIAL, STYLES } from '../../shared/playstyle/model.js';
+import { tierBadge } from '../components/badges.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
 import { html } from '../html.js';
@@ -143,7 +144,7 @@ function recCard(rec, rejecting) {
   const planned = rec.decision?.action === 'accept';
   return html`<article class="card ps-card" id="ps-card-${rec.key}">
     <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
-      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${stateBadge(rec)}${
+      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${tierBadge(rec.tier)}${stateBadge(rec)}${
         rec.wilderness ? html`<span class="badge badge-red">Wilderness</span>` : ''
       }${rec.onTask ? html`<span class="badge badge-blue">On task</span>` : ''}${
         planned ? html`<span class="badge badge-gold">Planned</span>` : ''

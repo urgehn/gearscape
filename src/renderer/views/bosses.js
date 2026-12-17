@@ -14,6 +14,7 @@ import { effectiveFavourites, toggleFavourite } from '../../shared/playstyle/fav
 import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { reason } from '../../shared/setup/reasons.js';
 import { SKILLS } from '../../shared/skills.js';
+import { tierBadge } from '../components/badges.js';
 import { bossFocusButton } from '../components/goalPanel.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { emptyState } from '../components/emptyState.js';
@@ -179,8 +180,6 @@ export function stateBadge(state) {
   const [, label, className] = STATES.find(([known]) => known === state) ?? STATES.find(([known]) => known === 'unknown');
   return html`<span class="badge ${className}">${label}</span>`;
 }
-
-const tierBadge = (tier) => (isText(tier) ? html`<span class="badge badge-blue">${tier}</span>` : '');
 
 // The account's Slayer task is a task for the boss (BossRow.onTask, amendment 11.4). Only a
 // task that is known to count is marked: 'unknown' is not yes.

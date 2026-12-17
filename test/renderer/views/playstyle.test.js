@@ -147,6 +147,18 @@ describe('playstyle render', () => {
   });
 });
 
+describe('playstyle card tier chip', () => {
+  const cardOf = (tier) => render({ view: psView({ lanes: { ready: [rec('zulrah', { tier })], almost: [], discovery: [], snoozed: [] }, counts: { ready: 1, almost: 0, discovery: 0 } }) });
+
+  it('shows the difficulty tier on a card', () => {
+    expect(cardOf('Elite')).toContain('<span class="badge badge-blue">Elite</span>');
+  });
+
+  it('shows no chip for a boss without a tier', () => {
+    expect(cardOf(null)).not.toContain('badge-blue');
+  });
+});
+
 describe('keysOnScreen', () => {
   it('collects every lane, snoozed and doing key', () => {
     const v = psView({ lanes: { ready: [rec('a')], almost: [rec('b')], discovery: [rec('c')], snoozed: [rec('d')] }, doing: [{ key: 'e', name: 'e' }] });
