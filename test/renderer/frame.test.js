@@ -290,7 +290,7 @@ describe('navList', () => {
     expect(NAV_GROUPS.map((group) => [group.label, group.views])).toEqual([
       [null, ['dashboard']],
       ['You', ['account', 'bank']],
-      ['Combat', ['bosses', 'slayer', 'upgrades']],
+      ['Combat', ['bosses', 'slayer', 'upgrades', 'playstyle']],
       ['Progress', ['next', 'quests', 'skilling']],
     ]);
     expect(nav).not.toContain('Progress');
@@ -298,16 +298,16 @@ describe('navList', () => {
     expect(toString(navList([...all, view('extra')], null)).endsWith(entry('extra', 'Extra'))).toBe(true);
   });
 
-  it('frame: the groups of D22, in that order: Upgrades under Combat; Next steps, Quests & Diaries and Skilling under Progress; twelve items', () => {
+  it('frame: the groups of D22, in that order: Upgrades and Playstyle under Combat; Next steps, Quests & Diaries and Skilling under Progress; thirteen items', () => {
     // The app's views: Quests & Diaries among them since task 11, Upgrades since its task 7.
     const all = APP_VIEWS;
     expect(all.map((entry) => entry.id)).toContain('upgrades');
     const nav = toString(navList(all, 'next'));
     const items = [...nav.matchAll(/<li( class="nav-group")?[^>]*>(?:<span class="nav-group-label">([^<]*)<\/span>|<button[^>]*data-view="([^"]*)")/g)].map((match) => match[2] ?? match[3]);
 
-    expect(items).toEqual(['dashboard', 'You', 'account', 'bank', 'Combat', 'bosses', 'slayer', 'upgrades', 'Progress', 'next', 'quests', 'skilling']);
-    expect(items).toHaveLength(12);
-    // Next steps is the tenth item, with its signpost, and the one on screen.
+    expect(items).toEqual(['dashboard', 'You', 'account', 'bank', 'Combat', 'bosses', 'slayer', 'upgrades', 'playstyle', 'Progress', 'next', 'quests', 'skilling']);
+    expect(items).toHaveLength(13);
+    // Next steps is the eleventh item, with its signpost, and the one on screen.
     expect(nav).toContain(`<li><button type="button" class="nav-link active" id="nav-next" data-action="nav" data-view="next" aria-current="page">${toString(navIcon('next'))}<span class="nav-text">Next steps</span></button></li>`);
     // Upgrades, with its rising arrow, after Slayer.
     expect(nav).toContain(`<li><button type="button" class="nav-link" id="nav-upgrades" data-action="nav" data-view="upgrades">${toString(navIcon('upgrades'))}<span class="nav-text">Upgrades</span></button></li>`);
@@ -316,14 +316,14 @@ describe('navList', () => {
   });
 
   it('draws every icon in the page itself, as lines in the colour of the text, and asks for nothing', () => {
-    for (const id of ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'next', 'settings', 'upgrades', 'quests', 'skilling', 'help', 'unknown']) {
+    for (const id of ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'playstyle', 'next', 'settings', 'upgrades', 'quests', 'skilling', 'help', 'unknown']) {
       const icon = toString(navIcon(id));
       expect(icon, id).toMatch(/^<svg class="nav-icon" viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" [^>]*aria-hidden="true" focusable="false">/);
       expect(icon, id).not.toMatch(/href|src=|url\(|<script|<image/i);
     }
     // Each view of the app has an icon of its own.
-    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'upgrades', 'next', 'settings', 'quests', 'skilling', 'help'].map((id) => toString(navIcon(id)));
-    expect(new Set(icons).size).toBe(11);
+    const icons = ['dashboard', 'account', 'bank', 'bosses', 'slayer', 'upgrades', 'playstyle', 'next', 'settings', 'quests', 'skilling', 'help'].map((id) => toString(navIcon(id)));
+    expect(new Set(icons).size).toBe(12);
     expect(icons).not.toContain(toString(navIcon('unknown')));
   });
 

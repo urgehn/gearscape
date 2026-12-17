@@ -1,0 +1,221 @@
+// The Personal Playstyle Advisor view: its lanes and cards, the three register colours, the four
+// card actions kept apart, the returnable snoozed list, the already-doing list, and the stated
+// preferences. The handlers act only on a boss on screen and for the active account.
+import { describe, expect, it, vi } from 'vitest';
+import { toString } from '../../../src/renderer/html.js';
+import view, { keysOnScreen } from '../../../src/renderer/views/playstyle.js';
+import { NOW, fakeContext } from './samples.js';
+
+const ACC = 'acc-1';
+
+const rec = (key, over = {}) => ({
+  key,
+  name: over.name ?? key,
+  image: null,
+  tier: 't1',
+  state: 'ready',
+  wilderness: false,
+  onTask: false,
+  favourite: false,
+  score: 100,
+  decision: null,
+  why: [{ register: 'fact', text: 'Your gear and stats cover the usual setup.' }],
+  ...over,
+});
+
+const psView = (over = {}) => ({
+  accountId: ACC,
+  preferences: {},
+  cold: false,
+  lanes: { ready: [], almost: [], discovery: [], snoozed: [] },
+  doing: [],
+  counts: { ready: 0, almost: 0, discovery: 0, snoozed: 0, doing: 0, suppressed: 0 },
+  ...over,
+});
+
+const fakeApi = () => ({
+  playstyle: {
+    get: vi.fn(async () => psView()),
+    setPreferences: vi.fn(async () => ({})),
+    decide: vi.fn(async () => []),
+    setDoing: vi.fn(async () => []),
+    setFavourite: vi.fn(async () => []),
+    clear: vi.fn(async () => ({})),
+  },
+});
+
+const render = (data, state = {}) => toString(view.render(data, { now: NOW, ...state }));
+const ctxWith = (viewData, state = {}) => fakeContext(vi, { api: fakeApi(), state, data: { view: viewData } });
+
+describe('playstyle render', () => {
+  it('invites connecting an account when there is none', () => {
+    const markup = render({ view: null });
+    expect(markup).toContain('once an account is connected');
+  });
+
+  it('shows a ready card with its name, badge, three-register why lines and the four actions', () => {
+    const data = { view: psView({ lanes: { ready: [rec('zulrah', { name: 'Zulrah', why: [
+      { register: 'fact', text: 'Your gear and stats cover the usual setup.' },
+      { register: 'you', text: 'You told me you prefer magic.' },
+      { register: 'guess', text: 'Usually fought with magic.' },
+    ] })], almost: [], discovery: [], snoozed: [] }, counts: { ready: 1, almost: 0, discovery: 0 } }) };
+    const markup = render(data);
+    expect(markup).toContain('id="ps-card-zulrah"');
+    expect(markup).toContain('Zulrah');
+    expect(markup).toContain('data-register="fact"');
+    expect(markup).toContain('data-register="you"');
+    expect(markup).toContain('data-register="guess"');
+    expect(markup).toContain('ps-why-fact');
+    expect(markup).toContain('ps-why-you');
+    expect(markup).toContain('ps-why-guess');
+    // the four actions, kept apart
+    expect(markup).toContain('data-action="ps-decide" data-decision="accept" data-key="zulrah"');
+    expect(markup).toContain('data-action="ps-decide" data-decision="postpone" data-key="zulrah"');
+    expect(markup).toContain('data-action="ps-doing" data-key="zulrah"');
+    expect(markup).toContain('data-action="ps-reject" data-key="zulrah"');
+    // reasons are hidden until "Not for me" is opened
+    expect(markup).not.toContain('data-action="ps-reject-reason"');
+  });
+
+  it('opens the reject reasons for the card named by state.rejecting', () => {
+    const data = { view: psView({ lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }) };
+    const markup = render(data, { rejecting: 'zulrah' });
+    for (const reason of ['taste', 'too_hard', 'grind', 'have_drops']) {
+      expect(markup).toContain(`data-action="ps-reject-reason" data-key="zulrah" data-reason="${reason}"`);
+    }
+  });
+
+  it('shows the cold-start welcome only when cold', () => {
+    expect(render({ view: psView({ cold: true }) })).toContain('ps-welcome');
+    expect(render({ view: psView({ cold: false }) })).not.toContain('ps-welcome');
+  });
+
+  it('marks a Wilderness boss and an on-task boss with badges', () => {
+    const data = { view: psView({ lanes: { ready: [rec('callisto', { wilderness: true, onTask: true })], almost: [], discovery: [], snoozed: [] } }) };
+    const markup = render(data);
+    expect(markup).toContain('Wilderness');
+    expect(markup).toContain('On task');
+  });
+
+  it('keeps a snoozed boss visible with a way back, not hidden as disliked', () => {
+    const data = { view: psView({ lanes: { ready: [], almost: [], discovery: [], snoozed: [rec('tob', { name: 'Theatre of Blood', decision: { action: 'postpone' } })] } }) };
+    const markup = render(data);
+    expect(markup).toContain('ps-card-snoozed');
+    expect(markup).toContain('Set aside');
+    expect(markup).toContain('data-action="ps-decide" data-decision="accept" data-key="tob"'); // Bring back
+  });
+
+  it('lists already-doing bosses with a way to un-mark them', () => {
+    const data = { view: psView({ doing: [{ key: 'vorkath', name: 'Vorkath', image: null }], counts: { doing: 1 } }) };
+    const markup = render(data);
+    expect(markup).toContain('id="ps-lane-doing"');
+    expect(markup).toContain('data-action="ps-undoing" data-key="vorkath"');
+  });
+
+  it('reflects the stored preferences in the panel', () => {
+    const markup = render({ view: psView({ preferences: { style: 'magic', avoidWilderness: true, rewards: ['pet'] } }) });
+    expect(markup).toContain('<option value="magic" selected>');
+    expect(markup).toMatch(/data-axis="avoidWilderness"[^>]*checked/);
+  });
+});
+
+describe('keysOnScreen', () => {
+  it('collects every lane, snoozed and doing key', () => {
+    const v = psView({ lanes: { ready: [rec('a')], almost: [rec('b')], discovery: [rec('c')], snoozed: [rec('d')] }, doing: [{ key: 'e', name: 'e' }] });
+    expect(keysOnScreen(v)).toEqual(new Set(['a', 'b', 'c', 'd', 'e']));
+  });
+});
+
+describe('playstyle actions', () => {
+  const onScreen = () => psView({ lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } });
+
+  it('ps-decide records an accept for the boss and reloads', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-decide'](ctx, { key: 'zulrah', decision: 'accept' });
+    expect(ctx.api.playstyle.decide).toHaveBeenCalledWith('zulrah', 'accept', undefined, ACC);
+    expect(ctx.reload).toHaveBeenCalled();
+  });
+
+  it('ps-decide ignores a boss not on screen', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-decide'](ctx, { key: 'not-shown', decision: 'accept' });
+    expect(ctx.api.playstyle.decide).not.toHaveBeenCalled();
+  });
+
+  it('ps-reject toggles the reason picker without recording anything', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-reject'](ctx, { key: 'zulrah' });
+    expect(ctx.state.rejecting).toBe('zulrah');
+    expect(ctx.api.playstyle.decide).not.toHaveBeenCalled();
+    await view.actions['ps-reject'](ctx, { key: 'zulrah' }); // toggles closed
+    expect(ctx.state.rejecting).toBeUndefined();
+  });
+
+  it('ps-reject-reason records the reject with the chosen reason', async () => {
+    const ctx = ctxWith(onScreen(), { rejecting: 'zulrah' });
+    await view.actions['ps-reject-reason'](ctx, { key: 'zulrah', reason: 'taste' });
+    expect(ctx.api.playstyle.decide).toHaveBeenCalledWith('zulrah', 'reject', 'taste', ACC);
+    expect(ctx.state.rejecting).toBeUndefined();
+  });
+
+  it('ps-reject-reason refuses an unknown reason', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-reject-reason'](ctx, { key: 'zulrah', reason: 'bogus' });
+    expect(ctx.api.playstyle.decide).not.toHaveBeenCalled();
+  });
+
+  it('ps-doing and ps-undoing toggle the doing state', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-doing'](ctx, { key: 'zulrah' });
+    expect(ctx.api.playstyle.setDoing).toHaveBeenCalledWith('zulrah', true, ACC);
+    const ctx2 = ctxWith(psView({ doing: [{ key: 'vorkath', name: 'Vorkath' }] }));
+    await view.actions['ps-undoing'](ctx2, { key: 'vorkath' });
+    expect(ctx2.api.playstyle.setDoing).toHaveBeenCalledWith('vorkath', false, ACC);
+  });
+
+  it('ps-fav toggles the star from its current state', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-fav'](ctx, { key: 'zulrah', on: 'false' });
+    expect(ctx.api.playstyle.setFavourite).toHaveBeenCalledWith('zulrah', true, ACC);
+  });
+
+  it('ps-clear resets the preferences', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-clear'](ctx, { scope: 'preferences' });
+    expect(ctx.api.playstyle.clear).toHaveBeenCalledWith('preferences', ACC);
+  });
+});
+
+describe('playstyle preference inputs', () => {
+  const el = (dataset) => ({ dataset });
+
+  it('sets a select axis, and clears it with an empty value', async () => {
+    const ctx = ctxWith(psView());
+    await view.inputs['ps-pref'](ctx, 'magic', el({ axis: 'style' }));
+    expect(ctx.api.playstyle.setPreferences).toHaveBeenCalledWith({ style: 'magic' }, ACC);
+    await view.inputs['ps-pref'](ctx, '', el({ axis: 'style' }));
+    expect(ctx.api.playstyle.setPreferences).toHaveBeenLastCalledWith({ style: null }, ACC);
+  });
+
+  it('sets the avoid-wilderness checkbox', async () => {
+    const ctx = ctxWith(psView());
+    await view.inputs['ps-pref'](ctx, true, el({ axis: 'avoidWilderness' }));
+    expect(ctx.api.playstyle.setPreferences).toHaveBeenCalledWith({ avoidWilderness: true }, ACC);
+  });
+
+  it('adds and removes a reward from the set', async () => {
+    const add = ctxWith(psView({ preferences: { rewards: [] } }));
+    await view.inputs['ps-pref'](add, true, el({ axis: 'reward', reward: 'pet' }));
+    expect(add.api.playstyle.setPreferences).toHaveBeenCalledWith({ rewards: ['pet'] }, ACC);
+    const remove = ctxWith(psView({ preferences: { rewards: ['pet', 'gp'] } }));
+    await view.inputs['ps-pref'](remove, false, el({ axis: 'reward', reward: 'pet' }));
+    expect(remove.api.playstyle.setPreferences).toHaveBeenCalledWith({ rewards: ['gp'] }, ACC);
+  });
+
+  it('refuses an unknown axis and an unknown reward', async () => {
+    const ctx = ctxWith(psView());
+    await view.inputs['ps-pref'](ctx, 'x', el({ axis: 'bogus' }));
+    await view.inputs['ps-pref'](ctx, true, el({ axis: 'reward', reward: 'bogus' }));
+    expect(ctx.api.playstyle.setPreferences).not.toHaveBeenCalled();
+  });
+});

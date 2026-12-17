@@ -134,7 +134,7 @@ export function pageTitle(view, crumb = null) {
 export const NAV_GROUPS = Object.freeze([
   Object.freeze({ label: null, views: Object.freeze(['dashboard']) }),
   Object.freeze({ label: 'You', views: Object.freeze(['account', 'bank']) }),
-  Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades']) }),
+  Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades', 'playstyle']) }),
   Object.freeze({ label: 'Progress', views: Object.freeze(['next', 'quests', 'skilling']) }),
 ]);
 // The views pinned at the foot of the sidebar, next to the account chip.
@@ -143,10 +143,10 @@ export const FOOT_VIEWS = Object.freeze(['settings', 'help']);
 // A small line icon of each view, drawn in the colour of its entry (steel, and the accent where
 // it is the view on screen): a house, the bars of the game's Stats tab, a bank chest, a horned
 // skull, a closed helm with the T of its visor and a crest (the Slayer helmet; a plain dome read
-// as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a signpost with a
-// board to each side (Next steps: which way to go now), a quest scroll, a pickaxe and the game's
-// wrench. Written in the source, never data; decoration, as the title
-// stands beside it.
+// as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a compass with its
+// needle (Playstyle: which boss to point the account at next), a signpost with a board to each side
+// (Next steps: which way to go now), a quest scroll, a pickaxe and the game's wrench. Written in the
+// source, never data; decoration, as the title stands beside it.
 const ICON_PATHS = {
   dashboard: '<path d="M2.75 8.25 9 3l6.25 5.25"/><path d="M4.5 7v8h9V7"/><path d="M7.5 15v-4.25h3V15"/>',
   account: '<path d="M2.5 15.5h13"/><path d="M4.75 15.5V9.5M9 15.5V4.5M13.25 15.5v-7.5" stroke-width="2.5"/>',
@@ -157,6 +157,7 @@ const ICON_PATHS = {
   next: '<path d="M9 2.25v13.5"/><path d="M6.5 15.75h5"/><path d="M9 3.75h4.75l1.75 1.75-1.75 1.75H9"/><path d="M9 8.75H4.25L2.5 10.5l1.75 1.75H9"/>',
   quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
   skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
+  playstyle: '<circle cx="9" cy="9" r="6.25"/><path d="M11.75 6.25 8.25 8.25 6.25 11.75 9.75 9.75z"/>',
   settings: '<path d="M11.9 2.85a3.55 3.55 0 0 0-3.85 4.7L2.9 12.7a1.6 1.6 0 0 0 2.27 2.27l5.15-5.15a3.55 3.55 0 0 0 4.7-3.85l-2.15 2.15-1.95-.4-.4-1.95z"/>',
   help: '<path d="M6.5 7a2.5 2.5 0 1 1 3.75 2.35c-.95.55-1.75 1.1-1.75 2.15v.25"/><path d="M8.5 15.25h.01"/>',
 };

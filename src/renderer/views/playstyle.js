@@ -1,0 +1,336 @@
+// The Personal Playstyle Advisor view (Layer 2a): the one screen where the app acts like a personal
+// OSRS assistant. It never presents a guess as a fact. The main process (engines.playstyle) hands it
+// three lanes — what the player can do now, what they are almost ready for, and a varied spread to
+// discover — plus a snoozed list and the bosses they are already on. Each card explains itself in
+// three registers the player can tell apart at a glance: account facts, what the player told the app,
+// and hedged notes about the activity.
+//
+// The player answers a card with four actions, kept strictly apart (the Layer 2 design):
+//   Yes, I'll do this (accept)   Not for me (reject, with a reason)   Later (postpone)   I'm on this (doing)
+// A reject asks why; only "It's not my thing" is a statement about taste. Postpone is never dislike —
+// a snoozed card stays visible with a way back. "I'm on this" is a state, not a judgement.
+//
+// The player also states long-term preferences at the top (combat style, solo/team, trip length,
+// rewards, and whether to avoid the Wilderness). These are the player's own words, shown back as
+// such, and only ever set by the player.
+import '../styles/blocks.css';
+import '../styles/playstyle.css';
+import { LENGTHS, REJECT_REASONS, REWARDS, SOCIAL, STYLES } from '../../shared/playstyle/model.js';
+import { bossPortrait } from '../components/bossPortrait.js';
+import { connectPointer } from '../components/getConnected.js';
+import { html } from '../html.js';
+
+const NO_ACCOUNT_TEXT = 'Your personal boss recommendations appear here once an account is connected.';
+const COLD_WELCOME =
+  'This is your playstyle advisor. Tell it what you enjoy and it lines up bosses to match — what you can do now, what you are close to, and a few to discover. It only ever goes on what the game shows and what you tell it, and you can change your mind on anything.';
+
+const LANES = [
+  ['ready', 'Ready now', 'Bosses your gear and stats already cover.'],
+  ['almost', 'Almost there', 'A few gaps between you and these.'],
+  ['discovery', 'Worth a look', 'A varied spread beyond your usual.'],
+];
+
+// How a readiness state reads on a card, and the badge class it borrows from the Bosses view.
+const STATE_BADGE = {
+  ready: ['Ready', 'badge-green'],
+  caution: ['Almost', 'badge-orange'],
+  unknown: ['Not known', 'badge-muted'],
+  locked: ['Locked', 'badge-red'],
+};
+
+// The stated-preference controls: each axis, its label, and its options (value → label). An empty
+// value means "no preference", which clears the axis.
+const STYLE_LABELS = { melee: 'Melee', ranged: 'Ranged', magic: 'Magic', mixed: 'Mixed (switch styles)' };
+const SOCIAL_LABELS = { solo: 'Solo', group: 'Team', either: 'Either' };
+const LENGTH_LABELS = { short: 'Short trips', long: 'Long trips' };
+const REWARD_LABELS = { gp: 'GP', uniques: 'Uniques', pet: 'Pet', progression: 'Progression' };
+const SELECTS = [
+  ['style', 'Combat style', STYLES, STYLE_LABELS],
+  ['social', 'Solo or team', SOCIAL, SOCIAL_LABELS],
+  ['length', 'Trip length', LENGTHS, LENGTH_LABELS],
+];
+// How each reject reason reads on its button.
+const REASON_LABELS = { taste: "It's not my thing", too_hard: 'Too hard right now', grind: "Don't want the grind", have_drops: 'Already have the drops' };
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const isText = (value) => typeof value === 'string' && value !== '';
+const listOf = (value) => (Array.isArray(value) ? value : []);
+const isBossKey = (value) => isText(value) && /^[a-z0-9-]{1,80}$/.test(value);
+
+// Every boss key on screen, so a handler never acts on a key the view is not currently showing.
+function keysOnScreen(view) {
+  const lanes = isRecord(view?.lanes) ? view.lanes : {};
+  const laneKeys = [...listOf(lanes.ready), ...listOf(lanes.almost), ...listOf(lanes.discovery), ...listOf(lanes.snoozed)].map((rec) => rec.key);
+  return new Set([...laneKeys, ...listOf(view?.doing).map((rec) => rec.key)]);
+}
+
+// --- Preferences --------------------------------------------------------------------------------
+
+function prefSelect([axis, label, values, labels], preferences) {
+  const current = preferences?.[axis] ?? '';
+  const option = (value, text) => html`<option value="${value}" ${value === current ? 'selected' : ''}>${text}</option>`;
+  return html`<label class="ps-pref"><span class="ps-pref-label">${label}</span><select class="ps-pref-select" data-input="ps-pref" data-axis="${axis}">${
+    option('', 'No preference')
+  }${values.map((value) => option(value, labels[value]))}</select></label>`;
+}
+
+function prefCheckbox(axis, label, on, extra = '') {
+  return html`<label class="ps-pref-check"><input type="checkbox" data-input="ps-pref" data-axis="${axis}" ${extra} ${on ? 'checked' : ''}><span>${label}</span></label>`;
+}
+
+function prefPanel(view) {
+  const preferences = isRecord(view.preferences) ? view.preferences : {};
+  const rewards = listOf(preferences.rewards);
+  const hasAny = Object.keys(preferences).length > 0;
+  return html`<section class="card ps-prefs"><div class="card-header"><div class="card-title">What you enjoy</div>${
+    hasAny ? html`<button type="button" class="btn btn-sm" data-action="ps-clear" data-scope="preferences">Clear</button>` : ''
+  }</div>
+    <div class="ps-pref-grid">${SELECTS.map((select) => prefSelect(select, preferences))}</div>
+    <div class="ps-pref-rewards"><span class="ps-pref-label">Rewards you want</span><div class="ps-pref-checks">${
+      REWARDS.map((reward) => prefCheckbox('reward', REWARD_LABELS[reward], rewards.includes(reward), `data-reward="${reward}"`))
+    }</div></div>
+    <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}</div>
+  </section>`;
+}
+
+// --- Cards --------------------------------------------------------------------------------------
+
+// The full class per register, written out so the stylesheet check sees each one used.
+const WHY_CLASS = { fact: 'ps-why-fact', you: 'ps-why-you', guess: 'ps-why-guess' };
+
+function whyList(rec) {
+  const why = listOf(rec.why);
+  if (why.length === 0) return '';
+  return html`<ul class="ps-why">${why.map((line) => html`<li class="ps-why-line ${WHY_CLASS[line.register] ?? ''}" data-register="${line.register}">${line.text}</li>`)}</ul>`;
+}
+
+function stateBadge(rec) {
+  const [label, cls] = STATE_BADGE[rec.state] ?? STATE_BADGE.unknown;
+  return html`<span class="badge ${cls}">${label}</span>`;
+}
+
+function favButton(rec) {
+  return html`<button type="button" class="btn btn-sm ps-fav ${rec.favourite ? 'ps-fav-on' : ''}" data-action="ps-fav" data-key="${rec.key}" data-on="${rec.favourite ? 'true' : 'false'}" aria-pressed="${rec.favourite ? 'true' : 'false'}" title="${rec.favourite ? 'Remove star' : 'Star this'}">${rec.favourite ? '★ Starred' : '☆ Star'}</button>`;
+}
+
+// The reason buttons under a card whose "Not for me" is open.
+function rejectReasons(rec) {
+  return html`<div class="ps-reasons">${REJECT_REASONS.map((reason) =>
+    html`<button type="button" class="btn btn-sm ps-reason" data-action="ps-reject-reason" data-key="${rec.key}" data-reason="${reason}">${REASON_LABELS[reason]}</button>`)}</div>`;
+}
+
+// A suggestion card (ready / almost / discovery). `rejecting` is true while its reasons are open.
+function recCard(rec, rejecting) {
+  return html`<article class="card ps-card" id="ps-card-${rec.key}">
+    <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
+      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${stateBadge(rec)}${
+        rec.wilderness ? html`<span class="badge badge-red">Wilderness</span>` : ''
+      }${rec.onTask ? html`<span class="badge badge-blue">On task</span>` : ''}</div>
+      ${favButton(rec)}
+    </div>
+    ${whyList(rec)}
+    <div class="ps-actions">
+      <button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Yes, I'll do this</button>
+      <button type="button" class="btn btn-sm" data-action="ps-decide" data-decision="postpone" data-key="${rec.key}">Later</button>
+      <button type="button" class="btn btn-sm" data-action="ps-doing" data-key="${rec.key}">I'm on this</button>
+      <button type="button" class="btn btn-sm ${rejecting ? 'ps-reject-open' : ''}" data-action="ps-reject" data-key="${rec.key}" aria-expanded="${rejecting ? 'true' : 'false'}">Not for me</button>
+    </div>
+    ${rejecting ? rejectReasons(rec) : ''}
+  </article>`;
+}
+
+// A snoozed card: it stays visible and offers a way back, so a postpone never reads as a rejection.
+function snoozedCard(rec, rejecting) {
+  return html`<article class="card ps-card ps-card-snoozed" id="ps-card-${rec.key}">
+    <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
+      <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span><span class="badge badge-muted">Set aside</span></div>
+    </div>
+    ${whyList(rec)}
+    <div class="ps-actions">
+      <button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Bring back</button>
+      <button type="button" class="btn btn-sm ${rejecting ? 'ps-reject-open' : ''}" data-action="ps-reject" data-key="${rec.key}" aria-expanded="${rejecting ? 'true' : 'false'}">Not for me</button>
+    </div>
+    ${rejecting ? rejectReasons(rec) : ''}
+  </article>`;
+}
+
+function lane([id, title, blurb], view, state) {
+  const recs = listOf(view.lanes?.[id]);
+  if (recs.length === 0) return '';
+  return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>
+    <div class="ps-cards">${recs.map((rec) => recCard(rec, state.rejecting === rec.key))}</div></section>`;
+}
+
+function snoozedSection(view, state) {
+  const recs = listOf(view.lanes?.snoozed);
+  if (recs.length === 0) return '';
+  return html`<section class="ps-lane" id="ps-lane-snoozed"><div class="ps-lane-head"><h2 class="ps-lane-title">Set aside</h2><p class="ps-lane-blurb">You said later to these — bring any back when you want.</p></div>
+    <div class="ps-cards">${recs.map((rec) => snoozedCard(rec, state.rejecting === rec.key))}</div></section>`;
+}
+
+function doingSection(view) {
+  const recs = listOf(view.doing);
+  if (recs.length === 0) return '';
+  return html`<section class="ps-lane" id="ps-lane-doing"><div class="ps-lane-head"><h2 class="ps-lane-title">Already on it</h2><p class="ps-lane-blurb">Bosses you told me you're working on — kept out of the suggestions.</p></div>
+    <div class="ps-doing">${recs.map((rec) => html`<div class="ps-doing-item" id="ps-doing-${rec.key}">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}<span class="ps-doing-name">${rec.name}</span><button type="button" class="btn btn-sm" data-action="ps-undoing" data-key="${rec.key}">I've stopped</button></div>`)}</div></section>`;
+}
+
+function emptyLanes(view) {
+  const { ready = 0, almost = 0, discovery = 0 } = isRecord(view.counts) ? view.counts : {};
+  return ready + almost + discovery === 0;
+}
+
+const view = {
+  id: 'playstyle',
+  title: 'Playstyle',
+  // The lanes are built from the wiki datasets, so they change when those arrive.
+  reloadOn: ['data-status'],
+
+  home() {
+    return { rejecting: undefined };
+  },
+
+  // Resolves to { view: PlaystyleView | null }. view is null while no account is active.
+  async load(api, state) {
+    const playstyle = await api.playstyle.get();
+    const accountId = isRecord(playstyle) && isText(playstyle.accountId) ? playstyle.accountId : null;
+    // The open reason picker belongs to the account on screen; drop it when the account changes.
+    if (state.accountId !== accountId) {
+      delete state.rejecting;
+      state.accountId = accountId;
+    }
+    // A reason picker for a boss no longer on screen must not linger.
+    if (isText(state.rejecting) && !keysOnScreen(playstyle).has(state.rejecting)) delete state.rejecting;
+    return { view: playstyle };
+  },
+
+  // state: { now, accountId?, rejecting?: bossKey }
+  render(data, state) {
+    const view = data?.view;
+    if (!isRecord(view)) return connectPointer(NO_ACCOUNT_TEXT);
+    return html`<div class="stack ps-view">
+      ${view.cold === true ? html`<div class="note-box ps-welcome">${COLD_WELCOME}</div>` : ''}
+      ${prefPanel(view)}
+      ${emptyLanes(view) ? html`<div class="note-box">No boss suggestions yet. Connect a bank export, or check back once your account data has synced.</div>` : ''}
+      ${LANES.map((spec) => lane(spec, view, state))}
+      ${snoozedSection(view, state)}
+      ${doingSection(view)}
+    </div>`;
+  },
+
+  actions: {
+    // Yes/Later on a card: records an accept or a postpone for the boss, for the account on screen.
+    async 'ps-decide'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      if (dataset.decision !== 'accept' && dataset.decision !== 'postpone') return;
+      delete ctx.state.rejecting;
+      try {
+        await ctx.api.playstyle.decide(dataset.key, dataset.decision, undefined, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "Not for me": opens (or closes) the reason buttons for this card. A reject is only recorded
+    // once the player picks a reason, so it is never a one-click dislike.
+    'ps-reject'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !keysOnScreen(v).has(dataset.key)) return undefined;
+      ctx.state.rejecting = ctx.state.rejecting === dataset.key ? undefined : dataset.key;
+      return ctx.reload();
+    },
+
+    // A reason chosen: records the reject with that reason.
+    async 'ps-reject-reason'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key) || !REJECT_REASONS.includes(dataset.reason)) return;
+      delete ctx.state.rejecting;
+      try {
+        await ctx.api.playstyle.decide(dataset.key, 'reject', dataset.reason, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "I'm on this": marks the boss as something the player is already doing (a state, not a decision).
+    async 'ps-doing'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      delete ctx.state.rejecting;
+      try {
+        await ctx.api.playstyle.setDoing(dataset.key, true, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "I've stopped": takes a boss out of the already-doing list, back into the suggestions.
+    async 'ps-undoing'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      try {
+        await ctx.api.playstyle.setDoing(dataset.key, false, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // Star / unstar a boss as a per-account favourite.
+    async 'ps-fav'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      try {
+        await ctx.api.playstyle.setFavourite(dataset.key, dataset.on !== 'true', v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // Clear the stated preferences (the "Clear" control of the preferences panel).
+    async 'ps-clear'(ctx, dataset) {
+      const v = ctx.data?.view;
+      const scope = dataset.scope;
+      if (!isRecord(v) || !isText(v.accountId) || !['preferences', 'decisions', 'all'].includes(scope)) return;
+      try {
+        await ctx.api.playstyle.clear(scope, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+  },
+
+  inputs: {
+    // A stated preference changed. style/social/length come from a select ('' clears the axis);
+    // avoidWilderness and each reward are checkboxes. Only the player's own choices reach here.
+    async 'ps-pref'(ctx, value, element) {
+      const v = ctx.data?.view;
+      const axis = element?.dataset?.axis;
+      if (!isRecord(v) || !isText(v.accountId) || !isText(axis)) return;
+      let patch;
+      if (axis === 'reward') {
+        const reward = element.dataset.reward;
+        if (!REWARDS.includes(reward)) return;
+        const current = listOf(v.preferences?.rewards);
+        patch = { rewards: value === true ? [...new Set([...current, reward])] : current.filter((r) => r !== reward) };
+      } else if (axis === 'avoidWilderness') {
+        patch = { avoidWilderness: value === true };
+      } else if (['style', 'social', 'length'].includes(axis)) {
+        patch = { [axis]: value === '' ? null : value };
+      } else {
+        return;
+      }
+      try {
+        await ctx.api.playstyle.setPreferences(patch, v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+  },
+
+  // A smoke run opens the view; there is nothing to click through that the actions above do not
+  // already cover under test. The lanes render from whatever the seeded account has.
+};
+
+export { isBossKey, keysOnScreen };
+export default view;

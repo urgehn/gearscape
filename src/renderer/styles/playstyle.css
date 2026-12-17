@@ -1,0 +1,172 @@
+/* The Personal Playstyle Advisor view. Three register colours tell the kinds of reason apart at a
+   glance — account fact (gold), the player's own words (blue), a note about the activity (purple) —
+   as a quiet left edge on each line, so the text itself keeps its normal contrast on the card. */
+
+.ps-view {
+  gap: 20px;
+}
+
+.ps-welcome {
+  line-height: 1.5;
+}
+
+/* Preferences panel */
+.ps-prefs .card-header {
+  justify-content: space-between;
+}
+.ps-pref-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ps-pref {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ps-pref-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.ps-pref-select {
+  width: 100%;
+  padding: 7px 9px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ps-pref-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.ps-pref-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.ps-pref-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+/* Lanes */
+.ps-lane {
+  margin-top: 6px;
+}
+.ps-lane-head {
+  margin-bottom: 10px;
+}
+.ps-lane-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.ps-lane-blurb {
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ps-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+/* A recommendation card */
+.ps-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ps-card-snoozed {
+  opacity: 0.85;
+}
+.ps-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ps-card-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+.ps-card-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* The why-list: one line per reason, coloured at the left edge by its register */
+.ps-why {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ps-why-line {
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--border-light);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ps-why-fact {
+  border-left-color: var(--gold);
+}
+.ps-why-you {
+  border-left-color: var(--blue-light);
+}
+.ps-why-guess {
+  border-left-color: var(--purple-light);
+}
+
+/* Actions */
+.ps-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ps-fav-on {
+  color: var(--gold-light);
+}
+.ps-reject-open {
+  border-color: var(--border-light);
+}
+.ps-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+/* Already doing */
+.ps-doing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ps-doing-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ps-doing-name {
+  color: var(--text-primary);
+  font-size: 13px;
+}

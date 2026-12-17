@@ -335,6 +335,7 @@ export const FRESH_INSTALL = () => ({
   quests: { tab: 'quests', view: null, account: null, detail: null, detailFailed: false },
   skilling: { list: null, skill: null, skillFailed: false, setup: null, setupFailed: false },
   upgrades: { upgrades: null },
+  playstyle: { view: null },
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),
@@ -1604,4 +1605,53 @@ export function dashboardData(overrides = {}) {
     settings: appSettings(),
     ...overrides,
   };
+}
+
+// === The Playstyle advisor view ===
+// Its render data is { view: PlaystyleView | null }; a fresh install has no account (view: null).
+// These cover the cold start, a full board with every lane plus a snoozed and an already-doing boss,
+// stated preferences, and an account whose data has nothing to suggest yet.
+const psRec = (key, name, over = {}) => ({
+  key,
+  name,
+  image: null,
+  tier: 't1',
+  state: 'ready',
+  wilderness: false,
+  onTask: false,
+  favourite: false,
+  score: 100,
+  decision: null,
+  why: [{ register: 'fact', text: 'Your gear and stats cover the usual setup.' }],
+  ...over,
+});
+const PS_FACT = { register: 'fact', text: 'Your gear and stats cover the usual setup.' };
+const PS_YOU = { register: 'you', text: 'You told me you prefer magic.' };
+const PS_GUESS = { register: 'guess', text: 'Usually fought with magic.' };
+
+export function playstyleSamples() {
+  const empty = { ready: [], almost: [], discovery: [], snoozed: [] };
+  const counts = { ready: 0, almost: 0, discovery: 0, snoozed: 0, doing: 0, suppressed: 0 };
+  const base = { accountId: 'playstyle-sample', preferences: {}, cold: false, lanes: empty, doing: [], counts, dataAt: NOW };
+  return [
+    // Cold start: the welcome and one ready card to answer.
+    { view: { ...base, cold: true, lanes: { ...empty, ready: [psRec('zulrah', 'Zulrah', { why: [PS_FACT, PS_YOU, PS_GUESS] })] }, counts: { ...counts, ready: 1 } } },
+    // A full board: every lane, a snoozed boss and an already-doing one, with stated preferences.
+    {
+      view: {
+        ...base,
+        preferences: { style: 'magic', social: 'solo', length: 'short', rewards: ['pet', 'uniques'], avoidWilderness: true },
+        lanes: {
+          ready: [psRec('zulrah', 'Zulrah', { favourite: true, onTask: true, why: [PS_FACT, PS_YOU, PS_GUESS] })],
+          almost: [psRec('vorkath', 'Vorkath', { state: 'caution' })],
+          discovery: [psRec('kraken', 'Kraken', { state: 'unknown', tier: 't2' })],
+          snoozed: [psRec('theatre-of-blood', 'Theatre of Blood', { decision: { action: 'postpone' }, why: [{ register: 'you', text: 'You set this aside earlier.' }] })],
+        },
+        doing: [{ key: 'callisto', name: 'Callisto', image: null }],
+        counts: { ready: 1, almost: 1, discovery: 1, snoozed: 1, doing: 1, suppressed: 1 },
+      },
+    },
+    // An account whose data has nothing to suggest yet: empty lanes, preferences still editable.
+    { view: { ...base } },
+  ];
 }

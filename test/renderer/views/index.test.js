@@ -37,6 +37,7 @@ import {
   nextFocusSamples,
   nextSample,
   nextStepsView,
+  playstyleSamples,
   questsSample,
   SLAYER_KINDS,
   settingsData,
@@ -185,6 +186,7 @@ const SAMPLES = {
   // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
   upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
   // The list in each of its states, and a page of each kind (the states below open them).
+  playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
@@ -261,6 +263,8 @@ const STATES = [
   { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
   { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
+  // Playstyle: the "Not for me" reasons of a suggestion opened.
+  { rejecting: 'zulrah' },
 ];
 
 function deepFreeze(value) {
@@ -293,6 +297,7 @@ describe('view registry', () => {
       ['bosses', 'Bosses'],
       ['slayer', 'Slayer'],
       ['upgrades', 'Upgrades'],
+      ['playstyle', 'Playstyle'],
       ['next', 'Next steps'],
       ['quests', 'Quests & Diaries'],
       ['skilling', 'Skilling'],
@@ -319,9 +324,11 @@ describe('view registry', () => {
   });
 });
 
-// Static reference views (the Help/FAQ page) have no actions and show no relative ages, so the
-// two invariants that assume every view is interactive and timed exempt them.
-const STATIC_VIEWS = new Set(['help']);
+// Two invariants assume every view is interactive and timed. The exceptions differ: the Help/FAQ
+// page is a static reference with no actions and no ages; the Playstyle advisor is interactive but
+// shows no relative ages (its suggestions carry no timestamp on the card).
+const TIMELESS_VIEWS = new Set(['help', 'playstyle']);
+const ACTIONLESS_VIEWS = new Set(['help']);
 
 describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) => {
   it('has the shape of a view module', () => {
@@ -379,7 +386,7 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
   });
 
   it('measures every age against state.now', () => {
-    if (STATIC_VIEWS.has(view.id)) return; // a static reference view shows no relative ages
+    if (TIMELESS_VIEWS.has(view.id)) return; // a timeless view shows no relative ages
     const aged = SAMPLES[view.id].filter((data) => / ago</.test(toString(view.render(data, { now: NOW }))));
 
     expect(aged.length).toBeGreaterThan(0);
@@ -397,7 +404,7 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
   });
 
   it('names only actions that exist', () => {
-    if (STATIC_VIEWS.has(view.id)) return; // a static reference view names no actions
+    if (ACTIONLESS_VIEWS.has(view.id)) return; // a static reference view names no actions
     const known = [...Object.keys(view.actions), ...GLOBAL_ACTIONS];
     const named = markupOf(view).flatMap((markup) => [...attributes(markup, 'data-action'), ...attributes(markup, 'data-enter')]);
 
