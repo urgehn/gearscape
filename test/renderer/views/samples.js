@@ -1642,13 +1642,18 @@ export function playstyleSamples() {
         ...base,
         preferences: { style: 'magic', social: 'solo', length: 'short', rewards: ['pet', 'uniques'], avoidWilderness: true },
         lanes: {
-          ready: [psRec('zulrah', 'Zulrah', { favourite: true, onTask: true, why: [PS_FACT, PS_YOU, PS_GUESS] })],
+          ready: [
+            psRec('zulrah', 'Zulrah', { favourite: true, onTask: true, why: [PS_FACT, PS_YOU, PS_GUESS] }),
+            // A Planned card: its latest decision is an accept, so it shows the Planned badge and the
+            // accept button becomes its undo (ps-unplan).
+            psRec('alchemical-hydra', 'Alchemical Hydra', { decision: { action: 'accept' } }),
+          ],
           almost: [psRec('vorkath', 'Vorkath', { state: 'caution' })],
           discovery: [psRec('kraken', 'Kraken', { state: 'unknown', tier: 't2' })],
           snoozed: [psRec('theatre-of-blood', 'Theatre of Blood', { decision: { action: 'postpone' }, why: [{ register: 'you', text: 'You set this aside earlier.' }] })],
         },
         doing: [{ key: 'callisto', name: 'Callisto', image: null }],
-        counts: { ready: 1, almost: 1, discovery: 1, snoozed: 1, doing: 1, suppressed: 1 },
+        counts: { ready: 2, almost: 1, discovery: 1, snoozed: 1, doing: 1, suppressed: 1 },
       },
     },
     // An account whose data has nothing to suggest yet: empty lanes, preferences still editable.

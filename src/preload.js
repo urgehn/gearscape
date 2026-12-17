@@ -116,6 +116,10 @@ contextBridge.exposeInMainWorld('gearscape', {
     // One decision about a boss: action 'accept' | 'reject' | 'postpone'; reason only for a reject
     // ('taste' | 'too_hard' | 'grind' | 'have_drops'). → the stored decision log.
     decide: (target, action, reason, accountId) => ipcRenderer.invoke(CHANNELS.playstyleDecide, { accountId, target, action, reason }),
+    // Undo a reversible per-boss intent by removing it from the decision log (never a counter-decision):
+    // "un-plan" passes ['accept']; "Bring back" passes ['accept', 'postpone'] (clean un-snooze). →
+    // the stored decision log.
+    undecide: (target, actions, accountId) => ipcRenderer.invoke(CHANNELS.playstyleUndecide, { accountId, target, actions }),
     // "I'm already on this" / taking it back: key a boss key, on true/false. → the stored doing list.
     setDoing: (key, on, accountId) => ipcRenderer.invoke(CHANNELS.playstyleSetDoing, { accountId, key, on }),
     // Set the whole favourites list at once (the views star by toggling the effective list, so the

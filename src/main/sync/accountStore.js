@@ -13,6 +13,7 @@ import {
   cleanPreferences,
   emptyPlaystyle,
   mergePlaystyle,
+  removeDecision,
 } from '../../shared/playstyle/model.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
@@ -361,6 +362,19 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storePlaystyle(existing, { ...current, favourites: Array.isArray(keys) ? keys : [], favouritesSeeded: true });
   }
 
+  // Undo a reversible per-boss intent by removing its decisions (removeDecision): "un-plan" removes the
+  // accept (['accept']) so the card loses its Planned mark; "Bring back" un-snoozes to a clean slate
+  // (['accept', 'postpone']) so neither a postpone nor an earlier accept lingers. A removal, never a
+  // counter-decision, so the log gains no false accept and the boss returns to its natural lane.
+  // `actions` is drawn from {'accept', 'postpone'} — the ipc layer refuses anything else, so a reject
+  // (a firm fact) can never be removed this way.
+  async function removePlaystyleDecision(id, key, actions) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const current = playstyleOf(existing);
+    return storePlaystyle(existing, { ...current, decisions: removeDecision(current.decisions, key, actions) });
+  }
+
   // A reset: 'preferences' clears the stated preferences, 'decisions' clears the decision log,
   // 'all' clears everything playstyle (favourites and doing included).
   async function clearPlaystyle(id, scope) {
@@ -456,6 +470,6 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
 
   return {
     load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
-    setPlaystylePreferences, appendPlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourites, clearPlaystyle,
+    setPlaystylePreferences, appendPlaystyleDecision, removePlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourites, clearPlaystyle,
   };
 }

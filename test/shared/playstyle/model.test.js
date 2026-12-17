@@ -11,6 +11,7 @@ import {
   foldDecisions,
   isDecision,
   mergePlaystyle,
+  removeDecision,
 } from '../../../src/shared/playstyle/model.js';
 
 const dec = (ts, target, action, reason) => ({ ts, target, action, ...(reason ? { reason } : {}) });
@@ -102,6 +103,54 @@ describe('addDecision', () => {
   });
   it('refuses a malformed decision, returning the cleaned existing log', () => {
     expect(addDecision([dec(1, 'zulrah', 'accept')], dec(2, 'vorkath', 'reject'))).toHaveLength(1);
+  });
+});
+
+describe('removeDecision', () => {
+  it('removes a boss\'s decisions of one action, leaving every other decision', () => {
+    const log = [dec(1, 'zulrah', 'postpone'), dec(2, 'vorkath', 'accept'), dec(3, 'tob', 'reject', 'taste')];
+    const out = removeDecision(log, 'zulrah', 'postpone');
+    expect(out.map((d) => [d.target, d.action])).toEqual([['vorkath', 'accept'], ['tob', 'reject']]);
+  });
+
+  it('leaves the same boss\'s other actions in place (only the named action goes)', () => {
+    const log = [dec(1, 'zulrah', 'accept'), dec(2, 'zulrah', 'postpone')];
+    expect(removeDecision(log, 'zulrah', 'postpone')).toEqual([dec(1, 'zulrah', 'accept')]);
+  });
+
+  it('un-postpone returns the boss to its natural lane: no suppression, no taste, no accept', () => {
+    const fold = foldDecisions(removeDecision([dec(1, 'tob', 'postpone')], 'tob', 'postpone'));
+    expect(fold.postponed.has('tob')).toBe(false);
+    expect(fold.suppressed.has('tob')).toBe(false);
+    expect(fold.accepted.has('tob')).toBe(false);
+  });
+
+  it('un-plan removes the accept with no counter-decision left behind', () => {
+    const out = removeDecision([dec(1, 'zulrah', 'accept')], 'zulrah', ['accept']);
+    expect(out).toEqual([]);
+    expect(foldDecisions(out).accepted.has('zulrah')).toBe(false);
+  });
+
+  it('bring-back clears a postpone AND an earlier accept, so the boss is neither snoozed nor Planned', () => {
+    const log = [dec(1, 'tob', 'accept'), dec(2, 'tob', 'postpone')];
+    const out = removeDecision(log, 'tob', ['accept', 'postpone']);
+    expect(out).toEqual([]);
+    const fold = foldDecisions(out);
+    expect(fold.accepted.has('tob')).toBe(false);
+    expect(fold.postponed.has('tob')).toBe(false);
+  });
+
+  it('a list leaves a different boss\'s matching action and the same boss\'s reject untouched', () => {
+    const log = [dec(1, 'tob', 'reject', 'taste'), dec(2, 'tob', 'postpone'), dec(3, 'zulrah', 'accept')];
+    const out = removeDecision(log, 'tob', ['accept', 'postpone']);
+    expect(out.map((d) => [d.target, d.action])).toEqual([['tob', 'reject'], ['zulrah', 'accept']]); // tob's reject stays, zulrah untouched
+  });
+
+  it('is idempotent and safe on a missing boss or a non-array', () => {
+    const log = [dec(1, 'zulrah', 'accept')];
+    expect(removeDecision(log, 'vorkath', 'accept')).toEqual(log); // nothing matches
+    expect(removeDecision(removeDecision(log, 'zulrah', 'accept'), 'zulrah', 'accept')).toEqual([]);
+    expect(removeDecision(undefined, 'zulrah', 'accept')).toEqual([]);
   });
 });
 

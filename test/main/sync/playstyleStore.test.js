@@ -95,6 +95,58 @@ describe('playstyle store setters', () => {
     ]);
   });
 
+  it('removePlaystyleDecision un-snoozes a boss with no false accept, and persists across a reload', async () => {
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
+    clock = T0 + 20;
+    await store.appendPlaystyleDecision('hash-9', { target: 'tob', action: 'postpone' });
+    await store.removePlaystyleDecision('hash-9', 'tob', ['accept', 'postpone']); // "Bring back"
+    // tob's postpone is gone and the log never gained an accept for tob; zulrah's accept is untouched.
+    expect(playstyle().decisions).toEqual([{ ts: T0 + 10, target: 'zulrah', action: 'accept' }]);
+    expect(playstyle().decisions.some((d) => d.target === 'tob')).toBe(false);
+
+    const reloaded = newStore();
+    await reloaded.load();
+    expect(reloaded.get('hash-9').manual.playstyle.decisions).toEqual([{ ts: T0 + 10, target: 'zulrah', action: 'accept' }]);
+  });
+
+  it('bring-back clears a postpone AND an earlier accept on the SAME boss (never Planned, never a "yes")', async () => {
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('hash-9', { target: 'tob', action: 'accept' }); // was Planned
+    clock = T0 + 20;
+    await store.appendPlaystyleDecision('hash-9', { target: 'tob', action: 'postpone' }); // then set aside
+    await store.removePlaystyleDecision('hash-9', 'tob', ['accept', 'postpone']); // Bring back = clean slate
+    expect(playstyle().decisions).toEqual([]); // no lingering accept, no postpone, no false decision
+  });
+
+  it('removePlaystyleDecision un-plans by removing the accept, leaving no counter-decision', async () => {
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
+    await store.removePlaystyleDecision('hash-9', 'zulrah', ['accept']); // "Planned ✓" undo
+    expect(playstyle().decisions).toEqual([]);
+  });
+
+  it('removePlaystyleDecision is a no-op (no new revision) when nothing matches', async () => {
+    clock = T0 + 10;
+    await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
+    const before = store.get('hash-9').revision;
+    await store.removePlaystyleDecision('hash-9', 'vorkath', ['accept']); // no such entry
+    await store.removePlaystyleDecision('hash-9', 'zulrah', ['postpone']); // wrong action for zulrah
+    expect(store.get('hash-9').revision).toBe(before);
+    expect(playstyle().decisions).toEqual([{ ts: T0 + 10, target: 'zulrah', action: 'accept' }]);
+  });
+
+  it('keeps a stored rewards preference when another axis is set (hidden-control back-compat)', async () => {
+    // Rewards has no control in 2a, but a legacy/stored value must survive a later preference edit:
+    // setPlaystylePreferences merges per key, so a style patch leaves rewards in place.
+    await store.setPlaystylePreferences('hash-9', { rewards: ['pet', 'gp'] }); // cleanPreferences sorts to ['gp', 'pet']
+    await store.setPlaystylePreferences('hash-9', { style: 'magic' });
+    expect(playstyle().preferences).toEqual({ rewards: ['gp', 'pet'], style: 'magic' });
+    const reloaded = newStore();
+    await reloaded.load();
+    expect(reloaded.get('hash-9').manual.playstyle.preferences.rewards).toEqual(['gp', 'pet']);
+  });
+
   it('toggles the doing set, and refuses a removal of one not present', async () => {
     await store.setPlaystyleDoing('hash-9', 'zulrah', true);
     await store.setPlaystyleDoing('hash-9', 'zulrah', true); // idempotent
@@ -141,6 +193,7 @@ describe('playstyle store setters', () => {
 
   it('a setter for an unknown account returns null', async () => {
     expect(await store.setPlaystylePreferences('nope', { style: 'magic' })).toBeNull();
+    expect(await store.removePlaystyleDecision('nope', 'zulrah', ['accept'])).toBeNull();
   });
 });
 

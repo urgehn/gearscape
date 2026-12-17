@@ -121,6 +121,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     // manual.playstyle reflects the one change, so a handler test can read the sub-object back.
     setPlaystylePreferences: vi.fn(async (id, patch) => (stored && id === stored.id ? withPlaystyle(stored, { preferences: { ...patch } }) : null)),
     appendPlaystyleDecision: vi.fn(async (id, decision) => (stored && id === stored.id ? withPlaystyle(stored, { decisions: [{ ...decision, ts: 1 }] }) : null)),
+    removePlaystyleDecision: vi.fn(async (id) => (stored && id === stored.id ? withPlaystyle(stored, { decisions: [] }) : null)),
     setPlaystyleDoing: vi.fn(async (id, key, on) => (stored && id === stored.id ? withPlaystyle(stored, { doing: on ? [key] : [] }) : null)),
     setPlaystyleFavourites: vi.fn(async (id, keys) => (stored && id === stored.id ? withPlaystyle(stored, { favourites: Array.isArray(keys) ? keys : [] }) : null)),
     clearPlaystyle: vi.fn(async (id, scope) => (stored && id === stored.id ? withPlaystyle(stored, {}) : null)),
@@ -241,6 +242,7 @@ describe('channel names', () => {
       playstyleGet: 'gs:playstyle:get',
       playstyleSetPreferences: 'gs:playstyle:setPreferences',
       playstyleDecide: 'gs:playstyle:decide',
+      playstyleUndecide: 'gs:playstyle:undecide',
       playstyleSetDoing: 'gs:playstyle:setDoing',
       playstyleSetFavourites: 'gs:playstyle:setFavourites',
       playstyleClear: 'gs:playstyle:clear',
@@ -252,7 +254,7 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(45);
+    expect(Object.keys(CHANNELS)).toHaveLength(46);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1711,6 +1713,28 @@ describe('playstyle', () => {
     await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'reject', reason: 'nope' })).rejects.toThrow(TypeError);
     await expect(call(channel, { accountId: ID, target: 'zulrah', action: 'accept', reason: 'taste' })).rejects.toThrow(TypeError);
     expect(store.appendPlaystyleDecision).not.toHaveBeenCalled();
+  });
+
+  it('undecide removes a list of accept/postpone actions, and refuses anything else', async () => {
+    const { call, store } = setup();
+    const channel = CHANNELS.playstyleUndecide;
+    expect(await call(channel, { accountId: ID, target: 'tob', actions: ['accept', 'postpone'] })).toEqual([]); // Bring back
+    expect(store.removePlaystyleDecision).toHaveBeenCalledWith(ID, 'tob', ['accept', 'postpone']);
+    await call(channel, { accountId: ID, target: 'zulrah', actions: ['accept'] }); // un-plan
+    expect(store.removePlaystyleDecision).toHaveBeenLastCalledWith(ID, 'zulrah', ['accept']);
+    // a reject is a firm fact; an empty list, a non-array, a bad element, or a bad target are refused
+    await expect(call(channel, { accountId: ID, target: 'zulrah', actions: ['reject'] })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', actions: [] })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', actions: 'accept' })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'zulrah', actions: ['accept', 'maybe'] })).rejects.toThrow(TypeError);
+    await expect(call(channel, { accountId: ID, target: 'Not A Key!', actions: ['accept'] })).rejects.toThrow(TypeError);
+    expect(store.removePlaystyleDecision).toHaveBeenCalledTimes(2);
+  });
+
+  it('undecide changes nothing for a non-active account', async () => {
+    const { call, store } = setup();
+    expect(await call(CHANNELS.playstyleUndecide, { accountId: 'rsn:other', target: 'tob', actions: ['postpone'] })).toBeNull();
+    expect(store.removePlaystyleDecision).not.toHaveBeenCalled();
   });
 
   it('setDoing toggles a boss key, and refuses a non-boolean', async () => {

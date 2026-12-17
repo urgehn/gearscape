@@ -38,12 +38,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
-.ps-pref-rewards {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 12px;
-}
 .ps-pref-checks {
   display: flex;
   flex-wrap: wrap;
@@ -140,6 +134,12 @@
 }
 .ps-fav-on {
   color: var(--gold-light);
+}
+/* The accept button once the card is Planned: reads as an affirmed state (and its own undo), set
+   apart from the gold "Yes, I'll do this" call to action it replaces. */
+.ps-planned {
+  color: var(--gold-light);
+  border-color: var(--gold-dim);
 }
 .ps-reject-open {
   border-color: var(--border-light);

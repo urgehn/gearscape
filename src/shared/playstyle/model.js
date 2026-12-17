@@ -116,6 +116,20 @@ export function addDecision(decisions, decision) {
   return cleanDecisions([...(Array.isArray(decisions) ? decisions : []), decision]);
 }
 
+// Removes a boss's decisions of the given action(s) and returns a cleaned log. This is how the Advisor
+// undoes a reversible per-boss intent: "un-plan" removes the accept (['accept'], the card loses its
+// Planned mark), and "Bring back" un-snoozes to a clean slate (['accept', 'postpone'] — the postpone
+// goes AND any earlier accept, so the boss returns to its natural lane with no Planned badge and no
+// "you said yes" line, even when an accept preceded the postpone). The reversal is a REMOVAL, never a
+// counter-decision — so the log never holds an action the player no longer stands behind and gains no
+// false accept. `actions` is a string or a list drawn from {'accept', 'postpone'}; a reject is a firm
+// fact and is never removed here (the ipc layer refuses any other action).
+export function removeDecision(decisions, target, actions) {
+  const kill = new Set(Array.isArray(actions) ? actions : [actions]);
+  const list = Array.isArray(decisions) ? decisions : [];
+  return cleanDecisions(list.filter((d) => !(d && d.target === target && kill.has(d.action))));
+}
+
 // Folds a decision log into what the recommender reads. The state of a target is its LATEST decision
 // by time, never by position (after a merge the array is time-sorted, but this never trusts order):
 //   accepted / rejected / postponed: sets of boss keys whose latest decision is that action

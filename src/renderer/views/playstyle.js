@@ -1,18 +1,23 @@
 // The Personal Playstyle Advisor view (Layer 2a): the one screen where the app acts like a personal
 // OSRS assistant. It never presents a guess as a fact. The main process (engines.playstyle) hands it
-// three lanes — what the player can do now, what they are almost ready for, and a varied spread to
-// discover — plus a snoozed list and the bosses they are already on. Each card explains itself in
-// three registers the player can tell apart at a glance: account facts, what the player told the app,
-// and hedged notes about the activity.
+// three lanes — what the player can do now, what they are almost ready for, and goals to work toward
+// (locked or not-yet-checked bosses) — plus a snoozed list and the bosses they are already on. Each
+// card explains itself in three registers the player can tell apart at a glance: account facts, what
+// the player told the app, and hedged notes about the activity.
 //
 // The player answers a card with four actions, kept strictly apart (the Layer 2 design):
 //   Yes, I'll do this (accept)   Not for me (reject, with a reason)   Later (postpone)   I'm on this (doing)
-// A reject asks why; only "It's not my thing" is a statement about taste. Postpone is never dislike —
-// a snoozed card stays visible with a way back. "I'm on this" is a state, not a judgement.
+// A reject asks why; only "It's not my thing" is a statement about taste. Accept marks the card
+// "Planned" and the same button undoes it; Planned is kept apart from "I'm on this" (doing) and is not
+// read as a lasting preference. Postpone is never dislike — a snoozed card stays visible, and "Bring
+// back" is a clean un-snooze (it removes the postpone and any earlier accept, never recording one), so
+// a brought-back boss is never shown as Planned or as a "yes". "I'm on this" is a state, not a
+// judgement. Accept, Planned and Bring back all change their minds without leaving a decision the
+// player did not make in the log.
 //
-// The player also states long-term preferences at the top (combat style, solo/team, trip length,
-// rewards, and whether to avoid the Wilderness). These are the player's own words, shown back as
-// such, and only ever set by the player.
+// The player also states long-term preferences at the top (combat style, solo/team, trip length, and
+// whether to avoid the Wilderness). These are the player's own words, shown back as such, and only
+// ever set by the player. (Rewards are stored but not shown in 2a — nothing scores on them yet.)
 import '../styles/blocks.css';
 import '../styles/playstyle.css';
 import { toggleFavourite } from '../../shared/playstyle/favourites.js';
@@ -23,12 +28,16 @@ import { html } from '../html.js';
 
 const NO_ACCOUNT_TEXT = 'Your personal boss recommendations appear here once an account is connected.';
 const COLD_WELCOME =
-  'This is your playstyle advisor. Tell it what you enjoy and it lines up bosses to match — what you can do now, what you are close to, and a few to discover. It only ever goes on what the game shows and what you tell it, and you can change your mind on anything.';
+  'This is your playstyle advisor. Tell it what you enjoy and it lines up bosses to match — what you can do now, what you are close to, and a few to aim for. It only ever goes on what the game shows and what you tell it, and you can change your mind on anything.';
 
 const LANES = [
   ['ready', 'Ready now', 'Bosses your gear and stats already cover.'],
   ['almost', 'Almost there', 'A few gaps between you and these.'],
-  ['discovery', 'Worth a look', 'A varied spread beyond your usual.'],
+  // Discovery draws from what the lanes above do NOT cover — bosses whose requirements are not met yet
+  // (locked) or that cannot be checked from your account yet (unknown). So it reads as longer-term
+  // goals, not sideways variety at your level; the title and blurb say that plainly. The qualification
+  // logic is unchanged — only the presentation now matches what the lane actually holds.
+  ['discovery', 'Goals to work toward', 'Locked, or not checked yet — bosses to aim for.'],
 ];
 
 // How a readiness state reads on a card, and the badge class it borrows from the Bosses view.
@@ -44,7 +53,6 @@ const STATE_BADGE = {
 const STYLE_LABELS = { melee: 'Melee', ranged: 'Ranged', magic: 'Magic', mixed: 'Mixed (switch styles)' };
 const SOCIAL_LABELS = { solo: 'Solo', group: 'Team', either: 'Either' };
 const LENGTH_LABELS = { short: 'Short trips', long: 'Long trips' };
-const REWARD_LABELS = { gp: 'GP', uniques: 'Uniques', pet: 'Pet', progression: 'Progression' };
 const SELECTS = [
   ['style', 'Combat style', STYLES, STYLE_LABELS],
   ['social', 'Solo or team', SOCIAL, SOCIAL_LABELS],
@@ -81,15 +89,15 @@ function prefCheckbox(axis, label, on, extra = '') {
 
 function prefPanel(view) {
   const preferences = isRecord(view.preferences) ? view.preferences : {};
-  const rewards = listOf(preferences.rewards);
   const hasAny = Object.keys(preferences).length > 0;
+  // Rewards are not shown here: in Layer 2a no boss carries a reward trait and the recommender does
+  // not score on rewards, so a rewards control would imply an effect the app does not yet have. A
+  // stored rewards value (and its ipc/model plumbing) is kept untouched — for an existing account and
+  // for when a later layer wires rewards into ranking — only the control is hidden.
   return html`<section class="card ps-prefs"><div class="card-header"><div class="card-title">What you enjoy</div>${
     hasAny ? html`<button type="button" class="btn btn-sm" data-action="ps-clear" data-scope="preferences">Clear</button>` : ''
   }</div>
     <div class="ps-pref-grid">${SELECTS.map((select) => prefSelect(select, preferences))}</div>
-    <div class="ps-pref-rewards"><span class="ps-pref-label">Rewards you want</span><div class="ps-pref-checks">${
-      REWARDS.map((reward) => prefCheckbox('reward', REWARD_LABELS[reward], rewards.includes(reward), `data-reward="${reward}"`))
-    }</div></div>
     <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}</div>
   </section>`;
 }
@@ -120,18 +128,31 @@ function rejectReasons(rec) {
     html`<button type="button" class="btn btn-sm ps-reason" data-action="ps-reject-reason" data-key="${rec.key}" data-reason="${reason}">${REASON_LABELS[reason]}</button>`)}</div>`;
 }
 
-// A suggestion card (ready / almost / discovery). `rejecting` is true while its reasons are open.
+// The accept control: a plain "Yes, I'll do this" that marks the card Planned, or — once planned — a
+// "Planned ✓" toggle that undoes it (ps-unplan removes the accept from the log, never a counter-note).
+function acceptButton(rec, planned) {
+  return planned
+    ? html`<button type="button" class="btn btn-sm ps-planned" data-action="ps-unplan" data-key="${rec.key}" aria-pressed="true" title="Undo — take this off your planned list">Planned ✓</button>`
+    : html`<button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Yes, I'll do this</button>`;
+}
+
+// A suggestion card (ready / almost / discovery). `rejecting` is true while its reasons are open. A
+// boss whose latest decision is an accept is Planned: a gold badge marks it and the accept button
+// becomes its undo. Planned stays in its own lane (accept never moves a card to "I'm on this").
 function recCard(rec, rejecting) {
+  const planned = rec.decision?.action === 'accept';
   return html`<article class="card ps-card" id="ps-card-${rec.key}">
     <div class="ps-card-head">${bossPortrait({ key: rec.key, name: rec.name, image: rec.image }, 'row')}
       <div class="ps-card-title"><span class="ps-card-name">${rec.name}</span>${stateBadge(rec)}${
         rec.wilderness ? html`<span class="badge badge-red">Wilderness</span>` : ''
-      }${rec.onTask ? html`<span class="badge badge-blue">On task</span>` : ''}</div>
+      }${rec.onTask ? html`<span class="badge badge-blue">On task</span>` : ''}${
+        planned ? html`<span class="badge badge-gold">Planned</span>` : ''
+      }</div>
       ${favButton(rec)}
     </div>
     ${whyList(rec)}
     <div class="ps-actions">
-      <button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Yes, I'll do this</button>
+      ${acceptButton(rec, planned)}
       <button type="button" class="btn btn-sm" data-action="ps-decide" data-decision="postpone" data-key="${rec.key}">Later</button>
       <button type="button" class="btn btn-sm" data-action="ps-doing" data-key="${rec.key}">I'm on this</button>
       <button type="button" class="btn btn-sm ${rejecting ? 'ps-reject-open' : ''}" data-action="ps-reject" data-key="${rec.key}" aria-expanded="${rejecting ? 'true' : 'false'}">Not for me</button>
@@ -148,7 +169,7 @@ function snoozedCard(rec, rejecting) {
     </div>
     ${whyList(rec)}
     <div class="ps-actions">
-      <button type="button" class="btn btn-sm btn-primary" data-action="ps-decide" data-decision="accept" data-key="${rec.key}">Bring back</button>
+      <button type="button" class="btn btn-sm btn-primary" data-action="ps-bringback" data-key="${rec.key}">Bring back</button>
       <button type="button" class="btn btn-sm ${rejecting ? 'ps-reject-open' : ''}" data-action="ps-reject" data-key="${rec.key}" aria-expanded="${rejecting ? 'true' : 'false'}">Not for me</button>
     </div>
     ${rejecting ? rejectReasons(rec) : ''}
@@ -277,6 +298,33 @@ const view = {
       }
     },
 
+    // "Bring back" on a snoozed card: a clean un-snooze. It removes the postpone AND any earlier accept
+    // from the log (never records anything), so the boss returns to its natural lane with no Planned
+    // badge and no "you said yes" line — even when an accept preceded the postpone.
+    async 'ps-bringback'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      delete ctx.state.rejecting;
+      try {
+        await ctx.api.playstyle.undecide(dataset.key, ['accept', 'postpone'], v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
+    // "Planned ✓" on an accepted card: undo the accept. It removes the accept from the log (never a
+    // counter-decision), so the card drops its Planned mark and the player can change their mind.
+    async 'ps-unplan'(ctx, dataset) {
+      const v = ctx.data?.view;
+      if (!isRecord(v) || !isText(v.accountId) || !keysOnScreen(v).has(dataset.key)) return;
+      delete ctx.state.rejecting;
+      try {
+        await ctx.api.playstyle.undecide(dataset.key, ['accept'], v.accountId);
+      } finally {
+        await ctx.reload();
+      }
+    },
+
     // Star / unstar a boss as a per-account favourite. The whole list is written (toggled from the
     // effective favourites), so the first star on an account imports the legacy global list rather
     // than dropping it (shared/playstyle/favourites.js). The favourites are re-read fresh first (the
@@ -308,8 +356,10 @@ const view = {
   },
 
   inputs: {
-    // A stated preference changed. style/social/length come from a select ('' clears the axis);
-    // avoidWilderness and each reward are checkboxes. Only the player's own choices reach here.
+    // A stated preference changed. style/social/length come from a select ('' clears the axis) and
+    // avoidWilderness is a checkbox. The 'reward' branch is kept for back-compat (its control is hidden
+    // in 2a, so nothing on screen reaches it now), ready for a later layer. Only the player's own
+    // choices reach here.
     async 'ps-pref'(ctx, value, element) {
       const v = ctx.data?.view;
       const axis = element?.dataset?.axis;

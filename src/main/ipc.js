@@ -51,6 +51,7 @@ export const CHANNELS = Object.freeze({
   playstyleGet: 'gs:playstyle:get',
   playstyleSetPreferences: 'gs:playstyle:setPreferences',
   playstyleDecide: 'gs:playstyle:decide',
+  playstyleUndecide: 'gs:playstyle:undecide',
   playstyleSetDoing: 'gs:playstyle:setDoing',
   playstyleSetFavourites: 'gs:playstyle:setFavourites',
   playstyleClear: 'gs:playstyle:clear',
@@ -199,6 +200,9 @@ const isQuestState = (value) => value === null || QUEST_STATES.includes(value);
 // target, an "already doing" and a favourite (same form the store accepts, shared/playstyle/model.js).
 const isBossKey = (value) => isString(value) && /^[a-z0-9-]{1,80}$/.test(value);
 const PLAYSTYLE_SCOPES = ['preferences', 'decisions', 'all'];
+// The two reversible per-boss intents the player can undo: "Bring back" removes a postpone, "un-plan"
+// removes an accept. A reject is a firm fact and is never undone this way, so it is not listed here.
+const UNDECIDE_ACTIONS = ['accept', 'postpone'];
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -533,6 +537,22 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       if (accountId !== activeId()) return null;
       const decision = { target, action, ...(action === 'reject' ? { reason } : {}) };
       const account = await store.appendPlaystyleDecision(accountId, decision);
+      return account === null ? null : account.manual.playstyle.decisions;
+    },
+
+    // Undo a reversible per-boss intent: "un-plan" removes the accept (['accept']); "Bring back"
+    // un-snoozes to a clean slate (['accept', 'postpone']). The store removes that boss's decisions of
+    // those actions — never a counter-decision, so the log gains no false accept. A reject is refused
+    // here (it stays a firm fact). → the stored decision log, or null for a non-active account.
+    async [CHANNELS.playstyleUndecide](asked) {
+      const channel = CHANNELS.playstyleUndecide;
+      check(isPlainObject(asked), channel, 'an object');
+      const { accountId, target, actions } = asked;
+      check(isAccountId(accountId), channel, 'an account id');
+      check(isBossKey(target), channel, 'a boss key');
+      check(Array.isArray(actions) && actions.length > 0 && actions.every((a) => UNDECIDE_ACTIONS.includes(a)), channel, 'a list of accept/postpone');
+      if (accountId !== activeId()) return null;
+      const account = await store.removePlaystyleDecision(accountId, target, actions);
       return account === null ? null : account.manual.playstyle.decisions;
     },
 

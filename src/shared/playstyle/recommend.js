@@ -6,8 +6,11 @@
 // Lanes (the Layer 2 design):
 //   ready     — the player can do this now (readiness 'ready'), best match first
 //   almost    — nearly there (readiness 'caution'), best match first
-//   discovery — a static, deterministically diverse spread of OTHER content, so the player meets
-//               things the lanes above are not already funnelling them toward
+//   discovery — a static, deterministic spread of what the lanes above do NOT cover. Since ready and
+//               almost absorb every row the player can do or is close to, discovery is drawn from the
+//               remaining `unknown`/`locked` rows — longer-term GOALS to work toward (the view titles
+//               the lane "Goals to work toward"), spread across difficulty tiers so it never collapses
+//               onto one. Honestly labelled per card (a locked/unknown badge), never claimed as doable.
 //   snoozed   — bosses the player postponed; kept visible and returnable, never hidden as "disliked"
 //
 // Decisions fold to the LATEST per boss (shared/playstyle/model.js): a reject removes a boss from

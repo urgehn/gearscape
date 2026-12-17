@@ -39,6 +39,7 @@ const fakeApi = () => ({
     get: vi.fn(async () => psView()),
     setPreferences: vi.fn(async () => ({})),
     decide: vi.fn(async () => []),
+    undecide: vi.fn(async () => []),
     setDoing: vi.fn(async () => []),
     setFavourites: vi.fn(async () => []),
     clear: vi.fn(async () => ({})),
@@ -98,12 +99,38 @@ describe('playstyle render', () => {
     expect(markup).toContain('On task');
   });
 
-  it('keeps a snoozed boss visible with a way back, not hidden as disliked', () => {
+  it('keeps a snoozed boss visible with a way back that is a plain un-snooze, not an accept', () => {
     const data = { view: psView({ lanes: { ready: [], almost: [], discovery: [], snoozed: [rec('tob', { name: 'Theatre of Blood', decision: { action: 'postpone' } })] } }) };
     const markup = render(data);
     expect(markup).toContain('ps-card-snoozed');
     expect(markup).toContain('Set aside');
-    expect(markup).toContain('data-action="ps-decide" data-decision="accept" data-key="tob"'); // Bring back
+    expect(markup).toContain('data-action="ps-bringback" data-key="tob"'); // Bring back = un-snooze
+    expect(markup).not.toContain('data-decision="accept" data-key="tob"'); // never recorded as an accept
+  });
+
+  it('marks an accepted card Planned, with the accept button turned into its undo, Planned kept apart from Doing', () => {
+    const data = { view: psView({ lanes: { ready: [rec('zulrah', { decision: { action: 'accept' } })], almost: [], discovery: [], snoozed: [] } }) };
+    const markup = render(data);
+    expect(markup).toContain('>Planned</span>'); // the Planned badge
+    expect(markup).toContain('data-action="ps-unplan" data-key="zulrah"'); // undo the accept
+    expect(markup).not.toContain('data-action="ps-decide" data-decision="accept" data-key="zulrah"'); // no re-accept button
+    // Planned is not Doing: the card stays in its lane and still offers the separate "I'm on this" opt-in.
+    expect(markup).toContain('data-action="ps-doing" data-key="zulrah"');
+    expect(markup).not.toContain('id="ps-lane-doing"');
+  });
+
+  it('shows the plain accept button on a card that is not planned', () => {
+    const data = { view: psView({ lanes: { ready: [rec('zulrah')], almost: [], discovery: [], snoozed: [] } }) };
+    const markup = render(data);
+    expect(markup).toContain('data-action="ps-decide" data-decision="accept" data-key="zulrah"');
+    expect(markup).not.toContain('data-action="ps-unplan"');
+    expect(markup).not.toContain('>Planned</span>');
+  });
+
+  it('does not render the hidden rewards controls', () => {
+    const markup = render({ view: psView({ preferences: { rewards: ['pet', 'gp'] } }) });
+    expect(markup).not.toContain('Rewards you want');
+    expect(markup).not.toContain('data-reward=');
   });
 
   it('lists already-doing bosses with a way to un-mark them', () => {
@@ -172,6 +199,34 @@ describe('playstyle actions', () => {
     const ctx2 = ctxWith(psView({ doing: [{ key: 'vorkath', name: 'Vorkath' }] }));
     await view.actions['ps-undoing'](ctx2, { key: 'vorkath' });
     expect(ctx2.api.playstyle.setDoing).toHaveBeenCalledWith('vorkath', false, ACC);
+  });
+
+  it('ps-bringback un-snoozes by removing the postpone and any earlier accept, never recording one', async () => {
+    const ctx = ctxWith(psView({ lanes: { ready: [], almost: [], discovery: [], snoozed: [rec('tob')] } }));
+    await view.actions['ps-bringback'](ctx, { key: 'tob' });
+    expect(ctx.api.playstyle.undecide).toHaveBeenCalledWith('tob', ['accept', 'postpone'], ACC);
+    expect(ctx.api.playstyle.decide).not.toHaveBeenCalled();
+    expect(ctx.reload).toHaveBeenCalled();
+  });
+
+  it('ps-bringback ignores a boss not on screen', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-bringback'](ctx, { key: 'not-shown' });
+    expect(ctx.api.playstyle.undecide).not.toHaveBeenCalled();
+  });
+
+  it('ps-unplan undoes the accept by removing it, never recording anything', async () => {
+    const ctx = ctxWith(psView({ lanes: { ready: [rec('zulrah', { decision: { action: 'accept' } })], almost: [], discovery: [], snoozed: [] } }));
+    await view.actions['ps-unplan'](ctx, { key: 'zulrah' });
+    expect(ctx.api.playstyle.undecide).toHaveBeenCalledWith('zulrah', ['accept'], ACC);
+    expect(ctx.api.playstyle.decide).not.toHaveBeenCalled();
+    expect(ctx.reload).toHaveBeenCalled();
+  });
+
+  it('ps-unplan ignores a boss not on screen', async () => {
+    const ctx = ctxWith(onScreen());
+    await view.actions['ps-unplan'](ctx, { key: 'not-shown' });
+    expect(ctx.api.playstyle.undecide).not.toHaveBeenCalled();
   });
 
   it('ps-fav writes the whole toggled list, importing the legacy favourites', async () => {
