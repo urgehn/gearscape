@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildBossMechanics } from '../../../scripts/data/build-boss-mechanics.mjs';
 import { LENGTHS, LEVELS, REWARDS } from '../../../src/shared/playstyle/model.js';
 import { featuresOf, WEIGHTS } from '../../../src/shared/bosses/mechanicsFeatures.js';
 
@@ -87,8 +88,14 @@ describe('boss-mechanics.json', () => {
         expect(Object.keys(entry), row.key).toEqual(['page']);
         expect(typeof entry.page, row.key).toBe('string');
       }
-      expect(typeof row.reviewed, row.key).toBe('boolean');
-      expect(row.reviewed, row.key).toBe(false);
+      expect(Array.isArray(row.reviewed), row.key).toBe(true);
+      expect(new Set(row.reviewed).size, `${row.key} reviewed duplicates`).toBe(row.reviewed.length);
+      for (const field of row.reviewed) {
+        expect(ESTIMATE, `${row.key}.${field}`).toContain(field);
+        expect(Object.hasOwn(row, field), `${row.key}.${field} present`).toBe(true);
+        expect(row[field], `${row.key}.${field}`).not.toBeNull();
+        expect([...DERIVED_CONTEXT, 'prayerStyles', 'rewardGp']).not.toContain(field);
+      }
       expect(Object.hasOwn(row, 'validated'), row.key).toBe(false);
     }
   });
@@ -179,15 +186,16 @@ describe('boss-mechanics.json', () => {
           expect(Object.hasOwn(row, field), `${boss.key}.${field} presence`).toBe(present);
           if (present) expect(row[field], `${boss.key}.${field}`).toEqual(src[field]);
         }
+        expect(row.reviewed, `${boss.key} reviewed`).toEqual(ESTIMATE.filter((f) => (src.reviewed ?? []).includes(f)));
       }
     });
 
     it('locks the manual prayerSwitching corrections', () => {
-      for (const key of ['barrows-chests', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'abyssal-sire']) {
+      for (const key of ['barrows-chests', 'dagannoth-prime', 'dagannoth-rex', 'dagannoth-supreme', 'abyssal-sire', 'kalphite-queen']) {
         expect(rowOf(key).prayerSwitching, key).toBe(true);
       }
-      // kalphite-queen + spindel corrected to false after review: their own grounding is a single standard overhead.
-      for (const key of ['commander-zilyana', 'hespori', 'kril-tsutsaroth', 'sarachnis', 'kalphite-queen', 'spindel']) {
+      // spindel etc. stay false after review: their own grounding is a single standard overhead.
+      for (const key of ['commander-zilyana', 'hespori', 'kril-tsutsaroth', 'sarachnis', 'spindel']) {
         expect(rowOf(key).prayerSwitching, key).toBe(false);
       }
       for (const key of ['calvarion', 'vetion', 'the-royal-titans']) {
@@ -238,7 +246,8 @@ describe('boss-mechanics.json', () => {
       expect(dist('movement')).toEqual({ low: 15, medium: 12, high: 21 });
       expect(dist('positioning')).toEqual({ low: 8, medium: 18, high: 22 });
       expect(dist('specialAttacks')).toEqual({ true: 33, false: 15 });
-      expect(dist('gearSwitching')).toEqual({ true: 9, false: 39 });
+      expect(dist('gearSwitching')).toEqual({ true: 12, false: 36 });
+      expect(dist('prayerSwitching')).toEqual({ true: 36, false: 32 });
       const none = mechanics.rows.filter((r) => ![...FEEL_LEVELS, ...FEEL_BOOLS].some((f) => Object.hasOwn(r, f)));
       expect(none).toHaveLength(23);
     });
@@ -280,6 +289,72 @@ describe('boss-mechanics.json', () => {
       expect(tokens.filter((t) => /^(complexity|movement|positioning|specialAttacks|gearSwitching)/.test(t))).toEqual([]);
       const obor = rowOf('obor');
       for (const f of [...FEEL_LEVELS, ...FEEL_BOOLS]) expect(Object.hasOwn(obor, f), f).toBe(false);
+    });
+  });
+
+  describe('per-field review sign-off (B6.5)', () => {
+    const APPROVED = {
+      'kalphite-queen': ['prayerSwitching'],
+      'dagannoth-prime': ['gearSwitching'],
+      'dagannoth-rex': ['gearSwitching'],
+      'dagannoth-supreme': ['gearSwitching'],
+      'tombs-of-amascut': ['gearSwitching'],
+      'tombs-of-amascut-expert-mode': ['gearSwitching'],
+      'kril-tsutsaroth': ['specialAttacks'],
+    };
+
+    it('locks exactly the seven approved sign-offs and nothing else', () => {
+      const reviewed = mechanics.rows.filter((r) => r.reviewed.length > 0);
+      expect(reviewed).toHaveLength(7);
+      for (const row of mechanics.rows) expect(row.reviewed, row.key).toEqual(APPROVED[row.key] ?? []);
+    });
+
+    const base = () => ({
+      keys: [{ key: 'x', wilderness: null, slayerTaskName: null, moneyMaking: [], source: 'https://e.test/x' }],
+      authored: { x: { prayerSwitching: true, specialAttacks: false } },
+      prayers: [],
+    });
+
+    it('builds the normal catalogue with boolean derived context on all 71 rows', () => {
+      const out = buildBossMechanics();
+      expect(out.rows).toHaveLength(71);
+      for (const row of out.rows) {
+        expect(typeof row.wilderness, row.key).toBe('boolean');
+        expect(typeof row.slayerTask, row.key).toBe('boolean');
+      }
+      expect(out.rows.filter((r) => r.wilderness)).toHaveLength(11);
+      expect(out.rows.filter((r) => r.slayerTask)).toHaveLength(41);
+      expect(out).toEqual(mechanics);
+    });
+
+    it('throws when a boss-keys row lacks wilderness or slayerTaskName', () => {
+      for (const field of ['wilderness', 'slayerTaskName']) {
+        const input = base();
+        delete input.keys[0][field];
+        expect(() => buildBossMechanics(input), field).toThrow(new RegExp(`"x".*${field}`));
+      }
+      expect(() => buildBossMechanics(base())).not.toThrow();
+    });
+
+    it('throws on an invalid reviewed entry, naming the boss and field', () => {
+      const cases = {
+        wilderness: ['wilderness'],
+        slayerTask: ['slayerTask'],
+        prayerStyles: ['prayerStyles'],
+        rewardGp: ['rewardGp'],
+        source: ['source'],
+        absent: ['gearSwitching'],
+        duplicate: ['specialAttacks', 'specialAttacks'],
+        nonString: [7],
+      };
+      for (const [name, list] of Object.entries(cases)) {
+        const input = base();
+        input.authored.x.reviewed = list;
+        expect(() => buildBossMechanics(input), name).toThrow(/x:/);
+      }
+      const ok = base();
+      ok.authored.x.reviewed = ['specialAttacks', 'prayerSwitching'];
+      expect(buildBossMechanics(ok).rows[0].reviewed).toEqual(['prayerSwitching', 'specialAttacks']);
     });
   });
 });

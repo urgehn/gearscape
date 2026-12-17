@@ -1,6 +1,6 @@
 {
   "generatedAt": "2026-12-17",
-  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making, wilderness from boss-keys wilderness, slayerTask from boss-keys slayerTaskName) come from in-repo data; wilderness and slayerTask are contextual booleans, not estimates. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra, complexity, movement, positioning, specialAttacks, gearSwitching) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. complexity, movement and positioning are low/medium/high levels; specialAttacks and gearSwitching are booleans. No wiki prose copied.",
+  "about": "GearScape's own boss-mechanics catalogue for future boss-to-boss similarity. Derived fields (prayerStyles from boss-prayers, rewardGp from boss-keys money-making, wilderness from boss-keys wilderness, slayerTask from boss-keys slayerTaskName) come from in-repo data; wilderness and slayerTask are contextual booleans, not estimates. The estimate[] fields (prayerSwitching, style, social, length, rewardExtra, complexity, movement, positioning, specialAttacks, gearSwitching) are GearScape's hand-authored judgements merged in from boss-mechanics-authored.json; a missing field means no claim. reviewed is a per-field list of signed-off estimate fields; [] means none signed off. length is a combat-encounter duration estimate and rewardExtra the non-gp reward profile (uniques, pet, progression); both are player-motivation metadata, not core-mechanic similarity. complexity, movement and positioning are low/medium/high levels; specialAttacks and gearSwitching are booleans. No wiki prose copied.",
   "estimate": [
     "prayerSwitching",
     "style",
@@ -42,7 +42,7 @@
           "page": "Abyssal Sire/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "alchemical-hydra",
@@ -73,7 +73,7 @@
           "page": "Alchemical Hydra/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "amoxliatl",
@@ -96,7 +96,7 @@
           "page": "Amoxliatl/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "araxxor",
@@ -125,7 +125,7 @@
           "page": "Araxxor/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "artio",
@@ -156,7 +156,7 @@
           "page": "Artio/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "barrows-chests",
@@ -184,7 +184,7 @@
           "page": "Barrows/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "brutus",
@@ -206,7 +206,7 @@
           "page": "Brutus/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "bryophyta",
@@ -228,7 +228,7 @@
           "page": "Bryophyta"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "callisto",
@@ -262,7 +262,7 @@
           "page": "Callisto"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "calvarion",
@@ -290,7 +290,7 @@
           "page": "Calvar'ion/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "cerberus",
@@ -321,7 +321,7 @@
           "page": "Cerberus/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "chambers-of-xeric",
@@ -373,7 +373,7 @@
           "page": "Great Olm"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "chambers-of-xeric-challenge-mode",
@@ -425,7 +425,7 @@
           "page": "Great Olm"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "chaos-elemental",
@@ -448,7 +448,7 @@
           "page": "Chaos Elemental/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "chaos-fanatic",
@@ -471,7 +471,7 @@
           "page": "Chaos Fanatic"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "commander-zilyana",
@@ -501,7 +501,7 @@
           "page": "Commander Zilyana/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "corporeal-beast",
@@ -529,7 +529,7 @@
           "page": "Corporeal Beast/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "crazy-archaeologist",
@@ -551,7 +551,7 @@
           "page": "Crazy archaeologist/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "dagannoth-prime",
@@ -573,14 +573,16 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Prime",
       "evidence": [
         {
           "page": "Dagannoth Kings/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     {
       "key": "dagannoth-rex",
@@ -603,14 +605,16 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Rex",
       "evidence": [
         {
           "page": "Dagannoth Kings/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     {
       "key": "dagannoth-supreme",
@@ -633,7 +637,7 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false,
+      "gearSwitching": true,
       "source": "https://oldschool.runescape.wiki/w/Dagannoth_Supreme",
       "evidence": [
         {
@@ -643,7 +647,9 @@
           "page": "Dagannoth Supreme"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     {
       "key": "deranged-archaeologist",
@@ -662,7 +668,7 @@
           "page": "Deranged archaeologist/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "doom-of-mokhaiotl",
@@ -688,7 +694,7 @@
           "page": "Doom of Mokhaiotl/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "duke-sucellus",
@@ -717,7 +723,7 @@
           "page": "Duke Sucellus/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "general-graardor",
@@ -748,7 +754,7 @@
           "page": "General Graardor/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "giant-mole",
@@ -778,7 +784,7 @@
           "page": "Giant Mole"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "grotesque-guardians",
@@ -807,7 +813,7 @@
           "page": "Grotesque Guardians/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "hespori",
@@ -831,7 +837,7 @@
           "page": "Hespori"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "kalphite-queen",
@@ -841,7 +847,7 @@
       "rewardGp": true,
       "wilderness": false,
       "slayerTask": true,
-      "prayerSwitching": false,
+      "prayerSwitching": true,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -859,7 +865,9 @@
           "page": "Kalphite Queen/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "prayerSwitching"
+      ]
     },
     {
       "key": "king-black-dragon",
@@ -887,7 +895,7 @@
           "page": "King Black Dragon/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "kraken",
@@ -915,7 +923,7 @@
           "page": "Kraken"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "kreearra",
@@ -944,7 +952,7 @@
           "page": "Kree'arra/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "kril-tsutsaroth",
@@ -974,7 +982,9 @@
           "page": "K'ril Tsutsaroth/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "specialAttacks"
+      ]
     },
     {
       "key": "lunar-chests",
@@ -992,7 +1002,7 @@
           "page": "Moons of Peril"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "mad-angel",
@@ -1011,7 +1021,7 @@
           "page": "Mad Angel/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "maggot-king",
@@ -1031,7 +1041,7 @@
           "page": "Maggot King/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "mimic",
@@ -1053,7 +1063,7 @@
           "page": "The Mimic"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "nex",
@@ -1083,7 +1093,7 @@
           "page": "Nex/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "nightmare",
@@ -1113,7 +1123,7 @@
           "page": "The Nightmare/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "phosanis-nightmare",
@@ -1144,7 +1154,7 @@
           "page": "Phosani's Nightmare/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "obor",
@@ -1166,7 +1176,7 @@
           "page": "Obor"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "phantom-muspah",
@@ -1200,7 +1210,7 @@
           "page": "Phantom Muspah"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "sarachnis",
@@ -1229,7 +1239,7 @@
           "page": "Sarachnis"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "scorpia",
@@ -1252,7 +1262,7 @@
           "page": "Scorpia/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "scurrius",
@@ -1282,7 +1292,7 @@
           "page": "Scurrius/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "shellbane-gryphon",
@@ -1300,7 +1310,7 @@
           "page": "Shellbane gryphon/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "skotizo",
@@ -1324,7 +1334,7 @@
           "page": "Skotizo/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "sol-heredit",
@@ -1355,7 +1365,7 @@
           "page": "Fortis Colosseum/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "spindel",
@@ -1389,7 +1399,7 @@
           "page": "Spindel/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "tempoross",
@@ -1404,7 +1414,7 @@
       ],
       "source": "https://oldschool.runescape.wiki/w/Tempoross",
       "evidence": [],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-gauntlet",
@@ -1434,7 +1444,7 @@
           "page": "Crystalline Hunllef"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-corrupted-gauntlet",
@@ -1464,7 +1474,7 @@
           "page": "Corrupted Hunllef"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-hueycoatl",
@@ -1490,7 +1500,7 @@
           "page": "The Hueycoatl/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-leviathan",
@@ -1521,7 +1531,7 @@
           "page": "The Leviathan/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-royal-titans",
@@ -1543,7 +1553,7 @@
           "page": "Royal Titans/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "the-whisperer",
@@ -1573,7 +1583,7 @@
           "page": "The Whisperer/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "theatre-of-blood",
@@ -1613,7 +1623,7 @@
           "page": "Xarpus"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "theatre-of-blood-hard-mode",
@@ -1653,7 +1663,7 @@
           "page": "Xarpus"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "thermonuclear-smoke-devil",
@@ -1680,7 +1690,7 @@
           "page": "Thermonuclear smoke devil/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "tombs-of-amascut",
@@ -1714,7 +1724,9 @@
           "page": "Zebak"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     {
       "key": "tombs-of-amascut-expert-mode",
@@ -1751,7 +1763,9 @@
           "page": "Zebak"
         }
       ],
-      "reviewed": false
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     {
       "key": "tzkal-zuk",
@@ -1783,7 +1797,7 @@
           "page": "Inferno/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "tztok-jad",
@@ -1814,7 +1828,7 @@
           "page": "TzTok-Jad"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "vardorvis",
@@ -1844,7 +1858,7 @@
           "page": "Vardorvis/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "venenatis",
@@ -1873,7 +1887,7 @@
           "page": "Venenatis"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "vetion",
@@ -1901,7 +1915,7 @@
           "page": "Vet'ion/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "vorkath",
@@ -1930,7 +1944,7 @@
           "page": "Vorkath/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "wintertodt",
@@ -1945,7 +1959,7 @@
       ],
       "source": "https://oldschool.runescape.wiki/w/Wintertodt",
       "evidence": [],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "yama",
@@ -1970,7 +1984,7 @@
           "page": "Yama/Strategies"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "zalcano",
@@ -1985,7 +1999,7 @@
       ],
       "source": "https://oldschool.runescape.wiki/w/Zalcano",
       "evidence": [],
-      "reviewed": false
+      "reviewed": []
     },
     {
       "key": "zulrah",
@@ -2016,7 +2030,7 @@
           "page": "Zulrah"
         }
       ],
-      "reviewed": false
+      "reviewed": []
     }
   ]
 }

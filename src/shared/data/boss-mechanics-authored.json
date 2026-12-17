@@ -20,12 +20,13 @@
     "length": "Typical duration of ONE normal combat encounter, two-bucket model (LENGTHS = short|long), null where too variable or the model does not fit. short = a single boss kill, seconds to ~2 min. long = a sustained, multi-stage/multi-wave encounter that is long by design: raids, the Gauntlet, wave-caves (Fight Caves / Inferno), the Colosseum, and notoriously long solo bosses. null = duration swings too hard with group size (mass vs solo), sits between the two buckets, or the combat-pace model does not transfer (skilling minigames, reward chests). Not a grind/collection-log total — one encounter.",
     "rewardExtra": "Reward PROFILE of the activity (REWARDS minus gp, which is the derived rewardGp). Array subset of [uniques, pet, progression]; empty/omitted = insufficient basis. uniques = signature unique drops people clearly farm the boss for. pet = the boss has a relevant pet drop. progression = yields a concrete account-progression unlock or BiS / near-BiS upgrade (capes that gate content, BiS gear, BiS rings/boots/gloves, raid gear, quest-gated unlocks). NOT marked just because a drop table exists. This is motivation metadata, NOT a combat-similarity signal (DD1: player motivation tier). ESTIMATE from model knowledge only — the wiki was not contacted (hard rule), so reward values are GearScape judgements, not verified facts.",
     "_note_length_weight_conflict": "B6.1 featuresOf weights `length` at MECHANIC_WEIGHT (3) and `rewardExtra` at CATEGORY_WEIGHT (1). Per DD1, length is a SECONDARY preference that must not alone create a strong mechanical match, and reward is player-motivation (not mechanical similarity at all). featuresOf is NOT modified this batch (per B6.3 instructions) and the catalogue is unwired from it, so authored length/reward change no scoring. The length=MECHANIC_WEIGHT placement is reported as an avvik for separate review.",
-    "complexity": "Mechanical complexity, NOT difficulty. How many distinct mechanics the player must actively track/respond to. low = tank-and-spank, one or two simple things (basic slayer bosses, KBD). medium = a handful of mechanics/phases (prayer flicks + a special or two + some movement; GWD, DKs, Vorkath). high = many interleaved mechanics/phases (raids, Inferno, Nex, DT2, Nightmare, Gauntlet). null = insufficient basis / too variable.",
-    "movement": "Active movement requirement during the fight. low = stand still / minimal (KBD, kraken, thermy, GWD). medium = regular repositioning / some dodging (Vorkath, Cerberus, wildy bosses). high = constant movement/dodging/kiting (Inferno, raids, Gauntlet, DT2, Nightmare). null = unknown.",
+    "complexity": "Mechanical complexity, NOT difficulty. How many distinct mechanics the player must actively track/respond to. low = tank-and-spank, one or two simple things (basic slayer bosses, KBD). medium = a handful of mechanics/phases (prayer flicks + a special or two + some movement; GWD, DKs, Vorkath; Duke Sucellus is the medium-tier DT2 boss). high = many interleaved mechanics/phases (raids, Inferno, Nex, DT2 (Vardorvis/Leviathan/Whisperer), Nightmare, Gauntlet). null = insufficient basis / too variable.",
+    "movement": "Active movement requirement during the fight. low = stand still / minimal (KBD, kraken, thermy, GWD). medium = regular repositioning / some dodging (Vorkath, Cerberus, wildy bosses; Duke Sucellus, the medium-tier DT2 boss). high = constant movement/dodging/kiting (Inferno, raids, Gauntlet, DT2 (Vardorvis/Leviathan/Whisperer), Nightmare). null = unknown.",
     "positioning": "Importance of SPATIAL positioning (safespots, tile precision, add/boss placement, stacking) — distinct from raw movement. low = position barely matters. medium = some positioning matters (lures, minion placement). high = precise positioning central (raid rooms, Olm, Verzik, Gauntlet tiles, Zuk pillar, Sire vents, Fight Caves safespot). null = unknown.",
-    "specialAttacks": "boolean. true = the boss has MEANINGFUL special-attack mechanics the player must respond to (Vorkath acid/spawn, Zulrah clouds/phases, Hydra specials, Cerberus triple+lava+ghosts, raid-boss specials, DT2 specials). false = only standard auto-attacks, no signature special to react to (KBD, mole, GWD generals, DKs, Barrows passive effects). NOT merely the existence of an attack animation. null = unsure.",
-    "gearSwitching": "boolean. true = the STANDARD kill REQUIRES switching combat style/gear mid-encounter (Zulrah range<->mage per phase; raids multi-style rooms; Gauntlet Hunllef range<->mage). false = single-style fight; any switching is optional DPS optimization (Vorkath, Hydra, Cerberus, GWD, DKs, DT2 mono+prayer). This is NOT prayer switching (that is prayerSwitching). null = unsure.",
-    "_feel_groups": "Raids/duos: author normal and CM/HM/Expert variants consistently (same feel). Skilling (tempoross/wintertodt/zalcano) and non-combat reward chests (lunar-chests): all five feel axes null — the combat-feel model does not apply. Thin/AFK bosses (kraken, thermy, KBD, mole): honest low/low/low/false/false. Obscure/brand-new bosses with thin mechanical knowledge: null (do not guess)."
+    "specialAttacks": "boolean. true = the boss has MEANINGFUL special-attack mechanics the player must respond to (Vorkath acid/spawn, Zulrah clouds/phases, Hydra specials, Cerberus triple+lava+ghosts, raid-boss specials, DT2 specials). false = only standard auto-attacks, no signature special to react to (KBD, mole, GWD generals, DKs, Barrows passive effects). NOT merely the existence of an attack animation. null = unsure. K'ril Tsutsaroth is specialAttacks=false as a deliberately reviewed exception: its prayer-draining hit is tank-through attrition (manage HP and re-flick the overhead, no dodge/reposition/style swap), so it stays with the uniform GWD-generals=false model rather than counting as a reactive special.",
+    "gearSwitching": "boolean. true = the STANDARD kill REQUIRES switching combat style/gear mid-encounter (Zulrah range<->mage per phase; raids multi-style rooms; Gauntlet Hunllef range<->mage). false = single-style fight; any switching is optional DPS optimization (Vorkath, Hydra, Cerberus, GWD, DT2 mono+prayer). This is NOT prayer switching (that is prayerSwitching). null = unsure. SCOPE: the unit of analysis is the standard trip, not a single sub-target. The Dagannoth Kings are gearSwitching=true (reviewed) because immunity-gating forces different combat styles across a standard trip — Rex takes only melee, Prime only magic, Supreme only ranged — so the tribrid is required, not optional. Tombs of Amascut and Expert Tombs of Amascut are gearSwitching=true as a deliberately reviewed estimate: it is the softest of the raid trues (a mono-ranged run is largely viable) but authored true for raid feel-group consistency and genuine multi-room multi-style over a full raid.",
+    "_feel_groups": "Raids/duos: author normal and CM/HM/Expert variants consistently (same feel). Skilling (tempoross/wintertodt/zalcano) and non-combat reward chests (lunar-chests): all five feel axes null — the combat-feel model does not apply. Thin/AFK bosses (kraken, thermy, KBD, mole): honest low/low/low/false/false. Obscure/brand-new bosses with thin mechanical knowledge: null (do not guess). NULL MEANING: a null (omitted) feel axis means either insufficient mechanical knowledge OR a deliberate low-relevance restraint decision (a well-understood but low-relevance boss left unauthored on purpose — e.g. older wilderness bosses, F2P one-off giants); in both cases it is \"no claim\", never a negative signal.",
+    "_reviewed_note": "reviewed is a per-field human sign-off list (B6.5): it names the authored estimate fields a human has checked and approved against this rubric. It does NOT mean official verification or absolute correctness, and an unreviewed value is NOT missing data. Only present (non-null) authored estimate fields may appear; derived fields (prayerStyles, rewardGp, wilderness, slayerTask) are never reviewed through this list. An empty or absent list means no authored value on that row has been signed off. Passing the automated tests does not make a value reviewed."
   },
   "rows": {
     "abyssal-sire": {
@@ -264,7 +265,10 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false
+      "gearSwitching": true,
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     "dagannoth-rex": {
       "prayerSwitching": true,
@@ -279,7 +283,10 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false
+      "gearSwitching": true,
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     "dagannoth-supreme": {
       "prayerSwitching": true,
@@ -294,7 +301,10 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false
+      "gearSwitching": true,
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     "deranged-archaeologist": {
       "prayerSwitching": false,
@@ -378,7 +388,7 @@
       ]
     },
     "kalphite-queen": {
-      "prayerSwitching": false,
+      "prayerSwitching": true,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -389,7 +399,10 @@
       "movement": "low",
       "positioning": "low",
       "specialAttacks": false,
-      "gearSwitching": false
+      "gearSwitching": false,
+      "reviewed": [
+        "prayerSwitching"
+      ]
     },
     "king-black-dragon": {
       "prayerSwitching": false,
@@ -449,7 +462,10 @@
       "movement": "low",
       "positioning": "medium",
       "specialAttacks": false,
-      "gearSwitching": false
+      "gearSwitching": false,
+      "reviewed": [
+        "specialAttacks"
+      ]
     },
     "lunar-chests": {
       "prayerSwitching": false,
@@ -762,7 +778,10 @@
       "movement": "high",
       "positioning": "high",
       "specialAttacks": true,
-      "gearSwitching": true
+      "gearSwitching": true,
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     "tombs-of-amascut-expert-mode": {
       "prayerSwitching": true,
@@ -777,7 +796,10 @@
       "movement": "high",
       "positioning": "high",
       "specialAttacks": true,
-      "gearSwitching": true
+      "gearSwitching": true,
+      "reviewed": [
+        "gearSwitching"
+      ]
     },
     "tzkal-zuk": {
       "prayerSwitching": true,
