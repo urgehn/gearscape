@@ -317,12 +317,15 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
   }
 
   // The player's stated long-term preferences (A), merged key by key: a patch sets or changes the
-  // keys it names and leaves the rest. Only the player's own choices reach here.
+  // keys it names and leaves the rest. A key given as null is cleared (back to "no preference"), so
+  // a "No preference" choice in the UI has an effect. Only the player's own choices reach here.
   async function setPlaystylePreferences(id, patch) {
     const existing = accounts.get(id);
     if (!existing) return null;
     const current = playstyleOf(existing);
-    return storePlaystyle(existing, { ...current, preferences: { ...current.preferences, ...cleanPreferences(patch) } });
+    const next = { ...current.preferences, ...cleanPreferences(patch) };
+    if (isPlainObject(patch)) for (const [key, value] of Object.entries(patch)) if (value === null) delete next[key];
+    return storePlaystyle(existing, { ...current, preferences: next });
   }
 
   // One decision about a boss (C), stamped with the time and appended to the log (deduped, sorted,

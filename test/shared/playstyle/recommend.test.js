@@ -48,10 +48,11 @@ describe('decision suppression', () => {
     expect(laneKeys(lanes.ready)).toContain('b');
   });
 
-  it('already doing is excluded from suggestions entirely (a state, not a decision)', () => {
-    const { lanes, counts } = buildRecommendations({ rows, playstyle: { doing: ['b'] } });
+  it('already doing is excluded from suggestions but listed in its own doing list', () => {
+    const { lanes, doing, counts } = buildRecommendations({ rows, playstyle: { doing: ['b'] } });
     const everywhere = [...lanes.ready, ...lanes.almost, ...lanes.discovery, ...lanes.snoozed].map((r) => r.key);
     expect(everywhere).not.toContain('b');
+    expect(doing.map((d) => d.key)).toEqual(['b']);
     expect(counts.doing).toBe(1);
   });
 });

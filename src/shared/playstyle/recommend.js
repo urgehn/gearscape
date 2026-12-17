@@ -89,13 +89,14 @@ export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
   const ready = [];
   const almost = [];
   const snoozed = [];
+  const doingRecs = [];
   const discoveryPool = [];
   let suppressedCount = 0;
-  let doingCount = 0;
 
   for (const row of rows) {
     const key = row.key;
-    if (doingSet.has(key)) { doingCount += 1; continue; } // already doing: never a suggestion
+    // Already doing: never a suggestion, but surfaced in its own list so the player can un-mark it.
+    if (doingSet.has(key)) { doingRecs.push({ key, name: row.name, image: row.image ?? null }); continue; }
     if (fold.rejected.has(key)) { suppressedCount += 1; continue; } // rejected: gone from every lane
 
     const traits = traitsOf(key);
@@ -131,15 +132,17 @@ export function buildRecommendations({ rows = [], playstyle = {} } = {}) {
   const laneKeys = new Set([...ready, ...almost].map((r) => r.key));
   const discovery = diversify(discoveryPool.filter((r) => !laneKeys.has(r.key) && !r.favourite), DISCOVERY_SIZE);
 
+  doingRecs.sort((a, b) => (a.name ?? a.key).localeCompare(b.name ?? b.key));
   return {
     cold,
     lanes: { ready, almost, discovery, snoozed },
+    doing: doingRecs,
     counts: {
       ready: ready.length,
       almost: almost.length,
       discovery: discovery.length,
       snoozed: snoozed.length,
-      doing: doingCount,
+      doing: doingRecs.length,
       suppressed: suppressedCount,
     },
   };

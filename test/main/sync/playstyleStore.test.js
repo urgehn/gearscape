@@ -75,6 +75,12 @@ describe('playstyle store setters', () => {
     expect(reloaded.get('hash-9').manual.playstyle.preferences).toEqual({ style: 'ranged', social: 'solo' });
   });
 
+  it('clears a single preference axis when the patch gives it as null', async () => {
+    await store.setPlaystylePreferences('hash-9', { style: 'magic', social: 'solo' });
+    await store.setPlaystylePreferences('hash-9', { style: null }); // "No preference" for style
+    expect(playstyle().preferences).toEqual({ social: 'solo' });
+  });
+
   it('appends a stamped decision and refuses a malformed one', async () => {
     clock = T0 + 1000;
     await store.appendPlaystyleDecision('hash-9', { target: 'zulrah', action: 'accept' });
