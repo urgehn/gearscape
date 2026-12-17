@@ -5311,3 +5311,44 @@ describe('engines: paywall gating', () => {
     expect(await open.engines.chooseSlayerSetup(open.id, VORKATH)).toBe(true);
   });
 });
+
+describe('playstyle view', () => {
+  it('is null for an account the store does not know', async () => {
+    const { engines } = world({ account: holding('mid') });
+    expect(await engines.playstyle('rsn:nobody')).toBeNull();
+    expect(await engines.playstyle(null)).toBeNull();
+  });
+
+  it('turns the boss rows into lanes on top of the stored playstyle', async () => {
+    const account = holding('mid');
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
+    const { engines, id } = world({ account });
+
+    const base = await engines.playstyle(id);
+    expect(base.accountId).toBe(id);
+    expect(base.cold).toBe(true); // nothing stored yet
+    expect(Object.keys(base.lanes).sort()).toEqual(['almost', 'discovery', 'ready', 'snoozed']);
+    expect(base.counts.ready + base.counts.almost + base.counts.discovery).toBeGreaterThan(0);
+    // At cold start every surfaced boss explains itself with facts only.
+    for (const rec of [...base.lanes.ready, ...base.lanes.almost, ...base.lanes.discovery]) {
+      expect(rec.why.every((l) => l.register === 'fact')).toBe(true);
+    }
+  });
+
+  it('drops an already-doing boss from the lanes without busting the boss cache', async () => {
+    const account = holding('mid');
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
+    const { engines, id } = world({ account });
+
+    const base = await engines.playstyle(id);
+    const someKey = [...base.lanes.ready, ...base.lanes.almost, ...base.lanes.discovery][0].key;
+    // Editing playstyle in place: accountDataKey excludes it, so bosses() serves the same cached rows.
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [someKey] };
+    const after = await engines.playstyle(id);
+
+    const everywhere = [...after.lanes.ready, ...after.lanes.almost, ...after.lanes.discovery, ...after.lanes.snoozed].map((r) => r.key);
+    expect(everywhere).not.toContain(someKey);
+    expect(after.counts.doing).toBe(1);
+    expect(after.cold).toBe(false);
+  });
+});

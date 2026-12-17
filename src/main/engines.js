@@ -34,6 +34,8 @@ import { buildOwnedPool, liveIds } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { isTasteBoss } from '../shared/licensing/freeTier.js';
+import { emptyPlaystyle } from '../shared/playstyle/model.js';
+import { buildRecommendations } from '../shared/playstyle/recommend.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -1980,5 +1982,26 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return lines;
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus };
+  // The Personal Playstyle Advisor's view for an account: the boss rows (as the Bosses view sees
+  // them) turned into ready / almost / discovery lanes and a snoozed list by the pure recommendation
+  // core, on top of the account's stored playstyle. → PlaystyleView | null (no such account).
+  //   { accountId, preferences, cold, lanes: { ready, almost, discovery, snoozed }, counts,
+  //     dataAt, missing } — dataAt/missing come straight from the boss list so the view can show the
+  //   same freshness state. Reading manual.playstyle never busts the boss cache (accountDataKey).
+  async function playstyle(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const view = await bosses(accountId);
+    const stored = account.manual.playstyle ?? emptyPlaystyle();
+    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: stored });
+    return {
+      accountId: account.id,
+      preferences: stored.preferences ?? {},
+      ...built,
+      dataAt: view?.dataAt ?? null,
+      missing: view?.missing ?? [],
+    };
+  }
+
+  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
 }
