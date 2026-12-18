@@ -168,7 +168,7 @@ describe('boss-mechanics.json', () => {
     it('locks the coverage counts over all 71 keys', () => {
       expect(mechanics.rows).toHaveLength(71);
       const count = (field) => mechanics.rows.filter((r) => Object.hasOwn(r, field)).length;
-      expect(count('prayerSwitching')).toBe(68);
+      expect(count('prayerSwitching')).toBe(70);
       expect(count('style')).toBe(6);
       expect(count('social')).toBe(63);
       expect(count('length')).toBe(63);
@@ -198,8 +198,14 @@ describe('boss-mechanics.json', () => {
       for (const key of ['commander-zilyana', 'hespori', 'kril-tsutsaroth', 'sarachnis', 'spindel']) {
         expect(rowOf(key).prayerSwitching, key).toBe(false);
       }
-      for (const key of ['calvarion', 'vetion', 'the-royal-titans']) {
+      for (const key of ['the-royal-titans']) {
         expect(Object.hasOwn(rowOf(key), 'prayerSwitching'), key).toBe(false);
+      }
+    });
+
+    it('treats the six Wilderness demi-bosses consistently (reconciled 2026-12-18): all prayerSwitching=false', () => {
+      for (const key of ['callisto', 'artio', 'venenatis', 'spindel', 'vetion', 'calvarion']) {
+        expect(rowOf(key).prayerSwitching, key).toBe(false);
       }
     });
 
@@ -247,7 +253,7 @@ describe('boss-mechanics.json', () => {
       expect(dist('positioning')).toEqual({ low: 8, medium: 18, high: 22 });
       expect(dist('specialAttacks')).toEqual({ true: 33, false: 15 });
       expect(dist('gearSwitching')).toEqual({ true: 12, false: 36 });
-      expect(dist('prayerSwitching')).toEqual({ true: 36, false: 32 });
+      expect(dist('prayerSwitching')).toEqual({ true: 34, false: 36 });
       const none = mechanics.rows.filter((r) => ![...FEEL_LEVELS, ...FEEL_BOOLS].some((f) => Object.hasOwn(r, f)));
       expect(none).toHaveLength(23);
     });

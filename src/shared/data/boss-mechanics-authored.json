@@ -14,7 +14,7 @@
     "gearSwitching"
   ],
   "rubric": {
-    "prayerSwitching": "true iff the STANDARD kill requires using more than one overhead protection prayer during a normal encounter — within a fight (flick to match alternating attacks) or across sequential sub-targets/phases fought in one trip. false iff a single overhead suffices the whole fight, including 'pick one method/gear' bosses and GWD-style fights where you pray the boss's one style throughout. null where the basis is genuinely insufficient. Seeded from within-part multi-prayer, then every row reviewed by hand; known sequential cases (Barrows brothers, the Dagannoth Kings trio, Kalphite Queen two phases, Abyssal Sire phases) corrected to true; within-part false-positives where you still pray one overhead (e.g. Sarachnis) corrected to false.",
+    "prayerSwitching": "true iff the STANDARD kill requires using more than one overhead protection prayer during a normal encounter — within a fight (flick to match alternating attacks) or across sequential sub-targets/phases fought in one trip. false iff a single overhead suffices the whole fight, including 'pick one method/gear' bosses and GWD-style fights where you pray the boss's one style throughout. null where the basis is genuinely insufficient. Seeded from within-part multi-prayer, then every row reviewed by hand; known sequential cases (Barrows brothers, the Dagannoth Kings trio, Kalphite Queen two phases, Abyssal Sire phases) corrected to true; within-part false-positives where you still pray one overhead (e.g. Sarachnis) corrected to false. The Wilderness demi-bosses (Callisto/Artio, Venenatis/Spindel, Vet'ion/Calvar'ion) are all false on one consistent rule (reconciled 2026-12-18): each is a single-overhead tank fight whose secondary damage does not force an overhead switch — Callisto/Artio's stomp AoE is mitigated by the melee overhead and distance, Venenatis/Spindel's intermittent magic/web is held under one overhead (Protect from Melee, or Protect from Magic when ranged), and Vet'ion/Calvar'ion's lightning is avoided by movement, not prayer. The deciding criterion is a REQUIRED protection-prayer switch in the standard kill, never an optional alternative gear/prayer method a player may choose instead.",
     "style": "The player's own attack style the standard kill is built around (melee|ranged|magic|mixed). null where the boss is commonly killed with more than one style at the player's choice (most bosses) — restraint over coverage. Mirrors traits.js exactly where traits sets it (no contradiction).",
     "social": "solo (standard kill is solo), group (content designed for / requiring a team: raids, duo bosses, public mass activities), either (commonly done both solo and grouped). null where unsure. Mirrors traits.js group set exactly.",
     "length": "Typical duration of ONE normal combat encounter, two-bucket model (LENGTHS = short|long), null where too variable or the model does not fit. short = a single boss kill, seconds to ~2 min. long = a sustained, multi-stage/multi-wave encounter that is long by design: raids, the Gauntlet, wave-caves (Fight Caves / Inferno), the Colosseum, and notoriously long solo bosses. null = duration swings too hard with group size (mass vs solo), sits between the two buckets, or the combat-pace model does not transfer (skilling minigames, reward chests). Not a grind/collection-log total — one encounter.",
@@ -85,7 +85,7 @@
       "gearSwitching": false
     },
     "artio": {
-      "prayerSwitching": true,
+      "prayerSwitching": false,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -124,7 +124,7 @@
       ]
     },
     "callisto": {
-      "prayerSwitching": true,
+      "prayerSwitching": false,
       "social": "either",
       "length": "short",
       "rewardExtra": [
@@ -139,6 +139,7 @@
       "gearSwitching": false
     },
     "calvarion": {
+      "prayerSwitching": false,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -864,6 +865,7 @@
       "gearSwitching": false
     },
     "vetion": {
+      "prayerSwitching": false,
       "social": "either",
       "length": "short",
       "rewardExtra": [

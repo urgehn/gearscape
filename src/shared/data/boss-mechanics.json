@@ -137,7 +137,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
-      "prayerSwitching": true,
+      "prayerSwitching": false,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -240,7 +240,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
-      "prayerSwitching": true,
+      "prayerSwitching": false,
       "social": "either",
       "length": "short",
       "rewardExtra": [
@@ -272,6 +272,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
+      "prayerSwitching": false,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -1897,6 +1898,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
+      "prayerSwitching": false,
       "social": "either",
       "length": "short",
       "rewardExtra": [
