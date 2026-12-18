@@ -4,17 +4,21 @@
 //
 //   beta   (X.Y.Z-beta.N) -> GitHub prerelease  (never served by releases/latest)
 //   stable (X.Y.Z)        -> normal release     (served by releases/latest)
-import { readFileSync, appendFileSync } from 'node:fs';
+import { readFileSync, appendFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
 
-export function resolveReleaseContract({ tag, version, channel, eventName, refType, refName } = {}) {
+export function intrinsicChannel(version) {
   if (typeof version !== 'string' || !VERSION_RE.test(version)) {
     throw new Error(`unsupported version '${version ?? ''}' - expected X.Y.Z or X.Y.Z-beta.N`);
   }
-  const intrinsic = version.includes('-beta.') ? 'beta' : 'stable';
+  return version.includes('-beta.') ? 'beta' : 'stable';
+}
+
+export function resolveReleaseContract({ tag, version, channel, eventName, refType, refName } = {}) {
+  const intrinsic = intrinsicChannel(version);
   // A manual dispatch runs on whichever ref was picked in "Use workflow from", and inputs.tag is
   // only a string, so the tag input alone proves nothing. Require the run itself to be on that tag.
   if (eventName === 'workflow_dispatch') {
@@ -41,6 +45,19 @@ export function resolveReleaseContract({ tag, version, channel, eventName, refTy
   };
 }
 
+// True only when this module is the process entry point. Compares the real (symlink/junction-
+// resolved) path on BOTH sides: otherwise import.meta.url resolves to the real path while
+// process.argv[1] keeps the path as invoked, so a repo reached through a junction, subst or
+// symlink would make the check false and the script would silently not run (fail open).
+export function isEntryPoint(metaUrl) {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(fileURLToPath(metaUrl)) === realpathSync(process.argv[1]);
+  } catch {
+    return false;
+  }
+}
+
 function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const tag = process.env.RELEASE_TAG || process.argv[2];
@@ -63,5 +80,4 @@ function main() {
   }
 }
 
-const entry = process.argv[1] ? resolve(process.argv[1]) : '';
-if (entry && resolve(fileURLToPath(import.meta.url)) === entry) main();
+if (isEntryPoint(import.meta.url)) main();

@@ -10,8 +10,8 @@
     "dev": "node scripts/dev.mjs",
     "start": "node scripts/dev.mjs",
     "package": "npm run build && electron-builder --dir",
-    "make": "npm run build && electron-builder",
-    "publish": "npm run build && electron-builder --publish always",
+    "make": "npm run build && electron-builder --publish never",
+    "publish": "node scripts/local-publish-guard.mjs && npm run build && electron-builder --publish always",
     "test": "vitest run",
     "smoke": "node scripts/smoke.mjs"
   },

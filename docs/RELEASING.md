@@ -14,7 +14,7 @@ Releases are published only by the `release` GitHub Actions workflow. It runs wh
 
 Because every beta is a prerelease, `https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe` (the README stable link) can never resolve to a beta. GitHub's `releases/latest` skips prereleases. The updater is unchanged: beta users get prereleases, stable users get only stable releases, and downgrades stay disabled.
 
-A local `npm run publish` creates only a draft (the default in `electron-builder.yml`), which is not public.
+Local `npm run publish` is blocked for a beta version: it exits before building and points the maintainer to the `release` GitHub Actions workflow, so a beta can never be published without the prerelease flag. For a stable version it still creates only a draft (the default in `electron-builder.yml`), which is not public.
 
 ## First beta release
 
