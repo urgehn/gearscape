@@ -214,12 +214,13 @@ describe('boss-mechanics.json', () => {
     });
 
     it('never contradicts traits.js (test 10)', async () => {
-      const { BOSS_TRAITS } = await import('../../../src/shared/playstyle/traits.js');
+      const { BOSS_TRAITS, TRAIT_OVERRIDES } = await import('../../../src/shared/playstyle/traits.js');
       let compared = 0;
       for (const [key, traits] of Object.entries(BOSS_TRAITS)) {
         const row = rowOf(key);
         if (!row) continue;
         for (const field of ['style', 'social']) {
+          if (TRAIT_OVERRIDES[key]?.[field]) continue; // an intentional, documented override is allowed (findTraitConflicts audits it)
           if (traits[field] != null && Object.hasOwn(row, field)) {
             expect(row[field], `${key}.${field}`).toBe(traits[field]);
             compared += 1;

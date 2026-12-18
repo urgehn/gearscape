@@ -40,3 +40,10 @@ export const BOSS_TRAITS = Object.freeze({
 export function traitsOf(key) {
   return BOSS_TRAITS[key] ?? {};
 }
+
+// Narrow, auditable manual↔catalogue overrides. An entry declares an INTENTIONAL disagreement:
+// the manual value stays authoritative, and the recorded catalogue value + reason make it auditable.
+// Shape: { [bossKey]: { [axis]: { manual, catalogue, reason } } }. Empty today (no disagreements).
+// findTraitConflicts (catalogueTraits.js) fails CI on an undocumented conflict, a stale entry
+// (no longer disagrees) or a mismatched entry (recorded values no longer match the data).
+export const TRAIT_OVERRIDES = Object.freeze({});

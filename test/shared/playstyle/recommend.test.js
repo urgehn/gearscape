@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { readyOrder } from '../../../src/shared/bosses/readyRank.js';
 import { DISCOVERY_SIZE, buildRecommendations, isColdStart } from '../../../src/shared/playstyle/recommend.js';
+import { combinedTraits } from '../../../src/shared/playstyle/catalogueTraits.js';
+import { traitsOf } from '../../../src/shared/playstyle/traits.js';
 
 const row = (key, state, extra = {}) => ({ key, name: key, state, tier: extra.tier ?? 't1', wilderness: false, onTask: false, ...extra });
 const dec = (ts, target, action, reason) => ({ ts, target, action, ...(reason ? { reason } : {}) });
@@ -231,5 +233,16 @@ describe('long-term goals lane (Elite+ caution)', () => {
   it('orders longTerm easiest tier first', () => {
     const { lanes } = out([row('a', 'caution', { tier: 'Grandmaster' }), row('b', 'caution', { tier: 'Elite' }), row('c', 'caution', { tier: 'Master' })]);
     expect(laneKeys(lanes.longTerm)).toEqual(['b', 'c', 'a']);
+  });
+});
+
+describe('A2 scoring isolation: the catalogue is not wired into scoring', () => {
+  it('a catalogue length is available in the adapter but does NOT affect the recommendation score', () => {
+    expect(combinedTraits('cerberus').length).toBe('short');
+    expect(traitsOf('cerberus').length).toBeUndefined();
+    const rows = [row('cerberus', 'caution')];
+    const base = buildRecommendations({ rows }).lanes.almost[0].score;
+    const withPref = buildRecommendations({ rows, playstyle: { preferences: { length: 'short' } } }).lanes.almost[0].score;
+    expect(withPref).toBe(base);
   });
 });
