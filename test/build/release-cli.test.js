@@ -23,6 +23,9 @@ function run(env) {
   const clean = { ...process.env };
   delete clean.RELEASE_TAG;
   delete clean.RELEASE_CHANNEL;
+  delete clean.RELEASE_EVENT;
+  delete clean.RELEASE_REF_TYPE;
+  delete clean.RELEASE_REF_NAME;
   return spawnSync(process.execPath, [script], {
     cwd: root,
     encoding: 'utf8',
@@ -49,6 +52,18 @@ describe('release-contract CLI seam', () => {
     const r = run({ RELEASE_TAG: `v${version}`, RELEASE_CHANNEL: wrong });
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain(`channel '${wrong}'`);
+    expect(fs.readFileSync(outFile, 'utf8')).toBe('');
+  });
+
+  it('dispatch from a branch: non-zero exit, stderr message, GITHUB_OUTPUT untouched', () => {
+    const r = run({
+      RELEASE_EVENT: 'workflow_dispatch',
+      RELEASE_REF_TYPE: 'branch',
+      RELEASE_REF_NAME: 'main',
+      RELEASE_TAG: `v${version}`,
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr.trim().length).toBeGreaterThan(0);
     expect(fs.readFileSync(outFile, 'utf8')).toBe('');
   });
 });

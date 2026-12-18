@@ -44,3 +44,55 @@ describe('resolveReleaseContract', () => {
     expect(() => resolveReleaseContract({ tag: 'v2.4.2', version: '2.4.2', channel: 'nightly' })).toThrow(/channel 'nightly'/);
   });
 });
+
+// Ref integrity (R1.2). Every case uses made-up versions, never package.json, so these stay
+// valid whatever version the repo is at.
+describe('resolveReleaseContract ref integrity', () => {
+  const push = (v) => ({ eventName: 'push', refType: 'tag', refName: `v${v}`, tag: `v${v}`, version: v, channel: '' });
+  const dispatch = (v, channel) => ({
+    eventName: 'workflow_dispatch', refType: 'tag', refName: `v${v}`, tag: `v${v}`, version: v, channel,
+  });
+
+  it('1. valid beta tag push', () => {
+    expect(resolveReleaseContract(push('1.2.3-beta.1'))).toEqual({ channel: 'beta', releaseType: 'prerelease' });
+  });
+  it('2. valid stable tag push', () => {
+    expect(resolveReleaseContract(push('1.2.3'))).toEqual({ channel: 'stable', releaseType: 'release' });
+  });
+  it('3. valid beta dispatch from the matching tag', () => {
+    expect(resolveReleaseContract(dispatch('1.2.3-beta.1', 'beta'))).toEqual({ channel: 'beta', releaseType: 'prerelease' });
+  });
+  it('4. valid stable dispatch from the matching tag', () => {
+    expect(resolveReleaseContract(dispatch('1.2.3', 'stable'))).toEqual({ channel: 'stable', releaseType: 'release' });
+  });
+  it('5. dispatch from a branch with a valid-looking tag is rejected', () => {
+    expect(() => resolveReleaseContract({
+      eventName: 'workflow_dispatch', refType: 'branch', refName: 'main',
+      tag: 'v1.2.3-beta.1', version: '1.2.3-beta.1', channel: 'beta',
+    })).toThrow(/must be started from a tag ref, not 'branch'/);
+  });
+  it('6. dispatch from a different tag is rejected', () => {
+    expect(() => resolveReleaseContract({
+      eventName: 'workflow_dispatch', refType: 'tag', refName: 'v9.9.9',
+      tag: 'v1.2.3-beta.1', version: '1.2.3-beta.1', channel: 'beta',
+    })).toThrow(/selected ref 'v9.9.9' does not match the supplied tag 'v1.2.3-beta.1'/);
+  });
+  it('7. tag/version mismatch is rejected (push and dispatch)', () => {
+    expect(() => resolveReleaseContract({ ...push('1.2.3'), tag: 'v1.2.4', refName: 'v1.2.4' }))
+      .toThrow(/does not match package version/);
+    expect(() => resolveReleaseContract({ ...dispatch('1.2.3', 'stable'), tag: 'v1.2.4', refName: 'v1.2.4' }))
+      .toThrow(/does not match package version/);
+  });
+  it('8. channel/version mismatch is rejected', () => {
+    expect(() => resolveReleaseContract(dispatch('1.2.3', 'beta'))).toThrow(/stable release but channel 'beta'/);
+    expect(() => resolveReleaseContract(dispatch('1.2.3-beta.1', 'stable'))).toThrow(/beta release but channel 'stable'/);
+  });
+  it('a plain call with no event context behaves as before (no ref checks)', () => {
+    expect(resolveReleaseContract({ tag: 'v1.2.3', version: '1.2.3', channel: 'stable' }))
+      .toEqual({ channel: 'stable', releaseType: 'release' });
+  });
+  it('a missing ref context on dispatch is rejected', () => {
+    expect(() => resolveReleaseContract({ eventName: 'workflow_dispatch', tag: 'v1.2.3', version: '1.2.3', channel: 'stable' }))
+      .toThrow(/must be started from a tag ref/);
+  });
+});

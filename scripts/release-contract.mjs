@@ -10,11 +10,21 @@ import { dirname, join, resolve } from 'node:path';
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-beta\.\d+)?$/;
 
-export function resolveReleaseContract({ tag, version, channel } = {}) {
+export function resolveReleaseContract({ tag, version, channel, eventName, refType, refName } = {}) {
   if (typeof version !== 'string' || !VERSION_RE.test(version)) {
     throw new Error(`unsupported version '${version ?? ''}' - expected X.Y.Z or X.Y.Z-beta.N`);
   }
   const intrinsic = version.includes('-beta.') ? 'beta' : 'stable';
+  // A manual dispatch runs on whichever ref was picked in "Use workflow from", and inputs.tag is
+  // only a string, so the tag input alone proves nothing. Require the run itself to be on that tag.
+  if (eventName === 'workflow_dispatch') {
+    if (refType !== 'tag') {
+      throw new Error(`workflow_dispatch must be started from a tag ref, not '${refType ?? ''}'`);
+    }
+    if (refName !== tag) {
+      throw new Error(`the selected ref '${refName ?? ''}' does not match the supplied tag '${tag ?? ''}'`);
+    }
+  }
   if (tag !== `v${version}`) {
     throw new Error(
       `tag '${tag ?? ''}' does not match package version '${version}' (expected 'v${version}')`,
@@ -35,9 +45,14 @@ function main() {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const tag = process.env.RELEASE_TAG || process.argv[2];
   const channel = process.env.RELEASE_CHANNEL || process.argv[3] || undefined;
+  const eventName = process.env.RELEASE_EVENT;
+  const refType = process.env.RELEASE_REF_TYPE;
+  const refName = process.env.RELEASE_REF_NAME;
   try {
     const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-    const { releaseType } = resolveReleaseContract({ tag, version, channel });
+    const { releaseType } = resolveReleaseContract({
+      tag, version, channel, eventName, refType, refName,
+    });
     console.log(`releaseType=${releaseType}`);
     if (process.env.GITHUB_OUTPUT) {
       appendFileSync(process.env.GITHUB_OUTPUT, `releaseType=${releaseType}\n`);

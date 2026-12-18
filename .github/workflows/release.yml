@@ -6,7 +6,9 @@
 # Release contract (scripts/release-contract.mjs, docs/RELEASING.md): the tag must equal
 # v<package.json version>, and the channel must match the version. X.Y.Z-beta.N is published as a
 # GitHub prerelease, X.Y.Z as a normal release, so releases/latest never serves a beta. Any
-# mismatch fails the first step, before anything is built or published.
+# mismatch fails the first step, before anything is built or published. A manual dispatch must
+# also be started from the tag itself: the selected ref has to be a tag equal to the supplied
+# tag, so the checked-out commit is always the tag's commit. A branch dispatch is rejected.
 #
 # GITHUB_TOKEN exists only inside this job. It is handed to electron-builder for the publish
 # step and is never bundled into the installed app.
@@ -53,6 +55,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_EVENT: ${{ github.event_name }}
+          RELEASE_REF_TYPE: ${{ github.ref_type }}
+          RELEASE_REF_NAME: ${{ github.ref_name }}
 
       - name: Install dependencies
         run: npm ci

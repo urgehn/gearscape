@@ -32,6 +32,9 @@ describe('release workflow wiring', () => {
     expect(steps[contract].id).toBe('contract');
     expect(steps[contract].env.RELEASE_TAG).toContain('inputs.tag');
     expect(steps[contract].env.RELEASE_CHANNEL).toContain('inputs.channel');
+    expect(steps[contract].env.RELEASE_EVENT).toContain('github.event_name');
+    expect(steps[contract].env.RELEASE_REF_TYPE).toContain('github.ref_type');
+    expect(steps[contract].env.RELEASE_REF_NAME).toContain('github.ref_name');
     for (const later of [install, test, build, publish]) {
       expect(later).toBeGreaterThan(contract);
     }
