@@ -10,7 +10,7 @@ Releases are published only by the `release` GitHub Actions workflow. It runs wh
 - The tag must equal `v` plus the package version, for example `v2.4.2-beta.1`. electron-builder tags the release from `package.json`, so a different tag would publish to the wrong place.
 - The channel must match the version. A beta version cannot be released as stable, and a stable version cannot be released as beta. On a tag push the channel is derived from the version.
 - A manual dispatch is only accepted when it is started from the tag itself. The "Use workflow from" ref must be a tag, and it must equal the tag you type in. A branch dispatch, or a tag that differs from the selected ref, is rejected in the first step. This guarantees the built commit is the tagged commit.
-- A beta is published as a GitHub **prerelease**. A stable is published as a normal **release**. The workflow passes this to electron-builder as `-c.publish.releaseType=...`.
+- A beta is published as a GitHub **prerelease**. A stable is published as a normal **release**. The workflow passes this to electron-builder as `-c.publish.releaseType=...`. It also passes the electron-builder publish channel derived from the version: beta maps to `beta` (publishes `beta.yml`) and stable maps to `latest` (publishes `latest.yml`), so a beta install reads `beta.yml` directly and stable reads `latest.yml`.
 
 Because every beta is a prerelease, `https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe` (the README stable link) can never resolve to a beta. GitHub's `releases/latest` skips prereleases. The updater is unchanged: beta users get prereleases, stable users get only stable releases, and downgrades stay disabled.
 

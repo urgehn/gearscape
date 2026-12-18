@@ -42,6 +42,7 @@ export function resolveReleaseContract({ tag, version, channel, eventName, refTy
   return {
     channel: intrinsic,
     releaseType: intrinsic === 'beta' ? 'prerelease' : 'release',
+    publishChannel: intrinsic === 'beta' ? 'beta' : 'latest',
   };
 }
 
@@ -67,12 +68,13 @@ function main() {
   const refName = process.env.RELEASE_REF_NAME;
   try {
     const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
-    const { releaseType } = resolveReleaseContract({
+    const { releaseType, publishChannel } = resolveReleaseContract({
       tag, version, channel, eventName, refType, refName,
     });
     console.log(`releaseType=${releaseType}`);
+    console.log(`publishChannel=${publishChannel}`);
     if (process.env.GITHUB_OUTPUT) {
-      appendFileSync(process.env.GITHUB_OUTPUT, `releaseType=${releaseType}\n`);
+      appendFileSync(process.env.GITHUB_OUTPUT, `releaseType=${releaseType}\npublishChannel=${publishChannel}\n`);
     }
   } catch (err) {
     console.error(err.message);

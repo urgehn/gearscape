@@ -37,8 +37,10 @@ describe('release-contract CLI seam', () => {
   it('valid tag: exit 0, prints and writes exactly the releaseType for the repo version', () => {
     const r = run({ RELEASE_TAG: `v${version}` });
     expect(r.status).toBe(0);
+    const expectedChannel = expected === 'prerelease' ? 'beta' : 'latest';
     expect(r.stdout).toContain(`releaseType=${expected}`);
-    expect(fs.readFileSync(outFile, 'utf8')).toBe(`releaseType=${expected}\n`);
+    expect(r.stdout).toContain(`publishChannel=${expectedChannel}`);
+    expect(fs.readFileSync(outFile, 'utf8')).toBe(`releaseType=${expected}\npublishChannel=${expectedChannel}\n`);
   });
 
   it('mismatched tag: non-zero exit, stderr message, GITHUB_OUTPUT untouched', () => {

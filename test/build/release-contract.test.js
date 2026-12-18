@@ -4,15 +4,15 @@ import { resolveReleaseContract } from '../../scripts/release-contract.mjs';
 describe('resolveReleaseContract', () => {
   it('2.4.2-beta.1 as beta is a prerelease', () => {
     expect(resolveReleaseContract({ tag: 'v2.4.2-beta.1', version: '2.4.2-beta.1', channel: 'beta' }))
-      .toEqual({ channel: 'beta', releaseType: 'prerelease' });
+      .toEqual({ channel: 'beta', releaseType: 'prerelease', publishChannel: 'beta' });
   });
   it('2.4.2-beta.2 as beta is a prerelease', () => {
     expect(resolveReleaseContract({ tag: 'v2.4.2-beta.2', version: '2.4.2-beta.2', channel: 'beta' }))
-      .toEqual({ channel: 'beta', releaseType: 'prerelease' });
+      .toEqual({ channel: 'beta', releaseType: 'prerelease', publishChannel: 'beta' });
   });
   it('2.4.2 as stable is a normal release', () => {
     expect(resolveReleaseContract({ tag: 'v2.4.2', version: '2.4.2', channel: 'stable' }))
-      .toEqual({ channel: 'stable', releaseType: 'release' });
+      .toEqual({ channel: 'stable', releaseType: 'release', publishChannel: 'latest' });
   });
   it('rejects a beta version configured as stable', () => {
     expect(() => resolveReleaseContract({ tag: 'v2.4.2-beta.1', version: '2.4.2-beta.1', channel: 'stable' }))
@@ -30,6 +30,14 @@ describe('resolveReleaseContract', () => {
     expect(resolveReleaseContract({ tag: 'v2.4.2-beta.1', version: '2.4.2-beta.1' }).releaseType).toBe('prerelease');
     expect(resolveReleaseContract({ tag: 'v2.4.2', version: '2.4.2' }).releaseType).toBe('release');
     expect(resolveReleaseContract({ tag: 'v2.4.2', version: '2.4.2', channel: '' }).releaseType).toBe('release');
+  });
+  it('maps the release channel to the electron-builder publish channel (stable -> latest)', () => {
+    const beta = resolveReleaseContract({ tag: 'v1.2.3-beta.1', version: '1.2.3-beta.1' });
+    expect(beta.publishChannel).toBe('beta');
+    expect(beta.releaseType).toBe('prerelease');
+    const stable = resolveReleaseContract({ tag: 'v1.2.3', version: '1.2.3' });
+    expect(stable.publishChannel).toBe('latest');
+    expect(stable.releaseType).toBe('release');
   });
   it('rejects unsupported versions', () => {
     for (const version of ['2.4.2-rc.1', '2.4.2-alpha.1', '2.4', '', undefined, '2.4.2-beta', '2.4.2-beta.1.x']) {
@@ -54,16 +62,16 @@ describe('resolveReleaseContract ref integrity', () => {
   });
 
   it('1. valid beta tag push', () => {
-    expect(resolveReleaseContract(push('1.2.3-beta.1'))).toEqual({ channel: 'beta', releaseType: 'prerelease' });
+    expect(resolveReleaseContract(push('1.2.3-beta.1'))).toEqual({ channel: 'beta', releaseType: 'prerelease', publishChannel: 'beta' });
   });
   it('2. valid stable tag push', () => {
-    expect(resolveReleaseContract(push('1.2.3'))).toEqual({ channel: 'stable', releaseType: 'release' });
+    expect(resolveReleaseContract(push('1.2.3'))).toEqual({ channel: 'stable', releaseType: 'release', publishChannel: 'latest' });
   });
   it('3. valid beta dispatch from the matching tag', () => {
-    expect(resolveReleaseContract(dispatch('1.2.3-beta.1', 'beta'))).toEqual({ channel: 'beta', releaseType: 'prerelease' });
+    expect(resolveReleaseContract(dispatch('1.2.3-beta.1', 'beta'))).toEqual({ channel: 'beta', releaseType: 'prerelease', publishChannel: 'beta' });
   });
   it('4. valid stable dispatch from the matching tag', () => {
-    expect(resolveReleaseContract(dispatch('1.2.3', 'stable'))).toEqual({ channel: 'stable', releaseType: 'release' });
+    expect(resolveReleaseContract(dispatch('1.2.3', 'stable'))).toEqual({ channel: 'stable', releaseType: 'release', publishChannel: 'latest' });
   });
   it('5. dispatch from a branch with a valid-looking tag is rejected', () => {
     expect(() => resolveReleaseContract({
@@ -89,7 +97,7 @@ describe('resolveReleaseContract ref integrity', () => {
   });
   it('a plain call with no event context behaves as before (no ref checks)', () => {
     expect(resolveReleaseContract({ tag: 'v1.2.3', version: '1.2.3', channel: 'stable' }))
-      .toEqual({ channel: 'stable', releaseType: 'release' });
+      .toEqual({ channel: 'stable', releaseType: 'release', publishChannel: 'latest' });
   });
   it('a missing ref context on dispatch is rejected', () => {
     expect(() => resolveReleaseContract({ eventName: 'workflow_dispatch', tag: 'v1.2.3', version: '1.2.3', channel: 'stable' }))

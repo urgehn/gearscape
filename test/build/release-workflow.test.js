@@ -42,6 +42,7 @@ describe('release workflow wiring', () => {
 
   it('publishes with the validated release type, after tests and build', () => {
     expect(run(steps[publish])).toContain('-c.publish.releaseType=${{ steps.contract.outputs.releaseType }}');
+    expect(run(steps[publish])).toContain('-c.publish.channel=${{ steps.contract.outputs.publishChannel }}');
     expect(steps[publish].env.GH_TOKEN).toContain('secrets.GITHUB_TOKEN');
     expect(test).toBeGreaterThanOrEqual(0);
     expect(build).toBeGreaterThanOrEqual(0);

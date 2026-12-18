@@ -70,6 +70,6 @@ jobs:
 
       # Last on purpose: only reached when the tests and the build both passed.
       - name: Package and publish to GitHub Releases
-        run: npx electron-builder --publish always -c.publish.releaseType=${{ steps.contract.outputs.releaseType }}
+        run: npx electron-builder --publish always -c.publish.releaseType=${{ steps.contract.outputs.releaseType }} -c.publish.channel=${{ steps.contract.outputs.publishChannel }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
