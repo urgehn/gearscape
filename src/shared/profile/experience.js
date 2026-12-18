@@ -409,3 +409,43 @@ export function observedEvidenceOf(observed) {
     note: 'kill counts are observed from Hiscores/RuneLite; they are not estimated or reviewed boss metadata, so they carry no reviewedShare',
   };
 }
+
+// B7.6 — Top-level assembly. One coherent, deterministic profile composing the four B7 sub-models
+// (observed experience, core mechanics, encounter context, player motivation) plus the B7.4 evidence
+// surface, with NO overall score. This is a THIN assembler: it calls the existing builders unchanged
+// and nests their outputs. It adds no new calculation — the only new wire is surfacing
+// observedEvidenceOf (the one B7.4 descriptor with no per-axis home).
+//
+// Decisions (see the B7.6 plan):
+//   - Append-only composition: the sub-builders are called as-is and nested as values, so every
+//     exposure figure is identical to the standalone builder — no field is spread, merged, reordered
+//     or dropped, and no existing function changes.
+//   - Accepted recomputation: each sub-builder recomputes buildObserved internally. buildObserved is
+//     pure, Date-free and reads inputs read-only, so every recomputation in one call is value-identical.
+//     `observed` is computed once here only for the observed block and observedEvidenceOf (which have no
+//     builder of their own), so evidence.observed describes exactly the same observed data the profile
+//     exposes. Eliminating the recomputation would mean injecting a shared `observed` into B7.2–B7.4 —
+//     a refactor of three existing contracts, avoided deliberately; the cost is negligible at 71 rows.
+//   - No `byKey`/catalogue injection is added to the assembler or the sub-builders (only B7.5
+//     familiarBosses takes one); they stay hardwired to the real catalogue.
+//   - accountId mirrors the sibling shared read-models (account?.id ?? null); it keys/captions/caches
+//     the profile and is never sent anywhere — this module adds no I/O.
+//   - Evidence is asymmetric by design: per-axis evidence stays on each dimension's own `confidence`
+//     descriptor; only the observed-KC evidence is centralised. Centralising the per-axis descriptors
+//     would duplicate or aggregate them, which the brief forbids. Nothing is collapsed into one number.
+// B7.5 similarity is deliberately NOT imported or called here — it remains a separate operation a
+// consumer can run on the same { entries, account } (or on profile.observed.killed).
+export function buildExperienceProfile({ entries = [], account } = {}) {
+  const observed = buildObserved({ entries, account });
+  return {
+    accountId: account?.id ?? null,
+    observed,
+    coreMechanics: buildCoreMechanics({ entries, account }),
+    encounterContext: buildEncounterContext({ entries, account }),
+    motivation: buildMotivation({ entries, account }),
+    evidence: {
+      observed: observedEvidenceOf(observed),
+      note: 'per-dimension evidence lives on each axis as its own `confidence` descriptor (e.g. coreMechanics.<axis>.confidence); this block holds only the observed-KC evidence, which has no per-axis home. Nothing is aggregated into a single score.',
+    },
+  };
+}

@@ -5,6 +5,7 @@ import {
   boolExposure,
   buildCoreMechanics,
   buildEncounterContext,
+  buildExperienceProfile,
   buildMotivation,
   buildObserved,
   enumExposure,
@@ -13,6 +14,7 @@ import {
   observedEvidenceOf,
   weightOf,
 } from '../../../src/shared/profile/experience.js';
+import { familiarBosses } from '../../../src/shared/profile/similarity.js';
 
 // A minimal BossEntry: the observed model only reads key, name, hiscores and rlKey.
 const entry = (key, hiscores = key, rlKey = key.toLowerCase()) => ({ key, name: key, hiscores, rlKey });
@@ -666,5 +668,122 @@ describe('B7.4 confidence descriptor present on all four model families', () => 
     expect(obs.reviewedShare).toBeNull();
     expect(obs).toHaveProperty('confidence');
     expect(obs).toHaveProperty('kcCoverage');
+  });
+});
+
+describe('buildExperienceProfile (B7.6 top-level assembly)', () => {
+  const entries = [
+    entry('vardorvis', 'Vardorvis'),
+    entry('yama', 'Yama'),
+    entry('zulrah', 'Zulrah'),
+    entry('kraken', 'Kraken'),
+    entry('vorkath', 'Vorkath'),
+  ];
+  // Real accounts carry a stable id (src/shared/account.js emptyAccount); the test helper omits it,
+  // so we add one here to exercise the accountId wire.
+  const acc = { id: 'acc-1', ...account({ Vardorvis: 58, Yama: 108, Zulrah: 274 }) };
+
+  it('assembles every dimension identical to the standalone builders, plus accountId', () => {
+    // NOTE: this is a transform-guard (the same builder runs on both sides), NOT a preservation proof.
+    // B7.1–B7.4 value preservation is guaranteed by append-only code + the existing hard-coded suite.
+    const profile = buildExperienceProfile({ entries, account: acc });
+    expect(profile.accountId).toBe('acc-1');
+    expect(profile.observed).toEqual(buildObserved({ entries, account: acc }));
+    expect(profile.coreMechanics).toEqual(buildCoreMechanics({ entries, account: acc }));
+    expect(profile.encounterContext).toEqual(buildEncounterContext({ entries, account: acc }));
+    expect(profile.motivation).toEqual(buildMotivation({ entries, account: acc }));
+  });
+
+  it('exposes evidence correctly: observed centralised, per-axis confidence left on each dimension', () => {
+    const profile = buildExperienceProfile({ entries, account: acc });
+    expect(profile.evidence.observed).toEqual(observedEvidenceOf(buildObserved({ entries, account: acc })));
+    expect(profile.evidence.observed.register).toBe('observed');
+    expect(profile.evidence.observed.reviewedShare).toBeNull();
+    // per-axis evidence stays reachable on each dimension, not duplicated up to the evidence block
+    expect(typeof profile.coreMechanics.prayerSwitching.confidence.register).toBe('string');
+    expect(profile.coreMechanics.style.confidence).toBeDefined();
+    expect(profile.encounterContext.social.confidence).toBeDefined();
+    expect(profile.motivation.gp.confidence).toBeDefined();
+  });
+
+  it('describes the same observed data in evidence.observed as in profile.observed', () => {
+    const profile = buildExperienceProfile({ entries, account: acc });
+    expect(profile.evidence.observed.knownBosses).toBe(profile.observed.breadth.killed);
+    expect(profile.evidence.observed.kcCoverage).toBe(profile.observed.breadth.coverage);
+  });
+
+  it('does not throw on an empty account, a no-arg call, or missing sections', () => {
+    const empty = buildExperienceProfile({ entries, account: account({}) });
+    expect(empty.observed.breadth.killed).toBe(0);
+    expect(empty.evidence.observed.evidenceStatus).toBe('insufficient');
+    expect(empty.accountId).toBeNull();
+    expect(() => buildExperienceProfile()).not.toThrow();
+    expect(() => buildExperienceProfile({})).not.toThrow();
+    expect(buildExperienceProfile().observed.breadth.catalogueTotal).toBe(0);
+  });
+
+  it('passes partially-known catalogue data through unchanged: unknown stays unknown, never fabricated', () => {
+    // style is authored on only a few bosses (catalogue-sparse); prayerSwitching is near-universally known.
+    const profile = buildExperienceProfile({ entries, account: acc });
+    expect(['none', 'low']).toContain(profile.coreMechanics.style.confidence.confidence);
+    // prayerSwitching is an estimated, unreviewed axis — confidenceOf hard-caps it at 'low', so
+    // 'medium'/'high' are unreachable; accepting them would let the assertion pass on a wrong value.
+    expect(['none', 'low']).toContain(profile.coreMechanics.prayerSwitching.confidence.confidence);
+    // an unknown axis never invents a value — every style share is a real number in [0,1]
+    for (const share of Object.values(profile.coreMechanics.style.byValue)) {
+      expect(share).toBeGreaterThanOrEqual(0);
+      expect(share).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('is deterministic: two calls with the same inputs are deep-equal', () => {
+    expect(buildExperienceProfile({ entries, account: acc })).toEqual(buildExperienceProfile({ entries, account: acc }));
+  });
+
+  it('keeps accounts isolated: building one does not change another', () => {
+    const accA = { id: 'A', ...account({ Zulrah: 274 }) };
+    const accB = { id: 'B', ...account({ Vardorvis: 58, Yama: 108, Zulrah: 12, Kraken: 500 }) };
+    const a1 = buildExperienceProfile({ entries, account: accA });
+    buildExperienceProfile({ entries, account: accB });
+    const a2 = buildExperienceProfile({ entries, account: accA });
+    expect(a1).toEqual(a2);
+    expect(a1.observed.breadth.killed).toBe(1);
+    expect(buildExperienceProfile({ entries, account: accB }).observed.breadth.killed).toBe(4);
+  });
+
+  it('never mutates its inputs', () => {
+    const deepFreeze = (o) => {
+      if (o && typeof o === 'object') {
+        Object.values(o).forEach(deepFreeze);
+        Object.freeze(o);
+      }
+      return o;
+    };
+    const frozenEntries = deepFreeze(structuredClone(entries));
+    const frozenAccount = deepFreeze(structuredClone(acc));
+    const entriesSnap = structuredClone(entries);
+    const accountSnap = structuredClone(acc);
+    expect(() => buildExperienceProfile({ entries: frozenEntries, account: frozenAccount })).not.toThrow();
+    expect(frozenEntries).toEqual(entriesSnap);
+    expect(frozenAccount).toEqual(accountSnap);
+  });
+
+  it('introduces no combined score and no aggregated evidence verdict', () => {
+    const profile = buildExperienceProfile({ entries, account: acc });
+    for (const key of Object.keys(profile)) expect(key).not.toMatch(/score|overall|rating/i);
+    // evidence holds exactly the observed descriptor and a note — no aggregate number
+    expect(Object.keys(profile.evidence).sort()).toEqual(['note', 'observed']);
+    expect(typeof profile.evidence.note).toBe('string');
+    expect(typeof profile.evidence.observed).toBe('object');
+  });
+
+  it('stays separate from the B7.5 similarity engine', () => {
+    const profile = buildExperienceProfile({ entries, account: acc });
+    expect(profile).not.toHaveProperty('familiar');
+    expect(profile).not.toHaveProperty('similarity');
+    // similarity remains independently runnable on the same inputs (never coupled to the profile)
+    const fam = familiarBosses({ entries, account: acc });
+    expect(fam).toHaveProperty('familiar');
+    expect(Array.isArray(fam.familiar)).toBe(true);
   });
 });
