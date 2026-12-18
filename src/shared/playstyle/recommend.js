@@ -4,7 +4,8 @@
 // carrying their own three-register explanation.
 //
 // Lanes (the Layer 2 design):
-//   ready     — the player can do this now (readiness 'ready'), best match first
+//   ready     — the player can do this now (readiness 'ready'), in the Dashboard's order
+//               (shared readyRank: on-task, hardest tier, gp/hour, name), not by match score
 //   almost    — nearly there (readiness 'caution', Easy/Medium/Hard or unknown tier), best match first
 //   longTerm  — Elite+ 'caution': the stat floor is met but the gear, supplies and access are a big
 //               climb, so it is a goal to build toward, not "nearly there". Easiest tier first.
@@ -24,6 +25,7 @@ import { foldDecisions } from './model.js';
 import { explainWhy } from './explain.js';
 import { traitsOf } from './traits.js';
 import { LADDER_TIERS } from '../bosses/ladder.js';
+import { readyRank } from '../bosses/readyRank.js';
 
 export const DISCOVERY_SIZE = 4;
 
@@ -122,6 +124,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
       state: row.state ?? 'unknown',
       wilderness: Boolean(row.wilderness),
       onTask: row.onTask === true, // the row's onTask may be 'unknown'; only a firm yes counts
+      guide: row.guide ?? null, // readyRank reads guide.gpPerHour; without it gp/hour ordering is a no-op
       favourite,
       score,
       decision: latestDecision,
@@ -134,7 +137,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
     discoveryPool.push(rec);
   }
 
-  ready.sort(cmp);
+  ready.sort(readyRank);
   almost.sort(cmp);
   longTerm.sort((a, b) => LADDER_TIERS.indexOf(a.tier) - LADDER_TIERS.indexOf(b.tier) || cmp(a, b));
   snoozed.sort(cmp);

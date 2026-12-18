@@ -2,6 +2,7 @@
 // runs on synthetic rows with no store or engine behind it.
 import { describe, expect, it } from 'vitest';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { readyOrder } from '../../../src/shared/bosses/readyRank.js';
 import { DISCOVERY_SIZE, buildRecommendations, isColdStart } from '../../../src/shared/playstyle/recommend.js';
 
 const row = (key, state, extra = {}) => ({ key, name: key, state, tier: extra.tier ?? 't1', wilderness: false, onTask: false, ...extra });
@@ -58,17 +59,91 @@ describe('decision suppression', () => {
   });
 });
 
-describe('ordering within a lane', () => {
-  it('a starred boss ranks above an unstarred one of the same readiness', () => {
-    const rows = [row('a', 'ready'), row('b', 'ready')];
+describe('ordering within the almost lane (score-based)', () => {
+  it('a starred caution boss ranks above an unstarred one', () => {
+    const rows = [row('a', 'caution'), row('b', 'caution')];
     const { lanes } = buildRecommendations({ rows, playstyle: { favourites: ['b'] } });
-    expect(laneKeys(lanes.ready)).toEqual(['b', 'a']);
+    expect(laneKeys(lanes.almost)).toEqual(['b', 'a']); // favourite (+50) outranks name order
+  });
+  it('a wilderness caution boss ranks below a safe one under avoidWilderness', () => {
+    // a-wild sorts FIRST by name, so only the penalty can move it below z-safe
+    const rows = [row('a-wild', 'caution', { wilderness: true }), row('z-safe', 'caution')];
+    const { lanes } = buildRecommendations({ rows, playstyle: { preferences: { avoidWilderness: true } } });
+    expect(laneKeys(lanes.almost)).toEqual(['z-safe', 'a-wild']);
+  });
+});
+
+describe('ready lane uses the shared comparator', () => {
+  it('1. matches the Dashboard readyOrder exactly on the same rows', () => {
+    const rows = [
+      row('task', 'ready', { tier: 'Easy', onTask: true }),
+      row('hard-gm', 'ready', { tier: 'Grandmaster' }),
+      row('a-lo', 'ready', { tier: 'Easy', guide: { gpPerHour: 100 } }),
+      row('z-hi', 'ready', { tier: 'Easy', guide: { gpPerHour: 999 } }),
+      row('m-unk', 'ready', { tier: 'Easy' }),
+    ];
+    const { lanes } = buildRecommendations({ rows });
+    expect(laneKeys(lanes.ready)).toEqual(readyOrder(rows).map((r) => r.key));
+    expect(laneKeys(lanes.ready)).toEqual(['task', 'hard-gm', 'z-hi', 'a-lo', 'm-unk']);
+    // Among the Easy rows, gp order (z-hi, a-lo, m-unk) is the reverse of name order (a-lo, m-unk, z-hi);
+    // without `guide` on the rec the Advisor and readyOrder would diverge here.
   });
 
-  it('a wilderness boss ranks below a safe one when the player chose to avoid the Wilderness', () => {
-    const rows = [row('wild', 'ready', { wilderness: true }), row('safe', 'ready')];
-    const { lanes } = buildRecommendations({ rows, playstyle: { preferences: { avoidWilderness: true } } });
-    expect(laneKeys(lanes.ready)).toEqual(['safe', 'wild']);
+  it('2. orders by gp/hour descending with unknown last (fails if guide is not plumbed)', () => {
+    const rows = [
+      row('a-lo', 'ready', { tier: 'Easy', guide: { gpPerHour: 5 } }),
+      row('m-unk', 'ready', { tier: 'Easy' }), // no guide -> unknown, sorts last
+      row('z-hi', 'ready', { tier: 'Easy', guide: { gpPerHour: 999 } }),
+    ];
+    expect(laneKeys(buildRecommendations({ rows }).lanes.ready)).toEqual(['z-hi', 'a-lo', 'm-unk']);
+    // name order would be ['a-lo','m-unk','z-hi']; only gp ordering gives the asserted result.
+  });
+
+  it('3. on-task first, then hardest tier', () => {
+    const rows = [
+      row('easy', 'ready', { tier: 'Easy' }),
+      row('gm', 'ready', { tier: 'Grandmaster' }),
+      row('task', 'ready', { tier: 'Easy', onTask: true }),
+    ];
+    expect(laneKeys(buildRecommendations({ rows }).lanes.ready)).toEqual(['task', 'gm', 'easy']);
+  });
+
+  it('4. a favourite and an accepted boss get no special Ready pin', () => {
+    const rows = [row('a', 'ready'), row('b', 'ready')];
+    const fav = buildRecommendations({ rows, playstyle: { favourites: ['b'] } });
+    expect(laneKeys(fav.lanes.ready)).toEqual(['a', 'b']); // name order; star did NOT pin b
+    const acc = buildRecommendations({ rows, playstyle: { decisions: [dec(1, 'b', 'accept')] } });
+    expect(laneKeys(acc.lanes.ready)).toEqual(['a', 'b']); // accept did NOT pin b
+  });
+
+  it('5. materially different preferences cannot change Ready ordering', () => {
+    // a-wild sorts first by name; under the OLD score sort avoidWilderness would push it below z-safe.
+    const rows = [row('a-wild', 'ready', { wilderness: true }), row('z-safe', 'ready')];
+    const none = laneKeys(buildRecommendations({ rows }).lanes.ready);
+    const rich = laneKeys(buildRecommendations({ rows, playstyle: { preferences: { avoidWilderness: true, style: 'magic', social: 'solo', length: 'short' } } }).lanes.ready);
+    expect(rich).toEqual(none);
+    expect(rich).toEqual(['a-wild', 'z-safe']);
+  });
+
+  it('5b. a matching style preference does not reorder Ready (style feeds score, not readyRank)', () => {
+    // kraken has manual style 'magic'; abyssal-sire has no manual trait. Under the OLD score sort,
+    // style:'magic' would have pushed kraken up. readyRank ignores score, so name order stands.
+    const rows = [row('abyssal-sire', 'ready'), row('kraken', 'ready')];
+    const { lanes } = buildRecommendations({ rows, playstyle: { preferences: { style: 'magic' } } });
+    expect(laneKeys(lanes.ready)).toEqual(['abyssal-sire', 'kraken']);
+  });
+
+  it('6. the Ready sort does not change lane membership', () => {
+    const rows = [
+      row('rdy', 'ready'), row('cau', 'caution', { tier: 'Hard' }),
+      row('lt', 'caution', { tier: 'Elite' }), row('unk', 'unknown', { tier: 'Easy' }),
+      row('lck', 'locked', { tier: 'Master' }),
+    ];
+    const none = buildRecommendations({ rows });
+    const pref = buildRecommendations({ rows, playstyle: { preferences: { avoidWilderness: true, style: 'magic' } } });
+    for (const lane of ['ready', 'almost', 'longTerm', 'discovery', 'snoozed']) {
+      expect(laneKeys(pref.lanes[lane]).slice().sort()).toEqual(laneKeys(none.lanes[lane]).slice().sort());
+    }
   });
 });
 
