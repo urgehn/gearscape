@@ -145,6 +145,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     // "Update now": download the newer release and relaunch into it. Progress arrives as the
     // 'update-status' event. A no-op in a build with no update engine (development, not packaged).
     install: call(CHANNELS.updateInstall),
+    // "Check for updates" now. The answer arrives as the 'update-status' event.
+    check: call(CHANNELS.updateCheck),
   },
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |

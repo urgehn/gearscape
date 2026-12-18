@@ -203,6 +203,26 @@ function soundSection({ settings }) {
   </section>`;
 }
 
+// How GearScape updates itself: which channel it follows and a way to check now. Beta is the
+// default; the main process re-reads the channel on every check. "Check for updates" is the global
+// 'check-update' action of the renderer, which also puts the banner into its checking state.
+const UPDATE_CHANNELS = [
+  ['beta', 'Beta'],
+  ['stable', 'Stable'],
+];
+const UPDATES_TEXT = 'Beta gets new builds first. Updates install when you restart.';
+function updatesSection({ settings }) {
+  const chosen = settings?.updateChannel === 'stable' ? 'stable' : 'beta';
+  return html`<section class="card" id="settings-updates">
+    <div class="card-header"><div class="card-title">Updates</div></div>
+    <div class="option-row settings-select"><label class="settings-select-label" for="settings-update-channel">Channel</label><select class="input-full input-inline" id="settings-update-channel" data-input="update-channel">${
+      UPDATE_CHANNELS.map(([value, name]) => html`<option value="${value}"${value === chosen ? html` selected` : ''}>${name}</option>`)
+    }</select></div>
+    <div class="option-row"><button type="button" class="btn btn-sm" data-action="check-update">Check for updates</button></div>
+    <div class="setting-line text-muted">${UPDATES_TEXT}</div>
+  </section>`;
+}
+
 // The labels of the two settings of the Wilderness rule and of their options (the Wilderness spec's
 // 6.7): UI text. Their help texts are sentences of the reason catalogue (RISK_SETTING_HELP, and the
 // wiki's rule RISK_KEPT_RULE under the items kept).
@@ -446,6 +466,7 @@ export default {
       ${accountsSection(data, state)}
       ${appearanceSection(data)}
       ${soundSection(data)}
+      ${updatesSection(data)}
       ${slayerSection(data)}
       ${wildernessSection(data, state)}
       <section class="card" id="settings-data">${dataSection(data.datasets, state)}</section>
@@ -603,6 +624,11 @@ export default {
     // the glow on; unchecked, the engine sends no live ids, so nothing glows on any setup.
     'live-gear'(ctx, value) {
       return saveSettings(ctx, { liveGear: value === true });
+    },
+
+    // The channel select of the Updates card. Anything but 'stable' is beta.
+    'update-channel'(ctx, value) {
+      return saveSettings(ctx, { updateChannel: value === 'stable' ? 'stable' : 'beta' });
     },
 
     // The theme picker (appearanceSection). The root carries the choice at once (renderer/theme.js),

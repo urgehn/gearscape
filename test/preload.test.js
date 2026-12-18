@@ -70,7 +70,7 @@ describe('window.gearscape', () => {
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
       openExternal: 'function',
-      update: ['install'],
+      update: ['check', 'install'],
       on: 'function',
       ready: 'function',
       smoke: 'boolean',
@@ -100,6 +100,7 @@ describe('window.gearscape', () => {
     ['progress.combat', () => api.progress.combat('stray'), CHANNELS.progressCombat],
     ['settings.get', () => api.settings.get('stray'), CHANNELS.settingsGet],
     ['license.get', () => api.license.get('stray'), CHANNELS.licenseGet],
+    ['update.check', () => api.update.check('stray'), CHANNELS.updateCheck],
     ['update.install', () => api.update.install('stray'), CHANNELS.updateInstall],
   ])('%s invokes its channel without arguments', async (_name, call, channel) => {
     expect(await call()).toBe(`answer to ${channel}`);

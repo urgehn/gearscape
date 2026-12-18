@@ -30,7 +30,7 @@ const WIKI_IMAGE_PATH = '/images/';
 // Addresses that name nothing outside the machine, whatever follows the scheme.
 const LOCAL_SCHEMES = new Set(['file:', 'data:', 'blob:', 'about:', 'devtools:', 'chrome-extension:']);
 const NETWORK_SCHEMES = new Set(['http:', 'https:', 'ws:', 'wss:']);
-// The page itself and, under `electron-forge start`, its dev server.
+// The page itself and, under the development launcher, a local server.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 const IMAGE_EXPECTATIONS = ['none', 'some'];

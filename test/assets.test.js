@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { load } from 'js-yaml';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sidebarLogo } from '../src/renderer/frame.js';
 import { toString } from '../src/renderer/html.js';
@@ -24,29 +25,25 @@ const LOGO_WORDMARK = 'assets/logo-wordmark.png';
 // holds the files against the table that names them.
 const BOSS_ICONS = 'assets/boss-icons';
 
-const forgeConfig = require(fromRoot('forge.config.js'));
-const webpackPlugin = forgeConfig.plugins.find((plugin) => plugin.name === '@electron-forge/plugin-webpack');
+const [mainConfig, , rendererConfig] = require(fromRoot('webpack.config.js'));
+const builderConfig = load(readFileSync(fromRoot('electron-builder.yml'), 'utf8'));
 
-describe('the icon of the packaged app (forge.config.js)', () => {
-  it('is given to the packager without an extension, which the packager adds for the platform', () => {
-    expect(forgeConfig.packagerConfig.icon).toBe('./assets/icon');
-    expect(`${path.posix.normalize(forgeConfig.packagerConfig.icon)}.ico`).toBe(ICON_ICO);
-  });
-
-  it('is the icon of the Windows installer too', () => {
-    const squirrel = forgeConfig.makers.find((maker) => maker.name === '@electron-forge/maker-squirrel');
-
-    expect(squirrel.config.setupIcon).toBe('./assets/icon.ico');
-    expect(path.posix.normalize(squirrel.config.setupIcon)).toBe(ICON_ICO);
+describe('the icon of the packaged app (electron-builder.yml)', () => {
+  it('is the Windows icon, which the NSIS installer and the app both use', () => {
+    expect(builderConfig.win.icon).toBe(ICON_ICO);
+    expect(builderConfig.win.target).toContain('nsis');
+    // The NSIS block sets no icon of its own, so it takes win.icon.
+    expect(builderConfig.nsis.installerIcon).toBeUndefined();
+    expect(existsSync(fromRoot(builderConfig.win.icon))).toBe(true);
   });
 });
 
 describe('the bundler', () => {
   // The rule of a webpack config that a file of that name falls under.
-  const ruleFor = (configFile, name) => require(fromRoot(configFile)).module.rules.find((rule) => rule.test.test(name));
+  const ruleFor = (config, name) => config.module.rules.find((rule) => rule.test.test(name));
 
   it.each([['icon.ico'], ['icon.png']])('copies %s next to the main bundle, under its own name', (name) => {
-    const rule = ruleFor(webpackPlugin.config.mainConfig, name);
+    const rule = ruleFor(mainConfig, name);
 
     // The main process joins the name the import gives to the folder of its bundle.
     expect(rule.type).toBe('asset/resource');
@@ -54,7 +51,7 @@ describe('the bundler', () => {
   });
 
   it('copies the logo images into the page build as files, never as data: URIs', () => {
-    const rule = ruleFor(webpackPlugin.config.renderer.config, 'logo-mark.png');
+    const rule = ruleFor(rendererConfig, 'logo-mark.png');
 
     // Plain 'asset' inlines a small file and 'asset/inline' every file; only
     // 'asset/resource' always writes one the page then asks for.
@@ -63,7 +60,7 @@ describe('the bundler', () => {
   });
 
   it('copies the boss icons into a folder of their own in the page build, as files under their own names', () => {
-    const { rules } = require(fromRoot(webpackPlugin.config.renderer.config)).module;
+    const { rules } = rendererConfig.module;
     // A rule applies to a file when its test holds and its exclude does not.
     const applies = (rule, file) => rule.test.test(file) && !(rule.exclude?.test(file) ?? false);
 

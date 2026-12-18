@@ -82,13 +82,13 @@ typings/
 # DynamoDB Local files
 .dynamodb/
 
-# Webpack
-.webpack/
+# Webpack build output
+dist/
 
 # Vite
 .vite/
 
-# Electron-Forge
+# electron-builder / Electron-Forge output
 out/
 
 # Wiki-evidence sidecar: the verbatim OSRS Wiki prose kept out of the shipped bundle

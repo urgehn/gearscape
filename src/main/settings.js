@@ -38,6 +38,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // The paywall: the cached Gumroad license activation, and the owner's override switch.
   unlock: null,
   ownerUnlock: false,
+  // Which release line the updater follows: 'beta' (prereleases included) or 'stable'.
+  updateChannel: 'beta',
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -60,7 +62,8 @@ const MAX_BOSS_KEY = 80;
 const ACTIVITY_PREFIXES = ['boss:', 'slayer:', 'monster:', 'skilling:'];
 const CONTROL = /\p{Cc}/u;
 
-const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+// X.Y.Z, optionally followed by a SemVer prerelease suffix ("2.4.2-beta.1").
+const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$/;
 
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
@@ -170,6 +173,7 @@ function validEntries(input, validators) {
  * liveGear is a boolean: whether a setup glows the items the player is wearing or holding now.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * unlock is null or { key, verifiedAt }: the cached license activation. ownerUnlock is a boolean: the owner override.
+ * updateChannel is 'beta' or 'stable': the release line the updater follows.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -196,6 +200,7 @@ export function createSettings(file, { platform = process.platform } = {}) {
     newsSeen: isVersionOrNull,
     unlock: isUnlock,
     ownerUnlock: isOwnerUnlock,
+    updateChannel: (value) => value === 'beta' || value === 'stable',
   };
   let current = { ...DEFAULT_SETTINGS };
 

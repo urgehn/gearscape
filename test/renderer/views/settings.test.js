@@ -50,7 +50,7 @@ describe('settings view', () => {
       'account-shown',
       'accounts-hide-others',
     ]);
-    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'license-key', 'owner-passphrase', 'slayer-auto-open', 'completion-sound', 'live-gear', 'theme', 'wilderness-kept', 'wilderness-limit']);
+    expect(Object.keys(settingsView.inputs)).toEqual(['runelite-dir', 'license-key', 'owner-passphrase', 'slayer-auto-open', 'completion-sound', 'live-gear', 'update-channel', 'theme', 'wilderness-kept', 'wilderness-limit']);
   });
 
   it('is rendered again when sync or the datasets report something new', () => {
@@ -73,7 +73,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Slayer', 'Wilderness', 'Wiki data', 'Licence', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Updates', 'Slayer', 'Wilderness', 'Wiki data', 'Licence', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -210,6 +210,28 @@ describe('settings view', () => {
       // Only a checked box is on: what else arrives is off.
       await settingsView.inputs['completion-sound'](ctx, 'on');
       expect(api.settings.set.mock.calls[2]).toEqual([{ completionSound: false }]);
+    });
+  });
+
+  describe('the Updates section', () => {
+    it('settings view: the Updates card shows the channel and the check button', () => {
+      const beta = card(render(settingsData()), 'Updates');
+      expect(beta).toMatch(/data-input="update-channel"/);
+      expect(beta).toMatch(/<option value="beta" selected>Beta<\/option>/);
+      expect(beta).toMatch(/<option value="stable">Stable<\/option>/);
+      expect(beta).toMatch(/data-action="check-update"[^>]*>Check for updates</);
+      const stable = card(render(settingsData({ settings: appSettings({ updateChannel: 'stable' }) })), 'Updates');
+      expect(stable).toMatch(/<option value="stable" selected>Stable<\/option>/);
+      expect(stable).not.toMatch(/value="beta" selected/);
+    });
+
+    it('settings view: update-channel stores the channel, anything but stable is beta', async () => {
+      const api = { settings: { set: vi.fn(async (patch) => appSettings(patch)) } };
+      const ctx = fakeContext(vi, { api, data: settingsData() });
+
+      await settingsView.inputs['update-channel'](ctx, 'stable');
+      await settingsView.inputs['update-channel'](ctx, 'nonsense');
+      expect(api.settings.set.mock.calls).toEqual([[{ updateChannel: 'stable' }], [{ updateChannel: 'beta' }]]);
     });
   });
 
@@ -561,7 +583,7 @@ describe('the Wiki data section', () => {
 
 describe('the About section', () => {
   it('shows the version of the app', () => {
-    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
     expect(card(render(settingsData()), 'About')).toContain(`<div class="setting-line"><strong>GearScape ${version}</strong></div>`);
   });
 

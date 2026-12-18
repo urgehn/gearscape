@@ -86,7 +86,7 @@ const page = {
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, update: null, sources: false, menu: null, installed: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, update: null, updateState: 'idle', updatePercent: 0, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -185,7 +185,7 @@ function renderFrame(state) {
   setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
-  setHtml(page.update, updateBanner(state.update, state.updateState));
+  setHtml(page.update, updateBanner(state.update, state.updateState, state.updatePercent));
   setHtml(page.banner, taskBanner(state.banner, Date.now()));
 }
 
@@ -387,11 +387,14 @@ const GLOBAL = {
     'dismiss-banner': () => {
       store.set({ banner: null });
     },
-    // "Update now": the main process downloads the newer release and relaunches into it
-    // (autoUpdate.js); the banner says it is updating meanwhile. A build with no engine (not a
-    // packaged build) does nothing, and the banner falls back to the download link on an error.
-    'install-update': (ctx) => {
-      store.set({ updateState: 'downloading' });
+    // "Check for updates": asks the main process; 'checking' is set at once and is idempotent.
+    'check-update': (ctx) => {
+      store.set({ updateState: 'checking' });
+      ctx.api.update.check();
+    },
+    // "Restart to update": the downloaded release is installed and the app relaunches.
+    'restart-update': (ctx) => {
+      store.set({ updateState: 'installing' });
       ctx.api.update.install();
     },
     // "Dismiss" of the update banner. It stays gone until the main process offers again, and a fresh
@@ -689,8 +692,10 @@ async function start() {
   // link; a successful install relaunches the app, so there is nothing to show for 'ready'/'none'.
   api.on('update-status', (payload) => {
     const next = payload?.state;
-    if (next === 'error') store.set({ updateState: 'error' });
-    else if (next === 'downloading') store.set({ updateState: 'downloading' });
+    if (typeof next !== 'string') return;
+    const patch = { updateState: next, updatePercent: Number.isFinite(payload.percent) ? payload.percent : 0 };
+    if (typeof payload.version === 'string' && typeof payload.url === 'string') patch.update = { version: payload.version, url: payload.url };
+    store.set(patch);
   });
 
   await Promise.all([

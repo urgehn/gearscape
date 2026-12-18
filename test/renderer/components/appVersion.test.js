@@ -66,6 +66,22 @@ describe('what is new', () => {
     expect(compareVersions('2.1.0', '2.1.0')).toBe(0);
     expect(compareVersions('1.9.9', '2.0.0')).toBeLessThan(0);
   });
+
+  it('a prerelease ranks above the older release and below its own release', () => {
+    expect(compareVersions('2.4.2-beta.1', '2.4.1')).toBeGreaterThan(0);
+    expect(compareVersions('2.4.2-beta.1', '2.4.2')).toBeLessThan(0);
+    expect(compareVersions('2.4.2', '2.4.2-beta.1')).toBeGreaterThan(0);
+    expect(compareVersions('2.4.2-beta.2', '2.4.2-beta.1')).toBeGreaterThan(0);
+    expect(compareVersions('2.4.2-beta.10', '2.4.2-beta.9')).toBeGreaterThan(0);
+    expect(compareVersions('2.4.2-beta.1', '2.4.2-beta.1')).toBe(0);
+  });
+
+  it('the news of a beta shows after the release before it', () => {
+    const list = [{ version: '2.4.2-beta.1', date: '2026-12-18', changes: ['Beta'] }, { version: '2.4.1', date: '2026-12-15', changes: ['Old'] }];
+    const build = { version: '2.4.2-beta.1', builtAt: null, commit: null };
+    const installed = { version: '2.4.2-beta.1', builtAt: null, since: at(10, 0), previous: '2.4.1' };
+    expect(newsOf({ installed, newsSeen: null }, build, list).map((release) => release.version)).toEqual(['2.4.2-beta.1']);
+  });
 });
 
 it('the list of versions begins with the one of package.json, newest first, each with its day and what it brought', () => {

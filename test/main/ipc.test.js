@@ -63,6 +63,7 @@ const SETTINGS = {
   newsSeen: null,
   unlock: null,
   ownerUnlock: false,
+  updateChannel: 'beta',
 };
 
 // What the page gets of the settings: all but the raw license key.
@@ -174,6 +175,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   };
   const openExternal = vi.fn(async () => {});
   const installUpdate = vi.fn();
+  const checkUpdate = vi.fn();
   const copyText = vi.fn();
   const licensing = withLicensing
     ? {
@@ -197,11 +199,12 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     copyText,
     licensing,
     installUpdate,
+    checkUpdate,
   });
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, installUpdate, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -253,8 +256,9 @@ describe('channel names', () => {
       licenseOverride: 'gs:license:override',
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
+      updateCheck: 'gs:update:check',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(46);
+    expect(Object.keys(CHANNELS)).toHaveLength(47);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1596,6 +1600,13 @@ describe('updateInstall', () => {
 
     call(CHANNELS.updateInstall);
     expect(installUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a manual update check when asked', () => {
+    const { call, checkUpdate } = setup();
+
+    call(CHANNELS.updateCheck);
+    expect(checkUpdate).toHaveBeenCalledTimes(1);
   });
 });
 

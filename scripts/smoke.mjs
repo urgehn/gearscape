@@ -8,9 +8,10 @@
 // itself and counts anything else that tries (src/main/smoke.js), and each verdict says how
 // many of both it saw. The last line is SMOKE OK when both passes are, else SMOKE FAIL: ….
 //
-// `electron-forge start` cannot be used for a pass directly: the webpack plugin ends it with
-// exit code 0 whatever the app returned. So this script reads the verdict line the app prints
-// (SMOKE OK … or SMOKE FAIL: …), then makes sure the whole process tree is gone.
+// The app is started straight from the electron binary on the webpack build in dist/, which
+// is built once before both passes. The exit code of a run is not the verdict, so this script
+// reads the verdict line the app prints (SMOKE OK … or SMOKE FAIL: …), then makes sure the
+// whole process tree is gone.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,8 +20,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildSmokeProfile } from './smoke-profile.mjs';
 
-// Covers the webpack build and, on the very first run, the Electron download.
-const OVERALL_TIMEOUT_MS = 180000;
+// Per pass: the build runs before the passes, so this only covers starting the app and its
+// self-check. Generous, as the first start on a machine can be slow.
+const OVERALL_TIMEOUT_MS = 120000;
 // How long the tree gets to exit by itself once the verdict is in.
 const GRACE_MS = 5000;
 // Electron prints this when the main script throws while loading. It then
@@ -30,6 +32,8 @@ const OK = 'SMOKE OK';
 const FAIL = 'SMOKE FAIL:';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// The electron package exports the path to its executable when required outside the runtime.
+const electronPath = createRequire(import.meta.url)('electron');
 
 // → the verdict a line of the app's output stands for, or null for any other line.
 export function passVerdict(line) {
@@ -62,8 +66,7 @@ function killTree(child) {
 // Starts the app once in smoke mode with `env` added to the environment. Resolves to its
 // verdict line once the process tree has ended.
 function runPass(env) {
-  const forgeCli = createRequire(import.meta.url).resolve('@electron-forge/cli/dist/electron-forge.js');
-  const child = spawn(process.execPath, [forgeCli, 'start', '--', '--smoke'], {
+  const child = spawn(electronPath, ['dist/main/index.js', '--smoke'], {
     cwd: root,
     env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -111,7 +114,7 @@ function runPass(env) {
     };
 
     child.on('error', (error) => {
-      giveVerdict(`${FAIL} could not start electron-forge: ${error.message}`);
+      giveVerdict(`${FAIL} could not start electron: ${error.message}`);
       finish();
     });
 
@@ -137,7 +140,20 @@ async function runSeededPass() {
   }
 }
 
+// Always a fresh build, never "if dist/ exists": a stale tree must not pass for the current code.
+function buildDist() {
+  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const built = spawnSync(npm, ['run', 'build'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
+  return built.status === 0 ? null : `${FAIL} the build failed (exit code ${built.status})`;
+}
+
 async function main() {
+  const buildFailure = buildDist();
+  if (buildFailure) {
+    console.log(buildFailure);
+    process.exitCode = 1;
+    return;
+  }
   const passes = [];
   for (const [name, run] of [['fresh', () => runPass({ GEARSCAPE_SMOKE_SEED: '' })], ['seeded', runSeededPass]]) {
     const verdict = await run();

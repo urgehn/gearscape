@@ -28,6 +28,8 @@ touches your login.
 
 **[⬇ Download GearScape for Windows](https://github.com/urgehn/gearscape/releases/latest/download/GearScape-Setup.exe)** — one installer, about 150 MB. Windows may warn it's from an unknown publisher: click *More info → Run anyway*.
 
+<!-- `releases/latest` resolves to the newest non-prerelease, so beta prereleases never move this download link. -->
+
 ![Boss readiness](docs/screenshots/bosses-grid.png)
 
 ## Every boss at a glance

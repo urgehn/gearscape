@@ -4,7 +4,8 @@
 // this machine, not the app's own profile.
 //
 //   node scripts/dev-profile.mjs
-//   npx electron-forge start -- --user-data-dir="<the folder it prints>"
+//   npm run build
+//   npx electron dist/main/index.js --user-data-dir="<the folder it prints>"
 //
 // The folder is gearscape-dev-profile in the system temp folder; it is emptied
 // on every run. The fixture account is written as logged in right now, and the
@@ -54,5 +55,5 @@ await writeFile(path.join(profile, 'settings.json'), JSON.stringify({ runeliteDi
 
 console.log(`Profile: ${profile}`);
 console.log(`Account: ${snapshot.rsn}`);
-console.log('Close RuneLite, then start the app with it:');
-console.log(`  npx electron-forge start -- --user-data-dir="${profile}"`);
+console.log('Close RuneLite, build (npm run build), then start the app with it:');
+console.log(`  npx electron dist/main/index.js --user-data-dir="${profile}"`);

@@ -726,11 +726,13 @@ describe('updateBanner', () => {
   const draw = (update, state) => toString(updateBanner(update, state));
   const offer = { version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases/tag/v2.4.0' };
 
-  it('offers one-click "Update now" and a Dismiss while idle', () => {
+  it('notifies with only a Dismiss while idle (the download runs on its own)', () => {
     const markup = draw(offer);
     expect(markup).toContain('Update available: 2.4.0');
-    expect(markup).toContain('data-action="install-update"');
     expect(markup).toContain('data-action="dismiss-update"');
+    // Notify-only: no install or restart button — electron-updater downloads on its own.
+    expect(markup).not.toContain('data-action="install-update"');
+    expect(markup).not.toContain('data-action="restart-update"');
     // Idle names no url: the download is the error fallback, not the primary path.
     expect(markup).not.toContain('data-url');
   });
@@ -753,6 +755,42 @@ describe('updateBanner', () => {
     expect(markup).not.toContain('<b>x</b>');
     expect(markup).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(markup).toContain('&amp;d=&lt;e&gt;');
+  });
+
+  it('shows the percent while downloading', () => {
+    expect(toString(updateBanner(offer, 'downloading', 42))).toContain('42%');
+  });
+
+  it('offers "Restart to update" once downloaded', () => {
+    const markup = draw(offer, 'downloaded');
+    expect(markup).toContain('data-action="restart-update"');
+    expect(markup).toContain('Restart to update');
+  });
+
+  it('shows a subtle Checking... line, even with no offer yet', () => {
+    expect(draw(null, 'checking')).toContain('Checking…');
+    expect(draw(offer, 'checking')).toContain('Checking…');
+  });
+
+  it('shows a subtle Installing... line, even with no offer', () => {
+    expect(draw(null, 'installing')).toContain('Installing…');
+    expect(draw(offer, 'installing')).toContain('Installing…');
+  });
+
+  it.each([['idle'], ['up-to-date']])('is empty for %s with no offer', (state) => {
+    expect(draw(null, state)).toBe('');
+  });
+
+  it('is empty for up-to-date even with a stale offer', () => {
+    expect(draw(offer, 'up-to-date')).toBe('');
+  });
+
+  it('treats update-available like the offer: a notify-only banner with just Dismiss', () => {
+    const markup = draw(offer, 'update-available');
+    expect(markup).toContain('Update available: 2.4.0');
+    expect(markup).toContain('data-action="dismiss-update"');
+    expect(markup).not.toContain('data-action="install-update"');
+    expect(markup).not.toContain('data-action="restart-update"');
   });
 
   it.each([[null], [undefined], [{}], [{ version: '2.4.0' }], [{ url: 'https://github.com/x' }], [{ version: 2, url: 'https://github.com/x' }]])(

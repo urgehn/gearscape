@@ -1,0 +1,46 @@
+# The gated release workflow. It never runs on an ordinary push or pull request: it fires only
+# when a version tag (v*) is pushed or when someone starts it by hand from the Actions tab.
+# The tests and the production build run before anything is published, so a failed test or
+# build stops the job and nothing reaches GitHub Releases.
+#
+# GITHUB_TOKEN exists only inside this job. It is handed to electron-builder for the publish
+# step and is never bundled into the installed app.
+name: release
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags:
+      - 'v*'
+
+# Least privilege: the job may write releases and nothing else.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Build the app
+        run: npm run build
+
+      # Last on purpose: only reached when the tests and the build both passed.
+      - name: Package and publish to GitHub Releases
+        run: npx electron-builder --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

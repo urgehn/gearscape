@@ -322,21 +322,31 @@ export function taskBanner(banner, now) {
   }<button type="button" class="btn btn-sm" data-action="dismiss-banner">Dismiss</button></div></div>`;
 }
 
-// The banner that offers a newer release (update.js sends 'update-available' when GitHub has one).
-// "Update now" downloads and installs it and relaunches (autoUpdate.js, packaged builds); while that
-// runs the banner says so, and if it fails the banner falls back to the release-page download link —
-// the behaviour before one-click updates. The player always chooses, and can dismiss it.
+// The banner for a newer release. electron-updater downloads an available update on its own, so the
+// banner only reflects where that download is: it notifies on 'update-available' (the download has
+// just begun — no action but Dismiss), shows progress while 'downloading', offers "Restart to update"
+// once 'downloaded', and on 'error' falls back to the releases-page download link. The player can
+// always dismiss it.
 //   update: { version, url } or null for no offer or a dismissed one.
-//   updateState: 'idle' (offer "Update now"), 'downloading' (in progress), or 'error' (fall back to
-//     the download link).
-export function updateBanner(update, updateState = 'idle') {
-  if (!isRecord(update) || typeof update.version !== 'string' || typeof update.url !== 'string') return '';
+//   updateState: one of the eight updater states. 'idle' with an offer behaves like 'update-available'
+//     (the offer arrived but no status followed); 'up-to-date' and an offer-less 'idle' draw nothing;
+//     'checking' and 'installing' are subtle lines that need no offer; every other state needs one.
+//   percent: download progress, 0-100.
+export function updateBanner(update, updateState = 'idle', percent = 0) {
   const open = (actions) => html`<div class="note-box update-banner" role="status">${actions}</div>`;
+  if (updateState === 'checking') return open(html`<span class="update-banner-text">Checking…</span>`);
+  if (updateState === 'installing') return open(html`<span class="update-banner-text">Installing…</span>`);
+  if (updateState === 'up-to-date') return '';
+  if (!isRecord(update) || typeof update.version !== 'string' || typeof update.url !== 'string') return '';
   if (updateState === 'downloading') {
-    return open(html`<span class="update-banner-text">Updating to ${update.version}. GearScape will restart.</span>`);
+    const shown = Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : 0;
+    return open(html`<span class="update-banner-text">Updating to ${update.version}. GearScape will restart.</span> <span class="update-banner-percent">${shown}%</span>`);
+  }
+  if (updateState === 'downloaded') {
+    return open(html`<span class="update-banner-text">Update ${update.version} is ready.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="restart-update">Restart to update</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
   }
   if (updateState === 'error') {
     return open(html`<span class="update-banner-text">Couldn't update to ${update.version}.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="open-external" data-url="${update.url}">Download</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
   }
-  return open(html`<span class="update-banner-text">Update available: ${update.version}</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="install-update">Update now</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+  return open(html`<span class="update-banner-text">Update available: ${update.version}</span><div class="update-banner-actions"><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
 }

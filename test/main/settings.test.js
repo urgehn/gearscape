@@ -31,6 +31,7 @@ const DEFAULTS = {
   newsSeen: null,
   unlock: null,
   ownerUnlock: false,
+  updateChannel: 'beta',
 };
 
 let dir;
@@ -817,6 +818,35 @@ describe('which build runs here', () => {
     }
     for (const refused of [2, '2.1', '<b>', '2.1.0\n']) expect((await settings.set({ newsSeen: refused })).newsSeen).toBe('2.1.0');
     await expect(createSettings(file).load()).resolves.toMatchObject({ installed: INSTALLED, newsSeen: '2.1.0' });
+  });
+});
+
+describe('the update channel and prerelease versions', () => {
+  it('updateChannel defaults to beta, takes stable, and refuses anything else', async () => {
+    expect(DEFAULT_SETTINGS.updateChannel).toBe('beta');
+    const settings = createSettings(file);
+    await settings.load();
+    expect((await settings.set({ updateChannel: 'stable' })).updateChannel).toBe('stable');
+    expect((await readFromDisk()).updateChannel).toBe('stable');
+    expect((await settings.set({ updateChannel: 'nightly' })).updateChannel).toBe('stable');
+    expect((await createSettings(file).load()).updateChannel).toBe('stable');
+  });
+
+  it('a refused updateChannel leaves the default beta', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect((await settings.set({ updateChannel: 'nightly' })).updateChannel).toBe('beta');
+  });
+
+  it('installed and newsSeen accept a prerelease version', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const installed = { version: '2.4.2-beta.1', builtAt: 5_000, since: 9_000, previous: '2.4.1' };
+    const answer = await settings.set({ installed, newsSeen: '2.4.2-beta.1' });
+    expect(answer.installed).toEqual(installed);
+    expect(answer.newsSeen).toBe('2.4.2-beta.1');
+    expect((await settings.set({ installed: { ...installed, previous: '2.4.2-beta.0' } })).installed.previous).toBe('2.4.2-beta.0');
+    expect((await settings.set({ newsSeen: '2.4.2-' })).newsSeen).toBe('2.4.2-beta.1');
   });
 });
 

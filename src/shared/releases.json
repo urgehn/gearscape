@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.4.2-beta.1",
+    "date": "2026-12-18",
+    "changes": [
+      "GearScape now updates itself automatically."
+    ]
+  },
+  {
     "version": "2.4.1",
     "date": "2026-12-15",
     "changes": [

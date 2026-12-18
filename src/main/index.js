@@ -7,9 +7,10 @@ import { execFile } from 'node:child_process';
 import { cpSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { app, autoUpdater, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
-import squirrelStartup from 'electron-squirrel-startup';
+import { autoUpdater } from 'electron-updater';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
@@ -29,8 +30,7 @@ import { eventChannel, registerIpc } from './ipc.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createSettings } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
-import { createAutoUpdate } from './autoUpdate.js';
-import { createUpdateCheck } from './update.js';
+import { createUpdater } from './updater.js';
 import {
   READY_CHANNEL,
   SMOKE_PIXEL_PNG,
@@ -51,9 +51,6 @@ const HISCORES_TIMEOUT_MS = 15000;
 
 // The public GitHub repository the releases are published to, for the update check (update.js).
 const UPDATE_REPO = 'urgehn/gearscape';
-// The update check asks GitHub's API for one small JSON answer; 15 seconds is plenty, and it fails
-// quietly if the network is slow or GitHub is down.
-const UPDATE_TIMEOUT_MS = 15000;
 
 // The licence check asks Gumroad's API for one small JSON answer.
 const LICENSE_TIMEOUT_MS = 15000;
@@ -88,7 +85,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines, store, settings, updateCheck, licensing } once the app is ready
+let services = null; // { sync, datasets, engines, store, settings, updater, licensing } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -132,14 +129,17 @@ if (isSmokeRun(process.argv, process.env)) {
 // One honest User-Agent for every request the app makes, set before any window exists.
 app.userAgentFallback = userAgent(app.getVersion());
 
-// Forge defines the entry as a dev-server URL in development and a file URL when packaged.
-const entryUrl = new URL(MAIN_WINDOW_WEBPACK_ENTRY).href;
+// The page and the preload are the sibling bundles webpack emits under dist/,
+// resolved by __dirname so the paths hold the same unpacked in development and
+// inside app.asar. loadURL needs a file URL; webPreferences.preload a path.
+const RENDERER_URL = pathToFileURL(path.join(__dirname, '../renderer/index.html')).href;
+const PRELOAD_PATH = path.join(__dirname, '../preload/index.js');
 
 function isAppEntry(url) {
   try {
     const target = new URL(url);
     target.hash = '';
-    return target.href === entryUrl;
+    return target.href === RENDERER_URL;
   } catch {
     return false;
   }
@@ -287,16 +287,15 @@ async function createServices() {
     lookAtTask();
   });
 
-  // One-click updates (autoUpdate.js). Built only in a packaged build; development and smoke runs
-  // have no engine, so installUpdate is a no-op there and nothing reaches the network. onReady arms
-  // it (sets the feed, wires the events).
-  const autoUpdate = app.isPackaged && !smokeCheck
-    ? createAutoUpdate({
+  // Updates (updater.js): an 8-state machine around electron-updater. Built only in a packaged build;
+  // development and smoke runs have none, so install and check are no-ops there and nothing reaches
+  // the network. onReady starts it. Both of its events travel the one window transport.
+  const updater = app.isPackaged && !smokeCheck
+    ? createUpdater({
         autoUpdater,
+        settings,
         currentVersion: app.getVersion(),
         repo: UPDATE_REPO,
-        platform: process.platform,
-        arch: process.arch,
         emit: sendToWindow,
       })
     : null;
@@ -312,24 +311,11 @@ async function createServices() {
     openExternal: (url) => shell.openExternal(url),
     copyText: (text) => clipboard.writeText(text),
     licensing,
-    installUpdate: autoUpdate?.install,
+    installUpdate: updater?.install,
+    checkUpdate: updater?.checkNow,
   });
 
-  // The update check (update.js) offers a newer release and nothing more. It is built only outside a
-  // smoke run, so a smoke run never reaches GitHub, and onReady starts it only in a packaged build.
-  const updateCheck = smokeCheck
-    ? null
-    : createUpdateCheck({
-        http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: UPDATE_TIMEOUT_MS, maxConcurrent: 1 }),
-        currentVersion: app.getVersion(),
-        repo: UPDATE_REPO,
-        emit: sendToWindow,
-        // Check soon after start, then every quarter-hour, so a release reaches a running app within
-        // minutes rather than hours. Well under GitHub's unauthenticated rate limit.
-        everyMs: 15 * 60 * 1000,
-      });
-
-  return { sync, datasets, engines, store, settings, updateCheck, autoUpdate, licensing };
+  return { sync, datasets, engines, store, settings, updater, licensing };
 }
 
 function createWindow() {
@@ -347,7 +333,7 @@ function createWindow() {
     title: 'GearScape',
     icon,
     webPreferences: {
-      preload: MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY,
+      preload: PRELOAD_PATH,
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -370,7 +356,7 @@ function createWindow() {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
-  mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+  mainWindow.loadURL(RENDERER_URL);
 }
 
 async function onReady() {
@@ -402,10 +388,9 @@ async function onReady() {
   // Only a packaged build checks GitHub for a newer release; a development run never does. The
   // check is built only outside a smoke run, so this is also off in a packaged smoke run.
   if (app.isPackaged) {
-    services.updateCheck?.start();
-    // Arm the one-click update engine (sets the feed, wires the events); it downloads nothing until
-    // the player presses "Update now".
-    services.autoUpdate?.arm();
+    // Starts the update state machine (sets the channel, wires the events, checks soon and then
+    // regularly); it downloads nothing the player did not allow.
+    services.updater?.start();
     // Re-check the cached licence against Gumroad (licensing.js): a fake, refunded or revoked key is
     // dropped, a good one resets its offline grace. Background, never awaited, never throws.
     Promise.resolve(services.licensing?.refresh()).catch(() => {});
@@ -435,6 +420,9 @@ function start() {
     });
   }
 
+  // One Start-menu and taskbar identity, matching the installer's appId.
+  app.setAppUserModelId('com.gearscape.app');
+
   app.whenReady().then(onReady).catch((error) => {
     // Without a window the process would stay behind, invisible, and hold the
     // single-instance lock, so the app could not be started again.
@@ -450,15 +438,14 @@ function start() {
   app.on('will-quit', () => {
     if (services) {
       services.sync.stop();
-      services.updateCheck?.stop();
     }
   });
 }
 
-// Squirrel starts the app with install and uninstall arguments on Windows;
-// electron-squirrel-startup handles them and the app must then quit at once.
-// A second copy of the app quits too and leaves the first one in charge.
-if (squirrelStartup || !app.requestSingleInstanceLock()) {
+// Only one running copy at a time: a second quits at once and leaves the first
+// in charge. (NSIS, unlike Squirrel, passes no install/uninstall arguments that
+// the app would otherwise have to handle and quit for.)
+if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   start();

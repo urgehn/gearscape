@@ -1,0 +1,32 @@
+appId: com.gearscape.app
+productName: GearScape
+asar: true
+directories:
+  output: out
+files:
+  - dist/**/*
+  - package.json
+win:
+  target:
+    - nsis
+  icon: assets/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: false
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  shortcutName: GearScape
+  runAfterFinish: true
+  artifactName: GearScape-Setup.${ext}
+publish:
+  provider: github
+  owner: urgehn
+  repo: gearscape
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true

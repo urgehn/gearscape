@@ -2,11 +2,13 @@
 // time when they drift apart: package metadata, the bundler entry points, the
 // Content Security Policy, which source folder may import what, and the
 // security settings of the window.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import webpack from 'webpack';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -16,8 +18,7 @@ const POLICY =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: https://oldschool.runescape.wiki https://tools.runescape.wiki; connect-src 'self'";
 
-const forgeConfig = require(fromRoot('forge.config.js'));
-const webpackPlugin = forgeConfig.plugins.find((plugin) => plugin.name === '@electron-forge/plugin-webpack');
+const [mainConfig, preloadConfig, rendererConfig] = require(fromRoot('webpack.config.js'));
 const indexHtml = readFileSync(fromRoot('src/index.html'), 'utf8');
 
 // Every .js file under a source folder, as repo-relative paths with forward slashes.
@@ -39,23 +40,24 @@ describe('package metadata', () => {
   it('names the app GearScape, with the version its list of releases begins with', () => {
     const pkg = require(fromRoot('package.json'));
 
+    // These two decide where the installed app keeps its data: app.getName() reads
+    // the bundled package.json, so a change here orphans %AppData%\GearScape.
     expect(pkg.name).toBe('gearscape');
     expect(pkg.productName).toBe('GearScape');
     expect(pkg.version).toBe(require(fromRoot('src/shared/releases.json'))[0].version);
-    expect(pkg.main).toBe('.webpack/main');
+    expect(pkg.main).toBe('dist/main/index.js');
   });
 });
 
-describe('bundler entry points', () => {
-  it('point at files that exist', () => {
-    const mainEntry = require(fromRoot(webpackPlugin.config.mainConfig)).entry;
-    const [entryPoint] = webpackPlugin.config.renderer.entryPoints;
-
-    expect(mainEntry).toBe('./src/main/index.js');
-    expect(entryPoint.html).toBe('./src/index.html');
-    expect(entryPoint.js).toBe('./src/renderer/index.js');
-    expect(entryPoint.preload.js).toBe('./src/preload.js');
-    for (const file of [mainEntry, entryPoint.html, entryPoint.js, entryPoint.preload.js]) {
+describe('bundler entry points (webpack.config.js)', () => {
+  it('are the main, preload and renderer configs, and point at files that exist', () => {
+    expect([mainConfig.name, preloadConfig.name, rendererConfig.name]).toEqual(['main', 'preload', 'renderer']);
+    expect(mainConfig.entry).toBe('./src/main/index.js');
+    expect(preloadConfig.entry).toBe('./src/preload.js');
+    expect(rendererConfig.entry).toBe('./src/renderer/index.js');
+    const htmlPlugin = rendererConfig.plugins.find((plugin) => plugin.constructor.name === 'HtmlWebpackPlugin');
+    expect(htmlPlugin.userOptions.template).toBe('./src/index.html');
+    for (const file of [mainConfig.entry, preloadConfig.entry, rendererConfig.entry, htmlPlugin.userOptions.template]) {
       expect(existsSync(fromRoot(file)), file).toBe(true);
     }
   });
@@ -69,14 +71,10 @@ describe('Content Security Policy', () => {
     expect(metas[0][1]).toBe(POLICY);
   });
 
-  it('is the same policy on the dev server', () => {
-    expect(webpackPlugin.config.devContentSecurityPolicy).toBe(POLICY);
-  });
-
+  // There is no dev server to carry a second policy: the CSP comes only from the
+  // meta tag in index.html, pinned above and in the emitted page below.
   it('is not undermined by a renderer build that needs eval', () => {
-    const { devtool } = require(fromRoot(webpackPlugin.config.renderer.config));
-
-    expect(devtool).toBe('source-map');
+    expect(rendererConfig.devtool).toBe('source-map');
   });
 
   it('is not undermined by index.html itself', () => {
@@ -85,6 +83,49 @@ describe('Content Security Policy', () => {
     expect(indexHtml).not.toMatch(/<script/i);
     expect(indexHtml).not.toMatch(/\son[a-z]+\s*=/i);
     expect(indexHtml).not.toMatch(/(?:src|href)\s*=\s*["']?(?:https?:)?\/\//i);
+  });
+});
+
+// The page webpack emits, not the template: built here so a fresh checkout without
+// dist/ is covered. The output goes to a temp folder, never over a real dist/.
+describe('emitted renderer page', () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'gs-shell-'));
+  let html = '';
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  beforeAll(async () => {
+    await new Promise((resolve, reject) => {
+      webpack(
+        { ...rendererConfig, mode: 'production', context: root, output: { ...rendererConfig.output, path: tmp } },
+        (err, stats) => {
+          if (err) return reject(err);
+          if (stats.hasErrors()) return reject(new Error(stats.toString({ all: false, errors: true })));
+          resolve();
+        },
+      );
+    });
+    html = readFileSync(path.join(tmp, 'index.html'), 'utf8');
+  }, 300_000);
+
+  it('has exactly one script, a local file, and no inline or remote script', () => {
+    const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0][1]).toMatch(/\bsrc="(?!(?:https?:)?\/\/)[^"]+\.js"/);
+    expect(scripts[0][2].trim()).toBe('');
+    expect(html).not.toMatch(/\son[a-z]+\s*=/i);
+  });
+
+  it('carries the production policy unaltered', () => {
+    const metas = [...html.matchAll(/<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"\s*\/?>/g)];
+
+    expect(metas).toHaveLength(1);
+    expect(metas[0][1]).toBe(POLICY);
+  });
+
+  it('keeps both splash images without a src', () => {
+    expect(html).toMatch(/<img class="splash-mark" data-splash-mark alt="" width="128" height="128">/);
+    expect(html).toMatch(/<img class="splash-wordmark" data-splash-wordmark alt="" width="300" height="74">/);
   });
 });
 
@@ -142,7 +183,7 @@ describe('window security in src/main/index.js', () => {
     ['runs the page in a sandbox', /\bsandbox:\s*true\b/],
     ['isolates the page from the preload', /\bcontextIsolation:\s*true\b/],
     ['gives the page no Node integration', /\bnodeIntegration:\s*false\b/],
-    ['loads the bundled preload', /\bpreload:\s*MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY\b/],
+    ['loads the bundled preload', /\bpreload:\s*PRELOAD_PATH\b/],
     ['refuses every new window', /\.setWindowOpenHandler\(\s*\(\)\s*=>\s*\(\{\s*action:\s*'deny'\s*\}\)\s*\)/],
     ['stops navigation away from the app page', /\.on\(\s*'will-navigate',[\s\S]{0,120}?if\s*\(!isAppEntry\(event\.url\)\)\s*event\.preventDefault\(\)/],
     ['refuses every permission request', /\.setPermissionRequestHandler\(\s*\(_webContents,\s*_permission,\s*callback\)\s*=>\s*callback\(false\)\s*\)/],
