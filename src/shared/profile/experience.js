@@ -32,6 +32,54 @@ const PRAYER_STYLES = Object.freeze(['melee', 'missiles', 'magic']);
 // NOT a known absence (unlike prayerStyles []). Handled with emptyIsKnown:false below.
 const REWARD_EXTRA = Object.freeze(REWARDS.filter((reward) => reward !== 'gp'));
 
+// --- B7.4 evidence & confidence model (thresholds, all documented in the B7.4 report) ---
+// Ordered confidence levels, lowest first. minLevel takes the weaker of two.
+const LEVEL_ORDER = Object.freeze(['none', 'low', 'medium', 'high']);
+const minLevel = (a, b) => (LEVEL_ORDER.indexOf(a) <= LEVEL_ORDER.indexOf(b) ? a : b);
+// A coverage share mapped to a coarse band. Used for coverage AND catalogue availability — never as
+// the confidence by itself (coverage is not confidence).
+const band = (share) => (share >= 0.75 ? 'high' : share >= 0.4 ? 'medium' : share > 0 ? 'low' : 'none');
+// Share of known experience that must be human-signed-off for an estimate to count as reviewed.
+const REVIEWED_ENOUGH = 0.5;
+// Below this catalogue coverage an axis is too sparsely authored to read as strong evidence, however
+// much of it a given account has killed (this is what keeps `style`, authored on 6/71, modest).
+const SPARSE_CATALOGUE = 0.25;
+
+// Per-axis "what counts as a known value", mirroring the exposure functions' own branches. Used only
+// to measure how much of the catalogue authors each axis (catalogueCoverage) — an account-independent
+// provenance property, kept separate from an account's own coverage.
+const AXIS_SPEC = Object.freeze({
+  prayerSwitching: { kind: 'bool' },
+  specialAttacks: { kind: 'bool' },
+  gearSwitching: { kind: 'bool' },
+  wilderness: { kind: 'bool' },
+  slayerTask: { kind: 'bool' },
+  rewardGp: { kind: 'bool' },
+  complexity: { kind: 'enum', values: LEVELS },
+  movement: { kind: 'enum', values: LEVELS },
+  positioning: { kind: 'enum', values: LEVELS },
+  social: { kind: 'enum', values: SOCIAL },
+  length: { kind: 'enum', values: LENGTHS },
+  style: { kind: 'enum', values: STYLES },
+  prayerStyles: { kind: 'array', emptyIsKnown: true },
+  rewardExtra: { kind: 'array', emptyIsKnown: false },
+});
+const isKnownValue = (spec, value) => {
+  if (!spec) return false;
+  if (spec.kind === 'bool') return value === true || value === false;
+  if (spec.kind === 'enum') return typeof value === 'string' && spec.values.includes(value);
+  if (spec.kind === 'array') return Array.isArray(value) && (spec.emptyIsKnown || value.length > 0);
+  return false;
+};
+const CATALOGUE_COVERAGE = Object.freeze(
+  Object.fromEntries(
+    Object.keys(AXIS_SPEC).map((axis) => {
+      const known = mechanics.rows.filter((row) => isKnownValue(AXIS_SPEC[axis], row[axis])).length;
+      return [axis, mechanics.rows.length > 0 ? known / mechanics.rows.length : 0];
+    }),
+  ),
+);
+
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 
 // KC weight: log1p dampens a heavily farmed boss so it contributes meaningfully to the profile
@@ -105,19 +153,43 @@ const sumWeight = (killed) => killed.reduce((total, boss) => total + boss.weight
 const rowOf = (byKey, boss) => byKey.get(boss.key);
 const isReviewed = (row, axis) => Array.isArray(row?.reviewed) && row.reviewed.includes(axis);
 
-// Evidence underlay for one axis (the full confidence model is B7.4). register: an estimate axis is
-// a hand-authored judgement, a derived axis comes from in-repo data. coverage: the share of killed
-// experience with a known value here. reviewedShare: for an estimate axis, the share of known
-// experience whose value a human signed off; for a derived axis it is not applicable (null), since
-// derived data needs no human authoring. reviewedWeight is accumulated by the caller only on a
-// known branch, so it is a subset of knownWeight and reviewedShare is always within [0,1]. level is
-// a coarse read of coverage, pending B7.4.
+// B7.4 — the evidence & confidence descriptor for one metadata axis. Coverage is NOT confidence:
+// the two are reported separately, and evidence quality is driven by provenance and review, never by
+// coverage alone (90% coverage of a 100%-estimated, 0%-reviewed axis is still low evidence).
+//
+//   register:          'derived' (from in-repo data) | 'estimated' (hand-authored judgement).
+//   coverage:          share of this account's killed experience with a known value here (0..1).
+//   catalogueCoverage: share of the whole catalogue that authors this axis (account-independent).
+//   reviewedShare:     for an estimate, the known-and-signed-off share (0..1); for a derived axis it
+//                      is not applicable (null) — derived data is never presented as human-reviewed.
+//   evidenceStatus:    'insufficient' (no known value) | 'documented' (derived) |
+//                      'reviewed-estimate' (estimate, majority signed off) | 'estimated' (otherwise).
+//   confidence:        honest qualitative level none/low/medium/high. Derived may reach high on
+//                      coverage; a reviewed estimate is capped at medium; an unreviewed estimate is
+//                      capped at low (coverage can never lift it); a catalogue-sparse axis is capped
+//                      at low whatever the account coverage.
+// reviewedWeight is accumulated by the caller only on a known branch, so it is a subset of
+// knownWeight and reviewedShare is always within [0,1].
 function confidenceOf(axis, knownWeight, killedWeight, reviewedWeight) {
   const register = ESTIMATE_AXES.includes(axis) ? 'estimated' : 'derived';
   const coverage = killedWeight > 0 ? knownWeight / killedWeight : 0;
   const reviewedShare = register === 'derived' ? null : knownWeight > 0 ? reviewedWeight / knownWeight : 0;
-  const level = coverage >= 0.75 ? 'high' : coverage >= 0.4 ? 'medium' : 'low';
-  return { register, coverage, reviewedShare, level };
+  const catalogueCoverage = CATALOGUE_COVERAGE[axis] ?? null;
+
+  let evidenceStatus;
+  if (coverage === 0) evidenceStatus = 'insufficient';
+  else if (register === 'derived') evidenceStatus = 'documented';
+  else if (reviewedShare >= REVIEWED_ENOUGH) evidenceStatus = 'reviewed-estimate';
+  else evidenceStatus = 'estimated';
+
+  let confidence;
+  if (coverage === 0) confidence = 'none';
+  else if (register === 'derived') confidence = band(coverage);
+  else if (evidenceStatus === 'reviewed-estimate') confidence = minLevel(band(coverage), 'medium');
+  else confidence = minLevel(band(coverage), 'low'); // unreviewed estimate — coverage cannot lift it
+  if (catalogueCoverage !== null && catalogueCoverage < SPARSE_CATALOGUE) confidence = minLevel(confidence, 'low');
+
+  return { register, coverage, catalogueCoverage, reviewedShare, evidenceStatus, confidence };
 }
 
 // A boolean mechanic axis (prayerSwitching, specialAttacks, gearSwitching).
@@ -308,5 +380,32 @@ export function buildMotivation({ entries = [], account } = {}) {
     gp: boolExposure(killed, MECHANICS_BY_KEY, 'rewardGp'),
     rewardExtra: arrayExposure(killed, MECHANICS_BY_KEY, 'rewardExtra', REWARD_EXTRA, { emptyIsKnown: false }),
     note: 'reward profiles of the bosses the account has experience with — metadata, not drops received or gp earned, and not a statement of preference',
+  };
+}
+
+// The evidence descriptor for the observed (B7.1) model. Kill counts have a DIFFERENT evidential
+// nature from authored boss metadata: they are observed from Hiscores/RuneLite, not estimated and
+// not human-reviewed. So this carries its own register ('observed') and NO reviewedShare (null) —
+// reviewedShare belongs to estimated metadata, never to KC. kcCoverage is the share of the catalogue
+// we have a known KC state for (killed + confirmed zero); confidence reads that coverage, and is
+// 'none' when nothing is known. Takes buildObserved's result and adds no exposure value — the
+// observed exposure figures are left exactly as B7.1 produced them.
+export function observedEvidenceOf(observed) {
+  const breadth = observed?.breadth ?? { killed: 0, knownZero: 0, unknown: 0, catalogueTotal: 0, coverage: 0 };
+  const knownBosses = breadth.killed;
+  const kcCoverage = breadth.coverage;
+  return {
+    source: 'observed',
+    register: 'observed', // kill counts, not derived or estimated boss metadata
+    reviewedShare: null, // not applicable — KC is observed, never an estimate (per B7.4 §6)
+    coverage: kcCoverage,
+    kcCoverage,
+    knownBosses,
+    zeroBosses: breadth.knownZero,
+    unknownBosses: breadth.unknown,
+    catalogueTotal: breadth.catalogueTotal,
+    evidenceStatus: knownBosses + breadth.knownZero === 0 ? 'insufficient' : 'observed',
+    confidence: band(kcCoverage),
+    note: 'kill counts are observed from Hiscores/RuneLite; they are not estimated or reviewed boss metadata, so they carry no reviewedShare',
   };
 }

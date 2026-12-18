@@ -10,6 +10,7 @@ import {
   enumExposure,
   kcStateOf,
   levelExposure,
+  observedEvidenceOf,
   weightOf,
 } from '../../../src/shared/profile/experience.js';
 
@@ -257,7 +258,9 @@ describe('confidence underlay', () => {
     expect(r.confidence.register).toBe('estimated');
     expect(r.confidence.reviewedShare).toBeCloseTo(3 / 4, 10); // reviewed weight / known weight
     expect(r.confidence.coverage).toBe(1); // both known
-    expect(r.confidence.level).toBe('high');
+    // majority signed off -> a reviewed estimate, but still an estimate: capped at medium, never high
+    expect(r.confidence.evidenceStatus).toBe('reviewed-estimate');
+    expect(r.confidence.confidence).toBe('medium');
   });
 
   it('separates reviewed from unreviewed estimates in the underlay without blending them into exposure', () => {
@@ -313,7 +316,8 @@ describe('buildCoreMechanics (real catalogue)', () => {
   it('flags combat style as low-coverage, never a certain pattern', () => {
     const core = buildCoreMechanics({ entries, account: acc });
     expect(core.style.confidence.register).toBe('estimated');
-    expect(core.style.confidence.level).toBe('low');
+    expect(core.style.confidence.catalogueCoverage).toBeLessThan(0.25); // sparsely authored catalogue-wide
+    expect(core.style.confidence.confidence).toBe('low'); // sparse + unreviewed -> capped low
     expect(core.style.note).toMatch(/low coverage|never inferred/);
   });
 
@@ -504,5 +508,163 @@ describe('B7.1/B7.2 unchanged by B7.3', () => {
     const r = arrayExposure(killedOf(['c', 3]), mechMap([['c', { prayerStyles: [] }]]), 'prayerStyles', ['melee', 'missiles', 'magic']);
     expect(r.knownEmptyWeight).toBe(3);
     expect(r.unknownWeight).toBe(0);
+  });
+});
+
+// ---- B7.4: Evidence & Confidence model ----
+
+describe('B7.4 confidence model (coverage is not confidence)', () => {
+  it('does not present full coverage with no review as high confidence (estimated axis)', () => {
+    const killed = killedOf(['a', 5], ['b', 5], ['c', 5]);
+    const byKey = mechMap([
+      ['a', { prayerSwitching: true }],
+      ['b', { prayerSwitching: false }],
+      ['c', { prayerSwitching: true }],
+    ]);
+    const r = boolExposure(killed, byKey, 'prayerSwitching'); // prayerSwitching is estimated
+    expect(r.confidence.coverage).toBe(1); // high coverage ...
+    expect(r.confidence.reviewedShare).toBe(0); // ... but nothing reviewed ...
+    expect(r.confidence.register).toBe('estimated');
+    expect(r.confidence.evidenceStatus).toBe('estimated');
+    expect(r.confidence.confidence).toBe('low'); // ... so NOT high — coverage never lifts an unreviewed estimate
+  });
+
+  it('a derived axis at full coverage reads higher than an unreviewed estimate at full coverage', () => {
+    const killed = killedOf(['a', 5], ['b', 5]);
+    const derived = boolExposure(killed, mechMap([['a', { wilderness: true }], ['b', { wilderness: false }]]), 'wilderness');
+    const estimated = boolExposure(killed, mechMap([['a', { specialAttacks: true }], ['b', { specialAttacks: false }]]), 'specialAttacks');
+    expect(derived.confidence.coverage).toBe(1);
+    expect(estimated.confidence.coverage).toBe(1);
+    expect(derived.confidence.evidenceStatus).toBe('documented');
+    expect(derived.confidence.confidence).toBe('high');
+    expect(estimated.confidence.evidenceStatus).toBe('estimated');
+    expect(estimated.confidence.confidence).toBe('low');
+  });
+
+  it('promotes to reviewed-estimate (capped at medium) once a majority of known experience is signed off', () => {
+    const killed = killedOf(['a', 6], ['b', 1]);
+    const byKey = mechMap([
+      ['a', { gearSwitching: true, reviewed: ['gearSwitching'] }],
+      ['b', { gearSwitching: false, reviewed: [] }],
+    ]);
+    const r = boolExposure(killed, byKey, 'gearSwitching');
+    expect(r.confidence.reviewedShare).toBeCloseTo(6 / 7, 10); // >= 0.5
+    expect(r.confidence.evidenceStatus).toBe('reviewed-estimate');
+    expect(r.confidence.confidence).toBe('medium'); // a reviewed estimate never reads as high
+  });
+
+  it('reviewedShare can never exceed knownWeight (sign-off on an unknown-value boss is ignored)', () => {
+    const r = boolExposure(
+      killedOf(['a', 3], ['b', 1]),
+      mechMap([['a', { reviewed: ['gearSwitching'] }], ['b', { gearSwitching: true, reviewed: ['gearSwitching'] }]]),
+      'gearSwitching',
+    );
+    expect(r.confidence.reviewedShare).toBe(1);
+    expect(r.confidence.reviewedShare).toBeLessThanOrEqual(1);
+  });
+
+  it('an insufficient (zero-coverage) axis is none/insufficient, not a false zero', () => {
+    const r = boolExposure(killedOf(['a', 4]), mechMap([['a', {}]]), 'prayerSwitching');
+    expect(r.confidence.coverage).toBe(0);
+    expect(r.confidence.evidenceStatus).toBe('insufficient');
+    expect(r.confidence.confidence).toBe('none');
+  });
+
+  it('caps a catalogue-sparse axis (style) at low confidence regardless of account coverage', () => {
+    const core = buildCoreMechanics({ entries: [entry('zulrah', 'Zulrah')], account: account({ Zulrah: 500 }) });
+    expect(core.style.confidence.coverage).toBe(1); // the one killed boss has an authored style
+    expect(core.style.confidence.catalogueCoverage).toBeLessThan(0.25);
+    expect(core.style.confidence.confidence).toBe('low');
+  });
+
+  it('catalogueCoverage reflects how much of the catalogue authors each axis (account-independent)', () => {
+    const core = buildCoreMechanics({ entries: [entry('zulrah', 'Zulrah')], account: account({ Zulrah: 50 }) });
+    expect(core.style.confidence.catalogueCoverage).toBeCloseTo(6 / 71, 5);
+    expect(core.prayerSwitching.confidence.catalogueCoverage).toBeCloseTo(70 / 71, 5);
+  });
+
+  it('pins the reviewed threshold at exactly 0.5 (inclusive)', () => {
+    // one reviewed (w1) + one unreviewed (w1) known boss → reviewedShare exactly 0.5
+    const r = boolExposure(
+      killedOf(['a', 1], ['b', 1]),
+      mechMap([['a', { gearSwitching: true, reviewed: ['gearSwitching'] }], ['b', { gearSwitching: false, reviewed: [] }]]),
+      'gearSwitching',
+    );
+    expect(r.confidence.reviewedShare).toBe(0.5);
+    expect(r.confidence.evidenceStatus).toBe('reviewed-estimate'); // >= 0.5 counts
+    expect(r.confidence.confidence).toBe('medium');
+  });
+
+  it('pins the derived coverage bands at their exact boundaries (0.75→high, 0.4→medium, just below→lower)', () => {
+    const w = (axisKnownWeight, unknownWeight) =>
+      boolExposure(killedOf(['a', axisKnownWeight], ['b', unknownWeight]), mechMap([['a', { wilderness: true }], ['b', {}]]), 'wilderness');
+    expect(w(3, 1).confidence.coverage).toBe(0.75); // exactly 0.75
+    expect(w(3, 1).confidence.confidence).toBe('high');
+    expect(w(74, 26).confidence.confidence).toBe('medium'); // 0.74 → just below high
+    expect(w(2, 3).confidence.coverage).toBe(0.4); // exactly 0.4
+    expect(w(2, 3).confidence.confidence).toBe('medium');
+    expect(w(39, 61).confidence.confidence).toBe('low'); // 0.39 → just below medium
+  });
+});
+
+describe('B7.4 observed KC evidence (its own nature)', () => {
+  it('carries register "observed" and no reviewedShare, with KC coverage of the catalogue', () => {
+    const observed = buildObserved({ entries: [entry('a', 'A'), entry('b', 'B'), entry('c', 'C')], account: account({ A: 10, B: 20 }, { c: 0 }) });
+    const ev = observedEvidenceOf(observed);
+    expect(ev.register).toBe('observed');
+    expect(ev.reviewedShare).toBeNull(); // KC is observed, never an estimate -> no reviewedShare
+    expect(ev.evidenceStatus).toBe('observed');
+    expect(ev.kcCoverage).toBeCloseTo(3 / 3, 10); // a,b known + c zero = 3 of 3 have a known KC state
+    expect(ev.knownBosses).toBe(2);
+    expect(ev.zeroBosses).toBe(1);
+    expect(ev.unknownBosses).toBe(0);
+    expect(ev.confidence).toBe('high');
+  });
+
+  it('is insufficient/none and still carries no reviewedShare when no KC is known', () => {
+    const ev = observedEvidenceOf(buildObserved({ entries: [entry('a', 'A')], account: account() }));
+    expect(ev.evidenceStatus).toBe('insufficient');
+    expect(ev.confidence).toBe('none');
+    expect(ev.reviewedShare).toBeNull();
+  });
+
+  it('reads KC coverage through the band (half the catalogue known → medium)', () => {
+    // 1 of 2 catalogue bosses has a known KC state → kcCoverage 0.5 → medium
+    const ev = observedEvidenceOf(buildObserved({ entries: [entry('a', 'A'), entry('b', 'B')], account: account({ A: 30 }) }));
+    expect(ev.kcCoverage).toBe(0.5);
+    expect(ev.confidence).toBe('medium');
+  });
+
+  it('is deterministic', () => {
+    const observed = buildObserved({ entries: [entry('a', 'A')], account: account({ A: 5 }) });
+    expect(observedEvidenceOf(observed)).toEqual(observedEvidenceOf(observed));
+  });
+});
+
+describe('B7.4 confidence descriptor present on all four model families', () => {
+  const entries = [entry('zulrah', 'Zulrah'), entry('vardorvis', 'Vardorvis')];
+  const acc = account({ Zulrah: 274, Vardorvis: 58 });
+  const FIELDS = ['register', 'coverage', 'catalogueCoverage', 'reviewedShare', 'evidenceStatus', 'confidence'];
+
+  it('coreMechanics, encounterContext and motivation axes all carry the full descriptor', () => {
+    const core = buildCoreMechanics({ entries, account: acc });
+    const ec = buildEncounterContext({ entries, account: acc });
+    const m = buildMotivation({ entries, account: acc });
+    for (const c of [core.prayerSwitching.confidence, core.complexity.confidence, ec.social.confidence, ec.wilderness.confidence, m.gp.confidence, m.rewardExtra.confidence]) {
+      for (const field of FIELDS) expect(c).toHaveProperty(field);
+    }
+    // derived axes keep reviewedShare null; estimated axes keep it a number
+    expect(ec.wilderness.confidence.reviewedShare).toBeNull();
+    expect(m.gp.confidence.reviewedShare).toBeNull();
+    expect(typeof ec.social.confidence.reviewedShare).toBe('number');
+    expect(typeof m.rewardExtra.confidence.reviewedShare).toBe('number');
+  });
+
+  it('observed carries its own evidence descriptor alongside the three metadata families', () => {
+    const obs = observedEvidenceOf(buildObserved({ entries, account: acc }));
+    expect(obs.evidenceStatus).toBe('observed');
+    expect(obs.reviewedShare).toBeNull();
+    expect(obs).toHaveProperty('confidence');
+    expect(obs).toHaveProperty('kcCoverage');
   });
 });
