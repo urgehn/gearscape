@@ -137,7 +137,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
-      "prayerSwitching": false,
+      "prayerSwitching": true,
       "social": "solo",
       "length": "short",
       "rewardExtra": [
@@ -240,7 +240,7 @@
       "rewardGp": true,
       "wilderness": true,
       "slayerTask": true,
-      "prayerSwitching": false,
+      "prayerSwitching": true,
       "social": "either",
       "length": "short",
       "rewardExtra": [

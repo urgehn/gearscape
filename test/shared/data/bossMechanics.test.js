@@ -203,8 +203,12 @@ describe('boss-mechanics.json', () => {
       }
     });
 
-    it('treats the six Wilderness demi-bosses consistently (reconciled 2026-12-18): all prayerSwitching=false', () => {
-      for (const key of ['callisto', 'artio', 'venenatis', 'spindel', 'vetion', 'calvarion']) {
+    it('treats the six Wilderness demi-bosses consistently (reconciled 2026-12-18): white-orb Callisto/Artio switch overheads (true), the other four hold one overhead (false)', () => {
+      // Callisto/Artio have a white orb (Protect from Magic) alongside melee (Protect from Melee) -> required overhead switch.
+      for (const key of ['callisto', 'artio']) {
+        expect(rowOf(key).prayerSwitching, key).toBe(true);
+      }
+      for (const key of ['venenatis', 'spindel', 'vetion', 'calvarion']) {
         expect(rowOf(key).prayerSwitching, key).toBe(false);
       }
     });
@@ -253,7 +257,7 @@ describe('boss-mechanics.json', () => {
       expect(dist('positioning')).toEqual({ low: 8, medium: 18, high: 22 });
       expect(dist('specialAttacks')).toEqual({ true: 33, false: 15 });
       expect(dist('gearSwitching')).toEqual({ true: 12, false: 36 });
-      expect(dist('prayerSwitching')).toEqual({ true: 34, false: 36 });
+      expect(dist('prayerSwitching')).toEqual({ true: 36, false: 34 });
       const none = mechanics.rows.filter((r) => ![...FEEL_LEVELS, ...FEEL_BOOLS].some((f) => Object.hasOwn(r, f)));
       expect(none).toHaveLength(23);
     });
