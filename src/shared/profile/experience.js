@@ -11,7 +11,7 @@
 // KC is never treated as a zero.
 
 import { killCount } from '../bosses/readiness.js';
-import { STYLES, LEVELS } from '../playstyle/model.js';
+import { STYLES, LEVELS, SOCIAL, LENGTHS, REWARDS } from '../playstyle/model.js';
 import mechanics from '../data/boss-mechanics.json';
 
 // Top N bosses surfaced as the most-experienced list.
@@ -26,6 +26,11 @@ const ESTIMATE_AXES = mechanics.estimate;
 // prayerStyles holds the overhead-protection styles a boss attacks with (melee / missiles / magic),
 // NOT the combat STYLES enum. Described as boss attack styles, never the player's own prayer use.
 const PRAYER_STYLES = Object.freeze(['melee', 'missiles', 'magic']);
+
+// The non-gp reward categories a boss can carry (REWARDS minus gp, which is the derived rewardGp
+// boolean). Per the B6 rubric an empty or omitted rewardExtra means "insufficient basis" — unknown,
+// NOT a known absence (unlike prayerStyles []). Handled with emptyIsKnown:false below.
+const REWARD_EXTRA = Object.freeze(REWARDS.filter((reward) => reward !== 'gp'));
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
 
@@ -181,7 +186,11 @@ export function levelExposure(killed, byKey, axis) {
 // ["melee","missiles"] adds its weight to BOTH — the total is a set of memberships, not one value.
 // [] is a known absence of prayer styles: it is known data (and knownEmptyWeight), not unknown, and
 // emits no token. null / a missing field is unknown.
-export function arrayExposure(killed, byKey, axis, values) {
+// emptyIsKnown decides what [] means for THIS axis. true (prayerStyles): [] is a known absence of
+// the values — it counts as known data (and knownEmptyWeight) but emits no token. false
+// (rewardExtra, per its B6 rubric): [] is "insufficient basis" — unknown, exactly like a missing
+// field. Never assume every empty array is a known absence; follow the field's rubric.
+export function arrayExposure(killed, byKey, axis, values, { emptyIsKnown = true } = {}) {
   const weightByValue = Object.fromEntries(values.map((value) => [value, 0]));
   let knownWeight = 0;
   let knownEmptyWeight = 0;
@@ -191,11 +200,17 @@ export function arrayExposure(killed, byKey, axis, values) {
     const row = rowOf(byKey, boss);
     const value = row?.[axis];
     if (Array.isArray(value)) {
-      knownWeight += boss.weight;
-      if (isReviewed(row, axis)) reviewedWeight += boss.weight;
       if (value.length === 0) {
-        knownEmptyWeight += boss.weight;
+        if (emptyIsKnown) {
+          knownWeight += boss.weight;
+          knownEmptyWeight += boss.weight;
+          if (isReviewed(row, axis)) reviewedWeight += boss.weight;
+        } else {
+          unknownWeight += boss.weight; // insufficient basis — treated as unknown, not known absence
+        }
       } else {
+        knownWeight += boss.weight;
+        if (isReviewed(row, axis)) reviewedWeight += boss.weight;
         for (const token of value) {
           if (Object.hasOwn(weightByValue, token)) weightByValue[token] += boss.weight;
         }
@@ -244,5 +259,54 @@ export function buildCoreMechanics({ entries = [], account } = {}) {
     positioning: levelExposure(killed, MECHANICS_BY_KEY, 'positioning'),
     prayerStyles: arrayExposure(killed, MECHANICS_BY_KEY, 'prayerStyles', PRAYER_STYLES),
     style: styleExposure(killed, MECHANICS_BY_KEY),
+  };
+}
+
+// B7.3 — Encounter context & player motivation. Two further dimensions, each built separately and
+// never folded into core mechanics or into each other, and never an overall score. Every figure
+// describes the BOSSES the account has killed — the encounter formats and reward profiles those
+// bosses carry — not what the player actually did (solo vs group, on-task vs off-task) and not what
+// they received (drops, gp) or prefer.
+
+// A general enum axis as a KC-weighted distribution over `values`, as shares of known experience.
+export function enumExposure(killed, byKey, axis, values) {
+  const { shares, knownWeight, unknownWeight, reviewedWeight } = distributionOf(killed, byKey, axis, values);
+  return {
+    byValue: shares,
+    knownWeight,
+    unknownWeight,
+    confidence: confidenceOf(axis, knownWeight, sumWeight(killed), reviewedWeight),
+  };
+}
+
+// Encounter context: which encounter formats and activity classifications the account's boss
+// experience spans. social/length are authored enums; wilderness/slayerTask are derived booleans.
+// length is a SECONDARY property — its own distribution and coverage, never a strong match alone,
+// and never part of core mechanics.
+export function buildEncounterContext({ entries = [], account } = {}) {
+  const { killed } = buildObserved({ entries, account });
+  return {
+    social: enumExposure(killed, MECHANICS_BY_KEY, 'social', SOCIAL),
+    wilderness: boolExposure(killed, MECHANICS_BY_KEY, 'wilderness'),
+    slayerTask: boolExposure(killed, MECHANICS_BY_KEY, 'slayerTask'),
+    length: {
+      ...enumExposure(killed, MECHANICS_BY_KEY, 'length', LENGTHS),
+      note: 'length is a secondary encounter property; it has its own distribution and coverage and is never a strong mechanical match on its own',
+    },
+  };
+}
+
+// Player motivation: the reward profiles that recur among the bosses the account has killed. gp is
+// the derived money-making boolean; rewardExtra is the authored non-gp profile (uniques / pet /
+// progression). Per its B6 rubric an empty or omitted rewardExtra is insufficient basis (unknown),
+// so emptyIsKnown is false — unknown reward data never becomes a negative reward signal. This is
+// metadata about the bosses, not a claim that the player earned gp, received those drops, or
+// prefers any of them.
+export function buildMotivation({ entries = [], account } = {}) {
+  const { killed } = buildObserved({ entries, account });
+  return {
+    gp: boolExposure(killed, MECHANICS_BY_KEY, 'rewardGp'),
+    rewardExtra: arrayExposure(killed, MECHANICS_BY_KEY, 'rewardExtra', REWARD_EXTRA, { emptyIsKnown: false }),
+    note: 'reward profiles of the bosses the account has experience with — metadata, not drops received or gp earned, and not a statement of preference',
   };
 }

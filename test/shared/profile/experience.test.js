@@ -4,7 +4,10 @@ import {
   arrayExposure,
   boolExposure,
   buildCoreMechanics,
+  buildEncounterContext,
+  buildMotivation,
   buildObserved,
+  enumExposure,
   kcStateOf,
   levelExposure,
   weightOf,
@@ -327,5 +330,179 @@ describe('buildCoreMechanics (real catalogue)', () => {
     expect(buildCoreMechanics({ entries, account: acc })).toEqual(buildCoreMechanics({ entries, account: acc }));
     const other = buildCoreMechanics({ entries, account: account({ Zulrah: 1 }) });
     expect(other).not.toEqual(buildCoreMechanics({ entries, account: acc }));
+  });
+});
+
+// ---- B7.3: Encounter Context & Player Motivation ----
+
+describe('enumExposure (social, length)', () => {
+  it('distributes social over solo/group/either, excluding unknown from the known denominator', () => {
+    const killed = killedOf(['a', 2], ['b', 3], ['c', 5], ['d', 4]);
+    const byKey = mechMap([
+      ['a', { social: 'solo' }],
+      ['b', { social: 'group' }],
+      ['c', { social: 'solo' }],
+      ['d', {}], // unknown
+    ]);
+    const r = enumExposure(killed, byKey, 'social', ['solo', 'group', 'either']);
+    expect(r.knownWeight).toBe(10); // a + b + c
+    expect(r.unknownWeight).toBe(4); // d
+    expect(r.byValue).toEqual({ solo: 7 / 10, group: 3 / 10, either: 0 }); // shares over known only
+  });
+
+  it('treats an out-of-vocabulary social value as unknown, not a bucket', () => {
+    const r = enumExposure(killedOf(['a', 2]), mechMap([['a', { social: 'duo' }]]), 'social', ['solo', 'group', 'either']);
+    expect(r.knownWeight).toBe(0);
+    expect(r.unknownWeight).toBe(2);
+    expect(r.byValue).toEqual({ solo: 0, group: 0, either: 0 });
+  });
+
+  it('distributes length over short/long', () => {
+    const r = enumExposure(killedOf(['a', 3], ['b', 1]), mechMap([['a', { length: 'short' }], ['b', { length: 'long' }]]), 'length', ['short', 'long']);
+    expect(r.byValue).toEqual({ short: 0.75, long: 0.25 });
+  });
+
+  it('uses the same log1p weights as B7.1/B7.2', () => {
+    const entries = [entry('vardorvis', 'Vardorvis'), entry('zulrah', 'Zulrah')];
+    const { killed } = buildObserved({ entries, account: account({ Vardorvis: 58, Zulrah: 274 }) });
+    const byKey = mechMap([['vardorvis', { social: 'solo' }], ['zulrah', { social: 'group' }]]);
+    const r = enumExposure(killed, byKey, 'social', ['solo', 'group', 'either']);
+    const total = Math.log1p(58) + Math.log1p(274);
+    expect(r.byValue.solo).toBeCloseTo(Math.log1p(58) / total, 10);
+    expect(r.byValue.group).toBeCloseTo(Math.log1p(274) / total, 10);
+  });
+});
+
+describe('encounter booleans (wilderness, slayerTask)', () => {
+  it('distinguishes true/false for wilderness and is a derived axis', () => {
+    const r = boolExposure(killedOf(['a', 3], ['b', 1]), mechMap([['a', { wilderness: true }], ['b', { wilderness: false }]]), 'wilderness');
+    expect(r.positiveWeight).toBe(3);
+    expect(r.knownWeight).toBe(4);
+    expect(r.exposure).toBe(0.75);
+    expect(r.confidence.register).toBe('derived');
+    expect(r.confidence.reviewedShare).toBeNull();
+  });
+
+  it('distinguishes true/false for slayerTask', () => {
+    const r = boolExposure(
+      killedOf(['a', 1], ['b', 1], ['c', 1]),
+      mechMap([['a', { slayerTask: true }], ['b', { slayerTask: true }], ['c', { slayerTask: false }]]),
+      'slayerTask',
+    );
+    expect(r.exposure).toBeCloseTo(2 / 3, 10);
+    expect(r.knownWeight).toBe(3);
+  });
+});
+
+describe('arrayExposure emptyIsKnown:false (rewardExtra)', () => {
+  const RE = ['uniques', 'pet', 'progression'];
+
+  it('treats [] as insufficient basis (unknown), never known absence', () => {
+    const killed = killedOf(['a', 3], ['b', 2], ['c', 1]);
+    const byKey = mechMap([
+      ['a', { rewardExtra: ['uniques', 'pet'] }],
+      ['b', { rewardExtra: [] }], // insufficient basis
+      ['c', {}], // missing
+    ]);
+    const r = arrayExposure(killed, byKey, 'rewardExtra', RE, { emptyIsKnown: false });
+    expect(r.knownWeight).toBe(3); // only a
+    expect(r.knownEmptyWeight).toBe(0); // [] is NOT known-empty for rewardExtra
+    expect(r.unknownWeight).toBe(3); // b ([]) + c (missing)
+    expect(r.byValue).toEqual({ uniques: 1, pet: 1, progression: 0 });
+  });
+
+  it('diverges from prayerStyles, where [] IS known absence', () => {
+    const killed = killedOf(['x', 4]);
+    const asReward = arrayExposure(killed, mechMap([['x', { rewardExtra: [] }]]), 'rewardExtra', RE, { emptyIsKnown: false });
+    const asPrayer = arrayExposure(killed, mechMap([['x', { prayerStyles: [] }]]), 'prayerStyles', ['melee', 'missiles', 'magic']);
+    expect(asReward.unknownWeight).toBe(4);
+    expect(asReward.knownEmptyWeight).toBe(0);
+    expect(asPrayer.unknownWeight).toBe(0);
+    expect(asPrayer.knownEmptyWeight).toBe(4);
+  });
+
+  it('missing reward data is never a negative signal and does not move the known shares', () => {
+    const withMissing = arrayExposure(
+      killedOf(['a', 2], ['b', 5]),
+      mechMap([['a', { rewardExtra: ['pet'] }], ['b', {}]]),
+      'rewardExtra',
+      RE,
+      { emptyIsKnown: false },
+    );
+    expect(withMissing.byValue.pet).toBe(1); // a alone determines the known share
+    expect(withMissing.unknownWeight).toBe(5); // b missing → unknown, not negative
+  });
+});
+
+describe('buildEncounterContext & buildMotivation (real catalogue + separation)', () => {
+  const entries = [entry('zulrah', 'Zulrah'), entry('vardorvis', 'Vardorvis'), entry('tempoross', 'Tempoross')];
+  const acc = account({ Zulrah: 274, Vardorvis: 58, Tempoross: 100 });
+
+  it('encounterContext exposes exactly social/wilderness/slayerTask/length, length flagged secondary', () => {
+    const ec = buildEncounterContext({ entries, account: acc });
+    expect(Object.keys(ec).sort()).toEqual(['length', 'slayerTask', 'social', 'wilderness']);
+    expect(ec.length.note).toMatch(/secondary/);
+  });
+
+  it('motivation exposes exactly gp + rewardExtra (uniques/pet/progression) + note', () => {
+    const m = buildMotivation({ entries, account: acc });
+    expect(Object.keys(m).sort()).toEqual(['gp', 'note', 'rewardExtra']);
+    expect(Object.keys(m.rewardExtra.byValue).sort()).toEqual(['pet', 'progression', 'uniques']);
+    expect(m.rewardExtra.knownEmptyWeight).toBe(0); // rewardExtra never has a known-empty bucket
+  });
+
+  it('keeps the three dimensions disjoint — no key leaks across core / context / motivation', () => {
+    const core = buildCoreMechanics({ entries, account: acc });
+    const ec = buildEncounterContext({ entries, account: acc });
+    const m = buildMotivation({ entries, account: acc });
+    for (const leaked of ['length', 'social', 'wilderness', 'slayerTask', 'rewardGp', 'rewardExtra', 'gp', 'skilling']) {
+      expect(core).not.toHaveProperty(leaked);
+    }
+    for (const leaked of ['rewardExtra', 'gp', 'rewardGp', 'skilling']) expect(ec).not.toHaveProperty(leaked);
+    for (const leaked of ['social', 'wilderness', 'slayerTask', 'length', 'skilling']) expect(m).not.toHaveProperty(leaked);
+  });
+
+  it('reward motivation is independent of encounter context', () => {
+    const base = mechMap([['zulrah', { social: 'group', wilderness: false }]]);
+    const withReward = mechMap([['zulrah', { social: 'group', wilderness: false, rewardGp: true, rewardExtra: ['uniques'] }]]);
+    const killed = killedOf(['zulrah', 4]);
+    expect(enumExposure(killed, withReward, 'social', ['solo', 'group', 'either'])).toEqual(
+      enumExposure(killed, base, 'social', ['solo', 'group', 'either']),
+    );
+  });
+
+  it('is deterministic and isolated per account', () => {
+    expect(buildMotivation({ entries, account: acc })).toEqual(buildMotivation({ entries, account: acc }));
+    expect(buildEncounterContext({ entries, account: acc })).toEqual(buildEncounterContext({ entries, account: acc }));
+    expect(buildEncounterContext({ entries, account: account({ Zulrah: 1 }) })).not.toEqual(
+      buildEncounterContext({ entries, account: acc }),
+    );
+  });
+
+  it('tags each axis with the right register and a matching reviewedShare', () => {
+    const ec = buildEncounterContext({ entries, account: acc });
+    const m = buildMotivation({ entries, account: acc });
+    // estimated axes carry no sign-off in the catalogue → reviewedShare is 0 (a number), never null
+    expect(ec.social.confidence.register).toBe('estimated');
+    expect(ec.social.confidence.reviewedShare).toBe(0);
+    expect(ec.length.confidence.register).toBe('estimated');
+    expect(ec.length.confidence.reviewedShare).toBe(0);
+    expect(m.rewardExtra.confidence.register).toBe('estimated');
+    expect(m.rewardExtra.confidence.reviewedShare).toBe(0);
+    // derived axes need no human authoring → reviewedShare is not applicable (null)
+    expect(ec.wilderness.confidence.register).toBe('derived');
+    expect(ec.wilderness.confidence.reviewedShare).toBeNull();
+    expect(ec.slayerTask.confidence.register).toBe('derived');
+    expect(ec.slayerTask.confidence.reviewedShare).toBeNull();
+    expect(m.gp.confidence.register).toBe('derived');
+    expect(m.gp.confidence.reviewedShare).toBeNull();
+  });
+});
+
+describe('B7.1/B7.2 unchanged by B7.3', () => {
+  it('prayerStyles [] still counts as known absence (arrayExposure default is unchanged)', () => {
+    const r = arrayExposure(killedOf(['c', 3]), mechMap([['c', { prayerStyles: [] }]]), 'prayerStyles', ['melee', 'missiles', 'magic']);
+    expect(r.knownEmptyWeight).toBe(3);
+    expect(r.unknownWeight).toBe(0);
   });
 });
