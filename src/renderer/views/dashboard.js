@@ -11,7 +11,7 @@ import '../styles/account.css';
 import '../styles/bosses.css';
 import '../styles/dashboard.css';
 import { BUILD } from '../../shared/build.js';
-import { LADDER_TIERS } from '../../shared/bosses/ladder.js';
+import { readyOrder } from '../../shared/bosses/readyRank.js';
 import { formatNumber } from '../../shared/format.js';
 import { effectiveFavourites } from '../../shared/playstyle/favourites.js';
 import { DASHBOARD_SHOWN } from '../../shared/progress/rank.js';
@@ -27,7 +27,6 @@ import { taskStrip } from '../components/taskCard.js';
 import { html, raw } from '../html.js';
 import { modeLabel } from './account.js';
 import { addAccount, rsnInput } from './addAccount.js';
-import { sortName } from './bossSearch.js';
 import { listNotices, openBossPatch, readyListPatch, stateBadge } from './bosses.js';
 import { nextGoalPatch, nextListPatch } from './next.js';
 import { slayerNotice } from './slayer.js';
@@ -58,34 +57,8 @@ const ofAccount = (view, accountId) => (isRecord(view) && view.accountId === acc
 
 // The order of the ready bosses, said under the title of their card.
 const ORDER_LINE = 'Hardest you are ready for first';
-// Names as the boss list sorts them: in English, without regard to case or accents, without a
-// leading "The" (views/bossSearch.js).
-const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
-const nameKey = (row) => sortName(isText(row.name) ? row.name : String(row.key ?? ''));
-// The place of a boss's ladder tier from the top: Grandmaster first, a boss the ladder does not
-// list last.
-const tierFromTop = (row) => (LADDER_TIERS.includes(row.tier) ? LADDER_TIERS.length - 1 - LADDER_TIERS.indexOf(row.tier) : LADDER_TIERS.length);
-const gpOf = (row) => (Number.isFinite(row.guide?.gpPerHour) ? row.guide.gpPerHour : null);
-// The higher rate first; a rate that is not known after every one that is.
-function byRate(a, b) {
-  const [x, y] = [gpOf(a), gpOf(b)];
-  if (x === y) return 0;
-  if (x === null || y === null) return x === null ? 1 : -1;
-  return y - x;
-}
-
-// rows: ready rows of the boss list. → a new list of them, the most useful first (the user's
-// decision of 2026-10-14; look and motion §9 had left it open): a boss whose Slayer task the
-// account has now (onTask true; a task that is not known is none), then the highest ladder tier
-// the account is ready for, then the wiki guide's gp per hour, highest first, a rate that is not
-// known last, then the name.
-export function readyOrder(rows) {
-  return [...rows].sort((a, b) =>
-    Number(b.onTask === true) - Number(a.onTask === true)
-    || tierFromTop(a) - tierFromTop(b)
-    || byRate(a, b)
-    || collator.compare(nameKey(a), nameKey(b)));
-}
+// The comparator lives in the shared layer (shared/bosses/readyRank.js); re-exported for its consumers.
+export { readyOrder };
 
 // The rows of the list whose state is ready, in the order of readyOrder(): the one place that
 // decides which few the Dashboard shows.
