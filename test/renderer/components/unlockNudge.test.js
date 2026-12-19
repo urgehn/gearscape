@@ -17,6 +17,12 @@ describe('unlockNudge', () => {
     expect(markup).toContain('license key');
   });
 
+  it('gives a working way on: a link to Settings and a link to Help, not plain text', () => {
+    const markup = toString(unlockNudge('Upgrades'));
+    expect(markup).toContain('data-action="nav" data-view="settings"');
+    expect(markup).toContain('data-action="nav" data-view="help"');
+  });
+
   it('escapes the feature name', () => {
     const markup = toString(unlockNudge('<img src=x> & "co"'));
     expect(markup).not.toContain('<img');
