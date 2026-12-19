@@ -37,6 +37,7 @@ import { isTasteBoss } from '../shared/licensing/freeTier.js';
 import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
+import { familiarAnchors } from '../shared/profile/familiarity.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -1993,11 +1994,21 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const account = store.get(accountId);
     if (!account) return null;
     const view = await bosses(accountId);
+    // B8: observed-KC familiarity for Personalised Discovery. A profile-engine fault must never take
+    // down the Advisor view, so it degrades to null (today's Discovery). accountFor is memoised.
+    let familiarity = null;
+    try {
+      const acctBuild = await accountFor(account, await read(LIST_DATASETS));
+      const entries = [...acctBuild.shared.bosses.values()];
+      familiarity = familiarAnchors({ entries, account, limit: entries.length });
+    } catch {
+      familiarity = null;
+    }
     const stored = account.manual.playstyle ?? emptyPlaystyle();
     // Favourites fall back to the legacy global list until the account has written its own, so a star
     // made in the Bosses view (or before Layer 2a) shows here too (shared/playstyle/favourites.js).
     const favourites = effectiveFavourites(stored.favourites, settings.get()?.favoriteBosses, stored.favouritesSeeded === true);
-    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites }, now: Date.now() });
+    const built = buildRecommendations({ rows: view?.rows ?? [], playstyle: { ...stored, favourites }, now: Date.now(), familiarity });
     return {
       accountId: account.id,
       preferences: stored.preferences ?? {},

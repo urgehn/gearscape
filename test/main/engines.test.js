@@ -5335,6 +5335,39 @@ describe('playstyle view', () => {
     }
   });
 
+  it('B8: a warm account (kill counts) gets Personalised Discovery evidence on some discovery recs', async () => {
+    const account = holding('mid', {
+      activities: { Zulrah: 274, Vorkath: 120, Vardorvis: 58, 'General Graardor': 90, 'Giant Mole': 60, 'Dagannoth Rex': 80, Cerberus: 40 },
+    });
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
+    const { engines, id } = world({ account });
+
+    const view = await engines.playstyle(id);
+    expect(Object.keys(view.lanes).sort()).toEqual(['almost', 'discovery', 'longTerm', 'ready', 'snoozed']);
+    const withEvidence = view.lanes.discovery.filter((rec) => rec.discovery);
+    expect(withEvidence.length).toBeGreaterThan(0);
+    for (const rec of withEvidence) {
+      expect(typeof rec.discovery.anchorName).toBe('string');
+      expect(rec.discovery.matched.length).toBeGreaterThan(0);
+    }
+    // Evidence lives on rec.discovery, never in the why lines.
+    for (const rec of view.lanes.discovery) expect(rec.why.every((l) => l.register === 'fact')).toBe(true);
+  });
+
+  it('B8: an account with no kill counts falls back to plain Discovery (no discovery evidence)', async () => {
+    const account = holding('mid');
+    account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
+    const { engines, id } = world({ account });
+
+    const view = await engines.playstyle(id);
+    expect(Object.keys(view.lanes).sort()).toEqual(['almost', 'discovery', 'longTerm', 'ready', 'snoozed']);
+    expect(view.counts.discovery).toBeGreaterThan(0);
+    for (const rec of view.lanes.discovery) {
+      expect(rec.discovery).toBeUndefined();
+      expect(rec.why.every((l) => l.register === 'fact')).toBe(true);
+    }
+  });
+
   it('falls back to the legacy global favourites until the account has its own', async () => {
     const account = holding('mid');
     account.manual.playstyle = { preferences: {}, decisions: [], favourites: [], doing: [] };
