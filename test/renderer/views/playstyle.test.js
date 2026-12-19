@@ -520,3 +520,56 @@ describe('playstyle long-term goals lane', () => {
     expect(keysOnScreen(psView({ lanes: lanes({ longTerm: [rec('gm')] }) })).has('gm')).toBe(true);
   });
 });
+
+describe('playstyle personalised discovery evidence', () => {
+  const lanes = (over) => ({ ready: [], almost: [], longTerm: [], discovery: [], snoozed: [], ...over });
+  const evidence = (over = {}) => ({
+    anchorKey: 'zulrah', anchorName: 'Zulrah', kcTier: 'substantial', familiarity: 0.7, comparisonDepth: 'deep',
+    corroboration: 2, catalogueConfidence: 'estimated', matched: ['prayerSwitching', 'gearSwitching', 'difficulty'], ...over,
+  });
+  const block = (markup) => markup.slice(markup.indexOf('ps-discovery'), markup.indexOf('ps-actions', markup.indexOf('ps-discovery')));
+
+  it('renders the evidence block with an account mark and an estimate mark', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath', { discovery: evidence() })] }) }) });
+    const b = block(markup);
+    expect(markup).toContain('class="ps-discovery"');
+    expect(b).toContain('Zulrah');
+    expect(b).toContain('reason-src-account');
+    expect(b).toContain('reason-src-estimate');
+    expect(b).toContain('aria-label="Your account"');
+    expect(b).toContain('aria-label="Estimate"');
+    expect(b).not.toContain('undefined');
+    expect(b).toContain('plenty of experience');
+    expect(b).toContain('prayer switching, gear switching and a similar overall difficulty');
+  });
+  it('uses no taste wording', () => {
+    for (const kcTier of ['minimal', 'modest', 'substantial', 'extensive']) {
+      const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath', { discovery: evidence({ kcTier }) })] }) }) });
+      expect(block(markup)).not.toMatch(/like|enjoy|love|suits you|might suit|favourite/i);
+    }
+  });
+  it('renders no block without a discovery object', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath')] }) }) });
+    expect(markup).not.toContain('ps-discovery');
+  });
+  it('never shows the block on a snoozed card', () => {
+    const markup = render({ view: psView({ lanes: lanes({ snoozed: [rec('tob', { discovery: evidence() })] }) }) });
+    expect(markup).not.toContain('ps-discovery');
+  });
+  it('keeps every discovery card and adds no show-more control', () => {
+    const many = Array.from({ length: 20 }, (_, i) => rec(`d${i}`, { discovery: evidence() }));
+    const markup = render({ view: psView({ lanes: lanes({ discovery: many }), counts: { ready: 0, almost: 0, longTerm: 0, discovery: 20 } }) });
+    expect(markup).not.toContain('ps-show-more');
+    expect(markup.split('class="ps-discovery"').length - 1).toBe(20);
+  });
+  it('escapes the anchor name', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath', { discovery: evidence({ anchorName: '<img src=x>' }) })] }) }) });
+    expect(markup).not.toContain('<img src=x>');
+    expect(markup).toContain('&lt;img src=x&gt;');
+  });
+  it('omits the mechanics line when nothing matched, and hedges only on estimates', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath', { discovery: evidence({ matched: [], catalogueConfidence: 'derived' }) })] }) }) });
+    expect(block(markup)).not.toContain('It shares');
+    expect(block(markup)).not.toContain('estimate of each boss');
+  });
+});

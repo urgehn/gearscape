@@ -132,6 +132,26 @@
   border-left-color: var(--purple-light);
 }
 
+/* Personalised Discovery evidence: quiet supporting lines, each led by its provenance mark */
+.ps-discovery {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+.ps-disc-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ps-disc-hedge {
+  font-style: italic;
+}
+
 /* Actions */
 .ps-actions {
   display: flex;

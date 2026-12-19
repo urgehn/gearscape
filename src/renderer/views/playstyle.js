@@ -23,11 +23,14 @@
 // progression stay stored but are neither shown nor scored.)
 import '../styles/blocks.css';
 import '../styles/playstyle.css';
+import '../styles/provenance.css';
 import { toggleFavourite } from '../../shared/playstyle/favourites.js';
 import { LENGTHS, REJECT_REASONS, REWARDS, SOCIAL, STYLES } from '../../shared/playstyle/model.js';
+import { PROVENANCE_LABELS } from '../../shared/setup/reasons.js';
 import { tierBadge } from '../components/badges.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
+import { PROVENANCE_CLASSES } from '../components/reasonLine.js';
 import { html, raw } from '../html.js';
 import { openBossPatch } from './bosses.js';
 
@@ -127,6 +130,46 @@ function whyList(rec) {
   return html`<ul class="ps-why">${why.map((line) => html`<li class="ps-why-line ${WHY_CLASS[line.register] ?? ''}" data-register="${line.register}">${line.text}</li>`)}</ul>`;
 }
 
+// Personalised Discovery evidence: fixed templates, no taste words. Boss kill count is EXPERIENCE with
+// a boss, never enjoyment. The experience line is account data (ACCOUNT mark); every mechanics line rests
+// on authored catalogue estimates (ESTIMATE mark). Dynamic text goes through html (escaped), never raw.
+const EXPERIENCE_WORD = { minimal: 'a little', modest: 'some', substantial: 'plenty of', extensive: 'a lot of' };
+const AXIS_PHRASE = {
+  difficulty: 'a similar overall difficulty',
+  prayerSwitching: 'prayer switching',
+  prayerStyles: 'the protection prayers it needs',
+  specialAttacks: 'special attacks to watch for',
+  gearSwitching: 'gear switching',
+};
+
+const provenanceMark = (source) =>
+  html`<span class="reason-src ${PROVENANCE_CLASSES[source]}" role="img" aria-label="${PROVENANCE_LABELS[source]}" title="${PROVENANCE_LABELS[source]}"></span>`;
+
+function joinPhrases(phrases) {
+  if (phrases.length <= 1) return phrases.join('');
+  return `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1]}`;
+}
+
+function discoveryEvidence(rec) {
+  const d = rec.discovery;
+  if (!isRecord(d)) return '';
+  const lines = [];
+  const anchor = isText(d.anchorName) ? d.anchorName : null;
+  const expWord = Object.hasOwn(EXPERIENCE_WORD, d.kcTier) ? EXPERIENCE_WORD[d.kcTier] : null;
+  if (anchor !== null && expWord !== null) {
+    lines.push(html`<p class="ps-disc-line">${provenanceMark('ACCOUNT')}<span>You have ${expWord} experience with ${anchor}.</span></p>`);
+  }
+  const axes = listOf(d.matched).filter((axis) => Object.hasOwn(AXIS_PHRASE, axis)).map((axis) => AXIS_PHRASE[axis]);
+  if (axes.length > 0) {
+    lines.push(html`<p class="ps-disc-line">${provenanceMark('ESTIMATE')}<span>It shares ${joinPhrases(axes)} with bosses you already fight.</span></p>`);
+  }
+  if (d.catalogueConfidence === 'estimated' || d.catalogueConfidence === 'reviewed-estimate') {
+    lines.push(html`<p class="ps-disc-line ps-disc-hedge">${provenanceMark('ESTIMATE')}<span>Based on our estimate of each boss's mechanics.</span></p>`);
+  }
+  if (lines.length === 0) return '';
+  return html`<div class="ps-discovery">${lines}</div>`;
+}
+
 function stateBadge(rec, lane) {
   const [mapped, cls] = STATE_BADGE[rec.state] ?? STATE_BADGE.unknown;
   // A long-term card is not "almost" anything; match the Bosses view's "Caution".
@@ -182,6 +225,7 @@ function recCard(rec, rejecting, focusKey, lane) {
       ${favButton(rec)}
     </div>
     ${whyList(rec)}
+    ${lane === 'discovery' ? discoveryEvidence(rec) : ''}
     <div class="ps-actions">
       ${acceptButton(rec, planned)}
       <button type="button" class="btn btn-sm" data-action="ps-decide" data-decision="postpone" data-key="${rec.key}">Later</button>
