@@ -98,9 +98,10 @@ that's it — no account, no subscription.
 
 ## Updates
 
-Each launch asks this repo for the newest release. If there's one, a bar appears at the top and
-**Update now** downloads and installs it for you, then restarts into the new version. Nothing is
-downloaded until you click it, and if GitHub is unreachable the check stays quiet.
+GearScape checks this repo for a newer release on its own and downloads it in the background. When
+one's ready, a bar at the top offers **Restart to update** — or just quit, and it installs the next
+time you open the app. If GitHub is unreachable the check stays quiet. You can switch between beta
+and stable updates in Settings.
 
 ## What it reads, and what it doesn't
 

@@ -131,7 +131,7 @@ const LICENSE_MESSAGES = {
   invalid: 'That key was not recognized.',
   refunded: 'That purchase was refunded.',
   network: 'Could not reach Gumroad. Try again.',
-  unavailable: 'The licence service is not available.',
+  unavailable: 'The license service is not available.',
 };
 const LICENSE_UNKNOWN_TEXT = 'The key could not be checked.';
 
@@ -140,16 +140,16 @@ const LICENSE_UNKNOWN_TEXT = 'The key could not be checked.';
 // Activate (never stored by a keystroke); the answer of the last Activate stays under the field.
 function licenseSection({ license }, state) {
   const status = license ?? {};
-  const notes = [status.hasLicense === true ? 'licence key on file' : null, status.owner === true ? 'owner override on' : null].filter(Boolean);
+  const notes = [status.hasLicense === true ? 'license key on file' : null, status.owner === true ? 'owner override on' : null].filter(Boolean);
   const message = state.licenseMessage;
   return html`<section class="card" id="settings-license">
-    <div class="card-header"><div class="card-title">Licence</div></div>
+    <div class="card-header"><div class="card-title">License</div></div>
     <div class="setting-line"><span class="${status.unlocked === true ? 'status-ok' : 'status-missing'}">${
       status.unlocked === true ? 'Unlocked' : 'Locked'
     }</span>${notes.length > 0 ? html` <span class="text-muted">· ${notes.join(' · ')}</span>` : ''}</div>
     <div class="form-row">
       <input type="text" class="input-full" data-input="license-key" data-enter="activate-license"
-        placeholder="Licence key" aria-label="Licence key" autocomplete="off" spellcheck="false"
+        placeholder="License key" aria-label="License key" autocomplete="off" spellcheck="false"
         value="${state.licenseDraft ?? ''}">
       <button type="button" class="btn btn-primary" data-action="activate-license">Activate</button>
     </div>
@@ -461,7 +461,7 @@ export default {
   // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }
   render(data, state) {
     return html`<div class="stack">
-      <div class="section-header"><div class="section-title">Settings</div><div class="section-desc">Folder, accounts, look and licence.</div></div>
+      <div class="section-header"><div class="section-title">Settings</div><div class="section-desc">Folder, accounts, look and license.</div></div>
       ${runeliteSection(data, state)}
       ${accountsSection(data, state)}
       ${appearanceSection(data)}
@@ -510,7 +510,7 @@ export default {
       const { state } = ctx;
       const key = (state.licenseDraft ?? '').trim();
       if (key === '') {
-        state.licenseMessage = { ok: false, text: 'Enter a licence key.' };
+        state.licenseMessage = { ok: false, text: 'Enter a license key.' };
         return ctx.reload();
       }
       try {

@@ -73,7 +73,7 @@ describe('settings view', () => {
     const markup = render(settingsData({ accounts: [summary()] }));
     const titles = [...markup.matchAll(/<div class="card-title">([^<]*)<\/div>/g)].map((match) => match[1]);
 
-    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Updates', 'Slayer', 'Wilderness', 'Wiki data', 'Licence', 'About']);
+    expect(titles).toEqual(['RuneLite', 'Accounts', 'Appearance', 'Sounds', 'Updates', 'Slayer', 'Wilderness', 'Wiki data', 'License', 'About']);
     expect(markup).not.toMatch(/Setups|setup-mode|account-choice|data-input="rsn"|Default account/);
     // Without an account it knows there is nothing to manage.
     expect(render(settingsData())).not.toContain('Accounts');
@@ -1004,12 +1004,12 @@ describe('the Accounts section', () => {
 });
 
 
-describe('the Licence section', () => {
+describe('the License section', () => {
   const LOCKED = { unlocked: false, owner: false, hasLicense: false };
   const licenseApi = (answer) => ({ license: { activate: vi.fn(async () => answer), override: vi.fn(async () => answer) } });
 
   it('shows the status and a key field', () => {
-    const markup = card(render(settingsData({ license: LOCKED })), 'Licence');
+    const markup = card(render(settingsData({ license: LOCKED })), 'License');
     expect(markup).toContain('Locked');
     expect(markup).toContain('data-input="license-key"');
     expect(markup).toContain('data-enter="activate-license"');
@@ -1017,9 +1017,9 @@ describe('the Licence section', () => {
   });
 
   it('says unlocked, with the key on file and the owner override', () => {
-    const markup = card(render(settingsData({ license: { unlocked: true, owner: true, hasLicense: true } })), 'Licence');
+    const markup = card(render(settingsData({ license: { unlocked: true, owner: true, hasLicense: true } })), 'License');
     expect(markup).toContain('Unlocked');
-    expect(markup).toContain('licence key on file');
+    expect(markup).toContain('license key on file');
     expect(markup).toContain('owner override on');
   });
 
@@ -1100,7 +1100,7 @@ describe('the Licence section', () => {
     const ctx = fakeContext(vi, { api: licenseApi({ ok: true }), data: settingsData({ license: LOCKED }), state: { licenseDraft: '   ' } });
     await settingsView.actions['activate-license'](ctx);
     expect(ctx.api.license.activate).not.toHaveBeenCalled();
-    expect(render(ctx.data, ctx.state)).toContain('Enter a licence key.');
+    expect(render(ctx.data, ctx.state)).toContain('Enter a license key.');
   });
 
   it('the owner override is a bare field after the cards, with no label or heading', () => {
@@ -1131,7 +1131,7 @@ describe('the Licence section', () => {
 });
 
 describe('the Settings section header', () => {
-  it('opens with a section header and still has the theme picker and the licence gate', () => {
+  it('opens with a section header and still has the theme picker and the license gate', () => {
     const markup = render(settingsData());
     expect(markup).toContain('<div class="section-header"><div class="section-title">Settings</div><div class="section-desc">');
     expect(markup).toContain('id="settings-theme" data-input="theme"');

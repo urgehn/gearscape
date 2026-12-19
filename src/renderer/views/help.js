@@ -37,7 +37,7 @@ const FAQ = [
   },
   {
     q: html`How do updates work?`,
-    a: html`When a new version is out, a bar appears at the top. Click Update now and it downloads, installs and restarts into the new version.`,
+    a: html`GearScape checks on its own and downloads new versions in the background. When one's ready, a bar at the top offers "Restart to update" — or just quit, and it installs the next time you open the app.`,
   },
   {
     q: html`Is this against the rules? Is it tied to Jagex?`,
