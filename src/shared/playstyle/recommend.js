@@ -95,9 +95,59 @@ function diversify(candidates, size) {
   return out;
 }
 
+// Personalised Discovery (B8): reorder/select within the SAME eligible pool using a precomputed B7
+// familiarity result. Familiar picks are anchor-round-robin'd (no anchor dominates), the remainder
+// falls back to the tier spread. Reorders only; never changes membership, scores or readiness.
+function personalisedDiscovery(pool, familiarity, size) {
+  const evalByKey = new Map();
+  for (const e of familiarity.evaluated ?? []) {
+    if (e && e.recommendable === true && e.anchor && !evalByKey.has(e.key)) evalByKey.set(e.key, e);
+  }
+  const poolByKey = new Map(pool.map((r) => [r.key, r]));
+  const familiar = [];
+  for (const e of evalByKey.values()) if (poolByKey.has(e.key)) familiar.push(e);
+  const byAnchor = new Map();
+  for (const e of familiar) {
+    if (!byAnchor.has(e.anchor.key)) byAnchor.set(e.anchor.key, []);
+    byAnchor.get(e.anchor.key).push(e);
+  }
+  const queues = [...byAnchor.values()];
+  // With a second anchor available, no single anchor may take more than half the slots.
+  const cap = queues.length > 1 ? Math.ceil(size / 2) : size;
+  const taken = new Array(queues.length).fill(0);
+  const picked = [];
+  let progressed = true;
+  while (picked.length < size && progressed) {
+    progressed = false;
+    queues.forEach((q, i) => {
+      if (picked.length >= size || !q.length || taken[i] >= cap) return;
+      picked.push(q.shift());
+      taken[i] += 1;
+      progressed = true;
+    });
+  }
+  const chosen = picked.map((e) => ({
+    ...poolByKey.get(e.key),
+    discovery: {
+      anchorKey: e.anchor.key,
+      anchorName: e.anchor.name,
+      kcTier: e.anchor.kcTier,
+      familiarity: e.familiarity,
+      comparisonDepth: e.comparisonDepth,
+      corroboration: e.corroboration,
+      catalogueConfidence: e.evidence?.catalogueConfidence ?? 'none',
+      matched: (e.anchor.reasons ?? []).map((r) => r.dimension),
+    },
+  }));
+  if (chosen.length >= size) return chosen;
+  const pickedKeys = new Set(picked.map((e) => e.key));
+  const rest = pool.filter((r) => !pickedKeys.has(r.key));
+  return [...chosen, ...diversify(rest, size - chosen.length)];
+}
+
 // Build the lanes from boss rows and the account's playstyle. `rows` are readiness rows
 // (engines.bosses). `playstyle` is the stored { preferences, decisions, favourites, doing }.
-export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now() } = {}) {
+export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now(), familiarity = null } = {}) {
   const { preferences = {}, favourites = [], doing = [] } = playstyle;
   const fold = foldDecisions(playstyle.decisions);
   const favSet = new Set(favourites);
@@ -156,7 +206,10 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
   // Discovery draws from everything still eligible, minus what the lanes above already surface and
   // minus the player's own stars (already known), then spreads across tiers.
   const laneKeys = new Set([...ready, ...almost, ...longTerm].map((r) => r.key));
-  const discovery = diversify(discoveryPool.filter((r) => !laneKeys.has(r.key) && !r.favourite), DISCOVERY_SIZE);
+  const pool = discoveryPool.filter((r) => !laneKeys.has(r.key) && !r.favourite);
+  const discovery = familiarity?.status === 'evaluated'
+    ? personalisedDiscovery(pool, familiarity, DISCOVERY_SIZE)
+    : diversify(pool, DISCOVERY_SIZE);
 
   doingRecs.sort((a, b) => (a.name ?? a.key).localeCompare(b.name ?? b.key));
   return {

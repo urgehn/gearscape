@@ -453,3 +453,89 @@ describe('A3 lane invariants', () => {
     expect(laneKeys(withPref.lanes.ready)).toEqual([]);
   });
 });
+
+describe('B8 personalised discovery', () => {
+  const ev = (key, anchorKey, familiarity, extra = {}) => ({
+    key, name: key, familiarity, recommendable: extra.recommendable ?? true,
+    anchor: { key: anchorKey, name: `Anchor ${anchorKey}`, kcTier: extra.kcTier ?? 'substantial', reasons: [{ dimension: 'difficulty' }, { dimension: 'prayerSwitching' }] },
+    comparisonDepth: 'deep', corroboration: 2, evidence: { catalogueConfidence: extra.conf ?? 'derived' },
+  });
+  const fam = (evaluated) => ({ status: 'evaluated', counts: {}, evaluated, insufficient: [] });
+  const rows = [
+    row('r1', 'ready'),
+    row('u1', 'unknown', { tier: 't1' }), row('u2', 'unknown', { tier: 't2' }), row('u3', 'unknown', { tier: 't3' }),
+    row('l1', 'locked', { tier: 't1' }), row('l2', 'locked', { tier: 't2' }), row('l3', 'locked', { tier: 't3' }),
+  ];
+
+  it('falls back byte-identically with no, null or cold-start familiarity', () => {
+    const base = buildRecommendations({ rows });
+    for (const f of [undefined, null, { status: 'cold-start', evaluated: [ev('u3', 'a', 0.9)] }]) {
+      const r = buildRecommendations({ rows, familiarity: f });
+      expect(r.lanes.discovery).toEqual(base.lanes.discovery);
+      expect(r.lanes.discovery.every((x) => !('discovery' in x))).toBe(true);
+    }
+  });
+
+  it('orders by the engine ranking and attaches provenance', () => {
+    const f = fam([ev('l3', 'a', 0.9, { kcTier: 'extensive', conf: 'estimated' }), ev('u2', 'b', 0.7), ev('u1', 'c', 0.5)]);
+    const { lanes } = buildRecommendations({ rows, familiarity: f });
+    expect(laneKeys(lanes.discovery).slice(0, 3)).toEqual(['l3', 'u2', 'u1']);
+    expect(lanes.discovery[0].discovery).toEqual({
+      anchorKey: 'a', anchorName: 'Anchor a', kcTier: 'extensive', familiarity: 0.9, comparisonDepth: 'deep',
+      corroboration: 2, catalogueConfidence: 'estimated', matched: ['difficulty', 'prayerSwitching'],
+    });
+    expect(lanes.discovery).toHaveLength(DISCOVERY_SIZE);
+  });
+
+  it('caps one anchor at 2 of 4 slots when a second anchor exists', () => {
+    const f = fam([ev('u1', 'a', 0.9), ev('u2', 'a', 0.8), ev('u3', 'a', 0.7), ev('l1', 'a', 0.6), ev('l2', 'b', 0.2)]);
+    const { lanes } = buildRecommendations({ rows, familiarity: f });
+    expect(lanes.discovery).toHaveLength(DISCOVERY_SIZE);
+    expect(laneKeys(lanes.discovery)).toEqual(['u1', 'l2', 'u2', 'l1']);
+    expect(lanes.discovery.filter((r) => r.discovery?.anchorKey === 'a')).toHaveLength(2);
+    // Slot 4 (l1) is a familiar row displaced by the cap: it fills from the tier-spread rest and carries no provenance.
+    expect(lanes.discovery[3].discovery).toBeUndefined();
+  });
+
+  it('does not promote recommendable=false entries, and tolerates keys absent from evaluated', () => {
+    const f = fam([ev('l3', 'a', 0.9, { recommendable: false }), ev('u1', 'a', 0.5)]);
+    const { lanes } = buildRecommendations({ rows, familiarity: f });
+    expect(laneKeys(lanes.discovery)).toEqual(['u1', 'l1', 'u2', 'u3']);
+    expect(lanes.discovery.find((r) => r.key === 'l3')?.discovery).toBeUndefined();
+    for (const r of lanes.discovery.slice(1)) expect(r.discovery).toBeUndefined();
+    const ghost = fam([ev('ghost', 'a', 0.9)]);
+    const g = buildRecommendations({ rows, familiarity: ghost });
+    expect(laneKeys(g.lanes.discovery)).toEqual(laneKeys(buildRecommendations({ rows }).lanes.discovery));
+  });
+
+  it('never surfaces rejected, postponed, doing or favourite rows', () => {
+    const f = fam(['u1', 'u2', 'u3', 'l1', 'l2'].map((k, i) => ev(k, `a${i}`, 0.9 - i / 10)));
+    const { lanes } = buildRecommendations({
+      rows, familiarity: f,
+      playstyle: { decisions: [dec(1, 'u1', 'reject', 'taste'), dec(1, 'u2', 'postpone')], doing: ['u3'], favourites: ['l1'] },
+    });
+    const keys = laneKeys(lanes.discovery);
+    for (const k of ['u1', 'u2', 'u3', 'l1']) expect(keys).not.toContain(k);
+    expect(keys).toContain('l2');
+  });
+
+  it('keeps selectionScore at the known state base on the evaluated path', () => {
+    const f = fam([ev('l1', 'a', 0.9), ev('u1', 'b', 0.8)]);
+    const { lanes } = buildRecommendations({ rows, familiarity: f });
+    const base = { locked: 10, unknown: 30 };
+    expect(lanes.discovery.some((r) => r.state === 'locked')).toBe(true);
+    expect(lanes.discovery.some((r) => r.state === 'unknown')).toBe(true);
+    for (const r of lanes.discovery) expect(r.selectionScore).toBe(base[r.state]);
+  });
+
+  it('is deterministic, leaves other lanes alone and does not mutate the input', () => {
+    const f = fam([ev('u1', 'a', 0.9), ev('l1', 'b', 0.8), ev('u2', 'a', 0.7)]);
+    const snapshot = structuredClone(f);
+    const a = buildRecommendations({ rows, familiarity: f });
+    const b = buildRecommendations({ rows, familiarity: f });
+    const plain = buildRecommendations({ rows });
+    expect(a.lanes.discovery).toEqual(b.lanes.discovery);
+    expect(a.lanes.ready).toEqual(plain.lanes.ready);
+    expect(f).toEqual(snapshot);
+  });
+});
