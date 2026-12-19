@@ -280,9 +280,9 @@ function lane([id, title, blurb], view, state) {
   const shown = capped && !expanded ? recs.slice(0, LANE_CAP) : recs;
   const total = Number.isInteger(view.counts?.[id]) ? view.counts[id] : recs.length;
   // The provenance key sits at the top of the Discovery lane, shown only when at least one card
-  // actually carries personalised evidence (never on a cold start, so it never explains marks the
-  // player cannot see).
-  const legend = id === 'discovery' && shown.some((rec) => isRecord(rec.discovery)) ? discoveryLegend() : '';
+  // actually renders evidence lines (not merely carries a discovery object), so it never explains
+  // marks the player cannot see — and never on a cold start.
+  const legend = id === 'discovery' && shown.some((rec) => discoveryEvidence(rec) !== '') ? discoveryLegend() : '';
   return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>${legend}
     <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key, view.focusKey, id))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
 }

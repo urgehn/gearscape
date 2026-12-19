@@ -595,7 +595,7 @@ describe('the About section', () => {
     expect(card(render(data, opened('news')), 'About')).toContain(`<strong>${version}</strong>`);
   });
 
-  it('credits the wiki with its licence and links to it through the main process', () => {
+  it('credits the wiki with its license and links to it through the main process', () => {
     const markup = card(render(settingsData()), 'About');
 
     expect(markup).toContain('Data from the OSRS Wiki, CC BY-NC-SA 3.0.');
