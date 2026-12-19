@@ -173,11 +173,48 @@ describe('createUpdater — the event state machine', () => {
 });
 
 describe('createUpdater — install()', () => {
-  it("emits { state: 'installing' } then calls quitAndInstall exactly once", () => {
+  it("from 'downloaded', emits { state: 'installing' } then calls quitAndInstall exactly once", () => {
     const { updater, autoUpdater, states } = build();
     updater.start();
+    autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' }); // -> 'downloaded'
     updater.install();
     expect(states().at(-1)).toBe('installing');
+    expect(autoUpdater.installs).toBe(1);
+  });
+
+  it('ignores an install request before an update is downloaded, leaving the state untouched', () => {
+    const { updater, autoUpdater, states } = build();
+    updater.start(); // 'idle', nothing staged (the scheduled check is not fired)
+    updater.install();
+    expect(autoUpdater.installs).toBe(0); // never asked to quit with nothing downloaded
+    expect(updater.state()).toBe('idle'); // not clobbered to 'installing'
+    expect(states()).not.toContain('installing');
+  });
+
+  it("ignores an install request while still 'downloading'", () => {
+    const { updater, autoUpdater } = build();
+    updater.start();
+    autoUpdater.fire('download-progress', { percent: 40 }); // -> 'downloading'
+    updater.install();
+    expect(autoUpdater.installs).toBe(0);
+    expect(updater.state()).toBe('downloading');
+  });
+
+  it("ignores an install request from 'up-to-date'", () => {
+    const { updater, autoUpdater } = build();
+    updater.start();
+    autoUpdater.fire('update-not-available'); // -> 'up-to-date'
+    updater.install();
+    expect(autoUpdater.installs).toBe(0);
+    expect(updater.state()).toBe('up-to-date');
+  });
+
+  it('ignores a second install request once installing, so quitAndInstall is not called twice', () => {
+    const { updater, autoUpdater } = build();
+    updater.start();
+    autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' });
+    updater.install(); // -> 'installing', quitAndInstall #1
+    updater.install(); // state is 'installing', not 'downloaded' -> ignored
     expect(autoUpdater.installs).toBe(1);
   });
 });

@@ -28,7 +28,7 @@ import { createLicensing } from './licensing.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createProgressWatch } from './progressWatch.js';
-import { createSettings } from './settings.js';
+import { createSettings, defaultChannelForVersion } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
 import { createUpdater } from './updater.js';
 import {
@@ -221,7 +221,11 @@ async function createServices() {
   const { homedir, fetchImpl, detectWindows } = outsideWorld();
   const agent = userAgent(app.getVersion());
 
-  const settings = createSettings(path.join(userData, 'settings.json'));
+  // A fresh install follows the channel of the build it is (beta build → beta, stable build →
+  // stable); a stored choice still wins once load() reads it.
+  const settings = createSettings(path.join(userData, 'settings.json'), {
+    defaultUpdateChannel: defaultChannelForVersion(app.getVersion()),
+  });
   await loadOrCarryOn('the settings', () => settings.load());
   await loadOrCarryOn('which build ran last', () => noteInstalled(settings, BUILD));
   const store = createAccountStore(path.join(userData, 'accounts'));
@@ -389,7 +393,8 @@ async function onReady() {
   // check is built only outside a smoke run, so this is also off in a packaged smoke run.
   if (app.isPackaged) {
     // Starts the update state machine (sets the channel, wires the events, checks soon and then
-    // regularly); it downloads nothing the player did not allow.
+    // regularly). A newer build downloads on its own in the background; the player only chooses when
+    // it is installed — "Restart to update", or otherwise the next time the app is quit.
     services.updater?.start();
     // Re-check the cached licence against Gumroad (licensing.js): a fake, refunded or revoked key is
     // dropped, a good one resets its offline grace. Background, never awaited, never throws.

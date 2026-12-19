@@ -171,8 +171,15 @@ export function createUpdater({
     }
   }
 
-  // "Update now": relaunch into the downloaded build. electron-updater installs on quit.
+  // "Update now": relaunch into the downloaded build. electron-updater installs on quit. Only a
+  // 'downloaded' update can be installed, so a request in any other state — a stray IPC call, or a
+  // second click once we are already 'installing' — is ignored and leaves the state as it is, rather
+  // than announcing 'installing' and asking electron-updater to quit with nothing staged.
   function install() {
+    if (currentState !== 'downloaded') {
+      logger.error(`Ignoring an install request while the updater is '${currentState}', not 'downloaded'.`);
+      return;
+    }
     status('installing');
     try {
       autoUpdater.quitAndInstall();

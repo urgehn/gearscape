@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, createSettings, isLocalAbsolutePath } from '../../src/main/settings.js';
+import { DEFAULT_SETTINGS, createSettings, defaultChannelForVersion, isLocalAbsolutePath } from '../../src/main/settings.js';
 
 // The folders in these tests are Windows paths. Whether a path is the full path of a local
 // folder depends on the system, so the stores that are given one are told which system it is.
@@ -60,6 +60,49 @@ describe('DEFAULT_SETTINGS', () => {
     expect(DEFAULT_SETTINGS.setupMode).toBe('bank');
     expect(DEFAULT_SETTINGS.slayerAutoOpen).toBe(true);
     expect(createSettings(file).get()).toMatchObject({ setupMode: 'bank', slayerAutoOpen: true });
+  });
+});
+
+describe('defaultChannelForVersion', () => {
+  it('a SemVer prerelease version is a beta build', () => {
+    expect(defaultChannelForVersion('2.4.2-beta.1')).toBe('beta');
+    expect(defaultChannelForVersion('2.4.2-rc.3')).toBe('beta');
+    expect(defaultChannelForVersion('10.0.0-alpha')).toBe('beta');
+  });
+
+  it('a plain X.Y.Z is a stable build', () => {
+    expect(defaultChannelForVersion('2.4.2')).toBe('stable');
+    expect(defaultChannelForVersion('10.0.0')).toBe('stable');
+  });
+
+  it('a missing or non-string version is treated as stable', () => {
+    expect(defaultChannelForVersion(undefined)).toBe('stable');
+    expect(defaultChannelForVersion(null)).toBe('stable');
+    expect(defaultChannelForVersion(123)).toBe('stable');
+  });
+});
+
+describe('createSettings update-channel default', () => {
+  it("a beta build defaults a fresh install to 'beta'", async () => {
+    const settings = createSettings(file, { defaultUpdateChannel: 'beta' });
+    expect(settings.get().updateChannel).toBe('beta');
+    await expect(settings.load()).resolves.toMatchObject({ updateChannel: 'beta' }); // no file on disk
+  });
+
+  it("a stable build defaults a fresh install to 'stable', not beta", async () => {
+    const settings = createSettings(file, { defaultUpdateChannel: 'stable' });
+    expect(settings.get().updateChannel).toBe('stable');
+    await expect(settings.load()).resolves.toMatchObject({ updateChannel: 'stable' });
+  });
+
+  it("defaults to 'beta' when no build channel is given (existing callers unchanged)", () => {
+    expect(createSettings(file).get().updateChannel).toBe('beta');
+    expect(createSettings(file, { platform: 'win32' }).get().updateChannel).toBe('beta');
+  });
+
+  it('a stored channel always wins over the build default', async () => {
+    await createSettings(file, { defaultUpdateChannel: 'stable' }).set({ updateChannel: 'beta' });
+    await expect(createSettings(file, { defaultUpdateChannel: 'stable' }).load()).resolves.toMatchObject({ updateChannel: 'beta' });
   });
 });
 

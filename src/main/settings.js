@@ -65,6 +65,17 @@ const CONTROL = /\p{Cc}/u;
 // X.Y.Z, optionally followed by a SemVer prerelease suffix ("2.4.2-beta.1").
 const VERSION = /^\d{1,5}\.\d{1,5}\.\d{1,5}(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$/;
 
+// The update channel a fresh install follows when the player has not chosen one, decided by the
+// running build's own version: a SemVer prerelease ("2.4.2-beta.1") is a beta build and defaults to
+// 'beta'; a plain "2.4.2" (or anything unrecognised) is a stable build and defaults to 'stable'. So a
+// public stable build never puts fresh installs on the beta line, while a beta build keeps beta. An
+// explicitly stored 'beta'/'stable' always wins over this default. This is the beta/stable
+// distinction at its source; the updater then maps 'beta'→beta and 'stable'→latest (updater.js) and
+// never offers prereleases off the stable channel.
+export function defaultChannelForVersion(version) {
+  return typeof version === 'string' && /^\d+\.\d+\.\d+-/.test(version) ? 'beta' : 'stable';
+}
+
 const isStringOrNull = (value) => value === null || typeof value === 'string';
 const isBoolean = (value) => typeof value === 'boolean';
 const isText = (value, max) => typeof value === 'string' && value.length >= 1 && value.length <= max;
@@ -177,7 +188,12 @@ function validEntries(input, validators) {
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
-export function createSettings(file, { platform = process.platform } = {}) {
+export function createSettings(file, { platform = process.platform, defaultUpdateChannel } = {}) {
+  // The build-derived default (from main/index.js via defaultChannelForVersion). An absent or
+  // unrecognised value keeps the frozen default, so existing callers are unchanged.
+  const channelDefault =
+    defaultUpdateChannel === 'stable' ? 'stable' : defaultUpdateChannel === 'beta' ? 'beta' : DEFAULT_SETTINGS.updateChannel;
+  const defaults = channelDefault === DEFAULT_SETTINGS.updateChannel ? DEFAULT_SETTINGS : { ...DEFAULT_SETTINGS, updateChannel: channelDefault };
   const validators = {
     runeliteDir: (value) => value === null || isLocalAbsolutePath(value, platform),
     selectedAccountId: isStringOrNull,
@@ -202,11 +218,11 @@ export function createSettings(file, { platform = process.platform } = {}) {
     ownerUnlock: isOwnerUnlock,
     updateChannel: (value) => value === 'beta' || value === 'stable',
   };
-  let current = { ...DEFAULT_SETTINGS };
+  let current = { ...defaults };
 
   return {
     async load() {
-      current = { ...DEFAULT_SETTINGS, ...validEntries(await readJson(file), validators) };
+      current = { ...defaults, ...validEntries(await readJson(file), validators) };
       return { ...current };
     },
 

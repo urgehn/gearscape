@@ -714,7 +714,7 @@ async function start() {
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
   api.on('update-available', (update) => store.set({ update }));
-  // How a one-click update is going (autoUpdate.js): a failure drops the banner back to the download
+  // How a one-click update is going (updater.js): a failure drops the banner back to the download
   // link; a successful install relaunches the app, so there is nothing to show for 'ready'/'none'.
   api.on('update-status', (payload) => {
     const next = payload?.state;
