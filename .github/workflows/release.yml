@@ -69,7 +69,10 @@ jobs:
         run: npm run build
 
       # Last on purpose: only reached when the tests and the build both passed.
+      # shell: bash — PowerShell (the runner default) misparses electron-builder's
+      # dotted -c.publish.* overrides as a config-file path; bash parses them correctly.
       - name: Package and publish to GitHub Releases
+        shell: bash
         run: npx electron-builder --publish always -c.publish.releaseType=${{ steps.contract.outputs.releaseType }} -c.publish.channel=${{ steps.contract.outputs.publishChannel }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

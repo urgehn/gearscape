@@ -44,6 +44,9 @@ describe('release workflow wiring', () => {
     expect(run(steps[publish])).toContain('-c.publish.releaseType=${{ steps.contract.outputs.releaseType }}');
     expect(run(steps[publish])).toContain('-c.publish.channel=${{ steps.contract.outputs.publishChannel }}');
     expect(steps[publish].env.GH_TOKEN).toContain('secrets.GITHUB_TOKEN');
+    // PowerShell (the runner default) misparses the dotted -c.publish.* overrides as a
+    // config-file path; the publish step must run under bash, where they parse correctly.
+    expect(steps[publish].shell).toBe('bash');
     expect(test).toBeGreaterThanOrEqual(0);
     expect(build).toBeGreaterThanOrEqual(0);
     expect(publish).toBeGreaterThan(test);
