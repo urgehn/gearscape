@@ -24,7 +24,14 @@ const line = (register, text) => ({ register, text });
 
 const STYLE_WORDS = { melee: 'melee', ranged: 'ranged', magic: 'magic', mixed: 'two styles (switching mid-fight)' };
 const SOCIAL_WORDS = { solo: 'solo content', group: 'team content', either: 'either solo or in a team' };
-const LENGTH_WORDS = { short: 'short trips', long: 'long trips' };
+const LENGTH_WORDS = { short: 'shorter encounters', long: 'longer encounters' };
+
+// A stated social preference matches only when the boss fits it: solo matches solo or either, group
+// matches group or either. A preference of 'either' is neutral and a boss with no social value
+// matches nothing. Shared by scoring and the "you" line so they never disagree.
+export function socialMatches(pref, value) {
+  return (pref === 'solo' && (value === 'solo' || value === 'either')) || (pref === 'group' && (value === 'group' || value === 'either'));
+}
 
 const styleWord = (s) => (STYLES.includes(s) ? STYLE_WORDS[s] : null);
 const socialWord = (s) => (SOCIAL.includes(s) ? SOCIAL_WORDS[s] : null);
@@ -69,7 +76,7 @@ export function factLines(row, { now } = {}) {
 
 // The player's own stored choices, each tied to why this boss is in front of them. A preference line
 // appears only when that preference actually bears on THIS boss (its authored trait, or the
-// Wilderness fact), so it explains the ranking rather than repeating on every card.
+// Wilderness fact), so it appears only where it bears on this boss, not on every card.
 export function youLines({ preferences, traits, row, favourite, doing, latestDecision } = {}) {
   const out = [];
   if (favourite) out.push(line('you', 'You starred this.'));
@@ -79,7 +86,7 @@ export function youLines({ preferences, traits, row, favourite, doing, latestDec
   const p = preferences ?? {};
   const t = traits ?? {};
   if (p.style && t.style === p.style && styleWord(p.style)) out.push(line('you', `You told me you prefer ${styleWord(p.style)}.`));
-  if (p.social && t.social && (p.social === t.social || p.social === 'either') && socialWord(p.social)) {
+  if (socialMatches(p.social, t.social) && socialWord(p.social)) {
     out.push(line('you', `You told me you prefer ${socialWord(p.social)}.`));
   }
   if (p.length && t.length === p.length && lengthWord(p.length)) out.push(line('you', `You told me you prefer ${lengthWord(p.length)}.`));
@@ -93,7 +100,7 @@ export function guessLines({ traits } = {}) {
   const t = traits ?? {};
   if (t.style && styleWord(t.style)) out.push(line('guess', `Usually fought with ${styleWord(t.style)}.`));
   if (t.social === 'group') out.push(line('guess', 'Usually done in a team.'));
-  if (t.length && lengthWord(t.length)) out.push(line('guess', `Usually a ${t.length} trip.`));
+  if (t.length && lengthWord(t.length)) out.push(line('guess', `Usually a ${t.length} encounter.`));
   return out;
 }
 

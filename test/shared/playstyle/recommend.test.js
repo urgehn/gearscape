@@ -236,13 +236,126 @@ describe('long-term goals lane (Elite+ caution)', () => {
   });
 });
 
-describe('A2 scoring isolation: the catalogue is not wired into scoring', () => {
-  it('a catalogue length is available in the adapter but does NOT affect the recommendation score', () => {
-    expect(combinedTraits('cerberus').length).toBe('short');
-    expect(traitsOf('cerberus').length).toBeUndefined();
-    const rows = [row('cerberus', 'caution')];
-    const base = buildRecommendations({ rows }).lanes.almost[0].score;
-    const withPref = buildRecommendations({ rows, playstyle: { preferences: { length: 'short' } } }).lanes.almost[0].score;
-    expect(withPref).toBe(base);
+describe('A3 social and encounter-length scoring (catalogue-backed, match-only)', () => {
+  // Real catalogue values: cerberus solo/short, zulrah solo/short (manual style mixed), chambers-of-xeric
+  // group/long (manual social group), callisto either/short, brutus short with NO social,
+  // barrows-chests solo with NO length.
+  const scoreWith = (key, preferences, extra = {}) => {
+    const { lanes } = buildRecommendations({ rows: [row(key, 'caution', extra)], playstyle: { preferences } });
+    return lanes.almost[0].score;
+  };
+  const base = (key) => scoreWith(key, {});
+
+  it('sanity: the real catalogue values the fixtures rely on', () => {
+    expect(combinedTraits('chambers-of-xeric').length).toBe('long');
+    expect(combinedTraits('zulrah').length).toBe('short');
+    expect(combinedTraits('cerberus').social).toBe('solo');
+    expect(combinedTraits('callisto').social).toBe('either');
+    expect(combinedTraits('chambers-of-xeric').social).toBe('group');
+    expect(combinedTraits('brutus').social).toBeUndefined();
+    expect(combinedTraits('barrows-chests').length).toBeUndefined();
+  });
+
+  it('social: solo/group match their value or either, +5', () => {
+    expect(scoreWith('cerberus', { social: 'solo' }) - base('cerberus')).toBe(5);
+    expect(scoreWith('callisto', { social: 'solo' }) - base('callisto')).toBe(5);
+    expect(scoreWith('chambers-of-xeric', { social: 'group' }) - base('chambers-of-xeric')).toBe(5);
+    expect(scoreWith('callisto', { social: 'group' }) - base('callisto')).toBe(5);
+  });
+  it('social: a mismatch, a pref of either, and a missing value all score 0 (no penalty)', () => {
+    expect(scoreWith('cerberus', { social: 'group' })).toBe(base('cerberus'));
+    expect(scoreWith('chambers-of-xeric', { social: 'solo' })).toBe(base('chambers-of-xeric'));
+    expect(scoreWith('cerberus', { social: 'either' })).toBe(base('cerberus'));
+    expect(scoreWith('callisto', { social: 'either' })).toBe(base('callisto'));
+    expect(scoreWith('brutus', { social: 'solo' })).toBe(base('brutus'));
+    expect(scoreWith('not-a-real-boss', { social: 'solo' })).toBe(base('not-a-real-boss'));
+  });
+  it('social: a manual value wins over a differing catalogue value', () => {
+    const manual = traitsOf('chambers-of-xeric');
+    const original = manual.social;
+    try {
+      manual.social = 'solo'; // catalogue says group; manual says solo
+      expect(combinedTraits('chambers-of-xeric').social).toBe('solo');
+      expect(scoreWith('chambers-of-xeric', { social: 'solo' }) - base('chambers-of-xeric')).toBe(5);
+      expect(scoreWith('chambers-of-xeric', { social: 'group' })).toBe(base('chambers-of-xeric'));
+    } finally { manual.social = original; }
+  });
+
+  it('length: exact match +4 (cox long, zulrah short); mismatch and missing are 0', () => {
+    expect(scoreWith('chambers-of-xeric', { length: 'long' }) - base('chambers-of-xeric')).toBe(4);
+    expect(scoreWith('zulrah', { length: 'short' }) - base('zulrah')).toBe(4);
+    expect(scoreWith('chambers-of-xeric', { length: 'short' })).toBe(base('chambers-of-xeric'));
+    expect(scoreWith('zulrah', { length: 'long' })).toBe(base('zulrah'));
+    expect(scoreWith('barrows-chests', { length: 'short' })).toBe(base('barrows-chests'));
+  });
+
+  it('bounds: social + length add at most +9, and a mismatch never subtracts', () => {
+    expect(scoreWith('zulrah', { social: 'solo', length: 'short' }) - base('zulrah')).toBe(9);
+    expect(scoreWith('zulrah', { social: 'group', length: 'long' })).toBe(base('zulrah'));
+  });
+  it('an accepted earlier yes (+15) outranks a full +9 preference match', () => {
+    const preferences = { social: 'solo', length: 'short' };
+    const flipped = buildRecommendations({ rows: [row('yak', 'caution'), row('cerberus', 'caution')], playstyle: { preferences, decisions: [dec(1, 'yak', 'accept')] } });
+    expect(laneKeys(flipped.lanes.almost)).toEqual(['yak', 'cerberus']); // accepted name sorts after cerberus, so only the +15 puts it first
+    const flipped2 = buildRecommendations({ rows: [row('zzz', 'caution'), row('cerberus', 'caution')], playstyle: { preferences, decisions: [dec(1, 'zzz', 'accept')] } });
+    expect(laneKeys(flipped2.lanes.almost)).toEqual(['zzz', 'cerberus']); // accepted +15 beats cerberus's +9
+  });
+  it('style scoring is unchanged (+20, manual only)', () => {
+    expect(scoreWith('zulrah', { style: 'mixed' }) - base('zulrah')).toBe(20);
+    expect(scoreWith('cerberus', { style: 'mixed' })).toBe(base('cerberus'));
+  });
+  it('rec carries provenance for social and length', () => {
+    const { lanes } = buildRecommendations({ rows: [row('cerberus', 'caution')] });
+    expect(lanes.almost[0].provenance).toEqual({ social: 'estimate', length: 'estimate' });
+  });
+});
+
+describe('A3 lane invariants', () => {
+  const prefs = [
+    {}, { style: 'magic' }, { social: 'solo', length: 'short' }, { social: 'group', length: 'long' },
+    { avoidWilderness: true }, { avoidWilderness: true, style: 'mixed', social: 'solo', length: 'short' },
+  ];
+  const rows = [
+    row('cerberus', 'ready'), row('zulrah', 'ready', { tier: 'Hard' }), row('callisto', 'caution', { tier: 'Hard', wilderness: true }),
+    row('chambers-of-xeric', 'caution', { tier: 'Elite' }),
+    row('brutus', 'unknown', { tier: 'Easy' }), row('kraken', 'unknown', { tier: 'Medium' }), row('nex', 'locked', { tier: 'Master' }),
+    row('vorkath', 'unknown', { tier: 'Hard', wilderness: true }), row('abyssal-sire', 'locked', { tier: 'Hard' }),
+    row('barrows-chests', 'unknown', { tier: 'Easy' }), row('cerberus2', 'locked', { tier: 'Medium', wilderness: true }),
+    row('corporeal-beast', 'locked', { tier: 'Master', wilderness: true }), row('tztok-jad', 'unknown', { tier: 'Elite' }),
+    row('maggot-king', 'unknown', { tier: 'Master' }), row('wildboss', 'unknown', { tier: 'Easy', wilderness: true }),
+  ];
+  const run = (preferences) => buildRecommendations({ rows, playstyle: { preferences } });
+  const none = run({});
+
+  it('no preference changes lane membership', () => {
+    for (const p of prefs) {
+      const out = run(p);
+      for (const lane of ['ready', 'almost', 'longTerm', 'discovery', 'snoozed']) {
+        expect(laneKeys(out.lanes[lane]).slice().sort()).toEqual(laneKeys(none.lanes[lane]).slice().sort());
+      }
+    }
+  });
+  it('Ready order is exactly readyRank order whatever the preferences', () => {
+    for (const p of prefs) {
+      const ready = run(p).lanes.ready;
+      expect(laneKeys(ready)).toEqual(laneKeys(readyOrder(ready)));
+      expect(laneKeys(ready)).toEqual(laneKeys(none.lanes.ready));
+    }
+  });
+  it('Discovery membership AND order ignore every preference, avoidWilderness included', () => {
+    for (const p of prefs) expect(laneKeys(run(p).lanes.discovery)).toEqual(laneKeys(none.lanes.discovery));
+  });
+  it('discovery recs carry the preference-free selectionScore (state base only)', () => {
+    for (const r of run({ avoidWilderness: true, style: 'mixed' }).lanes.discovery) {
+      expect(r.selectionScore).toBe({ ready: 100, caution: 60, unknown: 30, locked: 10 }[r.state]);
+    }
+  });
+  it('almost and long-term may respond to social/length, but only within their lane', () => {
+    const almostRows = [row('alpha', 'caution', { tier: 'Hard' }), row('cerberus', 'caution', { tier: 'Hard' })];
+    const without = buildRecommendations({ rows: almostRows });
+    const withPref = buildRecommendations({ rows: almostRows, playstyle: { preferences: { social: 'solo' } } });
+    expect(laneKeys(without.lanes.almost)).toEqual(['alpha', 'cerberus']);
+    expect(laneKeys(withPref.lanes.almost)).toEqual(['cerberus', 'alpha']);
+    expect(laneKeys(withPref.lanes.ready)).toEqual([]);
   });
 });

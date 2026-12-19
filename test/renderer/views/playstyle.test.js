@@ -150,6 +150,13 @@ describe('playstyle render', () => {
     expect(markup).toContain('<option value="magic" selected>');
     expect(markup).toMatch(/data-axis="avoidWilderness"[^>]*checked/);
   });
+
+  it('words the length control as encounter length, never trips', () => {
+    const markup = render({ view: psView({ preferences: { length: 'long' } }) });
+    expect(markup).toContain('Encounter length');
+    expect(markup).toContain('<option value="long" selected>Long</option>');
+    expect(/trip/i.test(markup)).toBe(false);
+  });
 });
 
 describe('playstyle card tier chip', () => {

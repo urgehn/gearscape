@@ -22,8 +22,8 @@
 // number and never presented as a measure of taste.
 
 import { foldDecisions } from './model.js';
-import { explainWhy } from './explain.js';
-import { traitsOf } from './traits.js';
+import { explainWhy, socialMatches } from './explain.js';
+import { combinedTraits, provenanceOf } from './catalogueTraits.js';
 import { LADDER_TIERS } from '../bosses/ladder.js';
 import { readyRank } from '../bosses/readyRank.js';
 
@@ -36,7 +36,7 @@ const ELITE_INDEX = LADDER_TIERS.indexOf('Elite');
 // a stated preference that matches) nudge order within a lane; a stated wish to avoid the Wilderness
 // pushes a Wilderness boss down. None of this is surfaced as a score.
 const STATE_BASE = { ready: 100, caution: 60, unknown: 30, locked: 10 };
-const W = { favourite: 50, accepted: 15, onTask: 25, style: 20, social: 15, length: 10, avoidWildernessPenalty: 40 };
+const W = { favourite: 50, accepted: 15, onTask: 25, style: 20, social: 5, length: 4, avoidWildernessPenalty: 40 };
 
 const isEmptyPrefs = (p) => !p || Object.keys(p).length === 0;
 
@@ -51,6 +51,10 @@ export function isColdStart(playstyle = {}) {
   );
 }
 
+// Preference-free ordering key for discovery: readiness state only. No style, social, length,
+// Wilderness, star, earlier yes or Slayer task, so discovery never moves with what the player stated.
+const selectionScoreOf = (row) => STATE_BASE[row?.state] ?? STATE_BASE.unknown;
+
 function scoreOf(row, { preferences, traits, favourite, accepted }) {
   let score = STATE_BASE[row.state] ?? STATE_BASE.unknown;
   if (favourite) score += W.favourite;
@@ -58,7 +62,7 @@ function scoreOf(row, { preferences, traits, favourite, accepted }) {
   if (row.onTask === true) score += W.onTask;
   const p = preferences ?? {};
   if (p.style && traits.style === p.style) score += W.style;
-  if (p.social && traits.social && (p.social === traits.social || p.social === 'either')) score += W.social;
+  if (socialMatches(p.social, traits.social)) score += W.social;
   if (p.length && traits.length === p.length) score += W.length;
   if (p.avoidWilderness && row.wilderness) score -= W.avoidWildernessPenalty;
   return score;
@@ -66,8 +70,10 @@ function scoreOf(row, { preferences, traits, favourite, accepted }) {
 
 const cmp = (a, b) => b.score - a.score || (a.name ?? a.key).localeCompare(b.name ?? b.key);
 
+const cmpSelection = (a, b) => b.selectionScore - a.selectionScore || (a.name ?? a.key).localeCompare(b.name ?? b.key);
+
 // A deterministic, diverse spread: round-robin across readiness tiers so discovery never collapses
-// onto one tier, best match first within each tier, stable by name. No randomness (the module is
+// onto one tier, strongest readiness first within each tier (never by preference), stable by name. No randomness (the module is
 // pure and must replay identically).
 function diversify(candidates, size) {
   const buckets = new Map();
@@ -77,7 +83,7 @@ function diversify(candidates, size) {
     buckets.get(t).push(rec);
   }
   const tiers = [...buckets.keys()].sort();
-  for (const arr of buckets.values()) arr.sort(cmp);
+  for (const arr of buckets.values()) arr.sort(cmpSelection);
   const out = [];
   let i = 0;
   while (out.length < size && tiers.some((t) => buckets.get(t).length)) {
@@ -111,7 +117,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
     if (doingSet.has(key)) { doingRecs.push({ key, name: row.name, image: row.image ?? null }); continue; }
     if (fold.rejected.has(key)) { suppressedCount += 1; continue; } // rejected: gone from every lane
 
-    const traits = traitsOf(key);
+    const traits = combinedTraits(key);
     const favourite = favSet.has(key);
     const latestDecision = fold.latest.get(key) ?? null;
     const accepted = fold.accepted.has(key);
@@ -127,6 +133,8 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
       guide: row.guide ?? null, // readyRank reads guide.gpPerHour; without it gp/hour ordering is a no-op
       favourite,
       score,
+      selectionScore: selectionScoreOf(row),
+      provenance: { social: provenanceOf(key, 'social'), length: provenanceOf(key, 'length') },
       decision: latestDecision,
       why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision, now }),
     };

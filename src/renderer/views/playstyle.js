@@ -17,7 +17,7 @@
 // judgement. Accept, Planned and Bring back all change their minds without leaving a decision the
 // player did not make in the log.
 //
-// The player also states long-term preferences at the top (combat style, solo/team, trip length, and
+// The player also states long-term preferences at the top (combat style, solo/team, encounter length, and
 // whether to avoid the Wilderness). These are the player's own words, shown back as such, and only
 // ever set by the player. (Rewards are stored but not shown in 2a — nothing scores on them yet.)
 import '../styles/blocks.css';
@@ -65,11 +65,11 @@ const STATE_BADGE = {
 // value means "no preference", which clears the axis.
 const STYLE_LABELS = { melee: 'Melee', ranged: 'Ranged', magic: 'Magic', mixed: 'Mixed (switch styles)' };
 const SOCIAL_LABELS = { solo: 'Solo', group: 'Team', either: 'Either' };
-const LENGTH_LABELS = { short: 'Short trips', long: 'Long trips' };
+const LENGTH_LABELS = { short: 'Short', long: 'Long' };
 const SELECTS = [
   ['style', 'Combat style', STYLES, STYLE_LABELS],
   ['social', 'Solo or team', SOCIAL, SOCIAL_LABELS],
-  ['length', 'Trip length', LENGTHS, LENGTH_LABELS],
+  ['length', 'Encounter length', LENGTHS, LENGTH_LABELS],
 ];
 // How each reject reason reads on its button.
 const REASON_LABELS = { taste: "It's not my thing", too_hard: 'Too hard right now', grind: "Don't want the grind", have_drops: 'Already have the drops' };

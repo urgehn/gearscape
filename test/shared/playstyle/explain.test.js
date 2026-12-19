@@ -2,6 +2,7 @@
 // ever claims the player's taste, and a cold-start account sees facts only.
 import { describe, expect, it } from 'vitest';
 import { reason } from '../../../src/shared/setup/reasons.js';
+import { combinedTraits, provenanceOf } from '../../../src/shared/playstyle/catalogueTraits.js';
 import { REGISTERS, explainWhy, factLines, guessLines, youLines } from '../../../src/shared/playstyle/explain.js';
 
 // Grammar that would assert the player's taste rather than report what they told the app. If any
@@ -163,5 +164,53 @@ describe('caution rows: the real gap, plus a long-term line for Elite+', () => {
   it('cold start still shows facts only', () => {
     const why = explainWhy({ row: { state: 'caution', tier: 'Master', cautions: [gap] }, cold: true, traits: { style: 'melee' } });
     expect(why.every((l) => l.register === 'fact')).toBe(true);
+  });
+});
+
+describe('A3 social and encounter-length wording', () => {
+  it('uses "encounter", never "trip", in the guess and you lines', () => {
+    expect(guessLines({ traits: { length: 'short' } })[0].text).toBe('Usually a short encounter.');
+    expect(youLines({ preferences: { length: 'long' }, traits: { length: 'long' } })[0].text).toBe('You told me you prefer longer encounters.');
+    expect(youLines({ preferences: { length: 'short' }, traits: { length: 'short' } })[0].text).toBe('You told me you prefer shorter encounters.');
+    const all = [...guessLines({ traits: { length: 'long', social: 'group' } }), ...youLines({ preferences: { length: 'long' }, traits: { length: 'long' } })];
+    for (const { text } of all) expect(/trip/i.test(text)).toBe(false);
+  });
+
+  it('the social "you" line follows the scorer: solo and group match either, a pref of either is silent', () => {
+    const you = (social, bossSocial) => youLines({ preferences: { social }, traits: { social: bossSocial } }).map((l) => l.text);
+    expect(you('solo', 'solo')).toEqual(['You told me you prefer solo content.']);
+    expect(you('solo', 'either')).toEqual(['You told me you prefer solo content.']);
+    expect(you('group', 'group')).toEqual(['You told me you prefer team content.']);
+    expect(you('group', 'either')).toEqual(['You told me you prefer team content.']);
+    expect(you('either', 'solo')).toEqual([]);
+    expect(you('either', 'either')).toEqual([]);
+    expect(you('solo', 'group')).toEqual([]);
+    expect(you('solo', undefined)).toEqual([]);
+  });
+
+  it('makes no solo or frequency claim', () => {
+    const lines = guessLines({ traits: { social: 'solo', length: 'short', style: 'magic' } }).map((l) => l.text).join(' ');
+    expect(/solo|often|always|most players|usually done/i.test(lines)).toBe(false);
+  });
+
+  it('catalogue estimates surface only as hedged guess lines, never as facts or a ranking reason', () => {
+    // callisto: social 'either', length 'short' - both unreviewed catalogue estimates, no manual trait.
+    const cat = combinedTraits('callisto');
+    expect(provenanceOf('callisto', 'social')).toBe('estimate');
+    expect(provenanceOf('callisto', 'length')).toBe('estimate');
+    const readyWhy = explainWhy({ row: { state: 'ready' }, cold: false, preferences: { social: 'solo', length: 'short' }, traits: cat });
+    const facts = readyWhy.filter((l) => l.register === 'fact').map((l) => l.text).join(' ');
+    expect(/encounter|team|solo/i.test(facts)).toBe(false);
+    expect(readyWhy.some((l) => l.register === 'guess' && l.text === 'Usually a short encounter.')).toBe(true);
+    for (const { text } of readyWhy) expect(/ranked|higher|because of your|moved up/i.test(text)).toBe(false);
+    // chambers-of-xeric: group is a manual value, still only a guess line.
+    const cox = explainWhy({ row: { state: 'caution' }, cold: false, preferences: { length: 'short' }, traits: combinedTraits('chambers-of-xeric') });
+    expect(cox.filter((l) => l.register === 'fact').some((l) => /team|encounter/i.test(l.text))).toBe(false);
+    expect(cox.some((l) => l.register === 'guess' && l.text === 'Usually done in a team.')).toBe(true);
+  });
+
+  it('cold start stays facts only even with catalogue traits', () => {
+    const cold = explainWhy({ row: { state: 'ready' }, cold: true, preferences: {}, traits: combinedTraits('chambers-of-xeric') });
+    expect(cold.every((l) => l.register === 'fact')).toBe(true);
   });
 });
