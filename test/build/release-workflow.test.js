@@ -23,7 +23,7 @@ describe('release workflow wiring', () => {
 
   const contract = idx((s) => run(s).includes('scripts/release-contract.mjs'));
   const install = idx((s) => run(s).includes('npm ci'));
-  const test = idx((s) => /npm test/.test(run(s)));
+  const test = idx((s) => /npm run test:ci/.test(run(s)));
   const build = idx((s) => /npm run build/.test(run(s)));
   const publish = idx((s) => run(s).includes('--publish always'));
 
