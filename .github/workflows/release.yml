@@ -10,8 +10,8 @@
 # also be started from the tag itself: the selected ref has to be a tag equal to the supplied
 # tag, so the checked-out commit is always the tag's commit. A branch dispatch is rejected.
 #
-# GITHUB_TOKEN exists only inside this job. It is handed to electron-builder for the publish
-# step and is never bundled into the installed app.
+# GITHUB_TOKEN exists only inside this job. It is handed to the gh CLI for the single publish
+# step (electron-builder runs with --publish never and no token) and is never bundled into the app.
 name: release
 
 on:
@@ -35,6 +35,13 @@ on:
 # Least privilege: the job may write releases and nothing else.
 permissions:
   contents: write
+
+# One release job at a time per tag. Two triggers for the same tag (a tag push and a manual
+# dispatch, or two quick re-runs) are serialised instead of racing the single-writer publish.
+# cancel-in-progress is false so an in-flight publish is never interrupted half-way.
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -69,10 +76,77 @@ jobs:
         run: npm run build
 
       # Last on purpose: only reached when the tests and the build both passed.
-      # shell: bash — PowerShell (the runner default) misparses electron-builder's
-      # dotted -c.publish.* overrides as a config-file path; bash parses them correctly.
-      - name: Package and publish to GitHub Releases
+      # Build the installer, its blockmap and the channel update file (beta.yml for a prerelease,
+      # latest.yml for a stable release) WITHOUT publishing. No GH_TOKEN is in scope for this step,
+      # so electron-builder cannot reach GitHub even if it tried — all publishing happens once, in
+      # the next step, through a single gh process. That removes electron-builder's concurrent
+      # asset-upload race, which once created two releases for one tag.
+      # shell: bash — PowerShell (the runner default) misparses the dotted -c.publish.* overrides
+      # as a config-file path; bash parses them correctly.
+      - name: Package the installer (no publish)
         shell: bash
-        run: npx electron-builder --publish always -c.publish.releaseType=${{ steps.contract.outputs.releaseType }} -c.publish.channel=${{ steps.contract.outputs.publishChannel }}
+        run: npx electron-builder --publish never -c.publish.releaseType=${{ steps.contract.outputs.releaseType }} -c.publish.channel=${{ steps.contract.outputs.publishChannel }}
+
+      # Belt and braces: the update file electron-updater will read must describe the installer we
+      # are about to publish. Recompute the installer's sha512 and size and compare them with the
+      # channel .yml before anything is uploaded, so a mismatched metadata file fails the job here.
+      - name: Verify the update file matches the installer
+        shell: bash
+        env:
+          CHANNEL: ${{ steps.contract.outputs.publishChannel }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs"), c = require("crypto");
+            const ch = process.env.CHANNEL;
+            const yml = fs.readFileSync("out/" + ch + ".yml", "utf8");
+            const exe = fs.readFileSync("out/GearScape-Setup.exe");
+            const sha = c.createHash("sha512").update(exe).digest("base64");
+            const size = exe.length;
+            const mSha = yml.match(/sha512:\s*(\S+)/);
+            const mSize = yml.match(/size:\s*(\d+)/);
+            if (!mSha || !mSize) { console.error("update file has no sha512/size"); process.exit(1); }
+            if (mSha[1] !== sha) { console.error("sha512 mismatch between " + ch + ".yml and installer"); process.exit(1); }
+            if (Number(mSize[1]) !== size) { console.error("size mismatch between " + ch + ".yml and installer"); process.exit(1); }
+            console.log("update file matches installer: size=" + size);
+          '
+
+      # Single writer: one gh process creates the release for the tag (only when none exists yet) and
+      # uploads all three assets. Idempotent — a re-run never makes a second release for the tag, and
+      # --clobber replaces a partially uploaded asset. If a prior run already created the release, the
+      # create is skipped and only the uploads run, so a mid-publish failure is fixed by re-running
+      # this job, never by making a duplicate release or moving the tag.
+      - name: Publish to GitHub Releases (single writer)
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          RELEASE_TYPE: ${{ steps.contract.outputs.releaseType }}
+          CHANNEL: ${{ steps.contract.outputs.publishChannel }}
+        run: |
+          set -euo pipefail
+          exe="out/GearScape-Setup.exe"
+          map="out/GearScape-Setup.exe.blockmap"
+          yml="out/${CHANNEL}.yml"
+          for f in "$exe" "$map" "$yml"; do
+            test -f "$f" || { echo "missing asset: $f" >&2; exit 1; }
+          done
+          if [ "$RELEASE_TYPE" = prerelease ]; then
+            prerelease=(--prerelease)
+            notes=$'Pre-release beta build.\n\nThe GearScape beta installer is currently unsigned; Windows SmartScreen may warn when installing or launching it. This is an experimental beta release and is not yet code-signed.'
+          else
+            prerelease=()
+            notes="GearScape ${TAG#v}."
+          fi
+          # Decide create-vs-reuse from the real release state, telling a genuine 404 apart from an
+          # auth or network error so a transient failure is never mistaken for "no release yet".
+          err="$(mktemp)"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>"$err"; then
+            echo "release $TAG already exists; uploading assets to the existing release"
+          elif grep -qi 'release not found' "$err"; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              ${prerelease[@]+"${prerelease[@]}"} --title "${TAG#v}" --notes "$notes"
+          else
+            echo "could not determine release state for $TAG:" >&2; cat "$err" >&2; exit 1
+          fi
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$exe" "$map" "$yml" --clobber
