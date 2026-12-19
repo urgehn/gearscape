@@ -1,5 +1,8 @@
-# Non-publishing CI. Runs the test suite and the production webpack build on pushes to the work
-# branch and on pull requests into main. It never packages an installer and never publishes: it
+# Non-publishing CI. Runs the deterministic test subset (npm run test:ci: the full suite minus the
+# licensed wiki-evidence tests, which need a sidecar this repo never ships) and the production
+# webpack build on pushes to the work branch and on pull requests into main. The build runs whenever
+# install succeeded, even if tests fail, and the job still fails if either fails. Licensed-data
+# validation is reported as NOT RUN, never as passed. It never packages an installer and never publishes: it
 # does not call electron-builder, holds a read-only token, and references no secrets, so it cannot
 # create a release or a tag. Release publication stays solely in release.yml (v* tags / manual
 # dispatch); this file does not reference or modify it.
@@ -39,10 +42,20 @@ jobs:
           cache: npm
 
       - name: Install dependencies
+        id: install
         run: npm ci
 
-      - name: Run the tests
-        run: npm test
+      - name: Run deterministic tests (no licensed wiki-evidence sidecar)
+        run: npm run test:ci
+
+      - name: Report licensed-data validation status
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        shell: bash
+        run: |
+          echo "Licensed-data validation: NOT RUN — licensed wiki-evidence sidecar unavailable in this CI environment."
+          echo "### Licensed-data validation: NOT RUN" >> "$GITHUB_STEP_SUMMARY"
+          echo "Licensed-data validation: NOT RUN — licensed wiki-evidence sidecar unavailable in this CI environment." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the app (no packaging, no publish)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run build

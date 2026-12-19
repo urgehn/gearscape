@@ -67,3 +67,25 @@ If no matching sidecar is at hand but the saved wiki cache is, the prose can be 
 
 No wiki prose goes back into the repository or the bundle — not in the data files, not in this doc,
 not in test fixtures. The sidecar stays out of band.
+
+## CI and the sidecar
+
+GitHub CI never has the sidecar: it is CC BY-NC-SA, so it is not committed, not uploaded, and not
+stored as a secret. CI therefore runs `npm run test:ci`, which uses `vitest.ci.config.mjs` — the
+full config minus the 13 test files that call a sidecar loader (the list lives in that file, and
+`test/build/ci-licensed-split.test.js` fails if it drifts from the tests that actually need the
+sidecar). Each CI run prints, to the log and the job summary, that licensed-data validation was
+**NOT RUN**.
+
+Full local `npm test` is unchanged. It runs every test, including the licensed validators, and still
+fails loudly on a missing, malformed or hash-mismatched sidecar. Run it with the real sidecar before
+calling anything ready.
+
+**What a green CI run proves:** the deterministic unit tests pass and the production webpack build
+succeeds.
+
+**What it does not prove:** that the shipped tables agree with the wiki evidence, that the manifest
+hashes match the shipped bytes, or that the bundle is free of wiki prose. Only the licensed tests
+against the real sidecar check those, so they remain required before release readiness. Some
+deterministic checks that share a file with licensed ones (parts of `evidence`, `noVerbatim`,
+`slayerTables`, `runtimeParity`, `validateSlayer`) are skipped in CI for now.

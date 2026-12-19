@@ -13,6 +13,10 @@ const job = jobs['test-and-build'];
 const steps = job.steps;
 const run = (s) => String(s.run || '');
 const uses = (s) => String(s.uses || '');
+const norm = (v) => String(v).replace(/\s+/g, ' ').trim();
+const GATE = "${{ !cancelled() && steps.install.outcome == 'success' }}";
+const NOT_RUN =
+  'Licensed-data validation: NOT RUN — licensed wiki-evidence sidecar unavailable in this CI environment.';
 
 describe('ci workflow structure', () => {
   it('parses as a YAML mapping with a single job', () => {
@@ -63,9 +67,50 @@ describe('ci workflow structure', () => {
     expect(setup.with.cache).toBe('npm');
   });
 
-  it('runs exactly npm ci, npm test, npm run build, in that order', () => {
+  it('runs npm ci, npm run test:ci, the NOT-RUN report, npm run build, in that order', () => {
     const runs = steps.filter((s) => s.run != null).map((s) => String(s.run).trim());
-    expect(runs).toEqual(['npm ci', 'npm test', 'npm run build']);
+    expect(runs).toHaveLength(4);
+    expect(runs[0]).toBe('npm ci');
+    expect(runs[1]).toBe('npm run test:ci');
+    expect(runs[2]).toContain(NOT_RUN);
+    expect(runs[3]).toBe('npm run build');
+  });
+
+  it('never runs the bare full suite in CI', () => {
+    for (const s of steps) expect(run(s).trim()).not.toBe('npm test');
+  });
+
+  it('tags the install step so later steps can key on its outcome', () => {
+    const install = steps.find((s) => run(s).trim() === 'npm ci');
+    expect(install.id).toBe('install');
+  });
+
+  it('gates the build on install success only, so it runs even when tests fail', () => {
+    const build = steps.find((s) => run(s).trim() === 'npm run build');
+    expect(norm(build.if)).toBe(GATE);
+    expect(String(build.if)).not.toMatch(/always\(\)/);
+    for (const s of steps) expect(s).not.toHaveProperty('continue-on-error');
+    const tests = steps.find((s) => run(s).trim() === 'npm run test:ci');
+    expect(tests).not.toHaveProperty('if');
+  });
+
+  it('reports licensed-data validation as NOT RUN, to the log and the job summary', () => {
+    const status = steps.find((s) => run(s).includes(NOT_RUN));
+    expect(status).toBeTruthy();
+    expect(status.shell).toBe('bash');
+    expect(norm(status.if)).toBe(GATE);
+    expect(run(status)).toMatch(/>>\s*"\$GITHUB_STEP_SUMMARY"/);
+    expect(NOT_RUN).not.toMatch(/PASS|SUCCESS|VERIFIED/i);
+    expect(run(status).replaceAll(NOT_RUN, '')).not.toMatch(/PASS|SUCCESS|VERIFIED/i);
+  });
+
+  it('never downloads, copies, uploads or reconstructs the licensed sidecar', () => {
+    for (const s of steps) {
+      const text = `${run(s)}\n${JSON.stringify(s.with || {})}`.replaceAll(NOT_RUN, '');
+      expect(text).not.toMatch(
+        /wiki-evidence|GEARSCAPE_WIKI_EVIDENCE|split-evidence|curl|wget|Invoke-WebRequest|\biwr\b/i,
+      );
+    }
   });
 
   it('never invokes electron-builder or a publish command', () => {
