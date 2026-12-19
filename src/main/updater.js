@@ -171,10 +171,17 @@ export function createUpdater({
     }
   }
 
-  // "Update now": relaunch into the downloaded build. electron-updater installs on quit. Only a
-  // 'downloaded' update can be installed, so a request in any other state — a stray IPC call, or a
-  // second click once we are already 'installing' — is ignored and leaves the state as it is, rather
-  // than announcing 'installing' and asking electron-updater to quit with nothing staged.
+  // "Restart to update": install the downloaded build and relaunch into it. quitAndInstall is called
+  // with BOTH flags true. isSilent=true runs the NSIS installer with /S, so the update installs
+  // WITHOUT showing the assisted-installer wizard — the build stays oneClick:false for an ordinary
+  // first install, and /S silences only this update run. isForceRunAfter=true relaunches the app once
+  // the install finishes; electron-updater only honours isForceRunAfter when isSilent is true, so
+  // both must be set. Only a 'downloaded' update can be installed, so a request in any other state —
+  // a stray IPC call, or a second click once we are already 'installing' — is ignored and leaves the
+  // state as it is, rather than announcing 'installing' and asking electron-updater to quit with
+  // nothing staged. A synchronous throw is caught here and surfaced as 'error' with the releases
+  // link; an install that fails asynchronously arrives on the wired 'error' event and lands in the
+  // same 'error' state, so a failed update is never reported as success.
   function install() {
     if (currentState !== 'downloaded') {
       logger.error(`Ignoring an install request while the updater is '${currentState}', not 'downloaded'.`);
@@ -182,7 +189,7 @@ export function createUpdater({
     }
     status('installing');
     try {
-      autoUpdater.quitAndInstall();
+      autoUpdater.quitAndInstall(true, true);
     } catch (error) {
       logger.error('The update could not be installed:', error);
       status('error', { url: releasesUrl });

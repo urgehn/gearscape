@@ -18,11 +18,17 @@ function fakeAutoUpdater() {
     autoInstallOnAppQuit: undefined,
     checks: 0,
     installs: 0,
+    installArgs: null,
     throwOnCheck: false,
+    throwOnInstall: false,
     set channel(value) { this._channel = value; this.allowDowngrade = true; },
     get channel() { return this._channel; },
     checkForUpdates() { this.checks += 1; if (this.throwOnCheck) throw new Error('offline'); },
-    quitAndInstall() { this.installs += 1; },
+    quitAndInstall(isSilent, isForceRunAfter) {
+      this.installs += 1;
+      this.installArgs = { isSilent, isForceRunAfter };
+      if (this.throwOnInstall) throw new Error('install spawn failed');
+    },
     on(event, cb) { (handlers[event] ??= []).push(cb); return this; },
     fire(event, arg) { (handlers[event] ?? []).forEach((cb) => cb(arg)); },
   };
@@ -180,6 +186,29 @@ describe('createUpdater — install()', () => {
     updater.install();
     expect(states().at(-1)).toBe('installing');
     expect(autoUpdater.installs).toBe(1);
+  });
+
+  it('installs silently and relaunches: quitAndInstall(isSilent=true, isForceRunAfter=true)', () => {
+    // The update must install without the NSIS assisted-installer wizard (isSilent=true -> /S) and
+    // relaunch afterwards (isForceRunAfter=true -> --force-run). electron-updater only honours
+    // isForceRunAfter when isSilent is true, so both must be set. This keeps the build oneClick:false
+    // for ordinary first installs while making the in-app update hands-off.
+    const { updater, autoUpdater } = build();
+    updater.start();
+    autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' });
+    updater.install();
+    expect(autoUpdater.installArgs).toEqual({ isSilent: true, isForceRunAfter: true });
+  });
+
+  it("surfaces a synchronous install failure as { state: 'error' } with the releases link", () => {
+    const autoUpdater = fakeAutoUpdater();
+    autoUpdater.throwOnInstall = true;
+    const { updater, states, statuses } = build({ autoUpdater });
+    updater.start();
+    autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' });
+    updater.install();
+    expect(states().at(-1)).toBe('error');
+    expect(statuses().at(-1)).toEqual({ state: 'error', url: RELEASES });
   });
 
   it('ignores an install request before an update is downloaded, leaving the state untouched', () => {
