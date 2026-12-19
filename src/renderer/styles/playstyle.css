@@ -152,6 +152,24 @@
   font-style: italic;
 }
 
+/* The provenance key at the top of the Discovery lane (mirrors the setup doll's source legend). */
+.ps-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.ps-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 /* Actions */
 .ps-actions {
   display: flex;

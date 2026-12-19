@@ -556,6 +556,24 @@ describe('playstyle personalised discovery evidence', () => {
     const markup = render({ view: psView({ lanes: lanes({ snoozed: [rec('tob', { discovery: evidence() })] }) }) });
     expect(markup).not.toContain('ps-discovery');
   });
+  it('shows the provenance legend once, above the cards, when the lane has evidence', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath', { discovery: evidence() })] }) }) });
+    expect(markup.split('class="ps-legend"').length - 1).toBe(1);
+    const legend = markup.slice(markup.indexOf('ps-legend'), markup.indexOf('ps-cards'));
+    expect(legend).toContain('reason-src-account');
+    expect(legend).toContain('reason-src-estimate');
+    expect(legend).toContain('Your account');
+    expect(legend).toContain('Estimate');
+    // Honest about the estimate, no taste wording.
+    expect(legend).toContain('not a confirmed fact');
+    expect(legend).not.toMatch(/like|enjoy|love|suits you|favourite/i);
+    // The legend comes before the first card.
+    expect(markup.indexOf('ps-legend')).toBeLessThan(markup.indexOf('ps-card'));
+  });
+  it('shows no legend on a cold start (no card carries evidence)', () => {
+    const markup = render({ view: psView({ lanes: lanes({ discovery: [rec('vorkath'), rec('tob')] }) }) });
+    expect(markup).not.toContain('ps-legend');
+  });
   it('keeps every discovery card and adds no show-more control', () => {
     const many = Array.from({ length: 20 }, (_, i) => rec(`d${i}`, { discovery: evidence() }));
     const markup = render({ view: psView({ lanes: lanes({ discovery: many }), counts: { ready: 0, almost: 0, longTerm: 0, discovery: 20 } }) });

@@ -170,6 +170,18 @@ function discoveryEvidence(rec) {
   return html`<div class="ps-discovery">${lines}</div>`;
 }
 
+// A compact key for the two provenance marks the Discovery evidence uses, shown once at the top of
+// the lane so the marks are not a mystery where the player first meets them. Mirrors the setup
+// doll's source legend (components/setupDoll.js): the mark is decorative (aria-hidden) because the
+// label names the source in words. Account is a kill-count fact; Estimate is the app's own read of
+// a boss's mechanics, and the copy says so plainly rather than claiming a verified fact.
+function discoveryLegend() {
+  return html`<ul class="ps-legend" aria-label="What the marks mean">
+    <li><span class="reason-src ${PROVENANCE_CLASSES.ACCOUNT}" aria-hidden="true"></span><span>${PROVENANCE_LABELS.ACCOUNT} — from the boss kill counts on your account.</span></li>
+    <li><span class="reason-src ${PROVENANCE_CLASSES.ESTIMATE}" aria-hidden="true"></span><span>${PROVENANCE_LABELS.ESTIMATE} — our read of each boss's mechanics, not a confirmed fact.</span></li>
+  </ul>`;
+}
+
 function stateBadge(rec, lane) {
   const [mapped, cls] = STATE_BADGE[rec.state] ?? STATE_BADGE.unknown;
   // A long-term card is not "almost" anything; match the Bosses view's "Caution".
@@ -267,7 +279,11 @@ function lane([id, title, blurb], view, state) {
   const expanded = capped && state.expanded?.[id] === true;
   const shown = capped && !expanded ? recs.slice(0, LANE_CAP) : recs;
   const total = Number.isInteger(view.counts?.[id]) ? view.counts[id] : recs.length;
-  return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>
+  // The provenance key sits at the top of the Discovery lane, shown only when at least one card
+  // actually carries personalised evidence (never on a cold start, so it never explains marks the
+  // player cannot see).
+  const legend = id === 'discovery' && shown.some((rec) => isRecord(rec.discovery)) ? discoveryLegend() : '';
+  return html`<section class="ps-lane" id="ps-lane-${id}"><div class="ps-lane-head"><h2 class="ps-lane-title">${title}</h2><p class="ps-lane-blurb">${blurb}</p></div>${legend}
     <div class="ps-cards">${shown.map((rec) => recCard(rec, state.rejecting === rec.key, view.focusKey, id))}</div>${capped ? moreRow(id, expanded, total) : ''}</section>`;
 }
 
