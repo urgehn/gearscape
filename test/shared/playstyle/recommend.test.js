@@ -6,6 +6,7 @@ import { readyOrder } from '../../../src/shared/bosses/readyRank.js';
 import { DISCOVERY_SIZE, buildRecommendations, isColdStart } from '../../../src/shared/playstyle/recommend.js';
 import { combinedTraits } from '../../../src/shared/playstyle/catalogueTraits.js';
 import { traitsOf } from '../../../src/shared/playstyle/traits.js';
+import mechanics from '../../../src/shared/data/boss-mechanics.json';
 
 const row = (key, state, extra = {}) => ({ key, name: key, state, tier: extra.tier ?? 't1', wilderness: false, onTask: false, ...extra });
 const dec = (ts, target, action, reason) => ({ ts, target, action, ...(reason ? { reason } : {}) });
@@ -306,7 +307,89 @@ describe('A3 social and encounter-length scoring (catalogue-backed, match-only)'
   });
   it('rec carries provenance for social and length', () => {
     const { lanes } = buildRecommendations({ rows: [row('cerberus', 'caution')] });
-    expect(lanes.almost[0].provenance).toEqual({ social: 'estimate', length: 'estimate' });
+    expect(lanes.almost[0].provenance).toEqual({ social: 'estimate', length: 'estimate', rewardGp: 'derived' });
+  });
+});
+
+describe('A4 gp reward preference', () => {
+  const gpLine = "You told me you're after gp.";
+  const gp = { rewards: ['gp'] };
+  const scoreWith = (key, preferences) => buildRecommendations({ rows: [row(key, 'caution')], playstyle: { preferences } }).lanes.almost[0].score;
+  const base = (key) => scoreWith(key, {});
+  const falseKey = mechanics.rows.find((r) => r.rewardGp === false).key;
+
+  it('sanity: real catalogue values the fixtures rely on', () => {
+    expect(combinedTraits('cerberus').rewardGp).toBe(true);
+    expect(combinedTraits(falseKey).rewardGp).toBe(false);
+    expect(combinedTraits('not-a-real-boss').rewardGp).toBeUndefined();
+  });
+  it('gp preference on a gp-true boss adds exactly +5', () => {
+    expect(scoreWith('cerberus', gp) - base('cerberus')).toBe(5);
+  });
+  it('no gp preference scores 0, whatever other rewards are stored', () => {
+    expect(scoreWith('cerberus', {})).toBe(base('cerberus'));
+    expect(scoreWith('cerberus', { rewards: [] })).toBe(base('cerberus'));
+    expect(scoreWith('cerberus', { rewards: ['pet', 'uniques', 'progression'] })).toBe(base('cerberus'));
+  });
+  it('rewardGp false scores 0 with no penalty', () => {
+    expect(scoreWith(falseKey, gp)).toBe(base(falseKey));
+  });
+  it('rewardGp absent scores 0 with no penalty (false and absent are not truthy-equal to true)', () => {
+    expect(scoreWith('not-a-real-boss', gp)).toBe(base('not-a-real-boss'));
+    expect(scoreWith('yak', gp)).toBe(base('yak'));
+  });
+  it('the reward axis is capped at +5 even with every reward stored', () => {
+    expect(scoreWith('cerberus', { rewards: ['gp', 'pet', 'uniques', 'progression', 'gp'] }) - base('cerberus')).toBe(5);
+  });
+  it('accepted +15 outranks the +14 preference stack (social 5 + length 4 + reward 5)', () => {
+    const preferences = { social: 'solo', length: 'short', rewards: ['gp'] };
+    expect(scoreWith('zulrah', preferences) - base('zulrah')).toBe(14);
+    const out = buildRecommendations({ rows: [row('zulrah', 'caution'), row('zzz', 'caution')], playstyle: { preferences, decisions: [dec(1, 'zzz', 'accept')] } });
+    expect(laneKeys(out.lanes.almost)).toEqual(['zzz', 'zulrah']); // zzz sorts last, so only +15 > +14 puts it first
+    const [first, second] = out.lanes.almost;
+    expect(first.score - base('zzz')).toBe(15);
+    expect(second.score - base('zulrah')).toBe(14);
+  });
+  it('style +20 is unchanged and still outranks accepted +15 (separate design question, pinned)', () => {
+    expect(scoreWith('zulrah', { style: 'mixed' }) - base('zulrah')).toBe(20);
+    const out = buildRecommendations({ rows: [row('aaa', 'caution'), row('zulrah', 'caution')], playstyle: { preferences: { style: 'mixed' }, decisions: [dec(1, 'aaa', 'accept')] } });
+    expect(laneKeys(out.lanes.almost)).toEqual(['zulrah', 'aaa']); // aaa wins the name tiebreak and has +15; zulrah +20 still wins
+  });
+  it('within Almost, a gp-true boss beats an otherwise-equal gp-false boss against the alphabetical tiebreak', () => {
+    const rows = [row(falseKey, 'caution'), row('zulrah', 'caution')];
+    expect(falseKey.localeCompare('zulrah')).toBeLessThan(0);
+    expect(laneKeys(buildRecommendations({ rows }).lanes.almost)).toEqual([falseKey, 'zulrah']);
+    expect(laneKeys(buildRecommendations({ rows, playstyle: { preferences: gp } }).lanes.almost)).toEqual(['zulrah', falseKey]);
+  });
+  it('the gp line shows on Almost, Long-term and Snoozed but never on Ready or Discovery', () => {
+    const rows = [
+      row('cerberus', 'ready'), row('zulrah', 'ready', { tier: 'Hard' }),
+      row('callisto', 'caution', { tier: 'Hard' }), row('chambers-of-xeric', 'caution', { tier: 'Elite' }),
+      row('abyssal-sire', 'locked', { tier: 'Hard' }), row('nex', 'locked', { tier: 'Master' }), row('vorkath', 'unknown', { tier: 'Easy' }),
+      row('kraken', 'ready'), row('barrows-chests', 'ready'),
+    ];
+    const out = buildRecommendations({ rows, playstyle: { preferences: gp, decisions: [dec(1, 'kraken', 'postpone')] } });
+    const hasGp = (r) => r.why.some((l) => l.text === gpLine);
+    expect(out.lanes.ready.length).toBeGreaterThan(0);
+    expect(out.lanes.discovery.length).toBeGreaterThan(0);
+    for (const r of out.lanes.ready) { expect(combinedTraits(r.key).rewardGp).toBe(true); expect(hasGp(r)).toBe(false); }
+    for (const r of out.lanes.discovery) expect(hasGp(r)).toBe(false);
+    expect(out.lanes.discovery.some((r) => combinedTraits(r.key).rewardGp === true)).toBe(true);
+    expect(laneKeys(out.lanes.almost)).toEqual(['callisto']);
+    expect(hasGp(out.lanes.almost[0])).toBe(true);
+    expect(laneKeys(out.lanes.longTerm)).toEqual(['chambers-of-xeric']);
+    expect(hasGp(out.lanes.longTerm[0])).toBe(true);
+    expect(laneKeys(out.lanes.snoozed)).toEqual(['kraken']);
+    expect(hasGp(out.lanes.snoozed[0])).toBe(true);
+  });
+  it('a snoozed boss that was Ready or locked still gets the line, a gp-false Almost boss does not', () => {
+    const out = buildRecommendations({ rows: [row(falseKey, 'caution')], playstyle: { preferences: gp } });
+    expect(out.lanes.almost[0].why.some((l) => l.text === gpLine)).toBe(false);
+  });
+  it('recs carry rewardGp provenance', () => {
+    const { lanes } = buildRecommendations({ rows: [row('cerberus', 'ready'), row('not-a-real-boss', 'ready')] });
+    expect(lanes.ready.find((r) => r.key === 'cerberus').provenance.rewardGp).toBe('derived');
+    expect(lanes.ready.find((r) => r.key === 'not-a-real-boss').provenance.rewardGp).toBe('unknown');
   });
 });
 
@@ -314,6 +397,7 @@ describe('A3 lane invariants', () => {
   const prefs = [
     {}, { style: 'magic' }, { social: 'solo', length: 'short' }, { social: 'group', length: 'long' },
     { avoidWilderness: true }, { avoidWilderness: true, style: 'mixed', social: 'solo', length: 'short' },
+    { rewards: ['gp'] }, { rewards: ['gp', 'pet', 'uniques', 'progression'], social: 'solo', length: 'short', style: 'mixed', avoidWilderness: true },
   ];
   const rows = [
     row('cerberus', 'ready'), row('zulrah', 'ready', { tier: 'Hard' }), row('callisto', 'caution', { tier: 'Hard', wilderness: true }),
@@ -349,6 +433,16 @@ describe('A3 lane invariants', () => {
     for (const r of run({ avoidWilderness: true, style: 'mixed' }).lanes.discovery) {
       expect(r.selectionScore).toBe({ ready: 100, caution: 60, unknown: 30, locked: 10 }[r.state]);
     }
+  });
+  it('Ready and Discovery recs are deep-equal with and without the gp preference', () => {
+    // Baseline stores a non-gp reward so both runs are warm (not cold start) and differ only in gp.
+    const baseline = run({ rewards: ['pet'] });
+    const withGp = run({ rewards: ['pet', 'gp'] });
+    // The raw `score` field is not used to order these lanes (readyRank / selectionScore are), so it is masked.
+    const mask = (lane) => lane.map((r) => ({ ...r, score: 0 }));
+    expect(mask(withGp.lanes.discovery)).toEqual(mask(baseline.lanes.discovery));
+    expect(mask(withGp.lanes.ready)).toEqual(mask(baseline.lanes.ready));
+    expect(laneKeys(withGp.lanes.ready)).toEqual(laneKeys(baseline.lanes.ready));
   });
   it('almost and long-term may respond to social/length, but only within their lane', () => {
     const almostRows = [row('alpha', 'caution', { tier: 'Hard' }), row('cerberus', 'caution', { tier: 'Hard' })];

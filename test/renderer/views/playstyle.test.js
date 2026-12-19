@@ -132,10 +132,21 @@ describe('playstyle render', () => {
     expect(markup).not.toContain('>Planned</span>');
   });
 
-  it('does not render the hidden rewards controls', () => {
-    const markup = render({ view: psView({ preferences: { rewards: ['pet', 'gp'] } }) });
+  it('renders only the GP rewards control, never uniques, pet or progression', () => {
+    const markup = render({ view: psView({ preferences: { rewards: ['pet', 'uniques', 'progression'] } }) });
     expect(markup).not.toContain('Rewards you want');
-    expect(markup).not.toContain('data-reward=');
+    expect(markup).toContain('data-reward="gp"');
+    expect(markup).toContain('GP rewards');
+    expect(markup).toContain('data-axis="reward"');
+    for (const hidden of ['uniques', 'pet', 'progression']) expect(markup).not.toContain(`data-reward="${hidden}"`);
+    expect(markup).not.toMatch(/data-reward="gp"\s+checked/);
+  });
+
+  it('shows the GP rewards checkbox checked only when gp is stored', () => {
+    const on = render({ view: psView({ preferences: { rewards: ['pet', 'gp'] } }) });
+    expect(on).toMatch(/data-reward="gp"\s+checked/);
+    const off = render({ view: psView({ preferences: { rewards: ['pet'] } }) });
+    expect(off).not.toMatch(/data-reward="gp"\s+checked/);
   });
 
   it('lists already-doing bosses with a way to un-mark them', () => {

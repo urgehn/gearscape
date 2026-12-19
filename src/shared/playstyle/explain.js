@@ -5,6 +5,8 @@
 //   fact  — what the account actually is (hiscores, bank, Slayer task, Wilderness). Not in dispute.
 //   you   — what the PLAYER has told the app or chosen. Emitted only with real backing: a stored
 //           preference that bears on this boss, a star, an "already doing", a postpone. Never inferred.
+//           The gp line appears only on score-ordered cards (Almost, Long-term, Snoozed), because only
+//           there does the gp preference actually affect order; never on Ready or Discovery.
 //   guess — a neutral note about the ACTIVITY itself ("usually fought with magic"), hedged, and never
 //           a claim about the player's taste or what they will enjoy.
 //
@@ -31,6 +33,13 @@ const LENGTH_WORDS = { short: 'shorter encounters', long: 'longer encounters' };
 // matches nothing. Shared by scoring and the "you" line so they never disagree.
 export function socialMatches(pref, value) {
   return (pref === 'solo' && (value === 'solo' || value === 'either')) || (pref === 'group' && (value === 'group' || value === 'either'));
+}
+
+// A stated gp reward preference matches only a boss whose catalogue-derived rewardGp is strictly true.
+// False or absent never matches and never penalises. Shared by scoring and the "you" line.
+export function rewardMatches(prefs, traits) {
+  const rewards = Array.isArray(prefs?.rewards) ? prefs.rewards : [];
+  return rewards.includes('gp') && traits?.rewardGp === true;
 }
 
 const styleWord = (s) => (STYLES.includes(s) ? STYLE_WORDS[s] : null);
@@ -76,8 +85,10 @@ export function factLines(row, { now } = {}) {
 
 // The player's own stored choices, each tied to why this boss is in front of them. A preference line
 // appears only when that preference actually bears on THIS boss (its authored trait, or the
-// Wilderness fact), so it appears only where it bears on this boss, not on every card.
-export function youLines({ preferences, traits, row, favourite, doing, latestDecision } = {}) {
+// Wilderness fact), so it appears only where it bears on this boss, not on every card. The gp line is
+// further gated on `scored` (the card sits in a lane ordered by score), so it is never shown where the
+// gp preference has no effect on order.
+export function youLines({ preferences, traits, row, favourite, doing, latestDecision, scored } = {}) {
   const out = [];
   if (favourite) out.push(line('you', 'You starred this.'));
   if (doing) out.push(line('you', "You marked this as something you're already doing."));
@@ -90,6 +101,7 @@ export function youLines({ preferences, traits, row, favourite, doing, latestDec
     out.push(line('you', `You told me you prefer ${socialWord(p.social)}.`));
   }
   if (p.length && t.length === p.length && lengthWord(p.length)) out.push(line('you', `You told me you prefer ${lengthWord(p.length)}.`));
+  if (scored && rewardMatches(p, t)) out.push(line('you', "You told me you're after gp."));
   if (p.avoidWilderness && row?.wilderness) out.push(line('you', 'You told me you would rather stay out of the Wilderness.'));
   return out;
 }
@@ -107,12 +119,12 @@ export function guessLines({ traits } = {}) {
 // The ordered why-list for one recommendation: facts (gold), then the player's own choices (blue),
 // then neutral activity notes (purple). At cold start — the player has told the app nothing anywhere
 // — only facts are shown, so a new account sees no invented personalization.
-export function explainWhy({ row, cold, preferences, traits, favourite, doing, latestDecision, now } = {}) {
+export function explainWhy({ row, cold, preferences, traits, favourite, doing, latestDecision, scored, now } = {}) {
   const facts = factLines(row, { now });
   if (cold) return facts;
   return [
     ...facts,
-    ...youLines({ preferences, traits, row, favourite, doing, latestDecision }),
+    ...youLines({ preferences, traits, row, favourite, doing, latestDecision, scored }),
     ...guessLines({ traits }),
   ];
 }

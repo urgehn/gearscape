@@ -22,7 +22,7 @@
 // number and never presented as a measure of taste.
 
 import { foldDecisions } from './model.js';
-import { explainWhy, socialMatches } from './explain.js';
+import { explainWhy, rewardMatches, socialMatches } from './explain.js';
 import { combinedTraits, provenanceOf } from './catalogueTraits.js';
 import { LADDER_TIERS } from '../bosses/ladder.js';
 import { readyRank } from '../bosses/readyRank.js';
@@ -36,7 +36,7 @@ const ELITE_INDEX = LADDER_TIERS.indexOf('Elite');
 // a stated preference that matches) nudge order within a lane; a stated wish to avoid the Wilderness
 // pushes a Wilderness boss down. None of this is surfaced as a score.
 const STATE_BASE = { ready: 100, caution: 60, unknown: 30, locked: 10 };
-const W = { favourite: 50, accepted: 15, onTask: 25, style: 20, social: 5, length: 4, avoidWildernessPenalty: 40 };
+const W = { favourite: 50, accepted: 15, onTask: 25, style: 20, social: 5, length: 4, reward: 5, avoidWildernessPenalty: 40 };
 
 const isEmptyPrefs = (p) => !p || Object.keys(p).length === 0;
 
@@ -64,6 +64,7 @@ function scoreOf(row, { preferences, traits, favourite, accepted }) {
   if (p.style && traits.style === p.style) score += W.style;
   if (socialMatches(p.social, traits.social)) score += W.social;
   if (p.length && traits.length === p.length) score += W.length;
+  if (rewardMatches(p, traits)) score += W.reward;
   if (p.avoidWilderness && row.wilderness) score -= W.avoidWildernessPenalty;
   return score;
 }
@@ -122,6 +123,9 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
     const latestDecision = fold.latest.get(key) ?? null;
     const accepted = fold.accepted.has(key);
     const score = scoreOf(row, { preferences, traits, favourite, accepted });
+    // Score-ordered lanes only (snoozed, and Almost/Long-term via caution). Ready and Discovery do not
+    // order by preference, so a preference line must not appear there.
+    const scored = fold.postponed.has(key) || row.state === 'caution';
     const rec = {
       key,
       name: row.name,
@@ -134,9 +138,9 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
       favourite,
       score,
       selectionScore: selectionScoreOf(row),
-      provenance: { social: provenanceOf(key, 'social'), length: provenanceOf(key, 'length') },
+      provenance: { social: provenanceOf(key, 'social'), length: provenanceOf(key, 'length'), rewardGp: provenanceOf(key, 'rewardGp') },
       decision: latestDecision,
-      why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision, now }),
+      why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision, scored, now }),
     };
 
     if (fold.postponed.has(key)) { snoozed.push(rec); suppressedCount += 1; continue; }

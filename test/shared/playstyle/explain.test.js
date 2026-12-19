@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { reason } from '../../../src/shared/setup/reasons.js';
 import { combinedTraits, provenanceOf } from '../../../src/shared/playstyle/catalogueTraits.js';
-import { REGISTERS, explainWhy, factLines, guessLines, youLines } from '../../../src/shared/playstyle/explain.js';
+import { REGISTERS, explainWhy, factLines, guessLines, rewardMatches, youLines } from '../../../src/shared/playstyle/explain.js';
 
 // Grammar that would assert the player's taste rather than report what they told the app. If any
 // builder ever produces one of these, the register discipline has broken.
@@ -212,5 +212,52 @@ describe('A3 social and encounter-length wording', () => {
   it('cold start stays facts only even with catalogue traits', () => {
     const cold = explainWhy({ row: { state: 'ready' }, cold: true, preferences: {}, traits: combinedTraits('chambers-of-xeric') });
     expect(cold.every((l) => l.register === 'fact')).toBe(true);
+  });
+});
+
+describe('A4 gp reward wording', () => {
+  const GP = "You told me you're after gp.";
+  const prefs = { rewards: ['gp'] };
+  const gpTrue = { rewardGp: true };
+  const texts = (lines) => lines.map((l) => l.text);
+
+  it('rewardMatches is true only for a gp preference and rewardGp strictly true', () => {
+    expect(rewardMatches(prefs, gpTrue)).toBe(true);
+    expect(rewardMatches(prefs, { rewardGp: false })).toBe(false);
+    expect(rewardMatches(prefs, {})).toBe(false);
+    expect(rewardMatches(prefs, { rewardGp: 'true' })).toBe(false);
+    expect(rewardMatches({ rewards: ['pet'] }, gpTrue)).toBe(false);
+    expect(rewardMatches({}, gpTrue)).toBe(false);
+    expect(rewardMatches(undefined, undefined)).toBe(false);
+    expect(rewardMatches({ rewards: 'gp' }, gpTrue)).toBe(false);
+  });
+  it('the gp you-line fires only when scored is true and the preference matches', () => {
+    expect(texts(youLines({ preferences: prefs, traits: gpTrue, scored: true }))).toContain(GP);
+    expect(youLines({ preferences: prefs, traits: gpTrue, scored: true }).find((l) => l.text === GP).register).toBe('you');
+    expect(texts(youLines({ preferences: prefs, traits: gpTrue, scored: false }))).not.toContain(GP);
+    expect(texts(youLines({ preferences: prefs, traits: gpTrue }))).not.toContain(GP);
+  });
+  it('never fires for rewardGp false or absent, or without a gp preference', () => {
+    expect(texts(youLines({ preferences: prefs, traits: { rewardGp: false }, scored: true }))).not.toContain(GP);
+    expect(texts(youLines({ preferences: prefs, traits: {}, scored: true }))).not.toContain(GP);
+    expect(texts(youLines({ preferences: {}, traits: gpTrue, scored: true }))).not.toContain(GP);
+    expect(texts(youLines({ preferences: { rewards: ['pet', 'uniques'] }, traits: gpTrue, scored: true }))).not.toContain(GP);
+  });
+  it('explainWhy threads scored through, and cold start still shows facts only', () => {
+    const on = explainWhy({ row: { state: 'caution' }, cold: false, preferences: prefs, traits: gpTrue, scored: true });
+    const off = explainWhy({ row: { state: 'caution' }, cold: false, preferences: prefs, traits: gpTrue, scored: false });
+    expect(texts(on)).toContain(GP);
+    expect(texts(off)).not.toContain(GP);
+    const cold = explainWhy({ row: { state: 'caution' }, cold: true, preferences: prefs, traits: gpTrue, scored: true });
+    expect(cold.every((l) => l.register === 'fact')).toBe(true);
+  });
+  it('adds no gp guess line and makes no claim about taste, profit or frequency', () => {
+    expect(guessLines({ traits: gpTrue })).toEqual([]);
+    const all = explainWhy({ row: { state: 'caution' }, cold: false, preferences: prefs, traits: gpTrue, scored: true });
+    expect(all.filter((l) => l.register === 'guess')).toEqual([]);
+    for (const { text } of all) {
+      for (const re of BANNED) expect(re.test(text)).toBe(false);
+      expect(/profit|per hour|gp\/h|often|frequen|best|rich|valuable|worth/i.test(text)).toBe(false);
+    }
   });
 });

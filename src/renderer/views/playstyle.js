@@ -19,7 +19,8 @@
 //
 // The player also states long-term preferences at the top (combat style, solo/team, encounter length, and
 // whether to avoid the Wilderness). These are the player's own words, shown back as such, and only
-// ever set by the player. (Rewards are stored but not shown in 2a — nothing scores on them yet.)
+// ever set by the player. (Only the gp reward preference is shown and scored. Uniques, pet and
+// progression stay stored but are neither shown nor scored.)
 import '../styles/blocks.css';
 import '../styles/playstyle.css';
 import { toggleFavourite } from '../../shared/playstyle/favourites.js';
@@ -27,7 +28,7 @@ import { LENGTHS, REJECT_REASONS, REWARDS, SOCIAL, STYLES } from '../../shared/p
 import { tierBadge } from '../components/badges.js';
 import { bossPortrait } from '../components/bossPortrait.js';
 import { connectPointer } from '../components/getConnected.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { openBossPatch } from './bosses.js';
 
 const NO_ACCOUNT_TEXT = 'Your personal boss recommendations appear here once an account is connected.';
@@ -96,22 +97,22 @@ function prefSelect([axis, label, values, labels], preferences) {
   }${values.map((value) => option(value, labels[value]))}</select></label>`;
 }
 
+// `extra` is a fixed attribute literal written in this file (never player input), so it is passed raw.
 function prefCheckbox(axis, label, on, extra = '') {
-  return html`<label class="ps-pref-check"><input type="checkbox" data-input="ps-pref" data-axis="${axis}" ${extra} ${on ? 'checked' : ''}><span>${label}</span></label>`;
+  return html`<label class="ps-pref-check"><input type="checkbox" data-input="ps-pref" data-axis="${axis}" ${raw(extra)} ${on ? 'checked' : ''}><span>${label}</span></label>`;
 }
 
 function prefPanel(view) {
   const preferences = isRecord(view.preferences) ? view.preferences : {};
   const hasAny = Object.keys(preferences).length > 0;
-  // Rewards are not shown here: in Layer 2a no boss carries a reward trait and the recommender does
-  // not score on rewards, so a rewards control would imply an effect the app does not yet have. A
-  // stored rewards value (and its ipc/model plumbing) is kept untouched — for an existing account and
-  // for when a later layer wires rewards into ranking — only the control is hidden.
+  // Only the gp reward control is shown: the recommender scores gp (catalogue rewardGp) and nothing
+  // else. Other stored reward values (uniques, pet, progression) are kept untouched but neither shown
+  // nor scored, so no control implies an effect the app does not have.
   return html`<section class="card ps-prefs"><div class="card-header"><div class="card-title">What you enjoy</div>${
     hasAny ? html`<button type="button" class="btn btn-sm" data-action="ps-clear" data-scope="preferences">Clear</button>` : ''
   }</div>
     <div class="ps-pref-grid">${SELECTS.map((select) => prefSelect(select, preferences))}</div>
-    <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}</div>
+    <div class="ps-pref-checks">${prefCheckbox('avoidWilderness', 'Rather avoid the Wilderness', preferences.avoidWilderness === true)}${prefCheckbox('reward', 'GP rewards', listOf(preferences.rewards).includes('gp'), 'data-reward="gp"')}</div>
   </section>`;
 }
 
@@ -432,8 +433,8 @@ const view = {
 
   inputs: {
     // A stated preference changed. style/social/length come from a select ('' clears the axis) and
-    // avoidWilderness is a checkbox. The 'reward' branch is kept for back-compat (its control is hidden
-    // in 2a, so nothing on screen reaches it now), ready for a later layer. Only the player's own
+    // avoidWilderness and GP rewards are checkboxes. The 'reward' branch edits only the one reward's
+    // membership in the stored set, so other stored rewards are preserved. Only the player's own
     // choices reach here.
     async 'ps-pref'(ctx, value, element) {
       const v = ctx.data?.view;
