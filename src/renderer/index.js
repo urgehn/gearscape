@@ -14,11 +14,13 @@ import {
   accountChip,
   accountMenuPanel,
   bannerAfter,
+  checkFeedback,
   errorState,
   findHandler,
   loadingState,
   navFoot,
   navList,
+  noticeBanner,
   pageTitle,
   reloadsOn,
   sidebarLogo,
@@ -86,7 +88,7 @@ const page = {
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, update: null, updateState: 'idle', updatePercent: 0, sources: false, menu: null, installed: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, notice: null, checkRequested: false, update: null, updateState: 'idle', updatePercent: 0, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -186,7 +188,11 @@ function renderFrame(state) {
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
   setHtml(page.update, updateBanner(state.update, state.updateState, state.updatePercent));
-  setHtml(page.banner, taskBanner(state.banner, Date.now()));
+  // The notice (silent-failure feedback) shares the banner slot with the task banner, so no new
+  // element is needed in the page. It is outside the content area, so a view reload never wipes it.
+  // Composed as an array (render joins it): a SafeHtml has no toString, so `a + b` would coerce to
+  // "[object Object]" — the renderer must never string-concatenate two builder results.
+  setHtml(page.banner, [noticeBanner(state.notice), taskBanner(state.banner, Date.now())]);
 }
 
 function stateOf(view) {
@@ -380,16 +386,28 @@ const GLOBAL = {
       ctx.focus('[id="fold-news"]');
     },
     refresh: refreshNow,
-    // The main process opens the URL only when its host is on the allow-list.
-    'open-external': (ctx, dataset) => ctx.api.openExternal(dataset.url),
+    // The main process opens the URL only when its host is on the allow-list, and returns false for
+    // anything it would not open (so the Buy and Download links can fail). A false is surfaced rather
+    // than swallowed: the player is told it did not open and where to go by hand. A thrown error is
+    // caught by dispatch and shown as the generic notice.
+    'open-external': async (ctx, dataset) => {
+      const opened = await ctx.api.openExternal(dataset.url);
+      if (opened === false) store.set({ notice: { text: `Couldn't open your browser. Go to ${dataset.url}`, tone: 'error' } });
+    },
     // "Open setup" of the banner and of the task card: the Slayer view, which takes the banner away.
     'open-slayer': (ctx) => ctx.navigate(SLAYER_VIEW),
     'dismiss-banner': () => {
       store.set({ banner: null });
     },
+    // "Dismiss" of the silent-failure notice.
+    'dismiss-notice': () => {
+      store.set({ notice: null });
+    },
     // "Check for updates": asks the main process; 'checking' is set at once and is idempotent.
+    // checkRequested marks that this was a manual check, so its result (up to date, or a failure)
+    // is reported back to the player — a background check sets no such flag and stays quiet.
     'check-update': (ctx) => {
-      store.set({ updateState: 'checking' });
+      store.set({ updateState: 'checking', checkRequested: true });
       ctx.api.update.check();
     },
     // "Restart to update": the downloaded release is installed and the app relaunches.
@@ -478,7 +496,15 @@ function chimeIfOn() {
 function dispatch(kind, name, call) {
   const handler = findHandler(kind, name, loader.shown().view, GLOBAL[kind]);
   if (handler === null) return;
-  const failed = (error) => console.error(`Handler "${name}" failed:`, error);
+  // A failed handler is logged for the developer and surfaced to the player as a transient notice,
+  // so a click that did nothing no longer looks like a click that worked. The message is honest and
+  // generic — it never stands in for a success. A handler that reloads its view in a finally still
+  // does so, showing the true state beside the notice; one that throws before any reload leaves the
+  // view as it was, which is correct — nothing changed.
+  const failed = (error) => {
+    console.error(`Handler "${name}" failed:`, error);
+    store.set({ notice: { text: 'Something went wrong. Please try again.', tone: 'error' } });
+  };
   try {
     Promise.resolve(call(handler, context())).catch(failed);
   } catch (error) {
@@ -695,6 +721,14 @@ async function start() {
     if (typeof next !== 'string') return;
     const patch = { updateState: next, updatePercent: Number.isFinite(payload.percent) ? payload.percent : 0 };
     if (typeof payload.version === 'string' && typeof payload.url === 'string') patch.update = { version: payload.version, url: payload.url };
+    // A manual "Check for updates" gets told how it went. The check has settled once the state is
+    // anything but 'checking'; an offer speaks for itself through the banner, so a notice is left
+    // only for "up to date" or a failure (checkFeedback decides). The flag is cleared either way.
+    if (store.get().checkRequested === true && next !== 'checking') {
+      patch.checkRequested = false;
+      const feedback = checkFeedback(next, true);
+      if (feedback !== null) patch.notice = feedback;
+    }
     store.set(patch);
   });
 

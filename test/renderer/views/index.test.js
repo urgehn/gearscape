@@ -57,7 +57,8 @@ import {
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
-// them too); 'dismiss-update' dismisses the update banner (update.js); 'sources' opens the Sources
+// them too); 'dismiss-notice' dismisses the silent-failure notice that shares the banner slot;
+// 'dismiss-update' dismisses the update banner (update.js); 'sources' opens the Sources
 // panel of the top bar; the account chip opens the account menu and its choices work wherever the
 // menu stands (components/accountMenu.js), as does removing an account from it and the way to the
 // accounts in Settings; 'fold' opens and closes a fold of any view (components/fold.js).
@@ -69,6 +70,7 @@ const GLOBAL_ACTIONS = [
   'open-external',
   'open-slayer',
   'dismiss-banner',
+  'dismiss-notice',
   'check-update',
   'restart-update',
   'dismiss-update',

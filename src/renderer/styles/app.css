@@ -403,6 +403,22 @@ button, input, select { font: inherit; }
   margin-left: auto;
 }
 
+/* The silent-failure notice: shares the banner slot, laid out like the task banner. */
+#banner .app-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.app-notice-text { flex: 1 1 320px; min-width: 0; }
+
+.app-notice-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* The update banner (update.js offers a newer release): a one-line note with Download and Dismiss,
    laid out like the task banner. */
 #update-banner:empty { display: none; }

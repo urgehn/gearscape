@@ -3,6 +3,7 @@ import {
   accountChip,
   accountMenuPanel,
   bannerAfter,
+  checkFeedback,
   errorState,
   findHandler,
   focusSelector,
@@ -10,6 +11,7 @@ import {
   NAV_GROUPS,
   navFoot,
   navIcon,
+  noticeBanner,
   navList,
   othersOnline,
   pageTitle,
@@ -799,4 +801,68 @@ describe('updateBanner', () => {
       expect(draw(update)).toBe('');
     },
   );
+});
+
+describe('noticeBanner', () => {
+  it('is empty for no notice, or one with no text', () => {
+    for (const notice of [null, undefined, {}, { text: '' }, { tone: 'error' }, 'oops', []]) {
+      expect(toString(noticeBanner(notice))).toBe('');
+    }
+  });
+
+  it('shows an error notice as an alert, with Dismiss', () => {
+    const markup = toString(noticeBanner({ text: 'Something went wrong. Please try again.', tone: 'error' }));
+    expect(markup).toContain('Something went wrong. Please try again.');
+    expect(markup).toContain('role="alert"');
+    expect(markup).toContain('form-error');
+    expect(markup).toContain('data-action="dismiss-notice"');
+  });
+
+  it('shows an ok notice as a quiet status, not an alert', () => {
+    const markup = toString(noticeBanner({ text: "You're up to date.", tone: 'ok' }));
+    // The apostrophe is escaped in the markup (the browser renders it back) — match the escaped form.
+    expect(markup).toContain('up to date.');
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('status-ok');
+    expect(markup).not.toContain('role="alert"');
+  });
+
+  it('escapes a hostile notice text rather than writing it raw', () => {
+    const markup = toString(noticeBanner({ text: '<img src=x> & "co"', tone: 'error' }));
+    expect(markup).not.toContain('<img');
+    expect(markup).toContain('&lt;img src=x&gt; &amp;');
+  });
+
+  it('composes with the task banner the way renderFrame does — an array, never string +', () => {
+    // renderFrame writes both builders into one slot. A SafeHtml has no toString, so `a + b` would
+    // coerce each to "[object Object]"; the renderer passes an array, which render() joins. This
+    // guards that composition, since renderFrame itself needs the DOM and is not unit-tested here.
+    const markup = toString([noticeBanner({ text: 'Something went wrong. Please try again.', tone: 'error' }), taskBanner(newTask(), NOW)]);
+    expect(markup).not.toContain('[object Object]');
+    expect(markup).toContain('Something went wrong. Please try again.');
+    expect(markup).toContain('task-banner');
+    // The broken form — the regression this test exists to prevent.
+    expect(String(noticeBanner({ text: 'x', tone: 'error' }) + taskBanner(newTask(), NOW))).toContain('[object Object]');
+  });
+});
+
+describe('checkFeedback', () => {
+  it('says nothing when no manual check is awaiting a result', () => {
+    for (const state of ['up-to-date', 'error', 'checking', 'downloading']) {
+      expect(checkFeedback(state, false)).toBeNull();
+    }
+  });
+
+  it('says nothing while a manual check is still checking', () => {
+    expect(checkFeedback('checking', true)).toBeNull();
+  });
+
+  it('reports up to date and a failure, but leaves an offer to the banner', () => {
+    expect(checkFeedback('up-to-date', true)).toEqual({ text: "You're up to date.", tone: 'ok' });
+    expect(checkFeedback('error', true)).toEqual({ text: "Couldn't check for updates. Try again in a minute.", tone: 'error' });
+    // An offer or a download speaks for itself through the update banner — no notice.
+    for (const state of ['update-available', 'downloading', 'downloaded']) {
+      expect(checkFeedback(state, true)).toBeNull();
+    }
+  });
 });

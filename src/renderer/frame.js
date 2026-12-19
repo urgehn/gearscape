@@ -350,3 +350,26 @@ export function updateBanner(update, updateState = 'idle', percent = 0) {
   }
   return open(html`<span class="update-banner-text">Update available: ${update.version}</span><div class="update-banner-actions"><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
 }
+
+// A transient notice for things that would otherwise fail silently: an action whose handler threw,
+// a Buy/Download link the main process would not open, or the result of a manual update check. It
+// is drawn in the app shell (beside the task banner, outside the content area) so it survives a view
+// reload, and the player dismisses it. tone 'ok' reads as a quiet status; anything else is an error
+// and is announced (role="alert").
+//   notice: { text, tone } or null.
+export function noticeBanner(notice) {
+  if (!isRecord(notice) || typeof notice.text !== 'string' || notice.text === '') return '';
+  const ok = notice.tone === 'ok';
+  return html`<div class="note-box app-notice" role="${ok ? 'status' : 'alert'}"><span class="app-notice-text ${ok ? 'status-ok' : 'form-error'}">${notice.text}</span><div class="app-notice-actions"><button type="button" class="btn btn-sm" data-action="dismiss-notice">Dismiss</button></div></div>`;
+}
+
+// What a manual "Check for updates" leaves as a notice, or null for none. A background check never
+// sets `requested`, so it never shows a notice; only a manual check does, and only once it settles
+// without an offer (an offer speaks for itself through the update banner).
+//   state: the updater state from an update-status event. requested: a manual check awaits its result.
+export function checkFeedback(state, requested) {
+  if (requested !== true || state === 'checking') return null;
+  if (state === 'up-to-date') return { text: "You're up to date.", tone: 'ok' };
+  if (state === 'error') return { text: "Couldn't check for updates. Try again in a minute.", tone: 'error' };
+  return null;
+}
