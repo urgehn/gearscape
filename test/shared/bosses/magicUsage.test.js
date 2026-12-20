@@ -13,6 +13,13 @@ const SLAYER_CATEGORIES = new Set([
   ...(requiredItems.rows ?? []).flatMap((row) => row.categories ?? []),
   ...(combatClasses.rows ?? []).map((row) => row.category),
 ].filter((name) => typeof name === 'string').map((name) => name.toLowerCase()));
+// A Slayer category's combat classes (lower-cased), from slayer-combat-classes.json — the app's own
+// record of how a task is fought. Used to check that a 'confirmed' Magic style is actually backed.
+const COMBAT_CLASSES = new Map(
+  (combatClasses.rows ?? [])
+    .filter((row) => typeof row.category === 'string')
+    .map((row) => [row.category.toLowerCase(), new Set((row.classes ?? []).map((name) => String(name).toLowerCase()))]),
+);
 const SETUPS = usageData.setups;
 const SPELLS = spellData.spells;
 const FIELD_STATUSES = new Set(['confirmed', 'estimated', 'unknown']);
@@ -53,6 +60,15 @@ describe('the magic-usage data', () => {
   it('keys every slayer-kind setup on a real Slayer category (no dead data from a typo)', () => {
     for (const [key, entry] of Object.entries(SETUPS)) {
       if (entry.kind === 'slayer') expect(SLAYER_CATEGORIES.has(key.toLowerCase()), `"${key}" is not a known Slayer category`).toBe(true);
+    }
+  });
+
+  it('marks a slayer style "confirmed" only when slayer-combat-classes backs that class (no unearned certainty)', () => {
+    for (const [key, entry] of Object.entries(SETUPS)) {
+      if (entry.kind !== 'slayer' || !entry.style || entry.style.status !== 'confirmed') continue;
+      const classes = COMBAT_CLASSES.get(key.toLowerCase());
+      expect(classes, `"${key}" style is confirmed but the category is absent from slayer-combat-classes`).toBeDefined();
+      expect([...(classes ?? [])], `"${key}" style confirmed "${entry.style.value}" is not one of its combat classes`).toContain(String(entry.style.value).toLowerCase());
     }
   });
 

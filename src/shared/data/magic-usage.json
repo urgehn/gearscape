@@ -11,7 +11,7 @@
         { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
       ],
       "notes": [
-        "The thrall tier and type (ghost, skeleton or zombie) is your choice; the runes and purpose are the same. Needs the Book of the Dead and the quest A Kingdom Divided."
+        "The thrall type (ghost, skeleton or zombie) is your choice; the runes and purpose are the same. A higher thrall tier costs more runes. Needs the Book of the Dead and the quest A Kingdom Divided."
       ],
       "migrated": true
     },
@@ -204,11 +204,11 @@
         "status": "confirmed",
         "note": "A powered staff such as a Trident autocasts its own attack from charges and needs no rune pouch. Pick the Magic attack style."
       },
-      "notes": ["Cave krakens are killed with Magic; a powered staff covers it, so no rune pouch is needed for this task."]
+      "notes": ["Cave krakens can be killed with Magic; a powered staff covers it, so no rune pouch is needed for this task."]
     },
     "Dust devils": {
       "kind": "slayer",
-      "style": { "value": "magic", "status": "confirmed" },
+      "style": { "value": "magic", "status": "estimated" },
       "method": { "value": "burst/barrage", "status": "estimated" },
       "spellbook": { "value": "Ancient", "status": "estimated" },
       "spells": [
