@@ -1,0 +1,84 @@
+name: Claude Code
+
+# Interactive Claude Code agent for urgehn/gearscape (PUBLIC repo).
+# Human-triggered ONLY: a repo OWNER / MEMBER / COLLABORATOR writes "@claude ..."
+# in an issue, an issue comment, a PR comment, or a PR review. Bots are blocked by
+# default (allowed_bots is intentionally NOT set), so this cannot enter a bot loop.
+#
+# Runs on ubuntu-latest only. It does not touch the project's release path: the
+# tag-triggered release workflow and the Windows CI live on the active dev branch
+# (work/live-gear) and are not affected by this file.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened]
+  pull_request_review:
+    types: [submitted]
+
+# One in-flight Claude run per issue/PR thread. cancel-in-progress is false so a
+# running turn (which may be mid-commit/push) is never interrupted; a newer
+# @claude on the same thread queues behind it instead of cancelling it.
+concurrency:
+  group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  claude:
+    # Defence in depth. This if: is an early filter: run only when the triggering
+    # text contains "@claude" AND the author is OWNER / MEMBER / COLLABORATOR, so
+    # arbitrary public users cannot even start a runner and a fork PR from a
+    # non-member never reaches checkout. The action ALSO re-checks WRITE access
+    # server-side and blocks bots; that server-side check is the authoritative gate.
+    if: |
+      (
+        github.event_name == 'issue_comment' &&
+        contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) || (
+        github.event_name == 'pull_request_review_comment' &&
+        contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) || (
+        github.event_name == 'pull_request_review' &&
+        contains(github.event.review.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)
+      ) || (
+        github.event_name == 'issues' &&
+        (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Least privilege: exactly what the action needs, nothing more.
+    permissions:
+      contents: write        # create branches / push commits
+      pull-requests: write   # open and comment on pull requests
+      issues: write          # comment on issues
+      id-token: write        # REQUIRED: GitHub OIDC token for the default Claude GitHub App auth (not the Anthropic key)
+      actions: read          # read CI / workflow results on the PR
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Model side authenticates with the Anthropic API key (repo secret).
+          # GitHub side authenticates as the installed Claude GitHub App via the
+          # OIDC token enabled by id-token: write above.
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          trigger_phrase: "@claude"
+          # Cap the agent loop (v1 puts --max-turns inside claude_args).
+          claude_args: "--max-turns 15"
+          # Fork safety: allow_fork_prs is intentionally unset (default OFF on @v1),
+          # so a fork's code is never checked out; GitHub also withholds repo secrets
+          # from fork PRs on public repos. allowed_bots is intentionally unset, so
+          # bots stay blocked and no bot-to-bot loop can form. If one verified
+          # collaborator ever needs to trigger Claude, add it here by exact name,
+          # never '*'.
