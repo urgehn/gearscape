@@ -27,6 +27,7 @@ import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
 import { bossOnTask, canSwitchTask, forTask, setupTaskOf } from '../shared/bosses/onTask.js';
 import { pouchNoteOf } from '../shared/bosses/pouchNote.js';
+import { magicUsageOf } from '../shared/bosses/magicUsage.js';
 import { prayerAnswer, prayerLevelOf, prayerRowOf } from '../shared/bosses/prayers.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
@@ -144,6 +145,16 @@ const nextTurn = () => new Promise((resolve) => {
 // The key of a boss in the boss table, from the id of its activity; null for any other id.
 const bossKeyOf = (activityId) =>
   (typeof activityId === 'string' && activityId.startsWith(BOSS_PREFIX) ? activityId.slice(BOSS_PREFIX.length) : null);
+
+// The key the magic-usage data is looked up by: a boss's own key, or a Slayer category (the lower-
+// cased name after the slayer: prefix, e.g. 'cave kraken'); null for anything else. magicUsageOf
+// matches it without regard to case.
+const magicUsageKeyOf = (activityId) => {
+  const bossKey = bossKeyOf(activityId);
+  if (bossKey !== null) return bossKey;
+  if (typeof activityId === 'string' && activityId.startsWith(SLAYER_PREFIX)) return activityId.slice(SLAYER_PREFIX.length);
+  return null;
+};
 
 // A "paid boss" id: a boss of the boss table (boss:<key>) whose key is not one of the free
 // "taste" bosses (shared/licensing/freeTier.js). While the account is locked, the engines
@@ -1067,6 +1078,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // prayer: what to pray against it (prayerOf), in both modes and also where it has no setup.
   // pouchNote: the curated spellbook the boss's rune pouch is for and what its spells do
   //   (bosses/pouchNote.js), or null; a non-boss activity has none.
+  // magicUsage: how Magic is used in this setup — the attack style, weapon or spells, each spell's
+  //   purpose/when and its rune cost, for a boss or a Slayer category (bosses/magicUsage.js), or null
+  //   where the setup is not a Magic/rune-pouch one; the renderer shows the "MAGIC USAGE" section.
   // liveIds: the ids the account has worn or in its inventory right now (owned.js liveIds), so the
   //   renderer can mark what the player is already holding; empty when the "live gear" setting is off.
   // activityId: `boss:<key>`, `slayer:<category>`, `slayer:unknown`, `monster:<slug>` or
@@ -1124,6 +1138,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       missing: SETUP_DATASETS.filter((name) => !data[name]),
       prayer: prayerOf(built, stage),
       pouchNote: pouchNoteOf(bossKeyOf(stage.id)),
+      magicUsage: magicUsageOf(magicUsageKeyOf(stage.id)),
       // The live-gear glow is paid: a locked account gets no liveIds on any setup, taste boss or
       // skilling included. Only an unlocked account carries them (empty when the glow is off).
       ...(unlocked ? { liveIds: current.liveGear === false ? [] : [...liveIds(account, built.shared.sets)] } : {}),

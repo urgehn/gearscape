@@ -1,0 +1,48 @@
+{
+  "about": "Hand-authored GearScape spell reference for the Magic & Rune pouch usage guide. Each spell carries its spellbook, Magic level, a short effect written in GearScape's own words, and its rune cost for a single cast. Spellbooks, levels and rune costs are objective OSRS game facts: they were checked against public game data and are stated here as our own structured data. No wiki prose is copied, and the licensed evidence sidecar is not involved. 'status' records how sure each rune cost is: verified = read from authoritative public game data; estimated = a model judgement still to confirm; a spell whose cost is not known is simply left out. Omitted fields = no claim.",
+  "spellbooks": ["Standard", "Ancient", "Lunar", "Arceuus"],
+  "runeStatuses": ["verified", "estimated"],
+  "spells": {
+    "ice-barrage": {
+      "name": "Ice Barrage",
+      "spellbook": "Ancient",
+      "level": 94,
+      "effect": "A large magic hit on every target around the first, and it freezes them in place.",
+      "runes": { "Water rune": 6, "Death rune": 4, "Blood rune": 2 },
+      "status": "verified"
+    },
+    "blood-barrage": {
+      "name": "Blood Barrage",
+      "spellbook": "Ancient",
+      "level": 92,
+      "effect": "A magic hit on several targets at once that heals the caster for part of the damage dealt.",
+      "runes": { "Death rune": 4, "Blood rune": 4, "Soul rune": 1 },
+      "status": "verified"
+    },
+    "shadow-barrage": {
+      "name": "Shadow Barrage",
+      "spellbook": "Ancient",
+      "level": 88,
+      "effect": "A magic hit on several targets at once that also lowers their Attack.",
+      "runes": { "Death rune": 4, "Blood rune": 2, "Air rune": 4, "Soul rune": 3 },
+      "status": "verified"
+    },
+    "smoke-barrage": {
+      "name": "Smoke Barrage",
+      "spellbook": "Ancient",
+      "level": 86,
+      "effect": "A magic hit on several targets at once that can poison them.",
+      "runes": { "Death rune": 4, "Blood rune": 2, "Fire rune": 4, "Air rune": 4 },
+      "status": "verified"
+    },
+    "resurrect-greater-ghost": {
+      "name": "Resurrect Greater Ghost",
+      "spellbook": "Arceuus",
+      "level": 76,
+      "effect": "Summons a greater ghost thrall that attacks your target alongside you for a time.",
+      "runes": { "Fire rune": 10, "Blood rune": 5, "Cosmic rune": 1 },
+      "status": "verified",
+      "requires": "Needs the Book of the Dead held, 6 Prayer points per cast, and the quest A Kingdom Divided."
+    }
+  }
+}

@@ -1,0 +1,193 @@
+/* Magic usage: the "how to use Magic here" block below the setup doll (components/magicUsage.js).
+   A quiet, full-width stack that sits under the layout so it has room to read without crowding the
+   inventory column. Text columns are capped so sentences wrap to a few lines rather than stretching
+   the panel wide. */
+
+.magic-usage {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+  max-width: 760px;
+}
+
+.magic-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.magic-row,
+.magic-line {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: baseline;
+}
+
+.magic-key {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.magic-val {
+  min-width: 0;
+}
+
+.magic-note {
+  grid-column: 2;
+  color: var(--text-muted);
+  font-size: 0.92em;
+}
+
+/* Provenance chips: a confirmed fact has none. An estimate reads as caution; an unknown reads as
+   locked/muted. Small, so they sit inline without shouting. */
+.magic-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.magic-chip-estimated {
+  color: var(--orange-light);
+  border-color: var(--orange);
+}
+
+.magic-chip-unknown {
+  color: var(--text-muted);
+  border-color: var(--line);
+}
+
+.magic-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.magic-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.magic-spells {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.magic-spell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 6px);
+  background: var(--surface-item, var(--bg-card));
+}
+
+.magic-spell-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.magic-spell-name {
+  font-weight: 600;
+  color: var(--gold-light);
+}
+
+.magic-spell-book {
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.magic-req {
+  margin-left: auto;
+  padding: 0 7px;
+  border-radius: var(--radius-pill, 999px);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.magic-req-yes {
+  color: var(--gold-light);
+  border: 1px solid var(--gold-dim);
+}
+
+.magic-req-no {
+  color: var(--text-muted);
+  border: 1px solid var(--line);
+}
+
+.magic-spell-effect {
+  color: var(--text-secondary);
+}
+
+.magic-spell-requires {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  font-style: italic;
+}
+
+.magic-runes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.magic-rune {
+  display: grid;
+  grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.magic-rune-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.95em;
+}
+
+.magic-rune-name .item-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.magic-rune-for {
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.magic-rune-unknown .magic-rune-for {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.magic-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--text-muted);
+  font-size: 0.92em;
+}

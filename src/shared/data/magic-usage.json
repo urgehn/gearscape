@@ -1,0 +1,220 @@
+{
+  "about": "Hand-authored GearScape 'how to use Magic here' data, per setup, for bossing and Slayer. It names the attack style, the weapon or spells a setup uses, what each spell is for, when to use it, and whether it is required or optional. It is the single source for the Magic & Rune pouch usage guide and supersedes the old data/pouch-notes.json (all 18 of those notes are migrated here, their spellbook and purpose preserved word for word). Every claim carries its own status so an estimate can never read as a confirmed fact: 'confirmed' = established fact (e.g. a reviewed spellbook note, or a setup the app itself builds as Magic); 'estimated' = a GearScape judgement still to confirm; 'unknown' = no confirmed claim, shown as unknown and never guessed. A spell entry points at a spell id in data/spells.json, which carries that spell's factual rune cost. A rune is only ever explained by a spell that is actually in the setup. No wiki prose is copied; the licensed evidence sidecar is not involved.",
+  "statuses": ["confirmed", "estimated", "unknown"],
+  "spellbooks": ["Standard", "Ancient", "Lunar", "Arceuus"],
+  "setups": {
+    "vardorvis": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": [
+        "The thrall tier and type (ghost, skeleton or zombie) is your choice; the runes and purpose are the same. Needs the Book of the Dead and the quest A Kingdom Divided."
+      ],
+      "migrated": true
+    },
+    "duke-sucellus": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "the-whisperer": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "the-leviathan": {
+      "kind": "boss",
+      "spellbook": { "value": "Ancient", "status": "confirmed" },
+      "purpose": "Shadow spell to stun",
+      "spells": [
+        { "spell": "shadow-barrage", "role": "a Shadow spell to pressure the boss and lower its Attack", "when": "as part of the fight", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Migrated note said 'Shadow spell to stun'; Shadow spells lower the target's Attack rather than stun, so the exact in-fight purpose here is not yet confirmed."],
+      "migrated": true
+    },
+    "nex": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "amoxliatl": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "doom-of-mokhaiotl": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "sarachnis": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "kalphite-queen": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "yama": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "spindel": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "mad-angel": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall fights your target alongside you for steady extra damage", "when": "summon it during the fight and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "theatre-of-blood": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall adds steady extra damage across the rooms", "when": "summon it during a room and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "theatre-of-blood-hard-mode": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall adds steady extra damage across the rooms", "when": "summon it during a room and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "chambers-of-xeric": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall adds steady extra damage across the rooms", "when": "summon it during a room and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "chambers-of-xeric-challenge-mode": {
+      "kind": "boss",
+      "spellbook": { "value": "Arceuus", "status": "confirmed" },
+      "purpose": "for thralls",
+      "spells": [
+        { "spell": "resurrect-greater-ghost", "role": "a thrall adds steady extra damage across the rooms", "when": "summon it during a room and re-cast it when it fades", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Thrall type is your choice; the runes and purpose are the same."],
+      "migrated": true
+    },
+    "abyssal-sire": {
+      "kind": "boss",
+      "spellbook": { "value": "Ancient", "status": "confirmed" },
+      "purpose": "Shadow Barrage to stun",
+      "spells": [
+        { "spell": "shadow-barrage", "role": "an AoE hit on the Sire's spawns that also lowers their Attack", "when": "when the spawns appear, to clear several at once", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Migrated note said 'Shadow Barrage to stun'; Shadow Barrage lowers the target's Attack rather than stunning, and is used here for its AoE on the spawns. The exact in-fight purpose is a GearScape estimate."],
+      "migrated": true
+    },
+    "kril-tsutsaroth": {
+      "kind": "boss",
+      "spellbook": { "value": "Ancient", "status": "confirmed" },
+      "purpose": "Blood & Ice Barrage",
+      "spells": [
+        { "spell": "blood-barrage", "role": "an AoE hit that heals you while you tank the fight", "when": "across the fight to sustain health", "required": false, "status": "estimated" },
+        { "spell": "ice-barrage", "role": "an AoE hit that freezes the minions in place", "when": "to hold the minions while you focus K'ril", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Migrated note said 'Blood & Ice Barrage'; the per-spell roles here are a GearScape estimate."],
+      "migrated": true
+    },
+
+    "scurrius": {
+      "kind": "boss",
+      "style": { "value": "magic", "status": "estimated" },
+      "notes": [
+        "Scurrius can be fought with Magic. GearScape has no confirmed data on what a Magic setup's rune pouch is for here, so it is left unknown rather than guessed — no specific weapon or spell is claimed. A powered staff (for example a Trident) autocasts its own attack and needs no runes; a rune pouch carried alongside one would be for something this guide cannot yet confirm."
+      ]
+    },
+
+    "Cave Kraken": {
+      "kind": "slayer",
+      "style": { "value": "magic", "status": "confirmed" },
+      "weapon": {
+        "name": "Trident",
+        "powered": true,
+        "status": "confirmed",
+        "note": "A powered staff such as a Trident autocasts its own attack from charges and needs no rune pouch. Pick the Magic attack style."
+      },
+      "notes": ["Cave krakens are killed with Magic; a powered staff covers it, so no rune pouch is needed for this task."]
+    },
+    "Dust devils": {
+      "kind": "slayer",
+      "style": { "value": "magic", "status": "confirmed" },
+      "method": { "value": "burst/barrage", "status": "estimated" },
+      "spellbook": { "value": "Ancient", "status": "estimated" },
+      "spells": [
+        { "spell": "ice-barrage", "role": "an AoE hit that strikes several stacked dust devils at once and freezes them", "when": "stack the dust devils together, then cast on the pile", "required": false, "status": "estimated" }
+      ],
+      "notes": ["Any Ancient Burst or Barrage works; the pouch's runes decide which. Ice Barrage is one common pick because the freeze helps keep the pile together. The exact spell choice is yours."]
+    }
+  }
+}

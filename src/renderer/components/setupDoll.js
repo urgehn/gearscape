@@ -38,6 +38,7 @@ import { STATUSES } from './inventoryGrid.js';
 import { invPanel, packCaption, packLabel, stackText } from './invPanel.js';
 import { isLive, setLive } from './liveGear.js';
 import { spellbookNote } from './spellbookNote.js';
+import { magicUsage } from './magicUsage.js';
 import { fold } from './fold.js';
 import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLines } from './foundOnly.js';
 import { prayerCard } from './prayerCard.js';
@@ -548,7 +549,11 @@ export function setupDoll(view, state, parts) {
               column('doll-example', `Wiki example: ${loadout.label ?? ''}`, loadoutOf(loadout, `load${i + offset}`, parts.slotLabel), true),
             )}</div>`
       }${ownInventory ? pageInventories : ''}</div>`;
-  return html`${layout}${ownInventory || pageInventories === '' ? '' : html`<div class="doll-below">${pageInventories}</div>`}${
+  // How Magic is used here (the spells, what each rune is for, encounter notes), below the layout
+  // so it has room and never crowds the inventory column. Reads the shown inventory's rune pouch
+  // for the per-rune purposes; '' where the setup carries no magic-usage data.
+  const magic = magicUsage(view, listOf(inventories[tab]?.runePouch?.runes));
+  return html`${layout}${magic}${ownInventory || pageInventories === '' ? '' : html`<div class="doll-below">${pageInventories}</div>`}${
     fold('examples', `Wiki examples (${folded})`, folds.examples === true, reference, 'doll-reference')
   }`;
 }
