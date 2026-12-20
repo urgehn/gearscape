@@ -313,9 +313,17 @@ describe('boss-keys', () => {
     const portraits = Object.fromEntries(bossKeys.rows.filter((row) => row.portrait !== null).map((row) => [row.key, row.portrait]));
     expect(portraits).toEqual({
       callisto: 'Callisto.png',
+      // A raid has no row of its own on the page, which lists it by its rooms: the table gives it a
+      // representative encounter model instead, the same model for each of the raid's modes.
+      'chambers-of-xeric': 'Great Olm.png',
+      'chambers-of-xeric-challenge-mode': 'Great Olm.png',
       kraken: 'Kraken.png',
       // The one picture of another boss: Phosani's Nightmare is The Nightmare's model in the game.
       'phosanis-nightmare': 'The Nightmare.png',
+      'theatre-of-blood': 'Verzik Vitur.png',
+      'theatre-of-blood-hard-mode': 'Verzik Vitur.png',
+      'tombs-of-amascut': "Tumeken's Warden.png",
+      'tombs-of-amascut-expert-mode': "Tumeken's Warden.png",
       venenatis: 'Venenatis.png',
       vetion: "Vet'ion.png",
       wintertodt: 'Wintertodt icon (mobile).png',
@@ -328,18 +336,18 @@ describe('boss-keys', () => {
       expect(row.names, second).toEqual([first, second]);
       expect(shownFirst(second), second).toBeNull();
     }
-    // A raid has no row of its own on the page, which lists it by its rooms, and no portrait: the
-    // picture of the boss of one room is not the raid's. Its head shows RuneLite's icon of the
-    // raid instead (boss-icons.json), in each of its modes.
-    for (const [raid, other] of [
-      ['Chambers of Xeric', 'Chambers of Xeric: Challenge Mode'],
-      ['Theatre of Blood', 'Theatre of Blood: Hard Mode'],
-      ['Tombs of Amascut', 'Tombs of Amascut: Expert Mode'],
+    // A raid has no row of its own on the page, which lists it by its rooms: the picture of the
+    // boss of one room is not the raid's. The table gives it a representative encounter model as
+    // its portrait instead, the same model for each of the raid's modes.
+    for (const [raid, other, model] of [
+      ['Chambers of Xeric', 'Chambers of Xeric: Challenge Mode', 'Great Olm.png'],
+      ['Theatre of Blood', 'Theatre of Blood: Hard Mode', 'Verzik Vitur.png'],
+      ['Tombs of Amascut', 'Tombs of Amascut: Expert Mode', "Tumeken's Warden.png"],
     ]) {
       expect(pageRows.filter((row) => row.section === `List of bosses > Raids > ${raid}`).length, raid).toBeGreaterThan(4);
       for (const mode of [raid, other]) {
         expect(rowOf(mode).bossPageNames, mode).toEqual([]);
-        expect(rowOf(mode).portrait, mode).toBeNull();
+        expect(rowOf(mode).portrait, mode).toBe(model);
         expect(rowOf(mode).source, mode).not.toContain(`${WIKI}Boss`);
       }
     }

@@ -1412,12 +1412,14 @@ describe('bosses view', () => {
         const raid = headOf(render({ list, setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
         const vetion = headOf(render({ list, setup: withoutSetup('vetion', "Vet'ion") }, { open: 'vetion' }));
 
-        // A raid has no picture of the wiki: the page lists it by its rooms. RuneLite's icon of
-        // the raid takes the place, at twice its size, and nothing is asked of the wiki.
+        // A raid now shows a representative model of the wiki (the Theatre's is Verzik Vitur),
+        // with RuneLite's icon of the raid waiting behind it where the wiki does not serve it.
         expect(raid).toContain(
-          `<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-icon" src="${ICONS}theatre_of_blood.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">TB</span></span><h2 class="boss-title">Theatre of Blood</h2>`,
+          '<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-portrait-img" src="https://oldschool.runescape.wiki/images/thumb/Verzik_Vitur.png/128px-Verzik_Vitur.png" ',
         );
-        expect(raid).not.toContain('oldschool.runescape.wiki');
+        expect(raid).toContain(
+          `<img class="boss-icon" src="${ICONS}theatre_of_blood.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">TB</span></span><h2 class="boss-title">Theatre of Blood</h2>`,
+        );
         // Vet'ion has a picture of his own, not the one of Calvar'ion, whose row on the page he
         // shares; RuneLite's icon waits behind it.
         expect(vetion).toContain(
@@ -1425,6 +1427,14 @@ describe('bosses view', () => {
         );
         expect(vetion).toContain(`<img class="boss-icon" src="${ICONS}vetion.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">V</span></span><h2 class="boss-title">Vet&#39;ion</h2>`);
         expect(vetion).not.toContain('Calvar');
+
+        // A boss whose row names no picture (image is null): RuneLite's icon of it takes the
+        // place, at twice its size, and nothing is asked of the wiki.
+        const iconOnly = headOf(render({ list: listWith([bossRow('theatre-of-blood', 'ready', { name: 'Theatre of Blood', image: null })]), setup: withoutSetup('theatre-of-blood', 'Theatre of Blood') }, { open: 'theatre-of-blood' }));
+        expect(iconOnly).toContain(
+          `<span class="boss-portrait boss-portrait-head" aria-hidden="true"><img class="boss-icon" src="${ICONS}theatre_of_blood.png" alt="" width="48" height="44" loading="lazy" decoding="async"><span class="boss-initials">TB</span></span>`,
+        );
+        expect(iconOnly).not.toContain('oldschool.runescape.wiki');
 
         // A boss with neither: its initials on the same tile, and nothing is asked for.
         const yama = headOf(render({ list: listWith([bossRow('yama', 'ready', { name: 'Yama', image: null })]), setup: withoutSetup('yama', 'Yama') }, { open: 'yama' }));

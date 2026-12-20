@@ -990,11 +990,11 @@ describe('engines', () => {
       expect(row.activityId, row.key).toMatch(/^boss:[a-z0-9-]{1,80}$/);
     }
     expect(rowOf(view, 'vorkath')).toMatchObject({ name: 'Vorkath', wikiPage: 'Vorkath', strategyPage: 'Vorkath/Strategies', tier: 'Elite', hasSetup: true });
-    // The picture of the page Boss, or the one the table gives; none for a raid, which the page
-    // lists by its rooms (the renderer draws RuneLite's icon of the raid in its place).
+    // The picture of the page Boss, or the one the table gives; for a raid, which the page lists by
+    // its rooms, the table gives a representative encounter model (Verzik Vitur for the Theatre).
     expect(rowOf(view, 'vorkath').image).toBe('Vorkath.png');
     expect(rowOf(view, 'vetion').image).toBe("Vet'ion.png");
-    expect(rowOf(view, 'theatre-of-blood').image).toBeNull();
+    expect(rowOf(view, 'theatre-of-blood').image).toBe('Verzik Vitur.png');
     expect(rowOf(view, 'vorkath').gear).toMatchObject({ variantId: VORKATH_RANGED, variant: 'Ranged' });
     // The wiki has no gear table for Bryophyta.
     expect(rowOf(view, 'bryophyta')).toMatchObject({ name: 'Bryophyta', hasSetup: false, gear: null, supplies: [] });

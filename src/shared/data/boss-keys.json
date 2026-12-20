@@ -267,7 +267,7 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Normal Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": null,
+      "portrait": "Great Olm.png",
       "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric"
     },
@@ -288,7 +288,7 @@
       "moneyMaking": ["Money making guide/Chambers of Xeric (Challenge Mode)"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": null,
+      "portrait": "Great Olm.png",
       "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Chambers_of_Xeric/Challenge_Mode"
     },
@@ -1227,7 +1227,7 @@
       "moneyMaking": ["Money making guide/Theatre of Blood"],
       "skilling": false,
       "hardOverride": null,
-      "portrait": null,
+      "portrait": "Verzik Vitur.png",
       "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood"
     },
@@ -1248,7 +1248,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "portrait": null,
+      "portrait": "Verzik Vitur.png",
       "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Theatre_of_Blood/Hard_Mode"
     },
@@ -1290,7 +1290,7 @@
       "moneyMaking": [],
       "skilling": false,
       "hardOverride": null,
-      "portrait": null,
+      "portrait": "Tumeken's Warden.png",
       "wilderness": null,
       "source": "https://oldschool.runescape.wiki/w/Tombs_of_Amascut"
     },
@@ -1315,7 +1315,7 @@
       ],
       "skilling": false,
       "hardOverride": [{ "t": "quest", "quest": "Beneath Cursed Sands", "state": "completed" }],
-      "portrait": null,
+      "portrait": "Tumeken's Warden.png",
       "wilderness": null,
       "source": ["https://oldschool.runescape.wiki/w/Tombs_of_Amascut", "https://oldschool.runescape.wiki/w/Guide:Bossing_Ladder"]
     },

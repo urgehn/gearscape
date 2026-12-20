@@ -568,10 +568,10 @@ const PICTURES = {
   callisto: 'Callisto.png',
   calvarion: "Calvar'ion.png",
   cerberus: 'Cerberus.png',
-  // A raid: the page lists it by its rooms, and the picture of the boss of one room is not the
-  // raid's. Its head shows RuneLite's icon of the raid (boss-icons.json).
-  'chambers-of-xeric': null,
-  'chambers-of-xeric-challenge-mode': null,
+  // A raid: the page lists it by its rooms, so it has no row of its own there. The table gives it
+  // a representative encounter model instead (Great Olm for the Chambers; boss-keys.json portrait).
+  'chambers-of-xeric': 'Great Olm.png',
+  'chambers-of-xeric-challenge-mode': 'Great Olm.png',
   'chaos-elemental': 'Chaos Elemental.png',
   'chaos-fanatic': 'Chaos Fanatic.png',
   'commander-zilyana': 'Commander Zilyana.png',
@@ -619,11 +619,11 @@ const PICTURES = {
   'the-leviathan': 'The Leviathan.png',
   'the-royal-titans': 'Branda the Fire Queen.png',
   'the-whisperer': 'The Whisperer.png',
-  'theatre-of-blood': null,
-  'theatre-of-blood-hard-mode': null,
+  'theatre-of-blood': 'Verzik Vitur.png',
+  'theatre-of-blood-hard-mode': 'Verzik Vitur.png',
   'thermonuclear-smoke-devil': 'Thermonuclear smoke devil.png',
-  'tombs-of-amascut': null,
-  'tombs-of-amascut-expert-mode': null,
+  'tombs-of-amascut': "Tumeken's Warden.png",
+  'tombs-of-amascut-expert-mode': "Tumeken's Warden.png",
   'tzkal-zuk': 'TzKal-Zuk.png',
   'tztok-jad': 'TzTok-Jad.png',
   vardorvis: 'Vardorvis.png',
@@ -636,18 +636,20 @@ const PICTURES = {
   zalcano: 'Zalcano.png',
   zulrah: 'Zulrah (serpentine).png',
 };
-// The bosses whose picture the table gives: the four the page names second on a row whose one
-// picture is of the first (Artio & Callisto, Calvar'ion & Vet'ion, Spindel & Venenatis, The
-// Nightmare & Phosani's), the Kraken (the page shows the Slayer monster Cave kraken) and
-// Wintertodt (the page shows a GIF).
-const FROM_TABLE = ['callisto', 'kraken', 'phosanis-nightmare', 'venenatis', 'vetion', 'wintertodt'];
-// The raids, which the page lists by their rooms: they have no picture of the wiki.
-const RAIDS = [
-  'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'theatre-of-blood', 'theatre-of-blood-hard-mode', 'tombs-of-amascut', 'tombs-of-amascut-expert-mode',
+// The bosses whose picture the table gives as a `portrait`: the four the page names second on a
+// row whose one picture is of the first (Artio & Callisto, Calvar'ion & Vet'ion, Spindel &
+// Venenatis, The Nightmare & Phosani's), the Kraken (the page shows the Slayer monster Cave
+// kraken), Wintertodt (the page shows a GIF, so the table gives its still icon), and the six raids
+// (the page lists each by its rooms, so the table gives a representative encounter model: Great
+// Olm for the Chambers, Verzik Vitur for the Theatre, Tumeken's Warden for the Tombs). In the
+// order of the table's rows.
+const FROM_TABLE = [
+  'callisto', 'chambers-of-xeric', 'chambers-of-xeric-challenge-mode', 'kraken', 'phosanis-nightmare',
+  'theatre-of-blood', 'theatre-of-blood-hard-mode', 'tombs-of-amascut', 'tombs-of-amascut-expert-mode', 'venenatis', 'vetion', 'wintertodt',
 ];
 
 describe('catalogue: the picture of a boss', () => {
-  it('every boss but the six raids has a picture: the one of its row of the table, else the one of the page "Boss"', () => {
+  it('every boss has a picture: the one of its row of the table, else the one of the page "Boss"', () => {
     const { bosses } = catalogue();
     const shown = new Set(bossRows().map((pageRow) => pageRow.image).filter((image) => image !== null));
 
@@ -657,7 +659,6 @@ describe('catalogue: the picture of a boss', () => {
     for (const boss of bosses) {
       expect(boss.image, boss.key).toBe(PICTURES[boss.key]);
       if (FROM_TABLE.includes(boss.key)) expect(boss.image, boss.key).toBe(rowOf(boss.key).portrait);
-      else if (RAIDS.includes(boss.key)) expect(boss.image, boss.key).toBeNull();
       else expect(shown.has(boss.image), boss.key).toBe(true);
     }
     // No boss has a picture that moves: the wiki's copies of a GIF loop.
