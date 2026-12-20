@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.4.2-beta.8",
+    "date": "2026-12-20",
+    "changes": [
+      "Star your favorite bosses, and filter the list to show just those."
+    ]
+  },
+  {
     "version": "2.4.2-beta.7",
     "date": "2026-12-20",
     "changes": [

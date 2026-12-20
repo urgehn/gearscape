@@ -1,7 +1,7 @@
 {
   "name": "gearscape",
   "productName": "GearScape",
-  "version": "2.4.2-beta.7",
+  "version": "2.4.2-beta.8",
   "description": "OSRS account progress helper",
   "main": "dist/main/index.js",
   "private": true,
