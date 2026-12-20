@@ -180,11 +180,12 @@ describe('bosses view', () => {
       'boss-search-clear',
       'setup-details',
       'boss-state',
+      'boss-fav-filter',
       'boss-more',
       'travel-place',
       'travel-have',
     ]);
-    expect(Object.keys(bosses.inputs)).toEqual(['boss-tier', 'boss-no-kills', 'boss-favorites', 'boss-search']);
+    expect(Object.keys(bosses.inputs)).toEqual(['boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
   });
 
@@ -962,8 +963,8 @@ describe('bosses view', () => {
       bosses.actions['boss-state'](ctx, { state: 'locked' });
 
       expect(ctx.reload).not.toHaveBeenCalled();
-      expect(ctx.patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-list', '#boss-states', '#boss-filter-count']);
-      const [[, safe], [, positions], [, counted]] = ctx.patch.mock.calls;
+      expect(ctx.patch.mock.calls.map(([selector]) => selector)).toEqual(['#boss-list', '#boss-states', '#boss-fav-filter', '#boss-filter-count']);
+      const [[, safe], [, positions], [, favChip], [, counted]] = ctx.patch.mock.calls;
       expect(shortRows(toString(safe)).map(nameIn)).toEqual(['Locked Boss']);
       expect(toString(safe)).not.toContain('Ready Boss');
       expect(ctx.state.filter).toEqual({ state: 'locked', tier: '', noKills: false, favorite: false });
@@ -971,6 +972,7 @@ describe('bosses view', () => {
       const markup = render({ list, setup: null }, { filter: ctx.state.filter });
       expect(markup).toContain(`<div class="boss-list" id="boss-list">${toString(safe)}</div>`);
       expect(markup).toContain(`<div class="boss-states" id="boss-states" role="group" aria-label="State">${toString(positions)}</div>`);
+      expect(markup).toContain(`<div class="boss-fav-filter" id="boss-fav-filter">${toString(favChip)}</div>`);
       expect(markup).toContain(`<span class="boss-filter-count" id="boss-filter-count">${toString(counted)}</span>`);
       // The position that was used keeps the focus, written anew.
       expect(ctx.focus.mock.calls).toEqual([['[id="boss-state-locked"]']]);
@@ -2229,6 +2231,9 @@ describe('bosses view: favorites', () => {
     const rows = render({ list, setup: null, favorites: ['vorkath'] });
     expect(rows).toContain('data-action="boss-favorite" data-boss="vorkath" aria-pressed="true"');
     expect(rows).toContain('data-action="boss-favorite" data-boss="zulrah" aria-pressed="false"');
+    // The tooltip (title) reads for the action the press would take, on each state.
+    expect(rows).toContain('data-boss="vorkath" aria-pressed="true" aria-label="Remove Vorkath from favorites" title="Remove from favorites"');
+    expect(rows).toContain('data-boss="zulrah" aria-pressed="false" aria-label="Add Zulrah to favorites" title="Add to favorites"');
     // The page of a starred boss carries the star, pressed, in the head actions before the links.
     const page = render({ list, setup: null, favorites: ['vorkath'] }, { open: 'vorkath' });
     expect(page).toContain('<span class="boss-head-actions"><button type="button" class="boss-fav boss-fav-on" data-action="boss-favorite" data-boss="vorkath" aria-pressed="true"');
@@ -2272,10 +2277,42 @@ describe('bosses view: favorites', () => {
     expect(api.account.get).toHaveBeenCalledExactlyOnceWith();
   });
 
-  it('the "Favorites only" filter stands behind "Filters" and counts in the total', () => {
-    const open = render({ list: bossList(), setup: null }, { shared: { folds: { filters: true } }, filter: { favorite: true } });
-    expect(open).toContain('<input type="checkbox" data-input="boss-favorites" checked> Favorites only');
-    expect(open).toContain('<span class="boss-filter-count" id="boss-filter-count"> (1)</span>');
+  it('the Favorites filter is a chip in the bar, not behind "Filters", and is not counted there', () => {
+    // Off: the chip shows unpressed with the hollow star; "No kills" alone counts as one behind Filters.
+    const off = render({ list: bossList(), setup: null }, { shared: { folds: { filters: true } }, filter: { noKills: true } });
+    expect(off).toContain(
+      '<div class="boss-fav-filter" id="boss-fav-filter"><button type="button" class="setup-seg boss-fav-seg" id="boss-fav-seg" data-action="boss-fav-filter" aria-pressed="false"><span class="boss-fav-seg-star" aria-hidden="true"></span>Favorites</button></div>',
+    );
+    expect(off).toContain('<span class="boss-filter-count" id="boss-filter-count"> (1)</span>');
+    // The old "Favorites only" checkbox is gone.
+    expect(off).not.toContain('data-input="boss-favorites"');
+    expect(off).not.toContain('Favorites only');
+    // On: the chip is pressed and carries the on class; the count still shows only the "No kills" filter.
+    const on = render({ list: bossList(), setup: null }, { shared: { folds: { filters: true } }, filter: { favorite: true, noKills: true } });
+    expect(on).toContain('<button type="button" class="setup-seg boss-fav-seg boss-fav-seg-on" id="boss-fav-seg" data-action="boss-fav-filter" aria-pressed="true">');
+    expect(on).toContain('<span class="boss-filter-count" id="boss-filter-count"> (1)</span>');
+  });
+
+  it('boss-fav-filter toggles the favorites filter, re-renders the chip, and keeps the focus on it', async () => {
+    const ctx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null, sort: 'name', favorites: [] }, state: { filter: {} } });
+    await bosses.actions['boss-fav-filter'](ctx);
+    expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false, favorite: true });
+    await bosses.actions['boss-fav-filter'](ctx);
+    expect(ctx.state.filter).toEqual({ state: '', tier: '', noKills: false, favorite: false });
+    // The chip is patched with its own markup, and the focus stays on it.
+    expect(ctx.patch.mock.calls.some(([selector, text]) => selector === '#boss-fav-filter' && toString(text).includes('data-action="boss-fav-filter"'))).toBe(true);
+    expect(ctx.focus.mock.calls.at(-1)).toEqual(['[id="boss-fav-seg"]']);
+    expect(ctx.reload).not.toHaveBeenCalled();
+  });
+
+  it('the list with the favorites filter on and nothing starred says so, with the way back to all bosses', () => {
+    const empty = render({ list: bossList(), setup: null, favorites: [] }, { filter: { favorite: true } });
+    expect(empty).toContain('No favorites yet');
+    expect(empty).toContain('Star a boss to keep it here.');
+    expect(empty).toContain('<button type="button" class="btn" data-action="boss-fav-filter">Show all bosses</button>');
+    // With a search typed on top, the favorites filter still counts as a filter in the message.
+    const typed = render({ list: bossList(), setup: null, favorites: [] }, { filter: { favorite: true }, query: 'vork' });
+    expect(typed).toContain('Nothing was found for &quot;vork&quot; with the filters above.');
   });
 
   it('boss-favorite stars a boss per-account, and pressed again takes the star off; an unknown boss does nothing', async () => {
@@ -2309,6 +2346,62 @@ describe('bosses view: favorites', () => {
     await bosses.actions['boss-favorite'](none, { boss: 'no-such-boss' });
     expect(none.api.playstyle.setFavourites).not.toHaveBeenCalled();
     expect(none.reload).not.toHaveBeenCalled();
+  });
+
+  // A stand-in for the clicked star, with the aria-pressed the view rendered on it; the handler
+  // flips from that, not from ctx.data (a reload behind).
+  const fakeStar = (pressed) => {
+    const classes = new Set(pressed ? ['boss-fav-on'] : []);
+    const attrs = { 'aria-pressed': pressed ? 'true' : 'false' };
+    return { classes, attrs, node: { classList: { toggle: (cls, on) => (on ? classes.add(cls) : classes.delete(cls)) }, getAttribute: (name) => attrs[name], setAttribute: (name, value) => { attrs[name] = value; } } };
+  };
+  const clickEvent = (star) => ({ stopPropagation: vi.fn(), target: { closest: (sel) => (sel === '.boss-fav' ? star.node : null) } });
+
+  it('boss-favorite, clicked, stops the click reaching the tile and flips the star at once, both ways', async () => {
+    // Not a favourite yet: the click turns the clicked star on before the reload writes the true state.
+    const onCtx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
+    const onStar = fakeStar(false);
+    const onEv = clickEvent(onStar);
+    await bosses.actions['boss-favorite'](onCtx, { boss: 'vorkath' }, onEv);
+    expect(onEv.stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onStar.classes.has('boss-fav-on')).toBe(true);
+    expect(onStar.attrs['aria-pressed']).toBe('true');
+    expect(onStar.attrs.title).toBe('Remove from favorites');
+    expect(onStar.attrs['aria-label']).toMatch(/^Remove .+ from favorites$/);
+    expect(onCtx.reload).toHaveBeenCalledTimes(1);
+    expect(onCtx.focus.mock.calls.at(-1)).toEqual(['[data-action="boss-favorite"][data-boss="vorkath"]']);
+
+    // Already a favourite: the click turns it off.
+    const offCtx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null, sort: 'name', favorites: ['vorkath'] } });
+    const offStar = fakeStar(true);
+    await bosses.actions['boss-favorite'](offCtx, { boss: 'vorkath' }, clickEvent(offStar));
+    expect(offStar.classes.has('boss-fav-on')).toBe(false);
+    expect(offStar.attrs['aria-pressed']).toBe('false');
+    expect(offStar.attrs.title).toBe('Add to favorites');
+    expect(offStar.attrs['aria-label']).toMatch(/^Add .+ to favorites$/);
+  });
+
+  it('boss-favorite, pressed twice before the reload lands, flips the star each time from its own state', async () => {
+    const api = fakeApi(bossList());
+    const accountId = bossList().accountId;
+    // One star, as the DOM keeps it between presses; ctx.data stays stale (reload is mocked), so a
+    // flip read off ctx.data would stick the star on. Reading its own aria-pressed turns it back off.
+    const ctx = fakeContext(vi, { api, data: { list: bossList(), setup: null, sort: 'name', favorites: [] } });
+    const star = fakeStar(false);
+    await bosses.actions['boss-favorite'](ctx, { boss: 'vorkath' }, clickEvent(star));
+    expect(star.attrs['aria-pressed']).toBe('true');
+    await bosses.actions['boss-favorite'](ctx, { boss: 'vorkath' }, clickEvent(star));
+    expect(star.attrs['aria-pressed']).toBe('false');
+    expect(star.classes.has('boss-fav-on')).toBe(false);
+    // The saves toggled the fresh list the same way: on, then off (account.get reflects each write).
+    expect(api.playstyle.setFavourites.mock.calls).toEqual([[['vorkath'], accountId], [[], accountId]]);
+  });
+
+  it('boss-favorite, un-starred with the Favorites filter on, sends the focus to the chip (its row is gone)', async () => {
+    const ctx = fakeContext(vi, { api: fakeApi(bossList()), data: { list: bossList(), setup: null, sort: 'name', favorites: ['vorkath'] }, state: { filter: { favorite: true } } });
+    const star = fakeStar(true);
+    await bosses.actions['boss-favorite'](ctx, { boss: 'vorkath' }, clickEvent(star));
+    expect(ctx.focus.mock.calls.at(-1)).toEqual(['[id="boss-fav-seg"]']);
   });
 });
 

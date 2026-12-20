@@ -100,7 +100,11 @@ export function openButton(row, action = 'open-boss') {
 // boss key, which adds the boss to the starred list of the settings or takes it out.
 export function favoriteStar(row, favorite, action = 'boss-favorite') {
   const label = favorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`;
-  return html`<button type="button" class="boss-fav${favorite ? ' boss-fav-on' : ''}" data-action="${action}" data-boss="${row.key}" aria-pressed="${favorite ? 'true' : 'false'}" aria-label="${label}"><span class="boss-fav-star" aria-hidden="true"></span></button>`;
+  // A short tooltip that states the action, the same wording for every boss; the per-boss name
+  // stays on the aria-label for a screen reader. The pressed star answers with a short pop, played
+  // by the motion mark the view leaves on the control a click acted on (renderer/motion.js).
+  const title = favorite ? 'Remove from favorites' : 'Add to favorites';
+  return html`<button type="button" class="boss-fav${favorite ? ' boss-fav-on' : ''}" data-action="${action}" data-boss="${row.key}" aria-pressed="${favorite ? 'true' : 'false'}" aria-label="${label}" title="${title}"><span class="boss-fav-star" aria-hidden="true"></span></button>`;
 }
 
 // row: a row of a BossListView. parts:

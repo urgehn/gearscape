@@ -80,7 +80,8 @@
 .boss-more-btn[aria-expanded="true"] .boss-more-sign { transform: translateY(2px) rotate(225deg); }
 
 /* The star that marks a boss as a favorite, shown on a list row and on the boss's own page. Muted
-   while the boss is not starred, gold while it is; the same button class in both places. */
+   and hollow while the boss is not starred, gold and filled while it is; the same button class in
+   both places. */
 .boss-fav {
   display: inline-flex;
   align-items: center;
@@ -94,10 +95,13 @@
   border-radius: var(--radius-sm);
 }
 .boss-fav:hover { color: var(--gold-light); }
+.boss-fav:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: -2px; }
 .boss-fav-on { color: var(--gold); }
 .boss-fav-on:hover { color: var(--gold-light); }
 .boss-fav-star { font-size: 16px; line-height: 1; }
-.boss-fav-star::before { content: '\2605'; }
+/* Hollow until the boss is starred, then filled: the two states differ in shape, not only colour. */
+.boss-fav-star::before { content: '\2606'; }
+.boss-fav-on .boss-fav-star::before { content: '\2605'; }
 
 /* Why a boss is not ready, under the name, quiet: the reason of its state, then every blocker
    and every unknown, one after the other on the line, wrapping where they need more. */

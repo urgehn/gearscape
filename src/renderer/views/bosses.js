@@ -95,7 +95,7 @@ const favoritesOf = (data) => new Set(listOf(data?.favorites));
 const queryOf = (state) => (typeof state.query === 'string' ? state.query : '');
 
 // rows: the rows of a BossListView. filter: { state?, tier?, noKills?, favorite? }. favorites: the
-// set of starred boss keys, needed only when the "Favorites only" filter is on.
+// set of starred boss keys, needed only when the Favorites filter is on.
 // → the rows the filters leave, in the order given, as a new list. "No kills recorded" keeps a
 // row whose kill count is 0 and one whose count is not known.
 export function filterRows(rows, filter, favorites = new Set()) {
@@ -345,8 +345,18 @@ function listRow(row, state, favorites, unlocked) {
 // What the list shows in place of rows when the search and the filters leave none. A search
 // that finds nothing comes with the way to take it back.
 function noMatch(typed, filter) {
-  if (typed === '') return emptyState('No boss matches', 'No boss of the list matches the filters above.');
-  const filtered = filter.state !== '' || filter.tier !== '' || filter.noKills;
+  if (typed === '') {
+    // The Favorites filter on and nothing starred: say so, and the way back to every boss.
+    if (filter.favorite) {
+      return emptyState(
+        'No favorites yet',
+        'Star a boss to keep it here.',
+        html`<button type="button" class="btn" data-action="boss-fav-filter">Show all bosses</button>`,
+      );
+    }
+    return emptyState('No boss matches', 'No boss of the list matches the filters above.');
+  }
+  const filtered = filter.state !== '' || filter.tier !== '' || filter.noKills || filter.favorite;
   return emptyState(
     'No boss matches',
     filtered ? `Nothing was found for "${typed}" with the filters above.` : `Nothing was found for "${typed}".`,
@@ -409,26 +419,35 @@ function stateChips(filter) {
   );
 }
 
-// How many of the filters behind "Filters" are set: " (1)", or nothing.
+// The Favorites filter as a chip beside the states. On, it keeps only the starred bosses; pressed
+// again, it is no filter. It stands apart from the states (which pick one of five and clear one
+// another) because it combines with them, and with the search and the order. It carries the star a
+// row does, gold and filled once the filter is on. It has an id, so the keyboard focus is found
+// again after it was written anew.
+function favSeg(filter) {
+  return html`<button type="button" class="setup-seg boss-fav-seg${filter.favorite ? ' boss-fav-seg-on' : ''}" id="boss-fav-seg" data-action="boss-fav-filter" aria-pressed="${pressed(filter.favorite)}"><span class="boss-fav-seg-star" aria-hidden="true"></span>Favorites</button>`;
+}
+
+// How many of the filters behind "Filters" are set: " (1)", or nothing. The starred bosses are a
+// chip in the bar, not one of these, so they are not counted here.
 const filterCount = (filter) => {
-  const set = (filter.tier !== '' ? 1 : 0) + (filter.noKills ? 1 : 0) + (filter.favorite ? 1 : 0);
+  const set = (filter.tier !== '' ? 1 : 0) + (filter.noKills ? 1 : 0);
   return set === 0 ? '' : ` (${set})`;
 };
 
 // The filters a player sets less often, behind one control that counts those that are set: the
-// difficulty, the bosses without a kill, and the starred bosses alone. The control stands at the
-// end of the bar; opened, the filters are a line of the bar of their own, under it, in the page and
-// over nothing: a panel over the list that opened beside a control at the end of the bar ran out of
-// a narrow window, and stayed open over the rows. → { toggle, line }; line is nothing while closed.
+// difficulty and the bosses without a kill. (The starred bosses have their own chip in the bar.)
+// The control stands at the end of the bar; opened, the filters are a line of the bar of their own,
+// under it, in the page and over nothing: a panel over the list that opened beside a control at the
+// end of the bar ran out of a narrow window, and stayed open over the rows. → { toggle, line };
+// line is nothing while closed.
 function moreFilters(filter, open) {
   return {
     toggle: foldToggle('filters', html`${FILTERS_LABEL}<span class="boss-filter-count" id="boss-filter-count">${filterCount(filter)}</span>`, open, 'boss-filters-toggle'),
     line: open
       ? html`<div class="boss-filter-line" role="group" aria-label="${FILTERS_LABEL}">${filterSelect('boss-tier', 'Difficulty', filter.tier, LADDER_TIERS.map((tier) => [tier, tier]))}<label class="boss-filter"><input type="checkbox" data-input="boss-no-kills"${
           filter.noKills ? html` checked` : ''
-        }> No kills recorded</label><label class="boss-filter"><input type="checkbox" data-input="boss-favorites"${
-          filter.favorite ? html` checked` : ''
-        }> Favorites only</label></div>`
+        }> No kills recorded</label></div>`
       : '',
   };
 }
@@ -445,6 +464,7 @@ function listView(list, state, sort, favorites, unlocked) {
     <div class="boss-bar">
       <div class="boss-search" id="boss-search">${searchBox(state)}</div>
       <div class="boss-states" id="boss-states" role="group" aria-label="State">${stateChips(filter)}</div>
+      <div class="boss-fav-filter" id="boss-fav-filter">${favSeg(filter)}</div>
       ${sortSwitch(sort)}
       ${more.toggle}
       ${more.line}
@@ -591,6 +611,7 @@ function setFilter(ctx, change) {
   if (!isRecord(ctx.data?.list)) return;
   patchList(ctx);
   ctx.patch('#boss-states', html`${stateChips(ctx.state.filter)}`);
+  ctx.patch('#boss-fav-filter', favSeg(ctx.state.filter));
   ctx.patch('#boss-filter-count', filterCount(ctx.state.filter));
 }
 
@@ -855,17 +876,37 @@ const view = {
 
     // The star of a boss, on its row or on its page: adds the boss to the active account's favourites
     // (manual.playstyle.favourites), or, pressed again, takes it out. A favourite is per-account now
-    // and shows on the Dashboard, the Playstyle advisor and under the "Favorites only" filter. Only a
-    // boss of the list on screen is starred. The toggle reads the favourites fresh (account + settings)
-    // rather than from the view's own data, which is a reload behind: two quick presses then each act
-    // on what the one before saved, not both on the stale list (toggleRiskMode). The whole list is
-    // written, so the first star on an account imports the legacy global list rather than dropping it
-    // (shared/playstyle/favourites.js). The view is shown again even when saving failed, as the main
-    // process keeps the change for the session.
-    async 'boss-favorite'(ctx, dataset) {
-      if (rowOf(ctx.data?.list, dataset.boss) === null) return;
+    // and shows on the Dashboard, the Playstyle advisor and under the Favorites filter. Only a boss of
+    // the list on screen is starred. The clicked star is flipped at once, before the save and the
+    // reload, so it answers the press without waiting; the reload then writes the true state over it.
+    // The toggle reads the favourites fresh (account + settings) rather than from the view's own data,
+    // which is a reload behind: two quick presses then each act on what the one before saved, not both
+    // on the stale list (toggleRiskMode). The whole list is written, so the first star on an account
+    // imports the legacy global list rather than dropping it (shared/playstyle/favourites.js). The view
+    // is shown again even when saving failed, as the main process keeps the change for the session.
+    async 'boss-favorite'(ctx, dataset, event) {
+      const row = rowOf(ctx.data?.list, dataset.boss);
+      if (row === null) return;
       const accountId = ctx.data?.list?.accountId;
       if (typeof accountId !== 'string') return;
+      // The star is its own control: keep the click from reaching the tile behind it, which opens the
+      // boss. (The star sits over the tile's area, so this is belt and braces.)
+      if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+      // Flip the clicked star at once (gold and filled, or back), so it does not wait on the round
+      // trip. The new state comes from the star's own aria-pressed, not from ctx.data, which is a
+      // reload behind: two quick presses then each flip the one before, the same way the saved list
+      // toggles (so the star does not stick on while the second save takes it off). A smoke run calls
+      // this with no event and skips the flip; the reload below sets it right.
+      const target = event?.target;
+      const button = target && typeof target.closest === 'function' ? target.closest('.boss-fav') : null;
+      let nowFavorite = null;
+      if (button !== null && typeof button.getAttribute === 'function') {
+        nowFavorite = button.getAttribute('aria-pressed') !== 'true';
+        button.classList.toggle('boss-fav-on', nowFavorite);
+        button.setAttribute('aria-pressed', nowFavorite ? 'true' : 'false');
+        button.setAttribute('aria-label', nowFavorite ? `Remove ${row.name} from favorites` : `Add ${row.name} to favorites`);
+        button.setAttribute('title', nowFavorite ? 'Remove from favorites' : 'Add to favorites');
+      }
       try {
         const [account, settings] = await Promise.all([ctx.api.account.get(), ctx.api.settings.get()]);
         const ps = account?.account?.manual?.playstyle;
@@ -873,6 +914,13 @@ const view = {
         await ctx.api.playstyle.setFavourites(toggleFavourite(base, dataset.boss), accountId);
       } finally {
         await ctx.reload();
+        // Put the keyboard focus back on the star the reload wrote anew; only for a real press (the
+        // smoke pass has no event and no focus to keep). When the Favorites filter is on and the star
+        // was just taken off, its row is gone after the reload, so send the focus to the chip instead.
+        if (event) {
+          const gone = nowFavorite === false && filterOf(ctx.state.filter).favorite === true;
+          ctx.focus(gone ? '[id="boss-fav-seg"]' : `[data-action="boss-favorite"][data-boss="${dataset.boss}"]`);
+        }
       }
     },
 
@@ -914,6 +962,14 @@ const view = {
       ctx.focus(`[id="boss-state-${dataset.state === '' ? 'all' : dataset.state}"]`);
     },
 
+    // The Favorites chip: starred bosses alone, or, pressed again, no such filter. It is its own
+    // control, so it combines with a state rather than clearing it. The focus stays on the chip,
+    // which was written anew; the "Show all bosses" button of the empty favorites list fires it too.
+    'boss-fav-filter'(ctx) {
+      setFilter(ctx, { favorite: !filterOf(ctx.state.filter).favorite });
+      ctx.focus('[id="boss-fav-seg"]');
+    },
+
     // Shows or hides what is behind the "more" control of a row. Only the list is written anew,
     // where it stands (a row far down stays where it is), and the focus goes back to the control.
     'boss-more'(ctx, dataset) {
@@ -932,7 +988,6 @@ const view = {
   inputs: {
     'boss-tier': (ctx, value) => setFilter(ctx, { tier: value }),
     'boss-no-kills': (ctx, value) => setFilter(ctx, { noKills: value === true }),
-    'boss-favorites': (ctx, value) => setFilter(ctx, { favorite: value === true }),
     // Typing searches at once. Escape empties the box: it is a search field, and the browser
     // then reports the empty text like any other.
     'boss-search'(ctx, value) {

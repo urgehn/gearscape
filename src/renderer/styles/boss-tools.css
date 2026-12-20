@@ -65,6 +65,29 @@
   white-space: nowrap;
 }
 
+/* The Favorites chip stands on its own in the bar, not in the state track, so it keeps the raised
+   look of a lone segment. Its height matches the other controls; a gold, filled star marks it once
+   the filter is on, a muted hollow one while it is off. */
+.boss-fav-filter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: var(--control-h);
+}
+.boss-fav-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.boss-fav-seg-star { font-size: 14px; line-height: 1; }
+.boss-fav-seg-star::before { content: '\2606'; }
+.boss-fav-seg-on { color: var(--gold); }
+.boss-fav-seg-on .boss-fav-seg-star::before { content: '\2605'; }
+.boss-fav-seg-on:hover { color: var(--gold-light); }
+
 /* The other filters: their control at the end of the bar, and what it opens as a line of the bar
    of its own, under the others: it wraps with the window and covers nothing. */
 .boss-filters-toggle {

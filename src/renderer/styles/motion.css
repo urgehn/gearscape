@@ -195,6 +195,17 @@
    carry the mark, and simply appears. */
 .travel-route:has(> .travel-more[data-acted][aria-expanded="true"]) > .travel-others { animation: acted-fade var(--dur-3) var(--ease-out) both; }
 
+/* The favorite star answers a press with a short pop. The mark lands on the star the view wrote
+   anew (its data-action and data-boss are the same), so the pop plays on what is on screen, not on
+   the node the click replaced. */
+@keyframes acted-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+.boss-fav[data-acted] .boss-fav-star { animation: acted-pop var(--dur-2) var(--ease-out) both; }
+
 /* === REDUCE MOTION ===
    Windows reports this whenever "Animation effects" is switched off, which many do for speed
    and not because movement troubles them. So what is taken away is movement: nothing rises,
