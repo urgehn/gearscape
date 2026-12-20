@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.4.2-beta.7",
+    "date": "2026-12-20",
+    "changes": [
+      "Added Magic and Rune Pouch guidance to supported boss and Slayer setups, explaining spell choices, rune costs and their purposes where verified."
+    ]
+  },
+  {
     "version": "2.4.2-beta.6",
     "date": "2026-12-20",
     "changes": [
