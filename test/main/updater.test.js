@@ -269,7 +269,7 @@ describe('createUpdater — the watchdog', () => {
 });
 
 describe('createUpdater — checkNow() leaves an in-flight update alone', () => {
-  it('does nothing while an update is downloaded and waiting to restart (no re-check, no clobber to checking)', () => {
+  it('starts no new check while an update is downloaded and waiting to restart (no network re-check, no clobber to checking)', () => {
     const { updater, autoUpdater, states } = build();
     updater.start();
     autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' }); // -> 'downloaded', the "Restart to update" prompt
@@ -281,6 +281,23 @@ describe('createUpdater — checkNow() leaves an in-flight update alone', () => 
     expect(updater.state()).toBe('downloaded'); // the ready-to-restart prompt stands
     expect(autoUpdater.checks).toBe(checksBefore); // no re-check was started
     expect(states()).not.toContain('checking'); // and 'checking' never overwrote 'downloaded'
+  });
+
+  it('re-announces the downloaded offer on a guarded check, so a manual "Check for updates" that optimistically showed "checking" re-syncs to "Restart to update"', () => {
+    // The Settings button sets the renderer to 'checking' the instant it is pressed. If the main
+    // process is already 'downloaded', checkNow() must re-emit that state WITH the version, so the
+    // renderer rebuilds the "Restart to update" offer — otherwise its banner is stuck on "Checking…"
+    // forever, because the guard starts no new check and so no later status ever arrives.
+    const { updater, autoUpdater, statuses } = build();
+    updater.start();
+    autoUpdater.fire('update-available', { version: '2.4.3-beta.1' }); // the renderer learns version + url
+    autoUpdater.fire('update-downloaded', { version: '2.4.3-beta.1' }); // -> 'downloaded'
+    const before = statuses().length;
+
+    updater.checkNow();
+
+    expect(statuses().slice(before)).toEqual([{ state: 'downloaded', version: '2.4.3-beta.1', url: RELEASES }]);
+    expect(autoUpdater.checks).toBe(0); // still no network re-check
   });
 
   it('still checks normally from idle and again from up-to-date', () => {

@@ -47,6 +47,9 @@ export function createUpdater({
 }) {
   const releasesUrl = `https://github.com/${repo}/releases`;
   let currentState = 'idle';
+  // The newest version electron-updater has named this cycle, retained so a guarded checkNow() can
+  // re-announce the download offer in full (see checkNow) rather than a bare state.
+  let latestVersion = null;
   let wired = false;
   let watchdog = null;
   let firstTimer = null;
@@ -86,6 +89,7 @@ export function createUpdater({
     autoUpdater.on('update-available', (info) => {
       clearWatchdog();
       const version = info?.version;
+      if (version) latestVersion = version;
       status('update-available', version ? { version } : {});
       emit('update-available', { version, url: releasesUrl });
     });
@@ -102,6 +106,7 @@ export function createUpdater({
     autoUpdater.on('update-downloaded', (info) => {
       clearWatchdog();
       const version = info?.version;
+      if (version) latestVersion = version;
       status('downloaded', version ? { version } : {});
     });
     autoUpdater.on('error', (error) => {
@@ -124,12 +129,18 @@ export function createUpdater({
   // and asks electron-updater to look. A throwing call (offline) lands in 'error' at once; otherwise
   // the watchdog guards against a silent stall. Never throws to its caller.
   //
-  // A check already in flight or finished is left alone: once we are 'downloading', 'downloaded' or
-  // 'installing' there is nothing new to learn, and re-emitting 'checking' would clobber the
-  // "Restart to update" prompt (the 'downloaded' banner) until a cached re-download circled back.
-  // This guards both the 6-hourly timer and the manual Settings "Check for updates" button.
+  // A check already in flight or finished starts no new one: once we are 'downloading', 'downloaded'
+  // or 'installing' there is nothing new to learn from the feed, and re-running the check would
+  // clobber the "Restart to update" prompt with a fresh 'checking'. But the manual Settings "Check
+  // for updates" button optimistically shows 'checking' in the UI the instant it is pressed, so a
+  // silent return here would leave that banner stuck on "Checking…" forever. Instead, re-announce the
+  // real state (with the known version, so the 'downloaded' offer is rebuilt in full) and return
+  // without touching the network. This guards both the 6-hourly timer and the manual button.
   function checkNow() {
-    if (currentState === 'downloading' || currentState === 'downloaded' || currentState === 'installing') return;
+    if (currentState === 'downloading' || currentState === 'downloaded' || currentState === 'installing') {
+      status(currentState, latestVersion ? { version: latestVersion, url: releasesUrl } : {});
+      return;
+    }
     wireEvents();
     applyChannel();
     status('checking');
