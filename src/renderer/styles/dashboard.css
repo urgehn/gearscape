@@ -108,15 +108,13 @@
 .qc-title { font-weight: 600; font-size: 14px; }
 .qc-desc { font-size: 12px; color: var(--text-secondary); }
 
+/* Two cards side by side that fall to a single column on their own when a column would be
+   squeezed too narrow (auto-fit), rather than at a fixed window breakpoint. */
 .two-col {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
   gap: 16px;
   align-items: start;
-}
-
-@media (max-width: 900px) {
-  .two-col { grid-template-columns: minmax(0, 1fr); }
 }
 
 .dash-focus { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; }

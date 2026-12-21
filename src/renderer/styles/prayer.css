@@ -21,7 +21,9 @@
    the inventory; nothing is pushed down and nothing overflows. */
 @container (max-width: 940px) {
   .doll-layout.has-prayer {
-    grid-template-columns: minmax(0, 1fr) auto;
+    /* Floor the gear column at the doll's width (as the no-prayer layout does), so the doll never
+       overflows the inventory when the pack column grows. */
+    grid-template-columns: minmax(220px, 1fr) auto;
     grid-template-rows: auto auto 1fr;
     grid-template-areas:
       "gear pack"

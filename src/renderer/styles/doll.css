@@ -56,9 +56,11 @@
 .doll-layout > .doll-pack { grid-area: pack; }
 .doll-layout > .doll-side { grid-area: side; }
 
+/* The gear column keeps a floor of the doll's own width (220px) so a fixed-size doll can never be
+   squeezed narrower than itself and overflow onto the inventory, whatever the pack column holds. */
 @container (max-width: 940px) {
   .doll-layout {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(220px, 1fr) auto;
     grid-template-rows: auto 1fr;
     grid-template-areas:
       "gear pack"

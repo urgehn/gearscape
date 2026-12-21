@@ -519,12 +519,18 @@
 .inv-risk { gap: 4px; }
 
 /* What GearScape packed from the bank in the slots the wiki leaves free, once above the grid
-   (foundOnly.js, tripLines): quiet, a line and not a sentence a slot. */
+   (foundOnly.js, tripLines): quiet, a line and not a sentence a slot. Like its siblings in the
+   pack column (.inv-not-found, .inv-risk, .inv-panel-more, .inv-panel-warnings in doll.css) it
+   takes the width of the grid above it and never widens the column: a long "slots filled from
+   your bank: …" line wraps instead of setting the column's width, which in the narrow doll layout
+   would otherwise starve the equipment column and make the doll overlap the inventory. */
 .inv-trip {
   display: flex;
   flex-direction: column;
   gap: 4px;
   margin-bottom: 6px;
+  width: 0;
+  min-width: 100%;
 }
 
 /* === LIVE GEAR ===
