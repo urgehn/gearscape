@@ -41,8 +41,10 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
 >
 > 2. **Live display in a commercial feature.** The feature lives in a **paid** premium tier. Is
 >    displaying your live GE price/volume data inside a commercial application within the intended
->    use of the API — i.e., does the CC BY-NC-SA NonCommercial term, or any other term, bear on
->    showing the data in a paid app?
+>    use of the API? I'd rather not assume which licence applies, so I'll ask directly: **which
+>    terms or licence do you consider to govern the numeric price/volume data served by the API**
+>    (see also point 6), and **does your answer cover a paid premium tier specifically**, rather
+>    than only free or community use?
 >
 > 3. **Local storage of history.** I'd like each user's own installation to store **hourly
 >    snapshots** of GE price/volume data **locally on that user's device** — a curated set of liquid
@@ -55,13 +57,16 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
 >
 > 5. **Terms to follow.** If the above is acceptable, what **attribution** would you like (I plan to
 >    credit "prices from the OSRS Wiki real-time API, partnered with Jagex" prominently), and are
->    there any **retention** limits (how long local history may be kept) or **redistribution**
->    limits I should honour?
+>    there any **retention** limits I should honour (my current design keeps a rolling local window
+>    of roughly 90 days per installation, downsampled as it ages) or **redistribution** limits?
 >
-> 6. **Data vs prose.** Finally, for my own clarity: is the real-time price/volume **data** treated
->    the same as wiki prose/media under CC BY-NC-SA, or is the API data treated separately? Your
->    Licensing page covers wiki text and media but doesn't mention the prices API, so I'm unsure
->    which terms govern the data itself.
+> 6. **Data vs prose.** For my own clarity: is the real-time price/volume **data** treated the same
+>    as wiki prose/media under CC BY-NC-SA, or is the API data treated separately? Your Licensing
+>    page covers wiki text and media but doesn't mention the prices API, so I'm unsure which terms
+>    govern the data itself — hence the direct question in point 2.
+>
+> 7. **A written answer.** If possible, I'd appreciate your guidance in writing (an email or a
+>    Discord message I can keep), so I can retain it as a record of what you've permitted.
 >
 > I'm happy to follow whatever guidelines you set, add attribution wherever you'd like, and keep my
 > request volume modest (a few whole-list requests per interval; at most one `/1h` request per hour
@@ -80,6 +85,12 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
 - The enquiry maps 1:1 to the points you asked for: existing API usage; live display in a
   commercial premium feature; local storage of historical observations; derived analytics/charts/
   signals; retention/attribution/redistribution; plus the data-vs-prose licence question.
+- **It does not assume CC BY-NC-SA governs the price data.** Point 2 asks Weird Gloop to identify
+  which terms actually govern the numeric API data and whether their answer covers the paid tier
+  specifically; point 7 asks for the reply in writing so it can be kept as compliance evidence.
+  These were added after ChatGPT's independent review (`6501643966`).
+- **Verify before sending:** confirm the Gumroad listing URL is the live public page
+  (`urge.gumroad.com/l/gearscape`) so the enquiry points at real project pages.
 - Until this is answered, the design keeps the historical recorder **inactive**, and — per your
   instruction — the proposal does **not** claim Phase 1 is free of additional licensing exposure,
   because commercial display is one of the open questions above.
