@@ -115,3 +115,61 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
   because commercial display is one of the open questions above.
 - If Weird Gloop prefers a formal written permission (their Terms of Use mention "prior consent"
   for automated use), this enquiry doubles as that request.
+
+---
+
+## Discord-ready version for `#api-discussion` — two messages
+
+**Channel (verified 2026-12-25):** the official prices-API doc asks real-time-pipeline users to post
+in **#api-discussion** on the RuneScape Wiki Discord (invite `https://discord.gg/runescapewiki`; react
+to the message in **#welcome** to reveal the channel). **Not sent** — the owner posts these under the
+GearScape project identity. Each message is kept under Discord's 2,000-character limit; both request a
+written answer that can be retained as compliance evidence.
+
+**Message 1 — C1 (live/commercial display + attribution):**
+
+> Hi — I maintain **GearScape**, an Old School RuneScape desktop helper (github.com/urgehn/gearscape,
+> sold via urge.gumroad.com/l/gearscape). It has a paid premium tier. We already use your real-time GE
+> prices API v2 with a descriptive User-Agent to show live prices, and I want to stay a good API
+> citizen as I extend that. I'm adding a premium market-analysis feature and want to confirm the
+> commercial-display side before I build:
+>
+> 1) **Existing/live use:** we read `/latest` and `/mapping` today; the new feature would also read
+> `/5m` and `/1h` (and `/timeseries` on-demand for a single inspected item). Is that level of use fine
+> with a descriptive User-Agent?
+>
+> 2) **Commercial display:** the feature sits in a PAID tier. Is displaying your live GE price/volume
+> data in a commercial app within the intended use? I don't want to assume which licence applies, so
+> I'll ask directly — which terms/licence do you consider to govern the numeric price/volume **data**
+> from the API, and does that cover a paid tier specifically (not just free/community use)? Your
+> Licensing page covers wiki text/media but doesn't mention the prices API, so I'm unsure which terms
+> apply to the data itself.
+>
+> 3) **Attribution:** I plan to credit "prices from the OSRS Wiki real-time API, partnered with Jagex"
+> prominently — is that the wording/placement you'd like?
+>
+> If it's easier to confirm this display side first, I can begin that part while the separate
+> local-storage questions (in a follow-up) are still being considered. Could I get your answer in
+> writing (here or by email) so I can keep it as a compliance record? Thanks!
+
+**Message 2 — C2 follow-up (local storage, analytics, retention, redistribution):**
+
+> Follow-up on the storage side (GearScape, github.com/urgehn/gearscape) — separate from the live
+> display above. I'd like each user's own installation to keep a local history and want to check
+> that's acceptable for a commercial app:
+>
+> 4) **Local storage:** store hourly snapshots of GE price/volume data **locally on the user's own
+> device** — a curated set of liquid items, no central server, no redistribution to anyone. Is storing
+> historical observations locally permitted?
+>
+> 5) **Derived analytics:** on that local data I'd compute derived things — margins after GE tax,
+> volume/liquidity reads, momentum, price-recovery/trend signals, per-item charts — shown only to the
+> user who collected the data. Any restriction there?
+>
+> 6) **Retention & redistribution:** my design keeps a rolling local window of ~90 days per
+> installation, downsampled as it ages. Are there retention limits I should honour, or redistribution
+> limits? (I don't redistribute the data.)
+>
+> I'll follow whatever guidelines you set and keep volume modest — a few whole-list requests per
+> interval, at most one `/1h` request per hour for the local history. As with the first message, a
+> written answer I can retain as a compliance record would be much appreciated. Thanks again!

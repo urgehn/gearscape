@@ -54,6 +54,17 @@ raised eleven points. Disposition (reasoning in the PR response):
 No change weakens any safety, licensing or approval requirement. The owner's product decisions
 (appendix) are preserved unchanged.
 
+### 0.3 ChatGPT second independent review `6502087895` (2026-12-25) — architecture approved
+
+The second review **approved the architecture** from a technical-review perspective, subject to two
+documentation corrections, both applied and verified against the current official API docs
+(`RuneScape:Real-time_Prices`, read 2026-12-25): (1) the `/timeseries` request parameter is
+**`lookback`** (not `timestep`), so the URL and the on-demand cache key are `?id=&lookback=` /
+`${id}:${lookback}`, and `timestep` is only a response field, not guaranteed constant (§5.1); (2) the
+tradeable-item count is **~3,700, subject to change** (not ~4,600) (§6). No new architectural change
+was made. **Architecture review is complete; licensing clearance (§8) is the remaining external
+dependency** before Phase 1 (Gate P1, §14).
+
 ## 1. Intent and the why
 
 GearScape already helps a player see their account and gear honestly. The owner wants a premium
@@ -164,10 +175,12 @@ API returns (`highTime`/`lowTime`) — an **additive** change to the shared `{hi
 records carry their window time. Downstream, a value's freshness is the age of the **trade/window
 the number came from**, never when GearScape fetched it. In Phase 1.
 
-**Per-item history is an on-demand layer, NOT a fixed dataset.** `/timeseries?id=&timestep=` is
-per-item; the registry keys everything by one static name and fetches whole lists. It gets a small
-sibling module: a bounded LRU keyed by `${id}:${timestep}`, wrapping the same HTTP client, routed
-through the existing `maxConcurrent=2` limiter, fetched **only for the one item the user is
+**Per-item history is an on-demand layer, NOT a fixed dataset.** `/timeseries?id=&lookback=` is
+per-item (v2 request param is **`lookback`** — one of `6h/24h/7d/30d/6m/1y`; the response's `timestep`
+is returned by the API and **not guaranteed** to stay constant, so it is read from the response, never
+sent or assumed). The registry keys everything by one static name and fetches whole lists; this gets a
+small sibling module: a bounded LRU keyed by `${id}:${lookback}`, wrapping the same HTTP client,
+routed through the existing `maxConcurrent=2` limiter, fetched **only for the one item the user is
 inspecting**, cached with a short TTL. Eager or per-row timeseries fetching is forbidden (§10, R2).
 
 ### 5.2 Price semantics, conservative scenario model, and GE tax (the honesty core)
@@ -336,7 +349,8 @@ aggregates may carry up to two decimals (v2) — the model uses numbers, not 32-
   main-process only, reusing the atomic-write helpers (`src/main/cache.js`, `src/main/jsonFile.js`).
   **Market-wide, not per-account**, so not in `manual`/settings. No central server (owner decision).
 - **What:** hourly snapshots of a **curated set** of liquid/relevant items (top-N by volume + the
-  player's watchlist), **not** all ~4,600 items. One `/1h` request already returns every item, so
+  player's watchlist), **not** all ~3,700 tradeable items (count per the official API docs, subject to
+  change). One `/1h` request already returns every item, so
   recording costs **one request per hour** regardless; the curated set bounds only what is persisted.
 - **Schema + versioning (review 0.2 #6):** append-only, time-ordered records
   `{ schemaVersion, t, source: '1h', items: { [id]: { avgHigh, avgLow, volHigh, volLow } } }`, with a
