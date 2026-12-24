@@ -68,6 +68,10 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
 > 7. **A written answer.** If possible, I'd appreciate your guidance in writing (an email or a
 >    Discord message I can keep), so I can retain it as a record of what you've permitted.
 >
+> If it's easier to answer the **live-display** question (point 2) quickly and come back to the
+> local-storage questions (points 3–5) separately, that's completely fine — I can begin the display
+> side while the storage questions are still being considered.
+>
 > I'm happy to follow whatever guidelines you set, add attribution wherever you'd like, and keep my
 > request volume modest (a few whole-list requests per interval; at most one `/1h` request per hour
 > for the local history). Thank you for providing the API and for any guidance.
@@ -89,8 +93,17 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
   which terms actually govern the numeric API data and whether their answer covers the paid tier
   specifically; point 7 asks for the reply in writing so it can be kept as compliance evidence.
   These were added after ChatGPT's independent review (`6501643966`).
-- **Verify before sending:** confirm the Gumroad listing URL is the live public page
-  (`urge.gumroad.com/l/gearscape`) so the enquiry points at real project pages.
+- **Links verified live (2026-12-25):** `github.com/urgehn/gearscape` is a public repository, and
+  `urge.gumroad.com/l/gearscape` is a live public product page (title "GearScape", active checkout).
+  Both identifiers in the message are correct.
+- **The one thing still needed from you — a reply contact.** The message's last line is a placeholder:
+  `Reply to: [FILL IN]`. Supply the email address or Discord handle you want Weird Gloop's answer sent
+  to. Recommendation: a dedicated project address you control (e.g. a GearScape project inbox) rather
+  than a personal one; if you send via the OSRS Wiki API Discord `#api-discussion`, your Discord
+  handle is the reply contact and no email is needed.
+- **Display-first framing:** the closing invites Weird Gloop to answer the live-display question
+  (point 2 = C1) on its own, so Phase 1 can proceed as soon as that is cleared, independently of the
+  storage questions (points 3–5 = C2).
 - Until this is answered, the design keeps the historical recorder **inactive**, and — per your
   instruction — the proposal does **not** claim Phase 1 is free of additional licensing exposure,
   because commercial display is one of the open questions above.

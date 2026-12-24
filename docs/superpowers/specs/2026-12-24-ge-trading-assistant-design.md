@@ -43,11 +43,12 @@ raised eleven points. Disposition (reasoning in the PR response):
   #9 deterministic, bounded, fixture-covered scoring with adversarial cases, and "scenario-adjusted
   opportunity score" wording (§5.3, §12); #11 enquiry asks for retainable written evidence + verify
   the Gumroad URL (companion file).
-- **Accepted in part — deferred to the owner:** #10 the commercial-**display** and persistent-
-  **storage** licensing questions are genuinely separable (Phase 1 depends on display; Phase 3 on
-  storage). The spec now separates them (§8, §14). It does **not** relax the owner's approval
-  boundary on its own authority: whether Phase 1 implementation may begin once the display question
-  alone is answered is the owner's decision to make (§14).
+- **Accepted — owner decided (2026-12-25):** #10 the commercial-**display** and persistent-
+  **storage** licensing questions are genuinely separable. The owner has directed that a **positive
+  (C1) commercial-display answer is sufficient to begin Phase 1**, without waiting for (C2); historical
+  recording stays disabled until (C2) is explicitly cleared, the user opts in, and the owner authorizes
+  activation. The two gates are now explicit and independent (§8, §14). This is the owner's own
+  authorization of the split, not a relaxation taken on this document's authority.
 - **Rejected:** none.
 
 No change weakens any safety, licensing or approval requirement. The owner's product decisions
@@ -379,13 +380,15 @@ community-facing tools," asks only for a **descriptive User-Agent** (already sen
 do not explicitly ratelimit any of the endpoints,"* reserving the right to throttle usage that
 "threatens the stability of the entire API." For `/latest`, fetch the whole list, never per-id.
 
-**Two separate open questions (review 0.2 #1/#10).**
+**Two separate, independent open questions (review 0.2 #1/#10; owner decision 2026-12-25).**
 - **(C1) Commercial display.** Whether displaying the live GE data in a **paid** application is clear
   under whatever terms govern the numeric data. This proposal does **not** claim Phase 1 is free of
-  additional licensing exposure.
+  additional licensing exposure. **A positive (C1) answer is, by owner decision, sufficient to begin
+  Phase 1** — it does not wait on (C2).
 - **(C2) Persistent local storage + derived analytics + retention.** Whether a commercial app may
   cache the data locally, transform it into derived analytics, and retain it for the proposed rolling
-  window.
+  window. **(C2) gates Phase 3 only, independently of (C1).** A negative or missing (C2) answer does
+  not block Phase 1; it keeps the recorder inert.
 
 The enquiry does **not assume** CC BY-NC-SA governs the price data: it asks Weird Gloop to **identify
 which terms/licence they consider to govern the numeric API data**, whether their answer covers the
@@ -490,21 +493,30 @@ chart rendering. None change the architecture.
 
 ## 14. Development boundary (approval gates)
 
-**No implementation of any phase begins until:**
-1. The spec has passed independent review — **done** (builder-check §0.1 and ChatGPT review §0.2).
-2. ChatGPT has independently reviewed the specification — a **second** review is being requested after
-   this revision.
-3. The relevant **licensing** question is resolved, and the **owner** authorizes the phase.
+The two gates are **separate and independent** (owner decision 2026-12-25). Each lists every
+condition that must hold before that phase's implementation begins.
 
-The two licensing questions are separate (§8): **Phase 1 (live dashboard)** depends on **(C1)
-commercial display**; **Phase 3 (recording)** depends separately on **(C2) storage/retention** plus
-user opt-in. A (C2) answer is therefore **not** a prerequisite for Phase 1. However — per the owner's
-standing boundary, and because this is an approval decision the owner reserves — **whether Phase 1
-implementation may begin once (C1) alone is answered is the owner's call.** This revision does not
-start any implementation and does not relax that boundary on its own authority.
+**Gate P1 — Phase 1 (live-margin dashboard) begins only when ALL hold:**
+1. Spec has passed independent review — **done** (builder-check §0.1 and ChatGPT review §0.2).
+2. ChatGPT's **second** independent review of this revision is complete and its findings dispositioned.
+3. **(C1) commercial display** is resolved **positively** (§8) — a positive (C1) answer is, by owner
+   decision, sufficient on its own; it does **not** wait on (C2).
+4. The **owner** gives the Phase-1 go-ahead.
 
-The architecture decision is fixed: live dashboard first; historical recorder designed but inactive
-until (C2) clearance, user opt-in, and owner activation.
+**Gate P3 — Phase 3 (persistent local recording) begins only when ALL hold, independently of P1:**
+1. **(C2) storage / retention** receives an **explicit affirmative** from Weird Gloop (§8) — silence,
+   ambiguity, or no response is **not** clearance.
+2. Any attribution / retention / redistribution terms Weird Gloop states are captured and implemented.
+3. The **user opts in** via the disclosed toggle (§6).
+4. The **owner** makes the final call to activate (`recordingEnabled` flips only then; Claude never
+   flips it autonomously).
+
+Phases 2, 4 and 5 (§11): Phase 2 (recorder shipped **inert**) rides with Phase 1 once Gate P1 is met,
+since it changes no live behaviour and writes nothing; Phases 4–5 depend on recorded history and so
+sit behind Gate P3. A negative or missing (C2) answer blocks only P3 — it never blocks P1.
+
+This revision starts **no** implementation. The architecture decision is fixed: live dashboard first;
+historical recorder designed but inactive until Gate P3 is fully met.
 
 ---
 
@@ -521,3 +533,7 @@ until (C2) clearance, user opt-in, and owner activation.
    additional licensing exposure until commercial display is clarified.
 7. No coding until the §14 gates are met: independent review (done), ChatGPT review (second pass
    requested), and resolution of the relevant licensing question with owner authorization.
+8. **(2026-12-25)** The (C1) commercial-display and (C2) storage/retention licensing questions are
+   independent gates: a **positive (C1) answer alone clears Phase 1** (Gate P1, §14); historical
+   recording (Phase 3) stays disabled until (C2) is explicitly cleared, the user opts in, and the
+   owner authorizes activation (Gate P3). Phase 1 is not to be delayed because (C2) is still pending.
