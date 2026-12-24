@@ -68,9 +68,11 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
 > 7. **A written answer.** If possible, I'd appreciate your guidance in writing (an email or a
 >    Discord message I can keep), so I can retain it as a record of what you've permitted.
 >
-> If it's easier to answer the **live-display** question (point 2) quickly and come back to the
-> local-storage questions (points 3–5) separately, that's completely fine — I can begin the display
-> side while the storage questions are still being considered.
+> If it's easier to confirm the **live-display** side first — how I may read and show the data in a
+> paid app (points 1 and 2) and the attribution you'd like me to carry (point 5) — and come back to
+> the **local-storage** side (points 3 and 4, and any retention/redistribution limits) separately,
+> that's completely fine. I can begin the display side while the storage questions are still being
+> considered.
 >
 > I'm happy to follow whatever guidelines you set, add attribution wherever you'd like, and keep my
 > request volume modest (a few whole-list requests per interval; at most one `/1h` request per hour
@@ -101,9 +103,13 @@ there). Pick whichever you prefer; the Discord channel may get a faster, more in
   to. Recommendation: a dedicated project address you control (e.g. a GearScape project inbox) rather
   than a personal one; if you send via the OSRS Wiki API Discord `#api-discussion`, your Discord
   handle is the reply contact and no email is needed.
-- **Display-first framing:** the closing invites Weird Gloop to answer the live-display question
-  (point 2 = C1) on its own, so Phase 1 can proceed as soon as that is cleared, independently of the
-  storage questions (points 3–5 = C2).
+- **Display-first framing (C1 vs C2 scope):** the **C1 / Phase-1 bundle** is points 1 and 2 (live
+  read usage + commercial display in a paid app) **plus the display-relevant attribution** from point
+  5 — a positive answer there, together with the attribution already offered in the message, is what
+  clears Phase 1. **C2 (Phase 3)** is point 3, point 4, and the storage/retention/redistribution parts
+  of point 5. The closing invites answering the display side first so Phase 1 isn't delayed by the
+  storage questions. (Refined after the second verification pass: C1 is scoped to include live-read
+  use and attribution, not point 2 alone.)
 - Until this is answered, the design keeps the historical recorder **inactive**, and — per your
   instruction — the proposal does **not** claim Phase 1 is free of additional licensing exposure,
   because commercial display is one of the open questions above.

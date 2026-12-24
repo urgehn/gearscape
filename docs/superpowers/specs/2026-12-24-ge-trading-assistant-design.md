@@ -84,7 +84,7 @@ grounded in liquidity and data quality — and every GP figure is an estimate un
 
 **Non-goals (now)**
 - Persistent background recording of price/volume data — **designed but not enabled** until the
-  licensing question (§8) is resolved and the owner activates it.
+  **(C2) storage/retention** question (§8) is cleared, the user opts in, and the owner activates it.
 - Advanced signals that need days of local history, and paper-trading — later phases, gated on
   recorded data.
 - Any central price-data server. Storage is local to the user's device (§6).
@@ -330,7 +330,7 @@ Liquidity is derived from **both** per-side volumes **and** trade recency, with 
 the opportunity object — never inferred from a single volume number. Prices can exceed signed 32-bit;
 aggregates may carry up to two decimals (v2) — the model uses numbers, not 32-bit ints.
 
-## 6. Local historical data model (designed; shipped inert until §8 clears and the owner activates)
+## 6. Local historical data model (designed; shipped inert until §8 (C2) clears, the user opts in, and the owner activates)
 
 - **Where:** local only, under Electron `userData` in its own cache dir (e.g. `ge-history/`),
   main-process only, reusing the atomic-write helpers (`src/main/cache.js`, `src/main/jsonFile.js`).
@@ -351,9 +351,9 @@ aggregates may carry up to two decimals (v2) — the model uses numbers, not 32-
   data goes with `userData`, and a user-facing **"clear history"** (and export) control is provided;
   history is **not portable across machines in V1** (local `userData`).
 - **Feature flag + opt-in (review 0.2 #7):** `recordingEnabled = false` by default. Recording runs
-  only when **both** licensing is cleared/activated (§8) **and** the user has opted in via a
-  disclosed toggle. With it off, the module writes nothing — the code ships in Phase 2 but is inert
-  until Phase 3.
+  only when the **(C2) storage/retention** question is cleared and the owner activates it (§8, §14
+  Gate P3) **and** the user has opted in via a disclosed toggle. With it off, the module writes
+  nothing — the code ships in Phase 2 but is inert until Phase 3. (C1) never unlocks recording.
 
 ## 7. Trading accuracy requirements (owner, mandatory)
 
@@ -449,9 +449,12 @@ Regardless of the answer, GE Trading carries a visible "prices from the OSRS Wik
   new view + account-aware nav + icon + styles; on-demand `/timeseries` per-item chart; global prefs
   bundle; per-account watchlist (`manual.trading.watchlist`); trade-age freshness + honesty copy.
   No recording.
-- **Phase 2 — History architecture shipped inert + licensing enquiry.** The recorder module, schema
-  (versioned), lifecycle, retention, curated-set selection, and the disclosed opt-in toggle — all
-  behind `recordingEnabled=false` (writes nothing). Send the §8 enquiry (owner-gated).
+- **Phase 2 — History architecture shipped inert.** The recorder module, schema (versioned),
+  lifecycle, retention, curated-set selection, and the disclosed opt-in toggle — all behind
+  `recordingEnabled=false` (writes nothing). This is **code**, and it rides with Phase 1 once Gate P1
+  is met (§14). The §8 licensing enquiry is **not** a Phase-2 task: it is a **pre-gate owner action**,
+  sent before Gate P1 can be met, because its (C1) reply is what resolves Gate P1 condition 3 (§8,
+  §14).
 - **Phase 3 — Enable recording (only after the §8 (C2) clearance + user opt-in + owner activation).**
   Begin hourly curated snapshots; optional bounded on-demand backfill of watched items.
 - **Phase 4 — Advanced signals (as data accumulates).** Volume surge vs baseline, price recovery,
@@ -511,9 +514,11 @@ condition that must hold before that phase's implementation begins.
 4. The **owner** makes the final call to activate (`recordingEnabled` flips only then; Claude never
    flips it autonomously).
 
-Phases 2, 4 and 5 (§11): Phase 2 (recorder shipped **inert**) rides with Phase 1 once Gate P1 is met,
-since it changes no live behaviour and writes nothing; Phases 4–5 depend on recorded history and so
-sit behind Gate P3. A negative or missing (C2) answer blocks only P3 — it never blocks P1.
+Phases 2, 4 and 5 (§11): the Phase 2 **code** (recorder shipped **inert**) rides with Phase 1 once
+Gate P1 is met, since it changes no live behaviour and writes nothing. The §8 licensing **enquiry** is
+not part of that ride — it is a **pre-gate owner action**, sent before Gate P1 can be met, because its
+(C1) reply is what resolves Gate P1 condition 3. Phases 4–5 depend on recorded history and sit behind
+Gate P3. A negative or missing (C2) answer blocks only P3 — it never blocks P1.
 
 This revision starts **no** implementation. The architecture decision is fixed: live dashboard first;
 historical recorder designed but inactive until Gate P3 is fully met.
