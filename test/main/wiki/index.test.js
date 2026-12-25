@@ -1286,7 +1286,8 @@ describe.each([
   });
 });
 
-// Phase 1 keeps no GE market data: the averaged prices and volumes live in memory only.
+// The averaged prices and volumes live in memory only. The latest prices and the item list keep
+// the one copy on disk they always had.
 describe('createDatasets: memory-only datasets', () => {
   const MARKET = ['prices-5m', 'prices-1h'];
   const DISK = ['mapping', 'prices'];
@@ -1318,7 +1319,7 @@ describe('createDatasets: memory-only datasets', () => {
     await createTimeseriesCache({ http }).get(4151, '24h').catch(() => {});
 
     expect(Object.fromEntries(sent)).toEqual({ mapping: undefined, latest: undefined, '5m': 'no-store', '1h': 'no-store', timeseries: 'no-store' });
-    // The one place that calls Chromium's fetch hands on what the client asked for.
+    // The fetch the clients are given in a normal run hands on what they asked for.
     expect(readFileSync(path.join(WIKI_DIR, '../index.js'), 'utf8')).toMatch(/net\.fetch\(url, \{ \.\.\.init,/);
   });
 
