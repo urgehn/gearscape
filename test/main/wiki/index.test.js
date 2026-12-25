@@ -1,7 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { createCache } from '../../../src/main/cache.js';
 import { createHttp } from '../../../src/main/http.js';
 import { WikiError } from '../../../src/main/wiki/api.js';
 import { DEFAULT_LIMITS as BOSS_LIMITS, isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
@@ -49,6 +52,9 @@ function fakeCache(initial = {}) {
     get: vi.fn(async (name) => files.get(name) ?? null),
     set: vi.fn(async (name, value, fetchedAt) => {
       files.set(name, { value, fetchedAt });
+    }),
+    remove: vi.fn(async (name) => {
+      files.delete(name);
     }),
   };
 }
@@ -1267,16 +1273,144 @@ describe.each([
     expect(Object.hasOwn(DATASETS[name], 'client')).toBe(false);
   });
 
-  it('keeps the last good copy when the load throws', async () => {
-    const good = { value: { 4151: { avgHighPrice: 1, avgLowPrice: 1, highPriceVolume: 1, lowPriceVolume: 1 } }, fetchedAt: T0 - ttlMs };
-    const cache = fakeCache({ [name]: good });
-    const datasets = make({ getJson: vi.fn(async () => ({ data: {} })) }, cache);
+  it('keeps the last good copy, held in memory, when the load throws', async () => {
+    const cache = fakeCache();
+    const datasets = make({ getJson: vi.fn().mockResolvedValueOnce(averaged(100)).mockResolvedValue({ data: {} }) }, cache);
+    const good = await datasets.get(name);
 
     await datasets.refresh(name);
 
     expect(await datasets.get(name)).toEqual(good);
     expect(cache.set).not.toHaveBeenCalled();
     expect(datasets.status()[0].error).toBe(`${label}: 0 priced items, expected at least 100`);
+  });
+});
+
+// Phase 1 keeps no GE market data: the averaged prices and volumes live in memory only.
+describe('createDatasets: memory-only datasets', () => {
+  const MARKET = ['prices-5m', 'prices-1h'];
+  const DISK = ['mapping', 'prices'];
+  const stored = { value: 'from-disk', fetchedAt: T0 - 1 };
+
+  // The registry's own definitions, so their policy is the one under test, over loads that answer at once.
+  const defsOf = (load = async () => 'downloaded') => Object.fromEntries([...DISK, ...MARKET].map((name) => [name, { ...DATASETS[name], load }]));
+  const calledFor = (spy) => spy.mock.calls.map(([name]) => name).sort();
+
+  it('are the two averaged price datasets and no other', () => {
+    expect(Object.keys(DATASETS).filter((name) => DATASETS[name].persist === false)).toEqual(MARKET);
+    const defs = datasetDefinitions({ travelTitles: travelList(), questNames: questNames() });
+    expect(Object.keys(defs).filter((name) => defs[name].persist === false)).toEqual(MARKET);
+  });
+
+  it('are never written to the cache after a download or a refresh, while the others are', async () => {
+    const { datasets, cache } = setup({ defs: defsOf() });
+
+    for (const name of [...DISK, ...MARKET]) await datasets.get(name);
+    await datasets.refresh();
+
+    expect(calledFor(cache.set)).toEqual(['mapping', 'mapping', 'prices', 'prices']);
+    expect([...cache.files.keys()].sort()).toEqual(DISK);
+    for (const name of MARKET) expect(await datasets.get(name)).toEqual({ value: 'downloaded', fetchedAt: T0 });
+    expect(datasets.status().map(({ error }) => error)).toEqual([null, null, null, null]);
+  });
+
+  it('are never read from the cache, at start or later, while the others are', async () => {
+    const { datasets, cache } = setup({ defs: defsOf() });
+    await settle();
+    for (const name of [...DISK, ...MARKET]) await datasets.get(name);
+    await datasets.refresh();
+
+    expect(calledFor(cache.get)).toEqual(DISK);
+  });
+
+  it('have a copy left on disk removed once, at start', async () => {
+    const cached = Object.fromEntries([...DISK, ...MARKET].map((name) => [name, stored]));
+    const { datasets, cache } = setup({ cached, defs: defsOf() });
+    await settle();
+
+    expect(calledFor(cache.remove)).toEqual([...MARKET].sort());
+    expect([...cache.files.keys()].sort()).toEqual(DISK);
+
+    for (const name of MARKET) await datasets.get(name);
+    await datasets.refresh();
+    expect(calledFor(cache.remove)).toEqual([...MARKET].sort());
+  });
+
+  // A restart: nothing in memory, and a copy on disk that an earlier build left there.
+  it('after a restart hold nothing until a download, whatever the disk holds', async () => {
+    let release;
+    const answer = new Promise((resolve) => {
+      release = resolve;
+    });
+    const cached = Object.fromEntries([...DISK, ...MARKET].map((name) => [name, stored]));
+    // A disk that could not be cleared: the copy still must not be read.
+    const cache = fakeCache(cached);
+    cache.remove.mockRejectedValue(new Error('EPERM'));
+    const { datasets, emit } = setup({ cache, defs: defsOf(() => answer) });
+    await settle();
+
+    const held = Object.fromEntries(datasets.status().map(({ name, fetchedAt }) => [name, fetchedAt]));
+    expect(held).toEqual({ mapping: T0 - 1, prices: T0 - 1, 'prices-5m': null, 'prices-1h': null });
+    expect(emit).toHaveBeenCalledWith('data-status', datasets.status());
+    for (const name of MARKET) expect(await datasets.get(name, { wait: false })).toBeNull();
+
+    release('downloaded');
+    await settle();
+    for (const name of MARKET) expect(await datasets.get(name)).toEqual({ value: 'downloaded', fetchedAt: T0 });
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.get.mock.calls.map(([name]) => name)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^prices-/)]));
+  });
+
+  it.each(MARKET)('%s: over the real cache, a restart neither reads nor writes a file', async (name) => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-memory-only-'));
+    try {
+      await createCache(dir).set(name, 'from-disk', T0 - 1);
+      await createCache(dir).set('prices', 'from-disk', T0 - 1);
+      const load = vi.fn(async () => 'downloaded');
+      const start = () => createDatasets({ http: {}, cache: createCache(dir), now: () => T0, defs: { prices: { ...DATASETS.prices, load }, [name]: { ...DATASETS[name], load } } });
+
+      const datasets = start();
+      expect(await datasets.get(name)).toEqual({ value: 'downloaded', fetchedAt: T0 });
+      expect(await datasets.get('prices')).toEqual({ value: 'from-disk', fetchedAt: T0 - 1 });
+      expect(await readdir(dir)).toEqual(['prices.json']);
+
+      // And again: the download of the session before is not there either.
+      const restarted = start();
+      expect(await restarted.get(name, { wait: false })).toBeNull();
+      await settle();
+      expect(await readdir(dir)).toEqual(['prices.json']);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it.each(MARKET)('%s: a failed download keeps the copy in memory, says so and backs off', async (name) => {
+    const load = vi.fn().mockResolvedValueOnce('good').mockRejectedValue(new Error('offline'));
+    const { datasets, clock, cache, emit } = setup({ defs: { [name]: { ...DATASETS[name], load } } });
+    const { ttlMs } = DATASETS[name];
+    await datasets.get(name);
+
+    clock.now = T0 + ttlMs;
+    emit.mockClear();
+    expect(await datasets.get(name)).toEqual({ value: 'good', fetchedAt: T0 });
+    await settle();
+    expect(datasets.status()).toEqual([{ name, fetchedAt: T0, ttlMs, error: 'offline', stale: true }]);
+    expect(emit).toHaveBeenCalledExactlyOnceWith('data-status', datasets.status());
+
+    // Within the pause no new try; after it, one.
+    clock.now = T0 + ttlMs + MINUTE - 1;
+    await datasets.get(name);
+    expect(load).toHaveBeenCalledTimes(2);
+    clock.now = T0 + ttlMs + MINUTE;
+    await datasets.get(name);
+    await settle();
+    expect(load).toHaveBeenCalledTimes(3);
+
+    load.mockResolvedValue('recovered');
+    await datasets.refresh(name);
+    expect(datasets.status()).toEqual([{ name, fetchedAt: clock.now, ttlMs, error: null, stale: false }]);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(cache.get).not.toHaveBeenCalled();
   });
 });
 

@@ -1,9 +1,11 @@
 // Dataset registry: which wiki datasets exist, how long each stays fresh, and
 // the one place that chooses between the cached copy and a new download.
 // A failed or invalid download never replaces the last good copy, and a caller
-// never waits for the network while a copy is at hand.
+// never waits for the network while a copy is at hand. A dataset is also kept on disk for the
+// next start, unless its definition says persist: false: that one is held in memory only, never
+// written to the cache or read from it, and a file of it found at start is removed.
 //
-// A definition is { ttlMs, load(http, { previous }), client?, current? }. `previous` is the value
+// A definition is { ttlMs, load(http, { previous }), client?, current?, persist? }. `previous` is the value
 // of the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
 // handed the client that sends one request at a time. current(value) → boolean says whether a copy
 // is of the form this build reads (D9 of the Wilderness plan): a copy it refuses is treated as one
@@ -67,12 +69,15 @@ export const DATASETS = {
     // parseLatest throws on an answer with too few prices, which keeps the last good copy.
     load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`)),
   },
-  // Averaged prices and volumes of the last window, the whole list at once.
+  // Averaged prices and volumes of the last window, the whole list at once. Memory only
+  // (persist: false): GearScape stores no Grand Exchange market history, these two included.
   'prices-5m': {
+    persist: false,
     ttlMs: 5 * MINUTE_MS,
     load: async (http) => parse5m(await http.getJson(`${PRICES_BASE}/5m`)),
   },
   'prices-1h': {
+    persist: false,
     ttlMs: HOUR_MS,
     load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`)),
   },
@@ -174,7 +179,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   // failedAt: when that attempt failed, for the retry pause
   // failures: how many attempts failed in a row; a success sets it back to 0
   // pauseMs:  how long get() waits after failedAt before it tries again
-  // primed:   promise of the one read of the disk cache
+  // primed:   promise of the one look at the disk cache: the read of the copy, or for a dataset
+  //           that is not persisted the removal of any file of it
   // loading:  promise of the download in flight, shared by concurrent callers
   const states = new Map(
     names.map((name) => [name, { entry: null, error: null, failedAt: null, failures: 0, pauseMs: 0, primed: null, loading: null }]),
@@ -200,9 +206,22 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     return false;
   }
 
-  // The disk copy is read once; after that the copy in memory is the truth.
+  const persists = (name) => defs[name].persist !== false;
+
+  // For a dataset that is not persisted: a file of it, left by a build that stored it, is removed
+  // and never read. Resolves to false: the disk held nothing for this session.
+  async function dropCached(name) {
+    try {
+      await cache.remove(name);
+    } catch {
+      // A file that cannot be removed is still never read.
+    }
+    return false;
+  }
+
+  // The disk cache is looked at once; after that the copy in memory is the truth.
   function prime(name, state) {
-    state.primed ??= readCache(name, state);
+    state.primed ??= persists(name) ? readCache(name, state) : dropCached(name);
     return state.primed;
   }
 
@@ -272,11 +291,13 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     state.failedAt = null;
     state.failures = 0;
     state.pauseMs = 0;
-    try {
-      await cache.set(name, value, fetchedAt);
-    } catch (err) {
-      // The data is good and stays in memory; only the next start loses it.
-      state.error = `could not save to the cache: ${messageOf(err)}`;
+    if (persists(name)) {
+      try {
+        await cache.set(name, value, fetchedAt);
+      } catch (err) {
+        // The data is good and stays in memory; only the next start loses it.
+        state.error = `could not save to the cache: ${messageOf(err)}`;
+      }
     }
     announce();
   }

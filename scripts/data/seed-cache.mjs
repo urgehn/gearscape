@@ -63,8 +63,9 @@ const WIKI_LOADERS = {
   'progress-pages': [loadProgressPages, PROGRESS_LIMITS],
 };
 
-// The datasets of DATASETS no answer is saved for. They are seeded as no item at all, so that an
-// app that starts on the seed has a copy and asks for none.
+// The datasets of DATASETS no answer is saved for. They are seeded as no item at all. Both are
+// held in memory only (persist: false), so no file of them is written: the app asks for the data
+// itself (a smoke run, with the network off, goes without).
 const UNSAVED = new Set(['prices-5m', 'prices-1h']);
 
 const BUCKET_QUERY = /^bucket\('([^']+)'\)\.select\([^)]*\)\.limit\((\d+)\)(?:\.offset\((\d+)\))?\.run\(\)$/;
@@ -318,11 +319,11 @@ export function seedLines(names, out) {
   return lines;
 }
 
-// Writes one <name>.json per dataset into `dir`, as the app's dataset cache holds them.
+// Writes one <name>.json per persisted dataset into `dir`, as the app's dataset cache holds them.
 // → the names written.
 export async function writeDatasetCache(dir, values, fetchedAt) {
   const cache = createCache(dir);
-  const names = Object.keys(values);
+  const names = Object.keys(values).filter((name) => DATASETS[name]?.persist !== false);
   for (const name of names) await cache.set(name, values[name], fetchedAt);
   return names;
 }

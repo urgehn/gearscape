@@ -117,8 +117,33 @@ describe('createCache', () => {
   ])('rejects a name with %s', async (_label, name) => {
     await expect(cache.get(name)).rejects.toThrow(TypeError);
     await expect(cache.set(name, { escaped: true }, FETCHED_AT)).rejects.toThrow(TypeError);
+    await expect(cache.remove(name)).rejects.toThrow(TypeError);
     // Nothing was created: not the cache directory and nothing beside it.
     expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it('removes the stored copy of one name and no other', async () => {
+    await cache.set('prices', { a: 1 }, FETCHED_AT);
+    await cache.set('prices-1h', { a: 2 }, FETCHED_AT);
+    await cache.remove('prices-1h');
+    await expect(cache.get('prices-1h')).resolves.toBeNull();
+    expect(await fs.readdir(dir)).toEqual(['prices.json']);
+  });
+
+  it('removes what a write that never finished left of the name', async () => {
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dir, 'prices-1h.json.4711.tmp'), '{ "fetchedAt": 17600');
+    await fs.writeFile(path.join(dir, 'prices.json.4711.tmp'), '{');
+    await cache.remove('prices-1h');
+    expect(await fs.readdir(dir)).toEqual(['prices.json.4711.tmp']);
+  });
+
+  it('remove is a no-op for a missing file or directory, and does not throw when a file cannot be removed', async () => {
+    await expect(cache.remove('prices-1h')).resolves.toBeUndefined();
+    expect(await fs.readdir(root)).toEqual([]);
+    // A directory under the file's name cannot be unlinked.
+    await fs.mkdir(path.join(dir, 'prices-1h.json'), { recursive: true });
+    await expect(cache.remove('prices-1h')).resolves.toBeUndefined();
   });
 
   it('rejects a set without a usable fetch time or value', async () => {

@@ -33,6 +33,8 @@ import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js
 // data; travel-pages, which it makes once its pages are saved.
 const SEEDED = [...Object.keys(DATASETS), 'quest-list'];
 const ALL = [...SEEDED, 'travel-pages'];
+// What a seeded cache holds: not the datasets the app keeps in memory only.
+const onDisk = (names) => names.filter((name) => DATASETS[name]?.persist !== false);
 const FETCHED_AT = fx.FIXTURE_NOW;
 
 // The datasets of the app's registry (datasetDefinitions). travel-pages loads with a failure at
@@ -164,10 +166,10 @@ describe('seed cache', () => {
   it('writes one { fetchedAt, value } file per dataset', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(SEEDED);
+    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(onDisk(SEEDED));
 
-    expect((await readdir(dir)).sort()).toEqual(SEEDED.map((name) => `${name}.json`).sort());
-    for (const name of SEEDED) {
+    expect((await readdir(dir)).sort()).toEqual(onDisk(SEEDED).map((name) => `${name}.json`).sort());
+    for (const name of onDisk(SEEDED)) {
       const file = await readJsonFile(`${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBe(FETCHED_AT);
@@ -481,17 +483,17 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the seventeen datasets, one account and the settings', async () => {
+  it('writes the fifteen persisted datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
     // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
-    expect(made).toEqual({ accountId: 'rsn:test main', datasets: ALL });
+    expect(made).toEqual({ accountId: 'rsn:test main', datasets: onDisk(ALL) });
     expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
 
-    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(ALL.map((name) => `${name}.json`).sort());
-    for (const name of ALL) {
+    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(onDisk(ALL).map((name) => `${name}.json`).sort());
+    for (const name of onDisk(ALL)) {
       const file = await readJsonFile('wiki-cache', `${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBeGreaterThanOrEqual(before);
@@ -663,7 +665,7 @@ describe('smoke profile', () => {
     // them, holds against the check of the dry run (plan task 8), which reads the table of transport
     // methods and the item rows itself and asks the route code for nothing but the view: a method
     // shown as met is open, nothing the ways name is dropped, every place is one of the data.
-    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(onDisk(ALL).map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = { ...travelCheckData(appTables(), values, { entries: slayerEntriesOf(values, appTables()) }), account: store.get(accountId), area: null };
     const first = list.rows.find((row) => row.hasSetup && row.wilderness === null);
     const shown = [
@@ -705,7 +707,7 @@ describe('smoke profile', () => {
     // With the bank and the prices of the profile the setup is picked for risk with a figure,
     // and in Recommended every alternative that names an item or a group says what it costs to
     // lose; the check of the dry run finds nothing in either.
-    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(onDisk(ALL).map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = wildernessCheckData(appTables(), values);
     for (const mode of ['bank', 'recommended']) {
       await settings.set({ setupMode: mode });

@@ -453,9 +453,13 @@ const notSaved = async () => {
 };
 
 // The datasets of the dry run's registry: those the app asks for (datasetDefinitions). The travel
-// pages count as the app's own only once they are in the seeded cache.
+// pages count as the app's own only once they are in the seeded cache. A dataset that is held in
+// memory only is never read from the seed: it loads as no item here, so that nothing is asked for.
 async function dryRunDefinitions(cache) {
   const defs = datasetDefinitions({ travelTitles: readTravelList(), questNames: readQuestNames() });
+  for (const [name, def] of Object.entries(defs)) {
+    if (def.persist === false) defs[name] = { ...def, load: async () => ({}) };
+  }
   const seeded = (await createCache(cache).get('travel-pages')) !== null;
   return seeded ? defs : { ...defs, 'travel-pages': { ...defs['travel-pages'], load: notSaved } };
 }
