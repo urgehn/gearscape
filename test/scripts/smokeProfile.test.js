@@ -29,7 +29,7 @@ import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 
-// The thirteen datasets of DATASETS and the quest list, which the seed makes from every set of
+// The fifteen datasets of DATASETS and the quest list, which the seed makes from every set of
 // data; travel-pages, which it makes once its pages are saved.
 const SEEDED = [...Object.keys(DATASETS), 'quest-list'];
 const ALL = [...SEEDED, 'travel-pages'];
@@ -84,17 +84,19 @@ afterEach(async () => {
 const readJsonFile = async (...parts) => JSON.parse(await readFile(path.join(dir, ...parts), 'utf8'));
 
 describe('seed cache', () => {
-  it('builds the fourteen dataset values from the fixtures', async () => {
+  it('builds the sixteen dataset values from the fixtures', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
     expect(Object.keys(values)).toEqual(SEEDED);
-    expect(SEEDED).toHaveLength(14);
+    expect(SEEDED).toHaveLength(16);
 
     // Each value is what the app holds after a download of the same answers.
     expect(values.equipment).toEqual(fx.equipment());
     expect(values.aliases).toEqual(fx.aliases());
     expect(values.mapping).toEqual(fx.mapping());
     expect(values.prices).toEqual(fx.prices());
+    // No averaged prices are saved: seeded as no item, so that the app asks for none.
+    expect([values['prices-5m'], values['prices-1h']]).toEqual([{}, {}]);
     expect(values['item-index'].rows).toEqual(fx.itemRows());
     expect(values['item-index'].stats.raw).toBe(fx.rawItemRows().length);
     expect(values.monsters).toEqual({ rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' });
@@ -270,8 +272,8 @@ describe('seed cache', () => {
     // Not saved: nothing is seeded for it, and the run says so.
     const without = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
     expect(Object.keys(without)).toEqual(SEEDED);
-    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['14 datasets written to D:\\cache', 'travel-pages: not saved']);
-    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['15 datasets written to D:\\cache']);
+    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['16 datasets written to D:\\cache', 'travel-pages: not saved']);
+    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['17 datasets written to D:\\cache']);
     // The list the app ships with is the one asked for when no other is given.
     expect(readTravelList()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json'), 'utf8')));
   });
@@ -479,11 +481,11 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the fifteen datasets, one account and the settings', async () => {
+  it('writes the seventeen datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
-    // The thirteen datasets of DATASETS, the quest list, and travel-pages with the pages of
+    // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
     expect(made).toEqual({ accountId: 'rsn:test main', datasets: ALL });
     expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);

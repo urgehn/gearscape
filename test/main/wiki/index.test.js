@@ -7,7 +7,7 @@ import { WikiError } from '../../../src/main/wiki/api.js';
 import { DEFAULT_LIMITS as BOSS_LIMITS, isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from '../../../src/main/wiki/bossSources.js';
 import { EQUIPMENT_URLS } from '../../../src/main/wiki/equipment.js';
 import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main/wiki/gearTables.js';
-import { DATASETS, QUEST_LIST_TTL_MS, createDatasets, datasetDefinitions } from '../../../src/main/wiki/index.js';
+import { DATASETS, QUEST_LIST_TTL_MS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, isCurrentMonsters, loadMonsters } from '../../../src/main/wiki/monsters.js';
 import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
@@ -777,6 +777,8 @@ describe('createDatasets: status and events', () => {
     expect(datasets.status()).toEqual([
       { name: 'mapping', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'prices', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
+      { name: 'prices-5m', fetchedAt: null, ttlMs: 5 * MINUTE, error: null, stale: false },
+      { name: 'prices-1h', fetchedAt: null, ttlMs: 60 * MINUTE, error: null, stale: false },
       { name: 'equipment', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'aliases', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
       { name: 'gear-tables', fetchedAt: null, ttlMs: DAY, error: null, stale: false },
@@ -963,10 +965,12 @@ describe('registry', () => {
     await expect(defs['quest-list'].load(listOf(319), { previous: null })).rejects.toThrow('the quests of the quest list are worth 329 quest points, expected at least 330');
   });
 
-  it('the thirteen datasets and their refresh intervals', () => {
+  it('the fifteen datasets and their refresh intervals', () => {
     expect(Object.entries(DATASETS).map(([name, def]) => [name, def.ttlMs, def.client ?? 'shared'])).toEqual([
       ['mapping', DAY, 'shared'],
       ['prices', 5 * MINUTE, 'shared'],
+      ['prices-5m', 5 * MINUTE, 'shared'],
+      ['prices-1h', 60 * MINUTE, 'shared'],
       ['equipment', DAY, 'shared'],
       ['aliases', DAY, 'shared'],
       ['gear-tables', DAY, 'wiki'],
@@ -1233,4 +1237,121 @@ describe('DATASETS', () => {
     expect(http.getJson).toHaveBeenNthCalledWith(2, aliasesMirror, { anyContentType: true });
   });
 
+});
+
+// An answer of /5m or /1h with `size` items, in the shape of the API.
+const averaged = (size, price = 100) => ({
+  timestamp: 1,
+  data: Object.fromEntries(Array.from({ length: size }, (_, i) => [String(i + 1), { avgHighPrice: price + i, highPriceVolume: 3, avgLowPrice: price - 0.5, lowPriceVolume: 0 }])),
+});
+
+describe.each([
+  ['prices-5m', '5m', 5 * MINUTE, '5m prices'],
+  ['prices-1h', '1h', 60 * MINUTE, '1h prices'],
+])('DATASETS: %s', (name, path_, ttlMs, label) => {
+  const make = (http, cache = fakeCache()) => createDatasets({ http, wikiHttp: { getJson: vi.fn() }, cache, now: () => T0, defs: { [name]: DATASETS[name] } });
+
+  it('loads the averaged prices through the shared client and shows in status()', async () => {
+    const http = { getJson: vi.fn(async () => averaged(100)) };
+    const datasets = make(http);
+
+    const entry = await datasets.get(name);
+
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`);
+    expect(Object.keys(entry.value)).toHaveLength(100);
+    expect(entry.value[1]).toEqual({ avgHighPrice: 100, avgLowPrice: 99.5, highPriceVolume: 3, lowPriceVolume: 0 });
+    expect(datasets.status()).toEqual([{ name, fetchedAt: T0, ttlMs, error: null, stale: false }]);
+    expect(Object.hasOwn(DATASETS[name], 'client')).toBe(false);
+  });
+
+  it('keeps the last good copy when the load throws', async () => {
+    const good = { value: { 4151: { avgHighPrice: 1, avgLowPrice: 1, highPriceVolume: 1, lowPriceVolume: 1 } }, fetchedAt: T0 - ttlMs };
+    const cache = fakeCache({ [name]: good });
+    const datasets = make({ getJson: vi.fn(async () => ({ data: {} })) }, cache);
+
+    await datasets.refresh(name);
+
+    expect(await datasets.get(name)).toEqual(good);
+    expect(cache.set).not.toHaveBeenCalled();
+    expect(datasets.status()[0].error).toBe(`${label}: 0 priced items, expected at least 100`);
+  });
+});
+
+describe('createTimeseriesCache', () => {
+  const answer = { timestep: 300, data: [{ timestamp: 10, avgHighPrice: 5, avgLowPrice: null, highPriceVolume: 1, lowPriceVolume: 0 }] };
+  const series = { timestep: 300, points: answer.data };
+  const url = (id, lookback) => `${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`;
+
+  function make(options = {}) {
+    const clock = { now: T0 };
+    const http = { getJson: vi.fn(async () => answer) };
+    return { clock, http, cache: createTimeseriesCache({ http, now: () => clock.now, ...options }) };
+  }
+  const asked = (http) => http.getJson.mock.calls.map(([called]) => called);
+
+  it('asks with id and lookback and returns the parsed series', async () => {
+    const { cache, http } = make();
+
+    expect(await cache.get(4151, '24h')).toEqual(series);
+    expect(asked(http)).toEqual([url(4151, '24h')]);
+  });
+
+  it('answers a second get of the same key without asking again, and keys by both parts', async () => {
+    const { cache, http } = make();
+
+    await cache.get(4151, '24h');
+    expect(await cache.get(4151, '24h')).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+    await cache.get(4151, '7d');
+    await cache.get(2, '24h');
+    expect(asked(http)).toEqual([url(4151, '24h'), url(4151, '7d'), url(2, '24h')]);
+  });
+
+  it('sends one request for two callers of the same key', async () => {
+    const { cache, http } = make();
+
+    await Promise.all([cache.get(2, '6h'), cache.get(2, '6h')]);
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again once the copy is past its ttl, or dated in the future', async () => {
+    const { cache, http, clock } = make();
+
+    await cache.get(2, '6h');
+    clock.now = T0 + 5 * MINUTE - 1;
+    await cache.get(2, '6h');
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+    clock.now = T0 + 5 * MINUTE;
+    await cache.get(2, '6h');
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+    clock.now = T0;
+    await cache.get(2, '6h');
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+  });
+
+  it('evicts the least recently used entry past max', async () => {
+    const { cache, http } = make({ max: 2 });
+
+    await cache.get(1, '6h');
+    await cache.get(2, '6h');
+    await cache.get(1, '6h'); // 2 is now the least recently used
+    await cache.get(3, '6h');
+    http.getJson.mockClear();
+
+    await cache.get(1, '6h');
+    await cache.get(3, '6h');
+    expect(http.getJson).not.toHaveBeenCalled();
+    await cache.get(2, '6h');
+    expect(asked(http)).toEqual([url(2, '6h')]);
+  });
+
+  it('does not keep a failed or unusable answer', async () => {
+    const { cache, http } = make();
+    http.getJson.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});
+
+    await expect(cache.get(2, '6h')).rejects.toThrow('offline');
+    await expect(cache.get(2, '6h')).rejects.toThrow('timeseries: missing data');
+    expect(await cache.get(2, '6h')).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+  });
 });

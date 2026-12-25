@@ -257,7 +257,7 @@ export function profileRaw() {
   return raw;
 }
 
-// Writes the profile into `dir`: wiki-cache/<name>.json for the fourteen datasets and travel-pages,
+// Writes the profile into `dir`: wiki-cache/<name>.json for the sixteen datasets and travel-pages,
 // fetched now; accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of

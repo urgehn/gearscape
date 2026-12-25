@@ -16,7 +16,7 @@ import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.
 import { loadGearTables } from './gearTables.js';
 import { isCurrentItemIndex, loadItemIndex } from './itemIndex.js';
 import { isCurrentMonsters, loadMonsters } from './monsters.js';
-import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
+import { PRICES_BASE, parse1h, parse5m, parseLatest, parseMapping, parseTimeseries } from './prices.js';
 import { loadProgressPages, loadQuestList, loadQuests } from './progressSources.js';
 import { loadSlayerTasks } from './slayerTasks.js';
 import { TRAVEL_PAGES_TTL_MS, loadTravelPages, travelPageTitles } from './travelPages.js';
@@ -67,6 +67,15 @@ export const DATASETS = {
     // parseLatest throws on an answer with too few prices, which keeps the last good copy.
     load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`)),
   },
+  // Averaged prices and volumes of the last window, the whole list at once.
+  'prices-5m': {
+    ttlMs: 5 * MINUTE_MS,
+    load: async (http) => parse5m(await http.getJson(`${PRICES_BASE}/5m`)),
+  },
+  'prices-1h': {
+    ttlMs: HOUR_MS,
+    load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`)),
+  },
   equipment: {
     ttlMs: DAY_MS,
     load: (http) => loadFirstValid(http, EQUIPMENT_URLS.equipment, validateEquipment),
@@ -92,6 +101,43 @@ export const DATASETS = {
   quests: { ttlMs: DAY_MS, client: 'wiki', load: loadQuests },
   'progress-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadProgressPages },
 };
+
+const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
+
+// The price history of one item, asked for when it is looked at: too many items and lookbacks
+// for a dataset of the registry, so it is kept in memory only, the `max` last used. http: the
+// client of the datasets, whose limit on requests under way it then shares.
+// → { get(id, lookback) → Promise of what parseTimeseries gives }
+// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
+export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
+  // key → { series: the promise, shared by callers that ask while it loads; askedAt }. A Map
+  // keeps the order of insertion, so its first key is the one used longest ago.
+  const entries = new Map();
+
+  async function load(id, lookback) {
+    return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`));
+  }
+
+  function get(id, lookback) {
+    const key = `${id}:${lookback}`;
+    let entry = entries.get(key);
+    const age = entry ? now() - entry.askedAt : null;
+    if (!entry || age < 0 || age >= TIMESERIES_TTL_MS) {
+      entry = { series: load(id, lookback), askedAt: now() };
+      const asked = entry;
+      asked.series.catch(() => {
+        if (entries.get(key) === asked) entries.delete(key);
+      });
+    }
+    // Taken out and put back, to be the newest.
+    entries.delete(key);
+    entries.set(key, entry);
+    if (entries.size > max) entries.delete(entries.keys().next().value);
+    return entry.series;
+  }
+
+  return { get };
+}
 
 export const QUEST_LIST_TTL_MS = 7 * DAY_MS;
 

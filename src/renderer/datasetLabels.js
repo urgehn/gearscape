@@ -4,6 +4,8 @@
 const DATASET_LABELS = {
   mapping: 'Item list',
   prices: 'Grand Exchange prices',
+  'prices-5m': 'GE prices (5-min avg)',
+  'prices-1h': 'GE prices (1-hour avg)',
   equipment: 'Equipment',
   aliases: 'Item variants',
   'gear-tables': 'Wiki gear tables',
