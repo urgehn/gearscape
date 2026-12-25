@@ -39,7 +39,7 @@ describe('createRenewal', () => {
       page.hidden = hidden;
       renewal.visibilityChanged();
     };
-    return { shows, errors, page, renewal, view, open, hide };
+    return { shows, errors, page, loader, renewal, view, open, hide };
   }
 
   it('loads a view that renews again and again while it is open, more than once a minute', async () => {
@@ -329,7 +329,9 @@ describe('createRenewal', () => {
   });
 
   describe('a dropdown that is opened while a load is on its way', () => {
-    async function opening() {
+    // again: whether data arrived during the load, before the dropdown was opened. The loader then
+    // loads once more as soon as the load is done.
+    async function opening({ again = false } = {}) {
       const made = setup();
       const trading = made.view('trading', true);
       await made.open(trading);
@@ -337,6 +339,7 @@ describe('createRenewal', () => {
         setTimeout(() => resolve('trading'), 1500);
       }));
       await vi.advanceTimersByTimeAsync(RENEW_MS + 500);
+      if (again) made.loader.reload();
       made.page.busy = true;
       await vi.advanceTimersByTimeAsync(1000);
       return { ...made, trading };
@@ -351,6 +354,30 @@ describe('createRenewal', () => {
       await vi.advanceTimersByTimeAsync(5000 + 1500);
       expect(shows).toHaveLength(2);
       expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('is not closed by the load after it either, where data arrived meanwhile', async () => {
+      const { shows, trading } = await opening({ again: true });
+      await vi.advanceTimersByTimeAsync(1500 + 3000);
+      expect(trading.load).toHaveBeenCalledTimes(3);
+      expect(shows).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(500 + 1500);
+      expect(shows).toHaveLength(2);
+    });
+
+    it('is not closed by a load that was on its way when a turn was passed over', async () => {
+      const { shows, page, view, open } = setup();
+      const trading = view('trading', true);
+      await open(trading);
+      trading.load.mockImplementationOnce(() => new Promise((resolve) => {
+        setTimeout(() => resolve('trading'), RENEW_MS + 1000);
+      }));
+      await vi.advanceTimersByTimeAsync(RENEW_MS + 500);
+      page.busy = true;
+      await vi.advanceTimersByTimeAsync(RENEW_MS + 1000);
+      expect(shows).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(RENEW_MS);
+      expect(shows).toHaveLength(2);
     });
 
     it('holds it up once and no more', async () => {

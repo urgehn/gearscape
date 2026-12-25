@@ -33,6 +33,7 @@ export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTim
   let timer = null;
   let due = 0; // when the turn that is waited for comes
   let passed = false; // whether the user was left in it since something was last drawn
+  let held = false; // whether that still goes on: it does until the next turn
 
   const renews = () => loader.shown().view?.renews === true;
 
@@ -54,9 +55,15 @@ export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTim
     if (until !== null) bringForward(until > now() ? until - now() + CLOCK_MS : late);
   }
 
+  function leave(on) {
+    passed = on;
+    held = on;
+  }
+
   function renew() {
     const passes = isBusy() && !passed;
-    if (passes) passed = true;
+    held = false;
+    if (passes) leave(true);
     else loader.reload();
     wait();
     mindExpiry(passes ? RAN_OUT_MS : RENEW_MS);
@@ -64,23 +71,25 @@ export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTim
 
   return {
     navigated() {
-      passed = false;
+      leave(false);
       wait();
     },
     // Whether what a load brought is not to be drawn now: the user has opened a dropdown since the
-    // load began. It is loaded again a few seconds later, and drawn then.
+    // load began. It is loaded again at the next turn, a few seconds later, and drawn then.
     defers() {
-      if (timer === null || !isBusy() || passed) return false;
-      passed = true;
-      bringForward(RAN_OUT_MS);
+      if (timer === null || !isBusy() || (passed && !held)) return false;
+      if (!held) {
+        leave(true);
+        bringForward(RAN_OUT_MS);
+      }
       return true;
     },
     drawn() {
-      passed = false;
+      leave(false);
       mindExpiry(AGAIN_MS);
     },
     visibilityChanged() {
-      passed = false;
+      leave(false);
       // What stood still while nobody could see it is brought up to date at once.
       if (renews() && !isHidden()) loader.reloadSoon();
       wait();
