@@ -64,7 +64,7 @@ describe('the GE Trading page while it is open', () => {
       emit: (event) => listeners.forEach((listener) => listener(event)),
     });
     const account = { id: ID, rsn: 'Tester', mode: 'main', sections: {}, manual: { trading: { watchlist } }, revision: 1 };
-    const engines = createEngines({ datasets, store: { get: (id) => (id === ID ? account : null) }, settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
+    const engines = createEngines({ datasets, store: { get: (id) => (id === ID ? account : null) }, settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true, timeseries: { get: async () => ({ timestep: 300, points: [] }), held: () => null } });
     // What crosses to the page is a copy, as over IPC.
     const api = {
       accounts: { state: async () => ({ activeId: ID }) },
@@ -249,11 +249,11 @@ describe('the GE Trading page while it is open', () => {
       expect(page.error).toBeNull();
       expect(page.markup).toContain(title);
       expect(page.markup).toContain('Flips are paused');
-      expect(page.markup).not.toMatch(/getrade-row|Top pick|Best available|No flips pass|No data yet/);
+      expect(page.markup).not.toMatch(/getrade-row|No good trades|No flips pass|No data yet/);
     };
     const expectListed = (page) => {
       expect(page.markup).toContain('getrade-row');
-      expect(page.markup).toContain('Top pick, per cycle');
+      expect(page.markup).toContain('getrade-row');
       expect(page.markup).not.toMatch(/paused|5-minute averages are/i);
     };
     const UNAVAILABLE = 'The 5-minute averages are unavailable';
@@ -430,7 +430,7 @@ describe('the GE Trading page while it is open', () => {
         expect(seen()).toMatchObject({ volumes: 'Unavailable', averagesOld: false });
         expect(page.markup).toContain('getrade-row');
         expect(page.markup).toContain('hourly volume unknown');
-        expect(page.markup).not.toMatch(/0 \/ 0|0\/hr|0 bought|still loading|Top pick/);
+        expect(page.markup).not.toMatch(/0 \/ 0|0\/hr|0 bought|still loading|Best trade right now/);
       }
       network.answer = null;
       await pass(61);

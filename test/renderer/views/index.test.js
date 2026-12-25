@@ -54,6 +54,7 @@ import {
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
+import { ASSISTANT_SAMPLES, ASSISTANT_STATES } from './geTradingAssistantSamples.js';
 import { ITEMS, tradingAnswer } from './geTradingSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
@@ -86,7 +87,7 @@ const GLOBAL_ACTIONS = [
   'account-manage',
   'fold',
 ];
-const EVENTS = ['account-changed', 'sync-status', 'data-status'];
+const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
   'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',
@@ -192,13 +193,15 @@ const SAMPLES = {
   // The list in each of its states, and a page of each kind (the states below open them).
   playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
   // The dashboard with a watched item and with prices out of date, its two empty states, and what
-  // stands in its place for a locked and an ironman account.
+  // stands in its place for a locked and an ironman account; the best trade, the recorded trades, one
+  // item, the alerts and the introduction (the states below open them).
   'ge-trading': [
     FRESH_INSTALL()['ge-trading'],
     tradingAnswer(ITEMS, { watched: [4151] }),
     tradingAnswer(ITEMS, { stale: true }),
     tradingAnswer([], { fetchedAt: null }),
     tradingAnswer([]),
+    ...ASSISTANT_SAMPLES,
     { locked: true },
     { ironman: true },
   ],
@@ -231,6 +234,7 @@ const STATES = [
   {},
   // GE Trading: a row whose chart is open.
   { chart: { id: 4151, lookback: '24h', series: { points: [] } } },
+  ...ASSISTANT_STATES,
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },

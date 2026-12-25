@@ -22,6 +22,9 @@ import { SMOKE_OPEN_QUESTS } from '../src/main/smoke.js';
 import { createAccountStore } from '../src/main/sync/accountStore.js';
 import { SECTION_SOURCES } from '../src/shared/account.js';
 import { SKILL_KEYS, xpForLevel } from '../src/shared/skills.js';
+import { shortlist } from '../src/shared/trading/best.js';
+import { TRADING_DEFAULTS } from '../src/shared/trading/prefs.js';
+import { rankOpportunities } from '../src/shared/trading/signals.js';
 import * as progressData from '../test/shared/progress/data.js';
 import * as fx from '../test/shared/setup/data.js';
 import { standInPlacePages } from '../test/shared/travel/data.js';
@@ -258,9 +261,14 @@ export function profileRaw() {
   return raw;
 }
 
+// How many items get a history: more than the app asks for at once, for the items that take the place
+// of one the run starts a trade in.
+const HISTORIES = 24;
+
 // Writes the profile into `dir`: wiki-cache/<name>.json, fetched now, for every persisted dataset and
 // for travel-pages (prices-5m and prices-1h are memory-only, so they are not seeded);
-// answers/5m.json and answers/1h.json, what the app is given when it asks for those two (smokeAnswerFile);
+// answers/5m.json and answers/1h.json, what the app is given when it asks for those two (smokeAnswerFile),
+// and answers/timeseries-<id>.json, the last 24 hours of the items most worth a check;
 // accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
@@ -269,11 +277,20 @@ export function profileRaw() {
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(profileRaw(), { slices: true, now });
+  // The saved prices with trades of right now: GE Trading trusts no old ones.
+  const seconds = Math.floor(now / 1000);
+  values.prices = Object.fromEntries(Object.entries(values.prices).map(([id, price]) => [id, { ...price, highTime: seconds, lowTime: seconds }]));
   const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
   // Every item trades at its latest prices, as often on both sides.
   const averages = Object.fromEntries(Object.entries(values.prices).map(([id, { high, low }]) => [id, { avgHighPrice: high, avgLowPrice: low, highPriceVolume: 500, lowPriceVolume: 500 }]));
   await mkdir(path.join(dir, 'answers'), { recursive: true });
   for (const name of ['5m', '1h']) await writeFile(path.join(dir, 'answers', `${name}.json`), JSON.stringify({ data: averages }));
+  // A history that says the same all day long.
+  const { rows } = rankOpportunities({ latest: values.prices, avg5m: averages, avg1h: averages, mapping: values.mapping, prefs: TRADING_DEFAULTS, now });
+  for (const { id } of shortlist(rows, { size: HISTORIES })) {
+    const data = Array.from({ length: 288 }, (_, i) => ({ timestamp: seconds - (287 - i) * 300, ...averages[id], highPriceVolume: 40, lowPriceVolume: 40 }));
+    await writeFile(path.join(dir, 'answers', `timeseries-${id}.json`), JSON.stringify({ data }));
+  }
 
   // A copy, so that the store holds no object of this module.
   const slayer = structuredClone(SMOKE_SLAYER_TASK);

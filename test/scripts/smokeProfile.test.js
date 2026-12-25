@@ -19,7 +19,7 @@ import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
 import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
-import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
+import { DATASETS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
 import { checkProgress } from '../../src/shared/progress/check.js';
@@ -56,8 +56,9 @@ async function profileServices(at) {
   const fetchImpl = vi.fn(async () => {
     throw new Error('the network is switched off');
   });
+  const http = createHttp({ fetchImpl, userAgent: 'GearScape/test' });
   const datasets = createDatasets({
-    http: createHttp({ fetchImpl, userAgent: 'GearScape/test' }),
+    http,
     cache: createCache(path.join(at, 'wiki-cache')),
     defs: appDefinitions(),
   });
@@ -65,7 +66,7 @@ async function profileServices(at) {
   await store.load();
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
-  return { engines: createEngines({ datasets, store, settings, tables: appTables() }), store, settings, fetchImpl };
+  return { engines: createEngines({ datasets, store, settings, tables: appTables(), timeseries: createTimeseriesCache({ http }) }), store, settings, fetchImpl };
 }
 
 // The places of a TravelView: those drawn with their routes (the groups, a Konar task's other
@@ -515,7 +516,7 @@ describe('smoke profile', () => {
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
   });
 
-  it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips', async () => {
+  it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips and recommends one', async () => {
     const { accountId } = await buildSmokeProfile(dir);
     const { engines, fetchImpl } = await profileServices(dir);
     fetchImpl.mockImplementation(async (url) => {
@@ -528,6 +529,10 @@ describe('smoke profile', () => {
     expect(view.averages).toMatchObject({ stale: false, failed: false });
     expect(view.volumes.fetchedAt).not.toBeNull();
     expect(view.rows.length).toBeGreaterThan(0);
+    // The histories come with it, so that one is recommended too.
+    await vi.waitFor(async () => expect((await engines.geTrading(accountId)).best.state).toBe('ready'));
+    const { best, alternatives } = (await engines.geTrading(accountId)).best;
+    expect(alternatives.map(({ id }) => id)).not.toContain(best.id);
   });
 
   it('smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open', async () => {

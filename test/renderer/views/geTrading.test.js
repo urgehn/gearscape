@@ -65,34 +65,24 @@ describe('what stands in place of the dashboard', () => {
 describe('the dashboard', () => {
   const data = tradingAnswer(ITEMS);
 
-  it('lists the picks in the engine order, the best marked, not by spread', () => {
+  // A recommendation as the main process gives one: of it, the list takes the ids alone.
+  const recommending = (answer, ...ids) => ({ ...answer, best: { state: 'none', best: { id: ids[0] }, alternatives: ids.slice(1).map((id) => ({ id })), reason: '' } });
+
+  it('lists the picks in the engine order, not by spread', () => {
     const markup = draw(data);
     expect(shownIds(markup)).toEqual(data.rows.map((row) => row.id));
     // The widest spread is the thin item, which the engine does not rank first.
     expect(shownIds(markup)[0]).not.toBe(12);
-    expect(markup).toContain(`<tr class="getrade-row is-top" data-item="${data.rows[0].id}">`);
     expect(markup).toContain('#1</span>');
   });
 
-  it('does not mark a pick of low confidence as one of the best', () => {
-    expect(data.rows.findIndex((row) => row.id === 12)).toBeLessThan(3);
-    expect(data.rows.find((row) => row.id === 12).confidence).toBe('low');
-    expect(draw(data)).toContain('<tr class="getrade-row" data-item="12">');
-  });
-
-  it('headlines the first row as the top pick only where its confidence is not low', () => {
-    expect(data.rows[0].confidence).not.toBe('low');
-    for (const confidence of ['high', 'medium']) {
-      const markup = draw({ ...data, rows: [{ ...data.rows[0], confidence }] });
-      expect(markup).toContain('Top pick, per cycle');
-      expect(markup).toMatch(/<div class="stat-val gold">/);
-    }
-    const weak = draw({ ...data, rows: data.rows.map((row) => ({ ...row, confidence: 'low' })) });
-    expect(weak).not.toContain('Top pick');
-    expect(weak).not.toContain('stat-val gold');
-    expect(weak).toContain('Best available, per cycle');
-    expect(weak).toContain('Low confidence');
-    expect(weak).not.toContain('is-top');
+  // A place in the list is a quick estimate: only what passed the check is made to read as one of the best.
+  it('marks the recommended trades wherever they stand, and never the first rows for being first', () => {
+    expect(draw(data)).not.toContain('is-top');
+    const ids = data.rows.map((row) => row.id);
+    const markup = draw(recommending(data, ids[2], ids[1]));
+    expect(ids.filter((id) => markup.includes(`<tr class="getrade-row is-top" data-item="${id}">`))).toEqual([ids[1], ids[2]]);
+    expect(rowOf(markup, ids[1])).toContain('title="Recommended above"');
   });
 
   // The averages as a whole are current, but this item did not trade, on one side or on both, in those
@@ -101,13 +91,11 @@ describe('the dashboard', () => {
     const best = ITEMS.find((item) => item.id === data.rows[0].id);
     const lacking = (lacks, options) => tradingAnswer(ITEMS.map((item) => (item === best ? { ...item, lacks } : item)), options);
 
-    it('neither headlines nor marks it, and says which price could not be checked', () => {
+    it('puts it last, unmarked, and says which price could not be checked', () => {
       for (const [lacks, price] of [['sell', 'sell price'], ['buy', 'buy price'], ['both', 'prices']]) {
         const markup = draw(lacking(lacks));
         const own = rowOf(markup, best.id);
         expect(shownIds(markup).at(-1)).toBe(best.id);
-        expect(markup).toContain('Top pick, per cycle');
-        expect(markup.slice(0, markup.indexOf('getrade-row'))).not.toContain(best.name);
         expect(markup).toContain(`<tr class="getrade-row" data-item="${best.id}">`);
         expect(own).toContain('<span class="badge badge-muted">Low</span>');
         expect(own).toContain(`Watch out</span> no recent 5-min average to check the ${price} against`);
@@ -127,13 +115,6 @@ describe('the dashboard', () => {
       }
     });
 
-    it('calls it the best available and no top pick where nothing else is listed', () => {
-      const markup = draw(tradingAnswer([{ ...best, lacks: 'sell' }]));
-      expect(markup).toContain('Best available, per cycle');
-      expect(markup).toContain('Low confidence');
-      expect(markup).not.toMatch(/Top pick|is-top/);
-    });
-
     it('is still found by its name, and stays on screen while it is watched or its chart is open', () => {
       const items = [...manyItems(ROWS_SHOWN + 5), { ...best, lacks: 'sell' }];
       expect(shownIds(draw(tradingAnswer(items)))).not.toContain(best.id);
@@ -149,12 +130,12 @@ describe('the dashboard', () => {
     });
   });
 
-  it('says the volumes are still loading, and headlines no row meanwhile', () => {
+  it('says the volumes are still loading', () => {
     const partial = tradingAnswer(ITEMS, { volumesAt: null });
     const markup = draw(partial);
     expect(markup).toContain('Trade volumes are still loading');
     expect(shownIds(markup)).toHaveLength(3);
-    expect(markup).not.toMatch(/Top pick|Best available|No data yet|No flips pass/);
+    expect(markup).not.toMatch(/No data yet|No flips pass/);
     // With nothing listed, that is still what is said: not that the filters let nothing through.
     const empty = draw(tradingAnswer([], { volumesAt: null }));
     expect(empty).toContain('Trade volumes are still loading');
@@ -170,7 +151,7 @@ describe('the dashboard', () => {
     const markup = draw(answer);
     expect(markup).toContain('Trade volumes are unavailable');
     expect(markup).toContain('<div class="stat-label">Hourly volumes</div><div class="stat-val">Unavailable</div>');
-    expect(markup).not.toMatch(/still loading|Loading…|Not fetched yet|Top pick|Best available/);
+    expect(markup).not.toMatch(/still loading|Loading…|Not fetched yet/);
     for (const shown of [markup, draw(tradingAnswer(ITEMS, { volumesAt: null }))]) {
       expect(shownIds(shown)).toHaveLength(3);
       expect(rowOf(shown, 4151)).toContain('<td class="num">Unknown</td>');
@@ -338,8 +319,7 @@ describe('the freshness of the hourly volumes', () => {
     expect(columnOf(markup)).toContain('>Out of date</span>');
     expect(markup).toContain('role="status"');
     expect(markup).toContain('The order and the volume filter use it too.');
-    // The pick is still ranked and headlined.
-    expect(markup).toMatch(/Top pick|Best available/);
+    expect(shownIds(markup)).toHaveLength(ITEMS.length);
   });
 
   it('reads loading, not stale, while the hourly figures have not arrived', () => {
@@ -385,7 +365,7 @@ describe('the state of the 5-minute averages', () => {
     for (const title of TITLES) expect(markup).not.toContain(title);
   });
 
-  it.each(STATES)('%s: warns, pauses the flips and headlines none', (_label, averages, title, value) => {
+  it.each(STATES)('%s: warns, and pauses the flips', (_label, averages, title, value) => {
     // Rows that came along would still not be shown.
     for (const rows of [[], tradingAnswer(ITEMS).rows]) {
       const markup = draw({ ...tradingAnswer(ITEMS, { averages }), rows });
@@ -395,7 +375,7 @@ describe('the state of the 5-minute averages', () => {
       expect(statOf(markup, 'Flips found')).toContain('>Paused<');
       expect(markup).toContain('Flips are paused');
       expect(shownIds(markup)).toEqual([]);
-      expect(markup).not.toMatch(/Top pick|Best available|No flips pass|No data yet|No item matches|No watched items/);
+      expect(markup).not.toMatch(/No flips pass|No data yet|No item matches|No watched items/);
     }
   });
 

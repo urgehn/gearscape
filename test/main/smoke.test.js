@@ -409,6 +409,14 @@ describe('smokeSeedDir', () => {
 // The averaged prices are held in memory only, so no profile brings them: a seeded run is given the
 // wiki's answers for them as files.
 describe('smokeAnswerFile', () => {
+  // One file per item, whatever the period: a history of one item says nothing of another.
+  it('names a file for the price history of an item', () => {
+    const base = 'https://prices.runescape.wiki/api/v2/osrs/timeseries';
+    expect(smokeAnswerFile(`${base}?id=4151&lookback=24h`)).toBe('answers/timeseries-4151.json');
+    expect(smokeAnswerFile(`${base}?id=4151&lookback=1y`)).toBe('answers/timeseries-4151.json');
+    for (const query of ['', '?id=&lookback=24h', '?id=../../x&lookback=24h', '?lookback=24h']) expect(smokeAnswerFile(`${base}${query}`), query).toBeNull();
+  });
+
   it('names a file for the averaged prices and for nothing else', () => {
     const base = 'https://prices.runescape.wiki/api/v2/osrs';
     expect(smokeAnswerFile(`${base}/5m`)).toBe('answers/5m.json');

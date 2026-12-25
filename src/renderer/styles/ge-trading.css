@@ -1,5 +1,232 @@
-/* GE Trading view: the controls over the list and the two lines of a pick. The stat boxes, the table,
-   the badges and the chips are the shared ones (blocks.css, app.css, theme.css). */
+/* GE Trading view: the best trade, the pages of an item and of a recorded trade, the trades and the alerts,
+   the controls over the list and the two lines of a pick. The cards, the stat boxes, the table, the
+   badges, the chips and the track of tabs are the shared ones (blocks.css, app.css, theme.css). */
+
+/* === THE PARTS OF THE PAGE === */
+.getrade-top,
+.getrade-best-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.getrade-heading { margin: 6px 0 0; font-size: 16px; }
+
+.getrade-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.getrade-up { color: var(--state-ready); }
+.getrade-down { color: var(--state-locked); }
+
+/* === THE BEST TRADE === */
+.getrade-best,
+.getrade-trade,
+.getrade-other {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.getrade-best { border-color: var(--accent-line); }
+.getrade-best.is-quiet { border-color: var(--line); }
+
+.getrade-best .card-title,
+.getrade-intro .card-title { margin: 0; }
+
+.getrade-best-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.getrade-best-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  outline: none;
+}
+
+.getrade-other .getrade-best-name { font-size: 15px; }
+
+/* What to do, in one sentence. */
+.getrade-action {
+  margin: 0;
+  max-width: 70ch;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.getrade-action strong { color: var(--accent-bright); font-variant-numeric: tabular-nums; }
+.getrade-action.getrade-up strong,
+.getrade-action.getrade-down strong { color: inherit; }
+.getrade-other .getrade-action { font-size: 13px; }
+
+.getrade-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 14px 28px;
+}
+
+.getrade-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.getrade-points {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.getrade-mark {
+  display: inline-block;
+  width: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.getrade-point.is-good > .getrade-mark { color: var(--state-ready); }
+.getrade-point.is-bad > .getrade-mark { color: var(--state-caution); }
+
+.getrade-fresh {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.getrade-others {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.getrade-other { gap: 10px; }
+
+.getrade-other-facts {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.getrade-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.getrade-other .getrade-buttons { margin-top: auto; }
+
+.getrade-verdict,
+.getrade-problem { border-color: var(--orange); }
+.getrade-verdict.is-good { border-color: var(--green); }
+.getrade-verdict > .getrade-buttons { margin-top: 10px; }
+
+/* === THE STEPS OF A TRADE === */
+.getrade-step-word {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.getrade-track {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.getrade-step {
+  flex: 1 1 0;
+  max-width: 180px;
+  padding-top: 6px;
+  border-top: 3px solid var(--line-strong);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.getrade-step.is-past { border-top-color: var(--gold-dim); }
+
+.getrade-step[aria-current] {
+  border-top-color: var(--accent);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.getrade-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+}
+
+.getrade-form > .getrade-hint { flex-basis: 100%; margin: 0; }
+
+.getrade-records {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.getrade-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.getrade-record:first-child { border-top: none; }
+.getrade-record > .btn { margin-left: auto; }
+
+/* === MY TRADES === */
+.getrade-found {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.getrade-found-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+
+/* === THE INTRODUCTION === */
+.getrade-intro-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 8px 28px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.getrade-intro-point > strong { color: var(--text-primary); }
 
 /* === THE CONTROLS === */
 .getrade-bar {

@@ -9,6 +9,7 @@
 
 import { IRON_MODES } from '../../shared/account.js';
 import { isCurrentPrices } from '../../shared/prices.js';
+import { readAlertSettings } from '../../shared/trading/alerts.js';
 import { describeTrade, judge, pickTrades, shortlist } from '../../shared/trading/best.js';
 import { checkTrade } from '../../shared/trading/check.js';
 import { isTaxExempt } from '../../shared/trading/exempt.js';
@@ -175,7 +176,8 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
   // → null (no such account) | { ironman: true } | { locked: true }
   //   | { accountId, asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, expiresAt: ms|null, stale, failed },
   //       volumes: { fetchedAt: ms|null, stale, failed }, rows: [Opportunity], prefs, counts: { ranked, watched },
-  //       best: { state, best, alternatives, checked, refused, reason }, openItems: [item id], tradesFailed }
+  //       best: { state, best, alternatives, checked, refused, reason }, openItems: [item id], openTrades: how many, tradesFailed,
+  //       alerts: the settings of the trade alerts, introSeen: whether the introduction was closed }
   // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m;
   // expiresAt: when they are out of date), volumes that of the hourly figures (prices-1h). failed: the
   // last try to fetch them did. Without hourly figures the volumes of the rows are null.
@@ -201,9 +203,12 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);
     const { open, used } = commitments(ledger, at);
+    const alerts = readAlertSettings(settings.get());
+    const introSeen = settings.get().tradingIntroSeen === true;
+    const openTrades = (ledger?.trades ?? []).filter((trade) => trade.status === 'open').length;
     const standing = [account.id, prefs, [...open], used];
     const key = JSON.stringify([
-      standing, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
+      standing, openTrades, alerts, introSeen, watchlist, prices, volumes, averages, tradesFailed, Math.floor(at / RERANK_MS), ...DATASETS.map((name) => fetchedAt(data[name])),
     ]);
 
     const kept = viewCache?.key === key ? viewCache : null;
@@ -230,7 +235,10 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
       counts: { ranked: rows.length, watched: ranks ? rows.filter((row) => row.watched).length : watchlist.length },
       best,
       openItems: [...open],
+      openTrades,
       tradesFailed,
+      alerts,
+      introSeen,
     };
     viewCache = { key, view: made };
     return made;
@@ -314,7 +322,7 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
 
   // → as view(), or { accountId, open: [trade], finished: [trade], finishedCount, itemId, statistics }, each trade
   // with its `figures` (ledger.js) and `now` ({ sell, ageMs } | null). The newest first. itemId: only the
-  // trades in that item; the statistics are always over all of them. all: more than the last 50 finished.
+  // finished trades in that item; the open ones and the statistics are always all of them. all: more than the last 50 finished.
   // Rejects when the file cannot be read.
   async function list(accountId, { itemId = null, all = false } = {}) {
     const first = admit(accountId);
@@ -323,11 +331,10 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
     const { account, answer } = admit(accountId);
     if (!account) return answer;
     const sellNow = sellPrices(market);
-    const wanted = itemId === null ? ledger.trades : ledger.trades.filter((trade) => trade.itemId === itemId);
-    const finished = wanted.filter((trade) => trade.status !== 'open').sort((a, b) => b.closedAt - a.closedAt || b.createdAt - a.createdAt);
+    const finished = ledger.trades.filter((trade) => trade.status !== 'open' && (itemId === null || trade.itemId === itemId)).sort((a, b) => b.closedAt - a.closedAt || b.createdAt - a.createdAt);
     return {
       accountId,
-      open: wanted.filter((trade) => trade.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map((trade) => shown(trade, sellNow)),
+      open: ledger.trades.filter((trade) => trade.status === 'open').sort((a, b) => b.createdAt - a.createdAt).map((trade) => shown(trade, sellNow)),
       finished: (all ? finished : finished.slice(0, FINISHED)).map((trade) => shown(trade, sellNow)),
       finishedCount: finished.length,
       itemId,
