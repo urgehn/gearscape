@@ -34,8 +34,8 @@ describe('ci workflow structure', () => {
     expect(on.push.branches).toEqual(['work/live-gear']);
   });
 
-  it('runs on pull requests into main only', () => {
-    expect(on.pull_request.branches).toEqual(['main']);
+  it('runs on pull requests into main and into work/live-gear only', () => {
+    expect(on.pull_request.branches).toEqual(['main', 'work/live-gear']);
   });
 
   it('holds exactly read-only permissions', () => {

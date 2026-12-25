@@ -1,0 +1,81 @@
+# The update check: on a fresh Windows machine it installs a public version of GearScape, lets the
+# app's own updater find and install the next public one from the real GitHub releases, and then
+# looks whether the new version runs with the user's data intact (scripts/update-check.mjs,
+# docs/RELEASING.md). It builds nothing and publishes nothing.
+#
+# The release workflow calls it after every release. Without a release it is started by a push to a
+# branch named update-check/<anything>: GitHub offers "Run workflow" only for workflows on the
+# default branch. Without inputs it takes the two newest public versions.
+#
+# The machine must be GitHub's own (the script refuses any other), and the app must see the
+# releases as any user does. So the one step that asks GitHub's API holds the token, which can only
+# read, and the step that runs the app holds none.
+name: update-check
+
+on:
+  workflow_call:
+    inputs:
+      from:
+        description: 'The version to update from; empty for the newest one before expect'
+        type: string
+        required: false
+      expect:
+        description: 'The version the app must update itself to; empty for the newest one'
+        type: string
+        required: false
+  workflow_dispatch:
+    inputs:
+      from:
+        description: 'The version to update from; empty for the newest one before expect'
+        type: string
+        required: false
+      expect:
+        description: 'The version the app must update itself to; empty for the newest one'
+        type: string
+        required: false
+  push:
+    branches:
+      - 'update-check/**'
+
+permissions:
+  contents: read
+
+jobs:
+  update-check:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: List the public releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+
+      # The script needs no package, so none is installed.
+      - name: Let the old version update itself
+        timeout-minutes: 40
+        shell: bash
+        env:
+          UPDATE_FROM: ${{ inputs.from }}
+          UPDATE_EXPECT: ${{ inputs.expect }}
+          RELEASES_FILE: ${{ runner.temp }}/releases.json
+          UPDATE_CHECK_OUT: ${{ runner.temp }}/update-check
+        run: node scripts/update-check.mjs
+
+      - name: Upload the result, the pictures and the output of the app
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-check-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/update-check
+          if-no-files-found: error
