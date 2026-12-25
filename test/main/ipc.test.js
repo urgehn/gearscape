@@ -1939,7 +1939,8 @@ describe('GE trading: one item, search and the recorded trades', () => {
     await call(CHANNELS.tradingTrades, { accountId: OTHER, itemId: 4151, all: true, more: 1 });
     expect(trading.item.mock.calls).toEqual([[ID, 4151]]);
     expect(trading.search.mock.calls).toEqual([[ID, 'whip']]);
-    expect(trading.trades.mock.calls).toEqual([[ID, { itemId: null, all: false }], [ID, { itemId: 4151, all: true }]]);
+    await call(CHANNELS.tradingTrades, { tradeId: 't1' });
+    expect(trading.trades.mock.calls).toEqual([[ID, { itemId: null, all: false, tradeId: null }], [ID, { itemId: 4151, all: true, tradeId: null }], [ID, { itemId: null, all: false, tradeId: 't1' }]]);
   });
 
   it('answer null with no active account', async () => {
@@ -1970,6 +1971,7 @@ describe('GE trading: one item, search and the recorded trades', () => {
     ['tradingTrades', 'all'],
     ['tradingTrades', { itemId: 0 }],
     ['tradingTrades', { all: 'yes' }],
+    ['tradingTrades', { tradeId: 5 }],
   ])('%s refuses %j', async (name, asked) => {
     const { call, trading } = setup();
 

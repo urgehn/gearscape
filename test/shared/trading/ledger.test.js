@@ -246,6 +246,16 @@ describe('addFill', () => {
     expect(tradeOf([['buy', 1, 1, null]]).trade.buys[0].at).toBe(NOW + MINUTE);
   });
 
+  it('takes a sale after the clock of the computer was set back: what is written down now comes last', () => {
+    const { ledger } = tradeOf([['buy', 10, 90]]);
+    const earlier = NOW - 120 * MINUTE;
+    const id = ledger.trades[0].id;
+    const { trade } = addFill(ledger, id, 'sell', { quantity: 10, price: 100 }, { now: earlier, id: 's9' });
+    expect(trade.sells[0].at).toBe(trade.buys[0].at);
+    // A time the player gives is taken at its word.
+    expect(codeOf(() => addFill(ledger, id, 'sell', { quantity: 10, price: 100, at: earlier }, { now: earlier, id: 's9' }))).toBe('too-many-sold');
+  });
+
   it('refuses a trade that is not there, and a side that is none', () => {
     const { ledger } = tradeOf();
     const fill = { quantity: 1, price: 1 };

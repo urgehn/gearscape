@@ -54,7 +54,7 @@ async function page(options = {}, state = {}) {
   };
   ctx.reload = vi.fn(show);
   await show();
-  return { ...made, ctx, api, act: (name, dataset = {}) => geTrading.actions[name](ctx, dataset), type: (name, value) => geTrading.inputs[name](ctx, value, {}), text: () => textOf(ctx.markup), markup: () => ctx.markup };
+  return { ...made, ctx, api, act: (name, dataset = {}, event) => geTrading.actions[name](ctx, dataset, event), type: (name, value) => geTrading.inputs[name](ctx, value, {}), text: () => textOf(ctx.markup), markup: () => ctx.markup };
 }
 
 describe('the best trade', () => {
@@ -119,6 +119,27 @@ describe('the best trade', () => {
     const { ctx, markup } = await page({ items: specs(8) });
     const marked = [...markup().matchAll(/<tr class="getrade-row is-top" data-item="(\d+)"/g)].map((match) => Number(match[1]));
     expect(marked).toEqual([ctx.data.best.best, ...ctx.data.best.alternatives].map(({ id }) => id));
+  });
+
+  it('gives a recommended item one confidence, whether it is read above or in the list', async () => {
+    const { ctx } = await page({ items: specs(8) });
+    const { best } = ctx.data.best;
+    const badgeOf = (markup, id) => markup.match(new RegExp(`data-item="${id}"><td>.*?</tr>`))[0].match(/<span class="badge badge-(?:green|orange|muted)">(\w+)<\/span><\/td><\/tr>$/)[1];
+    for (const level of ['High', 'Medium']) {
+      const markup = draw({ ...ctx.data, best: { ...ctx.data.best, best: { ...best, confidence: level.toLowerCase() } } });
+      expect(badgeOf(markup, best.id)).toBe(level);
+    }
+    const other = ctx.data.rows.find(({ id }) => id === 8);
+    expect(badgeOf(draw({ ...ctx.data, rows: [{ ...other, confidence: 'low' }] }), 8)).toBe('Low');
+  });
+
+  it('says of the list that only the best few of it were checked, also where none is shown above', async () => {
+    const { ctx } = await page();
+    for (const best of [ctx.data.best, { state: 'none', best: null, alternatives: [], reason: 'Nothing.' }]) {
+      const said = textOf(draw({ ...ctx.data, best }));
+      expect(said).toContain('Only the best few are checked against their last 24 hours.');
+      expect(said).not.toContain('trades above');
+    }
   });
 
   it('is never called certain', async () => {
@@ -188,6 +209,53 @@ describe('starting a trade', () => {
     expect(state.ledger.trades[0].sells).toHaveLength(1);
   });
 
+  it('takes no second click before the page shows what the first one did', async () => {
+    const { act, ctx, state } = await page();
+    const { reload } = ctx;
+    let drawn;
+    const slowly = () => new Promise((resolve) => { drawn = async () => { await reload(); resolve(); }; });
+    ctx.reload = vi.fn(slowly);
+    const settled = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); await new Promise((resolve) => { setImmediate(resolve); }); };
+
+    const starting = act('trading-start', { item: '1' });
+    await settled();
+    await act('trading-start', { item: '1' });
+    await drawn();
+    await starting;
+    expect(state.ledger.trades).toHaveLength(1);
+
+    const recording = act('trade-record', { side: 'buy' });
+    await settled();
+    // Stored, and not on screen yet: the button still says "I bought these".
+    expect(state.ledger.trades[0].buys).toHaveLength(1);
+    await act('trade-record', { side: 'buy' });
+    await drawn();
+    await recording;
+    expect(state.ledger.trades[0].buys).toHaveLength(1);
+    // Once it is there the next one counts.
+    ctx.reload = reload;
+    await act('trade-record', { side: 'sell' });
+    expect(state.ledger.trades[0].sells).toHaveLength(1);
+  });
+
+  it('takes the second click of a double click, or a key held down, for nothing: another button may stand there by then', async () => {
+    const { act, state, api, ctx } = await page();
+    const second = { type: 'click', detail: 2 };
+    await act('trading-start', { item: '1' }, { type: 'click', detail: 1 });
+    await act('trade-record', { side: 'buy' }, second);
+    await act('trade-record', { side: 'buy' }, { type: 'keydown', key: 'Enter', repeat: true });
+    expect(state.ledger.trades[0].buys).toEqual([]);
+    await act('trade-record', { side: 'buy' }, { type: 'click', detail: 1 });
+    for (const [name, dataset] of [['trade-record', { side: 'sell' }], ['trade-finish', {}], ['trade-take-back', { fill: state.ledger.trades[0].buys[0].id }]]) await act(name, dataset, second);
+    ctx.state.askDelete = ctx.state.openTrade;
+    await act('trade-delete', {}, second);
+    expect(state.ledger.trades[0]).toMatchObject({ status: 'open', buys: [expect.anything()], sells: [] });
+    expect(api.geTrading.record).toHaveBeenCalledTimes(1);
+    // A button pressed with the keyboard sends a click that counts none.
+    await act('trade-record', { side: 'sell' }, { type: 'click', detail: 0 });
+    expect(state.ledger.trades[0].sells).toHaveLength(1);
+  });
+
   it('shows why it was refused, and loads the view again where the answer is no trade', async () => {
     const { act, api, text } = await page();
     api.geTrading.start.mockResolvedValueOnce({ error: 'full' });
@@ -246,6 +314,52 @@ describe('the steps of a trade', () => {
     await record(made, 'buy', '10', '1500');
     expect(made.text()).toContain('below your break-even price');
     expect(valueOf(made.markup(), 'trade-sell-price')).toBe('1530');
+  });
+
+  it('sell: says below which price money is lost, which holds at every price', async () => {
+    // 1,049 and 1,050 bring in the same after tax: "above it is a profit" would be false there.
+    const made = await started();
+    await record(made, 'buy', '10', '1029');
+    expect(made.ctx.data.trades.open[0].figures.breakEven).toBe(1049);
+    await made.act('trade-record', { side: 'buy' });
+    expect(made.text()).toMatch(/Below [\d,]+ gp you lose money/);
+    expect(made.text()).not.toMatch(/[Aa]bove .{0,20}profit/);
+  });
+
+  it('sell: gives the average cost of what is held, not of all that was bought', async () => {
+    const made = await started();
+    await record(made, 'buy', '10', '1000');
+    await record(made, 'sell', '10', '1100');
+    await record(made, 'buy', '10', '1040');
+    expect(made.text()).toContain('Average cost 1,040 gp');
+    expect(made.text()).toContain('10,400 gp for the 10 you hold');
+  });
+
+  it('keep the other field of a side as it was shown once one of them is typed in', async () => {
+    const made = await started();
+    await made.act('trade-record', { side: 'buy' });
+    const shown = valueOf(made.markup(), 'trade-sell-price');
+    await made.type('trade-sell-quantity', '10');
+    // The market moves while the player types: what they saw is what is written down.
+    const prices = made.data.prices.value;
+    made.data.prices = { ...made.data.prices, fetchedAt: NOW + 1, value: { ...prices, 1: { ...prices[1], high: 1190 } } };
+    await made.ctx.reload();
+    expect(made.ctx.data.trades.open[0].now.sell).not.toBe(Number(shown));
+    expect(valueOf(made.markup(), 'trade-sell-price')).toBe(shown);
+    await made.act('trade-record', { side: 'sell' });
+    expect(made.api.geTrading.record.mock.calls.at(-1)[0]).toMatchObject({ side: 'sell', quantity: 10, price: Number(shown) });
+  });
+
+  it('say how the amounts are read before they are written down', async () => {
+    const made = await started();
+    await made.type('trade-buy-quantity', '1.2k');
+    await made.type('trade-buy-price', '101.355');
+    const read = () => made.ctx.patch.mock.calls.filter(([selector]) => selector === '#trade-buy-read').map(([, markup]) => textOf(toString(markup))).at(-1);
+    expect(read()).toBe('1,200 at 101,355 gp each is 121,626,000 gp.');
+    await made.ctx.reload();
+    expect(made.text()).toContain('1,200 at 101,355 gp each is 121,626,000 gp.');
+    await made.type('trade-buy-price', '1,250k');
+    expect(read()).toBe('');
   });
 
   it('result: is there by itself once the plan is bought and sold, in several goes', async () => {
@@ -384,12 +498,55 @@ describe('my trades', () => {
     expect(text()).toContain('+17.6K');
     expect(text()).toContain('100%');
     await type('trades-item', '1');
-    expect(api.geTrading.trades.mock.calls.at(-1)).toEqual([{ itemId: 1, all: false }]);
+    expect(api.geTrading.trades.mock.calls.at(-1)).toEqual([{ itemId: 1, all: false, tradeId: null }]);
     expect(markup()).toMatch(/<option value="1" selected>/);
     await act('trade-open', { trade: 't1' });
     expect(text()).toContain('You earned 17,600 gp');
     await act('trading-back');
     expect(text()).toContain('Finished trades');
+  });
+
+  it('shows the result of a trade whatever item the history was narrowed to', async () => {
+    const { act, ctx, text } = await page({ ledger: finished() }, { tradingTab: 'mine', tradesItem: 1 });
+    await act('trading-tab', { tab: 'find' });
+    await act('trading-start', { item: '2' });
+    await act('trade-record', { side: 'buy' });
+    await act('trade-record', { side: 'sell' });
+    expect(text()).toContain('Step 3 of 3');
+    expect(ctx.state.openTrade).toBe('n1');
+    expect(text()).toContain('You earned');
+    await act('trading-back');
+    expect(ctx.data.trades.finished.map(({ id }) => id)).toEqual(['t1']);
+  });
+
+  it('shows all of the history again once nothing is left of the item it was narrowed to', async () => {
+    const { act, ctx, text, api } = await page({ ledger: finished() }, { tradingTab: 'mine', tradesItem: 1, openTrade: 't1' });
+    await act('trade-delete-ask');
+    await act('trade-delete');
+    expect(ctx.state.tradesItem).toBeUndefined();
+    expect(api.geTrading.trades.mock.calls.at(-1)[0]).toMatchObject({ itemId: null });
+    expect(text()).toContain('No trades yet');
+  });
+
+  it('does not close a trade that was opened while an older answer was on its way', async () => {
+    const { ctx, api } = await page({ ledger: finished() }, { tradingTab: 'mine' });
+    api.geTrading.trades.mockImplementationOnce(async () => {
+      ctx.state.openTrade = 't1';
+      return { ...ctx.data.trades, finished: [] };
+    });
+    await ctx.reload();
+    expect(ctx.state.openTrade).toBe('t1');
+  });
+
+  it('names the item in the buttons that open a trade, and goes on where "Show all" had stopped', async () => {
+    const first = finished();
+    const many = { ...first, trades: Array.from({ length: 53 }, (_, i) => ({ ...first.trades[0], id: `t${i}`, closedAt: first.trades[0].closedAt - i })) };
+    const { act, ctx, markup } = await page({ ledger: many }, { tradingTab: 'mine' });
+    expect(markup()).toContain('aria-label="Look, Item 1"');
+    await act('trades-all');
+    expect(ctx.focus).toHaveBeenLastCalledWith('[id="trades-rest"]');
+    expect(markup()).toMatch(/<tr id="trades-rest" tabindex="-1">.*id="trade-open-t50"/);
+    expect(markup().split('id="trades-rest"')).toHaveLength(2);
   });
 
   it('says so where they cannot be read, and never that there are none', async () => {
@@ -430,6 +587,19 @@ describe('the alerts', () => {
     expect(api.settings.set.mock.calls.at(-1)).toEqual([{ tradingAlerts: { enabled: true, minutes: 60, minProfit: 50_000, minRoi: 0.025, minConfidence: 'high', minVolume: 100 } }]);
   });
 
+  it('take the limits that are typed along when they are turned on', async () => {
+    const { act, type, api, markup } = await page({}, { tradingTab: 'alerts' });
+    await type('alert-min-profit', '50k');
+    await act('alert-toggle');
+    expect(api.settings.set.mock.calls).toEqual([[{ tradingAlerts: { ...ALERT_DEFAULTS, enabled: true, minProfit: 50_000 } }]]);
+    expect(valueOf(markup(), 'alert-min-profit')).toBe('50000');
+  });
+
+  it('do not promise more of telling once than they can keep', async () => {
+    const { text } = await page({}, { tradingTab: 'alerts' });
+    expect(text()).toContain('While GearScape runs, you hear of the same item again only after 4 hours');
+  });
+
   it('keep the stored value of a field that holds no number', async () => {
     const { act, type, api } = await page({}, { tradingTab: 'alerts' });
     await type('alert-min-profit', 'lots');
@@ -449,12 +619,16 @@ describe('the alerts', () => {
 
 describe('the introduction', () => {
   it('stands on the first visit, is closed for good, and can be read again', async () => {
-    const { act, api, text, markup } = await page();
+    const { act, api, text, markup, ctx } = await page();
     expect(markup().match(/<li class="getrade-intro-point">/g)).toHaveLength(7);
+    expect(text()).not.toContain('Sell above it');
     await act('trading-intro-close');
+    // The button that was clicked is gone: the keyboard goes on from the one in its place.
+    expect(ctx.focus).toHaveBeenLastCalledWith('[id="trading-intro-open"]');
     expect(api.settings.set.mock.calls).toEqual([[{ tradingIntroSeen: true }]]);
     expect(markup()).not.toContain('getrade-intro-point');
     await act('trading-intro-open');
+    expect(ctx.focus).toHaveBeenLastCalledWith('[id="trading-intro-close"]');
     expect(text()).toContain('Break-even');
     await act('trading-intro-close');
     expect(markup()).not.toContain('getrade-intro-point');
@@ -516,6 +690,22 @@ describe('the parts of the page', () => {
     const code = readFileSync('src/renderer/index.js', 'utf8');
     expect(code).toContain("if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();");
     expect(code).toContain("api.on('trading-open', ({ itemId }) => navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))");
+  });
+
+  it('open the alerts for a test alert that is clicked, which is about no item', async () => {
+    for (const none of [null, undefined, 0, '2']) {
+      const made = await page({}, { tradingTab: 'mine' });
+      Object.assign(made.ctx.state, geTrading.opened(none));
+      await made.ctx.reload();
+      expect(made.api.geTrading.item).not.toHaveBeenCalled();
+      expect(made.text()).toContain('Alerts are off');
+    }
+  });
+
+  it('keep the item of an alert that was clicked before the page had been open at all', async () => {
+    const { ctx, text } = await page({}, geTrading.opened(2));
+    expect(ctx.state).toMatchObject({ accountId: ID, picked: 2 });
+    expect(text()).toContain('This trade passes every check');
   });
 
   it('are chosen by tab, the open trades counted', async () => {

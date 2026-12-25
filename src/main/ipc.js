@@ -635,13 +635,14 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     async [CHANNELS.tradingTrades](asked = {}) {
       const channel = CHANNELS.tradingTrades;
       check(isPlainObject(asked), channel, 'an object or nothing');
-      const { itemId = null, all = false } = asked;
+      const { itemId = null, all = false, tradeId = null } = asked;
       check(itemId === null || isItemId(itemId), channel, 'the id of an item or null');
+      check(tradeId === null || isTradeId(tradeId), channel, 'the id of a trade or null');
       check(typeof all === 'boolean', channel, 'all as true or false');
       const id = activeId();
       if (id === null) return null;
       try {
-        return await engines.trading.trades(id, { itemId, all });
+        return await engines.trading.trades(id, { itemId, all, tradeId });
       } catch (error) {
         // By its code alone: the message of a file error names the account.
         console.error('Could not read the recorded trades:', error?.code ?? 'unknown');

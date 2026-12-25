@@ -36,7 +36,7 @@ function suggested(trade, side) {
   return { quantity: trade.figures.held || '', price: sellPrice(trade) ?? '' };
 }
 
-const typedOf = (trade, side, draft) => ({ ...suggested(trade, side), ...(draft?.id === trade.id ? draft[side] : {}) });
+export const typedOf = (trade, side, draft) => ({ ...suggested(trade, side), ...(draft?.id === trade.id ? draft[side] : {}) });
 
 // What is to be recorded: → { quantity, price } | { error: code }
 export function fillOf(trade, side, draft) {
@@ -47,13 +47,19 @@ export function fillOf(trade, side, draft) {
   return price >= 1 ? { quantity, price } : { error: 'bad-price' };
 }
 
+// The amounts as they are read, before they are written down: "1.2k" and "101.355" could be meant otherwise.
+export function readBack(trade, side, draft) {
+  const { error, quantity, price } = fillOf(trade, side, draft);
+  return error === undefined ? html`${formatNumber(quantity)} at ${gp(price)} each is ${gp(quantity * price)}.` : '';
+}
+
 function form(trade, side, state, primary) {
   const typed = typedOf(trade, side, state.fillDraft);
   const buying = side === 'buy';
   return html`<div class="getrade-form" role="group" aria-label="${buying ? 'Record a buy' : 'Record a sale'}">${[
     field({ id: `trade-${side}-quantity`, label: buying ? 'How many you bought' : 'How many you sold', value: typed.quantity, enter: 'trade-record' }),
     field({ id: `trade-${side}-price`, label: 'Price of one (gp)', value: typed.price, enter: 'trade-record' }),
-  ]}${button('trade-record', buying ? 'I bought these' : 'I sold these', { id: `trade-record-${side}`, primary, data: { side } })}<p class="getrade-hint">${buying ? OWN_PRICE : OWN_SALE}</p></div>`;
+  ]}${button('trade-record', buying ? 'I bought these' : 'I sold these', { id: `trade-record-${side}`, primary, data: { side } })}<p class="getrade-hint getrade-read" id="trade-${side}-read">${readBack(trade, side, state.fillDraft)}</p><p class="getrade-hint">${buying ? OWN_PRICE : OWN_SALE}</p></div>`;
 }
 
 const track = (step) => html`<p class="getrade-step-word">Step ${step} of 3</p><ol class="getrade-track">${STEPS.map((name, i) => html`<li class="getrade-step${i + 1 < step ? ' is-past' : ''}"${i + 1 === step ? html` aria-current="step"` : ''}>${name}</li>`)}</ol>`;
@@ -69,7 +75,7 @@ function sellWords(trade) {
   const { held, breakEven } = trade.figures;
   if (held === 0) return html`Everything you bought is sold. Finish the trade, or write down more.`;
   const price = sellPrice(trade);
-  return html`In the game, put in a sell offer for <strong>${formatNumber(held)}</strong> ${trade.name} at <strong>${gp(price)}</strong> each. Anything above ${gp(breakEven)} is a profit.`;
+  return html`In the game, put in a sell offer for <strong>${formatNumber(held)}</strong> ${trade.name} at <strong>${gp(price)}</strong> each. Below ${gp(breakEven)} you lose money.`;
 }
 
 // What the market does to the player's own trade: nothing is said of a price that is not known.
@@ -83,13 +89,13 @@ function marketNote(trade) {
 }
 
 function heldFigures(trade) {
-  const { held, heldCost, breakEven, averageBuy } = trade.figures;
+  const { held, heldCost, breakEven } = trade.figures;
   if (held === 0) return '';
   const price = sellPrice(trade);
   const profit = held * netSell(price, trade) - heldCost;
   return html`<div class="stats-grid">${[
-    stat('Break-even price', gp(breakEven), trade.exempt ? 'Sell above it to make a profit. No tax on this item' : 'Sell above it to make a profit, tax counted in'),
-    stat('You paid on average', gp(averageBuy), `${gp(heldCost)} for the ${formatNumber(held)} you hold`),
+    stat('Break-even price', gp(breakEven), trade.exempt ? 'Below it you lose money. No tax on this item' : 'Below it you lose money, tax counted in'),
+    stat('Average cost', gp(Math.round(heldCost / held)), `${gp(heldCost)} for the ${formatNumber(held)} you hold`),
     stat('Sell price to try', gp(price), trade.now === null ? 'No current price to go by' : `It sells for about ${gp(trade.now.sell)} now`, ' gold'),
     stat('If you sell all of it at that price', exact(profit), 'After tax. Not earned until it is sold', toneOf(profit)),
   ]}</div>`;

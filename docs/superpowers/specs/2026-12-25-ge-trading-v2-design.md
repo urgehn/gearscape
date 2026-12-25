@@ -67,16 +67,21 @@ The 12 best rows are checked with the existing in-memory `/timeseries` cache (24
 - Prices are also held to the volume-weighted middle price of the last two hours on each side.
 - Volumes per hour are the lower of the last 3 hours and the whole day.
 - The same rule is replayed from every half hour of the day. Results: how many of the tries ended in
-  profit (`wins`/`tries`), the share of the planned profit that was kept on average (`kept`, each try held
-  to -1..1), how much of the quantity was bought (`filled`), how often everything was sold (`soldOut`).
+  profit (`wins`/`tries`), what they made on average as a share of the profit planned now (`kept`, each try
+  held to -1..1), how much of the quantity was bought (`filled`), how often everything was sold (`soldOut`).
+  `kept` is measured against the plan of now and not against each try's own: a margin that has only just
+  appeared, or one bulk sale, is then worth what the day made without it.
+- `trend`: how far the price has gone from its level over the day. The lower of the last two hours and the
+  last half hour counts.
 - `expectedProfit` = net x quantity x `kept`. `atRisk` = the loss if everything bought had to be sold at
   once at the low price after tax.
 
 ### 4.3 Recommendation (`src/shared/trading/best.js`)
 
 An item can be recommended only if all of this holds: a margin after tax at the held prices; at least 20
-tries, 60% of them won, 35% of the plan kept; both sides traded within 30 minutes; profit and fill
-confidence at least medium; the expected profit after the 0.1% is worth at least
+tries, 60% of them won, 35% of the plan of now kept; both sides traded within 30 minutes and in the last
+5-minute block; a price that is not 3% or more below its level over the day; the price of the plan within
+the budget; profit and fill confidence at least medium; the expected profit after the 0.1% is worth at least
 `max(1,000, min(10,000, 0.5% of the budget))` gp; it is not in an open trade already; the buy limit is
 not used up. The short list leaves out what can never pass (an open trade, a used-up limit, no 5-minute
 average). The one with the highest expected profit after the 0.1% is the best trade, the next three
@@ -102,8 +107,10 @@ Labels are never called a guarantee. The page says estimates come from past trad
 ### 4.5 What this costs the Wiki
 
 At most 12 extra `/timeseries` requests when a new short list is made. A new one is made with a new set of
-5-minute averages, and when the player changes the budget, the filters or the open trades; an item that was
-on the last list is not asked for again within 10 minutes. Nothing is asked for while the page is closed
+5-minute averages, when the player changes the budget, the filters or the open trades, and once more where
+the first one had to be made from latest prices that were out of date; an item that was on the last list is
+not asked for again within 10 minutes. There is no short list until the hourly volumes are in. The history of
+an item that was picked and could not be fetched is asked for again after 2 minutes at the earliest. Nothing is asked for while the page is closed
 unless the player turned alerts on; then prices are asked for as often as the player chose. The answers stay in the bounded memory cache (at most
 50 series, no-store); nothing is written to disk. No new endpoint is used.
 
@@ -163,9 +170,12 @@ Off by default. A timer in the main process, only while GearScape runs (also min
 unlocked account that can trade, every 15, 30 or 60 minutes. Settings in a key of their own,
 `tradingAlerts`: enabled, minutes, minProfit, minRoi, minConfidence, minVolume. An alert is sent for a
 trade that passes the same rules as the recommendation and the player's own limits. The same item is told
-again only after 4 hours, or when the expected profit is at least 25% better than what was told. The text
+again only after 4 hours, or when the expected profit is at least 25% better than what was told. What was told
+is kept in memory, so this holds while GearScape runs and not across a restart; the page says so. While there
+are no current prices nothing is judged, and the next minute tries again. The text
 names the item, expected profit, prices, both confidence labels, the volume, how old the data is and the
-main risk. A click opens GE Trading. A button sends a test alert. The page says that nothing is checked
+main risk. A click opens the page of the item. A button sends a test alert, whose click leads
+back to the Alerts tab. The page says that nothing is checked
 while GearScape is closed.
 
 ## 7. The page
@@ -189,7 +199,9 @@ Tabs: Find trades, My trades, Alerts.
   active account, the app is unlocked and the account can trade, and checks every argument again.
 - No automatic trading, no recording of market data, no server, no new dependency.
 - New settings are separate keys. The stored bundle `tradingPrefs` keeps its fields.
-- An older version ignores the new keys and files and does not delete them.
+- An older version leaves the files with the trades alone. The two new settings, `tradingAlerts` and
+  `tradingIntroSeen`, are dropped by 2.4.2-beta.10 when it starts: after going back and forth the alerts are
+  off and the introduction shows again. No trade is lost by it.
 
 ## 9. Acceptance
 

@@ -33,8 +33,9 @@ export const lastTrades = ({ highAgeMs, lowAgeMs }, asOf, now) => {
 // it is typed in, and only a text field keeps its caret through that.
 export const field = ({ id, label, value, enter, hint = '' }) => html`<label class="getrade-filter">${label}<input type="text" inputmode="decimal" class="input-full" id="${id}" data-input="${id}" data-enter="${enter}"${enter === 'trade-record' ? html` data-side="${id.split('-')[1]}"` : ''} autocomplete="off" spellcheck="false" value="${value}">${hint === '' ? '' : html`<span class="getrade-hint">${hint}</span>`}</label>`;
 
-export const button = (action, label, { id = action, primary = false, danger = false, small = false, data = {} } = {}) =>
-  html`<button type="button" class="btn${small ? ' btn-sm' : ''}${primary ? ' btn-primary' : ''}${danger ? ' btn-danger' : ''}" id="${id}" data-action="${action}"${Object.entries(data).map(([key, value]) => html` data-${key}="${value}"`)}>${label}</button>`;
+// about: what it is for, said to a screen reader after the label, where the same label stands there many times.
+export const button = (action, label, { id = action, primary = false, danger = false, small = false, data = {}, about = null } = {}) =>
+  html`<button type="button" class="btn${small ? ' btn-sm' : ''}${primary ? ' btn-primary' : ''}${danger ? ' btn-danger' : ''}" id="${id}" data-action="${action}"${Object.entries(data).map(([key, value]) => html` data-${key}="${value}"`)}${about === null ? '' : html` aria-label="${label}, ${about}"`}>${label}</button>`;
 
 // Why a change of the recorded trades was refused, by the code the main process gives.
 const PROBLEMS = {

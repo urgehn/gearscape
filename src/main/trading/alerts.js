@@ -8,23 +8,26 @@ import { alertText, readAlertSettings, tradesToTell } from '../../shared/trading
 const MINUTE_MS = 60 * 1000;
 
 // activeId() → the id of the account in use, or null. look(accountId) → Promise of the trades that
-// pass right now, best first, [] for an account that may not use GE Trading. notify({ itemId, title,
-// body }) → Promise of whether it was shown.
+// pass right now, best first, [] for an account that may not use GE Trading, null while there are no
+// prices of now to judge by. notify({ itemId, title, body }) → Promise of whether it was shown.
 export function createTradeAlerts({ settings, activeId, look, notify, now = Date.now, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval }) {
   let timer = null;
   let lookedAt = null;
   let looking = false;
   const told = new Map(); // account id → { [item id]: { at, expectedProfit } }
 
+  // → Promise of whether there was anything to judge by.
   async function tell(accountId) {
     const trades = await look(accountId);
+    if (trades === null) return false;
     // Another account may have come into use, or the alerts been changed, during the wait.
-    if (activeId() !== accountId) return;
+    if (activeId() !== accountId) return true;
     const before = told.get(accountId) ?? {};
     // The best one alone: the next look tells of the next.
     const [trade] = tradesToTell(trades, readAlertSettings(settings.get()), before, now());
-    if (trade === undefined) return;
+    if (trade === undefined) return true;
     if (await notify({ itemId: trade.id, ...alertText(trade) })) told.set(accountId, { ...before, [trade.id]: { at: now(), expectedProfit: trade.expectedProfit } });
+    return true;
   }
 
   // Runs every minute and mostly does nothing: so a change of the settings needs no word of it, and a
@@ -38,7 +41,9 @@ export function createTradeAlerts({ settings, activeId, look, notify, now = Date
     looking = true;
     lookedAt = at;
     try {
-      await tell(accountId);
+      // Without prices the turn is not used up: the next minute tries again. How soon a price that could
+      // not be fetched is asked for again is up to the data registry, which waits longer each time.
+      if (!(await tell(accountId))) lookedAt = null;
     } catch (error) {
       console.error('Could not look for a trade to tell of:', error?.code ?? 'unknown');
     } finally {

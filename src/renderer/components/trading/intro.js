@@ -6,7 +6,7 @@ const POINTS = [
   ['Best trade', 'The one item GearScape would pick right now, checked against its last 24 hours. Sometimes there is none. Then the best move is to wait.'],
   ['Start trade', 'Makes a page for that trade. GearScape never trades for you: you put in the offers in the game.'],
   ['Write down what you bought', 'How many, and the price you paid. In several goes if it takes that.'],
-  ['Break-even', 'The lowest price that gets your money back after the 2% tax. Sell above it.'],
+  ['Break-even', 'The lowest price that gets your money back after the 2% tax. Below it you lose money.'],
   ['Write down what you sold', 'You see at once what you earned.'],
   ['My trades', 'All your trades and your real profit. Kept on this computer only.'],
   ['Confidence', 'How well past trades support the plan. High is not certain: prices move, and offers may not fill.'],

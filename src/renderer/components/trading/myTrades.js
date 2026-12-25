@@ -37,7 +37,7 @@ function totals({ realized, completed, open, winRate, averageProfit, spentAll, t
 }
 
 const nameCell = (trade) => html`<td><span class="getrade-item">${itemIcon({ name: trade.name, image: trade.icon })}<span class="getrade-name">${trade.name}</span></span></td>`;
-const openButton = (trade, label) => button('trade-open', label, { id: `trade-open-${trade.id}`, small: true, data: { trade: trade.id } });
+const openButton = (trade, label) => button('trade-open', label, { id: `trade-open-${trade.id}`, small: true, data: { trade: trade.id }, about: trade.name });
 
 function openRow(trade) {
   const { held, breakEven, unrealized, bought } = trade.figures;
@@ -52,20 +52,22 @@ const openTrades = (open) => (open.length === 0 ? '' : html`<h2 class="section-t
   open.map(openRow),
 )}`);
 
-function finishedRow(trade, now) {
+// rest: whether the rest of the history begins here, after "Show all".
+function finishedRow(trade, now, rest) {
   const { bought, sold, kept, realized, roi } = trade.figures;
-  if (trade.status === 'cancelled') return html`<tr>${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num" colspan="3">Cancelled, nothing bought</td><td>${openButton(trade, 'Look')}</td></tr>`;
-  return html`<tr>${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num">${formatNumber(bought)} / ${formatNumber(sold)}${kept > 0 ? ` (kept ${formatNumber(kept)})` : ''}</td><td class="num${toneOf(realized)}">${signed(realized)}</td><td class="num">${roi === null ? '' : percent(roi)}</td><td>${openButton(trade, 'Look')}</td></tr>`;
+  const row = rest ? html`<tr id="trades-rest" tabindex="-1">` : html`<tr>`;
+  if (trade.status === 'cancelled') return html`${row}${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num" colspan="3">Cancelled, nothing bought</td><td>${openButton(trade, 'Look')}</td></tr>`;
+  return html`${row}${nameCell(trade)}<td>${formatAge(trade.closedAt, now)}</td><td class="num">${formatNumber(bought)} / ${formatNumber(sold)}${kept > 0 ? ` (kept ${formatNumber(kept)})` : ''}</td><td class="num${toneOf(realized)}">${signed(realized)}</td><td class="num">${roi === null ? '' : percent(roi)}</td><td>${openButton(trade, 'Look')}</td></tr>`;
 }
 
-function finishedTrades({ finished, finishedCount, itemId, statistics }, now) {
+function finishedTrades({ finished, finishedCount, itemId, statistics }, { now, tradesFrom }) {
   if (finishedCount === 0 && itemId === null) return '';
   const options = statistics.items.toSorted((a, b) => a.name.localeCompare(b.name)).map((item) => html`<option value="${item.itemId}"${item.itemId === itemId ? html` selected` : ''}>${item.name}</option>`);
   const choice = html`<label class="getrade-choice">Item <select class="input-full input-inline" id="trades-item" data-input="trades-item"><option value="">All items</option>${options}</select></label>`;
   const more = finishedCount > finished.length ? html`<div class="getrade-more">Showing the last ${formatNumber(finished.length)} of ${formatNumber(finishedCount)}. ${button('trades-all', 'Show all', { small: true })}</div>` : '';
   const rows = finishedCount === 0
     ? html`<p class="getrade-hint">None finished in this item yet.</p>`
-    : table(html`<th>Item</th><th>Finished</th><th class="num">Bought / sold</th><th class="num">Profit</th><th class="num">Return</th><th></th>`, finished.map((trade) => finishedRow(trade, now)));
+    : table(html`<th>Item</th><th>Finished</th><th class="num">Bought / sold</th><th class="num">Profit</th><th class="num">Return</th><th></th>`, finished.map((trade, i) => finishedRow(trade, now, i === tradesFrom)));
   return html`<div class="getrade-best-top"><h2 class="section-title getrade-heading">History</h2>${choice}</div>${rows}${more}`;
 }
 
@@ -77,10 +79,10 @@ function byItem(items) {
   return html`<h2 class="section-title getrade-heading">Item by item</h2>${table(html`<th>Item</th><th class="num">Trades</th><th class="num">With a profit</th><th class="num">Bought / sold</th><th class="num">Profit</th>`, items.slice(0, ITEMS_SHOWN).map(itemRow))}${more}`;
 }
 
-// trades: what geTrading.trades() answered. state: { now, anyItem?, anyFound?, tradeProblem? }.
+// trades: what geTrading.trades() answered. state: { now, anyItem?, anyFound?, tradeProblem?, tradesFrom? }.
 export function myTrades(trades, state) {
   if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. GearScape tries again by itself.');
   const none = trades.open.length === 0 && trades.finishedCount === 0 && trades.itemId === null;
   if (none) return html`${problem(state.tradeProblem)}${emptyState('No trades yet', 'Start one from the best trade, or look up an item below. What you write down stays on this computer.')}${anyItem(state)}`;
-  return html`${problem(state.tradeProblem)}${totals(trades.statistics)}${openTrades(trades.open)}${anyItem(state)}${finishedTrades(trades, state.now)}${byItem(trades.statistics.items)}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
+  return html`${problem(state.tradeProblem)}${totals(trades.statistics)}${openTrades(trades.open)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
 }

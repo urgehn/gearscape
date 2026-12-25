@@ -148,9 +148,10 @@ export function addFill(ledger, tradeId, side, { quantity, price, at }, { now, i
   checkStamp(now, id);
   const trade = openTrade(ledger, tradeId);
   checkAmounts(quantity, price);
-  const time = at ?? now;
-  if (!isTime(time) || time > now) refuse('bad-time');
   const recorded = [...trade.buys, ...trade.sells];
+  // Without a time of its own a fill is the last one so far, also where the clock was set back since.
+  const time = at ?? recorded.reduce((last, fill) => Math.max(last, fill.at), now);
+  if (!isTime(time) || ((at ?? null) !== null && at > now)) refuse('bad-time');
   if (recorded.length >= LEDGER_LIMITS.fills) refuse('full');
 
   const seq = recorded.reduce((last, fill) => Math.max(last, fill.seq), 0) + 1;

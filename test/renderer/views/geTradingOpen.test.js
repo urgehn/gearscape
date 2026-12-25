@@ -471,7 +471,7 @@ describe('the GE Trading page while it is open', () => {
       const held = new Promise((resolve) => {
         deliver = resolve;
       });
-      const { page, seen, asked } = await start({ cached: legacy(), answer: async (name) => (name === 'latest' ? held : averaged(2_400_000)) });
+      const { page, seen, asked } = await start({ cached: legacy(), opensIn: 5000, answer: async (name) => (name === 'latest' ? held : averaged(2_400_000)) });
       expect(asked()).toEqual(['1h', '5m', 'latest']);
       expect(page.markup).toContain('No data yet');
       expect(page.markup).not.toMatch(/getrade-row|Time unknown|ago/);

@@ -45,6 +45,33 @@ describe('checkTrade held to the last 24 hours', () => {
     expect(now === null || now.expectedProfit < now.potentialProfit * 0.35).toBe(true);
   });
 
+  it('holds the profit of now to what the tries of the day really made', () => {
+    // 40 gp between the prices all day, 200 for the last 75 minutes: a try of the day made a tenth of the plan of now.
+    const row = rowOf({ high: 1200, avg5m: avg(1200, LOW, 500, 500), avg1h: avg(1200, LOW, 6000, 6000) });
+    const widened = check(series((i) => avg(i >= 273 ? 1200 : 1040, LOW, 500, 500)), { row });
+    expect(widened).toMatchObject({ wins: 39, tries: 39 });
+    expect(widened.kept).toBeLessThan(0.2);
+    expect(widened.expectedProfit).toBeLessThan(widened.potentialProfit * 0.2);
+    // One large sale far below the price of the day is no margin either.
+    const dumped = check(series((i) => (i === 287 ? avg(1040, 900, 500, 20_000) : avg(1040, LOW, 500, 500))), { row: rowOf({ low: 900, high: 1040, avg5m: avg(1040, 900, 500, 20_000), avg1h: avg(1040, 920, 6000, 25_500) }) });
+    expect(dumped.netPerUnit).toBeGreaterThan(80);
+    expect(dumped.kept).toBeLessThan(0.35);
+    // A day that was better than now is no reason to expect more than the plan of now.
+    const narrowed = check(series((i) => avg(i >= 250 ? HIGH : 1200, LOW, 100, 100)));
+    expect(narrowed.expectedProfit).toBeLessThanOrEqual(narrowed.potentialProfit);
+  });
+
+  it('sees a fall that has only begun, and one that has been there for an hour', () => {
+    const at = (price) => ({ row: rowOf({ low: price, high: price + 100, avg5m: avg(price + 100, price, 100, 100), avg1h: avg(price + 100, price, 1200, 1200) }) });
+    const crashed = check(series((i) => (i >= 274 ? avg(900, 800, 100, 100) : avg(HIGH, LOW, 100, 100))), at(800));
+    expect(crashed.trend).toBeLessThan(-0.15);
+    const begun = check(series((i) => (i >= 283 ? avg(1050, 950, 100, 100) : avg(HIGH, LOW, 100, 100))), at(950));
+    expect(begun.trend).toBeLessThan(-0.04);
+    expect(check(steady()).trend).toBe(0);
+    const risen = check(series((i) => (i >= 283 ? avg(1150, 1050, 100, 100) : avg(HIGH, LOW, 100, 100))), at(1050));
+    expect(risen.trend).toBeGreaterThanOrEqual(0);
+  });
+
   it('loses the tries before a fall, and expects less for it', () => {
     const falling = check(series((i) => avg(HIGH - i, LOW - i, 100, 100)), { row: rowOf({ low: LOW - 287, high: HIGH - 287, avg5m: avg(HIGH - 287, LOW - 287, 100, 100), avg1h: avg(HIGH - 280, LOW - 280, 1200, 1200) }) });
     expect(falling.kept).toBeLessThan(1);

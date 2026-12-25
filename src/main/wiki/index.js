@@ -133,13 +133,14 @@ const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
 // Chromium's cache on disk (noStore). http: the client of the datasets, whose limit on requests
 // under way it then shares.
 // → { get(id, lookback, { maxAgeMs }?) → Promise of what parseTimeseries gives,
-//     held(id, lookback) → the same out of memory, or null: it asks for nothing }
-// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
-// maxAgeMs: how old a copy the caller takes, five minutes where it does not say.
+//     held(id, lookback, { maxAgeMs }?) → the same out of memory, or null: it asks for nothing }
+// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept; the copy
+// it was to replace is, and is held while the request runs. maxAgeMs: how old a copy the caller takes:
+// five minutes where it does not say, and for held() any.
 export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
   // key → { series: the promise, shared by callers that ask while it loads; askedAt; value: what came
-  // of it, null until then }. A Map keeps the order of insertion, so its first key is the one used
-  // longest ago.
+  // of it, until then the copy before it, or null; valueAt: when that was asked for }. A Map keeps the
+  // order of insertion, so its first key is the one used longest ago.
   const entries = new Map();
 
   async function load(id, lookback) {
@@ -151,13 +152,17 @@ export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
     let entry = entries.get(key);
     const age = entry ? now() - entry.askedAt : null;
     if (!entry || age < 0 || age >= maxAgeMs) {
-      entry = { series: load(id, lookback), askedAt: now(), value: null };
-      const asked = entry;
+      const before = entry;
+      const asked = { series: load(id, lookback), askedAt: now(), value: before?.value ?? null, valueAt: before?.valueAt ?? null };
       asked.series.then((value) => {
         asked.value = value;
+        asked.valueAt = asked.askedAt;
       }, () => {
-        if (entries.get(key) === asked) entries.delete(key);
+        if (entries.get(key) !== asked) return;
+        if (asked.value === null) entries.delete(key);
+        else entries.set(key, before);
       });
+      entry = asked;
     }
     // Taken out and put back, to be the newest.
     entries.delete(key);
@@ -166,7 +171,12 @@ export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
     return entry.series;
   }
 
-  const held = (id, lookback) => entries.get(`${id}:${lookback}`)?.value ?? null;
+  function held(id, lookback, { maxAgeMs = Infinity } = {}) {
+    const entry = entries.get(`${id}:${lookback}`);
+    if (!entry || entry.value === null) return null;
+    const age = now() - entry.valueAt;
+    return age >= 0 && age < maxAgeMs ? entry.value : null;
+  }
 
   return { get, held };
 }

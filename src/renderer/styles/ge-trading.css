@@ -183,6 +183,8 @@
 }
 
 .getrade-form > .getrade-hint { flex-basis: 100%; margin: 0; }
+/* Its line stays free while there is nothing to read back, so that the page does not jump while typing. */
+.getrade-form > .getrade-read { min-height: 1.5em; color: var(--text-secondary); }
 
 .getrade-records {
   margin: 0;

@@ -4,7 +4,8 @@
 // what was known by then, and played on through the hours that followed: an offer to buy gets a share of
 // what others sold at its price or lower, for two hours at most; what it got is offered for sale and
 // gets the same share of what others bought at its price or higher; what is left after four hours is
-// sold at once at the low price. How those tries ended is what the plan of now can expect.
+// sold at once at the low price. What those tries made is what the plan of now can expect, and never
+// more: a margin that has only just appeared counts for what the day made without it.
 //
 // It is past trade data and no order book: it cannot see the offers ahead of ours, and tomorrow need not
 // be like today. Pure: no clock and no I/O.
@@ -66,6 +67,21 @@ function perHour(past, side) {
   return Math.min(unitsOf(recent, side) / (recent.length / PER_HOUR), unitsOf(past, side) / (past.length / PER_HOUR));
 }
 
+// The price between the two sides over these points, null where one of them has not traded.
+function midPrice(points) {
+  const [low, high] = [middlePrice(points, LOW), middlePrice(points, HIGH)];
+  return low === null || high === null ? null : (low + high) / 2;
+}
+
+// Where the price has gone from its level over the day, as a share. Of the last two hours and the last half
+// hour the lower one counts: a fall is a fall when it begins, and also when it has gone on for a while.
+function trendOf(history) {
+  const day = midPrice(history);
+  const twoHours = midPrice(history.slice(-MIDDLE_STEPS));
+  const halfHour = midPrice(history.slice(-LAST_STEPS)) ?? twoHours;
+  return (Math.min(twoHours, halfHour) - day) / day;
+}
+
 // The prices the rule gives at the end of `past`. held: { buy, sell } that they must not be better than.
 // → null where one side has not traded in the two hours before.
 function pricesOf(past, risk, held = null) {
@@ -107,10 +123,10 @@ function playOut(points, { buy, sell }, quantity, share, taxed) {
 //   hours: { buy, sell }, volumePerHour: { low, high }, trend,
 //   tries, wins, kept, traded, filled, soldOut }
 // bound: what held the quantity back (boundOf). share: of the trades of others that was counted on.
-// tries: how many were made; wins: those that ended with a profit; kept: the share of the planned profit
-// that was left on average, each try held to -1..1 and one that had no profit to plan for counted as 0;
-// traded: the tries that did plan one; filled: how much of the quantity those bought; soldOut: how many
-// of those sold everything. trend: the price of the last two hours against that of the day, as a share.
+// tries: how many were made; wins: those that ended with a profit; kept: what they made on average, as a
+// share of the profit planned now, each try held to -1..1 and one that had no profit to plan for counted
+// as 0; traded: the tries that did plan one; filled: how much of the quantity those bought; soldOut: how
+// many of those sold everything. trend: see trendOf().
 export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = Infinity, risk, limitLeft = row.limitLeft }) {
   const day = dayOf(points, now);
   const first = day.findIndex((point) => point !== null);
@@ -125,6 +141,7 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
   const share = shareOf(netPerUnit);
   const bounds = { price: plan.buy, budget, limit: limitLeft, maxPerItem };
   const quantity = realisticQuantity({ ...volumePerHour, ...bounds, share });
+  const potentialProfit = netPerUnit * quantity;
 
   let tries = 0;
   let wins = 0;
@@ -142,13 +159,10 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
     filled += bought / quantity;
     if (bought > 0 && left === 0) soldOut += 1;
     if (profit > 0) wins += 1;
-    kept += between(profit / (net * quantity), -1, 1);
+    if (potentialProfit > 0) kept += between(profit / potentialProfit, -1, 1);
   }
 
-  const potentialProfit = netPerUnit * quantity;
   const keptShare = tries > 0 ? kept / tries : 0;
-  const dayPrice = (middlePrice(history, LOW) + middlePrice(history, HIGH)) / 2;
-  const recent = history.slice(-MIDDLE_STEPS);
   return {
     buy: plan.buy,
     sell: plan.sell,
@@ -165,7 +179,7 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
     atRisk: Math.max(0, plan.buy - netSell(Math.floor(Math.min(row.lowNow, lastPrice(history, LOW) ?? Infinity)), taxed)) * quantity,
     hours: fillHours(quantity, volumePerHour.low, volumePerHour.high, share),
     volumePerHour,
-    trend: ((middlePrice(recent, LOW) + middlePrice(recent, HIGH)) / 2 - dayPrice) / dayPrice,
+    trend: trendOf(history),
     tries,
     wins,
     kept: keptShare,

@@ -1651,6 +1651,42 @@ describe('createTimeseriesCache', () => {
     expect(http.getJson).toHaveBeenCalledTimes(3);
   });
 
+  it('goes on holding the earlier copy while a newer one is on its way, and where it does not come', async () => {
+    const { cache, http, clock } = make();
+    await cache.get(2, '24h');
+    clock.now = T0 + 6 * MINUTE;
+    const newer = { timestep: 300, data: [{ ...answer.data[0], timestamp: 20 }] };
+    let settle;
+    http.getJson.mockImplementationOnce(() => new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+    const failing = cache.get(2, '24h');
+    expect(cache.held(2, '24h')).toEqual(series);
+    settle.reject(new Error('offline'));
+    await expect(failing).rejects.toThrow('offline');
+    expect(cache.held(2, '24h')).toEqual(series);
+    // The failed answer is not taken for a copy: who wants a newer one asks again, who does not gets the old one.
+    expect(await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE })).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+    http.getJson.mockResolvedValueOnce(newer);
+    expect((await cache.get(2, '24h')).points[0].timestamp).toBe(20);
+    expect(cache.held(2, '24h').points[0].timestamp).toBe(20);
+  });
+
+  it('holds a copy for a caller that says how old it may be no longer than that', async () => {
+    const { cache, http, clock } = make();
+    await cache.get(2, '24h');
+    clock.now = T0 + 20 * MINUTE - 1;
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toEqual(series);
+    clock.now = T0 + 20 * MINUTE;
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
+    expect(cache.held(2, '24h')).toEqual(series);
+    // A request that fails does not make the copy it was to replace any younger.
+    http.getJson.mockRejectedValueOnce(new Error('offline'));
+    const failing = cache.get(2, '24h');
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
+    await expect(failing).rejects.toThrow('offline');
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
+  });
+
   it('evicts the least recently used entry past max', async () => {
     const { cache, http } = make({ max: 2 });
 

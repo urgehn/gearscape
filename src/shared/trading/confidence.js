@@ -17,7 +17,8 @@ const THIN_VOLUME = 30;
 const LOPSIDED = 5;
 // The 5-minute averages leave less than half of the margin of the latest prices.
 const WIDE_GAP = 0.5;
-// The price is this far below its level over the day: a trade that buys now buys into a fall.
+// The price is this far below its level over the day: a trade that buys now buys into a fall. The check
+// against the last 24 hours cannot see that, since its tries began before the fall did.
 export const FALLING = -0.03;
 
 // What the check against the last 24 hours has to give for a label.
@@ -52,6 +53,9 @@ const gapFactor = (gap) => (gap >= WIDE_GAP
   : factor(true, 'The latest price and the 5-minute average agree'));
 
 const timesAsMany = (low, high) => (Math.min(low, high) > 0 ? Math.max(low, high) / Math.min(low, high) : Infinity);
+const averagesFactor = (averaged, gap) => (averaged
+  ? gapFactor(gap)
+  : factor(false, 'It did not trade on both sides in the last 5-minute block, so its prices could not be checked'));
 const lopsided = (low, high) => timesAsMany(low, high) > LOPSIDED;
 // Which side is the slow one tells the player where the wait will be.
 function sidesFactor(low, high) {
@@ -77,7 +81,7 @@ export function listConfidence({ ages, gap, averaged, hourNet, low, high, quanti
   const doubted = !averaged || worstAge(ages) > USABLE_MS || gap >= WIDE_GAP || (volumes && !(hourNet > 0));
   const profit = [
     ageFactor(ages),
-    averaged ? gapFactor(gap) : factor(false, 'It did not trade on both sides in the last 5-minute block, so its prices could not be checked'),
+    averagesFactor(averaged, gap),
     ...(volumes ? [factor(hourNet > 0, hourNet > 0 ? 'There is a profit in it at the prices of the last hour too' : 'At the prices of the last hour there is no profit in it')] : []),
     UNCHECKED,
   ];
@@ -110,15 +114,15 @@ function levelOf(meets) {
   return meets(DEMANDS.medium) ? 'medium' : 'low';
 }
 
-// ages, gap, limit, limitLeft: of the row (signals.js). check: what checkTrade() gives.
-export function checkedConfidence({ ages, gap, limit, limitLeft = limit, affordable = true }, check) {
+// ages, gap, averaged, limit, limitLeft: of the row (signals.js). check: what checkTrade() gives.
+export function checkedConfidence({ ages, gap, averaged = true, limit, limitLeft = limit, affordable = true }, check) {
   const { tries, wins, kept, traded, filled, soldOut, volumePerHour: { low, high }, trend, quantity, netPerUnit } = check;
   const won = tries > 0 ? wins / tries : 0;
   const sold = traded > 0 ? soldOut / traded : 0;
   const age = worstAge(ages);
 
   let profit = levelOf((demand) => won >= demand.won && kept >= demand.kept);
-  if (age > USABLE_MS) profit = 'low';
+  if (age > USABLE_MS || !averaged) profit = 'low';
   else if (age > FRESH_MS) profit = lowerLevel(profit, 'medium');
   if (gap >= WIDE_GAP) profit = stepDown(profit);
   if (trend <= FALLING) profit = stepDown(profit);
@@ -130,9 +134,9 @@ export function checkedConfidence({ ages, gap, limit, limitLeft = limit, afforda
   return {
     profit: { level: profit, factors: [
       factor(won >= DEMANDS.medium.won, `Started at ${formatNumber(tries)} moments of the last 24 hours, this trade would have made a profit ${formatNumber(wins)} times`),
-      factor(kept >= DEMANDS.medium.kept, `On average ${percent(Math.max(0, kept))} of the planned profit was left`),
+      factor(kept >= DEMANDS.medium.kept, `On average they made ${percent(Math.max(0, kept))} of the profit planned now`),
       ageFactor(ages),
-      gapFactor(gap),
+      averagesFactor(averaged, gap),
       ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} below its level over the day`)] : []),
     ] },
     fill: { level: fill, factors: [

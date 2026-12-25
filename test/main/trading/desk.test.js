@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LedgerError, addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
 import { ALERT_DEFAULTS } from '../../../src/shared/trading/alerts.js';
+import { createDatasets } from '../../../src/main/wiki/index.js';
 import { MINUTE, NOW } from '../../shared/trading/data.js';
 import { ID, holding, settle, specs, world } from './world.js';
 
@@ -64,6 +65,57 @@ describe('the best trade of the desk', () => {
     data['prices-5m'] = { ...data['prices-5m'], fetchedAt: clock.now };
     data.prices.value = Object.fromEntries(Object.entries(data.prices.value).map(([id, entry]) => [id, { ...entry, highTime: clock.now / 1000 - 60, lowTime: clock.now / 1000 - 60 }]));
     expect((await desk.view(ID)).best.state).toBe('ready');
+  });
+
+  it('waits for the hourly volumes, and calls nothing bad before they are in', async () => {
+    const { desk, data, asked } = world();
+    const volumes = data['prices-1h'];
+    data['prices-1h'] = null;
+    const early = await desk.view(ID);
+    expect(early.rows).toHaveLength(3);
+    expect(early.best).toMatchObject({ state: 'paused', best: null, reason: null });
+    expect(asked()).toEqual([]);
+    data['prices-1h'] = volumes;
+    expect((await desk.view(ID)).best.state).toBe('ready');
+  });
+
+  it('is chosen again once the latest prices are in, where it was chosen by old ones, and once only', async () => {
+    const { desk, data, state, clock, asked } = world();
+    const now = data.prices.value;
+    // The first three prices are from before a rise: nothing to earn at them.
+    data.prices = { ...data.prices, value: Object.fromEntries(Object.entries(now).map(([id, entry]) => [id, { ...entry, low: 1190, high: 1200 }])) };
+    state.stale.add('prices');
+    expect((await desk.view(ID)).best.state).toBe('none');
+    const before = asked().length;
+
+    data.prices = { value: now, fetchedAt: clock.now + 1 };
+    state.stale.clear();
+    expect((await desk.view(ID)).best).toMatchObject({ state: 'ready', best: { id: 1 } });
+    expect(asked().length).toBe(before + 3);
+    state.stale.add('prices');
+    await desk.view(ID);
+    state.stale.clear();
+    await desk.view(ID);
+    expect(asked().length).toBe(before + 3);
+  });
+
+  it('is chosen again once the list of items is in', async () => {
+    const { desk, data, clock } = world();
+    const { mapping } = data;
+    data.mapping = null;
+    expect((await desk.view(ID)).best.state).toBe('none');
+    data.mapping = { ...mapping, fetchedAt: clock.now + 1 };
+    expect((await desk.view(ID)).best.state).toBe('ready');
+  });
+
+  it('takes no history for the last day of an item that is too old to be that', async () => {
+    const { desk, timeseries } = world();
+    await desk.view(ID);
+    for (const [, lookback, options] of timeseries.held.mock.calls) {
+      expect(lookback).toBe('24h');
+      expect(options.maxAgeMs).toBeLessThanOrEqual(30 * MINUTE);
+    }
+    expect(timeseries.held).toHaveBeenCalled();
   });
 
   it('is paused with the list, and asks for no history then', async () => {
@@ -151,6 +203,28 @@ describe('one item', () => {
     offline.state.broken.add(1);
     const answer = await offline.desk.item(ID, 1);
     expect(answer).toMatchObject({ trade: null, verdict: { good: false, code: 'unchecked' }, prices: { buy: expect.any(Number), sell: expect.any(Number) } });
+  });
+
+  it('asks for a history that failed again after a while, not at every reload of the page', async () => {
+    const { desk, state, asked, clock } = world();
+    state.broken.add(1);
+    for (let i = 0; i < 4; i += 1) {
+      expect((await desk.item(ID, 1)).verdict.code).toBe('unchecked');
+      clock.now += 20_000;
+    }
+    expect(asked()).toEqual([1]);
+    state.broken.clear();
+    clock.now += MINUTE;
+    expect((await desk.item(ID, 1)).verdict.good).toBe(true);
+    expect(asked()).toEqual([1, 1]);
+  });
+
+  it('names the prices of the plan, where there is one', async () => {
+    // The last ones were sold cheaper than they have been all day.
+    const { desk } = world({ items: [{ ...specs(1)[0], low: 960, past: { low: 1000, high: 1200 } }] });
+    const { prices, trade } = await desk.item(ID, 1);
+    expect(trade.buy).toBeGreaterThanOrEqual(1000);
+    expect(prices).toEqual({ buy: trade.buy, sell: trade.sell });
   });
 
   it('is null for one the game does not trade', async () => {
@@ -257,6 +331,15 @@ describe('the recorded trades', () => {
     expect(one.finished.every(({ itemId }) => itemId === 2)).toBe(true);
     expect(one.statistics.completed).toBe(60);
     expect((await desk.trades(ID, { all: true })).finished).toHaveLength(60);
+
+    // The one that is open on the page is always there, whatever the history is narrowed to.
+    const shown = async (options) => (await desk.trades(ID, options)).finished.map(({ id }) => id);
+    expect((await shown({ itemId: 2, tradeId: 't0' })).at(-1)).toBe('t0');
+    expect(await shown({ itemId: 2, tradeId: 't0' })).toHaveLength(31);
+    expect(await shown({ tradeId: 't3' })).toHaveLength(51);
+    expect(await shown({ tradeId: 't59' })).toHaveLength(50);
+    expect(await shown({ tradeId: 'gone' })).toHaveLength(50);
+    expect(await desk.trades(ID, { itemId: 2, tradeId: 't0' })).toMatchObject({ finishedCount: 30, itemId: 2 });
   });
 });
 
@@ -269,11 +352,45 @@ describe('look, for the alerts', () => {
     clearTimeout(late);
   });
 
-  it('gives none to an account that may not use it, or while there is no current list', async () => {
+  it('gives none to an account that may not use it, or where nothing is good enough', async () => {
     expect(await world({ mode: 'ironman' }).desk.look(ID)).toEqual([]);
     expect(await world({ unlocked: false }).desk.look(ID)).toEqual([]);
-    const paused = world();
-    paused.data['prices-5m'] = null;
-    expect(await paused.desk.look(ID)).toEqual([]);
+    expect(await world({ prefs: { minProfit: 1_000_000 } }).desk.look(ID)).toEqual([]);
+  });
+
+  it('says that it cannot tell while there is no list, or only one by old prices', async () => {
+    for (const missing of ['prices-5m', 'prices-1h', 'prices']) {
+      const paused = world();
+      paused.data[missing] = null;
+      expect(await paused.desk.look(ID), missing).toBeNull();
+    }
+    const old = world();
+    old.state.stale.add('prices');
+    expect(await old.desk.look(ID)).toBeNull();
+  });
+
+  // The registry of the app itself, whose copies run out: every download takes a moment, and that of the
+  // latest prices the longest.
+  it('judges by prices of now, also when nothing else has asked for any since the last look', async () => {
+    const good = world({ items: specs(4) });
+    const { clock } = good;
+    const at = (value) => Object.fromEntries(Object.entries(value).map(([id, entry]) => [id, { ...entry, highTime: Math.floor(clock.now / 1000) - 60, lowTime: Math.floor(clock.now / 1000) - 60 }]));
+    const after = (ms, make) => () => new Promise((resolve) => { setTimeout(() => resolve(make()), ms); });
+    const defs = {
+      mapping: { ttlMs: 24 * 60 * MINUTE, load: async () => good.data.mapping.value },
+      prices: { ttlMs: 5 * MINUTE, load: after(40, () => at(good.data.prices.value)) },
+      'prices-1h': { ttlMs: 60 * MINUTE, load: after(5, () => good.data['prices-1h'].value) },
+      'prices-5m': { ttlMs: 5 * MINUTE, load: after(5, () => good.data['prices-5m'].value) },
+    };
+    const registry = createDatasets({ http: {}, cache: { get: async () => null, set: async () => {}, remove: async () => {} }, now: () => clock.now, defs });
+    const read = async (names, options) => Object.fromEntries(await Promise.all(names.map(async (name) => [name, await registry.get(name, options)])));
+    const { desk, clock: moving } = world({ items: specs(4), source: { read, status: registry.status } });
+    for (let i = 0; i < 4; i += 1) {
+      const found = await desk.look(ID);
+      expect(found.map(({ id }) => id), `look ${i}`).toEqual([1, 2, 3, 4]);
+      expect(Math.max(found[0].freshness.highAgeMs, found[0].freshness.lowAgeMs)).toBeLessThan(2 * MINUTE);
+      clock.now += 60 * MINUTE;
+      moving.now += 60 * MINUTE;
+    }
   });
 });

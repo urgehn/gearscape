@@ -143,7 +143,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     item: callWith(CHANNELS.tradingItem),
     // Items by a part of their name. → [{ id, name, icon }], or as get().
     search: callWith(CHANNELS.tradingSearch),
-    // The trades the player recorded. payload: { itemId?, all? } or nothing.
+    // The trades the player recorded. payload: { itemId?, all?, tradeId? } or nothing; tradeId: one that is
+    // in the answer whatever the others leave out.
     // → { accountId, open, finished, finishedCount, itemId, statistics } | { error: 'unavailable' }, or as get().
     trades: callWith(CHANNELS.tradingTrades),
     // Each change names the account it is for: { accountId, … }. → { trade } | { error: code } | null when

@@ -3,8 +3,8 @@
 // be the best trade right now or one of the alternatives. Where none passes, that is the answer: a
 // margin on paper is mostly no good trade (the design of 2.0, section 3).
 
-import { formatDuration, formatNumber } from '../format.js';
-import { DEMANDS, USABLE_MS, atLeast, checkedConfidence, lowerLevel } from './confidence.js';
+import { formatNumber } from '../format.js';
+import { DEMANDS, FALLING, USABLE_MS, atLeast, checkedConfidence, lowerLevel } from './confidence.js';
 import { CAPITAL_COST } from './rules.js';
 
 // How many rows are checked: each costs one request for a price history.
@@ -29,8 +29,11 @@ const REFUSALS = Object.freeze({
   limit: ['You have used up its buy limit for now.', 'You have used up their buy limits for now.'],
   unchecked: ['Its last 24 hours could not be checked.', 'Their last 24 hours could not be checked.'],
   silent: ['It has not traded on both sides in the last two hours.', 'They have not traded on both sides in the last two hours.'],
+  unaveraged: ['It did not trade on both sides in the last few minutes, so its prices could not be checked.', 'They did not trade on both sides in the last few minutes, so their prices could not be checked.'],
   margin: ['At careful prices there is no profit left after tax.', 'At careful prices there was no profit left after tax.'],
   old: ['Its last trades are too old to go by.', 'Their last trades are too old to go by.'],
+  falling: ['Its price is falling, so it may be worth less by the time you sell.', 'Their prices are falling, so they may be worth less by the time you sell.'],
+  gap: ['The 5-minute average does not bear out its latest price.', 'Their 5-minute averages do not bear out their latest prices.'],
   history: ['It would not have held up: over the last 24 hours too few such trades made a profit, or too little of it was left.', 'They would not have held up over the last 24 hours: too few such trades made a profit, or too little of it was left.'],
   fill: ['It is not likely that all of it can be bought and sold in time.', 'It is not likely that they can be bought and sold in time.'],
   small: ['The profit to expect is too small for the money and the time.', 'The profit to expect was too small for the money and the time.'],
@@ -39,19 +42,25 @@ const REFUSALS = Object.freeze({
 // What a checked trade is worth: the profit to expect less the charge for the money it ties up.
 export const worthOf = (check) => check.expectedProfit - check.capital * CAPITAL_COST;
 
+// What one costs: at the price of the plan where there is one, which can be above the last cheap sale.
+const priceOf = (row, check) => check?.buy ?? row.buy;
+
 function refusalOf(row, check, labels, { budget, open }) {
   if (open.has(row.id)) return 'open';
   if (row.limitLeft === 0) return 'limit';
-  if (row.buy > budget) return 'budget';
+  if (priceOf(row, check) > budget) return 'budget';
   if (check === undefined) return 'unchecked';
   if (check === null) return 'silent';
   if (!(check.netPerUnit > 0)) return 'margin';
   const { highAgeMs, lowAgeMs } = row.freshness;
   if (highAgeMs === null || lowAgeMs === null || Math.max(highAgeMs, lowAgeMs) > USABLE_MS) return 'old';
+  if (!row.averaged) return 'unaveraged';
   if (check.quantity < 1) return 'fill';
   if (check.tries < MIN_TRIES || check.wins / check.tries < DEMANDS.medium.won || check.kept < DEMANDS.medium.kept) return 'history';
+  if (check.trend <= FALLING) return 'falling';
   if (!atLeast(labels.fill.level, 'medium')) return 'fill';
-  if (!atLeast(labels.profit.level, 'medium')) return 'history';
+  // The day was good enough and the price holds: what is left to lower the label is the gap.
+  if (!atLeast(labels.profit.level, 'medium')) return 'gap';
   return worthOf(check) < leastWorth(budget) ? 'small' : null;
 }
 
@@ -59,14 +68,19 @@ function refusalOf(row, check, labels, { budget, open }) {
 // → { good, code, text, profitConfidence, fillConfidence }; code and text say why not, null for a good one.
 export function judge(row, check, { budget = Infinity, open = NONE_OPEN } = {}) {
   const labels = check
-    ? checkedConfidence({ ages: { high: row.freshness.highAgeMs, low: row.freshness.lowAgeMs }, gap: row.gap, limit: row.geLimit, limitLeft: row.limitLeft, affordable: row.buy <= budget }, check)
+    ? checkedConfidence({ ages: { high: row.freshness.highAgeMs, low: row.freshness.lowAgeMs }, gap: row.gap, averaged: row.averaged, limit: row.geLimit, limitLeft: row.limitLeft, affordable: priceOf(row, check) <= budget }, check)
     : { profit: row.profitConfidence, fill: row.fillConfidence };
   const code = refusalOf(row, check, labels, { budget, open });
   return { good: code === null, code, text: code === null ? null : REFUSALS[code][0], profitConfidence: labels.profit, fillConfidence: labels.fill };
 }
 
 const gp = (value) => `${formatNumber(value)} gp`;
-const hoursText = (hours) => formatDuration(Math.ceil(hours * 60) * 60 * 1000);
+// "45 min", "2 h", "1 h 30 min": the player plans by it, so it is not cut down to whole hours.
+function hoursText(hours) {
+  const minutes = Math.max(1, Math.ceil(hours * 60 - 1e-6));
+  const rest = minutes % 60;
+  return [...(minutes >= 60 ? [`${Math.floor(minutes / 60)} h`] : []), ...(rest > 0 ? [`${rest} min`] : [])].join(' ');
+}
 
 // Why it is so many and no more.
 const SIZES = Object.freeze({
@@ -117,7 +131,7 @@ export function describeTrade(row, check, verdict) {
   };
 }
 
-const NOTHING_LISTED = 'No item within your budget and filters has a profit after tax and trades often enough.';
+const NOTHING_LISTED = 'No item within your budget and filters looks good enough right now. Items you already trade in, or whose buy limit you have used up, are left out.';
 const NOT_CHECKED = 'The price history of the best candidates could not be fetched, so none of them can be recommended.';
 
 function reasonOf(refused, checked) {

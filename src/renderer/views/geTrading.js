@@ -75,7 +75,7 @@ const PAUSED_TITLE = 'Flips are paused';
 const PAUSED_TEXT = 'They come back by themselves once there are current 5-minute averages.';
 // Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
 const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
-const ALL_FLIPS_TEXT = 'A quick estimate of every item. Only the trades above are checked against their last 24 hours.';
+const ALL_FLIPS_TEXT = 'A quick estimate of every item. Only the best few are checked against their last 24 hours.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
 const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Loosen the filters or try another risk level, then look again.';
 
@@ -113,8 +113,9 @@ function averagesState(data) {
 }
 const isPaused = (data) => averagesState(data) !== 'ready';
 const searchOf = (state) => (typeof state?.tradingSearch === 'string' ? state.tradingSearch.trim() : '');
-// The items that are recommended: only they passed the check, whatever their place in the list.
-const recommended = (data) => new Set([data?.best?.best, ...(data?.best?.alternatives ?? [])].filter(Boolean).map(({ id }) => id));
+// The items that are recommended, each with the confidence the check gave it: only they passed it, whatever
+// their place in the list, and their row says the same of them as the card above it.
+const recommended = (data) => new Map([data?.best?.best, ...(data?.best?.alternatives ?? [])].filter(Boolean).map(({ id, confidence }) => [id, confidence]));
 
 // --- Which rows ---------------------------------------------------------------------------------
 
@@ -166,7 +167,7 @@ function rowOf({ row, rank }, { asOf, now, chart, best }) {
   const charted = open ? html`<tr class="getrade-chart"><td></td><td colspan="${COLUMNS - 1}"><div id="trading-chart">${chartBody(chart, now)}</div></td></tr>` : '';
   const top = best.has(row.id);
   const caveats = row.caveats.length === 0 ? '' : html`<div class="getrade-caveats"><span class="getrade-watch-out">Watch out</span> ${row.caveats.join(' · ')}</div>`;
-  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}"${top ? html` title="Recommended above"` : ''}>#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${row.volumeHigh === null ? 'Unknown' : html`${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}`}</td><td>${tradeAge(row, asOf, now)}</td><td>${levelBadge(row.confidence)}</td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
+  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}"${top ? html` title="Recommended above"` : ''}>#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${row.volumeHigh === null ? 'Unknown' : html`${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}`}</td><td>${tradeAge(row, asOf, now)}</td><td>${levelBadge(best.get(row.id) ?? row.confidence)}</td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
 const head = (outdated) => html`<thead><tr><th title="Best first. Items without recent 5-minute averages of their own come last">Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / sells in the last hour, a rough guide from past trades: not order-book depth, not a live quote and not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. Low where an item has no recent 5-minute averages of its own. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
@@ -296,16 +297,31 @@ async function markMissingData(api, answer) {
   return mapping?.fetchedAt === null ? { ...answer, mappingMissing: true } : answer;
 }
 
+// The recorded trades, with the one that is open whatever item the history is narrowed to. Where nothing is
+// left of that item, all of them.
+async function tradesFor(api, state) {
+  const { openTrade, tradesItem } = state;
+  const ask = (itemId) => api.geTrading.trades({ itemId: itemId ?? null, all: state.tradesAll === true, tradeId: openTrade ?? null });
+  let trades = await ask(tradesItem);
+  if (!Array.isArray(trades?.open)) return trades;
+  if (tradesItem !== undefined && state.tradesItem === tradesItem && !trades.statistics.items.some(({ itemId }) => itemId === tradesItem)) {
+    delete state.tradesItem;
+    trades = await ask();
+  }
+  // A trade that is no longer there (deleted, or of another file) leaves the list. One that was opened
+  // while this answer was on its way was not asked for.
+  if (openTrade !== undefined && state.openTrade === openTrade && openTradeOf({ trades }, state) === undefined) delete state.openTrade;
+  return trades;
+}
+
 // What the page on screen needs beside the list: the recorded trades, and the item that was picked. The
 // answer itself where it needs neither, or the account may have neither.
 async function withPages(api, state, answer) {
   if (!isRecord(answer) || answer.locked === true || answer.ironman === true) return answer;
   const [trades, picked] = await Promise.all([
-    tabOf(state) === 'mine' || state.openTrade !== undefined ? api.geTrading.trades({ itemId: state.tradesItem ?? null, all: state.tradesAll === true }) : undefined,
+    tabOf(state) === 'mine' || state.openTrade !== undefined ? tradesFor(api, state) : undefined,
     state.picked === undefined ? undefined : api.geTrading.item({ itemId: state.picked }),
   ]);
-  // A trade that is no longer there (deleted, or of another file) leaves the list.
-  if (Array.isArray(trades?.open) && openTradeOf({ trades }, state) === undefined) delete state.openTrade;
   return trades === undefined && picked === undefined ? answer : { ...answer, ...(trades === undefined ? {} : { trades }), ...(picked === undefined ? {} : { picked: isRecord(picked) && isRecord(picked.item) ? picked : null }) };
 }
 
@@ -366,9 +382,10 @@ const view = {
     return { tradingTab: undefined, ...closedPages() };
   },
 
-  // What a trade alert that was clicked merges into its state: the page of its item.
+  // What a trade alert that was clicked merges into its state: the page of its item. The test alert is about
+  // none, and leads back to where it was sent from.
   opened(itemId) {
-    return { ...view.home(), picked: itemId };
+    return Number.isInteger(itemId) && itemId > 0 ? { ...view.home(), picked: itemId } : { ...view.home(), tradingTab: 'alerts' };
   },
 
   // The item or the trade that is open, with the way back.
@@ -391,10 +408,11 @@ const view = {
       accountId = (await api.accounts.state())?.activeId ?? null;
       if (accountId === before) break;
     }
-    if (state.accountId !== accountId) {
+    // The first load has no account to compare with, and may come with something to open (an alert).
+    if (state.accountId !== undefined && state.accountId !== accountId) {
       for (const field of ACCOUNT_FIELDS) delete state[field];
-      state.accountId = accountId;
     }
+    state.accountId = accountId;
     // A row that is no longer listed is not open. A pause lists none, and its rows come back.
     const pausedHere = isRecord(answer?.averages) && isPaused(answer);
     if (state.chart !== undefined && !pausedHere && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
@@ -403,7 +421,7 @@ const view = {
 
   // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, filterDraft?, chart?: { id, lookback, series? },
   //          tradingTab?, picked?: item id, openTrade?: trade id, tradeProblem?: code, askDelete?: trade id,
-  //          fillDraft?: { id, buy?, sell? }, tradesItem?, tradesAll?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen? }
+  //          fillDraft?: { id, buy?, sell? }, tradesItem?, tradesAll?, tradesFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen? }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
     // A limit of the account, not a lock: no word of buying.

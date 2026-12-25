@@ -109,6 +109,17 @@ describe('trade alerts', () => {
     error.mockRestore();
   });
 
+  it('look again at the next minute where there was nothing to judge by yet', async () => {
+    const { alerts, look, notify, pass } = world();
+    look.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    alerts.start();
+    await pass(3);
+    expect(look).toHaveBeenCalledTimes(3);
+    expect(notify).toHaveBeenCalledTimes(1);
+    await pass(14);
+    expect(look).toHaveBeenCalledTimes(3);
+  });
+
   it('tell again of a trade whose notification could not be shown', async () => {
     const { alerts, notify, pass } = world();
     notify.mockResolvedValueOnce(false);
