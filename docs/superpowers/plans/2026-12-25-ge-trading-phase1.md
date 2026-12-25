@@ -24,6 +24,7 @@
 - **Line endings:** new files are LF (`.gitattributes` `* text=auto eol=lf` already covers them). No `.gitattributes` edit needed.
 - **Tests:** Vitest, node env (NO DOM — render to HTML strings and assert on them; fake any element you must touch). New test files end in `.test.js`. New GE/trading tests MUST be sidecar-free (no `fullTables`/`withEvidence`/`readSidecar`/`readSlayerTables`/`readFullTables` calls) so they run in both `npm test` and `npm run test:ci`; do NOT touch `vitest.ci.config.mjs` or the `LICENSED_TESTS` length-13 invariant. Baseline suite on this branch: 6515 full / 6238 CI test cases — both must rise by the number of new cases.
 - **Commands run plainly** (the host `rtk` hook can abort `&&` chains): `npm test`, `npm run test:ci`, `npm run build`, `npm run smoke`, `npx vitest run <file>` from the worktree root.
+- **Worktree test environment** (established 2026-12-25): this worktree needed `npm ci` to install a declared-but-missing `js-yaml`; it is now installed and `package-lock.json` is unchanged. The licensed wiki-evidence sidecar exists only in the MAIN repo, so a full `npm test` in this worktree needs `GEARSCAPE_WIKI_EVIDENCE=E:/Koding/gearscape-electron/evidence/wiki-evidence.json` set at run time (the harness reads the sidecar; never open it yourself). For routine per-task checks use `npm run test:ci`, which excludes the 13 licensed suites and needs no sidecar. The recon's "6515" was a `vitest list` undercount; the real full suite is ~8670+ cases — treat the count printed by a clean `npm test` run as the live baseline, and require it to rise by exactly the new cases a task adds.
 - **Commit trailer:** every commit ends with `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`.
 
 ## Review Focus
@@ -99,7 +100,7 @@ Input classes the spec implies that a reasonable user will hit; each has its tes
   - exempt: `sellTax(1000, { exempt: true }) === 0`.
   - non-finite / negative: `sellTax(NaN) === 0`, `sellTax(Infinity) === 0`.
   - large (over 32-bit) price handled without overflow: `sellTax(3_000_000_000) === 5_000_000`.
-  - `netSell(1000) === 980`; `scenarioProfit(500, 1000) === 480`; `scenarioProfit(1000, 500) === -520`; `roi(500, 1000)` ≈ `0.96`; `scenarioProfit(null, 1000) === null`; `roi(0, 1000) === null`.
+  - `netSell(1000) === 980`; `scenarioProfit(500, 1000) === 480`; `scenarioProfit(1000, 500) === -510` (= `netSell(500) − 1000` = `490 − 1000`); `roi(500, 1000)` ≈ `0.96`; `roi(1000, 500) === -0.51`; `scenarioProfit(null, 1000) === null`; `roi(0, 1000) === null`.
 - [ ] **Step 2: Run the test to verify it fails** — `npx vitest run test/shared/ge.test.js`. Expected: FAIL (module not found).
 - [ ] **Step 3: Implement `src/shared/ge.js`** with the four functions above. Pure; no imports needed. No bitwise operators.
 - [ ] **Step 4: Run the test to verify it passes.**
