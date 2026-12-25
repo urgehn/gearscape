@@ -30,8 +30,8 @@ const COLUMNS = 10;
 const NO_ACCOUNT_TEXT = 'Flips on the Grand Exchange are listed here once an account is connected.';
 const IRONMAN_TITLE = 'Not available on Ironman accounts';
 const IRONMAN_TEXT = 'Ironman accounts cannot trade on the Grand Exchange, so there are no flips to show.';
-const NO_PRICES_TITLE = 'No prices yet';
-const NO_PRICES_TEXT = 'Prices from the OSRS Wiki have not arrived. Check your connection, then use Update wiki data under Settings.';
+const NO_DATA_TITLE = 'No data yet';
+const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded yet. Check your connection, then use Update wiki data under Settings.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
 const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Try another risk level, or look again later.';
 
@@ -140,11 +140,20 @@ function controls(data, state) {
 }
 
 function dashboard(data, state) {
-  if (!Number.isFinite(data.prices?.fetchedAt)) return html`<div class="stack getrade">${emptyState(NO_PRICES_TITLE, NO_PRICES_TEXT)}</div>`;
+  if (!Number.isFinite(data.prices?.fetchedAt) || data.mappingMissing === true) return html`<div class="stack getrade">${emptyState(NO_DATA_TITLE, NO_DATA_TEXT)}</div>`;
   return html`<div class="stack getrade">${summary(data, state.now)}${controls(data, state)}<div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------
+
+// An empty list is also what comes of item data (the mapping) that has not arrived, which the answer
+// does not say. The state of the wiki data does. Where it cannot be read, the answer stands.
+async function markMissingData(api, answer) {
+  if (rowsOfData(answer).length > 0 || !Number.isFinite(answer?.prices?.fetchedAt)) return answer;
+  const datasets = await api.data.status().catch(() => null);
+  const mapping = Array.isArray(datasets) ? datasets.find((entry) => entry.name === 'mapping') : undefined;
+  return mapping?.fetchedAt === null ? { ...answer, mappingMissing: true } : answer;
+}
 
 export const SMOKE_TRADING_SIGHTS = Object.freeze({ row: '.getrade-row' });
 
@@ -169,7 +178,7 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
-    return answer;
+    return markMissingData(api, answer);
   },
 
   // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly? }

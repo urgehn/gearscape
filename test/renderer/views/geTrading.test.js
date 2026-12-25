@@ -4,7 +4,6 @@ import { navList, navViews } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
-import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { ITEMS, manyItems, tradingAnswer } from './geTradingSamples.js';
 import { HOUR, MINUTE, NOW, fakeContext } from './samples.js';
 
@@ -35,14 +34,26 @@ describe('what stands in place of the dashboard', () => {
 
   it('says prices are still coming while none have been fetched', () => {
     const markup = draw(tradingAnswer([], { fetchedAt: null }));
-    expect(markup).toContain('No prices yet');
+    expect(markup).toContain('No data yet');
     expect(markup).not.toContain('No flips pass');
+  });
+
+  it('tells data that has not arrived apart from filters that let nothing through', () => {
+    const waiting = draw(tradingAnswer([], { fetchedAt: null }));
+    const filtered = draw(tradingAnswer([]));
+    const unmapped = draw({ ...tradingAnswer([]), mappingMissing: true });
+    for (const markup of [waiting, unmapped]) {
+      expect(markup).toContain('have not loaded yet');
+      expect(markup).not.toContain('No flips pass your filters');
+    }
+    expect(filtered).toContain('No flips pass your filters');
+    expect(filtered).not.toContain('have not loaded yet');
   });
 
   it('says nothing passes the filters when there are prices and no rows', () => {
     const markup = draw(tradingAnswer([]));
     expect(markup).toContain('No flips pass your filters');
-    expect(markup).not.toContain('No prices yet');
+    expect(markup).not.toContain('No data yet');
     // The risk level stays in reach, and the prices keep their age.
     expect(markup).toContain('data-input="trading-risk"');
     expect(markup).toContain('3 min ago');
@@ -167,6 +178,15 @@ describe('the dashboard', () => {
 describe('the handlers', () => {
   const data = tradingAnswer(ITEMS);
 
+  it('the risk selector shows the level in force', () => {
+    for (const riskTolerance of ['low', 'medium', 'high']) {
+      const markup = draw({ ...data, prefs: { ...data.prefs, riskTolerance } });
+      const select = markup.slice(markup.indexOf('data-input="trading-risk"'), markup.indexOf('</select>', markup.indexOf('data-input="trading-risk"')));
+      expect([...select.matchAll(/<option value="(\w+)"( selected)?>/g)].map((match) => [match[1], match[2] !== undefined])).toEqual(['low', 'medium', 'high'].map((level) => [level, level === riskTolerance]));
+    }
+    expect(draw(data)).not.toContain('value="balanced"');
+  });
+
   it('typing a search replaces the list alone', () => {
     const ctx = fakeContext(vi, { data });
     geTrading.inputs['trading-search'](ctx, 'whip');
@@ -188,7 +208,7 @@ describe('the handlers', () => {
 
   it('a risk level is stored as a whole bundle and the list asked for again', async () => {
     const set = vi.fn(async () => {});
-    const stored = { ...TRADING_DEFAULTS, budget: 5000000 };
+    const stored = { budget: 5000000, minProfit: 100, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'medium' };
     const ctx = fakeContext(vi, { data, api: { settings: { get: vi.fn(async () => ({ tradingPrefs: stored })), set } } });
     await geTrading.inputs['trading-risk'](ctx, 'low');
     expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, riskTolerance: 'low' } }]]);
@@ -207,6 +227,13 @@ describe('load', () => {
   it('answers what the main process sends', async () => {
     const answer = tradingAnswer(ITEMS);
     expect(await geTrading.load(apiOf(['a'], [answer]), {})).toBe(answer);
+  });
+
+  it('marks an empty list whose item data has not arrived', async () => {
+    const statusOf = (fetchedAt) => ({ status: vi.fn(async () => [{ name: 'mapping', fetchedAt }]) });
+    const empty = tradingAnswer([]);
+    expect(await geTrading.load({ ...apiOf(['a'], [empty]), data: statusOf(null) }, {})).toEqual({ ...empty, mappingMissing: true });
+    expect(await geTrading.load({ ...apiOf(['a'], [empty]), data: statusOf(NOW) }, {})).toBe(empty);
   });
 
   it('asks again where the account changed while it asked', async () => {
