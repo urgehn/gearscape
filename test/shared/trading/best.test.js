@@ -57,9 +57,28 @@ describe('the best trade right now', () => {
     expect(best).toMatchObject({ id: 1, name: 'Item 1', buy: expect.any(Number), sell: expect.any(Number), profitConfidence: { level: 'high' }, fillConfidence: { level: 'high' }, confidence: 'high' });
     expect(best.capital).toBe(best.buy * best.quantity);
     expect(best.expectedProfit).toBeLessThanOrEqual(best.potentialProfit);
-    expect(best.why.length).toBeGreaterThanOrEqual(3);
+    expect(best.why).toHaveLength(3);
     expect(best.why.join(' ')).toMatch(/after tax/);
     expect(best.risks.join(' ')).toMatch(/at once/);
+  });
+
+  it('says what it was chosen from', () => {
+    expect(ask([steady(1), steady(2, { units: 300 })]).picked.best.why[0]).toBe('It came out best of the 2 items checked against their last 24 hours.');
+    expect(ask([steady(1)]).picked.best.why[0]).toBe('It is the one item that was checked, and it passed.');
+    expect(ask([steady(1), steady(2, { units: 300 })]).picked.alternatives[0].why).toHaveLength(2);
+  });
+
+  it('says what the quantity goes by', () => {
+    const why = (item, over) => ask([item], over).picked.best.why.join(' ');
+    expect(why(steady(1))).toMatch(/one player can hope to get of that in a few hours/);
+    expect(why(steady(1, { limit: 200 }))).toMatch(/200 is all its buy limit lets you buy now/);
+    expect(why(steady(1), { budget: 300_000 })).toMatch(/is what your budget covers/);
+  });
+
+  it('is less sure of a profit of 1 gp, where nobody can be outbid', () => {
+    const { best } = ask([steady(1, { low: 5, high: 6, units: 100_000, limit: 100_000 })]).picked;
+    expect(best).toMatchObject({ netPerUnit: 1, profitConfidence: { level: 'high' }, fillConfidence: { level: 'medium' } });
+    expect(best.risks.join(' ')).toMatch(/only 1 gp/);
   });
 
   it('is never an item whose margin was not there for most of the day', () => {

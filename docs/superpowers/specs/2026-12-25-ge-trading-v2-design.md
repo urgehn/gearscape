@@ -50,12 +50,15 @@ Prices, tax and filters as today, plus for each row:
 
 - `quantity`: what can realistically be bought and sold, the least of the buy limit that is left, the
   budget, the player's own maximum, and what a 10% share of both sides' hourly volume fills in 3 hours
-  (`share / (1/low + 1/high)` per hour). `null` while the volumes are unknown.
+  (`share / (1/low + 1/high)` per hour). `null` while the volumes are unknown. With a profit of 1 gp nobody
+  can offer more than the others and still earn something, so every offer waits its turn at one price: the
+  share counted on is then 5%.
 - `capital` = buy price x quantity. `hours` = `{ buy, sell }` at that share.
 - `potentialProfit` = net x quantity: if everything fills at these prices.
 - `score`: net per item with the prices also held to the hourly averages, less 0.1% of the buy price for
   tying up money, times the quantity, times a freshness factor (half-life 30 minutes). Items without both
   5-minute averages still come last. An item that trades too rarely for one unit has score 0.
+- Old school bonds are left out: they have a use and a price of their own and cannot be sold on freely.
 
 ### 4.2 Second pass: a short list, against its own last 24 hours (`src/shared/trading/check.js`)
 
@@ -75,7 +78,8 @@ An item can be recommended only if all of this holds: a margin after tax at the 
 tries, 60% of them won, 35% of the plan kept; both sides traded within 30 minutes; profit and fill
 confidence at least medium; the expected profit after the 0.1% is worth at least
 `max(1,000, min(10,000, 0.5% of the budget))` gp; it is not in an open trade already; the buy limit is
-not used up. The one with the highest expected profit after the 0.1% is the best trade, the next three
+not used up. The short list leaves out what can never pass (an open trade, a used-up limit, no 5-minute
+average). The one with the highest expected profit after the 0.1% is the best trade, the next three
 are alternatives. Otherwise the answer is "No good trades right now", with what was checked and the most
 common reason for refusing.
 
@@ -88,7 +92,8 @@ Two separate labels, each `{ level: 'high'|'medium'|'low', factors: [{ good: boo
   leave less than half of the margin the latest prices show.
 - Fill confidence: how likely the recommended quantity is both bought and sold. High: 80% of the quantity
   bought and everything sold in 70% of the tries. Medium: 50% and 50%. One step down when one side trades
-  more than five times as much as the other. Never high without a known buy limit or with old volumes.
+  more than five times as much as the other. Never high without a known buy
+  limit, or with a profit of 1 gp.
 - An item outside the short list has no replay. Its labels come from the bulk figures, never reach high
   and say that the last 24 hours were not checked.
 
@@ -96,9 +101,10 @@ Labels are never called a guarantee. The page says estimates come from past trad
 
 ### 4.5 What this costs the Wiki
 
-At most 12 extra `/timeseries` requests when a new short list is made. A new short list is made at most
-once per set of 5-minute averages, a series is reused for 15 minutes, and nothing is asked for while the
-page is closed unless the player turned alerts on. The answers stay in the bounded memory cache (at most
+At most 12 extra `/timeseries` requests when a new short list is made. A new one is made with a new set of
+5-minute averages, and when the player changes the budget, the filters or the open trades; an item that was
+on the last list is not asked for again within 10 minutes. Nothing is asked for while the page is closed
+unless the player turned alerts on; then prices are asked for as often as the player chose. The answers stay in the bounded memory cache (at most
 50 series, no-store); nothing is written to disk. No new endpoint is used.
 
 ### 4.6 Tax
@@ -124,8 +130,8 @@ record, and it is there again when the account is shown again.
 { version: 1, trades: [{
   id, itemId, name, icon, exempt, status: 'open'|'done'|'cancelled', createdAt, closedAt,
   plan: { buy, sell, quantity } | null,
-  buys:  [{ id, at, quantity, price }],
-  sells: [{ id, at, quantity, price, tax }]   // tax: of the whole sale, fixed when recorded
+  buys:  [{ id, seq, at, quantity, price }],       // seq: the order in which they were written down
+  sells: [{ id, seq, at, quantity, price, tax }]   // tax: of the whole sale, fixed when recorded
 }]}
 ```
 
@@ -136,6 +142,7 @@ record, and it is there again when the account is shown again.
 - Unrealized = what the items still held would bring at the cautious sell price after tax, less their
   cost. Unknown without a current price, never 0.
 - Break-even: the lowest price per item whose amount after tax covers the average cost.
+- A quantity or price above what the game allows is refused, and so is a record past the room there is.
 - More cannot be sold than was bought. A buy that a later sale depends on cannot be removed.
 - A trade is done when the player finishes it, or by itself when the planned quantity has been bought and
   everything is sold. A finished trade can be opened again. A trade without a buy can be cancelled and is counted nowhere. A trade that is

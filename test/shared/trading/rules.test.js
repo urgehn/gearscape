@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fillHours, realisticQuantity } from '../../../src/shared/trading/rules.js';
+import { boundOf, fillHours, realisticQuantity, shareOf } from '../../../src/shared/trading/rules.js';
 
 describe('realisticQuantity', () => {
   const ample = { price: 100, budget: 1e9, limit: 1e6, maxPerItem: Infinity };
@@ -26,6 +26,27 @@ describe('realisticQuantity', () => {
   it('takes an unknown buy limit as none, and unknown volumes as an unknown quantity', () => {
     expect(realisticQuantity({ ...ample, limit: null, low: 1e4, high: 1e4 })).toBe(1500);
     expect(realisticQuantity({ ...ample, low: null, high: null })).toBeNull();
+  });
+});
+
+describe('shareOf', () => {
+  it('is half for a profit of 1 gp, where nobody can be outbid', () => {
+    expect(shareOf(2)).toBe(0.1);
+    expect(shareOf(1)).toBe(0.05);
+    expect(realisticQuantity({ low: 1000, high: 1000, price: 5, budget: 1e9, share: shareOf(1) })).toBe(75);
+    expect(fillHours(75, 1000, 1000, shareOf(1))).toEqual({ buy: 1.5, sell: 1.5 });
+  });
+});
+
+describe('boundOf', () => {
+  const plan = { price: 100, budget: 1e9, limit: 1e6, maxPerItem: Infinity };
+
+  it('says what a quantity was held back by', () => {
+    expect(boundOf(150, plan)).toBe('market');
+    expect(boundOf(7, { ...plan, limit: 7 })).toBe('limit');
+    expect(boundOf(50, { ...plan, budget: 5099 })).toBe('budget');
+    expect(boundOf(3, { ...plan, maxPerItem: 3 })).toBe('own');
+    expect(boundOf(150, { ...plan, limit: null })).toBe('market');
   });
 });
 

@@ -79,6 +79,12 @@ describe('the best trade', () => {
     expect(buttons(markup(), 'trading-start')).toHaveLength(4);
   });
 
+  it('says a thing that speaks against it once', async () => {
+    const { ctx, text } = await page({ items: [{ ...specs(1)[0], limit: null }] });
+    expect(ctx.data.best.best.risks).toContain('The buy limit is not known.');
+    expect(text().split('The buy limit is not known')).toHaveLength(2);
+  });
+
   it('says there is none and why, and crowns nothing', async () => {
     const { ctx, text, markup } = await page({ items: specs(3).map((item) => ({ ...item, high: 1001, low: 1000, avg5m: { ...item.avg5m, avgHighPrice: 1040 }, avg1h: { ...item.avg1h, avgHighPrice: 1040 } })) });
     expect(ctx.data.best.state).toBe('none');
@@ -306,8 +312,18 @@ describe('the steps of a trade', () => {
     expect(made.text()).not.toContain('You earned');
   });
 
+  it('is only cancelled while nothing is bought', async () => {
+    const made = await started();
+    expect(made.markup()).toContain('Cancel trade');
+    expect(made.markup()).not.toContain('data-action="trade-delete-ask"');
+    await made.act('trade-finish');
+    expect(made.text()).toContain('Nothing was bought, so this trade is not counted');
+    expect(made.markup()).toContain('data-action="trade-delete-ask"');
+  });
+
   it('asks before it deletes, and goes back to the trades', async () => {
     const made = await started();
+    await record(made, 'buy', '10', '1000');
     await made.act('trade-delete-ask');
     expect(made.api.geTrading.remove).not.toHaveBeenCalled();
     expect(made.text()).toContain('This cannot be undone');

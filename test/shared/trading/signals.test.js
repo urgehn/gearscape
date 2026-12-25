@@ -400,6 +400,13 @@ describe('the realistic size of a trade', () => {
     expect(row.hours).toEqual({ buy: 1.5, sell: 1.5 });
   });
 
+  it('is half as much where the profit is 1 gp, and says why', () => {
+    const row = rowFor({ low: 5, high: 6, avg5m: avg(6, 5, 90, 90), avg1h: avg(6, 5, 1200, 1200) });
+    expect(row).toMatchObject({ netPerUnit: 1, quantity: 90, hours: { buy: 1.5, sell: 1.5 } });
+    expect(row.fillConfidence.factors.map(({ text }) => text).join()).toMatch(/only 1 gp/);
+    expect(rowFor().fillConfidence.factors.map(({ text }) => text).join()).not.toMatch(/only 1 gp/);
+  });
+
   it('is not known without volumes, and 0 for an item that trades too rarely', () => {
     expect(rowFor({}, {}, { avg1h: undefined })).toMatchObject({ quantity: null, capital: null, potentialProfit: null, score: 0 });
     const rare = rowFor({ avg1h: avg(1200, 1000, 3, 3) });

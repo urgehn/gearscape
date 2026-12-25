@@ -26,6 +26,7 @@
 /* === THE BEST TRADE === */
 .getrade-best,
 .getrade-trade,
+.getrade-alerts,
 .getrade-other {
   display: flex;
   flex-direction: column;
@@ -36,7 +37,13 @@
 .getrade-best.is-quiet { border-color: var(--line); }
 
 .getrade-best .card-title,
+.getrade-alerts .card-title,
 .getrade-intro .card-title { margin: 0; }
+.getrade-alerts > p { margin: 0; max-width: 100ch; }
+.getrade-alerts > .getrade-filters { margin: 0; }
+
+/* Six figures in two even rows. */
+.getrade-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .getrade-best-item {
   display: flex;
@@ -68,8 +75,8 @@
 
 .getrade-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-  gap: 14px 28px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
 }
 
 .getrade-sub {
@@ -197,6 +204,9 @@
 .getrade-record > .btn { margin-left: auto; }
 
 /* === MY TRADES === */
+.getrade-any > .getrade-hint { margin: 0 0 10px; }
+.getrade-any > .input-full { width: min(100%, 360px); }
+
 .getrade-found {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -290,6 +300,7 @@
 
 .getrade-units {
   display: block;
+  white-space: nowrap;
   font-size: var(--text-min);
   color: var(--text-muted);
 }

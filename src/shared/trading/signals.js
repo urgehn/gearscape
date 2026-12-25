@@ -25,7 +25,7 @@ import { netSell, roi, scenarioProfit } from '../ge.js';
 import { priceOrNull } from '../prices.js';
 import { listConfidence, lowerLevel } from './confidence.js';
 import { canResell, isTaxExempt } from './exempt.js';
-import { CAPITAL_COST, fillHours, haircutOf, realisticQuantity, riskOf } from './rules.js';
+import { CAPITAL_COST, fillHours, haircutOf, isTight, realisticQuantity, riskOf, shareOf } from './rules.js';
 
 // --- tunable constants (documented, bounded) ----------------------------------
 
@@ -236,7 +236,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
 
   // What can realistically be bought and sold, of what the player has left of the buy limit.
   const limitLeft = geLimit === null ? null : Math.max(0, geLimit - used);
-  const quantity = realisticQuantity({ low: volumeLow, high: volumeHigh, price: buyC, budget, limit: limitLeft, maxPerItem });
+  const quantity = realisticQuantity({ low: volumeLow, high: volumeHigh, price: buyC, budget, limit: limitLeft, maxPerItem, share: shareOf(consNet) });
 
   // The ranking key (see the top of the file). A side that has no price of its own in the last hour did
   // not trade in it, and the quantity is then 0.
@@ -252,7 +252,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
   // Fragility: how much of the base net the conservative scenario gives back.
   const gapRatio = baseNet > 0 ? clamp01((baseNet - consNet) / baseNet) : 0;
   // Where an average is missing the gap is unknown, not small; the labels then go by its absence.
-  const { profit: profitConfidence, fill: fillConfidence } = listConfidence({ ages, gap: gapRatio, averaged, hourNet, low: volumeLow, high: volumeHigh, quantity, limit: geLimit, limitLeft, affordable: buyC <= budget });
+  const { profit: profitConfidence, fill: fillConfidence } = listConfidence({ ages, gap: gapRatio, averaged, hourNet, low: volumeLow, high: volumeHigh, quantity, limit: geLimit, limitLeft, affordable: buyC <= budget, tight: isTight(consNet) });
 
   const nearLimit = geLimit !== null && limitCap <= budgetCap && limitCap <= maxPerItem && unitsPerCycle === limitCap;
   const adversePulled = (avgHigh5 !== null && avgHigh5 < sellBase) || (avgLow5 !== null && avgLow5 > buyBase);
@@ -303,7 +303,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     quantity,
     capital: quantity === null ? null : buyC * quantity,
     potentialProfit: quantity === null ? null : consNet * quantity,
-    hours: fillHours(quantity, volumeLow, volumeHigh),
+    hours: fillHours(quantity, volumeLow, volumeHigh, shareOf(consNet)),
     // For the check against the last 24 hours: the prices before the haircut, and the low one to sell at now.
     held: { buy: adverseBuy, sell: adverseSell },
     lowNow: Math.min(buyBase, avgLow5 ?? buyBase),

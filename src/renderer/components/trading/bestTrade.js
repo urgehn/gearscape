@@ -20,7 +20,7 @@ function limitText({ geLimit, limitLeft }) {
 }
 
 function figures(trade) {
-  return html`<div class="stats-grid">${[
+  return html`<div class="stats-grid getrade-figures">${[
     stat('Expected profit', html`about ${exact(trade.expectedProfit)}`, 'What such trades left on average', ' gold'),
     stat('If everything fills', exact(trade.potentialProfit), 'At these prices, after tax'),
     stat('Money you need', exact(trade.capital), 'Tied up until it is sold'),
@@ -32,8 +32,14 @@ function figures(trade) {
 
 const actionLine = (trade) => html`<p class="getrade-action">Buy up to <strong>${formatNumber(trade.quantity)}</strong> at <strong>${gp(trade.buy)}</strong> or less each. Sell them at <strong>${gp(trade.sell)}</strong> each.</p>`;
 
+// The labels already name what speaks against it: here stands the rest.
+function otherRisks({ risks, profitConfidence, fillConfidence }) {
+  const said = new Set([...profitConfidence.factors, ...fillConfidence.factors].map(({ text }) => `${text}.`));
+  return risks.filter((risk) => !said.has(risk));
+}
+
 function details(trade, asOf, now) {
-  return html`${actionLine(trade)}${figures(trade)}<div class="getrade-columns">${confidence('Profit confidence', PROFIT_TITLE, trade.profitConfidence)}${confidence('Fill confidence', FILL_TITLE, trade.fillConfidence)}${list('Why this trade', trade.why)}${list('What can go wrong', trade.risks)}</div><p class="getrade-fresh">${lastTrades(trade.freshness, asOf, now)}. ${PROMISE}</p>`;
+  return html`${actionLine(trade)}${figures(trade)}<div class="getrade-columns">${confidence('Profit confidence', PROFIT_TITLE, trade.profitConfidence)}${confidence('Fill confidence', FILL_TITLE, trade.fillConfidence)}${list('Why this trade', trade.why)}${list('What else can go wrong', otherRisks(trade))}</div><p class="getrade-fresh">${lastTrades(trade.freshness, asOf, now)}. ${PROMISE}</p>`;
 }
 
 const startButton = (id, label, primary = true) => button('trading-start', label, { id: `trading-start-${id}`, primary, data: { item: id } });

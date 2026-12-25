@@ -5,6 +5,7 @@
 // → { level: 'high' | 'medium' | 'low', factors: [{ good: boolean, text }] }
 
 import { formatDuration, formatNumber } from '../format.js';
+import { isTight } from './rules.js';
 
 const LEVELS = ['low', 'medium', 'high'];
 const MINUTE_MS = 60 * 1000;
@@ -63,14 +64,15 @@ function emptyFactor(limitLeft, affordable) {
   return factor(false, affordable ? 'It trades too rarely to count on buying and selling even one' : 'One costs more than your budget');
 }
 const limitFactor = factor(false, 'The buy limit is not known');
+const tightFactor = factor(false, 'There is only 1 gp in it, so you cannot offer more than others do: your offer waits behind theirs');
 
 // --- From the lists of all items ----------------------------------------------------------------
 
 // ages, gap: as above. averaged: both sides have a 5-minute average of their own. hourNet: the profit per
 // item at prices also held to those of the last hour. low, high: units an hour on each side, null where
 // not known. quantity: the realistic one. limit: the buy limit, or null; limitLeft: what is left of it.
-// affordable: whether the budget covers one.
-export function listConfidence({ ages, gap, averaged, hourNet, low, high, quantity, limit, limitLeft = limit, affordable = true }) {
+// affordable: whether the budget covers one. tight: whether the profit is too small to outbid anyone.
+export function listConfidence({ ages, gap, averaged, hourNet, low, high, quantity, limit, limitLeft = limit, affordable = true, tight = false }) {
   const volumes = low !== null && high !== null;
   const doubted = !averaged || worstAge(ages) > USABLE_MS || gap >= WIDE_GAP || (volumes && !(hourNet > 0));
   const profit = [
@@ -81,11 +83,11 @@ export function listConfidence({ ages, gap, averaged, hourNet, low, high, quanti
   ];
   return {
     profit: { level: doubted ? 'low' : 'medium', factors: profit },
-    fill: listFill({ volumes, low, high, quantity, limit, limitLeft, affordable }),
+    fill: listFill({ volumes, low, high, quantity, limit, limitLeft, affordable, tight }),
   };
 }
 
-function listFill({ volumes, low, high, quantity, limit, limitLeft, affordable }) {
+function listFill({ volumes, low, high, quantity, limit, limitLeft, affordable, tight }) {
   if (!volumes) return { level: 'low', factors: [factor(false, 'How much it trades is not known yet')] };
   const slower = Math.min(low, high);
   const thin = slower < THIN_VOLUME;
@@ -94,6 +96,7 @@ function listFill({ volumes, low, high, quantity, limit, limitLeft, affordable }
       ? emptyFactor(limitLeft, affordable)
       : factor(!thin, `${thin ? 'Only' : 'About'} ${formatNumber(slower)} an hour trade on the slower side`),
     ...(slower > 0 && lopsided(low, high) ? [sidesFactor(low, high)] : []),
+    ...(quantity >= 1 && tight ? [tightFactor] : []),
     ...(limit === null ? [limitFactor] : []),
     UNCHECKED,
   ];
@@ -109,7 +112,7 @@ function levelOf(meets) {
 
 // ages, gap, limit, limitLeft: of the row (signals.js). check: what checkTrade() gives.
 export function checkedConfidence({ ages, gap, limit, limitLeft = limit, affordable = true }, check) {
-  const { tries, wins, kept, traded, filled, soldOut, volumePerHour: { low, high }, trend, quantity } = check;
+  const { tries, wins, kept, traded, filled, soldOut, volumePerHour: { low, high }, trend, quantity, netPerUnit } = check;
   const won = tries > 0 ? wins / tries : 0;
   const sold = traded > 0 ? soldOut / traded : 0;
   const age = worstAge(ages);
@@ -122,7 +125,7 @@ export function checkedConfidence({ ages, gap, limit, limitLeft = limit, afforda
 
   let fill = quantity < 1 ? 'low' : levelOf((demand) => filled >= demand.filled && sold >= demand.sold);
   if (lopsided(low, high)) fill = stepDown(fill);
-  if (limit === null) fill = lowerLevel(fill, 'medium');
+  if (limit === null || isTight(netPerUnit)) fill = lowerLevel(fill, 'medium');
 
   return {
     profit: { level: profit, factors: [
@@ -138,6 +141,7 @@ export function checkedConfidence({ ages, gap, limit, limitLeft = limit, afforda
         factor(sold >= DEMANDS.medium.sold, `Everything was sold again in ${formatNumber(soldOut)} of ${formatNumber(traded)} tries`),
       ]),
       ...(lopsided(low, high) ? [sidesFactor(low, high)] : []),
+      ...(quantity >= 1 && netPerUnit > 0 && isTight(netPerUnit) ? [tightFactor] : []),
       ...(limit === null ? [limitFactor] : []),
     ] },
   };

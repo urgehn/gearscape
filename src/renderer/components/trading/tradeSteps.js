@@ -132,7 +132,7 @@ function foot(trade, state) {
   if (held > 0) finish = `I kept the rest (${formatNumber(held)})`;
   if (bought === 0) finish = 'Cancel trade';
   const main = isOpen(trade) ? button('trade-finish', finish, { primary: bought > 0 && held === 0 }) : button('trade-reopen', 'Open it again');
-  return html`<div class="getrade-buttons">${main}${button('trade-delete-ask', 'Delete')}</div>`;
+  return html`<div class="getrade-buttons">${main}${isOpen(trade) && bought === 0 ? '' : button('trade-delete-ask', 'Delete')}</div>`;
 }
 
 // trade: as geTrading.trades() gives one, with its figures and the price of now.

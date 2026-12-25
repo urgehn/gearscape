@@ -15,7 +15,7 @@ export const foundItems = (found, typed) => {
   return html`<ul class="getrade-found">${found.map((item) => html`<li><button type="button" class="btn getrade-found-item" id="trading-found-${item.id}" data-action="trading-pick" data-item="${item.id}">${itemIcon({ name: item.name, image: item.icon })}${item.name}</button></li>`)}</ul>`;
 };
 
-const anyItem = (state) => html`<section class="card"><h2 class="card-title">Trading something else?</h2><p class="card-sub">Look up any item, see whether it is a good trade, and record it.</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
+const anyItem = (state) => html`<section class="card getrade-any"><h2 class="card-title">Trading something else?</h2><p class="getrade-hint">Look up any item, see whether it is a good trade, and record it.</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
 
 function totals({ realized, completed, open, winRate, averageProfit, spentAll, tiedUp, unrealized, unpriced }) {
   const paper = unrealized === null

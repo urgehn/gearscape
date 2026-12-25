@@ -5,7 +5,7 @@
 
 import { formatDuration, formatNumber } from '../format.js';
 import { DEMANDS, USABLE_MS, atLeast, checkedConfidence, lowerLevel } from './confidence.js';
-import { CAPITAL_COST, SHARE } from './rules.js';
+import { CAPITAL_COST } from './rules.js';
 
 // How many rows are checked: each costs one request for a price history.
 export const SHORTLIST = 12;
@@ -68,12 +68,19 @@ export function judge(row, check, { budget = Infinity, open = NONE_OPEN } = {}) 
 const gp = (value) => `${formatNumber(value)} gp`;
 const hoursText = (hours) => formatDuration(Math.ceil(hours * 60) * 60 * 1000);
 
+// Why it is so many and no more.
+const SIZES = Object.freeze({
+  limit: 'is all its buy limit lets you buy now',
+  own: 'is the most of one item you have set',
+  budget: 'is what your budget covers',
+  market: 'is about what one player can hope to get of that in a few hours',
+});
+
 function whyOf(check) {
-  const { netPerUnit, roi, wins, tries, volumePerHour, quantity } = check;
+  const { netPerUnit, roi, volumePerHour, quantity, bound } = check;
   return [
     `It leaves about ${gp(netPerUnit)} on each after tax, ${(roi * 100).toFixed(1)}% of what you pay.`,
-    `The same trade would have made a profit at ${formatNumber(wins)} of ${formatNumber(tries)} moments of the last 24 hours.`,
-    `About ${formatNumber(volumePerHour.low)} are sold and ${formatNumber(volumePerHour.high)} bought an hour. ${formatNumber(quantity)} is what ${Math.round(SHARE * 100)}% of that fills in a few hours.`,
+    `About ${formatNumber(volumePerHour.low)} are sold and ${formatNumber(volumePerHour.high)} bought an hour. ${formatNumber(quantity)} ${SIZES[bound]}.`,
   ];
 }
 
@@ -118,6 +125,10 @@ function reasonOf(refused, checked) {
   return `${checked === 1 ? 'One candidate was' : `${formatNumber(checked)} candidates were`} checked, and none is good enough. ${REFUSALS[code][checked === 1 ? 0 : 1]}`;
 }
 
+const chosenFrom = (checked) => (checked === 1
+  ? 'It is the one item that was checked, and it passed.'
+  : `It came out best of the ${formatNumber(checked)} items checked against their last 24 hours.`);
+
 // rows: the ranking. checks: Map of item id to what checkTrade() gave; an id of the short list that is not
 // in it could not be checked.
 // → { state: 'ready' | 'none' | 'unavailable', best, alternatives, checked, refused: { [code]: count }, reason }
@@ -132,7 +143,8 @@ export function pickTrades({ rows, checks, open = NONE_OPEN, budget = Infinity }
     else if (verdict.code !== 'unchecked') refused[verdict.code] = (refused[verdict.code] ?? 0) + 1;
   }
   const checked = candidates.filter((row) => checks.has(row.id)).length;
-  const [best = null, ...rest] = good.toSorted((a, b) => b.worth - a.worth || a.id - b.id);
+  const [first = null, ...rest] = good.toSorted((a, b) => b.worth - a.worth || a.id - b.id);
+  const best = first && { ...first, why: [chosenFrom(checked), ...first.why] };
   const answer = { best, alternatives: rest.slice(0, ALTERNATIVES), checked, refused };
   if (best !== null) return { state: 'ready', ...answer, reason: null };
   if (candidates.length === 0) return { state: 'none', ...answer, reason: NOTHING_LISTED };

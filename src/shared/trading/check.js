@@ -10,7 +10,7 @@
 // be like today. Pure: no clock and no I/O.
 
 import { netSell, roi, scenarioProfit, sellTax } from '../ge.js';
-import { BUY_HOURS, SHARE, TRADE_HOURS, fillHours, haircutOf, realisticQuantity } from './rules.js';
+import { BUY_HOURS, TRADE_HOURS, boundOf, fillHours, haircutOf, realisticQuantity, shareOf } from './rules.js';
 
 const STEP_S = 300;
 const PER_HOUR = 3600 / STEP_S;
@@ -80,18 +80,18 @@ function pricesOf(past, risk, held = null) {
 }
 
 // One try. → { profit, bought, left }
-function playOut(points, { buy, sell }, quantity, taxed) {
+function playOut(points, { buy, sell }, quantity, share, taxed) {
   let bought = 0;
   let step = 0;
   for (; step < BUY_STEPS && bought < quantity; step += 1) {
     const point = points[step];
-    if (point !== null && traded(point, LOW) && point.avgLowPrice <= buy) bought = Math.min(quantity, bought + point.lowPriceVolume * SHARE);
+    if (point !== null && traded(point, LOW) && point.avgLowPrice <= buy) bought = Math.min(quantity, bought + point.lowPriceVolume * share);
   }
   bought = Math.floor(bought + 1e-9);
   let left = bought;
   for (; step < points.length && left > 0; step += 1) {
     const point = points[step];
-    if (point !== null && traded(point, HIGH) && point.avgHighPrice >= sell) left -= Math.min(left, point.highPriceVolume * SHARE);
+    if (point !== null && traded(point, HIGH) && point.avgHighPrice >= sell) left -= Math.min(left, point.highPriceVolume * share);
   }
   left = Math.ceil(left - 1e-9);
   const lowAtEnd = points.findLast((point) => point !== null && point.avgLowPrice > 0)?.avgLowPrice ?? buy * UNSOLD_VALUE;
@@ -103,9 +103,10 @@ function playOut(points, { buy, sell }, quantity, taxed) {
 // maxPerItem: the player's (Infinity where there is none). limitLeft: what is left of the buy limit; the
 // row's own where not given. → null where the item has not traded on both sides in the last two hours,
 // else the plan and how its tries ended:
-// { buy, sell, netPerUnit, roi, tax, quantity, capital, potentialProfit, expectedProfit, atRisk,
+// { buy, sell, netPerUnit, roi, tax, quantity, bound, share, capital, potentialProfit, expectedProfit, atRisk,
 //   hours: { buy, sell }, volumePerHour: { low, high }, trend,
 //   tries, wins, kept, traded, filled, soldOut }
+// bound: what held the quantity back (boundOf). share: of the trades of others that was counted on.
 // tries: how many were made; wins: those that ended with a profit; kept: the share of the planned profit
 // that was left on average, each try held to -1..1 and one that had no profit to plan for counted as 0;
 // traded: the tries that did plan one; filled: how much of the quantity those bought; soldOut: how many
@@ -120,8 +121,10 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
 
   const taxed = { exempt: row.exempt };
   const volumePerHour = { low: perHour(history, LOW), high: perHour(history, HIGH) };
-  const quantity = realisticQuantity({ ...volumePerHour, price: plan.buy, budget, limit: limitLeft, maxPerItem });
   const netPerUnit = scenarioProfit(plan.buy, plan.sell, taxed);
+  const share = shareOf(netPerUnit);
+  const bounds = { price: plan.buy, budget, limit: limitLeft, maxPerItem };
+  const quantity = realisticQuantity({ ...volumePerHour, ...bounds, share });
 
   let tries = 0;
   let wins = 0;
@@ -134,7 +137,7 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
     const then = quantity < 1 ? null : pricesOf(history.slice(0, start), risk);
     const net = then === null ? 0 : scenarioProfit(then.buy, then.sell, taxed);
     if (net <= 0) continue;
-    const { profit, bought, left } = playOut(history.slice(start, start + WINDOW), then, quantity, taxed);
+    const { profit, bought, left } = playOut(history.slice(start, start + WINDOW), then, quantity, share, taxed);
     planned += 1;
     filled += bought / quantity;
     if (bought > 0 && left === 0) soldOut += 1;
@@ -143,7 +146,7 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
   }
 
   const potentialProfit = netPerUnit * quantity;
-  const share = tries > 0 ? kept / tries : 0;
+  const keptShare = tries > 0 ? kept / tries : 0;
   const dayPrice = (middlePrice(history, LOW) + middlePrice(history, HIGH)) / 2;
   const recent = history.slice(-MIDDLE_STEPS);
   return {
@@ -153,17 +156,19 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
     roi: roi(plan.buy, plan.sell, taxed) ?? 0,
     tax: sellTax(plan.sell, taxed),
     quantity,
+    bound: boundOf(quantity, bounds),
+    share,
     capital: plan.buy * quantity,
     potentialProfit,
     // A plan without a profit is not made better by tries that lost as well.
-    expectedProfit: potentialProfit > 0 ? Math.round(potentialProfit * share) : potentialProfit,
+    expectedProfit: potentialProfit > 0 ? Math.round(potentialProfit * keptShare) : potentialProfit,
     atRisk: Math.max(0, plan.buy - netSell(Math.floor(Math.min(row.lowNow, lastPrice(history, LOW) ?? Infinity)), taxed)) * quantity,
-    hours: fillHours(quantity, volumePerHour.low, volumePerHour.high),
+    hours: fillHours(quantity, volumePerHour.low, volumePerHour.high, share),
     volumePerHour,
     trend: ((middlePrice(recent, LOW) + middlePrice(recent, HIGH)) / 2 - dayPrice) / dayPrice,
     tries,
     wins,
-    kept: share,
+    kept: keptShare,
     traded: planned,
     filled: planned > 0 ? filled / planned : 0,
     soldOut,

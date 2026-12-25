@@ -80,6 +80,17 @@ describe('checkTrade within the player\'s own limits', () => {
     expect(check(steady(), { maxPerItem: 5 }).quantity).toBe(5);
   });
 
+  it('says what the quantity was held back by', () => {
+    expect(check(steady()).bound).toBe('market');
+    expect(check(steady(), { limitLeft: 12 }).bound).toBe('limit');
+    expect(check(steady(), { budget: 50_500 }).bound).toBe('budget');
+  });
+
+  it('counts on half as much where the profit is 1 gp, and tries it that way too', () => {
+    const tight = check(series(() => avg(6, 5, 100, 100)), { row: rowOf({ low: 5, high: 6, avg5m: avg(6, 5, 100, 100), avg1h: avg(6, 5, 1200, 1200) }) });
+    expect(tight).toMatchObject({ netPerUnit: 1, share: 0.05, quantity: 90, hours: { buy: 1.5, sell: 1.5 }, filled: 1 });
+  });
+
   it('takes no tax for an item that has none', () => {
     const row = rowOf({ id: 379 });
     expect(check(steady(), { row }).netPerUnit).toBe(row.sell - row.buy);
