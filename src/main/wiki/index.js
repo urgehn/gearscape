@@ -71,15 +71,16 @@ export const DATASETS = {
   },
   // Averaged prices and volumes of the last window, the whole list at once. Memory only
   // (persist: false): GearScape stores no Grand Exchange market history, these two included.
+  // noStore keeps the answers out of Chromium's own cache on disk as well.
   'prices-5m': {
     persist: false,
     ttlMs: 5 * MINUTE_MS,
-    load: async (http) => parse5m(await http.getJson(`${PRICES_BASE}/5m`)),
+    load: async (http) => parse5m(await http.getJson(`${PRICES_BASE}/5m`, { noStore: true })),
   },
   'prices-1h': {
     persist: false,
     ttlMs: HOUR_MS,
-    load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`)),
+    load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`, { noStore: true })),
   },
   equipment: {
     ttlMs: DAY_MS,
@@ -110,8 +111,9 @@ export const DATASETS = {
 const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
 
 // The price history of one item, asked for when it is looked at: too many items and lookbacks
-// for a dataset of the registry, so it is kept in memory only, the `max` last used. http: the
-// client of the datasets, whose limit on requests under way it then shares.
+// for a dataset of the registry, so it is kept in memory only, the `max` last used, and out of
+// Chromium's cache on disk (noStore). http: the client of the datasets, whose limit on requests
+// under way it then shares.
 // → { get(id, lookback) → Promise of what parseTimeseries gives }
 // lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
 export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
@@ -120,7 +122,7 @@ export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
   const entries = new Map();
 
   async function load(id, lookback) {
-    return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`));
+    return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`, { noStore: true }));
   }
 
   function get(id, lookback) {

@@ -116,6 +116,17 @@ describe('getJson', () => {
     expect(url).toBe(LATEST);
     expect(init.headers).toEqual({ 'User-Agent': UA, Accept: 'application/json' });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+    // Nothing is said of the browser cache unless it is asked for.
+    expect(Object.hasOwn(init, 'cache')).toBe(false);
+  });
+
+  it('keeps an answer out of the browser cache on disk when asked to', async () => {
+    const { fetchImpl } = answering();
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    await http.getJson(LATEST, { noStore: true });
+
+    expect(fetchImpl.mock.calls[0][1].cache).toBe('no-store');
   });
 
   it.each([

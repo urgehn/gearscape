@@ -1266,7 +1266,7 @@ describe.each([
 
     const entry = await datasets.get(name);
 
-    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`);
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`, { noStore: true });
     expect(Object.keys(entry.value)).toHaveLength(100);
     expect(entry.value[1]).toEqual({ avgHighPrice: 100, avgLowPrice: 99.5, highPriceVolume: 3, lowPriceVolume: 0 });
     expect(datasets.status()).toEqual([{ name, fetchedAt: T0, ttlMs, error: null, stale: false }]);
@@ -1300,6 +1300,26 @@ describe('createDatasets: memory-only datasets', () => {
     expect(Object.keys(DATASETS).filter((name) => DATASETS[name].persist === false)).toEqual(MARKET);
     const defs = datasetDefinitions({ travelTitles: travelList(), questNames: questNames() });
     expect(Object.keys(defs).filter((name) => defs[name].persist === false)).toEqual(MARKET);
+  });
+
+  // Chromium keeps answers on disk as well, in a cache of its own under the app's one: a request
+  // has to say no-store, or what is held in memory here is written there. The latest prices and the
+  // mapping are stored by the app itself and are asked for as before.
+  it('are asked for with no-store, as the price history of an item is, and the others are not', async () => {
+    const sent = new Map();
+    const fetchImpl = vi.fn(async (url, init) => {
+      sent.set(url.slice(PRICES_BASE.length + 1).split('?')[0], init.cache);
+      throw new Error('offline');
+    });
+    const http = createHttp({ fetchImpl, userAgent: 'GearScape/test' });
+    const datasets = createDatasets({ http, cache: fakeCache(), defs: Object.fromEntries([...DISK, ...MARKET].map((name) => [name, DATASETS[name]])) });
+
+    await datasets.refresh();
+    await createTimeseriesCache({ http }).get(4151, '24h').catch(() => {});
+
+    expect(Object.fromEntries(sent)).toEqual({ mapping: undefined, latest: undefined, '5m': 'no-store', '1h': 'no-store', timeseries: 'no-store' });
+    // The one place that calls Chromium's fetch hands on what the client asked for.
+    expect(readFileSync(path.join(WIKI_DIR, '../index.js'), 'utf8')).toMatch(/net\.fetch\(url, \{ \.\.\.init,/);
   });
 
   it('are never written to the cache after a download or a refresh, while the others are', async () => {
