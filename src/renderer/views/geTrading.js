@@ -1,0 +1,221 @@
+// GE Trading view: the flips the engine picked, best first, with why each is there and what to be
+// wary of. The main process sends the ranked rows (engines.geTrading); this file lays them out. The
+// order is the engine's unless another is chosen, and nothing is ever ordered by the spread.
+// What is asked of the engine is not worked out here. The watchlist stars and the price chart are
+// not here yet: a row carries its item id (data-item) for them.
+import '../styles/blocks.css';
+import '../styles/ge-trading.css';
+import { formatAge, formatGp, formatNumber } from '../../shared/format.js';
+import { RISK_TOLERANCES, readTradingPrefs } from '../../shared/trading/prefs.js';
+import { emptyState } from '../components/emptyState.js';
+import { connectPointer } from '../components/getConnected.js';
+import { itemIcon } from '../components/itemIcon.js';
+import { unlockNudge } from '../components/unlockNudge.js';
+import { html } from '../html.js';
+
+// How many rows are drawn. The list can run to thousands; watched rows below it are drawn too, and
+// the search looks through all of them.
+export const ROWS_SHOWN = 50;
+// How many of the engine's first picks are marked. A pick of low confidence is not marked: it keeps
+// its rank, but is not made to read as one of the best.
+const TOP_PICKS = 3;
+// How often load() asks while the active account changes under it.
+const ASKS = 3;
+// What load() ties to the account.
+const ACCOUNT_FIELDS = ['watchedOnly', 'tradingSearch'];
+// Below this freshness score the engine calls a row's prices old (STALE_FRESHNESS in signals.js).
+const OLD_TRADE = 0.5;
+const COLUMNS = 10;
+
+const NO_ACCOUNT_TEXT = 'Flips on the Grand Exchange are listed here once an account is connected.';
+const IRONMAN_TITLE = 'Not available on Ironman accounts';
+const IRONMAN_TEXT = 'Ironman accounts cannot trade on the Grand Exchange, so there are no flips to show.';
+const NO_PRICES_TITLE = 'No prices yet';
+const NO_PRICES_TEXT = 'Prices from the OSRS Wiki have not arrived. Check your connection, then use Update wiki data under Settings.';
+const NO_FLIPS_TITLE = 'No flips pass your filters';
+const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Try another risk level, or look again later.';
+
+// [key, label]. 'best' is the engine's order.
+const SORTS = Object.freeze([
+  Object.freeze(['best', 'Best picks']),
+  Object.freeze(['profit', 'Profit per cycle']),
+  Object.freeze(['roi', 'ROI']),
+  Object.freeze(['fresh', 'Freshest trades']),
+]);
+const RANKS = {
+  profit: (row) => row.scenarioProfitPerCycle,
+  roi: (row) => row.roi,
+  fresh: (row) => row.freshness?.score ?? 0,
+};
+const RISK_LABELS = { low: 'Low risk', medium: 'Medium risk', high: 'High risk' };
+const CONFIDENCE = { high: ['High', 'badge-green'], medium: ['Medium', 'badge-orange'], low: ['Low', 'badge-muted'] };
+
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+const rowsOfData = (data) => (Array.isArray(data?.rows) ? data.rows : []);
+const sortOf = (state) => (SORTS.some(([key]) => key === state?.tradingSort) ? state.tradingSort : 'best');
+const searchOf = (state) => (typeof state?.tradingSearch === 'string' ? state.tradingSearch.trim() : '');
+const percent = (fraction) => `${(fraction * 100).toFixed(1)}%`;
+const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp(value)}</span>`;
+
+// --- Which rows ---------------------------------------------------------------------------------
+
+// → { found: how many rows match, shown: [{ row, rank }] }. rank is the engine's, whatever the order.
+function pick(data, state) {
+  const needle = searchOf(state).toLowerCase();
+  let found = rowsOfData(data).map((row, i) => ({ row, rank: i + 1 }));
+  if (state.watchedOnly === true) found = found.filter(({ row }) => row.watched === true);
+  if (needle !== '') found = found.filter(({ row }) => String(row.name).toLowerCase().includes(needle));
+  const by = RANKS[sortOf(state)];
+  if (by !== undefined) found = found.toSorted((a, b) => by(b.row) - by(a.row) || a.rank - b.rank);
+  return { found: found.length, shown: [...found.slice(0, ROWS_SHOWN), ...found.slice(ROWS_SHOWN).filter(({ row }) => row.watched === true)] };
+}
+
+// --- A row --------------------------------------------------------------------------------------
+
+// The older of the two sides' last trades, measured against now.
+function tradeAge(row, asOf, now) {
+  const { highAgeMs, lowAgeMs, score } = row.freshness ?? {};
+  const known = Number.isFinite(asOf) && Number.isFinite(highAgeMs) && Number.isFinite(lowAgeMs);
+  const old = !known || score < OLD_TRADE;
+  return html`<span class="chip${old ? ' chip-old' : ''}">${known ? formatAge(asOf - Math.max(highAgeMs, lowAgeMs), now) : 'Time unknown'}</span>`;
+}
+
+// The item: its picture and name, and a mark where it is watched.
+function itemCell(row) {
+  const watched = row.watched === true ? html`<span class="getrade-watch" role="img" title="On your watchlist" aria-label="Watched">★</span>` : '';
+  return html`<td><span class="getrade-item">${itemIcon({ name: row.name, image: row.icon })}<span class="getrade-name">${row.name}</span>${watched}</span></td>`;
+}
+
+// Two table rows: the numbers, and under them why the item is listed and what to watch out for.
+function rowOf({ row, rank }, asOf, now) {
+  const top = rank <= TOP_PICKS && row.confidence !== 'low';
+  const [confidence, badge] = CONFIDENCE[row.confidence] ?? CONFIDENCE.low;
+  const caveats = row.caveats.length === 0 ? '' : html`<div class="getrade-caveats"><span class="getrade-watch-out">Watch out</span> ${row.caveats.join(' · ')}</div>`;
+  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr></tbody>`;
+}
+
+const HEAD = html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / instant sells in the last hour">Traded per hour</th><th title="The older of the last buy and the last sell">Last trade</th><th>Confidence</th></tr></thead>`;
+
+// The list under the controls. This is the part a search replaces.
+function listOf(data, state) {
+  const { found, shown } = pick(data, state);
+  if (found === 0) {
+    const typed = searchOf(state);
+    if (typed !== '') return emptyState('No item matches', `Nothing in the list has "${typed}" in its name.`);
+    if (state.watchedOnly === true) return emptyState('No watched items in this list', 'Your watched items do not pass the filters right now.');
+    return emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
+  }
+  const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
+  return html`<div class="getrade-table"><table class="data-table">${HEAD}${shown.map((entry) => rowOf(entry, data.asOf, state.now))}</table></div>${more}`;
+}
+
+// --- The top of the page ------------------------------------------------------------------------
+
+const stat = (label, value, sub, tone = '') => html`<div class="stat-box"><div class="stat-label">${label}</div><div class="stat-val${tone}">${value}</div><div class="stat-sub">${sub}</div></div>`;
+
+// The top pick, how many there are, and how old the prices are. The age is that of the latest
+// prices alone; the hourly and 5-minute figures are fetched on their own.
+function summary(data, now) {
+  const rows = rowsOfData(data);
+  const best = rows[0];
+  const fresh = data.prices.stale === true
+    ? html`<span class="chip chip-old">Out of date</span> Check a price in game first.`
+    : 'When they were last fetched';
+  return html`<div class="stats-grid">${
+    best === undefined ? '' : stat('Top pick, per cycle', exact(best.scenarioProfitPerCycle), best.name, ' gold')
+  }${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
+}
+
+function controls(data, state) {
+  const sort = sortOf(state);
+  const risk = data.prefs?.riskTolerance;
+  const watched = data.counts?.watched > 0 || state.watchedOnly === true
+    ? html`<label class="getrade-check"><input type="checkbox" id="trading-watched" data-input="trading-watched"${state.watchedOnly === true ? html` checked` : ''}> Watched only</label>`
+    : '';
+  return html`<div class="getrade-bar"><input type="search" class="input-full" id="trading-search" data-input="trading-search" placeholder="Search items by name" aria-label="Search items by name" autocomplete="off" spellcheck="false" value="${state.tradingSearch ?? ''}"><label class="getrade-choice">Sort <select class="input-full input-inline" id="trading-sort" data-input="trading-sort">${
+    SORTS.map(([key, label]) => html`<option value="${key}"${key === sort ? html` selected` : ''}>${label}</option>`)
+  }</select></label><label class="getrade-choice">Risk <select class="input-full input-inline" id="trading-risk" data-input="trading-risk">${
+    RISK_TOLERANCES.map((level) => html`<option value="${level}"${level === risk ? html` selected` : ''}>${RISK_LABELS[level]}</option>`)
+  }</select></label>${watched}</div>`;
+}
+
+function dashboard(data, state) {
+  if (!Number.isFinite(data.prices?.fetchedAt)) return html`<div class="stack getrade">${emptyState(NO_PRICES_TITLE, NO_PRICES_TEXT)}</div>`;
+  return html`<div class="stack getrade">${summary(data, state.now)}${controls(data, state)}<div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
+}
+
+// --- The view -----------------------------------------------------------------------------------
+
+export const SMOKE_TRADING_SIGHTS = Object.freeze({ row: '.getrade-row' });
+
+const view = {
+  id: 'ge-trading',
+  title: 'GE Trading',
+  // The rows are built from the wiki's price datasets.
+  reloadOn: ['data-status'],
+
+  // Resolves to what geTrading.get() answers, null while no account is active. The answer names no
+  // account, so the active one is read before and after: where it changed, the list is asked again.
+  async load(api, state) {
+    let answer = null;
+    let accountId = null;
+    for (let asked = 0; asked < ASKS; asked += 1) {
+      const before = (await api.accounts.state())?.activeId ?? null;
+      answer = await api.geTrading.get();
+      accountId = (await api.accounts.state())?.activeId ?? null;
+      if (accountId === before) break;
+    }
+    if (state.accountId !== accountId) {
+      for (const field of ACCOUNT_FIELDS) delete state[field];
+      state.accountId = accountId;
+    }
+    return answer;
+  },
+
+  // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly? }
+  render(data, state) {
+    if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
+    // A limit of the account, not a lock: no word of buying.
+    if (data.ironman === true) return html`<div class="stack getrade">${emptyState(IRONMAN_TITLE, IRONMAN_TEXT)}</div>`;
+    if (data.locked === true) return unlockNudge('GE Trading');
+    return dashboard(data, state);
+  },
+
+  actions: {},
+
+  inputs: {
+    // Only the list is replaced, so the search box keeps the focus while typing.
+    'trading-search'(ctx, value) {
+      ctx.state.tradingSearch = value;
+      if (Array.isArray(ctx.data?.rows)) ctx.patch('#opps-list', listOf(ctx.data, ctx.state), true);
+    },
+    'trading-sort'(ctx, value) {
+      if (!SORTS.some(([key]) => key === value)) return undefined;
+      ctx.state.tradingSort = value;
+      return ctx.reload();
+    },
+    'trading-watched'(ctx, value) {
+      ctx.state.watchedOnly = value === true;
+      return ctx.reload();
+    },
+    // The preferences are stored as one whole bundle; the reload ranks the list by them.
+    async 'trading-risk'(ctx, value) {
+      if (!RISK_TOLERANCES.includes(value)) return;
+      const tradingPrefs = readTradingPrefs(await ctx.api.settings.get());
+      await ctx.api.settings.set({ tradingPrefs: { ...tradingPrefs, riskTolerance: value } });
+      await ctx.reload();
+    },
+  },
+
+  // A smoke run searches for the first pick and clears the search again. Nothing is done where
+  // there are no rows: a locked app, or prices that have not arrived.
+  async smoke(getContext) {
+    const first = rowsOfData(getContext().data)[0];
+    if (first === undefined) return;
+    view.inputs['trading-search'](getContext(), first.name);
+    if (getContext().seen?.(SMOKE_TRADING_SIGHTS.row) !== true) console.error(`The smoke steps of GE Trading failed: "${first.name}" is not found by its name`);
+    view.inputs['trading-search'](getContext(), '');
+  },
+};
+
+export default view;

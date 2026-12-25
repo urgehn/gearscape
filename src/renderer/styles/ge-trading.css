@@ -1,0 +1,68 @@
+/* GE Trading view: the controls over the list and the two lines of a pick. The stat boxes, the table,
+   the badges and the chips are the shared ones (blocks.css, app.css, theme.css). */
+
+/* === THE CONTROLS === */
+.getrade-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.getrade-bar > .input-full { flex: 1 1 240px; }
+
+.getrade-choice,
+.getrade-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.getrade-choice > .input-inline { flex: none; width: auto; }
+
+/* === THE PICKS === */
+/* Ten columns: a narrow window scrolls the table sideways instead of the page. */
+.getrade-table { overflow-x: auto; }
+
+.getrade-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.getrade-name { font-weight: 600; }
+
+.getrade-row.is-top .getrade-name,
+.getrade-watch { color: var(--gold-light); }
+
+.getrade-cycle { display: block; }
+
+.getrade-units {
+  display: block;
+  font-size: var(--text-min);
+  color: var(--text-muted);
+}
+
+/* The numbers and the reasons under them read as one pick. */
+.data-table .getrade-row td { border-bottom: none; }
+
+/* Each pick is a body of its own, so the rule that leaves the last row of a table without a line is
+   overruled: the line is what parts one pick from the next. */
+.data-table tbody tr.getrade-why td {
+  border-bottom: 1px solid var(--line);
+  padding-top: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.getrade-caveats { color: var(--orange-light); }
+
+.getrade-watch-out { font-weight: 700; }
+
+.getrade-more {
+  font-size: 12px;
+  color: var(--text-muted);
+}

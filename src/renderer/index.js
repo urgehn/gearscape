@@ -20,6 +20,7 @@ import {
   loadingState,
   navFoot,
   navList,
+  navViews,
   noticeBanner,
   pageTitle,
   reloadsOn,
@@ -168,7 +169,7 @@ function renderTitle() {
 function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy, state.account);
   // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
-  writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
+  writeKeepingPlace(writer, page.nav, document, navList(navViews(VIEWS, state.account?.mode), state.view));
   writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view, state.installed));
   // The chip and the menu it opens keep the keyboard focus on the control that had it, as the
   // navigation does: a choice in the menu writes it anew.
@@ -284,6 +285,7 @@ async function loadChip() {
       account: answer && {
         id: answer.account.id,
         rsn: answer.account.rsn,
+        mode: answer.account.mode,
         combatLevel: answer.derived.combatLevel,
         totalLevel: answer.derived.totalLevel,
         sections: sectionsOf(answer.account),

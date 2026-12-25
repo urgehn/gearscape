@@ -336,6 +336,7 @@ export const FRESH_INSTALL = () => ({
   skilling: { list: null, skill: null, skillFailed: false, setup: null, setupFailed: false },
   upgrades: { upgrades: null },
   playstyle: { view: null },
+  'ge-trading': null,
   settings: {
     settings: appSettings({ lastActiveAccountId: null }),
     sync: nothingFound(),

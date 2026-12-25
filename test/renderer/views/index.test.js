@@ -54,6 +54,7 @@ import {
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
+import { ITEMS, tradingAnswer } from './geTradingSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
@@ -190,6 +191,17 @@ const SAMPLES = {
   upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
   // The list in each of its states, and a page of each kind (the states below open them).
   playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
+  // The dashboard with a watched item and with prices out of date, its two empty states, and what
+  // stands in its place for a locked and an ironman account.
+  'ge-trading': [
+    FRESH_INSTALL()['ge-trading'],
+    tradingAnswer(ITEMS, { watched: [4151] }),
+    tradingAnswer(ITEMS, { stale: true }),
+    tradingAnswer([], { fetchedAt: null }),
+    tradingAnswer([]),
+    { locked: true },
+    { ironman: true },
+  ],
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
@@ -301,6 +313,7 @@ describe('view registry', () => {
       ['slayer', 'Slayer'],
       ['upgrades', 'Upgrades'],
       ['playstyle', 'Playstyle'],
+      ['ge-trading', 'GE Trading'],
       ['next', 'Next steps'],
       ['quests', 'Quests & Diaries'],
       ['skilling', 'Skilling'],
@@ -335,7 +348,7 @@ const ACTIONLESS_VIEWS = new Set(['help']);
 
 describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) => {
   it('has the shape of a view module', () => {
-    expect(view.id).toMatch(/^[a-z]+$/);
+    expect(view.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
     expect(view.title).toBeTypeOf('string');
     expect(view.load).toBeTypeOf('function');
     expect(view.render).toBeTypeOf('function');

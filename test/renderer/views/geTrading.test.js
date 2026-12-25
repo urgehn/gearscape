@@ -1,0 +1,257 @@
+// The GE Trading view. Views render to HTML strings, so the tests read the markup.
+import { describe, expect, it, vi } from 'vitest';
+import { navList, navViews } from '../../../src/renderer/frame.js';
+import { toString } from '../../../src/renderer/html.js';
+import geTrading from '../../../src/renderer/views/geTrading.js';
+import { VIEWS } from '../../../src/renderer/views/index.js';
+import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
+import { ITEMS, manyItems, tradingAnswer } from './geTradingSamples.js';
+import { HOUR, MINUTE, NOW, fakeContext } from './samples.js';
+
+const draw = (data, state = {}) => toString(geTrading.render(data, { now: NOW, ...state }));
+const shownIds = (markup) => [...markup.matchAll(/<tr class="getrade-row[^"]*" data-item="(\d+)"/g)].map((match) => Number(match[1]));
+const rowOf = (markup, id) => markup.slice(markup.indexOf(`data-item="${id}"`), markup.indexOf('</tbody>', markup.indexOf(`data-item="${id}"`)));
+
+describe('what stands in place of the dashboard', () => {
+  it('points to connecting an account while there is none', () => {
+    const markup = draw(null);
+    expect(markup).toContain('once an account is connected');
+    expect(markup).not.toContain('getrade-row');
+  });
+
+  it('shows the upsell for a locked account', () => {
+    const markup = draw({ locked: true });
+    expect(markup).toContain('Unlock GE Trading');
+    expect(markup).toContain('>Buy</button>');
+    expect(markup).not.toContain('Ironman');
+  });
+
+  it('tells an ironman that trading is not for them, with no word of buying', () => {
+    const markup = draw({ ironman: true });
+    expect(markup).toContain('Not available on Ironman accounts');
+    expect(markup).not.toMatch(/Unlock|Buy|license|paid/i);
+    expect(markup).not.toContain('open-external');
+  });
+
+  it('says prices are still coming while none have been fetched', () => {
+    const markup = draw(tradingAnswer([], { fetchedAt: null }));
+    expect(markup).toContain('No prices yet');
+    expect(markup).not.toContain('No flips pass');
+  });
+
+  it('says nothing passes the filters when there are prices and no rows', () => {
+    const markup = draw(tradingAnswer([]));
+    expect(markup).toContain('No flips pass your filters');
+    expect(markup).not.toContain('No prices yet');
+    // The risk level stays in reach, and the prices keep their age.
+    expect(markup).toContain('data-input="trading-risk"');
+    expect(markup).toContain('3 min ago');
+  });
+});
+
+describe('the dashboard', () => {
+  const data = tradingAnswer(ITEMS);
+
+  it('lists the picks in the engine order, the best marked, not by spread', () => {
+    const markup = draw(data);
+    expect(shownIds(markup)).toEqual(data.rows.map((row) => row.id));
+    // The widest spread is the thin item, which the engine does not rank first.
+    expect(shownIds(markup)[0]).not.toBe(12);
+    expect(markup).toContain(`<tr class="getrade-row is-top" data-item="${data.rows[0].id}">`);
+    expect(markup).toContain('#1</span>');
+  });
+
+  it('does not mark a pick of low confidence as one of the best', () => {
+    expect(data.rows.findIndex((row) => row.id === 12)).toBeLessThan(3);
+    expect(data.rows.find((row) => row.id === 12).confidence).toBe('low');
+    expect(draw(data)).toContain('<tr class="getrade-row" data-item="12">');
+  });
+
+  it('keeps the order it is handed', () => {
+    const reversed = { ...data, rows: data.rows.toReversed() };
+    expect(shownIds(draw(reversed))).toEqual(reversed.rows.map((row) => row.id));
+  });
+
+  it('shows prices, the net after tax, ROI as a percentage and the confidence of a row', () => {
+    const row = data.rows.find((each) => each.id === 4151);
+    const markup = rowOf(draw(data), 4151);
+    expect(markup).toContain('Abyssal whip');
+    expect(markup).toContain(row.buy.toLocaleString('en-US'));
+    expect(markup).toContain(row.sell.toLocaleString('en-US'));
+    expect(markup).toContain(`>${row.netPerUnit.toLocaleString('en-US')}</td>`);
+    expect(markup).toContain(`>${(row.roi * 100).toFixed(1)}%</td>`);
+    expect(markup).toMatch(/>(High|Medium|Low)<\/span>/);
+  });
+
+  it('says why each row is there and what to be wary of', () => {
+    const markup = draw(data);
+    for (const row of data.rows) {
+      const own = rowOf(markup, row.id);
+      for (const line of [...row.reasons, ...row.caveats]) expect(own, `${row.name}: ${line}`).toContain(line);
+    }
+    expect(data.rows.find((row) => row.id === 12).caveats.length).toBeGreaterThan(0);
+    expect(rowOf(markup, 12)).toContain('Watch out');
+  });
+
+  it('shows how old the latest prices are and how long ago a row traded', () => {
+    const markup = draw(data);
+    expect(markup).toContain('Latest prices');
+    expect(markup).toContain('>3 min ago<');
+    expect(markup).not.toContain('Out of date');
+    expect(rowOf(markup, 12)).toContain('40 min ago');
+    // Measured against state.now.
+    expect(draw(data, { now: NOW + HOUR })).toContain('>1 h ago<');
+    expect(rowOf(draw(data, { now: NOW + HOUR }), 12)).toContain('1 h ago');
+  });
+
+  it('flags latest prices that are out of date', () => {
+    const markup = draw(tradingAnswer(ITEMS, { stale: true, fetchedAt: NOW - 2 * HOUR }));
+    expect(markup).toContain('Out of date');
+    expect(markup).toContain('chip-old');
+    expect(markup).toContain('>2 h ago<');
+  });
+
+  it('says so where a trade time is not known', () => {
+    const unknown = { ...data, rows: [{ ...data.rows[0], freshness: { highAgeMs: null, lowAgeMs: MINUTE, score: 0.1 } }] };
+    expect(draw(unknown)).toContain('Time unknown');
+  });
+
+  it('orders by another key only when asked, ties kept in engine order', () => {
+    const byRoi = shownIds(draw(data, { tradingSort: 'roi' }));
+    expect(byRoi).toEqual(data.rows.toSorted((a, b) => b.roi - a.roi).map((row) => row.id));
+    expect(shownIds(draw(data, { tradingSort: 'spread' }))).toEqual(data.rows.map((row) => row.id));
+    expect(draw(data)).not.toContain('value="spread"');
+  });
+
+  it('shows the first 50 of a long list and says how many there are', () => {
+    const long = tradingAnswer(manyItems(80));
+    expect(long.rows).toHaveLength(80);
+    const markup = draw(long);
+    expect(shownIds(markup)).toEqual(long.rows.slice(0, 50).map((row) => row.id));
+    expect(markup).toContain('Showing 50 of 80');
+  });
+
+  it('keeps a watched row below the cap on screen, with its own rank', () => {
+    const long = tradingAnswer(manyItems(80));
+    const last = long.rows[79];
+    const watched = tradingAnswer(manyItems(80), { watched: [last.id] });
+    const markup = draw(watched);
+    expect(shownIds(markup)).toHaveLength(51);
+    expect(shownIds(markup).at(-1)).toBe(last.id);
+    expect(rowOf(markup, last.id)).toContain('#80</span>');
+    expect(rowOf(markup, last.id)).toContain('getrade-watch');
+  });
+
+  it('narrows to watched items, and offers that only where something is watched', () => {
+    expect(draw(data)).not.toContain('data-input="trading-watched"');
+    const watched = tradingAnswer(ITEMS, { watched: [4151] });
+    expect(draw(watched)).toContain('data-input="trading-watched"');
+    expect(shownIds(draw(watched, { watchedOnly: true }))).toEqual([4151]);
+    expect(draw(data, { watchedOnly: true })).toContain('No watched items in this list');
+  });
+
+  it('finds an item by name, also one below the cap', () => {
+    const long = tradingAnswer(manyItems(80));
+    const name = long.rows[70].name;
+    expect(shownIds(draw(long, { tradingSearch: name.toUpperCase() }))).toEqual([long.rows[70].id]);
+    expect(draw(long, { tradingSearch: 'zzz' })).toContain('No item matches');
+  });
+
+  it('escapes what the data holds', () => {
+    const markup = draw(tradingAnswer([{ id: 1, name: '<img src=x onerror=alert(1)>', low: 100, high: 200, icon: null }]));
+    expect(markup).not.toContain('<img src=x');
+    expect(markup).toContain('&lt;img src=x');
+  });
+});
+
+describe('the handlers', () => {
+  const data = tradingAnswer(ITEMS);
+
+  it('typing a search replaces the list alone', () => {
+    const ctx = fakeContext(vi, { data });
+    geTrading.inputs['trading-search'](ctx, 'whip');
+    expect(ctx.state.tradingSearch).toBe('whip');
+    const [selector, markup, fromStart] = ctx.patch.mock.calls[0];
+    expect([selector, fromStart]).toEqual(['#opps-list', true]);
+    expect(shownIds(toString(markup))).toEqual([4151]);
+    expect(ctx.reload).not.toHaveBeenCalled();
+  });
+
+  it('the sort and the watched box keep their choice and show the view again', async () => {
+    const ctx = fakeContext(vi, { data });
+    await geTrading.inputs['trading-sort'](ctx, 'roi');
+    await geTrading.inputs['trading-watched'](ctx, true);
+    await geTrading.inputs['trading-sort'](ctx, 'nonsense');
+    expect(ctx.state).toMatchObject({ tradingSort: 'roi', watchedOnly: true });
+    expect(ctx.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('a risk level is stored as a whole bundle and the list asked for again', async () => {
+    const set = vi.fn(async () => {});
+    const stored = { ...TRADING_DEFAULTS, budget: 5000000 };
+    const ctx = fakeContext(vi, { data, api: { settings: { get: vi.fn(async () => ({ tradingPrefs: stored })), set } } });
+    await geTrading.inputs['trading-risk'](ctx, 'low');
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, riskTolerance: 'low' } }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    await geTrading.inputs['trading-risk'](ctx, 'reckless');
+    expect(set).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('load', () => {
+  const apiOf = (ids, answers) => ({
+    accounts: { state: vi.fn(async () => ({ activeId: ids.length > 1 ? ids.shift() : ids[0] })) },
+    geTrading: { get: vi.fn(async () => (answers.length > 1 ? answers.shift() : answers[0])) },
+  });
+
+  it('answers what the main process sends', async () => {
+    const answer = tradingAnswer(ITEMS);
+    expect(await geTrading.load(apiOf(['a'], [answer]), {})).toBe(answer);
+  });
+
+  it('asks again where the account changed while it asked', async () => {
+    const api = apiOf(['a', 'b', 'b'], [{ locked: true }, { ironman: true }]);
+    expect(await geTrading.load(api, {})).toEqual({ ironman: true });
+    expect(api.geTrading.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops the watched filter and the search of another account, and keeps the sort', async () => {
+    const state = { accountId: 'a', watchedOnly: true, tradingSearch: 'whip', tradingSort: 'roi' };
+    await geTrading.load(apiOf(['b'], [null]), state);
+    expect(state).toEqual({ accountId: 'b', tradingSort: 'roi' });
+  });
+});
+
+describe('the smoke steps', () => {
+  it('searches for the first pick and clears the search again', async () => {
+    const data = tradingAnswer(ITEMS);
+    const ctx = fakeContext(vi, { data });
+    await geTrading.smoke(() => ctx);
+    expect(ctx.patch).toHaveBeenCalledTimes(2);
+    expect(ctx.state.tradingSearch).toBe('');
+  });
+
+  it('does nothing without rows', async () => {
+    const ctx = fakeContext(vi, { data: { locked: true } });
+    await geTrading.smoke(() => ctx);
+    expect(ctx.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the entry of the navigation', () => {
+  const idsIn = (mode) => [...toString(navList(navViews(VIEWS, mode), 'dashboard')).matchAll(/data-view="([^"]*)"/g)].map((match) => match[1]);
+
+  it('stands after Playstyle for an account that can trade', () => {
+    for (const mode of ['regular', null, undefined]) {
+      const ids = idsIn(mode);
+      expect(ids[ids.indexOf('playstyle') + 1]).toBe('ge-trading');
+    }
+  });
+
+  it('is left out for every kind of ironman', () => {
+    for (const mode of ['ironman', 'hardcore', 'ultimate', 'group']) {
+      expect(idsIn(mode)).not.toContain('ge-trading');
+      expect(idsIn(mode)).toContain('playstyle');
+    }
+  });
+});

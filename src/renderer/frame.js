@@ -3,6 +3,7 @@
 // here is a pure function from data to markup, text or a lookup result, so it
 // runs and is tested without a DOM. renderer/index.js connects it to the page.
 
+import { IRON_MODES } from '../shared/account.js';
 import { formatAge, formatNumber } from '../shared/format.js';
 import { accountMenu } from './components/accountMenu.js';
 import { versionLine } from './components/appVersion.js';
@@ -130,13 +131,19 @@ export function pageTitle(view, crumb = null) {
 // what to get next for the bosses, stands with what the player fights, in the place the rail kept for it
 // (the rulings of the project lead for Upgrades, 11). A view the app does not have is left out, and so is
 // a group that is left without a view, so that no entry leads to nothing. A view that no group names
-// stands at the end of the list. Twelve items, labels counted.
+// stands at the end of the list. Fourteen items, labels counted.
 export const NAV_GROUPS = Object.freeze([
   Object.freeze({ label: null, views: Object.freeze(['dashboard']) }),
   Object.freeze({ label: 'You', views: Object.freeze(['account', 'bank']) }),
-  Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades', 'playstyle']) }),
+  Object.freeze({ label: 'Combat', views: Object.freeze(['bosses', 'slayer', 'upgrades', 'playstyle', 'ge-trading']) }),
   Object.freeze({ label: 'Progress', views: Object.freeze(['next', 'quests', 'skilling']) }),
 ]);
+// → the views an account of `mode` has an entry for: an ironman cannot trade, so it has none for
+// GE Trading. The view itself says so too, for one that is on screen when the account changes.
+export function navViews(views, mode) {
+  return IRON_MODES.includes(mode) ? views.filter((view) => view.id !== 'ge-trading') : views;
+}
+
 // The views pinned at the foot of the sidebar, next to the account chip.
 export const FOOT_VIEWS = Object.freeze(['settings', 'help']);
 
@@ -145,7 +152,7 @@ export const FOOT_VIEWS = Object.freeze(['settings', 'help']);
 // skull, a closed helm with the T of its visor and a crest (the Slayer helmet; a plain dome read
 // as the chest of the bank at 18 pixels), a rising arrow of the Grand Exchange, a compass with its
 // needle (Playstyle: which boss to point the account at next), a signpost with a board to each side
-// (Next steps: which way to go now), a quest scroll, a pickaxe and the game's wrench. Written in the
+// (Next steps: which way to go now), a price line going up (GE Trading), a quest scroll, a pickaxe and the game's wrench. Written in the
 // source, never data; decoration, as the title stands beside it.
 const ICON_PATHS = {
   dashboard: '<path d="M2.75 8.25 9 3l6.25 5.25"/><path d="M4.5 7v8h9V7"/><path d="M7.5 15v-4.25h3V15"/>',
@@ -158,6 +165,7 @@ const ICON_PATHS = {
   quests: '<path d="M5 2.75h8.25v10.5a2 2 0 0 1-2 2H4.75"/><path d="M5 2.75a1.75 1.75 0 0 0-1.75 1.75v1.25H5"/><path d="M4.75 15.25a2 2 0 0 0 2-2V2.75"/><path d="M8.75 6.5h2.5M8.75 9.25h2.5"/>',
   skilling: '<path d="M3 6.5c3.3-3.6 8.7-3.6 12 0"/><path d="M9 4.25v11"/>',
   playstyle: '<circle cx="9" cy="9" r="6.25"/><path d="M11.75 6.25 8.25 8.25 6.25 11.75 9.75 9.75z"/>',
+  'ge-trading': '<path d="M2.5 12.5 6.75 8.25 9.5 11l6-6"/><path d="M11.75 5h3.75v3.75"/><path d="M2.5 15.5h13"/>',
   settings: '<path d="M11.9 2.85a3.55 3.55 0 0 0-3.85 4.7L2.9 12.7a1.6 1.6 0 0 0 2.27 2.27l5.15-5.15a3.55 3.55 0 0 0 4.7-3.85l-2.15 2.15-1.95-.4-.4-1.95z"/>',
   help: '<path d="M6.5 7a2.5 2.5 0 1 1 3.75 2.35c-.95.55-1.75 1.1-1.75 2.15v.25"/><path d="M8.5 15.25h.01"/>',
 };
