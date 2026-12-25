@@ -65,6 +65,8 @@ const SETTINGS = {
   ownerUnlock: false,
   updateChannel: 'beta',
   tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
+  tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
+  tradingIntroSeen: false,
 };
 
 // What the page gets of the settings: all but the raw license key.
@@ -167,6 +169,11 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     geTradingSeries: vi.fn(async (_id, itemId, lookback) => ({ id: itemId, lookback, timestep: 300, points: [] })),
     geTradingRefusal: vi.fn(() => null),
   };
+  // The desk answers for the account it is asked for, so a test sees which one that was.
+  const trading = Object.fromEntries(
+    ['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove'].map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]),
+  );
+  const testAlert = vi.fn(async () => true);
   let current = { ...SETTINGS, ...saved };
   const settings = {
     get: vi.fn(() => ({ ...current })),
@@ -197,8 +204,9 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     sync,
     store,
     datasets,
-    engines,
+    engines: { ...engines, trading },
     settings,
+    testAlert,
     openExternal,
     copyText,
     licensing,
@@ -208,7 +216,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, trading, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -265,8 +273,18 @@ describe('channel names', () => {
       tradingSeries: 'gs:trading:series',
       tradingWatch: 'gs:trading:watch',
       tradingUnwatch: 'gs:trading:unwatch',
+      tradingItem: 'gs:trading:item',
+      tradingSearch: 'gs:trading:search',
+      tradingTrades: 'gs:trading:trades',
+      tradingStart: 'gs:trading:start',
+      tradingRecord: 'gs:trading:record',
+      tradingTakeBack: 'gs:trading:takeBack',
+      tradingFinish: 'gs:trading:finish',
+      tradingReopen: 'gs:trading:reopen',
+      tradingRemove: 'gs:trading:remove',
+      tradingTestAlert: 'gs:trading:testAlert',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(51);
+    expect(Object.keys(CHANNELS)).toHaveLength(61);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -275,6 +293,8 @@ describe('channel names', () => {
       progressCompleted: 'gs:event:progress-completed',
       updateAvailable: 'gs:event:update-available',
       updateStatus: 'gs:event:update-status',
+      tradingChecked: 'gs:event:trading-checked',
+      tradingOpen: 'gs:event:trading-open',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
   });
@@ -300,7 +320,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(7);
+    expect(Object.keys(EVENTS)).toHaveLength(9);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
@@ -385,16 +405,17 @@ describe('registerIpc', () => {
   });
 
   it.each(Object.entries(CHANNELS))('%s refuses a sender that is not the app window', async (_name, channel) => {
-    const { callFrom, sync, store, datasets, engines, settings, openExternal } = setup();
+    const { callFrom, sync, store, datasets, engines, trading, settings, openExternal, testAlert } = setup();
     const stranger = { sender: { id: 2 } };
 
     await expect(callFrom(stranger, channel, 'https://runelite.net/')).rejects.toThrow('untrusted sender');
 
     // Refused before anything was read or done.
-    for (const service of [sync, store, datasets, engines, settings]) {
+    for (const service of [sync, store, datasets, engines, trading, settings]) {
       for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
     }
     expect(openExternal).not.toHaveBeenCalled();
+    expect(testAlert).not.toHaveBeenCalled();
   });
 });
 
@@ -1903,5 +1924,119 @@ describe('GE trading watchlist', () => {
     expect(await call(CHANNELS[name], { itemId: 4151 })).toBeNull();
     expect(store.setTradeWatch).not.toHaveBeenCalled();
     expect(store.removeTradeWatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('GE trading: one item, search and the recorded trades', () => {
+  const OTHER = 'rsn:other';
+
+  it('read for the active account, whatever the page sends', async () => {
+    const { call, trading } = setup();
+
+    await call(CHANNELS.tradingItem, { accountId: OTHER, itemId: 4151 });
+    await call(CHANNELS.tradingSearch, 'whip');
+    await call(CHANNELS.tradingTrades);
+    await call(CHANNELS.tradingTrades, { accountId: OTHER, itemId: 4151, all: true, more: 1 });
+    expect(trading.item.mock.calls).toEqual([[ID, 4151]]);
+    expect(trading.search.mock.calls).toEqual([[ID, 'whip']]);
+    expect(trading.trades.mock.calls).toEqual([[ID, { itemId: null, all: false }], [ID, { itemId: 4151, all: true }]]);
+  });
+
+  it('answer null with no active account', async () => {
+    const { call, trading } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.tradingItem, { itemId: 4151 })).toBeNull();
+    expect(await call(CHANNELS.tradingSearch, 'whip')).toBeNull();
+    expect(await call(CHANNELS.tradingTrades)).toBeNull();
+    for (const method of Object.values(trading)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it('trading:trades says when the file cannot be read, and never answers with an empty list then', async () => {
+    const { call, trading } = setup();
+    trading.trades.mockRejectedValueOnce(Object.assign(new Error('C:/somewhere/secret.json'), { code: 'EBUSY' }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await call(CHANNELS.tradingTrades)).toEqual({ error: 'unavailable' });
+    expect(logged.mock.calls.flat().join(' ')).not.toContain('secret');
+    logged.mockRestore();
+  });
+
+  it.each([
+    ['tradingItem', undefined],
+    ['tradingItem', { itemId: '4151' }],
+    ['tradingSearch', undefined],
+    ['tradingSearch', 5],
+    ['tradingSearch', 'x'.repeat(101)],
+    ['tradingTrades', 'all'],
+    ['tradingTrades', { itemId: 0 }],
+    ['tradingTrades', { all: 'yes' }],
+  ])('%s refuses %j', async (name, asked) => {
+    const { call, trading } = setup();
+
+    await expect(call(CHANNELS[name], asked)).rejects.toThrow(TypeError);
+    for (const method of Object.values(trading)) expect(method).not.toHaveBeenCalled();
+  });
+
+  const CHANGES = [
+    ['tradingStart', 'start', { itemId: 4151, plan: { buy: 1000, sell: 1100, quantity: 5 } }],
+    ['tradingStart', 'start', { itemId: 4151, plan: null }],
+    ['tradingRecord', 'record', { tradeId: 't1', side: 'buy', quantity: 5, price: 1000 }],
+    ['tradingRecord', 'record', { tradeId: 't1', side: 'sell', quantity: 5, price: 1000, at: 1_800_000_000_000 }],
+    ['tradingTakeBack', 'takeBack', { tradeId: 't1', fillId: 'f1' }],
+    ['tradingFinish', 'finish', { tradeId: 't1' }],
+    ['tradingReopen', 'reopen', { tradeId: 't1' }],
+    ['tradingRemove', 'remove', { tradeId: 't1' }],
+  ];
+
+  it.each(CHANGES)('%s passes on what it knows of, for the account the page names when that is the active one', async (name, method, asked) => {
+    const { call, trading } = setup();
+
+    expect(await call(CHANNELS[name], { accountId: ID, ...asked, more: 'stray' })).toEqual({ accountId: ID });
+    expect(trading[method].mock.calls).toEqual([[ID, asked]]);
+  });
+
+  it.each(CHANGES)('%s changes nothing for another account, or without an active one', async (name, method, asked) => {
+    const { call, trading } = setup();
+    expect(await call(CHANNELS[name], { accountId: OTHER, ...asked })).toBeNull();
+    expect(trading[method]).not.toHaveBeenCalled();
+
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS[name], { accountId: ID, ...asked })).toBeNull();
+    expect(nobody.trading[method]).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['tradingStart', { itemId: 0, plan: null }],
+    ['tradingStart', { itemId: 4151, plan: { buy: '1000', sell: 1100, quantity: 5 } }],
+    ['tradingStart', { itemId: 4151, plan: [] }],
+    ['tradingRecord', { tradeId: 't1', side: 'both', quantity: 5, price: 1000 }],
+    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: '5', price: 1000 }],
+    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: 5, price: null }],
+    ['tradingRecord', { tradeId: 't1', side: 'buy', quantity: 5, price: 1000, at: 'now' }],
+    ['tradingRecord', { tradeId: '', side: 'buy', quantity: 5, price: 1000 }],
+    ['tradingTakeBack', { tradeId: 't1' }],
+    ['tradingFinish', { tradeId: 5 }],
+    ['tradingReopen', { tradeId: 'x'.repeat(101) }],
+    ['tradingRemove', {}],
+  ])('%s refuses %j', async (name, asked) => {
+    const { call, trading } = setup();
+
+    await expect(call(CHANNELS[name], { accountId: ID, ...asked })).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS[name], asked)).rejects.toThrow(TypeError);
+    await expect(call(CHANNELS[name], undefined)).rejects.toThrow(TypeError);
+    for (const method of Object.values(trading)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it('trading:testAlert shows one alert, for an account that may use GE Trading alone', async () => {
+    const { call, testAlert, engines } = setup();
+    expect(await call(CHANNELS.tradingTestAlert, 'stray')).toEqual({ shown: true });
+    expect(testAlert.mock.calls).toEqual([[]]);
+
+    engines.geTradingRefusal.mockReturnValue({ locked: true });
+    expect(await call(CHANNELS.tradingTestAlert)).toEqual({ locked: true });
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS.tradingTestAlert)).toBeNull();
+    expect(testAlert).toHaveBeenCalledTimes(1);
+    expect(nobody.testAlert).not.toHaveBeenCalled();
   });
 });

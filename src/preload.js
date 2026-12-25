@@ -139,6 +139,24 @@ contextBridge.exposeInMainWorld('gearscape', {
     // → the stored watchlist, or null with no active account, or { locked: true } | { ironman: true }.
     watch: callWith(CHANNELS.tradingWatch),
     unwatch: callWith(CHANNELS.tradingUnwatch),
+    // The plan for one item the player picked. payload: { itemId }.
+    item: callWith(CHANNELS.tradingItem),
+    // Items by a part of their name. → [{ id, name, icon }], or as get().
+    search: callWith(CHANNELS.tradingSearch),
+    // The trades the player recorded. payload: { itemId?, all? } or nothing.
+    // → { accountId, open, finished, finishedCount, itemId, statistics } | { error: 'unavailable' }, or as get().
+    trades: callWith(CHANNELS.tradingTrades),
+    // Each change names the account it is for: { accountId, … }. → { trade } | { error: code } | null when
+    // another account is in use, or as get(). start: { itemId, plan }; record: { tradeId, side, quantity,
+    // price, at? }; takeBack: { tradeId, fillId }; the rest: { tradeId }.
+    start: callWith(CHANNELS.tradingStart),
+    record: callWith(CHANNELS.tradingRecord),
+    takeBack: callWith(CHANNELS.tradingTakeBack),
+    finish: callWith(CHANNELS.tradingFinish),
+    reopen: callWith(CHANNELS.tradingReopen),
+    remove: callWith(CHANNELS.tradingRemove),
+    // Shows one alert as a trade alert looks. → { shown }, or as get().
+    testAlert: call(CHANNELS.tradingTestAlert),
   },
   settings: {
     get: call(CHANNELS.settingsGet),
