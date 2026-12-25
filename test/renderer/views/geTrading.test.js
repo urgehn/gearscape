@@ -282,3 +282,137 @@ describe('the entry of the navigation', () => {
     }
   });
 });
+
+describe('the watch star', () => {
+  const apiWith = () => ({ geTrading: { watch: vi.fn(async () => []), unwatch: vi.fn(async () => []) } });
+
+  it('stands in every row and tells whether the item is watched', () => {
+    const markup = draw(tradingAnswer(ITEMS, { watched: [4151] }));
+    expect(markup.match(/data-action="trading-star"/g)).toHaveLength(ITEMS.length);
+    expect(rowOf(markup, 4151)).toContain('aria-pressed="true"');
+    expect(rowOf(markup, 561)).toContain('aria-pressed="false"');
+    expect(rowOf(markup, 561)).not.toContain('getrade-watch"');
+  });
+
+  it('adds and takes away, flips the row and writes the list anew', async () => {
+    const data = tradingAnswer(ITEMS);
+    const api = apiWith();
+    const ctx = fakeContext(vi, { api, data });
+
+    await geTrading.actions['trading-star'](ctx, { item: '4151' });
+    expect(api.geTrading.watch.mock.calls).toEqual([[{ itemId: 4151 }]]);
+    expect(data.rows.find((row) => row.id === 4151).watched).toBe(true);
+    expect(data.counts.watched).toBe(1);
+    const patched = Object.fromEntries(ctx.patch.mock.calls.map(([selector, markup]) => [selector, toString(markup)]));
+    expect(rowOf(patched['#opps-list'], 4151)).toContain('aria-pressed="true"');
+    expect(patched['#trading-controls']).toContain('data-input="trading-watched"');
+
+    await geTrading.actions['trading-star'](ctx, { item: '4151' });
+    expect(api.geTrading.unwatch.mock.calls).toEqual([[{ itemId: 4151 }]]);
+    expect(data.rows.find((row) => row.id === 4151).watched).toBe(false);
+    expect(data.counts.watched).toBe(0);
+  });
+
+  it('does nothing for an item that is not listed', async () => {
+    const api = apiWith();
+    const ctx = fakeContext(vi, { api, data: tradingAnswer(ITEMS) });
+    await geTrading.actions['trading-star'](ctx, { item: '999' });
+    expect(api.geTrading.watch).not.toHaveBeenCalled();
+    expect(ctx.patch).not.toHaveBeenCalled();
+  });
+});
+
+describe('the price chart of a row', () => {
+  const points = [
+    { timestamp: NOW / 1000 - 600, avgHighPrice: 1600000, avgLowPrice: 1500000, highPriceVolume: 1, lowPriceVolume: 1 },
+    { timestamp: NOW / 1000 - 300, avgHighPrice: 1610000, avgLowPrice: 1510000, highPriceVolume: 1, lowPriceVolume: 1 },
+  ];
+  const setUp = (answer) => {
+    const series = vi.fn(async () => answer);
+    const ctx = fakeContext(vi, { api: { geTrading: { series } }, data: tradingAnswer(ITEMS) });
+    return { ctx, series };
+  };
+  const lastPatch = (ctx) => toString(ctx.patch.mock.calls.at(-1)[1]);
+  const open = (ctx) => geTrading.actions['trading-chart'](ctx, { item: '4151' });
+
+  it('offers a chart for every row and asks for nothing until one is opened', () => {
+    const markup = draw(tradingAnswer(ITEMS));
+    expect(markup.match(/data-action="trading-chart"/g)).toHaveLength(ITEMS.length);
+    expect(markup).not.toContain('<svg');
+  });
+
+  it('asks once and draws the points', async () => {
+    const { ctx, series } = setUp({ id: 4151, lookback: '24h', timestep: 300, points });
+    await open(ctx);
+    expect(series.mock.calls).toEqual([[{ id: 4151, lookback: '24h' }]]);
+    expect(toString(ctx.patch.mock.calls[0][1])).toContain('Loading');
+    expect(ctx.patch.mock.calls.at(-1)[0]).toBe('#trading-chart');
+    expect(lastPatch(ctx)).toContain('<svg');
+    expect(lastPatch(ctx)).toContain('2 points');
+    // It stays in the view as it is drawn anew.
+    expect(rowOf(draw(ctx.data, ctx.state), 4151)).toContain('<svg');
+  });
+
+  it('drops the series when the row is closed', async () => {
+    const { ctx } = setUp({ points });
+    await open(ctx);
+    await open(ctx);
+    expect(ctx.state.chart).toBeUndefined();
+    expect(lastPatch(ctx)).not.toContain('<svg');
+  });
+
+  it('asks again for another period', async () => {
+    const { ctx, series } = setUp({ points });
+    await open(ctx);
+    await geTrading.actions['trading-range'](ctx, { lookback: '7d' });
+    await geTrading.actions['trading-range'](ctx, { lookback: '2y' });
+    expect(series.mock.calls.at(-1)).toEqual([{ id: 4151, lookback: '7d' }]);
+    expect(series).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['an error', { id: 4151, lookback: '24h', error: 'unavailable' }],
+    ['no answer', null],
+    ['a refusal', { locked: true }],
+  ])('says it could not load on %s', async (_what, answer) => {
+    const { ctx } = setUp(answer);
+    await open(ctx);
+    expect(lastPatch(ctx)).toContain('load the chart');
+    expect(lastPatch(ctx)).not.toContain('<svg');
+  });
+
+  it('says it could not load where the call throws', async () => {
+    const { ctx, series } = setUp(null);
+    series.mockRejectedValueOnce(new Error('boom'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open(ctx);
+    expect(lastPatch(ctx)).toContain('load the chart');
+    logged.mockRestore();
+  });
+
+  it('says there were no trades for an empty series', async () => {
+    const { ctx } = setUp({ points: [] });
+    await open(ctx);
+    expect(lastPatch(ctx)).toContain('No recent trades');
+    expect(lastPatch(ctx)).not.toContain('<svg');
+  });
+
+  it('leaves alone a chart that was closed while it was asked for', async () => {
+    let answer;
+    const series = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    const ctx = fakeContext(vi, { api: { geTrading: { series } }, data: tradingAnswer(ITEMS) });
+    const first = open(ctx);
+    await open(ctx);
+    const patches = ctx.patch.mock.calls.length;
+    answer({ points });
+    await first;
+    expect(ctx.patch).toHaveBeenCalledTimes(patches);
+    expect(ctx.state.chart).toBeUndefined();
+  });
+
+  it('drops the chart of another account', async () => {
+    const state = { accountId: 'a', chart: { id: 4151, lookback: '24h' } };
+    await geTrading.load({ accounts: { state: async () => ({ activeId: 'b' }) }, geTrading: { get: async () => null } }, state);
+    expect(state.chart).toBeUndefined();
+  });
+});

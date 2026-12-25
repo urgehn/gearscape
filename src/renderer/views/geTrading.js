@@ -1,8 +1,8 @@
 // GE Trading view: the flips the engine picked, best first, with why each is there and what to be
 // wary of. The main process sends the ranked rows (engines.geTrading); this file lays them out. The
 // order is the engine's unless another is chosen, and nothing is ever ordered by the spread.
-// What is asked of the engine is not worked out here. The watchlist stars and the price chart are
-// not here yet: a row carries its item id (data-item) for them.
+// What is asked of the engine is not worked out here. A row can be watched (the star) and opened for
+// its price chart, which is asked for then and dropped when the row is closed.
 import '../styles/blocks.css';
 import '../styles/ge-trading.css';
 import { formatAge, formatGp, formatNumber } from '../../shared/format.js';
@@ -10,6 +10,7 @@ import { RISK_TOLERANCES, readTradingPrefs } from '../../shared/trading/prefs.js
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
+import { priceChart } from '../components/priceChart.js';
 import { unlockNudge } from '../components/unlockNudge.js';
 import { html } from '../html.js';
 
@@ -22,7 +23,10 @@ const TOP_PICKS = 3;
 // How often load() asks while the active account changes under it.
 const ASKS = 3;
 // What load() ties to the account.
-const ACCOUNT_FIELDS = ['watchedOnly', 'tradingSearch'];
+const ACCOUNT_FIELDS = ['watchedOnly', 'tradingSearch', 'chart'];
+// The periods of a price chart (the lookbacks of geTrading.series), and the one a chart opens with.
+const RANGES = Object.freeze(['6h', '24h', '7d', '30d', '6m', '1y']);
+const FIRST_RANGE = '24h';
 // Below this freshness score the engine calls a row's prices old (STALE_FRESHNESS in signals.js).
 const OLD_TRADE = 0.5;
 const COLUMNS = 10;
@@ -80,18 +84,30 @@ function tradeAge(row, asOf, now) {
   return html`<span class="chip${old ? ' chip-old' : ''}">${known ? formatAge(asOf - Math.max(highAgeMs, lowAgeMs), now) : 'Time unknown'}</span>`;
 }
 
-// The item: its picture and name, and a mark where it is watched.
-function itemCell(row) {
-  const watched = row.watched === true ? html`<span class="getrade-watch" role="img" title="On your watchlist" aria-label="Watched">★</span>` : '';
-  return html`<td><span class="getrade-item">${itemIcon({ name: row.name, image: row.icon })}<span class="getrade-name">${row.name}</span>${watched}</span></td>`;
+// The item: its picture and name, the star that watches it, and the button of its chart.
+function itemCell(row, open) {
+  const watched = row.watched === true;
+  const hint = watched ? 'Stop watching' : 'Watch';
+  const star = html`<button type="button" class="getrade-star${watched ? ' getrade-watch' : ''}" id="trading-star-${row.id}" data-action="trading-star" data-item="${row.id}" aria-pressed="${String(watched)}" aria-label="${hint} ${row.name}" title="${hint}">${watched ? '★' : '☆'}</button>`;
+  const chart = html`<button type="button" class="btn btn-sm" id="trading-chart-${row.id}" data-action="trading-chart" data-item="${row.id}" aria-expanded="${String(open)}" aria-label="Price chart of ${row.name}">Chart</button>`;
+  return html`<td><span class="getrade-item">${star}${itemIcon({ name: row.name, image: row.icon })}<span class="getrade-name">${row.name}</span>${chart}</span></td>`;
 }
 
-// Two table rows: the numbers, and under them why the item is listed and what to watch out for.
-function rowOf({ row, rank }, asOf, now) {
+// What the open row shows under its reasons: the periods, and the chart.
+function chartBody(chart, now) {
+  const ranges = RANGES.map((range) => html`<button type="button" class="btn btn-sm${range === chart.lookback ? ' btn-primary' : ''}" id="trading-range-${range}" data-action="trading-range" data-lookback="${range}" aria-pressed="${String(range === chart.lookback)}">${range}</button>`);
+  return html`<div class="getrade-ranges">${ranges}</div>${priceChart(chart.series, now)}`;
+}
+
+// Two table rows: the numbers, and under them why the item is listed and what to watch out for. The
+// open row has a third, its chart.
+function rowOf({ row, rank }, asOf, now, chart) {
+  const open = chart?.id === row.id;
+  const charted = open ? html`<tr class="getrade-chart"><td></td><td colspan="${COLUMNS - 1}"><div id="trading-chart">${chartBody(chart, now)}</div></td></tr>` : '';
   const top = rank <= TOP_PICKS && row.confidence !== 'low';
   const [confidence, badge] = CONFIDENCE[row.confidence] ?? CONFIDENCE.low;
   const caveats = row.caveats.length === 0 ? '' : html`<div class="getrade-caveats"><span class="getrade-watch-out">Watch out</span> ${row.caveats.join(' · ')}</div>`;
-  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr></tbody>`;
+  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
 const HEAD = html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / instant sells in the last hour">Traded per hour</th><th title="The older of the last buy and the last sell">Last trade</th><th>Confidence</th></tr></thead>`;
@@ -106,7 +122,7 @@ function listOf(data, state) {
     return emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
-  return html`<div class="getrade-table"><table class="data-table">${HEAD}${shown.map((entry) => rowOf(entry, data.asOf, state.now))}</table></div>${more}`;
+  return html`<div class="getrade-table"><table class="data-table">${HEAD}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
 }
 
 // --- The top of the page ------------------------------------------------------------------------
@@ -141,7 +157,7 @@ function controls(data, state) {
 
 function dashboard(data, state) {
   if (!Number.isFinite(data.prices?.fetchedAt) || data.mappingMissing === true) return html`<div class="stack getrade">${emptyState(NO_DATA_TITLE, NO_DATA_TEXT)}</div>`;
-  return html`<div class="stack getrade">${summary(data, state.now)}${controls(data, state)}<div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
+  return html`<div class="stack getrade">${summary(data, state.now)}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------
@@ -154,6 +170,26 @@ async function markMissingData(api, answer) {
   const mapping = Array.isArray(datasets) ? datasets.find((entry) => entry.name === 'mapping') : undefined;
   return mapping?.fetchedAt === null ? { ...answer, mappingMissing: true } : answer;
 }
+
+// Opens the chart of a row: shows it as loading, asks for the series and draws it. `request` stands
+// for this asking: where the row was closed or another period chosen meanwhile, the answer is dropped.
+async function showChart(ctx, id, lookback) {
+  const request = { id, lookback };
+  ctx.state.chart = request;
+  ctx.patch('#opps-list', listOf(ctx.data, ctx.state));
+  ctx.focus(`[id="trading-chart-${id}"]`);
+  let series = null;
+  try {
+    series = await ctx.api.geTrading.series({ id, lookback });
+  } catch (error) {
+    console.error(`The price chart of item ${id} failed:`, error);
+  }
+  if (ctx.state.chart !== request) return;
+  request.series = series;
+  ctx.patch('#trading-chart', chartBody(request, ctx.state.now));
+}
+
+const listedRow = (data, item) => rowsOfData(data).find((row) => String(row.id) === item);
 
 export const SMOKE_TRADING_SIGHTS = Object.freeze({ row: '.getrade-row' });
 
@@ -178,10 +214,12 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
+    // A row that is no longer listed is not open.
+    if (state.chart !== undefined && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
     return markMissingData(api, answer);
   },
 
-  // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly? }
+  // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, chart?: { id, lookback, series? } }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
     // A limit of the account, not a lock: no word of buying.
@@ -190,7 +228,45 @@ const view = {
     return dashboard(data, state);
   },
 
-  actions: {},
+  actions: {
+    // Watches the item of a row, or stops watching it. The row and the controls are written anew.
+    async 'trading-star'(ctx, dataset) {
+      const { data, state } = ctx;
+      const row = listedRow(data, dataset.item);
+      if (row === undefined) return;
+      const watched = row.watched !== true;
+      const accountId = state.accountId;
+      const stored = await ctx.api.geTrading[watched ? 'watch' : 'unwatch']({ itemId: row.id });
+      if (stored === null || state.accountId !== accountId) {
+        await ctx.reload();
+        return;
+      }
+      row.watched = watched;
+      data.counts = { ...data.counts, watched: data.rows.filter((each) => each.watched === true).length };
+      ctx.patch('#trading-controls', controls(data, state));
+      ctx.patch('#opps-list', listOf(data, state));
+      ctx.focus(`[id="trading-star-${row.id}"]`);
+    },
+
+    // Opens the chart of a row, or closes it, which drops the series.
+    async 'trading-chart'(ctx, dataset) {
+      const row = listedRow(ctx.data, dataset.item);
+      if (row === undefined) return;
+      if (ctx.state.chart?.id !== row.id) {
+        await showChart(ctx, row.id, FIRST_RANGE);
+        return;
+      }
+      delete ctx.state.chart;
+      ctx.patch('#opps-list', listOf(ctx.data, ctx.state));
+      ctx.focus(`[id="trading-chart-${row.id}"]`);
+    },
+
+    async 'trading-range'(ctx, dataset) {
+      const id = ctx.state.chart?.id;
+      if (id === undefined || !RANGES.includes(dataset.lookback)) return;
+      await showChart(ctx, id, dataset.lookback);
+    },
+  },
 
   inputs: {
     // Only the list is replaced, so the search box keeps the focus while typing.

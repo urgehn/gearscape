@@ -229,6 +229,8 @@ const SAMPLES = {
 
 const STATES = [
   {},
+  // GE Trading: a row whose chart is open.
+  { chart: { id: 4151, lookback: '24h', series: { points: [] } } },
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },

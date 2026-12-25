@@ -66,3 +66,72 @@
   font-size: 12px;
   color: var(--text-muted);
 }
+
+.getrade-star {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.getrade-star:hover { color: var(--gold); }
+.getrade-star.getrade-watch { color: var(--gold-light); }
+
+/* === THE PRICE CHART === */
+.getrade-ranges,
+.getrade-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.getrade-legend,
+.getrade-chart-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* The short line before a name is the key of its line in the chart. */
+.getrade-key::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 2px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.getrade-key.is-low::before { background: var(--blue); }
+.getrade-key.is-high::before { background: var(--gold); }
+
+.getrade-svg {
+  display: block;
+  width: 100%;
+  max-width: 600px;
+}
+
+.getrade-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.getrade-line.is-low { stroke: var(--blue); }
+.getrade-line.is-high { stroke: var(--gold); }
+.getrade-dot.is-low { fill: var(--blue); }
+.getrade-dot.is-high { fill: var(--gold); }
+.getrade-grid { stroke: var(--line); }
+
+.getrade-axis {
+  fill: var(--text-muted);
+  font-size: var(--text-min);
+}
+
+.getrade-strip { fill: transparent; }
+.getrade-strip:hover { fill: var(--line-faint); }

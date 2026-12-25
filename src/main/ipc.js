@@ -57,6 +57,8 @@ export const CHANNELS = Object.freeze({
   playstyleClear: 'gs:playstyle:clear',
   tradingGet: 'gs:trading:get',
   tradingSeries: 'gs:trading:series',
+  tradingWatch: 'gs:trading:watch',
+  tradingUnwatch: 'gs:trading:unwatch',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -213,6 +215,18 @@ const UNDECIDE_ACTIONS = ['accept', 'postpone'];
 // The value goes into the address of the request, so nothing else passes.
 const LOOKBACKS = ['6h', '24h', '7d', '30d', '6m', '1y'];
 const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
+// What a watchlist entry may hold beside its item. The store does not cap a note, so it is cut here.
+// null clears a field; anything else that is not of its kind is left out, and the field stays as it is.
+const MAX_WATCH_NOTE = 200;
+function watchDetails({ note, targetBuy, targetSell }) {
+  const details = {};
+  if (note === null) details.note = null;
+  else if (isString(note)) details.note = note.slice(0, MAX_WATCH_NOTE);
+  for (const [field, value] of Object.entries({ targetBuy, targetSell })) {
+    if (value === null || (Number.isFinite(value) && value >= 0)) details[field] = value;
+  }
+  return details;
+}
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -543,6 +557,29 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
         console.error(`Could not get the price history of item ${itemId}:`, messageOf(error));
         return { id: itemId, lookback, error: 'unavailable' };
       }
+    },
+
+    // Watches an item, or changes the entry of a watched one, or stops watching it. Always for the
+    // active account: an account the page names is not read. → the stored watchlist, or null with no
+    // active account.
+    async [CHANNELS.tradingWatch](asked) {
+      const channel = CHANNELS.tradingWatch;
+      check(isPlainObject(asked), channel, 'an object');
+      check(isItemId(asked.itemId), channel, 'the id of an item');
+      const id = activeId();
+      if (id === null) return null;
+      const account = await store.setTradeWatch(id, asked.itemId, watchDetails(asked));
+      return account === null ? null : account.manual.trading.watchlist;
+    },
+
+    async [CHANNELS.tradingUnwatch](asked) {
+      const channel = CHANNELS.tradingUnwatch;
+      check(isPlainObject(asked), channel, 'an object');
+      check(isItemId(asked.itemId), channel, 'the id of an item');
+      const id = activeId();
+      if (id === null) return null;
+      const account = await store.removeTradeWatch(id, asked.itemId);
+      return account === null ? null : account.manual.trading.watchlist;
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

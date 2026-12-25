@@ -69,7 +69,7 @@ describe('window.gearscape', () => {
       playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourites', 'setPreferences', 'undecide'],
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
-      geTrading: ['get', 'series'],
+      geTrading: ['get', 'series', 'unwatch', 'watch'],
       openExternal: 'function',
       update: ['check', 'install'],
       on: 'function',
@@ -123,6 +123,8 @@ describe('window.gearscape', () => {
     ['license.override', (...args) => api.license.override(...args), CHANNELS.licenseOverride, 'passphrase'],
     ['openExternal', (...args) => api.openExternal(...args), CHANNELS.openExternal, 'https://runelite.net/'],
     ['geTrading.series', (...args) => api.geTrading.series(...args), CHANNELS.tradingSeries, { id: 4151, lookback: '24h' }],
+    ['geTrading.watch', (...args) => api.geTrading.watch(...args), CHANNELS.tradingWatch, { itemId: 4151 }],
+    ['geTrading.unwatch', (...args) => api.geTrading.unwatch(...args), CHANNELS.tradingUnwatch, { itemId: 4151 }],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);
