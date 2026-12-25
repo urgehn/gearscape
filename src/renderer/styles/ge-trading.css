@@ -22,6 +22,28 @@
 
 .getrade-choice > .input-inline { flex: none; width: auto; }
 
+/* The budget and the filters: a row of their own, each field under its name. */
+.getrade-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  margin-top: 10px;
+}
+
+.getrade-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.getrade-filter > .input-full { flex: none; width: 150px; }
+
+/* Something that is not a number is not stored: the field says so. */
+.getrade-filter > .input-full:invalid { border-color: var(--orange-light); }
+
 /* === THE PICKS === */
 /* Ten columns: a narrow window scrolls the table sideways instead of the page. */
 .getrade-table { overflow-x: auto; }

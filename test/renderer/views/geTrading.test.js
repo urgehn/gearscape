@@ -4,6 +4,7 @@ import { navList, navViews } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
 import geTrading from '../../../src/renderer/views/geTrading.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
+import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { ITEMS, manyItems, tradingAnswer } from './geTradingSamples.js';
 import { HOUR, MINUTE, NOW, fakeContext } from './samples.js';
 
@@ -245,6 +246,74 @@ describe('the handlers', () => {
     expect(ctx.reload).toHaveBeenCalledTimes(1);
     await geTrading.inputs['trading-risk'](ctx, 'reckless');
     expect(set).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the budget and the filters', () => {
+  const data = tradingAnswer(ITEMS);
+  const FIELDS = ['trading-budget', 'trading-min-profit', 'trading-min-roi', 'trading-min-volume', 'trading-max-per-item'];
+  const stored = { budget: 5000000, minProfit: 100, minRoi: 0.02, minVolume: 50, maxPerItem: 70, style: 'high-volume', riskTolerance: 'low' };
+  const setUp = () => {
+    const set = vi.fn(async () => {});
+    const ctx = fakeContext(vi, { data, api: { settings: { get: vi.fn(async () => ({ tradingPrefs: stored })), set } } });
+    return { ctx, set };
+  };
+  const inputOf = (markup, name) => markup.match(new RegExp(`<input[^>]*data-input="${name}"[^>]*>`))?.[0] ?? '';
+
+  it('shows the five stored values, ROI as a percentage', () => {
+    const markup = draw(tradingAnswer(ITEMS, { prefs: { ...TRADING_DEFAULTS, budget: 1000000, minProfit: 3, minRoi: 0.07, minVolume: 25, maxPerItem: 9 } }));
+    const shown = FIELDS.map((name) => inputOf(markup, name).match(/ value="([^"]*)"/)?.[1]);
+    expect(shown).toEqual(['1000000', '3', '7', '25', '9']);
+    // Text fields: a number field loses the caret when it is written anew, and the typing with it.
+    for (const name of FIELDS) expect(inputOf(markup, name)).toMatch(/type="text" inputmode="(numeric|decimal)"/);
+    expect(markup).toContain('Budget (gp)');
+    expect(markup).toContain('Min net profit per item (gp)');
+    expect(markup).toContain('Min ROI (%)');
+    expect(markup).toContain('Min hourly volume');
+    expect(markup).toContain('Max units per item (0 = no limit)');
+    expect(markup).toContain('data-action="trading-reset-filters"');
+    expect(markup).toContain('Reset filters');
+  });
+
+  it.each([
+    ['trading-budget', '1000000', { budget: 1000000 }],
+    ['trading-min-profit', '250', { minProfit: 250 }],
+    ['trading-min-roi', '5', { minRoi: 0.05 }],
+    ['trading-min-roi', '2.5', { minRoi: 0.025 }],
+    ['trading-min-volume', '12.9', { minVolume: 12 }],
+    ['trading-max-per-item', '0', { maxPerItem: 0 }],
+    ['trading-budget', '99999999999', { budget: 2147483647 }],
+    ['trading-min-profit', '1e300', { minProfit: 2147483647 }],
+    ['trading-min-roi', '5000', { minRoi: 10 }],
+    ['trading-min-volume', '99999999999', { minVolume: 2147483647 }],
+    ['trading-max-per-item', '99999999999', { maxPerItem: 2147483647 }],
+  ])('%s given %s stores the whole bundle and asks for the list again', async (name, value, change) => {
+    const { ctx, set } = setUp();
+    await geTrading.inputs[name](ctx, value);
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, ...change } }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(FIELDS)('%s stores nothing for empty, negative or non-numeric input', async (name) => {
+    const { ctx, set } = setUp();
+    for (const value of ['', '   ', '-10', 'abc', 'Infinity']) await geTrading.inputs[name](ctx, value);
+    expect(set).not.toHaveBeenCalled();
+    expect(ctx.reload).not.toHaveBeenCalled();
+  });
+
+  // Every keystroke is handed on, and the reload writes the field anew from what is stored.
+  it.each(FIELDS)('%s leaves a decimal that is still being typed alone', async (name) => {
+    const { ctx, set } = setUp();
+    for (const value of ['2.', '2.0', '0.50']) await geTrading.inputs[name](ctx, value);
+    expect(set).not.toHaveBeenCalled();
+    expect(ctx.reload).not.toHaveBeenCalled();
+  });
+
+  it('reset restores the five defaults and keeps the style and the risk level', async () => {
+    const { ctx, set } = setUp();
+    await geTrading.actions['trading-reset-filters'](ctx);
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...TRADING_DEFAULTS, style: 'high-volume', riskTolerance: 'low' } }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
   });
 });
 

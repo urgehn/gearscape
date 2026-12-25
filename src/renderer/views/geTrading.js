@@ -6,7 +6,7 @@
 import '../styles/blocks.css';
 import '../styles/ge-trading.css';
 import { formatAge, formatGp, formatNumber } from '../../shared/format.js';
-import { RISK_TOLERANCES, readTradingPrefs } from '../../shared/trading/prefs.js';
+import { RISK_TOLERANCES, TRADING_DEFAULTS, readTradingPrefs } from '../../shared/trading/prefs.js';
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
@@ -30,6 +30,17 @@ const FIRST_RANGE = '24h';
 // Below this freshness score the engine calls a row's prices old (STALE_FRESHNESS in signals.js).
 const OLD_TRADE = 0.5;
 const COLUMNS = 10;
+// The largest stack of coins or of an item the game holds: no filter is stored above it.
+const MAX_STACK = 2147483647;
+// The budget and the filters. minRoi is stored as a fraction and typed as a percentage (scale);
+// max is the largest number that is taken; a larger one is stored as max.
+const FILTERS = Object.freeze([
+  Object.freeze({ input: 'trading-budget', field: 'budget', label: 'Budget (gp)', max: MAX_STACK }),
+  Object.freeze({ input: 'trading-min-profit', field: 'minProfit', label: 'Min net profit per item (gp)', max: MAX_STACK }),
+  Object.freeze({ input: 'trading-min-roi', field: 'minRoi', label: 'Min ROI (%)', max: 1000, scale: 100 }),
+  Object.freeze({ input: 'trading-min-volume', field: 'minVolume', label: 'Min hourly volume', max: MAX_STACK }),
+  Object.freeze({ input: 'trading-max-per-item', field: 'maxPerItem', label: 'Max units per item (0 = no limit)', max: MAX_STACK }),
+]);
 
 const NO_ACCOUNT_TEXT = 'Flips on the Grand Exchange are listed here once an account is connected.';
 const IRONMAN_TITLE = 'Not available on Ironman accounts';
@@ -153,6 +164,18 @@ function summary(data, now) {
   return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
 }
 
+// A stored value as its field shows it. A fraction shown as a percentage is rounded, so that 0.07
+// does not read 7.000000000000001.
+function filterField({ input, field, label, max, scale }, prefs) {
+  const stored = prefs?.[field] ?? TRADING_DEFAULTS[field];
+  const value = scale === undefined ? stored : Number((stored * scale).toFixed(4));
+  // A text field, not a number one: it is written anew after each keystroke, and only a text field
+  // keeps its caret through that.
+  return html`<label class="getrade-filter">${label}<input type="text" inputmode="${scale === undefined ? 'numeric' : 'decimal'}" class="input-full" id="${input}" data-input="${input}" pattern="[0-9]*([.][0-9]*)?" autocomplete="off" spellcheck="false" value="${value}"></label>`;
+}
+
+const filters = (prefs) => html`<div class="getrade-filters" role="group" aria-label="Budget and filters">${FILTERS.map((filter) => filterField(filter, prefs))}<button type="button" class="btn btn-sm" id="trading-reset-filters" data-action="trading-reset-filters">Reset filters</button></div>`;
+
 function controls(data, state) {
   const sort = sortOf(state);
   const risk = data.prefs?.riskTolerance;
@@ -163,7 +186,7 @@ function controls(data, state) {
     SORTS.map(([key, label]) => html`<option value="${key}"${key === sort ? html` selected` : ''}>${label}</option>`)
   }</select></label><label class="getrade-choice">Risk <select class="input-full input-inline" id="trading-risk" data-input="trading-risk">${
     RISK_TOLERANCES.map((level) => html`<option value="${level}"${level === risk ? html` selected` : ''}>${RISK_LABELS[level]}</option>`)
-  }</select></label>${watched}</div>`;
+  }</select></label>${watched}</div>${filters(data.prefs)}`;
 }
 
 function dashboard(data, state) {
@@ -201,6 +224,22 @@ async function showChart(ctx, id, lookback) {
   if (ctx.state.chart !== request) return;
   request.series = series;
   ctx.patch('#trading-chart', chartBody(request, ctx.state.now));
+}
+
+// The preferences are stored as one whole bundle; the reload ranks the list by them.
+async function savePrefs(ctx, change) {
+  const tradingPrefs = readTradingPrefs(await ctx.api.settings.get());
+  await ctx.api.settings.set({ tradingPrefs: { ...tradingPrefs, ...change } });
+  await ctx.reload();
+}
+
+// Stores what a filter's field holds. Anything but a number of 0 or more stores nothing, and so
+// does "2." or "2.0": writing the field anew would take away what is still being typed.
+async function saveFilter(ctx, { field, max, scale }, text) {
+  const typed = String(text).trim() === '' ? Number.NaN : Number(text);
+  if (!Number.isFinite(typed) || typed < 0 || /\.(\d*0)?$/.test(text)) return;
+  const bounded = Math.min(typed, max);
+  await savePrefs(ctx, { [field]: scale === undefined ? Math.floor(bounded) : bounded / scale });
 }
 
 const listedRow = (data, item) => rowsOfData(data).find((row) => String(row.id) === item);
@@ -280,6 +319,11 @@ const view = {
       if (id === undefined || !RANGES.includes(dataset.lookback)) return;
       await showChart(ctx, id, dataset.lookback);
     },
+
+    // The budget and the filters go back to their defaults; the style and the risk level stay.
+    async 'trading-reset-filters'(ctx) {
+      await savePrefs(ctx, Object.fromEntries(FILTERS.map(({ field }) => [field, TRADING_DEFAULTS[field]])));
+    },
   },
 
   inputs: {
@@ -297,13 +341,11 @@ const view = {
       ctx.state.watchedOnly = value === true;
       return ctx.reload();
     },
-    // The preferences are stored as one whole bundle; the reload ranks the list by them.
     async 'trading-risk'(ctx, value) {
       if (!RISK_TOLERANCES.includes(value)) return;
-      const tradingPrefs = readTradingPrefs(await ctx.api.settings.get());
-      await ctx.api.settings.set({ tradingPrefs: { ...tradingPrefs, riskTolerance: value } });
-      await ctx.reload();
+      await savePrefs(ctx, { riskTolerance: value });
     },
+    ...Object.fromEntries(FILTERS.map((filter) => [filter.input, (ctx, value) => saveFilter(ctx, filter, value)])),
   },
 
   // A smoke run searches for the first pick and clears the search again. Nothing is done where
