@@ -41,6 +41,8 @@ const DEFAULTS = {
     style: 'balanced',
     riskTolerance: 'medium',
   },
+  tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
+  tradingIntroSeen: false,
 };
 
 let dir;
@@ -995,5 +997,36 @@ describe('trading preferences', () => {
     const result = await settings.set({ tradingPrefs: bad });
     expect(result.tradingPrefs).toEqual(PREFS);
     expect((await readFromDisk()).tradingPrefs).toEqual(PREFS);
+  });
+});
+
+describe('trading alerts and the introduction', () => {
+  const ALERTS = { enabled: true, minutes: 15, minProfit: 50000, minRoi: 0.02, minConfidence: 'high', minVolume: 10 };
+
+  it('saves a valid bundle, drops stray keys and reads it back', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const result = await settings.set({ tradingAlerts: { ...ALERTS, extra: 1 }, tradingIntroSeen: true });
+    expect(result).toMatchObject({ tradingAlerts: ALERTS, tradingIntroSeen: true });
+    expect(Object.isFrozen(result.tradingAlerts)).toBe(true);
+    expect((await readFromDisk()).tradingAlerts).toEqual(ALERTS);
+    await expect(createSettings(file).load()).resolves.toMatchObject({ tradingAlerts: ALERTS, tradingIntroSeen: true });
+  });
+
+  it('refuses a part of a bundle, and anything but yes or no for the introduction', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ tradingAlerts: ALERTS });
+    expect(await settings.set({ tradingAlerts: { enabled: false }, tradingIntroSeen: 'yes' })).toMatchObject({ tradingAlerts: ALERTS, tradingIntroSeen: false });
+  });
+
+  // What the version before this one stored is kept as it is: the new keys only come beside it.
+  it('leaves the settings of the version before untouched', async () => {
+    const { tradingAlerts, tradingIntroSeen, ...older } = { ...DEFAULTS, theme: 'default', tradingPrefs: { ...DEFAULTS.tradingPrefs, budget: 123 } };
+    await fs.writeFile(file, JSON.stringify(older));
+    const settings = createSettings(file);
+    expect(await settings.load()).toEqual({ ...older, tradingAlerts, tradingIntroSeen });
+    await settings.set({ tradingIntroSeen: true });
+    expect(await readFromDisk()).toEqual({ ...older, tradingAlerts, tradingIntroSeen: true });
   });
 });

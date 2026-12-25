@@ -552,6 +552,20 @@ describe('createDatasets: get', () => {
     expect(new Set(gaps(triedAt.prices).slice(3))).toEqual(new Set([5]));
   });
 
+  it('tries the hourly figures every five minutes: they are never on the disk, and nothing is chosen without them', async () => {
+    const load = vi.fn(async () => { throw new Error('offline'); });
+    const { datasets, clock } = setup({ defs: { hourly: { ...DATASETS['prices-1h'], load } } });
+    const triedAt = [];
+    for (let second = 0; second <= 3600; second += 20) {
+      clock.now = T0 + second * 1000;
+      const before = load.mock.calls.length;
+      await datasets.get('hourly');
+      if (load.mock.calls.length > before) triedAt.push(second / 60);
+    }
+    expect(triedAt.slice(0, 6)).toEqual([0, 1, 3, 7, 12, 17]);
+    expect(triedAt.at(-1)).toBeGreaterThanOrEqual(55);
+  });
+
   it('shares one load between concurrent calls', async () => {
     let release;
     const load = vi.fn(() => new Promise((resolve) => {
@@ -1619,6 +1633,72 @@ describe('createTimeseriesCache', () => {
     clock.now = T0;
     await cache.get(2, '6h');
     expect(http.getJson).toHaveBeenCalledTimes(3);
+  });
+
+  it('takes an older copy from a caller that says how old it may be', async () => {
+    const { cache, http, clock } = make();
+
+    await cache.get(2, '24h');
+    clock.now = T0 + 10 * MINUTE - 1;
+    expect(await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE })).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+    clock.now = T0 + 10 * MINUTE;
+    await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE });
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what it holds without asking for it', async () => {
+    const { cache, http } = make({ max: 1 });
+    expect(cache.held(2, '24h')).toBeNull();
+
+    const loading = cache.get(2, '24h');
+    expect(cache.held(2, '24h')).toBeNull(); // on its way
+    await loading;
+    expect(cache.held(2, '24h')).toEqual(series);
+    expect(cache.held(2, '6h')).toBeNull();
+
+    await cache.get(3, '24h');
+    expect(cache.held(2, '24h')).toBeNull(); // evicted
+    http.getJson.mockRejectedValueOnce(new Error('offline'));
+    await expect(cache.get(4, '24h')).rejects.toThrow('offline');
+    expect(cache.held(4, '24h')).toBeNull();
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+  });
+
+  it('goes on holding the earlier copy while a newer one is on its way, and where it does not come', async () => {
+    const { cache, http, clock } = make();
+    await cache.get(2, '24h');
+    clock.now = T0 + 6 * MINUTE;
+    const newer = { timestep: 300, data: [{ ...answer.data[0], timestamp: 20 }] };
+    let settle;
+    http.getJson.mockImplementationOnce(() => new Promise((resolve, reject) => { settle = { resolve, reject }; }));
+    const failing = cache.get(2, '24h');
+    expect(cache.held(2, '24h')).toEqual(series);
+    settle.reject(new Error('offline'));
+    await expect(failing).rejects.toThrow('offline');
+    expect(cache.held(2, '24h')).toEqual(series);
+    // The failed answer is not taken for a copy: who wants a newer one asks again, who does not gets the old one.
+    expect(await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE })).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+    http.getJson.mockResolvedValueOnce(newer);
+    expect((await cache.get(2, '24h')).points[0].timestamp).toBe(20);
+    expect(cache.held(2, '24h').points[0].timestamp).toBe(20);
+  });
+
+  it('holds a copy for a caller that says how old it may be no longer than that', async () => {
+    const { cache, http, clock } = make();
+    await cache.get(2, '24h');
+    clock.now = T0 + 20 * MINUTE - 1;
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toEqual(series);
+    clock.now = T0 + 20 * MINUTE;
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
+    expect(cache.held(2, '24h')).toEqual(series);
+    // A request that fails does not make the copy it was to replace any younger.
+    http.getJson.mockRejectedValueOnce(new Error('offline'));
+    const failing = cache.get(2, '24h');
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
+    await expect(failing).rejects.toThrow('offline');
+    expect(cache.held(2, '24h', { maxAgeMs: 20 * MINUTE })).toBeNull();
   });
 
   it('evicts the least recently used entry past max', async () => {

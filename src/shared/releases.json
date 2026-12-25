@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.2-beta.11",
+    "date": "2026-12-26",
+    "changes": [
+      "GE Trading now picks the best trade for you: what to buy, how many, at which price, and what you can expect to keep after tax. When nothing is good enough, it says so.",
+      "Every pick is checked against the item's last 24 hours first. You see how sure GearScape is, and why.",
+      "Start a trade and be taken through it: buy, sell, result. My trades keeps your history and your profit.",
+      "Turn on alerts to hear of a good trade while GearScape is running."
+    ]
+  },
+  {
     "version": "2.4.2-beta.10",
     "date": "2026-12-25",
     "changes": [

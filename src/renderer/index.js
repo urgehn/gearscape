@@ -730,6 +730,13 @@ async function start() {
     // What arrives while a dropdown is open waits for the next turn of the renewal.
     if (reloadsOn(loader.shown().view, 'data-status') && !renewal.holds()) loader.reloadSoon();
   });
+  // The histories behind the best trade have arrived (main/trading/desk.js).
+  api.on('trading-checked', () => {
+    if (reloadsOn(loader.shown().view, 'trading-checked') && !renewal.holds()) loader.reloadSoon();
+  });
+  // A trade alert was clicked: the page of its item.
+  api.on('trading-open', ({ itemId }) => navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))
+    .catch((error) => console.error('The trade of an alert could not be shown:', error)));
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
   api.on('update-available', (update) => store.set({ update }));

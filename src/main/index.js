@@ -12,7 +12,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { autoUpdater } from 'electron-updater';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
@@ -48,6 +48,9 @@ import {
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
+import { createTrades } from './trades.js';
+import { createTradeAlerts } from './trading/alerts.js';
+import { createNotifier } from './trading/notifier.js';
 import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
@@ -89,7 +92,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines, store, settings, updater, licensing } once the app is ready
+let services = null; // { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -174,6 +177,13 @@ function sendToWindow(event, payload) {
   const channel = eventChannel(event);
   if (channel === null || mainWindow === null || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send(channel, payload);
+}
+
+// Brings the window to the front, out of the taskbar if it was minimised.
+function raiseWindow() {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
 }
 
 // What the services use to reach beyond the app's own folder. A smoke run gets
@@ -306,7 +316,34 @@ async function createServices() {
         now: () => Date.now(),
       });
   const timeseries = createTimeseriesCache({ http });
-  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true), timeseries });
+  // The trades the player records, in a folder of their own beside the accounts.
+  const trades = createTrades({ dir: path.join(userData, 'trades') });
+  const engines = createEngines({
+    datasets,
+    store,
+    settings,
+    tables,
+    isUnlocked: licensing?.isUnlocked ?? (() => true),
+    timeseries,
+    trades,
+    emit: sendToWindow,
+  });
+  // Trade alerts, which the player turns on in GE Trading. A smoke run shows none.
+  const tradeAlerts = createTradeAlerts({
+    settings,
+    activeId: () => sync.state().activeId ?? null,
+    look: engines.trading.look,
+    notify: smokeCheck
+      ? async () => false
+      : createNotifier({
+          Notification,
+          icon: WINDOW_ICON,
+          onClick: (alert) => {
+            raiseWindow();
+            sendToWindow('trading-open', alert);
+          },
+        }),
+  });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
@@ -340,11 +377,12 @@ async function createServices() {
     openExternal: (url) => shell.openExternal(url),
     copyText: (text) => clipboard.writeText(text),
     licensing,
+    testAlert: tradeAlerts.test,
     installUpdate: updater?.install,
     checkUpdate: updater?.checkNow,
   });
 
-  return { sync, datasets, engines, store, settings, updater, licensing };
+  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts };
 }
 
 function createWindow() {
@@ -414,6 +452,7 @@ async function onReady() {
   // Runs one cycle now and then one every 20 seconds. Between two cycles it looks at the
   // exporter files every five seconds while a RuneLite window is open.
   services.sync.start();
+  if (!smokeCheck) services.tradeAlerts.start();
   // Only a packaged build checks GitHub for a newer release; a development run never does. The
   // check is built only outside a smoke run, so this is also off in a packaged smoke run.
   if (app.isPackaged) {
@@ -438,11 +477,7 @@ async function onReady() {
 }
 
 function start() {
-  app.on('second-instance', () => {
-    if (!mainWindow) return;
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
-  });
+  app.on('second-instance', raiseWindow);
 
   if (smokeCheck) {
     ipcMain.on(READY_CHANNEL, (event) => {
@@ -468,6 +503,7 @@ function start() {
   app.on('will-quit', () => {
     if (services) {
       services.sync.stop();
+      services.tradeAlerts.stop();
     }
   });
 }

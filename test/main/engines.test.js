@@ -5671,7 +5671,8 @@ describe('engines: GE trading', () => {
       const held = (name) => ({ ttlMs: 60 * MINUTE, load: async () => onDisk[name].value });
       const defs = { ...Object.fromEntries(['mapping', 'prices-5m', 'prices-1h', 'equipment', 'aliases'].map((name) => [name, held(name)])), prices: DATASETS.prices };
       const datasets = createDatasets({ http, cache: { get: async (name) => onDisk[name] ?? null, set: vi.fn(async () => {}) }, now: () => Date.now(), defs });
-      const engines = createEngines({ datasets, store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
+      const timeseries = { get: async () => ({ timestep: 300, points: [] }), held: () => null };
+      const engines = createEngines({ datasets, store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true, timeseries });
       return { engines, requests };
     }
 

@@ -69,7 +69,7 @@ describe('window.gearscape', () => {
       playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourites', 'setPreferences', 'undecide'],
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
-      geTrading: ['get', 'series', 'unwatch', 'watch'],
+      geTrading: ['finish', 'get', 'item', 'record', 'remove', 'reopen', 'search', 'series', 'start', 'takeBack', 'testAlert', 'trades', 'unwatch', 'watch'],
       openExternal: 'function',
       update: ['check', 'install'],
       on: 'function',
@@ -95,6 +95,7 @@ describe('window.gearscape', () => {
     ['skilling.list', () => api.skilling.list('stray'), CHANNELS.skillingList],
     ['upgrades.get', () => api.upgrades.get('stray'), CHANNELS.upgradesGet],
     ['geTrading.get', () => api.geTrading.get('stray'), CHANNELS.tradingGet],
+    ['geTrading.testAlert', () => api.geTrading.testAlert('stray'), CHANNELS.tradingTestAlert],
     ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
     ['progress.focus', () => api.progress.focus('stray'), CHANNELS.progressFocus],
     ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
@@ -125,6 +126,15 @@ describe('window.gearscape', () => {
     ['geTrading.series', (...args) => api.geTrading.series(...args), CHANNELS.tradingSeries, { id: 4151, lookback: '24h' }],
     ['geTrading.watch', (...args) => api.geTrading.watch(...args), CHANNELS.tradingWatch, { itemId: 4151 }],
     ['geTrading.unwatch', (...args) => api.geTrading.unwatch(...args), CHANNELS.tradingUnwatch, { itemId: 4151 }],
+    ['geTrading.item', (...args) => api.geTrading.item(...args), CHANNELS.tradingItem, { itemId: 4151 }],
+    ['geTrading.search', (...args) => api.geTrading.search(...args), CHANNELS.tradingSearch, 'whip'],
+    ['geTrading.trades', (...args) => api.geTrading.trades(...args), CHANNELS.tradingTrades, { itemId: 4151 }],
+    ['geTrading.start', (...args) => api.geTrading.start(...args), CHANNELS.tradingStart, { accountId: 'a', itemId: 4151, plan: null }],
+    ['geTrading.record', (...args) => api.geTrading.record(...args), CHANNELS.tradingRecord, { accountId: 'a', tradeId: 't1', side: 'buy', quantity: 1, price: 1 }],
+    ['geTrading.takeBack', (...args) => api.geTrading.takeBack(...args), CHANNELS.tradingTakeBack, { accountId: 'a', tradeId: 't1', fillId: 'f1' }],
+    ['geTrading.finish', (...args) => api.geTrading.finish(...args), CHANNELS.tradingFinish, { accountId: 'a', tradeId: 't1' }],
+    ['geTrading.reopen', (...args) => api.geTrading.reopen(...args), CHANNELS.tradingReopen, { accountId: 'a', tradeId: 't1' }],
+    ['geTrading.remove', (...args) => api.geTrading.remove(...args), CHANNELS.tradingRemove, { accountId: 'a', tradeId: 't1' }],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);

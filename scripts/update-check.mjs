@@ -19,6 +19,7 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { createTrades } from '../src/main/trades.js';
 import { isEntryPoint } from './release-contract.mjs';
 import { versionInAsar } from './update-check/asar.mjs';
 import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
@@ -57,6 +58,7 @@ export const CHECKS = Object.freeze([
   { id: 'accounts', what: 'The files of the accounts hold every value of before the update' },
   { id: 'settings', what: 'The settings hold every value of before the update' },
   { id: 'watchlist', what: 'The watchlist of GE Trading is what it was' },
+  { id: 'trades', what: 'The recorded trades of GE Trading are what they were' },
   { id: 'wiki-data', what: 'The downloaded wiki data is still there' },
   { id: 'noted', what: 'The app has noted which version it was updated from' },
   { id: 'smoke', what: 'The installed new version passes its own smoke run, with the paid views open' },
@@ -216,6 +218,7 @@ async function steps({ env, out, report, started }) {
   const accountFile = Object.entries(readProfile(profile)).find(([name, value]) => name.startsWith('accounts/') && value?.id === accountId)[0];
   const bridge = await old.page.evaluate('Object.keys(window.gearscape)');
   const changes = changesFor(bridge);
+  const recordsTrades = await old.page.evaluate("typeof window.gearscape.geTrading?.trades === 'function'");
   await report.check('old-writes', async () => {
     for (const { in: place, calls } of changes) {
       for (const [name, args] of calls) {
@@ -417,6 +420,17 @@ async function steps({ env, out, report, started }) {
       const lists = { 'before the update': before[accountFile], 'after it': left[accountFile] };
       insist(Object.entries(lists).flatMap(([when, account]) => differences({ watchlist: seeded.watchlist }, account?.manual?.trading).map((what) => `${when}: ${what}`)));
       return `${seeded.watchlist.length} items with their notes and targets`;
+    });
+  }
+
+  if (!recordsTrades) report.skip('trades', `${from} records no trades, so there were none to keep`);
+  else {
+    // Read once more by the code the app itself reads them with.
+    await report.check('trades', async () => {
+      insist(lost.filter((text) => text.startsWith('trades/')));
+      const { trades } = await createTrades({ dir: path.join(profile, 'trades') }).get(left[accountFile]);
+      insist(differences({ trades: seeded.trades }, { trades }));
+      return `${trades.length} trades with every buy and sale`;
     });
   }
 

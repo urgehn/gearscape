@@ -13,7 +13,7 @@ import { html } from '../html.js';
 const FAQ = [
   {
     q: html`What's free, and what's premium?`,
-    a: html`Free: five bosses (Giant Mole, General Graardor, Dagannoth Rex, Sarachnis, Zulrah), plus progress tracking, skilling, and the dashboard. Premium unlocks every other boss, upgrade paths, getting-there routes, the live-gear glow, and the extra themes.`,
+    a: html`Free: five bosses (Giant Mole, General Graardor, Dagannoth Rex, Sarachnis, Zulrah), plus progress tracking, skilling, and the dashboard. Premium unlocks every other boss, upgrade paths, getting-there routes, the live-gear glow, GE Trading, and the extra themes.`,
   },
   {
     q: html`How do I unlock premium?`,
@@ -49,7 +49,7 @@ const FAQ = [
   },
   {
     q: html`Where does my data go?`,
-    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress.`,
+    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress. Trades you write down in GE Trading stay there too.`,
   },
 ];
 

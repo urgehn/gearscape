@@ -75,3 +75,12 @@ export function inputs(items, now = NOW) {
   }
   return { latest, avg5m, avg1h, mapping, now };
 }
+
+// The last 24 hours of an item in steps of five minutes, oldest first, as parseTimeseries() gives them.
+// at(i): what traded in step i of 288, an avg(...), or null for a step without a trade.
+export function series(at, now = NOW) {
+  const last = Math.floor(now / SECOND / 300) - 1;
+  return Array.from({ length: 288 }, (_, i) => ({ step: last - 287 + i, traded: at(i) }))
+    .filter(({ traded }) => traded !== null)
+    .map(({ step, traded }) => ({ timestamp: step * 300, ...traded }));
+}

@@ -6,6 +6,7 @@
 
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../shared/setup/risk.js';
 import { DEFAULT_THEME, THEME_IDS } from '../shared/themes.js';
+import { ALERT_DEFAULTS, isAlertSettings, keepAlertSettings } from '../shared/trading/alerts.js';
 import { TRADING_DEFAULTS, isTradingPrefs } from '../shared/trading/prefs.js';
 import { readJson, writeJsonAtomic } from './jsonFile.js';
 
@@ -43,6 +44,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   updateChannel: 'beta',
   // The GE Trading Assistant's preferences (shared/trading/prefs.js), for every account.
   tradingPrefs: TRADING_DEFAULTS,
+  // Its alerts (shared/trading/alerts.js), and whether its short introduction was put away.
+  tradingAlerts: ALERT_DEFAULTS,
+  tradingIntroSeen: false,
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -147,6 +151,7 @@ const KEEP = {
       style: v.style,
       riskTolerance: v.riskTolerance,
     }),
+  tradingAlerts: keepAlertSettings,
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -199,6 +204,7 @@ function validEntries(input, validators) {
  * unlock is null or { key, verifiedAt }: the cached license activation. ownerUnlock is a boolean: the owner override.
  * updateChannel is 'beta' or 'stable': the release line the updater follows.
  * tradingPrefs is a complete bundle of shared/trading/prefs.js; a part of one is not valid.
+ * tradingAlerts is one of shared/trading/alerts.js, in the same way. tradingIntroSeen is a boolean.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -232,6 +238,8 @@ export function createSettings(file, { platform = process.platform, defaultUpdat
     ownerUnlock: isOwnerUnlock,
     updateChannel: (value) => value === 'beta' || value === 'stable',
     tradingPrefs: isTradingPrefs,
+    tradingAlerts: isAlertSettings,
+    tradingIntroSeen: isBoolean,
   };
   let current = { ...defaults };
 

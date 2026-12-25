@@ -5,12 +5,12 @@
 // next start, unless its definition says persist: false: that one is held in memory only, never
 // written to the cache or read from it, and a file of it found at start is removed.
 //
-// A definition is { ttlMs, load(http, { previous }), client?, current?, persist? }. `previous` is the value
+// A definition is { ttlMs, load(http, { previous }), client?, current?, persist?, maxPauseMs? }. `previous` is the value
 // of the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
 // handed the client that sends one request at a time. current(value) → boolean says whether a copy
 // is of the form this build reads (D9 of the Wilderness plan): a copy it refuses is treated as one
 // past its ttl, answered at once and fetched again in the background, and a download it refuses
-// is refused as an invalid answer.
+// is refused as an invalid answer. maxPauseMs: the longest pause after failed downloads (see below).
 
 import { isCurrentPrices } from '../../shared/prices.js';
 import { WikiError, loadFirstValid } from './api.js';
@@ -38,7 +38,7 @@ const DAY_MS = 24 * HOUR_MS;
 // with RuneLite running is three times a minute, and one try of a wiki dataset
 // is up to nine requests and several megabytes. It is never longer than a copy
 // of the dataset stays fresh, so the prices are tried every five minutes at
-// the least.
+// the least, nor than the maxPauseMs of its definition.
 const RETRY_AFTER_MS = MINUTE_MS;
 const MAX_RETRY_AFTER_MS = 4 * HOUR_MS;
 // An answer that arrived and was refused (too few rows, a page that does not
@@ -47,8 +47,8 @@ const MAX_RETRY_AFTER_MS = 4 * HOUR_MS;
 const REJECTED_RETRY_AFTER_MS = HOUR_MS;
 
 // How long get() waits after the n-th failure in a row before it tries again.
-function pauseAfter(failures, ttlMs, rejected) {
-  const longest = Math.max(RETRY_AFTER_MS, Math.min(MAX_RETRY_AFTER_MS, ttlMs));
+function pauseAfter(failures, { ttlMs, maxPauseMs = MAX_RETRY_AFTER_MS }, rejected) {
+  const longest = Math.max(RETRY_AFTER_MS, Math.min(maxPauseMs, ttlMs));
   // Doubled in steps, so that a count of a thousand failures is no overflow.
   let pause = RETRY_AFTER_MS;
   for (let n = 1; n < failures && pause < longest; n += 1) pause *= 2;
@@ -98,6 +98,8 @@ export const DATASETS = {
   'prices-1h': {
     persist: false,
     ttlMs: HOUR_MS,
+    // There is no copy of it after a start without a network, and no trade is chosen before it is there.
+    maxPauseMs: 5 * MINUTE_MS,
     load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`, { noStore: true })),
   },
   equipment: {
@@ -132,27 +134,37 @@ const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
 // for a dataset of the registry, so it is kept in memory only, the `max` last used, and out of
 // Chromium's cache on disk (noStore). http: the client of the datasets, whose limit on requests
 // under way it then shares.
-// → { get(id, lookback) → Promise of what parseTimeseries gives }
-// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
+// → { get(id, lookback, { maxAgeMs }?) → Promise of what parseTimeseries gives,
+//     held(id, lookback, { maxAgeMs }?) → the same out of memory, or null: it asks for nothing }
+// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept; the copy
+// it was to replace is, and is held while the request runs. maxAgeMs: how old a copy the caller takes:
+// five minutes where it does not say, and for held() any.
 export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
-  // key → { series: the promise, shared by callers that ask while it loads; askedAt }. A Map
-  // keeps the order of insertion, so its first key is the one used longest ago.
+  // key → { series: the promise, shared by callers that ask while it loads; askedAt; value: what came
+  // of it, until then the copy before it, or null; valueAt: when that was asked for }. A Map keeps the
+  // order of insertion, so its first key is the one used longest ago.
   const entries = new Map();
 
   async function load(id, lookback) {
     return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`, { noStore: true }));
   }
 
-  function get(id, lookback) {
+  function get(id, lookback, { maxAgeMs = TIMESERIES_TTL_MS } = {}) {
     const key = `${id}:${lookback}`;
     let entry = entries.get(key);
     const age = entry ? now() - entry.askedAt : null;
-    if (!entry || age < 0 || age >= TIMESERIES_TTL_MS) {
-      entry = { series: load(id, lookback), askedAt: now() };
-      const asked = entry;
-      asked.series.catch(() => {
-        if (entries.get(key) === asked) entries.delete(key);
+    if (!entry || age < 0 || age >= maxAgeMs) {
+      const before = entry;
+      const asked = { series: load(id, lookback), askedAt: now(), value: before?.value ?? null, valueAt: before?.valueAt ?? null };
+      asked.series.then((value) => {
+        asked.value = value;
+        asked.valueAt = asked.askedAt;
+      }, () => {
+        if (entries.get(key) !== asked) return;
+        if (asked.value === null) entries.delete(key);
+        else entries.set(key, before);
       });
+      entry = asked;
     }
     // Taken out and put back, to be the newest.
     entries.delete(key);
@@ -161,7 +173,14 @@ export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
     return entry.series;
   }
 
-  return { get };
+  function held(id, lookback, { maxAgeMs = Infinity } = {}) {
+    const entry = entries.get(`${id}:${lookback}`);
+    if (!entry || entry.value === null) return null;
+    const age = now() - entry.valueAt;
+    return age >= 0 && age < maxAgeMs ? entry.value : null;
+  }
+
+  return { get, held };
 }
 
 export const QUEST_LIST_TTL_MS = 7 * DAY_MS;
@@ -300,7 +319,7 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       state.error = messageOf(err);
       state.failedAt = now();
       state.failures += 1;
-      state.pauseMs = pauseAfter(state.failures, defs[name].ttlMs, isRejected(err));
+      state.pauseMs = pauseAfter(state.failures, defs[name], isRejected(err));
       announce();
       return;
     }
