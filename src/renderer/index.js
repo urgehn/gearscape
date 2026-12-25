@@ -38,6 +38,7 @@ import { createPictureRetry, pictureFailed } from './components/itemIcon.js';
 import { sourcesPanel } from './components/sources.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
+import { createRenewal } from './renewal.js';
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
 import { runSplash } from './splash.js';
@@ -157,6 +158,16 @@ const loader = createLoader({
 // nothing outside a smoke run waits for a frame.
 if (api.smoke) holdUntilDrawn(loader, createDrawn({ requestFrame: (run) => requestAnimationFrame(run) }));
 
+// Loads a view that shows ages again as time goes by, while it can be seen (see renewal.js). A
+// window that is minimised, hidden or covered by another one is a hidden page. The list of a
+// dropdown closes when its view is written anew, so it is left to the user while it is open.
+const renewal = createRenewal({
+  loader,
+  isHidden: () => document.hidden,
+  isBusy: () => page.content.querySelector('select:open') !== null,
+});
+document.addEventListener('visibilitychange', renewal.visibilityChanged);
+
 // The title of the top bar: the view the router names, and what the view on screen says is open
 // in it (view.crumb, such as the boss of the Bosses view), with the way back.
 function renderTitle() {
@@ -218,7 +229,9 @@ function navigate(id, patch) {
   delete state.removing;
   if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) Object.assign(state, patch);
   store.set(view.id === SLAYER_VIEW ? { view: view.id, banner: null } : { view: view.id });
-  return loader.navigate(view, state);
+  const done = loader.navigate(view, state);
+  renewal.navigated();
+  return done;
 }
 
 // Scrolls the view back just far enough that the start of one of its elements is in sight.

@@ -269,6 +269,8 @@ const view = {
   title: 'GE Trading',
   // The rows are built from the wiki's price datasets.
   reloadOn: ['data-status'],
+  // It shows how old the prices, the volumes and every item's last trade are.
+  renews: true,
 
   // Resolves to what geTrading.get() answers, null while no account is active. The answer names no
   // account, so the active one is read before and after: where it changed, the list is asked again.

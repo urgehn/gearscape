@@ -1,0 +1,196 @@
+// The one timer that keeps an open view in step with the clock (renderer/renewal.js), over the real
+// loader: which views it renews, how often, and that there is never more than one of it.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RELOAD_DELAY_MS, createLoader } from '../../src/renderer/loader.js';
+import { RENEW_MS, createRenewal } from '../../src/renderer/renewal.js';
+import { readSource } from './styles.js';
+
+const NOW = 1_800_000_000_000;
+
+describe('createRenewal', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The loader, the renewal and the window as renderer/index.js puts them together.
+  function setup() {
+    const shows = [];
+    const errors = [];
+    const page = { hidden: false, busy: false };
+    const loader = createLoader({ api: {}, show: (safe) => shows.push(safe), showLoading: () => {}, showError: (view, error) => errors.push(error.message) });
+    const renewal = createRenewal({ loader, isHidden: () => page.hidden, isBusy: () => page.busy });
+    const view = (id, renews) => ({ id, ...(renews === undefined ? {} : { renews }), load: vi.fn(async () => id), render: (data, state) => `${data}@${state.now - NOW}` });
+    const open = async (shown) => {
+      const done = loader.navigate(shown, {});
+      renewal.navigated();
+      await done;
+    };
+    const hide = (hidden) => {
+      page.hidden = hidden;
+      renewal.visibilityChanged();
+    };
+    return { shows, errors, page, view, open, hide };
+  }
+
+  it('loads a view that renews again and again while it is open, more than once a minute', async () => {
+    const { shows, view, open } = setup();
+    const trading = view('trading', true);
+    await open(trading);
+
+    expect(RENEW_MS).toBeLessThan(60_000);
+    await vi.advanceTimersByTimeAsync(4 * RENEW_MS);
+
+    expect(shows).toEqual([0, 1, 2, 3, 4].map((n) => `trading@${n * RENEW_MS}`));
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('leaves a view that does not renew alone, with no timer running', async () => {
+    const { view, open } = setup();
+    for (const plain of [view('bank'), view('quests', false)]) {
+      await open(plain);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10 * RENEW_MS);
+      expect(plain.load).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('stops when the view is left', async () => {
+    const { view, open } = setup();
+    const trading = view('trading', true);
+    const bank = view('bank');
+    await open(trading);
+    await open(bank);
+
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(10 * RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(1);
+    expect(bank.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs once, however often the view is opened', async () => {
+    const { view, open } = setup();
+    const trading = view('trading', true);
+    const bank = view('bank');
+    for (let round = 0; round < 5; round += 1) {
+      await open(trading);
+      await open(trading);
+      await open(bank);
+    }
+    await open(trading);
+    expect(vi.getTimerCount()).toBe(1);
+
+    trading.load.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(3);
+  });
+
+  it('rests while the window is hidden, and catches up once when it is seen again', async () => {
+    const { shows, view, open, hide } = setup();
+    const trading = view('trading', true);
+    await open(trading);
+
+    hide(true);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(20 * RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(1);
+
+    // Said twice, as a window that is restored and brought to the front may say it.
+    hide(false);
+    hide(false);
+    await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    expect(trading.load).toHaveBeenCalledTimes(2);
+    expect(shows.at(-1)).toBe(`trading@${20 * RENEW_MS + RELOAD_DELAY_MS}`);
+    expect(vi.getTimerCount()).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(3);
+  });
+
+  it('starts only once the window is seen, where the view was opened behind a hidden one', async () => {
+    const { view, open, hide } = setup();
+    const trading = view('trading', true);
+    hide(true);
+    await open(trading);
+    expect(vi.getTimerCount()).toBe(0);
+
+    hide(false);
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(3); // opened, seen again, one renewal
+  });
+
+  it('leaves a view that does not renew alone when the window is hidden and seen again', async () => {
+    const { view, open, hide } = setup();
+    const bank = view('bank');
+    await open(bank);
+    hide(true);
+    hide(false);
+    await vi.advanceTimersByTimeAsync(10 * RENEW_MS);
+    expect(bank.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('never starts a second load beside one that takes long', async () => {
+    const { view, open } = setup();
+    const trading = view('trading', true);
+    await open(trading);
+    let finish;
+    trading.load.mockImplementationOnce(() => new Promise((resolve) => {
+      finish = resolve;
+    }));
+
+    await vi.advanceTimersByTimeAsync(5 * RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(2);
+
+    // The renewals that fell due meanwhile are answered by one more load.
+    finish('late');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(trading.load).toHaveBeenCalledTimes(3);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('passes over a turn while a dropdown is open, which a rewrite would close, and takes the next one', async () => {
+    const { page, view, open } = setup();
+    const trading = view('trading', true);
+    await open(trading);
+
+    page.busy = true;
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+
+    page.busy = false;
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on after a load that failed', async () => {
+    const { shows, errors, view, open } = setup();
+    const trading = view('trading', true);
+    await open(trading);
+    trading.load.mockRejectedValueOnce(new Error('no answer'));
+
+    await vi.advanceTimersByTimeAsync(2 * RENEW_MS);
+    expect(errors).toEqual(['no answer']);
+    expect(shows.at(-1)).toBe(`trading@${2 * RENEW_MS}`);
+  });
+});
+
+// renderer/index.js cannot be loaded under plain Node; the real app proves its wiring. This only
+// catches a call that got lost.
+describe('renderer/index.js', () => {
+  const code = readSource('src/renderer/index.js').replace(/^\s*\/\/.*$/gm, '');
+
+  it('tells the renewal of every navigation and of the window being hidden or seen', () => {
+    expect(code.match(/createRenewal\(/g)).toHaveLength(1);
+    expect(code).toContain('isHidden: () => document.hidden');
+    expect(code).toContain("isBusy: () => page.content.querySelector('select:open') !== null");
+    expect(code).toContain("document.addEventListener('visibilitychange', renewal.visibilityChanged)");
+    // One place navigates the loader, and the renewal hears of it there.
+    expect(code.match(/loader\.navigate\(/g)).toHaveLength(1);
+    expect(code).toMatch(/loader\.navigate\(view, state\);\s*renewal\.navigated\(\);/);
+  });
+});
