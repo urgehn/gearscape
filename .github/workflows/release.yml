@@ -10,8 +10,12 @@
 # also be started from the tag itself: the selected ref has to be a tag equal to the supplied
 # tag, so the checked-out commit is always the tag's commit. A branch dispatch is rejected.
 #
-# GITHUB_TOKEN exists only inside this job. It is handed to the gh CLI for the single publish
-# step (electron-builder runs with --publish never and no token) and is never bundled into the app.
+# In the job that releases, GITHUB_TOKEN is handed to the gh CLI for the single publish step alone
+# (electron-builder runs with --publish never and no token) and is never bundled into the app.
+#
+# Once the release is public, the job update-check lets the version before it update itself to it on
+# a fresh machine (update-check.yml). It changes nothing about the release: when it fails the release
+# is out, and this run is red to say that users may not get it.
 name: release
 
 on:
@@ -32,7 +36,7 @@ on:
     tags:
       - 'v*'
 
-# Least privilege: the job may write releases and nothing else.
+# Least privilege: the job release may write releases and nothing else.
 permissions:
   contents: write
 
@@ -150,3 +154,11 @@ jobs:
             echo "could not determine release state for $TAG:" >&2; cat "$err" >&2; exit 1
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$exe" "$map" "$yml" --clobber
+
+  update-check:
+    needs: release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/update-check.yml
+    with:
+      expect: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

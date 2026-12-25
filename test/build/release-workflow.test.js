@@ -22,17 +22,30 @@ describe('release workflow wiring', () => {
     expect(on.push.tags).toContain('v*');
   });
 
-  it('runs least-privilege and one release job, serialised per tag', () => {
+  it('runs least-privilege and one job that releases, serialised per tag', () => {
     // contents: write is the ONLY grant, and no job-level block widens it.
     expect(Object.keys(wf.permissions)).toEqual(['contents']);
     expect(wf.permissions.contents).toBe('write');
     expect(job.permissions).toBeUndefined();
-    // Exactly one job.
-    expect(Object.keys(wf.jobs)).toEqual(['release']);
+    // Exactly one job that publishes. The other one only looks at what was published.
+    expect(Object.keys(wf.jobs)).toEqual(['release', 'update-check']);
     // Serialised per tag so two triggers can't race the single-writer publish.
     expect(wf.concurrency.group).toContain('github.ref_name');
     expect(wf.concurrency.group).toContain('inputs.tag');
     expect(wf.concurrency['cancel-in-progress']).toBe(false);
+  });
+
+  it('has the update to the released version checked once it is published, with a token that only reads', () => {
+    // The tag of this run, as every step of the release job takes it; the check accepts the v in front.
+    const tag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}";
+    expect(steps.find((s) => run(s).includes('gh release upload')).env.TAG).toBe(tag);
+    // toEqual: no `if`, no `secrets`, nothing that would let a failed check pass.
+    expect(wf.jobs['update-check']).toEqual({
+      needs: 'release',
+      permissions: { contents: 'read' },
+      uses: './.github/workflows/update-check.yml',
+      with: { expect: tag },
+    });
   });
 
   it('keeps the GitHub token out of every step but the single publish step', () => {
