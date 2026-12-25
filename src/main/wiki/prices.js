@@ -18,6 +18,10 @@ const MIN_PRICED_ITEMS = 1000;
 // the averaged answers only has to tell a broken answer from a real one.
 const MIN_AVERAGED_ITEMS = 100;
 
+// How long ago the five minutes of a /5m answer may have begun. The wiki answers with the last whole
+// block, which began five to fifteen minutes ago; the rest is room for a clock that is not right.
+const MAX_5M_BLOCK_AGE_MS = 30 * 60 * 1000;
+
 const numberOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 // → { [id]: { id, name, icon, members, limit, highalch } }
@@ -105,12 +109,18 @@ function parseAveraged(json, label) {
 }
 
 // → { [id]: { avgHighPrice, avgLowPrice, highPriceVolume, lowPriceVolume } }
-// Items with neither average are left out. Throws on a broken or thin answer.
-export function parse5m(json) {
-  return parseAveraged(json, '5m prices');
+// Items with neither average are left out. Throws on a broken or thin answer, and on one whose block of
+// five minutes is long past: those are no current averages, however new the answer.
+export function parse5m(json, now = Date.now()) {
+  const averages = parseAveraged(json, '5m prices');
+  const age = Number.isFinite(json.timestamp) ? now - json.timestamp * 1000 : 0;
+  if (age > MAX_5M_BLOCK_AGE_MS) {
+    throw new Error(`5m prices: the newest averages began ${Math.round(age / 60000)} minutes ago by the clock of this computer`);
+  }
+  return averages;
 }
 
-// Same shape and rules as parse5m.
+// Same shape and rules as parse5m, but for the age of the block.
 export function parse1h(json) {
   return parseAveraged(json, '1h prices');
 }

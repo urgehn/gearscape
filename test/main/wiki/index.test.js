@@ -1365,7 +1365,7 @@ describe('DATASETS', () => {
 
 // An answer of /5m or /1h with `size` items, in the shape of the API.
 const averaged = (size, price = 100) => ({
-  timestamp: 1,
+  timestamp: Math.floor(Date.now() / 1000) - 480,
   data: Object.fromEntries(Array.from({ length: size }, (_, i) => [String(i + 1), { avgHighPrice: price + i, highPriceVolume: 3, avgLowPrice: price - 0.5, lowPriceVolume: 0 }])),
 });
 

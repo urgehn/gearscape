@@ -48,7 +48,10 @@ const IRONMAN_TEXT = 'Ironman accounts cannot trade on the Grand Exchange, so th
 const NO_DATA_TITLE = 'No data yet';
 const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded yet. Check your connection, then use Update wiki data under Settings.';
 const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
-const VOLUMES_LOADING_TEXT = 'Until the hourly figures arrive, traded per hour reads 0 / 0, every item shows low confidence and the order means little.';
+const VOLUMES_FAILED_TITLE = 'Trade volumes are unavailable';
+const VOLUMES_FAILED_TEXT = 'GearScape could not get the hourly figures from the OSRS Wiki. It tries again by itself.';
+const VOLUMES_MISSING_TEXT = 'Until they are in, traded per hour is unknown, every item shows low confidence and the order means little.';
+const VOLUMES_FILTER_TEXT = 'Your minimum hourly volume hides every item until then.';
 const VOLUMES_STALE_TITLE = 'Hourly volumes may be out of date';
 const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, and confidence are based on older data. The order and the volume filter use it too. Check again before you trade.';
 // Without current 5-minute averages the engine ranks nothing: they hold the buy and sell prices to
@@ -56,7 +59,7 @@ const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, a
 const AVERAGES_LABEL = '5-minute averages';
 const AVERAGES_NOTES = Object.freeze({
   loading: Object.freeze(['The 5-minute averages are still loading', 'Flips are listed once they are in.']),
-  unavailable: Object.freeze(['The 5-minute averages are unavailable', 'They could not be fetched from the OSRS Wiki. GearScape tries again by itself.']),
+  unavailable: Object.freeze(['The 5-minute averages are unavailable', 'GearScape could not get current ones from the OSRS Wiki. It tries again by itself.']),
   stale: Object.freeze(['The 5-minute averages are out of date', 'Newer ones have not come in from the OSRS Wiki yet. GearScape tries again by itself.']),
 });
 const AVERAGES_WHY = 'Without them, buy and sell prices could look better than they are.';
@@ -85,12 +88,15 @@ const CONFIDENCE = { high: ['High', 'badge-green'], medium: ['Medium', 'badge-or
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const rowsOfData = (data) => (Array.isArray(data?.rows) ? data.rows : []);
 const sortOf = (state) => (SORTS.some(([key]) => key === state?.tradingSort) ? state.tradingSort : 'best');
-// The hourly figures have not arrived: the answer says so with no time of fetching. An answer
-// with no volumes at all reads the same.
-const volumesLoading = (data) => (data?.volumes?.fetchedAt ?? null) === null;
+// There are no hourly figures: the answer says so with no time of fetching. An answer with no volumes
+// at all reads the same. They are still loading, or could not be fetched (volumesFailed).
+const volumesMissing = (data) => (data?.volumes?.fetchedAt ?? null) === null;
+const volumesFailed = (data) => volumesMissing(data) && data?.volumes?.failed === true;
+// No item passes a volume filter then, which says nothing of the items.
+const volumesFiltered = (data) => volumesMissing(data) && data?.prefs?.minVolume > 0;
 // The hourly figures arrived, but are past their time to live.
 const volumesStale = (data) => data?.volumes?.stale === true;
-const volumesOutdated = (data) => volumesStale(data) && !volumesLoading(data);
+const volumesOutdated = (data) => volumesStale(data) && !volumesMissing(data);
 // → 'ready' | 'loading' | 'unavailable' | 'stale'. An answer that says nothing of them reads as loading.
 function averagesState(data) {
   const { fetchedAt = null, stale, failed } = data?.averages ?? {};
@@ -150,7 +156,7 @@ function rowOf({ row, rank }, asOf, now, chart) {
   const top = rank <= TOP_PICKS && row.confidence !== 'low';
   const [confidence, badge] = CONFIDENCE[row.confidence] ?? CONFIDENCE.low;
   const caveats = row.caveats.length === 0 ? '' : html`<div class="getrade-caveats"><span class="getrade-watch-out">Watch out</span> ${row.caveats.join(' · ')}</div>`;
-  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
+  return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${row.volumeHigh === null ? 'Unknown' : html`${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}`}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
 const head = (outdated) => html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / sells in the last hour, a rough guide from past trades: not order-book depth, not a live quote and not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
@@ -164,7 +170,7 @@ function listOf(data, state) {
     if (typed !== '') return emptyState('No item matches', `Nothing in the list has "${typed}" in its name.`);
     if (state.watchedOnly === true) return emptyState('No watched items in this list', 'Your watched items do not pass the filters right now.');
     // Not the filters' doing while volumes are missing; the notice above the controls says why.
-    return volumesLoading(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
+    return volumesMissing(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
   return html`<div class="getrade-table" data-sideways><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
@@ -175,11 +181,11 @@ function listOf(data, state) {
 const stat = (label, value, sub, tone = '') => html`<div class="stat-box"><div class="stat-label">${label}</div><div class="stat-val${tone}">${value}</div><div class="stat-sub">${sub}</div></div>`;
 
 // The first row's profit, headlined as the top pick only where its confidence is not low. While the
-// volumes are loading the order says nothing, and while the flips are paused there is none, so no row
+// volumes are missing the order says nothing, and while the flips are paused there is none, so no row
 // is headlined.
 function headline(data) {
   const best = rowsOfData(data)[0];
-  if (best === undefined || volumesLoading(data) || isPaused(data)) return '';
+  if (best === undefined || volumesMissing(data) || isPaused(data)) return '';
   if (best.confidence !== 'low') return stat('Top pick, per cycle', exact(best.scenarioProfitPerCycle), best.name, ' gold');
   return stat('Best available, per cycle', exact(best.scenarioProfitPerCycle), html`${best.name} <span class="badge badge-muted">Low confidence</span>`);
 }
@@ -202,11 +208,11 @@ function averagesStat(data, now) {
 // averages and the hourly volumes are fetched on their own, so each has an age of its own.
 function summary(data, now) {
   const rows = rowsOfData(data);
-  const flips = isPaused(data)
-    ? stat('Flips found', 'Paused', 'Waiting for 5-minute averages')
-    : stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax');
-  const volumes = volumesLoading(data)
-    ? stat('Hourly volumes', 'Loading…', 'Not fetched yet')
+  let flips = stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax');
+  if (isPaused(data)) flips = stat('Flips found', 'Paused', 'Waiting for 5-minute averages');
+  else if (volumesFiltered(data)) flips = stat('Flips found', 'Unknown', 'Waiting for hourly volumes');
+  const volumes = volumesMissing(data)
+    ? stat('Hourly volumes', ...(volumesFailed(data) ? ['Unavailable', 'The last try failed'] : ['Loading…', 'Not fetched yet']))
     : ageStat('Hourly volumes', data.volumes, now, 'Check volumes in game first.');
   return html`<div class="stats-grid">${headline(data)}${flips}${ageStat('Latest prices', data.prices, now, 'Check a price in game first.')}${averagesStat(data, now)}${volumes}</div><div class="getrade-estimates">${ESTIMATES_TEXT}</div>`;
 }
@@ -245,7 +251,10 @@ function notes(data) {
     const [title, text] = AVERAGES_NOTES[averagesState(data)];
     return note(title, `${text} ${AVERAGES_WHY}`);
   }
-  if (volumesLoading(data)) return note(VOLUMES_LOADING_TITLE, VOLUMES_LOADING_TEXT);
+  if (volumesMissing(data)) {
+    const text = [...(volumesFailed(data) ? [VOLUMES_FAILED_TEXT] : []), VOLUMES_MISSING_TEXT, ...(volumesFiltered(data) ? [VOLUMES_FILTER_TEXT] : [])];
+    return note(volumesFailed(data) ? VOLUMES_FAILED_TITLE : VOLUMES_LOADING_TITLE, text.join(' '));
+  }
   return volumesOutdated(data) ? note(VOLUMES_STALE_TITLE, VOLUMES_STALE_TEXT) : '';
 }
 
@@ -311,6 +320,8 @@ const view = {
   reloadOn: ['data-status'],
   // It shows how old the prices, the volumes and every item's last trade are.
   renews: true,
+  // A list holds good for as long as its 5-minute averages do.
+  expiresAt: (data) => (averagesState(data) === 'ready' ? data.averages.expiresAt ?? null : null),
 
   // Resolves to what geTrading.get() answers, null while no account is active. The answer names no
   // account, so the active one is read before and after: where it changed, the list is asked again.

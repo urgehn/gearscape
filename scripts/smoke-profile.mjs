@@ -272,7 +272,7 @@ export async function buildSmokeProfile(dir) {
   const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
   // Every item trades at its latest prices, as often on both sides.
   const averages = Object.fromEntries(Object.entries(values.prices).map(([id, { high, low }]) => [id, { avgHighPrice: high, avgLowPrice: low, highPriceVolume: 500, lowPriceVolume: 500 }]));
-  await mkdir(path.join(dir, 'answers'));
+  await mkdir(path.join(dir, 'answers'), { recursive: true });
   for (const name of ['5m', '1h']) await writeFile(path.join(dir, 'answers', `${name}.json`), JSON.stringify({ data: averages }));
 
   // A copy, so that the store holds no object of this module.

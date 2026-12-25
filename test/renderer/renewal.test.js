@@ -22,8 +22,12 @@ describe('createRenewal', () => {
     const shows = [];
     const errors = [];
     const page = { hidden: false, busy: false };
-    const loader = createLoader({ api: {}, show: (safe) => shows.push(safe), showLoading: () => {}, showError: (view, error) => errors.push(error.message) });
-    const renewal = createRenewal({ loader, isHidden: () => page.hidden, isBusy: () => page.busy });
+    let renewal = null;
+    const loader = createLoader({ api: {}, show: (safe) => {
+      shows.push(safe);
+      renewal.drawn();
+    }, showLoading: () => {}, showError: (view, error) => errors.push(error.message) });
+    renewal = createRenewal({ loader, isHidden: () => page.hidden, isBusy: () => page.busy });
     const view = (id, renews) => ({ id, ...(renews === undefined ? {} : { renews }), load: vi.fn(async () => id), render: (data, state) => `${data}@${state.now - NOW}` });
     const open = async (shown) => {
       const done = loader.navigate(shown, {});
@@ -220,6 +224,83 @@ describe('createRenewal', () => {
     expect(renewal.holds()).toBe(false);
   });
 
+  // A view can say until when what it shows holds good (expiresAt). It is loaded again at that time,
+  // not at the turn after it.
+  describe('a view whose data runs out', () => {
+    const TTL = 5 * 60_000 + 7000;
+    // Each load brings data that is good for TTL from then on, or what `next` says.
+    function runningOut({ view }) {
+      const trading = view('trading', true);
+      const source = { next: () => Date.now() + TTL };
+      trading.load.mockImplementation(async () => ({ until: source.next() }));
+      trading.render = (data, state) => `${data.until - NOW}@${state.now - NOW}`;
+      trading.expiresAt = (data) => data.until;
+      return { trading, source };
+    }
+
+    it('is loaded again the moment it runs out, and by its turns before that', async () => {
+      const made = setup();
+      const { trading, source } = runningOut(made);
+      const until = NOW + TTL;
+      source.next = () => (Date.now() < until ? until : null);
+      await made.open(trading);
+
+      await vi.advanceTimersByTimeAsync(TTL - 1);
+      expect(trading.load).toHaveBeenCalledTimes(1 + Math.floor(TTL / RENEW_MS));
+      trading.load.mockClear();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(trading.load).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      // Nothing is left to run out: back to the turns.
+      await vi.advanceTimersByTimeAsync(RENEW_MS - 1);
+      expect(trading.load).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(trading.load).toHaveBeenCalledTimes(2);
+    });
+
+    it('is loaded again in time where it is opened just before it runs out', async () => {
+      const made = setup();
+      const { trading, source } = runningOut(made);
+      source.next = () => (Date.now() < NOW + 2000 ? NOW + 2000 : null);
+      await made.open(trading);
+
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(trading.load).toHaveBeenCalledTimes(2);
+    });
+
+    it('waits a few seconds for an open dropdown then, not a whole turn', async () => {
+      const made = setup();
+      const { trading, source } = runningOut(made);
+      source.next = () => (Date.now() < NOW + 2000 ? NOW + 2000 : null);
+      await made.open(trading);
+      made.page.busy = true;
+
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(trading.load).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(trading.load).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not loaded over and over where a load brings what has run out already', async () => {
+      const made = setup();
+      const { trading, source } = runningOut(made);
+      source.next = () => NOW - 1;
+      await made.open(trading);
+
+      await vi.advanceTimersByTimeAsync(RENEW_MS);
+      expect(trading.load.mock.calls.length).toBeLessThanOrEqual(2 + RENEW_MS / 5000);
+    });
+
+    it('starts no timer behind a hidden window', async () => {
+      const made = setup();
+      const { trading } = runningOut(made);
+      made.hide(true);
+      await made.open(trading);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
   it('goes on after a load that failed', async () => {
     const { shows, errors, view, open } = setup();
     const trading = view('trading', true);
@@ -236,6 +317,10 @@ describe('createRenewal', () => {
 // catches a call that got lost.
 describe('renderer/index.js', () => {
   const code = readSource('src/renderer/index.js').replace(/^\s*\/\/.*$/gm, '');
+
+  it('tells the renewal of what is drawn', () => {
+    expect(code).toMatch(/\n  show\(safe, force\) \{[^}]*renewal\.drawn\(\);\s*\},/);
+  });
 
   it('tells the renewal of every navigation and of the window being hidden or seen', () => {
     expect(code.match(/createRenewal\(/g)).toHaveLength(1);

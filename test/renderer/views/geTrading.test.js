@@ -110,6 +110,29 @@ describe('the dashboard', () => {
     expect(draw(tradingAnswer([], { fetchedAt: null, volumesAt: null }))).not.toContain('volumes are still loading');
   });
 
+  // The hourly figures could not be fetched: that is neither loading nor a volume of 0.
+  it('says so where the volumes are unavailable, and shows none', () => {
+    const answer = tradingAnswer(ITEMS, { volumesAt: null, volumesFailed: true });
+    const markup = draw(answer);
+    expect(markup).toContain('Trade volumes are unavailable');
+    expect(markup).toContain('<div class="stat-label">Hourly volumes</div><div class="stat-val">Unavailable</div>');
+    expect(markup).not.toMatch(/still loading|Loading…|Not fetched yet|Top pick|Best available/);
+    for (const shown of [markup, draw(tradingAnswer(ITEMS, { volumesAt: null }))]) {
+      expect(shownIds(shown)).toHaveLength(3);
+      expect(rowOf(shown, 4151)).toContain('<td class="num">Unknown</td>');
+      expect(shown).not.toMatch(/0 \/ 0|0\/hr|0 bought/);
+    }
+  });
+
+  it('does not count no flips where a volume filter has no volumes to go by', () => {
+    const prefs = { ...TRADING_DEFAULTS, minVolume: 100 };
+    const markup = draw(tradingAnswer(ITEMS, { volumesAt: null, volumesFailed: true, prefs }));
+    expect(markup).toContain('<div class="stat-label">Flips found</div><div class="stat-val">Unknown</div>');
+    expect(markup).toContain('Your minimum hourly volume hides every item until then.');
+    expect(draw(tradingAnswer(ITEMS, { volumesAt: null }))).not.toContain('Your minimum hourly volume');
+    expect(draw(tradingAnswer(ITEMS, { prefs }))).not.toMatch(/Your minimum hourly volume|Unknown/);
+  });
+
   it('keeps the order it is handed', () => {
     const reversed = { ...data, rows: data.rows.toReversed() };
     expect(shownIds(draw(reversed))).toEqual(reversed.rows.map((row) => row.id));
@@ -348,6 +371,18 @@ describe('the state of the 5-minute averages', () => {
     const ctx = fakeContext(vi, { data: answer, state: { now: NOW } });
     geTrading.inputs['trading-search'](ctx, 'whip');
     expect(toString(ctx.patch.mock.calls[0][1])).toContain('Flips are paused');
+  });
+
+  it('keeps the filter for watched items in reach through a pause, where any is watched', () => {
+    const paused = (watched) => draw(tradingAnswer(ITEMS, { averages: { stale: true }, watched }));
+    expect(paused([4151])).toContain('id="trading-watched"');
+    expect(paused([])).not.toContain('id="trading-watched"');
+  });
+
+  it('says until when a list holds good, and nothing of the kind while there is none', () => {
+    const answer = tradingAnswer(ITEMS);
+    expect(geTrading.expiresAt(answer)).toBe(answer.averages.expiresAt);
+    for (const other of [null, { ironman: true }, { locked: true }, tradingAnswer(ITEMS, { averages: { stale: true } }), tradingAnswer(ITEMS, { averages: { fetchedAt: null } })]) expect(geTrading.expiresAt(other)).toBeNull();
   });
 
   it('takes an answer that says nothing of them for one without them', () => {

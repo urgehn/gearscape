@@ -103,6 +103,8 @@ const mid = (high, low) => {
 // Iterates the mapping's ids; for each item with a usable both-side price it
 // builds an Opportunity, keeps those that clear the pref gates, and returns them
 // sorted DESC by score with a stable id-ascending tiebreak.
+// avg1h: null or undefined where there are no hourly figures at all. The volumes of every row are then
+// null, not 0, and no item passes a volume filter.
 export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist } = {}) {
   const nowMs = Number.isFinite(now) ? now : null;
 
@@ -130,6 +132,7 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
       latest: latest?.[key],
       avg5m: avg5m?.[key],
       avg1h: avg1h?.[key],
+      volumesKnown: (avg1h ?? null) !== null,
       nowMs,
       budget,
       maxPerItem,
@@ -139,7 +142,7 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
     if (!opportunity) continue;
     if (opportunity.netPerUnit < minProfit) continue;
     if ((opportunity.roi ?? 0) < minRoi) continue;
-    if (Math.min(opportunity.volumeHigh, opportunity.volumeLow) < minVolume) continue;
+    if (Math.min(opportunity.volumeHigh ?? 0, opportunity.volumeLow ?? 0) < minVolume) continue;
     if (opportunity.unitsPerCycle < 1) continue;
     rows.push(opportunity);
   }
@@ -149,7 +152,7 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
 }
 
 // Build one Opportunity, or null when the item has no usable both-side price.
-function buildOpportunity({ id, map, latest, avg5m, avg1h, nowMs, budget, maxPerItem, riskTolerance, watched }) {
+function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, budget, maxPerItem, riskTolerance, watched }) {
   const latestLow = asGp(latest?.low);
   const latestHigh = asGp(latest?.high);
   const avgLow5 = asGp(avg5m?.avgLowPrice);
@@ -183,9 +186,9 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, nowMs, budget, maxPer
 
   // Liquidity is never volume alone: the bottleneck (min) 1h side saturates on a
   // log curve, then a recency factor discounts a stale market.
-  const volumeHigh = asCount(avg1h?.highPriceVolume); // instant-buys -> your sell-through
-  const volumeLow = asCount(avg1h?.lowPriceVolume); // instant-sells -> your buy-in
-  const bottleneck = Math.min(volumeHigh, volumeLow);
+  const volumeHigh = volumesKnown ? asCount(avg1h?.highPriceVolume) : null; // instant-buys -> your sell-through
+  const volumeLow = volumesKnown ? asCount(avg1h?.lowPriceVolume) : null; // instant-sells -> your buy-in
+  const bottleneck = volumesKnown ? Math.min(volumeHigh, volumeLow) : 0; // unknown counts for nothing in the score
 
   const ages = sideAges(latest, nowMs);
   const freshnessScore = Math.min(
@@ -226,6 +229,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, nowMs, budget, maxPer
 
   const { reasons, caveats } = explain({
     consNet,
+    volumesKnown,
     volumeHigh,
     volumeLow,
     bottleneck,
@@ -293,13 +297,14 @@ function explain(ctx) {
   const caveats = [];
 
   reasons.push(`conservative net ${groupThousands(ctx.consNet)} gp/ea after tax`);
-  reasons.push(`~${groupThousands(ctx.volumeHigh)} bought / ${groupThousands(ctx.volumeLow)} sold per hour`);
+  if (ctx.volumesKnown) reasons.push(`~${groupThousands(ctx.volumeHigh)} bought / ${groupThousands(ctx.volumeLow)} sold per hour`);
   const freshestAge = freshest(ctx.ages);
   if (freshestAge !== null) reasons.push(`last traded ${formatAge(freshestAge)} ago`);
   reasons.push(`${groupThousands(ctx.scenarioProfitPerCycle)} gp per cycle at ${groupThousands(ctx.unitsPerCycle)}/buy`);
 
-  if (ctx.volumeHigh < THIN_VOLUME) caveats.push(`thin sell side — only ${groupThousands(ctx.volumeHigh)}/hr`);
-  if (ctx.volumeLow < THIN_VOLUME) caveats.push(`thin buy side — only ${groupThousands(ctx.volumeLow)}/hr`);
+  if (!ctx.volumesKnown) caveats.push('hourly volume unknown');
+  if (ctx.volumesKnown && ctx.volumeHigh < THIN_VOLUME) caveats.push(`thin sell side — only ${groupThousands(ctx.volumeHigh)}/hr`);
+  if (ctx.volumesKnown && ctx.volumeLow < THIN_VOLUME) caveats.push(`thin buy side — only ${groupThousands(ctx.volumeLow)}/hr`);
   if (ctx.freshnessScore < STALE_FRESHNESS) {
     const timeMissing = ctx.ages.high === null || ctx.ages.low === null;
     caveats.push(timeMissing ? 'last trade time unknown' : `prices ${formatAge(worst(ctx.ages))} old`);

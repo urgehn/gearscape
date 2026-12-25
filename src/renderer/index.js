@@ -142,6 +142,7 @@ const loader = createLoader({
   show(safe, force) {
     motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
+    renewal.drawn();
   },
   showLoading(view) {
     motion.navigated();

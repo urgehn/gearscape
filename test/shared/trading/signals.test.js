@@ -295,3 +295,29 @@ describe('rankOpportunities — determinism and overflow', () => {
     }
   });
 });
+
+// No hourly answer at all (it has not arrived, or could not be fetched) says nothing of any item. An
+// item that is missing from an answer did not trade in that hour.
+describe('without the hourly figures', () => {
+  const item = { id: 80, low: 1000, high: 1200, avg1h: avg(1200, 1000, 500, 500) };
+  const without = (over) => rank([item], over, { avg1h: undefined });
+
+  it('knows no volume, and claims none', () => {
+    const [row] = without().rows;
+    expect(row).toMatchObject({ volumeHigh: null, volumeLow: null, confidence: 'low', score: 0 });
+    expect(row.reasons.join()).not.toMatch(/bought|sold/);
+    expect(row.caveats.join()).not.toMatch(/thin/);
+    expect(row.caveats).toContain('hourly volume unknown');
+  });
+
+  it('lets no item through a volume filter it cannot be held to', () => {
+    expect(without({ minVolume: 1 }).rows).toEqual([]);
+    expect(without({ minVolume: 0 }).rows).toHaveLength(1);
+  });
+
+  it('counts an item the answer leaves out as not traded', () => {
+    const [row] = rank([item], {}, { avg1h: {} }).rows;
+    expect(row).toMatchObject({ volumeHigh: 0, volumeLow: 0 });
+    expect(row.caveats.join()).toMatch(/thin sell side/);
+  });
+});

@@ -145,6 +145,30 @@ function averageAnswer(extra = {}, size = 100) {
   return { data: { ...extra, ...filler } };
 }
 
+// The answer says when its five minutes began. A block that is hours old is no current average, however
+// new the answer itself is.
+describe('parse5m: the time of the block', () => {
+  const NOW = 1_800_000_000_000;
+  const startedAgo = (minutes) => ({ ...averageAnswer(), timestamp: NOW / 1000 - minutes * 60 });
+
+  it('takes the blocks the wiki answers with, which began five to fifteen minutes ago', () => {
+    for (const minutes of [5, 10, 15, 30]) expect(Object.keys(parse5m(startedAgo(minutes), NOW))).toHaveLength(100);
+  });
+
+  it('refuses an old block, and says how old it is', () => {
+    expect(() => parse5m(startedAgo(31), NOW)).toThrow('5m prices: the newest averages began 31 minutes ago by the clock of this computer');
+    expect(() => parse5m(startedAgo(180), NOW)).toThrow(/180 minutes ago/);
+  });
+
+  it('takes a block that says no time, or one ahead of the clock of this computer', () => {
+    for (const timestamp of [undefined, null, 'soon', NOW / 1000 + 600]) expect(Object.keys(parse5m({ ...averageAnswer(), timestamp }, NOW))).toHaveLength(100);
+  });
+
+  it('leaves the hourly averages to the time they were fetched', () => {
+    expect(Object.keys(parse1h({ ...averageAnswer(), timestamp: NOW / 1000 - 3 * 3600 }))).toHaveLength(100);
+  });
+});
+
 describe.each([
   ['parse5m', parse5m, '5m prices'],
   ['parse1h', parse1h, '1h prices'],

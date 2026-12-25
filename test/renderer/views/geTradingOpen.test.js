@@ -26,7 +26,8 @@ const latest = (price) => {
 // The price an item is said to sell at: the engine quotes a little under the last trade.
 const SOLD_AT = '1,995,000';
 const SOLD_LATER_AT = '2,395,000';
-const averaged = (price) => ({ data: { ...many(100, { avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 1 }), [WHIP]: { avgHighPrice: price, avgLowPrice: price - 200_000, highPriceVolume: 400, lowPriceVolume: 400 } } });
+// A block of averages began some minutes before it is answered.
+const averaged = (price, startedAgo = 8) => ({ timestamp: Math.floor(Date.now() / 1000) - startedAgo * 60, data: { ...many(100, { avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 1 }), [WHIP]: { avgHighPrice: price, avgLowPrice: price - 200_000, highPriceVolume: 400, lowPriceVolume: 400 } } });
 
 const plain = { id: 'bank', title: 'Bank', load: async () => null, render: () => '' };
 
@@ -43,7 +44,7 @@ describe('the GE Trading page while it is open', () => {
   // cached: what the disk holds beside the item list, { name: { value, fetchedAt } }. answer(name):
   // what the network gives from the start on, in place of the wiki's own answers. opensIn: how long the
   // page takes to open where an answer does not come at once.
-  async function start({ cached = {}, answer = null, opensIn = 0 } = {}) {
+  async function start({ cached = {}, answer = null, opensIn = 0, watchlist = [] } = {}) {
     const requests = [];
     const network = { price: 2_000_000, answer };
     const http = { getJson: vi.fn(async (url) => {
@@ -53,7 +54,7 @@ describe('the GE Trading page while it is open', () => {
       return name === 'latest' ? latest(network.price) : averaged(network.price);
     }) };
     const disk = { mapping: { value: { [WHIP]: { id: WHIP, name: 'Abyssal whip', icon: null, limit: 70 } }, fetchedAt: NOW }, ...cached };
-    const page = { markup: '', error: null, hidden: false, history: [] };
+    const page = { markup: '', error: null, hidden: false, busy: false, history: [] };
 
     const listeners = [];
     const datasets = createDatasets({
@@ -62,7 +63,7 @@ describe('the GE Trading page while it is open', () => {
       defs: Object.fromEntries(TRADING.map((name) => [name, DATASETS[name]])),
       emit: (event) => listeners.forEach((listener) => listener(event)),
     });
-    const account = { id: ID, rsn: 'Tester', mode: 'main', sections: {}, manual: {}, revision: 1 };
+    const account = { id: ID, rsn: 'Tester', mode: 'main', sections: {}, manual: { trading: { watchlist } }, revision: 1 };
     const engines = createEngines({ datasets, store: { get: (id) => (id === ID ? account : null) }, settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
     // What crosses to the page is a copy, as over IPC.
     const api = {
@@ -74,15 +75,16 @@ describe('the GE Trading page while it is open', () => {
       api,
       show: (safe) => {
         Object.assign(page, { markup: toString(safe), error: null });
-        page.history.push(page.markup);
+        page.history.push({ at: Date.now() - NOW, markup: page.markup });
+        renewal.drawn();
       },
       showLoading: () => Object.assign(page, { markup: 'Loading', error: null }),
       showError: (_view, error) => Object.assign(page, { markup: '', error }),
     });
     listeners.push((event) => {
-      if (reloadsOn(loader.shown().view, event)) loader.reloadSoon();
+      if (reloadsOn(loader.shown().view, event) && !renewal.holds()) loader.reloadSoon();
     });
-    const renewal = createRenewal({ loader, isHidden: () => page.hidden, isBusy: () => false });
+    const renewal = createRenewal({ loader, isHidden: () => page.hidden, isBusy: () => page.busy });
 
     const open = async (view = geTrading) => {
       const done = loader.navigate(view, {});
@@ -279,7 +281,7 @@ describe('the GE Trading page while it is open', () => {
       const held = new Promise((resolve) => {
         deliver = resolve;
       });
-      const { page, seen } = await start({ answer: wiki(() => held), opensIn: 9000 });
+      const { page, seen } = await start({ answer: wiki(() => held), opensIn: 5000 });
       expectPaused(page, LOADING);
       expect(seen()).toMatchObject({ latest: '&lt;1 min ago', averages: 'Loading…', volumes: '&lt;1 min ago' });
 
@@ -334,6 +336,7 @@ describe('the GE Trading page while it is open', () => {
       ['a list in place of the items', () => ({ data: [] })],
       ['prices of 0', () => ({ data: many(500, { avgHighPrice: 0, avgLowPrice: 0, highPriceVolume: 0, lowPriceVolume: 0 }) })],
       ['no prices', () => ({ data: many(500, { avgHighPrice: null, avgLowPrice: null, highPriceVolume: 0, lowPriceVolume: 0 }) })],
+      ['averages of three hours ago', () => averaged(2_000_000, 180)],
       ['a handful of items', () => ({ data: many(5, { avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 1 }) })],
     ])('takes an answer with %s for a failure, first or later', async (_label, answer) => {
       const first = await start({ answer: wiki(async () => answer()) });
@@ -350,15 +353,96 @@ describe('the GE Trading page while it is open', () => {
       const { page, network, asked, seen, pass } = await start();
       asked();
       network.answer = wiki(() => new Promise((resolve) => {
-        setTimeout(() => resolve(averaged(2_000_000)), 2500);
+        setTimeout(() => resolve(averaged(2_000_000)), 1000);
       }));
       page.history.length = 0;
 
       await pass(16);
       expect(asked().filter((name) => name === '5m')).toHaveLength(3);
       expect(page.history.length).toBeGreaterThan(10);
-      for (const markup of page.history) expect(markup).toContain('getrade-row');
+      for (const { markup } of page.history) expect(markup).toContain('getrade-row');
       expect(seen()).toMatchObject({ averagesOld: false });
+    });
+
+    // How long after the averages ran out rows were last on screen, in ms.
+    const overrun = ({ page }) => {
+      const at = page.history.findIndex(({ markup }) => markup.includes('Flips are paused'));
+      return at === -1 ? null : page.history[at].at - 5 * MINUTE;
+    };
+
+    it('takes the list off the screen within two seconds of their time, whenever the page was opened', async () => {
+      for (const later of [0, 11_000, 29_000]) {
+        vi.setSystemTime(NOW);
+        const made = await start();
+        await made.open(plain);
+        await vi.advanceTimersByTimeAsync(later);
+        await made.open();
+        made.network.answer = wiki(() => new Promise(() => {}));
+        await made.pass(6);
+        expectPaused(made.page, OLD);
+        expect(overrun(made)).toBeGreaterThanOrEqual(0);
+        expect(overrun(made)).toBeLessThanOrEqual(2000);
+      }
+    });
+
+    it('waits no more than a few seconds longer for an open dropdown', async () => {
+      const made = await start();
+      made.network.answer = wiki(offline);
+      made.page.busy = true;
+      await made.pass(5.5);
+      expectPaused(made.page, OLD);
+      expect(overrun(made)).toBeLessThanOrEqual(7000);
+    });
+
+    it('shows an old list for no more than two seconds once a hidden window is seen again', async () => {
+      const { page, network, hide, pass } = await start();
+      hide(true);
+      await pass(8 * 60);
+      network.answer = () => new Promise(() => {});
+      hide(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expectPaused(page, OLD);
+    });
+
+    // The hourly volumes have no say in the state of the averages, there or not.
+    it('pauses and goes on in time while the hourly volumes hang', async () => {
+      const never = () => new Promise(() => {});
+      let averages = async () => averaged(2_000_000);
+      const made = await start({ opensIn: 6000, answer: (name) => (name === '1h' ? never() : wiki(() => averages())(name)) });
+      expect(made.page.markup).toContain('getrade-row');
+      expect(made.seen()).toMatchObject({ volumes: 'Loading…', averagesOld: false });
+
+      averages = offline;
+      await made.pass(5);
+      expectPaused(made.page, OLD);
+      expect(overrun(made)).toBeLessThanOrEqual(2000);
+
+      averages = async () => averaged(2_000_000);
+      await made.pass(1.1);
+      expect(made.page.markup).toContain('getrade-row');
+    });
+
+    it('says the hourly volumes are unavailable where they cannot be fetched, and shows no volume of 0', async () => {
+      const { page, seen, pass, network } = await start({ answer: async (name) => (name === '1h' ? offline() : wiki(async () => averaged(2_000_000))(name)) });
+      for (const minutes of [0, 240]) {
+        await pass(minutes);
+        expect(seen()).toMatchObject({ volumes: 'Unavailable', averagesOld: false });
+        expect(page.markup).toContain('getrade-row');
+        expect(page.markup).toContain('hourly volume unknown');
+        expect(page.markup).not.toMatch(/0 \/ 0|0\/hr|0 bought|still loading|Top pick/);
+      }
+      network.answer = null;
+      await pass(61);
+      expectListed(page);
+    });
+
+    it('keeps the filter for watched items through a pause', async () => {
+      const { page, network, pass } = await start({ watchlist: [{ id: WHIP, addedAt: 1 }] });
+      expect(page.markup).toContain('id="trading-watched"');
+      network.answer = wiki(offline);
+      await pass(6);
+      expectPaused(page, OLD);
+      expect(page.markup).toContain('id="trading-watched"');
     });
 
     it('pauses where the renewal is slow, and goes on once it is through', async () => {
