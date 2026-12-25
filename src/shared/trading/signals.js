@@ -104,7 +104,7 @@ const mid = (high, low) => {
 // builds an Opportunity, keeps those that clear the pref gates, and returns them
 // sorted DESC by score with a stable id-ascending tiebreak.
 // avg1h: null or undefined where there are no hourly figures at all. The volumes of every row are then
-// null, not 0, and no item passes a volume filter.
+// null, not 0, as are those of an item that comes without its counts; neither passes a volume filter.
 export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist } = {}) {
   const nowMs = Number.isFinite(now) ? now : null;
 
@@ -132,7 +132,7 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
       latest: latest?.[key],
       avg5m: avg5m?.[key],
       avg1h: avg1h?.[key],
-      volumesKnown: (avg1h ?? null) !== null,
+      volumesKnown: knowsVolumes(avg1h, key),
       nowMs,
       budget,
       maxPerItem,
@@ -152,6 +152,14 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
 }
 
 // Build one Opportunity, or null when the item has no usable both-side price.
+// Whether the hourly figures say how much an item traded: they do for one they leave out (it did not
+// trade), and not for one that comes without its counts.
+function knowsVolumes(avg1h, key) {
+  if ((avg1h ?? null) === null) return false;
+  const entry = avg1h[key];
+  return entry === undefined || (Number.isFinite(entry.highPriceVolume) && Number.isFinite(entry.lowPriceVolume));
+}
+
 function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, budget, maxPerItem, riskTolerance, watched }) {
   const latestLow = asGp(latest?.low);
   const latestHigh = asGp(latest?.high);

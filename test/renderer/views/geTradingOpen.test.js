@@ -73,7 +73,8 @@ describe('the GE Trading page while it is open', () => {
     };
     const loader = createLoader({
       api,
-      show: (safe) => {
+      show: (safe, force) => {
+        if (!force && renewal.defers()) return;
         Object.assign(page, { markup: toString(safe), error: null });
         page.history.push({ at: Date.now() - NOW, markup: page.markup });
         renewal.drawn();

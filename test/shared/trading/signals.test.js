@@ -315,6 +315,12 @@ describe('without the hourly figures', () => {
     expect(without({ minVolume: 0 }).rows).toHaveLength(1);
   });
 
+  it('knows no volume of an item whose own counts are missing either', () => {
+    const [row] = rank([item], {}, { avg1h: { 80: avg(1200, 1000, null, 500) } }).rows;
+    expect(row).toMatchObject({ volumeHigh: null, volumeLow: null, confidence: 'low' });
+    expect(row.caveats).toContain('hourly volume unknown');
+  });
+
   it('counts an item the answer leaves out as not traded', () => {
     const [row] = rank([item], {}, { avg1h: {} }).rows;
     expect(row).toMatchObject({ volumeHigh: 0, volumeLow: 0 });

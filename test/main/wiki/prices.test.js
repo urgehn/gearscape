@@ -156,15 +156,15 @@ describe('parse5m: the time of the block', () => {
   });
 
   it('refuses an old block, and says how old it is', () => {
-    expect(() => parse5m(startedAgo(31), NOW)).toThrow('5m prices: the newest averages began 31 minutes ago by the clock of this computer');
+    expect(() => parse5m(startedAgo(31), NOW)).toThrow('5m prices: the newest averages began 31 minutes ago');
     expect(() => parse5m(startedAgo(180), NOW)).toThrow(/180 minutes ago/);
   });
 
-  it('takes a block that says no time, or one ahead of the clock of this computer', () => {
+  it('takes a block that says no time, or one ahead of the clock', () => {
     for (const timestamp of [undefined, null, 'soon', NOW / 1000 + 600]) expect(Object.keys(parse5m({ ...averageAnswer(), timestamp }, NOW))).toHaveLength(100);
   });
 
-  it('leaves the hourly averages to the time they were fetched', () => {
+  it('is not asked of the hourly averages', () => {
     expect(Object.keys(parse1h({ ...averageAnswer(), timestamp: NOW / 1000 - 3 * 3600 }))).toHaveLength(100);
   });
 });
@@ -259,5 +259,28 @@ describe('parseTimeseries', () => {
     for (const broken of [{}, { data: {} }, { error: 'lookback must be a valid value' }, null]) {
       expect(() => parseTimeseries(broken)).toThrow('timeseries: missing data');
     }
+  });
+});
+
+// The hourly answer is asked for its volumes. One that carries prices but no counts is none: read as an
+// answer, it would say that nothing was traded.
+describe('parse1h: the volumes', () => {
+  const without = (left, size = 150) => {
+    const answer = averageAnswer({}, size);
+    Object.values(answer.data).slice(left).forEach((entry, i) => {
+      if (i % 2) delete entry.highPriceVolume;
+      else entry.lowPriceVolume = 'many';
+    });
+    return answer;
+  };
+
+  it('refuses an answer with fewer than 100 items whose volumes are counts', () => {
+    expect(() => parse1h(without(0))).toThrow('1h prices: 0 items with volumes, expected at least 100');
+    expect(() => parse1h(without(99))).toThrow('1h prices: 99 items with volumes, expected at least 100');
+    expect(Object.keys(parse1h(without(100)))).toHaveLength(150);
+  });
+
+  it('asks none of the 5-minute averages, which are read for their prices', () => {
+    expect(Object.keys(parse5m(without(0)))).toHaveLength(150);
   });
 });

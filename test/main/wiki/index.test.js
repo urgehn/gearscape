@@ -1369,6 +1369,24 @@ const averaged = (size, price = 100) => ({
   data: Object.fromEntries(Array.from({ length: size }, (_, i) => [String(i + 1), { avgHighPrice: price + i, highPriceVolume: 3, avgLowPrice: price - 0.5, lowPriceVolume: 0 }])),
 });
 
+// The clock of this computer has no say in whether the averages are current.
+describe('DATASETS: prices-5m and the time of its block', () => {
+  const load = (startedAgo, sentAt) => DATASETS['prices-5m'].load({
+    getJson: async (_url, { onDate }) => {
+      onDate(sentAt);
+      return { ...averaged(100), timestamp: (sentAt - startedAgo) / 1000 };
+    },
+  });
+
+  it('takes a current block on a computer whose clock is hours off', async () => {
+    for (const off of [-3, 1, 3]) expect(Object.keys(await load(8 * MINUTE, Date.now() - off * 60 * MINUTE))).toHaveLength(100);
+  });
+
+  it('refuses an old block on a computer whose clock is as far behind', async () => {
+    await expect(load(60 * MINUTE, Date.now() + 60 * MINUTE)).rejects.toThrow('5m prices: the newest averages began 60 minutes ago');
+  });
+});
+
 describe.each([
   ['prices-5m', '5m', 5 * MINUTE, '5m prices'],
   ['prices-1h', '1h', 60 * MINUTE, '1h prices'],
@@ -1381,7 +1399,7 @@ describe.each([
 
     const entry = await datasets.get(name);
 
-    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`, { noStore: true });
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/${path_}`, { noStore: true, ...(name === 'prices-5m' && { onDate: expect.any(Function) }) });
     expect(Object.keys(entry.value)).toHaveLength(100);
     expect(entry.value[1]).toEqual({ avgHighPrice: 100, avgLowPrice: 99.5, highPriceVolume: 3, lowPriceVolume: 0 });
     expect(datasets.status()).toEqual([{ name, fetchedAt: T0, ttlMs, error: null, stale: false }]);

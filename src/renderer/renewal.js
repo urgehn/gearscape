@@ -13,28 +13,28 @@
 // Ages are shown in whole minutes. Half a minute keeps them right to the minute, and leaves room to
 // pass over one turn without any age standing still for longer than that.
 export const RENEW_MS = 30 * 1000;
-// How long an open dropdown holds up the load of a view whose data has run out.
-export const RAN_OUT_MS = 5 * 1000;
+// How long an open dropdown holds up what is to be drawn over data that has run out.
+const RAN_OUT_MS = 5 * 1000;
+// Data is asked for again this long after its time: the main process judges it by a clock of its own,
+// which can be some milliseconds behind. What had run out by the time it was drawn is asked for sooner
+// than the next turn as well.
+const CLOCK_MS = 50;
+const AGAIN_MS = 1000;
 
 //   loader      the loader of the page (createLoader)
 //   isHidden()  whether the window cannot be seen: minimised, hidden or covered
-//   isBusy()    whether the page is in a state that a rewrite would take from the user: one turn is
-//               then passed over, and no more than one in a row
-// → { navigated(), drawn(), visibilityChanged(), holds() }. The first three are to be called after
-// every navigation of the loader, whenever it has drawn a view, and whenever isHidden() may answer
-// differently. There is one timer at the most, whatever is called.
+//   isBusy()    whether the page is in a state that a rewrite would take from the user, who is then
+//               left in it once: a turn is passed over, or what a load brings is not drawn
+// → { navigated(), defers(), drawn(), visibilityChanged(), holds() }. To be called: navigated() after
+// every navigation of the loader, defers() before anything is drawn that the user did not ask for,
+// drawn() after everything that was, visibilityChanged() whenever isHidden() may answer differently.
+// There is one timer at the most, whatever is called.
 export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
   let timer = null;
   let due = 0; // when the turn that is waited for comes
-  let passed = false; // whether the last turn was passed over, since the view was opened or seen again
+  let passed = false; // whether the user was left in it since something was last drawn
 
   const renews = () => loader.shown().view?.renews === true;
-
-  // Until when what is on screen holds good, or null.
-  function expiry() {
-    const { view, data } = loader.shown();
-    return data === null ? null : view?.expiresAt?.(data) ?? null;
-  }
 
   // Drops the wait that runs, and starts the next one where the view on screen is to be renewed.
   function wait(ms = RENEW_MS) {
@@ -43,19 +43,23 @@ export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTim
     timer = renews() && !isHidden() ? setTimeoutImpl(renew, ms) : null;
   }
 
-  // Brings the turn forward to the time at which what is on screen runs out. What has run out already
-  // when it is drawn waits for its turn.
-  function drawn() {
-    const until = expiry();
-    if (timer !== null && until !== null && until > now() && until < due) wait(until - now());
+  function bringForward(ms) {
+    if (timer !== null && now() + ms < due) wait(ms);
+  }
+
+  // Brings the turn forward to when the data runs out, or to `late` ms from now where it has.
+  function mindExpiry(late) {
+    const { view, data } = loader.shown();
+    const until = data === null ? null : view?.expiresAt?.(data) ?? null;
+    if (until !== null) bringForward(until > now() ? until - now() + CLOCK_MS : late);
   }
 
   function renew() {
-    passed = isBusy() && !passed;
-    if (!passed) loader.reload();
-    const until = expiry();
-    wait(passed && until !== null && until <= now() ? RAN_OUT_MS : RENEW_MS);
-    drawn();
+    const passes = isBusy() && !passed;
+    if (passes) passed = true;
+    else loader.reload();
+    wait();
+    mindExpiry(passes ? RAN_OUT_MS : RENEW_MS);
   }
 
   return {
@@ -63,13 +67,24 @@ export function createRenewal({ loader, isHidden, isBusy, now = Date.now, setTim
       passed = false;
       wait();
     },
-    drawn,
+    // Whether what a load brought is not to be drawn now: the user has opened a dropdown since the
+    // load began. It is loaded again a few seconds later, and drawn then.
+    defers() {
+      if (timer === null || !isBusy() || passed) return false;
+      passed = true;
+      bringForward(RAN_OUT_MS);
+      return true;
+    },
+    drawn() {
+      passed = false;
+      mindExpiry(AGAIN_MS);
+    },
     visibilityChanged() {
       passed = false;
       // What stood still while nobody could see it is brought up to date at once.
       if (renews() && !isHidden()) loader.reloadSoon();
       wait();
-      drawn();
+      mindExpiry(RENEW_MS);
     },
     // Whether a reload that data brings is better left to the turn that is to come.
     holds: () => timer !== null && isBusy(),

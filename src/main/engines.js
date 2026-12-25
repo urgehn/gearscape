@@ -2081,15 +2081,19 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
   // here. The same object until the prices, their state, the preferences or the watchlist change, or a minute passes.
   async function geTrading(accountId) {
-    const account = store.get(accountId);
-    if (!account) return null;
-    const refused = tradingRefusal(account);
+    if (!store.get(accountId)) return null;
+    const refused = geTradingRefusal(accountId);
     if (refused !== null) return refused;
 
     // The 5-minute averages first: few requests run at a time, and nothing is listed without them.
     await Promise.all([read(['prices-5m', 'prices-1h'], { waitAtMostMs: TRADING_WAIT_MS }), read(['prices', 'mapping'])]);
     // What is held now, so that the copies are those whose state status() tells.
     const data = await read(TRADING_DATASETS, { wait: false });
+    // The account too: an item may have been watched, or the account changed, during the wait.
+    const account = store.get(accountId);
+    if (!account) return null;
+    const refusedNow = tradingRefusal(account);
+    if (refusedNow !== null) return refusedNow;
     if (!isCurrentPrices(data.prices?.value)) data.prices = null;
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);

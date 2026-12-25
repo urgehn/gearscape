@@ -89,7 +89,11 @@ export const DATASETS = {
   'prices-5m': {
     persist: false,
     ttlMs: 5 * MINUTE_MS,
-    load: async (http) => parse5m(await http.getJson(`${PRICES_BASE}/5m`, { noStore: true })),
+    load: async (http) => {
+      let sentAt;
+      const json = await http.getJson(`${PRICES_BASE}/5m`, { noStore: true, onDate: (at) => { sentAt = at; } });
+      return parse5m(json, sentAt);
+    },
   },
   'prices-1h': {
     persist: false,

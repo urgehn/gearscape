@@ -140,6 +140,7 @@ const loader = createLoader({
   // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
   // title of the top bar follows what the view shows (a boss that is open).
   show(safe, force) {
+    if (!force && renewal.defers()) return;
     motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
     renewal.drawn();

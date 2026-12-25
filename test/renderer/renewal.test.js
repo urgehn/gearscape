@@ -23,7 +23,8 @@ describe('createRenewal', () => {
     const errors = [];
     const page = { hidden: false, busy: false };
     let renewal = null;
-    const loader = createLoader({ api: {}, show: (safe) => {
+    const loader = createLoader({ api: {}, show: (safe, force) => {
+      if (!force && renewal.defers()) return;
       shows.push(safe);
       renewal.drawn();
     }, showLoading: () => {}, showError: (view, error) => errors.push(error.message) });
@@ -248,14 +249,40 @@ describe('createRenewal', () => {
       await vi.advanceTimersByTimeAsync(TTL - 1);
       expect(trading.load).toHaveBeenCalledTimes(1 + Math.floor(TTL / RENEW_MS));
       trading.load.mockClear();
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(101);
       expect(trading.load).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(1);
 
       // Nothing is left to run out: back to the turns.
-      await vi.advanceTimersByTimeAsync(RENEW_MS - 1);
+      await vi.advanceTimersByTimeAsync(RENEW_MS - 101);
       expect(trading.load).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(101);
+      expect(trading.load).toHaveBeenCalledTimes(2);
+    });
+
+    // The main process judges the data by its own clock, which can be some milliseconds behind.
+    it('is asked for no earlier than the main process takes it for run out', async () => {
+      const made = setup();
+      const { trading, source } = runningOut(made);
+      source.next = () => (Date.now() < NOW + 2000 + 5 ? NOW + 2000 : null);
+      await made.open(trading);
+
+      await vi.advanceTimersByTimeAsync(2100);
+      expect(trading.load).toHaveBeenCalledTimes(2);
+      expect(made.shows.at(-1)).toMatch(/^-/); // drawn without a time
+    });
+
+    it('is loaded again within two seconds where it had run out by the time it was drawn', async () => {
+      const made = setup();
+      const { trading } = runningOut(made);
+      trading.load.mockImplementationOnce(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ until: NOW + 10 }), 40);
+      }));
+      const opened = made.open(trading);
+      await vi.advanceTimersByTimeAsync(40);
+      await opened;
+
+      await vi.advanceTimersByTimeAsync(2000);
       expect(trading.load).toHaveBeenCalledTimes(2);
     });
 
@@ -265,7 +292,7 @@ describe('createRenewal', () => {
       source.next = () => (Date.now() < NOW + 2000 ? NOW + 2000 : null);
       await made.open(trading);
 
-      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(2100);
       expect(trading.load).toHaveBeenCalledTimes(2);
     });
 
@@ -276,7 +303,7 @@ describe('createRenewal', () => {
       await made.open(trading);
       made.page.busy = true;
 
-      await vi.advanceTimersByTimeAsync(2000);
+      await vi.advanceTimersByTimeAsync(2100);
       expect(trading.load).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(5000);
       expect(trading.load).toHaveBeenCalledTimes(2);
@@ -289,7 +316,7 @@ describe('createRenewal', () => {
       await made.open(trading);
 
       await vi.advanceTimersByTimeAsync(RENEW_MS);
-      expect(trading.load.mock.calls.length).toBeLessThanOrEqual(2 + RENEW_MS / 5000);
+      expect(trading.load.mock.calls.length).toBeLessThanOrEqual(1 + RENEW_MS / 1000);
     });
 
     it('starts no timer behind a hidden window', async () => {
@@ -298,6 +325,46 @@ describe('createRenewal', () => {
       made.hide(true);
       await made.open(trading);
       expect(vi.getTimerCount()).toBe(0);
+    });
+  });
+
+  describe('a dropdown that is opened while a load is on its way', () => {
+    async function opening() {
+      const made = setup();
+      const trading = made.view('trading', true);
+      await made.open(trading);
+      trading.load.mockImplementation(() => new Promise((resolve) => {
+        setTimeout(() => resolve('trading'), 1500);
+      }));
+      await vi.advanceTimersByTimeAsync(RENEW_MS + 500);
+      made.page.busy = true;
+      await vi.advanceTimersByTimeAsync(1000);
+      return { ...made, trading };
+    }
+
+    it('is not closed by what the load brings, which is drawn a few seconds later', async () => {
+      const { shows, page, trading } = await opening();
+      expect(trading.load).toHaveBeenCalledTimes(2);
+      expect(shows).toHaveLength(1);
+
+      page.busy = false;
+      await vi.advanceTimersByTimeAsync(5000 + 1500);
+      expect(shows).toHaveLength(2);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('holds it up once and no more', async () => {
+      const { shows } = await opening();
+      await vi.advanceTimersByTimeAsync(5000 + 1500);
+      expect(shows).toHaveLength(2);
+    });
+
+    it('holds up nothing the user asked for, and no view without turns', async () => {
+      const { shows, page, view, open } = setup();
+      page.busy = true;
+      await open(view('trading', true));
+      await open(view('bank'));
+      expect(shows).toHaveLength(2);
     });
   });
 
@@ -318,8 +385,8 @@ describe('createRenewal', () => {
 describe('renderer/index.js', () => {
   const code = readSource('src/renderer/index.js').replace(/^\s*\/\/.*$/gm, '');
 
-  it('tells the renewal of what is drawn', () => {
-    expect(code).toMatch(/\n  show\(safe, force\) \{[^}]*renewal\.drawn\(\);\s*\},/);
+  it('asks the renewal before it draws what nobody asked for, and tells it of what is drawn', () => {
+    expect(code).toMatch(/\n  show\(safe, force\) \{\s*if \(!force && renewal\.defers\(\)\) return;[^}]*renewal\.drawn\(\);\s*\},/);
   });
 
   it('tells the renewal of every navigation and of the window being hidden or seen', () => {

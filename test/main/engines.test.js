@@ -5614,6 +5614,30 @@ describe('engines: GE trading', () => {
       expect(await engines.geTrading(ID)).toMatchObject({ averages: { fetchedAt: NOW, stale: false }, counts: { ranked: 1 } });
     });
 
+    it('goes by the watchlist as it is after the wait', async () => {
+      const { engines, datasets, store } = trading();
+      const { get } = store;
+      datasets.get.mockImplementation(async (name, options) => {
+        // The star is taken off while the page waits: the store then holds another account object.
+        if (options?.waitAtMostMs) store.get = (id) => ({ ...get(id), manual: { ...get(id).manual, trading: { watchlist: [] } } });
+        return datasets.data[name] ?? null;
+      });
+      const view = await engines.geTrading(ID);
+      expect(view.rows[0].watched).toBe(false);
+      expect(view.counts).toEqual({ ranked: 1, watched: 0 });
+    });
+
+    it('answers for an account that is gone or an ironman after the wait as before it', async () => {
+      for (const [after, answer] of [[null, null], [watching('ironman'), { ironman: true }]]) {
+        const { engines, datasets, store } = trading();
+        datasets.get.mockImplementation(async (name) => {
+          store.get = () => after;
+          return datasets.data[name] ?? null;
+        });
+        expect(await engines.geTrading(ID)).toEqual(answer);
+      }
+    });
+
     it('waits a moment for them and for the hourly volumes, and asks for them first', async () => {
       const { engines, datasets } = trading();
       await engines.geTrading(ID);

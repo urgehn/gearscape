@@ -151,9 +151,15 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
 
   // noStore: the answer must not reach the disk. Chromium's fetch keeps answers in a cache of its
   // own, in the app's folder, unless a request says no-store; it then is not read from there either.
-  function getJson(url, { anyContentType = false, noStore = false } = {}) {
+  // onDate(ms): told when the server sent the answer, by the server's own clock, if the answer says so.
+  function getJson(url, { anyContentType = false, noStore = false, onDate = null } = {}) {
     const headers = { 'User-Agent': agent, Accept: 'application/json' };
-    return request(url, noStore ? { headers, cache: 'no-store' } : { headers }, readJson(url, anyContentType));
+    const read = readJson(url, anyContentType);
+    return request(url, noStore ? { headers, cache: 'no-store' } : { headers }, (response) => {
+      const sentAt = onDate === null ? NaN : Date.parse(response.headers.get('date') ?? '');
+      if (Number.isFinite(sentAt)) onDate(sentAt);
+      return read(response);
+    });
   }
 
   // The body travels in the request, never in the URL: HttpError keeps the url, so a license
