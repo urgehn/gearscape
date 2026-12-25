@@ -29,7 +29,7 @@ const REFUSALS = Object.freeze({
   limit: ['You have used up its buy limit for now.', 'You have used up their buy limits for now.'],
   unchecked: ['Its last 24 hours could not be checked.', 'Their last 24 hours could not be checked.'],
   silent: ['It has not traded on both sides in the last two hours.', 'They have not traded on both sides in the last two hours.'],
-  unaveraged: ['It did not trade on both sides in the last few minutes, so its prices could not be checked.', 'They did not trade on both sides in the last few minutes, so their prices could not be checked.'],
+  unaveraged: ['It has no 5-minute average on both sides, so its latest prices could not be checked.', 'They have no 5-minute averages on both sides, so their latest prices could not be checked.'],
   margin: ['At careful prices there is no profit left after tax.', 'At careful prices there was no profit left after tax.'],
   old: ['Its last trades are too old to go by.', 'Their last trades are too old to go by.'],
   falling: ['Its price is falling, so it may be worth less by the time you sell.', 'Their prices are falling, so they may be worth less by the time you sell.'],

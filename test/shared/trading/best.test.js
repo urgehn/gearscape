@@ -173,7 +173,9 @@ describe('judge', () => {
       expect(verdict).toMatchObject({ good: false, code: 'unaveraged' });
       const said = verdict.profitConfidence.factors.map(({ text }) => text).join(' ');
       expect(said).not.toMatch(/agree/);
-      expect(said).toMatch(/did not trade on both sides in the last 5-minute block/);
+      expect(said).toMatch(/no 5-minute average on both sides/);
+      // It may well have traded since that average was made.
+      expect(verdict.text).toBe('It has no 5-minute average on both sides, so its latest prices could not be checked.');
       expect(verdict.profitConfidence.level).toBe('low');
     }
   });
@@ -193,6 +195,14 @@ describe('judge', () => {
     const { profitConfidence: { factors } } = verdictOn(fallen);
     expect(factors).toContainEqual({ good: false, text: 'On average they lost money' });
     expect(factors.map(({ text }) => text).join(' ')).not.toMatch(/ 0%/);
+  });
+
+  it('measures no tries against a profit that is not there', () => {
+    // A margin all day, and none for the last 75 minutes: every try won, and nothing is planned now.
+    const narrowed = { ...steady(1, { low: 1000, high: 1015 }), points: series((i) => avg(i < 273 ? 1100 : 1015, 1000, 500, 500)) };
+    const verdict = verdictOn(narrowed);
+    expect(verdict).toMatchObject({ good: false, code: 'margin' });
+    expect(verdict.profitConfidence.factors.map(({ text }) => text).join(' ')).not.toMatch(/planned now|lost money/);
   });
 
   it('holds the budget to the price of the plan, not to the last cheap sale', () => {

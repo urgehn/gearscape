@@ -14,14 +14,22 @@ export const tabOf = (state) => (TAB_IDS.includes(state?.tradingTab) ? state.tra
 // What is open over a tab, and what was said about it.
 const PAGE_FIELDS = ['picked', 'openTrade', 'tradeProblem', 'askDelete'];
 // What load() ties to the account.
-export const TRADE_FIELDS = Object.freeze([...PAGE_FIELDS, 'tradesItem', 'tradesAll', 'tradesFrom', 'fillDraft']);
+export const TRADE_FIELDS = Object.freeze([...PAGE_FIELDS, 'tradesItem', 'tradesAll', 'tradesFrom', 'fillDrafts']);
 export const closedPages = () => Object.fromEntries(PAGE_FIELDS.map((field) => [field, undefined]));
 
 const PAGE_HEAD = '[id="getrade-page"]';
 const SEARCH_FROM = 2;
+// A key that is held down is repeated after a second at the latest.
+const HELD_MS = 1200;
+
+// What a price field showed while the player typed beside it (typing) counts for the page it stood on.
+function forgetShown({ fillDrafts = {} }) {
+  for (const side of Object.values(fillDrafts).flatMap(({ buy, sell }) => [buy, sell])) delete side?.shownPrice;
+}
 
 const closePages = (state) => {
   for (const field of PAGE_FIELDS) delete state[field];
+  forgetShown(state);
 };
 
 // The recorded trade that is open, out of what the page holds; undefined where there is none.
@@ -31,28 +39,49 @@ export function openTradeOf(data, state) {
   return [...open, ...finished].find((trade) => trade.id === state.openTrade);
 }
 
-// The second click of a double click, or a key that is held down. By then the page may have been drawn anew,
-// with another button where the first one was.
-const isRepeated = (event) => event?.detail > 1 || event?.repeat === true;
+// Whether a button is pressed again by a key that is held down: such a click counts none (detail 0), like
+// any other from the keyboard, and does not say that it is a repeated one.
+function isHeld(state, event) {
+  if (event?.type !== 'click' || event.detail !== 0 || !Number.isFinite(event.timeStamp)) return false;
+  const since = event.timeStamp - state.pressedAt;
+  state.pressedAt = event.timeStamp;
+  return since > 0 && since < HELD_MS;
+}
+
+// Whether a click is to do nothing, so that no trade and no record is written down twice: the second click of a
+// double click, or a key that is held down, since another button may stand there by then; while a change is
+// being written down; and on a page that was asked for before the last change was in (changesSeen).
+function isIgnored({ state, data }, event) {
+  if (isHeld(state, event) || event?.detail > 1 || event?.repeat === true) return true;
+  return state.changing === true || (data?.tradeChanges ?? 0) < (state.tradeChanges ?? 0);
+}
+
+// What load() puts into the data of the page: how many changes were in when it began to ask.
+export const changesSeen = (state) => (state.tradeChanges === undefined ? {} : { tradeChanges: state.tradeChanges });
 
 // One change of the recorded trades, and the page as it is after it. done(state, trade) puts what follows from
 // the change into the state; `focus` is where the keyboard goes on. Where nothing was changed the page says why,
-// or shows what the account may see now. Until all that is on screen another click does nothing, so that no
-// trade and no record is written down twice.
+// or shows what the account may see now.
 async function change(ctx, event, method, asked, done = () => {}, focus = PAGE_HEAD) {
+  if (isIgnored(ctx, event)) return;
   const { state } = ctx;
-  if (state.changing === true || isRepeated(event)) return;
+  let answer;
   state.changing = true;
   try {
-    const answer = await ctx.api.geTrading[method]({ accountId: state.accountId, ...asked });
-    delete state.tradeProblem;
-    if (answer?.trade) done(state, answer.trade);
-    else if (typeof answer?.error === 'string') state.tradeProblem = answer.error;
-    await ctx.reload();
-    if (answer?.trade) ctx.focus(focus);
+    answer = await ctx.api.geTrading[method]({ accountId: state.accountId, ...asked });
   } finally {
     delete state.changing;
   }
+  const count = (state.tradeChanges ?? 0) + 1;
+  state.tradeChanges = count;
+  delete state.tradeProblem;
+  if (answer?.trade) {
+    forgetShown(state);
+    done(state, answer.trade);
+  } else if (typeof answer?.error === 'string') state.tradeProblem = answer.error;
+  await ctx.reload();
+  // Another change may have begun on the new page meanwhile, which then says where the keyboard goes on.
+  if (answer?.trade && state.changing !== true && state.tradeChanges === count) ctx.focus(focus);
 }
 
 async function showPage(ctx) {
@@ -108,15 +137,15 @@ export const TRADE_ACTIONS = Object.freeze({
   // Writes down what the fields of a side hold, as typed or as suggested.
   async 'trade-record'(ctx, { side }, event) {
     const trade = openTradeOf(ctx.data, ctx.state);
-    if (trade === undefined || !['buy', 'sell'].includes(side)) return;
-    const { error, ...fill } = fillOf(trade, side, ctx.state.fillDraft);
+    if (trade === undefined || !['buy', 'sell'].includes(side) || isIgnored(ctx, event)) return;
+    const { error, ...fill } = fillOf(trade, side, ctx.state.fillDrafts);
     if (error !== undefined) {
       ctx.state.tradeProblem = error;
       await ctx.reload();
       return;
     }
     await change(ctx, event, 'record', { tradeId: trade.id, side, ...fill }, (state) => {
-      delete state.fillDraft?.[side];
+      delete state.fillDrafts?.[trade.id]?.[side];
     });
   },
 
@@ -195,14 +224,15 @@ export const TRADE_ACTIONS = Object.freeze({
 });
 
 // What is typed into a step of a trade is kept until it is written down: the page is drawn anew under it. So is
-// what the other field of that side showed, or a price of now could take the place of the one the player saw.
+// the price beside a quantity that is typed, or one of a minute later could take the place of what the player saw.
 const typing = (side, field) => (ctx, value) => {
   const { state } = ctx;
   const trade = openTradeOf(ctx.data, state);
   if (trade === undefined) return;
-  const draft = state.fillDraft?.id === trade.id ? state.fillDraft : { id: trade.id };
-  state.fillDraft = { ...draft, [side]: { ...typedOf(trade, side, draft), [field]: value } };
-  ctx.patch(`#trade-${side}-read`, readBack(trade, side, state.fillDraft));
+  const drafts = state.fillDrafts ?? {};
+  const draft = drafts[trade.id];
+  state.fillDrafts = { ...drafts, [trade.id]: { ...draft, [side]: { shownPrice: typedOf(trade, side, drafts).price, ...draft?.[side], [field]: value } } };
+  ctx.patch(`#trade-${side}-read`, readBack(trade, side, state.fillDrafts));
 };
 
 export const TRADE_INPUTS = Object.freeze({

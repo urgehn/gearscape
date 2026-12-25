@@ -99,6 +99,31 @@ describe('the best trade of the desk', () => {
     expect(asked().length).toBe(before + 3);
   });
 
+  it('is chosen again once the hourly figures of now are in, where it was chosen by old ones', async () => {
+    const { desk, data, state, clock, asked } = world();
+    const volumes = data['prices-1h'];
+    // Hours ago there was nothing in them.
+    data['prices-1h'] = { ...volumes, value: Object.fromEntries(Object.entries(volumes.value).map(([id, entry]) => [id, { ...entry, avgLowPrice: 1190 }])) };
+    state.stale.add('prices-1h');
+    expect((await desk.view(ID)).best.state).toBe('none');
+    await desk.view(ID);
+    data['prices-1h'] = { ...volumes, fetchedAt: clock.now + 1 };
+    state.stale.clear();
+    expect((await desk.view(ID)).best).toMatchObject({ state: 'ready', best: { id: 1 } });
+    expect(asked()).toHaveLength(3);
+  });
+
+  it('is chosen again once the latest prices are in, also while the hourly figures stay old', async () => {
+    const { desk, data, state, clock } = world();
+    const now = data.prices.value;
+    data.prices = { ...data.prices, value: Object.fromEntries(Object.entries(now).map(([id, entry]) => [id, { ...entry, low: 1190, high: 1200 }])) };
+    for (const name of ['prices', 'prices-1h']) state.stale.add(name);
+    expect((await desk.view(ID)).best.state).toBe('none');
+    data.prices = { value: now, fetchedAt: clock.now + 1 };
+    state.stale.delete('prices');
+    expect((await desk.view(ID)).best).toMatchObject({ state: 'ready', best: { id: 1 } });
+  });
+
   it('is chosen again once the list of items is in', async () => {
     const { desk, data, clock } = world();
     const { mapping } = data;
@@ -217,6 +242,16 @@ describe('one item', () => {
     clock.now += MINUTE;
     expect((await desk.item(ID, 1)).verdict.good).toBe(true);
     expect(asked()).toEqual([1, 1]);
+  });
+
+  it('is judged by the history the list goes by where a newer one does not come', async () => {
+    const { desk, state, clock } = world();
+    expect((await desk.view(ID)).best.best.id).toBe(1);
+    state.broken.add(1);
+    for (let i = 0; i < 3; i += 1) {
+      expect((await desk.item(ID, 1)).verdict).toMatchObject({ good: true });
+      clock.now += 30_000;
+    }
   });
 
   it('names the prices of the plan, where there is one', async () => {
@@ -367,6 +402,8 @@ describe('look, for the alerts', () => {
     const old = world();
     old.state.stale.add('prices');
     expect(await old.desk.look(ID)).toBeNull();
+    // A history would be of no use to it then.
+    expect(old.asked()).toEqual([]);
   });
 
   // The registry of the app itself, whose copies run out: every download takes a moment, and that of the

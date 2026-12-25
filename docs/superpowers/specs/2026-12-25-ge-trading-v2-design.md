@@ -68,19 +68,20 @@ The 12 best rows are checked with the existing in-memory `/timeseries` cache (24
 - Volumes per hour are the lower of the last 3 hours and the whole day.
 - The same rule is replayed from every half hour of the day. Results: how many of the tries ended in
   profit (`wins`/`tries`), what they made on average as a share of the profit planned now (`kept`, each try
-  held to -1..1), how much of the quantity was bought (`filled`), how often everything was sold (`soldOut`).
+  held to 1 at the most: a loss counts in full), how much of the quantity was bought (`filled`), how often everything was sold (`soldOut`).
   `kept` is measured against the plan of now and not against each try's own: a margin that has only just
   appeared, or one bulk sale, is then worth what the day made without it.
-- `trend`: how far the price has gone from its level over the day. The lower of the last two hours and the
-  last half hour counts.
+- `trend`: how far the price has gone from its level over the day: the lower of the last two hours and the
+  last half hour counts. A price that came down in the morning and has stood still since (it was no more
+  than 1% higher in any of the last six hours) is not falling. Less than 1 gp is no change.
 - `expectedProfit` = net x quantity x `kept`. `atRisk` = the loss if everything bought had to be sold at
   once at the low price after tax.
 
 ### 4.3 Recommendation (`src/shared/trading/best.js`)
 
 An item can be recommended only if all of this holds: a margin after tax at the held prices; at least 20
-tries, 60% of them won, 35% of the plan of now kept; both sides traded within 30 minutes and in the last
-5-minute block; a price that is not 3% or more below its level over the day; the price of the plan within
+tries, 60% of them won, 35% of the plan of now kept; both sides traded within 30 minutes and have
+a current 5-minute average; a price that is not falling by 3% or more; the price of the plan within
 the budget; profit and fill confidence at least medium; the expected profit after the 0.1% is worth at least
 `max(1,000, min(10,000, 0.5% of the budget))` gp; it is not in an open trade already; the buy limit is
 not used up. The short list leaves out what can never pass (an open trade, a used-up limit, no 5-minute
@@ -94,7 +95,7 @@ Two separate labels, each `{ level: 'high'|'medium'|'low', factors: [{ good: boo
 
 - Profit confidence: how well the data supports a positive margin. High: 80% won, half of the plan kept,
   trades at most 10 minutes old. Medium: 60%, 35%, 30 minutes. One step down when the 5-minute averages
-  leave less than half of the margin the latest prices show.
+  leave less than half of the margin the latest prices show (measured without the safety margin that is taken off for the risk level).
 - Fill confidence: how likely the recommended quantity is both bought and sold. High: 80% of the quantity
   bought and everything sold in 70% of the tries. Medium: 50% and 50%. One step down when one side trades
   more than five times as much as the other. Never high without a known buy
@@ -108,9 +109,11 @@ Labels are never called a guarantee. The page says estimates come from past trad
 
 At most 12 extra `/timeseries` requests when a new short list is made. A new one is made with a new set of
 5-minute averages, when the player changes the budget, the filters or the open trades, and once more where
-the first one had to be made from latest prices that were out of date; an item that was on the last list is
+the first one had to be made from latest prices or hourly figures that were out of date; an item that was on the last list is
 not asked for again within 10 minutes. There is no short list until the hourly volumes are in. The history of
-an item that was picked and could not be fetched is asked for again after 2 minutes at the earliest. Nothing is asked for while the page is closed
+an item that was picked and could not be fetched is asked for again after 2 minutes at the earliest; meanwhile the page of the item goes by the one the list
+goes by, where there is one. The hourly volumes, which are never on the disk, are tried again after 1, 2 and
+4 minutes and then every 5 when they cannot be fetched or used, as the other two kinds of prices are. Nothing is asked for while the page is closed
 unless the player turned alerts on; then prices are asked for as often as the player chose. The answers stay in the bounded memory cache (at most
 50 series, no-store); nothing is written to disk. No new endpoint is used.
 
@@ -172,7 +175,8 @@ unlocked account that can trade, every 15, 30 or 60 minutes. Settings in a key o
 trade that passes the same rules as the recommendation and the player's own limits. The same item is told
 again only after 4 hours, or when the expected profit is at least 25% better than what was told. What was told
 is kept in memory, so this holds while GearScape runs and not across a restart; the page says so. While there
-are no current prices nothing is judged, and the next minute tries again. The text
+are no current prices nothing is judged and no history is asked for. It looks again every minute then, and the
+pauses of the data registry decide how often the Wiki is asked: after 1, 2 and 4 minutes, then every 5. The text
 names the item, expected profit, prices, both confidence labels, the volume, how old the data is and the
 main risk. A click opens the page of the item. A button sends a test alert, whose click leads
 back to the Alerts tab. The page says that nothing is checked

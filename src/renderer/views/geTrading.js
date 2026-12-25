@@ -16,7 +16,7 @@ import { itemIcon } from '../components/itemIcon.js';
 import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
 import { bestTrade, itemPage } from '../components/trading/bestTrade.js';
-import { TABS, TRADE_ACTIONS, TRADE_FIELDS, TRADE_INPUTS, closedPages, openTradeOf, tabOf } from '../components/trading/handlers.js';
+import { TABS, TRADE_ACTIONS, TRADE_FIELDS, TRADE_INPUTS, changesSeen, closedPages, openTradeOf, tabOf } from '../components/trading/handlers.js';
 import { intro } from '../components/trading/intro.js';
 import { myTrades } from '../components/trading/myTrades.js';
 import { button, exact, levelBadge, note, percent, stat } from '../components/trading/parts.js';
@@ -400,6 +400,7 @@ const view = {
   // While the recorded trades or one item are on screen: the same with `trades`, what geTrading.trades()
   // answers, and `picked`, what geTrading.item() does (null where it knows nothing of the item).
   async load(api, state) {
+    const seen = changesSeen(state);
     let answer = null;
     let accountId = null;
     for (let asked = 0; asked < ASKS; asked += 1) {
@@ -416,12 +417,13 @@ const view = {
     // A row that is no longer listed is not open. A pause lists none, and its rows come back.
     const pausedHere = isRecord(answer?.averages) && isPaused(answer);
     if (state.chart !== undefined && !pausedHere && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
-    return withPages(api, state, await markMissingData(api, answer));
+    const data = await withPages(api, state, await markMissingData(api, answer));
+    return isRecord(data) && seen.tradeChanges !== undefined ? { ...data, ...seen } : data;
   },
 
   // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, filterDraft?, chart?: { id, lookback, series? },
   //          tradingTab?, picked?: item id, openTrade?: trade id, tradeProblem?: code, askDelete?: trade id,
-  //          fillDraft?: { id, buy?, sell? }, tradesItem?, tradesAll?, tradesFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen? }
+  //          fillDrafts?: { [trade id]: { buy?, sell? } }, tradesItem?, tradesAll?, tradesFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen? }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
     // A limit of the account, not a lock: no word of buying.

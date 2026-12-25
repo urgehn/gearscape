@@ -337,12 +337,15 @@ export function statistics(ledger, { now, sellPriceOf }) {
 
 // How much of an item's Grand Exchange buy limit the recorded buys have used. The window of the game
 // opens with a buy and closes 4 hours later for everything bought in it; the next buy opens a new one.
+// A buy dated after `now` was recorded while the clock was wrong: it counts as bought now, not as none. One
+// dated further ahead than a window lasts is left out, or it would hold the limit used up until its date.
 // → { quantity, resetsAt }, resetsAt null while no window is open.
 export function limitUsed(ledger, itemId, now) {
   const buys = ledger.trades
     .filter((trade) => trade.itemId === itemId)
     .flatMap((trade) => trade.buys)
-    .filter((buy) => buy.at <= now)
+    .filter((buy) => buy.at < now + LIMIT_WINDOW_MS)
+    .map(({ at, quantity }) => ({ at: Math.min(at, now), quantity }))
     .sort((a, b) => a.at - b.at);
   let resetsAt = null;
   let quantity = 0;

@@ -17,7 +17,7 @@ const THIN_VOLUME = 30;
 const LOPSIDED = 5;
 // The 5-minute averages leave less than half of the margin of the latest prices.
 const WIDE_GAP = 0.5;
-// The price is this far below its level over the day: a trade that buys now buys into a fall. The check
+// The price is this far below what it was earlier in the day: a trade that buys now buys into a fall. The check
 // against the last 24 hours cannot see that, since its tries began before the fall did.
 export const FALLING = -0.03;
 
@@ -48,14 +48,16 @@ function ageFactor({ high, low }) {
 
 const worstAge = ({ high, low }) => (high === null || low === null ? Infinity : Math.max(high, low));
 
+// gap: null where the latest prices leave no profit, and there is nothing to compare.
 const gapFactor = (gap) => (gap >= WIDE_GAP
   ? factor(false, 'The 5-minute average leaves less than half of the profit the latest price shows')
   : factor(true, 'The latest price and the 5-minute average agree'));
 
 const timesAsMany = (low, high) => (Math.min(low, high) > 0 ? Math.max(low, high) / Math.min(low, high) : Infinity);
-const averagesFactor = (averaged, gap) => (averaged
-  ? gapFactor(gap)
-  : factor(false, 'It did not trade on both sides in the last 5-minute block, so its prices could not be checked'));
+function averagesFactors(averaged, gap) {
+  if (!averaged) return [factor(false, 'It has no 5-minute average on both sides, so its latest prices could not be checked')];
+  return gap === null ? [] : [gapFactor(gap)];
+}
 const lopsided = (low, high) => timesAsMany(low, high) > LOPSIDED;
 // Which side is the slow one tells the player where the wait will be.
 function sidesFactor(low, high) {
@@ -81,7 +83,7 @@ export function listConfidence({ ages, gap, averaged, hourNet, low, high, quanti
   const doubted = !averaged || worstAge(ages) > USABLE_MS || gap >= WIDE_GAP || (volumes && !(hourNet > 0));
   const profit = [
     ageFactor(ages),
-    averagesFactor(averaged, gap),
+    ...averagesFactors(averaged, gap),
     ...(volumes ? [factor(hourNet > 0, hourNet > 0 ? 'There is a profit in it at the prices of the last hour too' : 'At the prices of the last hour there is no profit in it')] : []),
     UNCHECKED,
   ];
@@ -134,10 +136,10 @@ export function checkedConfidence({ ages, gap, averaged = true, limit, limitLeft
   return {
     profit: { level: profit, factors: [
       factor(won >= DEMANDS.medium.won, `Started at ${formatNumber(tries)} moments of the last 24 hours, this trade would have made a profit ${formatNumber(wins)} times`),
-      factor(kept >= DEMANDS.medium.kept, kept < 0 ? 'On average they lost money' : `On average they made ${percent(kept)} of the profit planned now`),
+      ...(netPerUnit > 0 ? [factor(kept >= DEMANDS.medium.kept, kept < 0 ? 'On average they lost money' : `On average they made ${percent(kept)} of the profit planned now`)] : []),
       ageFactor(ages),
-      averagesFactor(averaged, gap),
-      ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} below its level over the day`)] : []),
+      ...averagesFactors(averaged, gap),
+      ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} lower than earlier in the day`)] : []),
     ] },
     fill: { level: fill, factors: [
       ...(quantity < 1 ? [emptyFactor(limitLeft, affordable)] : [

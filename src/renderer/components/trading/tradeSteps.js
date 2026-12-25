@@ -36,7 +36,14 @@ function suggested(trade, side) {
   return { quantity: trade.figures.held || '', price: sellPrice(trade) ?? '' };
 }
 
-export const typedOf = (trade, side, draft) => ({ ...suggested(trade, side), ...(draft?.id === trade.id ? draft[side] : {}) });
+// What the fields of a side hold. drafts: { [trade id]: { buy?, sell? } }, each side { quantity?, price?,
+// shownPrice? }: what was typed, and the price that stood beside it then. A quantity that was not typed is
+// always that of now.
+export function typedOf(trade, side, drafts) {
+  const { shownPrice, ...typed } = drafts?.[trade.id]?.[side] ?? {};
+  const now = suggested(trade, side);
+  return { ...now, price: shownPrice ?? now.price, ...typed };
+}
 
 // What is to be recorded: → { quantity, price } | { error: code }
 export function fillOf(trade, side, draft) {
@@ -54,12 +61,12 @@ export function readBack(trade, side, draft) {
 }
 
 function form(trade, side, state, primary) {
-  const typed = typedOf(trade, side, state.fillDraft);
+  const typed = typedOf(trade, side, state.fillDrafts);
   const buying = side === 'buy';
   return html`<div class="getrade-form" role="group" aria-label="${buying ? 'Record a buy' : 'Record a sale'}">${[
     field({ id: `trade-${side}-quantity`, label: buying ? 'How many you bought' : 'How many you sold', value: typed.quantity, enter: 'trade-record' }),
     field({ id: `trade-${side}-price`, label: 'Price of one (gp)', value: typed.price, enter: 'trade-record' }),
-  ]}${button('trade-record', buying ? 'I bought these' : 'I sold these', { id: `trade-record-${side}`, primary, data: { side } })}<p class="getrade-hint getrade-read" id="trade-${side}-read">${readBack(trade, side, state.fillDraft)}</p><p class="getrade-hint">${buying ? OWN_PRICE : OWN_SALE}</p></div>`;
+  ]}${button('trade-record', buying ? 'I bought these' : 'I sold these', { id: `trade-record-${side}`, primary, data: { side } })}<p class="getrade-hint getrade-read" id="trade-${side}-read">${readBack(trade, side, state.fillDrafts)}</p><p class="getrade-hint">${buying ? OWN_PRICE : OWN_SALE}</p></div>`;
 }
 
 const track = (step) => html`<p class="getrade-step-word">Step ${step} of 3</p><ol class="getrade-track">${STEPS.map((name, i) => html`<li class="getrade-step${i + 1 < step ? ' is-past' : ''}"${i + 1 === step ? html` aria-current="step"` : ''}>${name}</li>`)}</ol>`;

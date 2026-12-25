@@ -251,8 +251,11 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
 
   // Fragility: how much of the base net the conservative scenario gives back.
   const gapRatio = baseNet > 0 ? clamp01((baseNet - consNet) / baseNet) : 0;
+  // How much of it the 5-minute averages alone take back, without the haircut, which is our own caution.
+  // null without a profit to take from.
+  const gap = baseNet > 0 ? clamp01((baseNet - scenarioProfit(adverseBuy, adverseSell, taxed)) / baseNet) : null;
   // Where an average is missing the gap is unknown, not small; the labels then go by its absence.
-  const { profit: profitConfidence, fill: fillConfidence } = listConfidence({ ages, gap: gapRatio, averaged, hourNet, low: volumeLow, high: volumeHigh, quantity, limit: geLimit, limitLeft, affordable: buyC <= budget, tight: isTight(consNet) });
+  const { profit: profitConfidence, fill: fillConfidence } = listConfidence({ ages, gap, averaged, hourNet, low: volumeLow, high: volumeHigh, quantity, limit: geLimit, limitLeft, affordable: buyC <= budget, tight: isTight(consNet) });
 
   const nearLimit = geLimit !== null && limitCap <= budgetCap && limitCap <= maxPerItem && unitsPerCycle === limitCap;
   const adversePulled = (avgHigh5 !== null && avgHigh5 < sellBase) || (avgLow5 !== null && avgLow5 > buyBase);
@@ -307,7 +310,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     // For the check against the last 24 hours: the prices before the haircut, and the low one to sell at now.
     held: { buy: adverseBuy, sell: adverseSell },
     lowNow: Math.min(buyBase, avgLow5 ?? buyBase),
-    gap: gapRatio,
+    gap,
     freshness: { highAgeMs: ages.high, lowAgeMs: ages.low, score: freshnessScore },
     momentum,
     averaged,

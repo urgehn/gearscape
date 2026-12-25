@@ -19,6 +19,9 @@ const DAY_STEPS = 24 * PER_HOUR;
 // A price is the middle one of the last two hours, and held to the last trade of the last half hour.
 const MIDDLE_STEPS = 2 * PER_HOUR;
 const LAST_STEPS = PER_HOUR / 2;
+// A price stands still where it was no more than this above the one of now in any of so many hours.
+const STILL = -0.01;
+const STILL_HOURS = 6;
 const VOLUME_HOURS = 3;
 // A try starts every half hour, the first one after an hour of history.
 const TRY_EVERY = PER_HOUR / 2;
@@ -32,7 +35,6 @@ const LOW = Object.freeze({ price: 'avgLowPrice', volume: 'lowPriceVolume' });
 const HIGH = Object.freeze({ price: 'avgHighPrice', volume: 'highPriceVolume' });
 
 const traded = (point, side) => point !== null && point[side.price] > 0 && point[side.volume] > 0;
-const between = (value, min, max) => Math.min(max, Math.max(min, value));
 
 // The day as 288 steps of five minutes that end now, null for a step without a trade.
 function dayOf(points, now) {
@@ -75,11 +77,17 @@ function midPrice(points) {
 
 // Where the price has gone from its level over the day, as a share. Of the last two hours and the last half
 // hour the lower one counts: a fall is a fall when it begins, and also when it has gone on for a while.
+// A price that came down in the morning and has stood still for hours does not fall any more, and the tries
+// since then began at it. Less than 1 gp is no change: it is the smallest step there is, and much of the price of a
+// cheap item.
 function trendOf(history) {
   const day = midPrice(history);
   const twoHours = midPrice(history.slice(-MIDDLE_STEPS));
-  const halfHour = midPrice(history.slice(-LAST_STEPS)) ?? twoHours;
-  return (Math.min(twoHours, halfHour) - day) / day;
+  const now = Math.min(twoHours, midPrice(history.slice(-LAST_STEPS)) ?? twoHours);
+  const since = (level) => (Math.abs(now - level) < 1 ? 0 : (now - level) / level);
+  const hours = Array.from({ length: STILL_HOURS }, (_, hour) => midPrice(history.slice(-(hour + 1) * PER_HOUR, -hour * PER_HOUR || undefined)));
+  const highest = Math.max(now, ...hours.filter((price) => price !== null));
+  return since(highest) > STILL ? Math.max(since(day), since(highest)) : since(day);
 }
 
 // The prices the rule gives at the end of `past`. held: { buy, sell } that they must not be better than.
@@ -124,8 +132,8 @@ function playOut(points, { buy, sell }, quantity, share, taxed) {
 //   tries, wins, kept, traded, filled, soldOut }
 // bound: what held the quantity back (boundOf). share: of the trades of others that was counted on.
 // tries: how many were made; wins: those that ended with a profit; kept: what they made on average, as a
-// share of the profit planned now, each try held to -1..1 and one that had no profit to plan for counted
-// as 0; traded: the tries that did plan one; filled: how much of the quantity those bought; soldOut: how
+// share of the profit planned now, each try held to 1 at the most and one that had no profit to plan for
+// counted as 0 (0 as well where there is no profit now, which nothing is a share of); traded: the tries that did plan one; filled: how much of the quantity those bought; soldOut: how
 // many of those sold everything. trend: see trendOf().
 export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = Infinity, risk, limitLeft = row.limitLeft }) {
   const day = dayOf(points, now);
@@ -159,7 +167,7 @@ export function checkTrade({ row, points, now, budget = Infinity, maxPerItem = I
     filled += bought / quantity;
     if (bought > 0 && left === 0) soldOut += 1;
     if (profit > 0) wins += 1;
-    if (potentialProfit > 0) kept += between(profit / potentialProfit, -1, 1);
+    if (potentialProfit > 0) kept += Math.min(1, profit / potentialProfit);
   }
 
   const keptShare = tries > 0 ? kept / tries : 0;

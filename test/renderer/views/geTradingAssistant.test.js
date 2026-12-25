@@ -183,6 +183,13 @@ describe('starting a trade', () => {
     expect(text()).toContain('Step 1 of 3');
   });
 
+  it('does not say that past trades left what these prices alone would lose', async () => {
+    const { act, text } = await page({ items: [{ ...specs(1)[0], high: 1010, past: { low: 1000, high: 1010 } }] });
+    await act('trading-pick', { item: '1' });
+    expect(text()).toMatch(/Expected profit about -/);
+    expect(text()).not.toContain('What such trades left on average');
+  });
+
   it('finds any item by name, the last search alone', async () => {
     const { ctx, type, api } = await page({ items: specs(12) }, { tradingTab: 'mine' });
     let slow;
@@ -254,6 +261,74 @@ describe('starting a trade', () => {
     // A button pressed with the keyboard sends a click that counts none.
     await act('trade-record', { side: 'sell' }, { type: 'click', detail: 0 });
     expect(state.ledger.trades[0].sells).toHaveLength(1);
+  });
+
+  it('says nothing is wrong on the second click of a buy that was typed in and recorded', async () => {
+    // An item without a plan: once the buy is written down there is no quantity to suggest.
+    const { act, type, state, text } = await page({ items: [...specs(1), { id: 9, name: 'Quiet', low: 1000, high: 1200, limit: 10 }] });
+    await act('trading-pick', { item: '9' });
+    await act('trading-start', { item: '9' });
+    const buy = async () => { await type('trade-buy-quantity', '100'); await type('trade-buy-price', '950'); };
+    await buy();
+    const click = { type: 'click', detail: 1 };
+    await Promise.all([act('trade-record', { side: 'buy' }, click), act('trade-record', { side: 'buy' }, click)]);
+    await act('trade-record', { side: 'buy' }, { type: 'click', detail: 2 });
+    expect(state.ledger.trades[0].buys).toHaveLength(1);
+    expect(text()).not.toContain('Type how many');
+  });
+
+  it('takes a click on the page as it is after the change, also while that page is being loaded once more', async () => {
+    const { act, ctx, state } = await page();
+    const { reload } = ctx;
+    let through;
+    // The page is drawn, and the reload goes on: something else asked for the data once more.
+    ctx.reload = vi.fn(async () => { await reload(); await new Promise((resolve) => { through = resolve; }); });
+    const starting = act('trading-start', { item: '1' });
+    await vi.waitFor(() => expect(through).toBeDefined());
+    ctx.reload = reload;
+    await act('trade-record', { side: 'buy' }, { type: 'click', detail: 1 });
+    expect(state.ledger.trades[0].buys).toHaveLength(1);
+    through();
+    await starting;
+    await act('trade-record', { side: 'sell' }, { type: 'click', detail: 1 });
+    expect(state.ledger.trades[0].sells).toHaveLength(1);
+  });
+
+  it('takes no second click on a page that was asked for before the change, however new it is', async () => {
+    const { act, ctx, state, api } = await page();
+    const click = { type: 'click', detail: 1 };
+    for (const [name, dataset, count] of [['trading-start', { item: '1' }, () => state.ledger.trades.length], ['trade-record', { side: 'buy' }, () => state.ledger.trades[0].buys.length]]) {
+      // It was on its way when the click came, with the trades as they were, and is drawn before the new one.
+      const late = await geTrading.load(api, ctx.state);
+      const { reload } = ctx;
+      let through;
+      ctx.reload = vi.fn(async () => {
+        ctx.data = late;
+        await new Promise((resolve) => { through = resolve; });
+        await reload();
+      });
+      const first = act(name, dataset, click);
+      await vi.waitFor(() => expect(through).toBeDefined());
+      const second = act(name, dataset, click);
+      await new Promise((resolve) => { setTimeout(resolve, 20); });
+      expect(count()).toBe(1);
+      through();
+      await Promise.all([first, second]);
+      ctx.reload = reload;
+    }
+    await act('trade-record', { side: 'sell' }, click);
+    expect(state.ledger.trades[0].sells).toHaveLength(1);
+  });
+
+  it('takes a key that is held down once: a button that is pressed with it clicks again and again', async () => {
+    const { act, type, state } = await page();
+    await act('trading-start', { item: '1' }, { type: 'click', detail: 1, timeStamp: 1000 });
+    await type('trade-buy-quantity', '40');
+    // The keyboard waits up to a second before it repeats, and then sends one every few hundredths.
+    for (const timeStamp of [5000, 6000, 6030, 6060, 7100]) await act('trade-record', { side: 'buy' }, { type: 'click', detail: 0, timeStamp });
+    expect(state.ledger.trades[0].buys.map(({ quantity }) => quantity)).toEqual([40]);
+    await act('trade-record', { side: 'buy' }, { type: 'click', detail: 0, timeStamp: 9000 });
+    expect(state.ledger.trades[0].buys).toHaveLength(2);
   });
 
   it('shows why it was refused, and loads the view again where the answer is no trade', async () => {
@@ -348,6 +423,55 @@ describe('the steps of a trade', () => {
     expect(valueOf(made.markup(), 'trade-sell-price')).toBe(shown);
     await made.act('trade-record', { side: 'sell' });
     expect(made.api.geTrading.record.mock.calls.at(-1)[0]).toMatchObject({ side: 'sell', quantity: 10, price: Number(shown) });
+  });
+
+  it('follow the trade in a field the player did not type in', async () => {
+    const made = await started();
+    const { quantity } = made.ctx.data.trades.open[0].plan;
+    const sellQuantity = () => valueOf(made.markup(), 'trade-sell-quantity');
+    await record(made, 'buy', '40', '1000');
+    // Only the price is typed; then the rest is bought.
+    await made.type('trade-sell-price', '1190');
+    await made.act('trade-record', { side: 'buy' });
+    expect(sellQuantity()).toBe(String(quantity));
+    expect(valueOf(made.markup(), 'trade-sell-price')).toBe('1190');
+    // A buy that is taken back is not there to be sold.
+    await made.act('trade-take-back', { fill: made.ctx.data.trades.open[0].buys[0].id });
+    expect(sellQuantity()).toBe(String(quantity - 40));
+    // And what was typed into the page before it was drawn anew does not stand for the rest of it.
+    await made.type('trade-buy-price', '1001');
+    await made.act('trade-take-back', { fill: made.ctx.data.trades.open[0].buys[0].id });
+    expect(valueOf(made.markup(), 'trade-buy-quantity')).toBe(String(quantity));
+    expect(valueOf(made.markup(), 'trade-buy-price')).toBe('1001');
+  });
+
+  it('keep what was typed in one trade while another is written down', async () => {
+    const made = await started();
+    const first = made.ctx.state.openTrade;
+    await made.act('trade-record', { side: 'buy' });
+    await made.type('trade-sell-quantity', '123');
+    await made.type('trade-sell-price', '1177');
+    await made.act('trading-start', { item: '2' });
+    await record(made, 'buy', '10', '1000');
+    await record(made, 'sell', '10', '1100');
+    await made.act('trade-open', { trade: first });
+    expect(valueOf(made.markup(), 'trade-sell-quantity')).toBe('123');
+    expect(valueOf(made.markup(), 'trade-sell-price')).toBe('1177');
+    await made.act('trade-record', { side: 'sell' });
+    expect(made.api.geTrading.record.mock.calls.at(-1)[0]).toMatchObject({ tradeId: first, side: 'sell', quantity: 123, price: 1177 });
+  });
+
+  it('show the price of now again for a trade that is opened anew', async () => {
+    const made = await started();
+    await made.act('trade-record', { side: 'buy' });
+    await made.type('trade-sell-quantity', '10');
+    const { openTrade } = made.ctx.state;
+    await made.act('trading-tab', { tab: 'find' });
+    const prices = made.data.prices.value;
+    made.data.prices = { ...made.data.prices, fetchedAt: NOW + 1, value: { ...prices, 1: { ...prices[1], high: 1190 } } };
+    await made.act('trade-open', { trade: openTrade });
+    expect(valueOf(made.markup(), 'trade-sell-quantity')).toBe('10');
+    expect(valueOf(made.markup(), 'trade-sell-price')).toBe(String(made.ctx.data.trades.open[0].now.sell));
   });
 
   it('say how the amounts are read before they are written down', async () => {
@@ -740,9 +864,9 @@ describe('the parts of the page', () => {
   });
 
   it('drop what was open for another account', async () => {
-    const { ctx, api } = await page({}, { accountId: 'hash:2', openTrade: 't9', picked: 3, tradesItem: 5, fillDraft: { id: 't9' }, tradingTab: 'mine' });
+    const { ctx, api } = await page({}, { accountId: 'hash:2', openTrade: 't9', picked: 3, tradesItem: 5, fillDrafts: { t9: { buy: { quantity: '5' } } }, tradingTab: 'mine' });
     expect(ctx.state).toMatchObject({ accountId: ID, tradingTab: 'mine' });
-    for (const field of ['openTrade', 'picked', 'tradesItem', 'fillDraft']) expect(ctx.state[field]).toBeUndefined();
+    for (const field of ['openTrade', 'picked', 'tradesItem', 'fillDrafts']) expect(ctx.state[field]).toBeUndefined();
     expect(api.geTrading.item).not.toHaveBeenCalled();
   });
 

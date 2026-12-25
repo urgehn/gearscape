@@ -21,7 +21,7 @@ function limitText({ geLimit, limitLeft }) {
 
 function figures(trade) {
   return html`<div class="stats-grid getrade-figures">${[
-    stat('Expected profit', html`about ${exact(trade.expectedProfit)}`, 'What such trades left on average', ' gold'),
+    stat('Expected profit', html`about ${exact(trade.expectedProfit)}`, trade.potentialProfit > 0 ? 'What such trades left on average' : 'At these prices, after tax', ' gold'),
     stat('If everything fills', exact(trade.potentialProfit), 'At these prices, after tax'),
     stat('Money you need', exact(trade.capital), 'Tied up until it is sold'),
     stat('Profit on each', gp(trade.netPerUnit), `${percent(trade.roi)} ${trade.exempt ? 'with no tax on this item' : 'after the 2% tax'}`),

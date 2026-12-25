@@ -786,9 +786,9 @@ describe('limitUsed', () => {
 
   it('starts a new window with the first buy after the last one ended', () => {
     // 0 to 4 holds the first two. The buy at 5 starts anew, though it is within 4 hours of the one at 3.
-    const ledger = bought([561, 3, 5], [561, 1, 0], [561, 2, 3], [561, 4, 8.5]);
-    expect(limitUsed(ledger, 561, at(6))).toEqual({ quantity: 3, resetsAt: at(9) });
-    expect(limitUsed(ledger, 561, at(8.6))).toEqual({ quantity: 7, resetsAt: at(9) });
+    const first = [[561, 3, 5], [561, 1, 0], [561, 2, 3]];
+    expect(limitUsed(bought(...first), 561, at(6))).toEqual({ quantity: 3, resetsAt: at(9) });
+    expect(limitUsed(bought(...first, [561, 4, 8.5]), 561, at(8.6))).toEqual({ quantity: 7, resetsAt: at(9) });
     expect(limitUsed(bought([561, 1, 0], [561, 2, 4]), 561, at(4))).toEqual({ quantity: 2, resetsAt: at(8) });
   });
 
@@ -797,8 +797,11 @@ describe('limitUsed', () => {
     expect(limitUsed(ledger, 561, NOW + HOUR)).toEqual({ quantity: 10, resetsAt: NOW + MINUTE + 4 * HOUR });
   });
 
-  it('leaves out a buy that is dated after now', () => {
-    expect(limitUsed(bought([561, 1, 0], [561, 2, 2]), 561, at(1))).toEqual({ quantity: 1, resetsAt: at(4) });
+  it('counts a buy that is dated after now, by a clock that was wrong, as bought now', () => {
+    expect(limitUsed(bought([561, 1, 0], [561, 2, 2]), 561, at(1))).toEqual({ quantity: 3, resetsAt: at(4) });
+    expect(limitUsed(bought([561, 2, 2]), 561, at(1))).toEqual({ quantity: 2, resetsAt: at(5) });
+    // Further ahead than a window lasts it would hold the limit used up for as long as the clock was wrong.
+    expect(limitUsed(bought([561, 1, 0], [561, 2, 30]), 561, at(1))).toEqual({ quantity: 1, resetsAt: at(4) });
   });
 });
 

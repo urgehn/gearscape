@@ -5,12 +5,12 @@
 // next start, unless its definition says persist: false: that one is held in memory only, never
 // written to the cache or read from it, and a file of it found at start is removed.
 //
-// A definition is { ttlMs, load(http, { previous }), client?, current?, persist? }. `previous` is the value
+// A definition is { ttlMs, load(http, { previous }), client?, current?, persist?, maxPauseMs? }. `previous` is the value
 // of the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
 // handed the client that sends one request at a time. current(value) → boolean says whether a copy
 // is of the form this build reads (D9 of the Wilderness plan): a copy it refuses is treated as one
 // past its ttl, answered at once and fetched again in the background, and a download it refuses
-// is refused as an invalid answer.
+// is refused as an invalid answer. maxPauseMs: the longest pause after failed downloads (see below).
 
 import { isCurrentPrices } from '../../shared/prices.js';
 import { WikiError, loadFirstValid } from './api.js';
@@ -38,7 +38,7 @@ const DAY_MS = 24 * HOUR_MS;
 // with RuneLite running is three times a minute, and one try of a wiki dataset
 // is up to nine requests and several megabytes. It is never longer than a copy
 // of the dataset stays fresh, so the prices are tried every five minutes at
-// the least.
+// the least, nor than the maxPauseMs of its definition.
 const RETRY_AFTER_MS = MINUTE_MS;
 const MAX_RETRY_AFTER_MS = 4 * HOUR_MS;
 // An answer that arrived and was refused (too few rows, a page that does not
@@ -47,8 +47,8 @@ const MAX_RETRY_AFTER_MS = 4 * HOUR_MS;
 const REJECTED_RETRY_AFTER_MS = HOUR_MS;
 
 // How long get() waits after the n-th failure in a row before it tries again.
-function pauseAfter(failures, ttlMs, rejected) {
-  const longest = Math.max(RETRY_AFTER_MS, Math.min(MAX_RETRY_AFTER_MS, ttlMs));
+function pauseAfter(failures, { ttlMs, maxPauseMs = MAX_RETRY_AFTER_MS }, rejected) {
+  const longest = Math.max(RETRY_AFTER_MS, Math.min(maxPauseMs, ttlMs));
   // Doubled in steps, so that a count of a thousand failures is no overflow.
   let pause = RETRY_AFTER_MS;
   for (let n = 1; n < failures && pause < longest; n += 1) pause *= 2;
@@ -98,6 +98,8 @@ export const DATASETS = {
   'prices-1h': {
     persist: false,
     ttlMs: HOUR_MS,
+    // There is no copy of it after a start without a network, and no trade is chosen before it is there.
+    maxPauseMs: 5 * MINUTE_MS,
     load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`, { noStore: true })),
   },
   equipment: {
@@ -317,7 +319,7 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       state.error = messageOf(err);
       state.failedAt = now();
       state.failures += 1;
-      state.pauseMs = pauseAfter(state.failures, defs[name].ttlMs, isRejected(err));
+      state.pauseMs = pauseAfter(state.failures, defs[name], isRejected(err));
       announce();
       return;
     }

@@ -60,8 +60,8 @@ function atMost(promise, ms) {
 // registry. timeseries: createTimeseriesCache(). trades: createTrades(). emit(event, payload): to the page.
 export function createTradingDesk({ read, status, store, settings, timeseries, trades, isUnlocked, emit = () => {}, now = Date.now, waitMs = WAIT_MS }) {
   let viewCache = null; // { key, view }: the last answer of view()
-  // The short list whose histories were asked for last: { key, ids, stale, done: a promise, over, told }.
-  // stale: whether it was made from old latest prices. told: whether a page was answered "checking" and
+  // The short list whose histories were asked for last: { key, ids, old, done: a promise, over, told }.
+  // old: which prices it was made from that were out of date. told: whether a page was answered "checking" and
   // is to hear of the end.
   let batch = null;
   const failedAt = new Map(); // item id → when the history that item() asked for did not come
@@ -149,13 +149,13 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
     checkTrade({ row, points, now: at, budget: budgetOf(prefs), maxPerItem: maxPerItemOf(prefs), risk: prefs.riskTolerance });
 
   // Asks for the histories of the best rows, once for each `key`, and once more where the first time was
-  // with old latest prices and they are new now. A request that fails is asked again with the next list
+  // with old latest prices or hourly figures and they are new now. A request that fails is asked again with the next list
   // and not before: a page that is loaded every half minute must not become a stream of requests while
   // the prices cannot be reached.
-  function check(key, rows, { open, accountId, stale }) {
-    if (batch?.key === key && (stale || !batch.stale)) return batch;
+  function check(key, rows, { open, accountId, old }) {
+    if (batch?.key === key && batch.old.every((name) => old.includes(name))) return batch;
     const ids = shortlist(rows, { open }).map(({ id }) => id);
-    const started = { key, ids, stale, over: false, told: false };
+    const started = { key, ids, old, over: false, told: false };
     let failures = 0;
     started.done = Promise.all(ids.map((id) => timeseries.get(id, HISTORY, { maxAgeMs: HISTORY_AGE_MS }).catch(() => {
       failures += 1;
@@ -227,7 +227,7 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
     let best = { state: 'paused', ...NOTHING };
     // Without the hourly volumes every row is worth 0, which would read as a market without a good trade.
     if (ranks && volumes.fetchedAt !== null) {
-      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, stale: prices.stale });
+      const checking = check(JSON.stringify([standing, averages.fetchedAt, fetchedAt(data.mapping)]), rows, { open, accountId, old: [...(prices.stale ? ['prices'] : []), ...(volumes.stale ? ['volumes'] : [])] });
       if (!checking.over) await atMost(checking.done, patienceMs);
       if (checking.over) best = pick(rows, checking, { open, prefs, at });
       else {
@@ -258,24 +258,30 @@ export function createTradingDesk({ read, status, store, settings, timeseries, t
   // The trades that pass every demand right now, best first, for the alerts; [] where there are none, and
   // for an account that may not trade; null while there are no prices of now to tell by.
   async function look(accountId) {
+    if (!admit(accountId).account) return [];
+    // First the prices alone: without those of now a price history would be asked for in vain.
+    const { prices, volumes, ranks } = await readPrices(PATIENT_MS);
+    if (!ranks || prices.stale || volumes.fetchedAt === null) return null;
     const found = await view(accountId, { patienceMs: PATIENT_MS });
     if (!found?.best) return [];
-    if (found.prices.stale || ['paused', 'checking'].includes(found.best.state)) return null;
+    if (['paused', 'checking'].includes(found.best.state)) return null;
     return found.best.state === 'ready' ? [found.best.best, ...found.best.alternatives] : [];
   }
 
-  // The last day of one item, or null where it cannot be fetched. The page of an item is loaded every
-  // half minute, so one that failed is not asked for again at once.
+  // The last day of one item, or null where it cannot be fetched and none is held that the list would go
+  // by either (pick). The page of an item is loaded every half minute, so one that failed is not asked
+  // for again at once.
   async function lastDay(itemId) {
+    const before = () => timeseries.held(itemId, HISTORY, { maxAgeMs: OLD_HISTORY_MS });
     const since = now() - (failedAt.get(itemId) ?? -Infinity);
-    if (since >= 0 && since < RETRY_MS) return null;
+    if (since >= 0 && since < RETRY_MS) return before();
     try {
       const day = await timeseries.get(itemId, HISTORY, { maxAgeMs: HISTORY_AGE_MS });
       failedAt.delete(itemId);
       return day;
     } catch {
       failedAt.set(itemId, now());
-      return null;
+      return before();
     }
   }
 

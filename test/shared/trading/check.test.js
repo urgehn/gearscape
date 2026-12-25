@@ -72,6 +72,36 @@ describe('checkTrade held to the last 24 hours', () => {
     expect(risen.trend).toBeGreaterThanOrEqual(0);
   });
 
+  it('calls it a fall only while the price goes down, and only from 1 gp on', () => {
+    // Lower than in the morning, and the same for eleven hours since.
+    const settled = check(series((i) => (i < 156 ? avg(HIGH, LOW, 100, 100) : avg(1045, 950, 100, 100))), { row: rowOf({ low: 950, high: 1045, avg5m: avg(1045, 950, 100, 100), avg1h: avg(1045, 950, 1200, 1200) }) });
+    expect(settled.trend).toBeGreaterThan(-0.01);
+    // A rune at 5 and 6 gp: a few of them sold for 4 are no fall, both prices 1 gp lower are.
+    const rune = (over) => rowOf({ low: 5, high: 6, avg5m: avg(6, 5, 90_000, 90_000), avg1h: avg(6, 5, 1_000_000, 1_000_000), ...over });
+    expect(check(series((i) => avg(6, i < 264 ? 5 : 4.2, 90_000, 90_000)), { row: rune() }).trend).toBe(0);
+    expect(check(series((i) => (i < 264 ? avg(6, 5, 90_000, 90_000) : avg(5, 4, 90_000, 90_000))), { row: rune({ low: 4, high: 5 }) }).trend).toBeLessThan(-0.1);
+  });
+
+  it('still calls it a fall where it goes on slowly for hours, or most of the trade came with it', () => {
+    const falling = (at, over) => check(series(at), { row: rowOf({ low: Math.round(at(287).avgLowPrice), high: Math.round(at(287).avgHighPrice), avg5m: at(287), avg1h: at(282), ...over }) }).trend;
+    // 0.7% an hour for the last seven hours: the hours before are lower as well.
+    const slow = (i) => 0.993 ** (Math.max(0, i - 204) / 12);
+    expect(falling((i) => avg(HIGH * slow(i), LOW * slow(i), 100, 100))).toBeLessThanOrEqual(-0.03);
+    // 8% three hours ago with four times the trade, and 1% an hour since.
+    const sudden = (i) => (i < 252 ? 1 : 0.92 * 0.99 ** ((i - 252) / 12));
+    expect(falling((i) => avg(HIGH * sudden(i), LOW * sudden(i), i < 252 ? 100 : 400, i < 252 ? 100 : 400))).toBeLessThanOrEqual(-0.03);
+    // 4% half an hour ago, to where it had been from five to two hours ago already.
+    const again = (i) => ((i >= 228 && i < 264) || i >= 282 ? 0.96 : 1);
+    expect(falling((i) => avg(HIGH * again(i), LOW * again(i), 100, 100))).toBeLessThanOrEqual(-0.03);
+  });
+
+  it('counts a loss in full, however much larger it was than the profit of now', () => {
+    // 15% higher until thirteen hours ago: a try of that time bought at 1,150 and had to sell at 1,000.
+    const dropped = check(series((i) => (i < 132 ? avg(1190, 1150, 500, 500) : avg(1040, LOW, 500, 500))), { row: rowOf({ high: 1040, avg5m: avg(1040, LOW, 500, 500), avg1h: avg(1040, LOW, 6000, 6000) }) });
+    expect(dropped.wins / dropped.tries).toBeGreaterThan(0.6);
+    expect(dropped.expectedProfit).toBeLessThan(0);
+  });
+
   it('loses the tries before a fall, and expects less for it', () => {
     const falling = check(series((i) => avg(HIGH - i, LOW - i, 100, 100)), { row: rowOf({ low: LOW - 287, high: HIGH - 287, avg5m: avg(HIGH - 287, LOW - 287, 100, 100), avg1h: avg(HIGH - 280, LOW - 280, 1200, 1200) }) });
     expect(falling.kept).toBeLessThan(1);

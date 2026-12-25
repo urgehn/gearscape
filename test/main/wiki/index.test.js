@@ -552,6 +552,20 @@ describe('createDatasets: get', () => {
     expect(new Set(gaps(triedAt.prices).slice(3))).toEqual(new Set([5]));
   });
 
+  it('tries the hourly figures every five minutes: they are never on the disk, and nothing is chosen without them', async () => {
+    const load = vi.fn(async () => { throw new Error('offline'); });
+    const { datasets, clock } = setup({ defs: { hourly: { ...DATASETS['prices-1h'], load } } });
+    const triedAt = [];
+    for (let second = 0; second <= 3600; second += 20) {
+      clock.now = T0 + second * 1000;
+      const before = load.mock.calls.length;
+      await datasets.get('hourly');
+      if (load.mock.calls.length > before) triedAt.push(second / 60);
+    }
+    expect(triedAt.slice(0, 6)).toEqual([0, 1, 3, 7, 12, 17]);
+    expect(triedAt.at(-1)).toBeGreaterThanOrEqual(55);
+  });
+
   it('shares one load between concurrent calls', async () => {
     let release;
     const load = vi.fn(() => new Promise((resolve) => {

@@ -157,6 +157,23 @@ describe('rankOpportunities — conservatism / adverse movement', () => {
     expect(row.caveats.some((c) => /average/.test(c))).toBe(true);
   });
 
+  it('compares the latest prices with the averages, and not with its own careful prices', () => {
+    // Tax takes most of the spread, so the careful prices alone take half of the profit. The averages say the same as the latest.
+    const same = { id: 42, name: 'Dear', low: 100_000, high: 102_500, limit: 70, avg5m: avg(102_500, 100_000, 50, 50), avg1h: avg(102_500, 100_000, 600, 600) };
+    for (const riskTolerance of ['low', 'medium', 'high']) {
+      const row = byId(rank([same], { riskTolerance }))[42];
+      expect(row.gap).toBe(0);
+      expect(row.profitConfidence.factors).toContainEqual({ good: true, text: 'The latest price and the 5-minute average agree' });
+    }
+    expect(byId(rank([{ ...same, avg5m: avg(102_250, 100_000, 50, 50) }], { riskTolerance: 'high' }))[42].gap).toBeCloseTo(0.55, 1);
+  });
+
+  it('does not say that they agree where there is no profit to compare', () => {
+    const jumped = { id: 43, name: 'Jumped', low: 12_000, high: 12_100, limit: 70, avg5m: avg(10_100, 10_000, 50, 50), avg1h: avg(10_100, 10_000, 600, 600) };
+    const row = describeItem(43, { ...inputs([jumped]), prefs: prefs() });
+    expect(row.profitConfidence.factors.map(({ text }) => text).join(' ')).not.toMatch(/agree|leaves less than half/);
+  });
+
   it('applies a larger haircut for low risk tolerance than for high', () => {
     const spec = { id: 41, low: 1000, high: 2000, avg1h: avg(2000, 1000, 500, 500) };
     const low = byId(rank([spec], { riskTolerance: 'low' }))[41];
