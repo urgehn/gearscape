@@ -64,6 +64,7 @@ const SETTINGS = {
   unlock: null,
   ownerUnlock: false,
   updateChannel: 'beta',
+  tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
 };
 
 // What the page gets of the settings: all but the raw license key.

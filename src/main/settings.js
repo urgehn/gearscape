@@ -6,6 +6,7 @@
 
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../shared/setup/risk.js';
 import { DEFAULT_THEME, THEME_IDS } from '../shared/themes.js';
+import { TRADING_DEFAULTS, isTradingPrefs } from '../shared/trading/prefs.js';
 import { readJson, writeJsonAtomic } from './jsonFile.js';
 
 export const DEFAULT_SETTINGS = Object.freeze({
@@ -40,6 +41,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ownerUnlock: false,
   // Which release line the updater follows: 'beta' (prereleases included) or 'stable'.
   updateChannel: 'beta',
+  // The GE Trading Assistant's preferences (shared/trading/prefs.js), for every account.
+  tradingPrefs: TRADING_DEFAULTS,
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -134,6 +137,16 @@ const KEEP = {
   installed: (value) => (value === null ? null : Object.freeze({ version: value.version, builtAt: value.builtAt, since: value.since, previous: value.previous ?? null })),
   unlock: (value) =>
     value === null ? null : Object.freeze(typeof value.sig === 'string' ? { key: value.key, verifiedAt: value.verifiedAt, sig: value.sig } : { key: value.key, verifiedAt: value.verifiedAt }),
+  tradingPrefs: (v) =>
+    Object.freeze({
+      budget: v.budget,
+      minProfit: v.minProfit,
+      minRoi: v.minRoi,
+      minVolume: v.minVolume,
+      maxPerItem: v.maxPerItem,
+      style: v.style,
+      riskTolerance: v.riskTolerance,
+    }),
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -185,6 +198,7 @@ function validEntries(input, validators) {
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * unlock is null or { key, verifiedAt }: the cached license activation. ownerUnlock is a boolean: the owner override.
  * updateChannel is 'beta' or 'stable': the release line the updater follows.
+ * tradingPrefs is a complete bundle of shared/trading/prefs.js; a part of one is not valid.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -217,6 +231,7 @@ export function createSettings(file, { platform = process.platform, defaultUpdat
     unlock: isUnlock,
     ownerUnlock: isOwnerUnlock,
     updateChannel: (value) => value === 'beta' || value === 'stable',
+    tradingPrefs: isTradingPrefs,
   };
   let current = { ...defaults };
 

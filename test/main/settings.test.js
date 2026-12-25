@@ -32,6 +32,15 @@ const DEFAULTS = {
   unlock: null,
   ownerUnlock: false,
   updateChannel: 'beta',
+  tradingPrefs: {
+    budget: 10000000,
+    minProfit: 0,
+    minRoi: 0,
+    minVolume: 0,
+    maxPerItem: 0,
+    style: 'balanced',
+    riskTolerance: 'medium',
+  },
 };
 
 let dir;
@@ -942,5 +951,49 @@ describe('the paywall settings', () => {
       expect((await settings.set({ ownerUnlock: refused })).ownerUnlock, JSON.stringify(refused)).toBe(token);
     }
     expect((await settings.set({ ownerUnlock: false })).ownerUnlock).toBe(false);
+  });
+});
+
+describe('trading preferences', () => {
+  const PREFS = {
+    budget: 2500000,
+    minProfit: 1000,
+    minRoi: 1.5,
+    minVolume: 100,
+    maxPerItem: 500000,
+    style: 'high-margin',
+    riskTolerance: 'high',
+  };
+
+  it('a fresh store holds the default bundle', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect(settings.get().tradingPrefs).toEqual(DEFAULTS.tradingPrefs);
+  });
+
+  it('saves a valid bundle, drops stray keys and reads it back', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const result = await settings.set({ tradingPrefs: { ...PREFS, extra: 1 } });
+    expect(result.tradingPrefs).toEqual(PREFS);
+    expect(Object.isFrozen(result.tradingPrefs)).toBe(true);
+    expect((await readFromDisk()).tradingPrefs).toEqual(PREFS);
+
+    const reloaded = createSettings(file);
+    await expect(reloaded.load()).resolves.toMatchObject({ tradingPrefs: PREFS });
+  });
+
+  it.each([
+    ['null', null],
+    ['partial', { budget: 5 }],
+    ['negative', { ...PREFS, budget: -1 }],
+    ['of an unknown style', { ...PREFS, style: 'reckless' }],
+  ])('refuses a bundle that is %s and keeps the stored one', async (_label, bad) => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ tradingPrefs: PREFS });
+    const result = await settings.set({ tradingPrefs: bad });
+    expect(result.tradingPrefs).toEqual(PREFS);
+    expect((await readFromDisk()).tradingPrefs).toEqual(PREFS);
   });
 });
