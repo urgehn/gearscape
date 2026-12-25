@@ -1120,7 +1120,10 @@ describe('shell', () => {
     expect(main).toMatch(/\bconst WIKI_API_TIMEOUT_MS = 60000;/);
     expect(main).toMatch(/\bwikiHttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent,\s*timeoutMs:\s*WIKI_API_TIMEOUT_MS,\s*maxConcurrent:\s*1\s*\}\)/);
     // Prices and the calculator files keep the shared client.
-    expect(main).toMatch(/\bhttp:\s*createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent\s*\}\)/);
+    expect(main).toMatch(/\bconst http = createHttp\(\{\s*fetchImpl,\s*userAgent:\s*agent\s*\}\);/);
+    expect(main).toMatch(/\bcreateDatasets\(\{\s*http,/);
+    // The price history of single items shares it too.
+    expect(main).toMatch(/\bcreateTimeseriesCache\(\{\s*http\s*\}\)/);
   });
 });
 

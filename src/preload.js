@@ -128,6 +128,14 @@ contextBridge.exposeInMainWorld('gearscape', {
     // Reset: scope 'preferences' | 'decisions' | 'all'. → the stored playstyle after the reset.
     clear: (scope, accountId) => ipcRenderer.invoke(CHANNELS.playstyleClear, { accountId, scope }),
   },
+  // The GE Trading Assistant for the active account: both calls only read.
+  geTrading: {
+    // → { asOf, prices, rows, prefs, counts } | { locked: true } | { ironman: true } | null.
+    get: call(CHANNELS.tradingGet),
+    // payload: { id, lookback: '6h' | '24h' | '7d' | '30d' | '6m' | '1y' }. → { id, lookback, timestep, points },
+    // { id, lookback, error: 'unavailable' } when it cannot be fetched, or as get().
+    series: callWith(CHANNELS.tradingSeries),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),

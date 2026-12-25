@@ -163,6 +163,8 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     focusTargetKnown: vi.fn(async (accountId, target) =>
       accountId === ID && ((target.kind === 'boss' && target.key === 'vorkath') || (target.kind === 'goal' && GOALS.includes(target.goalId)))),
     playstyle: vi.fn(async (id) => ({ accountId: id, preferences: {}, cold: true, lanes: { ready: [], almost: [], discovery: [], snoozed: [] }, counts: {} })),
+    geTrading: vi.fn(async (id) => ({ accountId: id, rows: [] })),
+    geTradingSeries: vi.fn(async (_id, itemId, lookback) => ({ id: itemId, lookback, timestep: 300, points: [] })),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -258,8 +260,10 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
       updateCheck: 'gs:update:check',
+      tradingGet: 'gs:trading:get',
+      tradingSeries: 'gs:trading:series',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(47);
+    expect(Object.keys(CHANNELS)).toHaveLength(49);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1771,5 +1775,58 @@ describe('playstyle', () => {
     await call(CHANNELS.playstyleClear, { accountId: ID, scope: 'all' });
     expect(store.clearPlaystyle).toHaveBeenCalledWith(ID, 'all');
     await expect(call(CHANNELS.playstyleClear, { accountId: ID, scope: 'everything' })).rejects.toThrow(TypeError);
+  });
+});
+
+describe('GE trading', () => {
+  it('trading:get asks for the active account, whatever the page sends; null with none', async () => {
+    const { call, engines } = setup();
+
+    expect(await call(CHANNELS.tradingGet, { accountId: 'rsn:other' })).toEqual({ accountId: ID, rows: [] });
+    expect(engines.geTrading.mock.calls).toEqual([[ID]]);
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS.tradingGet)).toBeNull();
+    expect(nobody.engines.geTrading).not.toHaveBeenCalled();
+  });
+
+  it.each(['6h', '24h', '7d', '30d', '6m', '1y'])('trading:series passes a lookback of %s for the active account', async (lookback) => {
+    const { call, engines } = setup();
+
+    expect(await call(CHANNELS.tradingSeries, { accountId: 'rsn:other', id: 4151, lookback })).toEqual({ id: 4151, lookback, timestep: 300, points: [] });
+    expect(engines.geTradingSeries.mock.calls).toEqual([[ID, 4151, lookback]]);
+  });
+
+  it('trading:series answers null with no active account', async () => {
+    const { call, engines } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.tradingSeries, { id: 4151, lookback: '24h' })).toBeNull();
+    expect(engines.geTradingSeries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no object', undefined],
+    ['an id as text', { id: '4151', lookback: '24h' }],
+    ['an id of 0', { id: 0, lookback: '24h' }],
+    ['a negative id', { id: -1, lookback: '24h' }],
+    ['a fraction', { id: 1.5, lookback: '24h' }],
+    ['an unsafe id', { id: 2 ** 53, lookback: '24h' }],
+    ['no lookback', { id: 4151 }],
+    ['another lookback', { id: 4151, lookback: '2y' }],
+    ['a lookback with more', { id: 4151, lookback: '24h&id=2' }],
+  ])('trading:series refuses %s', async (_what, asked) => {
+    const { call, engines } = setup();
+
+    await expect(call(CHANNELS.tradingSeries, asked)).rejects.toThrow(TypeError);
+    expect(engines.geTradingSeries).not.toHaveBeenCalled();
+  });
+
+  it('trading:series answers with an error and no points when the fetch fails', async () => {
+    const { call, engines } = setup();
+    engines.geTradingSeries.mockRejectedValueOnce(new Error('offline'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await call(CHANNELS.tradingSeries, { id: 4151, lookback: '7d' })).toEqual({ id: 4151, lookback: '7d', error: 'unavailable' });
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 });

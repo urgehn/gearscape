@@ -4,7 +4,8 @@
 // what the account should get next (Upgrades), the setup of one activity: a boss, a Slayer task,
 // the strategy page of a special monster, a skill or a skilling place, where a boss or a Slayer task is
 // with the ways there the account can use (Getting there), and the account's progress: Next steps,
-// the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
+// the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries, and the
+// Grand Exchange opportunities of the Trading Assistant. The
 // pure modules under src/shared do the work; this file decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
@@ -21,7 +22,7 @@
 // that need the same build while it runs wait for that one.
 
 import { createHash } from 'node:crypto';
-import { sectionValue } from '../shared/account.js';
+import { IRON_MODES, sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
@@ -65,6 +66,9 @@ import { buildSkillIndex } from '../shared/skilling/skillIndex.js';
 import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
+import { cleanTrading } from '../shared/trading/model.js';
+import { readTradingPrefs } from '../shared/trading/prefs.js';
+import { rankOpportunities } from '../shared/trading/signals.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
 
@@ -95,6 +99,10 @@ const TRAVEL_PAGES = 'travel-pages';
 const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages'];
 const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
 const GOAL_READ = [...PROGRESS_READ, 'prices'];
+// The GE Trading Assistant ranks over the latest prices and the averages of the last 5 minutes and hour.
+const TRADING_DATASETS = ['mapping', 'prices', 'prices-5m', 'prices-1h'];
+// A ranking holds the ages of its trades, so it is made again this often even while no new prices arrive.
+const TRADING_RERANK_MS = 60 * 1000;
 // The groups of Next steps that hold steps to do; the fourth holds the goals of unknown state.
 const STEP_GROUPS = GROUPS.filter((group) => group !== 'unknown');
 
@@ -254,13 +262,13 @@ const SECTION_READERS = { skills: levelsOf, slayer: taskOf };
 // revision; keyed by the revision, all rows would be built again three times a minute although
 // nothing they say has changed.
 // The manual fields the boss list and the setups read: everything but the Personal Playstyle
-// Advisor's own state (manual.playstyle). Editing a preference or logging a decision must not bust
-// the boss or setup caches, so that key is left out of the digest. A shallow clone, never a delete:
+// Advisor's own state (manual.playstyle) and the trading watchlist (manual.trading). Editing either
+// must not bust the boss or setup caches, so those keys are left out of the digest. A shallow clone, never a delete:
 // accounts handed out by the store are shared and read-only (accountStore.js).
 function dataManual(account) {
   const manual = account?.manual;
   if (manual === null || typeof manual !== 'object') return null;
-  const { playstyle, ...rest } = manual;
+  const { playstyle, trading, ...rest } = manual;
   return rest;
 }
 
@@ -515,13 +523,15 @@ function taskOfSetup(task, { activity, entry }) {
 // that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
 // paid tier (the licensing service); while it answers false the engines withhold paid-boss data
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
-// existing tests and the packaged smoke run build them.
+// existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
+// history of one item; only geTradingSeries() reads it.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
-//     progress, goal, quests, diaries, combat, questKnown }
-export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true }) {
+//     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries }
+export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
   let viewCache = null; // { key, view }: the last bank view, which is the active account's
+  let tradingCache = null; // { key, view }: the last ranking of the Trading Assistant
 
   // Building the index walks every equipment row, so it is kept until new
   // equipment data or a new alias file arrives.
@@ -2032,5 +2042,61 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
+  // --- GE Trading Assistant -------------------------------------------------------------------
+
+  // What both trading calls answer instead of data, or null for an account that may see it. An
+  // ironman cannot trade, which is said whether or not the app is unlocked; it is read from the
+  // account of now and never stored.
+  function tradingRefusal(account) {
+    if (IRON_MODES.includes(account.mode)) return { ironman: true };
+    return isUnlocked() ? null : { locked: true };
+  }
+
+  // → null (no such account) | { ironman: true } | { locked: true }
+  //   | { asOf, prices: { fetchedAt: ms|null, stale }, rows: [Opportunity], prefs, counts: { ranked, watched } }
+  // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
+  // here. The same object until the prices, the preferences or the watchlist change, or a minute passes.
+  async function geTrading(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const refused = tradingRefusal(account);
+    if (refused !== null) return refused;
+
+    const data = await read(TRADING_DATASETS);
+    const prefs = readTradingPrefs(settings.get());
+    const { watchlist } = cleanTrading(account.manual?.trading);
+    const stale = datasets.status().some((entry) => entry.name === 'prices' && entry.stale);
+    const now = Date.now();
+    const key = JSON.stringify([
+      account.id, watchlist, prefs, stale, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
+    ]);
+    if (tradingCache?.key !== key) {
+      const { rows, asOf } = rankOpportunities({
+        latest: data.prices?.value,
+        avg5m: data['prices-5m']?.value,
+        avg1h: data['prices-1h']?.value,
+        mapping: data.mapping?.value,
+        prefs,
+        now,
+        watchlist,
+      });
+      const counts = { ranked: rows.length, watched: rows.filter((row) => row.watched).length };
+      tradingCache = { key, view: { asOf, prices: { fetchedAt: fetchedAt(data.prices), stale }, rows, prefs, counts } };
+    }
+    return tradingCache.view;
+  }
+
+  // → null (no such account) | { ironman: true } | { locked: true } | { id, lookback, timestep, points }
+  // The price history of one item, for the chart that is open. Rejects when it cannot be fetched.
+  async function geTradingSeries(accountId, id, lookback) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const refused = tradingRefusal(account);
+    if (refused !== null) return refused;
+
+    const { timestep, points } = await timeseries.get(id, lookback);
+    return { id, lookback, timestep, points };
+  }
+
+  return { geTrading, geTradingSeries, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
 }

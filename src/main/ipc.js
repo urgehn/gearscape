@@ -55,6 +55,8 @@ export const CHANNELS = Object.freeze({
   playstyleSetDoing: 'gs:playstyle:setDoing',
   playstyleSetFavourites: 'gs:playstyle:setFavourites',
   playstyleClear: 'gs:playstyle:clear',
+  tradingGet: 'gs:trading:get',
+  tradingSeries: 'gs:trading:series',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -206,6 +208,11 @@ const PLAYSTYLE_SCOPES = ['preferences', 'decisions', 'all'];
 // The two reversible per-boss intents the player can undo: "Bring back" removes a postpone, "un-plan"
 // removes an accept. A reject is a firm fact and is never undone this way, so it is not listed here.
 const UNDECIDE_ACTIONS = ['accept', 'postpone'];
+
+// How far back the price history of an item can be asked for (wiki/index.js, createTimeseriesCache).
+// The value goes into the address of the request, so nothing else passes.
+const LOOKBACKS = ['6h', '24h', '7d', '30d', '6m', '1y'];
+const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -511,6 +518,31 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.playstyleGet]() {
       const id = activeId();
       return id === null ? null : engines.playstyle(id);
+    },
+
+    // The GE Trading Assistant for the active account: the ranked opportunities, or why there are
+    // none to show (engines.geTrading). It takes no argument, so no account can be named.
+    [CHANNELS.tradingGet]() {
+      const id = activeId();
+      return id === null ? null : engines.geTrading(id);
+    },
+
+    // The price history of one item. A fetch that fails is answered with error and no points, so
+    // the view cannot take it for a history without trades.
+    async [CHANNELS.tradingSeries](asked) {
+      const channel = CHANNELS.tradingSeries;
+      check(isPlainObject(asked), channel, 'an object');
+      const { id: itemId, lookback } = asked;
+      check(isItemId(itemId), channel, 'the id of an item');
+      check(LOOKBACKS.includes(lookback), channel, `a lookback of ${LOOKBACKS.join(', ')}`);
+      const id = activeId();
+      if (id === null) return null;
+      try {
+        return await engines.geTradingSeries(id, itemId, lookback);
+      } catch (error) {
+        console.error(`Could not get the price history of item ${itemId}:`, messageOf(error));
+        return { id: itemId, lookback, error: 'unavailable' };
+      }
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

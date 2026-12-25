@@ -8,7 +8,7 @@ import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engine
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { foundOnly } from '../../src/renderer/components/foundOnly.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
-import { createDatasets } from '../../src/main/wiki/index.js';
+import { createDatasets, createTimeseriesCache } from '../../src/main/wiki/index.js';
 import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
 import { isUnlockId } from '../../src/shared/account.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
@@ -5413,5 +5413,137 @@ describe('playstyle view', () => {
     expect(everywhere).not.toContain(someKey);
     expect(after.counts.doing).toBe(1);
     expect(after.cold).toBe(false);
+  });
+});
+
+describe('engines: GE trading', () => {
+  const NOW = 1_800_000_300_000;
+  const SEC = NOW / 1000;
+  const WHIP = 4151;
+  const tradingData = () => ({
+    mapping: { value: { [WHIP]: { id: WHIP, name: 'Abyssal whip', icon: 'Abyssal whip.png', limit: 70 } }, fetchedAt: NOW },
+    prices: { value: { [WHIP]: { high: 2_000_000, low: 1_800_000, highTime: SEC - 30, lowTime: SEC - 90 } }, fetchedAt: NOW },
+    'prices-5m': { value: {}, fetchedAt: NOW },
+    'prices-1h': { value: { [WHIP]: { avgHighPrice: 2_000_000, avgLowPrice: 1_800_000, highPriceVolume: 100, lowPriceVolume: 100 } }, fetchedAt: NOW },
+  });
+  const watching = (mode = 'main') => {
+    const made = account({ bank: BANK });
+    return { ...made, mode, manual: { ...made.manual, trading: { watchlist: [{ id: WHIP, addedAt: 1 }] } } };
+  };
+
+  function trading({ stored = watching(), unlocked = true, tradingPrefs, getJson } = {}) {
+    const data = tradingData();
+    const state = { stale: false };
+    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(() => [{ name: 'prices', stale: state.stale }]) };
+    const store = fakeStore(stored);
+    const current = { ...DEFAULT_SETTINGS, ...(tradingPrefs ? { tradingPrefs } : {}) };
+    const settings = { current, get: () => settings.current };
+    const http = { getJson: vi.fn(getJson ?? (async () => ({ data: [], timestep: 300 }))) };
+    const timeseries = createTimeseriesCache({ http });
+    vi.spyOn(timeseries, 'get');
+    const engines = createEngines({ datasets, store, settings, isUnlocked: () => unlocked, timeseries });
+    return { engines, datasets, store, settings, state, http, timeseries };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+
+  it('is null for an account the store does not know', async () => {
+    const { engines } = trading();
+
+    expect(await engines.geTrading('rsn:nobody')).toBeNull();
+    expect(await engines.geTradingSeries('rsn:nobody', WHIP, '24h')).toBeNull();
+  });
+
+  it.each(['ironman', 'hardcore', 'ultimate', 'group'])('answers ironman for a %s account, unlocked or not, and reads nothing', async (mode) => {
+    for (const unlocked of [true, false]) {
+      const { engines, datasets, timeseries } = trading({ stored: watching(mode), unlocked });
+
+      expect(await engines.geTrading(ID)).toEqual({ ironman: true });
+      expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ ironman: true });
+      expect(datasets.get).not.toHaveBeenCalled();
+      expect(timeseries.get).not.toHaveBeenCalled();
+    }
+  });
+
+  it('answers locked before it reads anything', async () => {
+    const { engines, datasets, timeseries } = trading({ unlocked: false });
+
+    expect(await engines.geTrading(ID)).toEqual({ locked: true });
+    expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ locked: true });
+    expect(datasets.get).not.toHaveBeenCalled();
+    expect(timeseries.get).not.toHaveBeenCalled();
+  });
+
+  it.each(['main', 'unknown'])('ranks opportunities for a %s account, with the time in milliseconds', async (mode) => {
+    const { engines } = trading({ stored: watching(mode) });
+
+    const view = await engines.geTrading(ID);
+
+    expect(view.asOf).toBe(NOW);
+    expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+    expect(view.prefs).toEqual(DEFAULT_SETTINGS.tradingPrefs);
+    expect(view.counts).toEqual({ ranked: 1, watched: 1 });
+    expect(view.rows).toHaveLength(1);
+    expect(view.rows[0]).toMatchObject({ id: WHIP, name: 'Abyssal whip', watched: true });
+    expect(view.rows[0].freshness).toMatchObject({ highAgeMs: 30_000, lowAgeMs: 90_000 });
+  });
+
+  it('answers with the same view until the prices, the preferences or the watchlist change', async () => {
+    const { engines, datasets, store, settings, state } = trading();
+    const first = await engines.geTrading(ID);
+    expect(await engines.geTrading(ID)).toBe(first);
+
+    state.stale = true;
+    const stale = await engines.geTrading(ID);
+    expect(stale.prices.stale).toBe(true);
+
+    datasets.data.prices = { ...datasets.data.prices, fetchedAt: NOW + 1 };
+    const fetched = await engines.geTrading(ID);
+    expect(fetched).not.toBe(stale);
+    expect(fetched.prices.fetchedAt).toBe(NOW + 1);
+
+    settings.current = { ...settings.current, tradingPrefs: { ...DEFAULT_SETTINGS.tradingPrefs, budget: 0 } };
+    expect((await engines.geTrading(ID)).rows).toEqual([]);
+
+    settings.current = { ...DEFAULT_SETTINGS };
+    await store.setManual(ID, { trading: { watchlist: [] } });
+    expect((await engines.geTrading(ID)).rows[0].watched).toBe(false);
+  });
+
+  it('ranks again after a minute, so ages do not stand still while no prices arrive', async () => {
+    const { engines } = trading();
+    const first = await engines.geTrading(ID);
+
+    vi.mocked(Date.now).mockReturnValue(NOW + 60_000);
+    const later = await engines.geTrading(ID);
+
+    expect(later.asOf).toBe(NOW + 60_000);
+    expect(later.rows[0].freshness.highAgeMs).toBe(first.rows[0].freshness.highAgeMs + 60_000);
+  });
+
+  it('gives the series of an item', async () => {
+    const point = { timestamp: SEC, avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 2 };
+    const { engines, timeseries } = trading({ getJson: async () => ({ data: [point], timestep: 300 }) });
+
+    expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ id: WHIP, lookback: '24h', timestep: 300, points: [point] });
+    expect(timeseries.get).toHaveBeenCalledWith(WHIP, '24h');
+  });
+
+  it('rejects when the series cannot be fetched', async () => {
+    const { engines } = trading({
+      getJson: async () => {
+        throw new Error('offline');
+      },
+    });
+
+    await expect(engines.geTradingSeries(ID, WHIP, '24h')).rejects.toThrow('offline');
+  });
+
+  it('keeps the watchlist out of the digest the boss list and the setups are cached under', () => {
+    const made = watching();
+
+    expect(accountDataKey({ ...made, manual: { ...made.manual, trading: { watchlist: [] } } })).toBe(accountDataKey(made));
   });
 });

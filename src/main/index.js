@@ -44,7 +44,7 @@ import {
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
-import { createDatasets, datasetDefinitions } from './wiki/index.js';
+import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
@@ -231,8 +231,11 @@ async function createServices() {
   const store = createAccountStore(path.join(userData, 'accounts'));
   await loadOrCarryOn('the stored accounts', () => store.load());
 
+  // One client for the datasets and the price history of single items, which then share its limit
+  // on requests under way.
+  const http = createHttp({ fetchImpl, userAgent: agent });
   const datasets = createDatasets({
-    http: createHttp({ fetchImpl, userAgent: agent }),
+    http,
     // The wiki's own API is asked one request at a time. The app asks for every dataset at
     // start, and through the shared client two of those requests would be under way at once.
     wikiHttp: createHttp({ fetchImpl, userAgent: agent, timeoutMs: WIKI_API_TIMEOUT_MS, maxConcurrent: 1 }),
@@ -281,7 +284,8 @@ async function createServices() {
         secret: LICENSE_SECRET,
         now: () => Date.now(),
       });
-  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true) });
+  const timeseries = createTimeseriesCache({ http });
+  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true), timeseries });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
