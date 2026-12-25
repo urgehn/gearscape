@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSaved, savedRoot } from '../../../scripts/data/saved.mjs';
 import { emptyPlaystyle } from '../../../src/shared/playstyle/model.js';
+import { emptyTrading } from '../../../src/shared/trading/model.js';
 import {
   SKILLING_GOLDEN as SKILLING_GOLDEN_OF_THE_CUTTER,
   WILDERNESS_GOLDEN as WILDERNESS_GOLDEN_OF_THE_CUTTER,
@@ -927,6 +928,7 @@ describe('data.js', () => {
       slayerVariant: {},
       focus: null,
       playstyle: emptyPlaystyle(),
+      trading: emptyTrading(),
     });
     const other = accountWith({ bank: bank('mid') });
     account.sections.bank.value.items.push({ id: 1, qty: 1 });

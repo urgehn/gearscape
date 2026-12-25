@@ -15,6 +15,7 @@ import {
   mergePlaystyle,
   removeDecision,
 } from '../../shared/playstyle/model.js';
+import { cleanTrading, cleanWatchEntry, mergeTrading } from '../../shared/trading/model.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
@@ -94,6 +95,8 @@ function cleanManual(patch) {
   // The Personal Playstyle Advisor's state (Layer 2a). A file that has it revives with it; the
   // dedicated setters below are the only path that writes it (setManual drops it, like focus).
   if ('playstyle' in patch) clean.playstyle = cleanPlaystyle(patch.playstyle);
+  // The GE Trading Assistant's watchlist: revived from a file, written by its own setters alone.
+  if ('trading' in patch) clean.trading = cleanTrading(patch.trading);
   return clean;
 }
 
@@ -152,6 +155,7 @@ function absorb(target, shadow, at) {
       // Idempotent so a crash between the write and the shadow's removal, which folds the same two
       // accounts again, never duplicates or loses playstyle history (mergePlaystyle).
       playstyle: mergePlaystyle(account.manual.playstyle, shadow.manual.playstyle),
+      trading: mergeTrading(account.manual.trading, shadow.manual.trading), // idempotent too
     },
   };
 }
@@ -300,6 +304,7 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     delete clean.unlocks;
     delete clean.focus;
     delete clean.playstyle; // written only through the dedicated playstyle setters below
+    delete clean.trading; // written only through setTradeWatch and removeTradeWatch
     if (Object.keys(clean).length === 0) return existing;
     return storeManual(existing, { ...existing.manual, ...clean });
   }
@@ -389,6 +394,42 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
     return storePlaystyle(existing, next);
   }
 
+  // --- The GE Trading Assistant's watchlist -------------------------------------------------------
+  // Written as a whole through storeManual, like the playstyle above, and likewise a no-op (same
+  // object, no new revision) when nothing would change. → the account after the change; null for an
+  // account the store does not hold.
+  const tradingOf = (account) => cleanTrading(account.manual.trading);
+  function storeTrading(existing, trading) {
+    const next = cleanTrading(trading); // only well-formed trading state ever reaches disk
+    if (JSON.stringify(tradingOf(existing)) === JSON.stringify(next)) return existing;
+    return storeManual(existing, { ...existing.manual, trading: next });
+  }
+
+  // Watches an item, or changes the entry of a watched one. addedAt is stamped on the first add and
+  // kept after. Of note, targetBuy and targetSell, a well-formed one is set, one given as null is
+  // cleared and any other is left as it is. A malformed item id stores nothing.
+  async function setTradeWatch(id, itemId, details) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const { watchlist } = tradingOf(existing);
+    const held = watchlist.find((entry) => entry.id === itemId);
+    const addedAt = held?.addedAt ?? now();
+    const given = isPlainObject(details) ? details : {};
+    const entry = { ...held, ...cleanWatchEntry({ ...given, id: itemId, addedAt }) };
+    for (const [key, value] of Object.entries(given)) {
+      if (value === null && key !== 'id' && key !== 'addedAt') delete entry[key];
+    }
+    const next = held ? watchlist.map((other) => (other === held ? entry : other)) : [...watchlist, entry];
+    return storeTrading(existing, { watchlist: next });
+  }
+
+  async function removeTradeWatch(id, itemId) {
+    const existing = accounts.get(id);
+    if (!existing) return null;
+    const { watchlist } = tradingOf(existing);
+    return storeTrading(existing, { watchlist: watchlist.filter((entry) => entry.id !== itemId) });
+  }
+
   // The one thing the user chose to work on (Focus V1): a boss or a goal, or null to clear it.
   // The no-op is decided by the target alone, so setting the same target again neither bumps the
   // revision nor rewrites the file. → the account after the change (the same object when the
@@ -471,5 +512,6 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
   return {
     load, list, get, findByRsn, resolveId, apply, setManual, setUnlock, setQuest, setFocus, remove, onChange,
     setPlaystylePreferences, appendPlaystyleDecision, removePlaystyleDecision, setPlaystyleDoing, setPlaystyleFavourites, clearPlaystyle,
+    setTradeWatch, removeTradeWatch,
   };
 }

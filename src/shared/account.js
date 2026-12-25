@@ -4,6 +4,7 @@
 
 import { slugOf } from './format.js';
 import { emptyPlaystyle } from './playstyle/model.js';
+import { emptyTrading } from './trading/model.js';
 
 // Sources allowed per section, most trusted first. A source that is not listed for a
 // section is never stored there.
@@ -115,7 +116,8 @@ export function emptyAccount(id, rsn) {
     // player picked to work towards, or null.
     // `playstyle` is the Personal Playstyle Advisor's per-account state (preferences, the decision
     // log, favourites and "already doing"); see shared/playstyle/model.js.
-    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() },
+    // `trading` is the GE Trading Assistant's per-account watchlist; see shared/trading/model.js.
+    manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle(), trading: emptyTrading() },
     revision: 0,
     updatedAt: 0,
   };
