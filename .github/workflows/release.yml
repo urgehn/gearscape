@@ -115,11 +115,13 @@ jobs:
             console.log("update file matches installer: size=" + size);
           '
 
-      # Single writer: one gh process creates the release for the tag (only when none exists yet) and
-      # uploads all three assets. Idempotent — a re-run never makes a second release for the tag, and
-      # --clobber replaces a partially uploaded asset. If a prior run already created the release, the
-      # create is skipped and only the uploads run, so a mid-publish failure is fixed by re-running
-      # this job, never by making a duplicate release or moving the tag.
+      # Single writer: one step creates the release for the tag (only when none exists yet), uploads
+      # all three assets and then makes it public. It is a draft until the files are up: an app that
+      # looked in between would find a release without its update file and show an error. Idempotent —
+      # a re-run never makes a second release for the tag, and --clobber replaces a partially uploaded
+      # asset. If a prior run already created the release, public or draft, the create is skipped and
+      # the rest runs, so a mid-publish failure is fixed by re-running this job, never by making a
+      # duplicate release or moving the tag.
       - name: Publish to GitHub Releases (single writer)
         shell: bash
         env:
@@ -148,12 +150,13 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>"$err"; then
             echo "release $TAG already exists; uploading assets to the existing release"
           elif grep -qi 'release not found' "$err"; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
               ${prerelease[@]+"${prerelease[@]}"} --title "${TAG#v}" --notes "$notes"
           else
             echo "could not determine release state for $TAG:" >&2; cat "$err" >&2; exit 1
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "$exe" "$map" "$yml" --clobber
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
 
   update-check:
     needs: release

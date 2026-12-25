@@ -119,6 +119,11 @@ describe('release workflow wiring', () => {
     expect(uIdx).toBeGreaterThan(cIdx);
     expect(r).toContain('--clobber');
     expect(r).toContain('--verify-tag');
+    // A draft until all three are up: an app that looks in between must not find a release without its files.
+    expect(r.slice(cIdx, uIdx)).toContain('--draft');
+    const eIdx = r.indexOf('gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false');
+    expect(eIdx).toBeGreaterThan(uIdx);
+    expect((allRun.match(/gh release edit/g) || []).length).toBe(1);
     // --prerelease is conditional on the contract's release type, so a stable release becomes Latest.
     expect(r).toContain('RELEASE_TYPE" = prerelease');
     expect(r).toContain('--prerelease');
