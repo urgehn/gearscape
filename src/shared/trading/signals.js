@@ -9,6 +9,11 @@
 // log1p, times a liquidity factor and a freshness factor, each in [0,1]), so an
 // illiquid item has liquidity -> 0 and sinks regardless of how wide its spread is.
 //
+// The prices of an item are held to its own 5-minute averages. One that lacks an average, of either
+// side, did not trade there in those five minutes: its latest price is held to nothing, which says less
+// of it, not that it is a worse flip. It keeps its prices and its score, but it is said so, its
+// confidence is low, and it is listed after every item that has both.
+//
 // Units contract: Wiki trade timestamps highTime/lowTime are Unix SECONDS (see
 // src/main/wiki/prices.js); `now` is Unix MILLISECONDS (Date.now()). Ages are
 // reported in ms (freshness.highAgeMs/lowAgeMs). Prices can exceed signed 32-bit,
@@ -102,7 +107,8 @@ const mid = (high, low) => {
 //   -> { rows: Opportunity[], asOf }
 // Iterates the mapping's ids; for each item with a usable both-side price it
 // builds an Opportunity, keeps those that clear the pref gates, and returns them
-// sorted DESC by score with a stable id-ascending tiebreak.
+// sorted DESC by score with a stable id-ascending tiebreak, those with both 5-minute
+// averages of their own before those without.
 // avg1h: null or undefined where there are no hourly figures at all. The volumes of every row are then
 // null, not 0, as are those of an item that comes without its counts; neither passes a volume filter.
 export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist } = {}) {
@@ -147,11 +153,10 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
     rows.push(opportunity);
   }
 
-  rows.sort((a, b) => b.score - a.score || a.id - b.id);
+  rows.sort((a, b) => b.averaged - a.averaged || b.score - a.score || a.id - b.id);
   return { rows, asOf: nowMs };
 }
 
-// Build one Opportunity, or null when the item has no usable both-side price.
 // Whether the hourly figures say how much an item traded: they do for one they leave out (it did not
 // trade), and not for one that comes without its counts.
 function knowsVolumes(avg1h, key) {
@@ -160,6 +165,7 @@ function knowsVolumes(avg1h, key) {
   return entry === undefined || (Number.isFinite(entry.highPriceVolume) && Number.isFinite(entry.lowPriceVolume));
 }
 
+// Build one Opportunity, or null when the item has no usable both-side price.
 function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, budget, maxPerItem, riskTolerance, watched }) {
   const latestLow = asGp(latest?.low);
   const latestHigh = asGp(latest?.high);
@@ -179,6 +185,8 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
   // higher of (latest low, 5m average low), and you may receive only the lower of
   // (latest high, 5m average high). A risk-tolerance haircut then widens both
   // sides by a bounded fraction of the gross spread (low tolerance -> larger).
+  // A side without an average of its own is held to nothing but the haircut.
+  const averaged = avgLow5 !== null && avgHigh5 !== null;
   const adverseBuy = avgLow5 === null ? buyBase : Math.max(buyBase, avgLow5);
   const adverseSell = avgHigh5 === null ? sellBase : Math.min(sellBase, avgHigh5);
   const half = Math.max(0, Math.floor((grossSpread > 0 ? grossSpread : 0) * RISK_HAIRCUTS[riskTolerance] / 2));
@@ -230,7 +238,8 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
   // Fragility: how much of the base net the conservative scenario gives back.
   const gapRatio = baseNet > 0 ? clamp01((baseNet - consNet) / baseNet) : 0;
   const confScore = liquidity * freshnessScore * (1 - gapRatio);
-  const confidence = confScore >= CONFIDENCE_HIGH ? 'high' : confScore >= CONFIDENCE_MEDIUM ? 'medium' : 'low';
+  // Where an average is missing the gap is unknown, not small, so nothing is read from it.
+  const confidence = !averaged ? 'low' : confScore >= CONFIDENCE_HIGH ? 'high' : confScore >= CONFIDENCE_MEDIUM ? 'medium' : 'low';
 
   const nearLimit = geLimit !== null && limitCap <= budgetCap && limitCap <= maxPerItem && unitsPerCycle === limitCap;
   const adversePulled = (avgHigh5 !== null && avgHigh5 < sellBase) || (avgLow5 !== null && avgLow5 > buyBase);
@@ -249,6 +258,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     nearLimit,
     gapRatio,
     adversePulled,
+    unheld: averaged ? null : avgLow5 !== null ? 'sell price' : avgHigh5 !== null ? 'buy price' : 'prices',
   });
 
   return {
@@ -273,6 +283,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     scenarioProfitPerCycle,
     freshness: { highAgeMs: ages.high, lowAgeMs: ages.low, score: freshnessScore },
     momentum,
+    averaged,
     confidence,
     score,
     reasons,
@@ -310,6 +321,7 @@ function explain(ctx) {
   if (freshestAge !== null) reasons.push(`last traded ${formatAge(freshestAge)} ago`);
   reasons.push(`${groupThousands(ctx.scenarioProfitPerCycle)} gp per cycle at ${groupThousands(ctx.unitsPerCycle)}/buy`);
 
+  if (ctx.unheld !== null) caveats.push(`no recent 5-min average to check the ${ctx.unheld} against`);
   if (!ctx.volumesKnown) caveats.push('hourly volume unknown');
   if (ctx.volumesKnown && ctx.volumeHigh < THIN_VOLUME) caveats.push(`thin sell side — only ${groupThousands(ctx.volumeHigh)}/hr`);
   if (ctx.volumesKnown && ctx.volumeLow < THIN_VOLUME) caveats.push(`thin buy side — only ${groupThousands(ctx.volumeLow)}/hr`);

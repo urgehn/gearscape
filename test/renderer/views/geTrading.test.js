@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { navList, navViews } from '../../../src/renderer/frame.js';
 import { toString } from '../../../src/renderer/html.js';
-import geTrading from '../../../src/renderer/views/geTrading.js';
+import geTrading, { ROWS_SHOWN } from '../../../src/renderer/views/geTrading.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
 import { ITEMS, manyItems, tradingAnswer } from './geTradingSamples.js';
@@ -93,6 +93,46 @@ describe('the dashboard', () => {
     expect(weak).toContain('Best available, per cycle');
     expect(weak).toContain('Low confidence');
     expect(weak).not.toContain('is-top');
+  });
+
+  // The averages as a whole are current, but this item did not trade in those five minutes.
+  describe('with an item that has no 5-minute average of its own', () => {
+    const best = ITEMS.find((item) => item.id === data.rows[0].id);
+    const lacking = (lacks, options) => tradingAnswer(ITEMS.map((item) => (item === best ? { ...item, lacks } : item)), options);
+
+    it('neither headlines nor marks it, and says which price could not be checked', () => {
+      for (const [lacks, price] of [['sell', 'sell price'], ['buy', 'buy price'], ['both', 'prices']]) {
+        const markup = draw(lacking(lacks));
+        const own = rowOf(markup, best.id);
+        expect(shownIds(markup).at(-1)).toBe(best.id);
+        expect(markup).toContain('Top pick, per cycle');
+        expect(markup.slice(0, markup.indexOf('getrade-row'))).not.toContain(best.name);
+        expect(markup).toContain(`<tr class="getrade-row" data-item="${best.id}">`);
+        expect(own).toContain('<span class="badge badge-muted">Low</span>');
+        expect(own).toContain(`Watch out</span> no recent 5-min average to check the ${price} against`);
+      }
+    });
+
+    it('calls it the best available and no top pick where nothing else is listed', () => {
+      const markup = draw(tradingAnswer([{ ...best, lacks: 'sell' }]));
+      expect(markup).toContain('Best available, per cycle');
+      expect(markup).toContain('Low confidence');
+      expect(markup).not.toMatch(/Top pick|is-top/);
+    });
+
+    it('is still found by its name, and stays on screen while it is watched or its chart is open', () => {
+      const items = [...manyItems(ROWS_SHOWN + 5), { ...best, lacks: 'sell' }];
+      expect(shownIds(draw(tradingAnswer(items)))).not.toContain(best.id);
+      expect(shownIds(draw(tradingAnswer(items), { tradingSearch: best.name }))).toEqual([best.id]);
+      expect(shownIds(draw(tradingAnswer(items, { watched: [best.id] })))).toContain(best.id);
+      expect(shownIds(draw(tradingAnswer(items), { chart: { id: best.id, lookback: '24h' } }))).toContain(best.id);
+    });
+
+    it('explains the place and the confidence in the head of the table', () => {
+      const headOf = (title) => draw(data).match(new RegExp(`<th title="([^"]*)">${title}</th>`))?.[1];
+      expect(headOf('Rank')).toBe('Best first. Items without recent 5-minute averages of their own come last');
+      expect(headOf('Confidence')).toContain('Low where an item has no recent 5-minute averages of its own');
+    });
   });
 
   it('says the volumes are still loading, and headlines no row meanwhile', () => {

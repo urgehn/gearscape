@@ -327,3 +327,55 @@ describe('without the hourly figures', () => {
     expect(row.caveats.join()).toMatch(/thin sell side/);
   });
 });
+
+// The 5-minute averages as a whole can be current while an item has none, or one for only one side: it
+// did not trade in those five minutes. Its prices are then those of the last trades, held to nothing.
+describe('an item without its own 5-minute average', () => {
+  const both = avg(1200, 1000, 500, 500);
+  const item = { id: 90, low: 1000, high: 1200, avg1h: avg(1200, 1000, 5000, 5000) };
+  const rowWith = (avg5m) => byId(rank([{ ...item, avg5m }]))[90];
+
+  it('can be a flip of high confidence with both averages, and never above low without', () => {
+    expect(rowWith(both).confidence).toBe('high');
+    for (const missing of [undefined, {}, avg(1200, null, 500, 0), avg(null, 1000, 0, 500)]) {
+      expect(rowWith(missing).confidence).toBe('low');
+    }
+  });
+
+  it('says which price could not be checked', () => {
+    const said = (avg5m) => rowWith(avg5m).caveats.filter((caveat) => /no recent 5-min average/.test(caveat));
+    expect(said(both)).toEqual([]);
+    expect(said(undefined)).toEqual(['no recent 5-min average to check the prices against']);
+    expect(said(avg(null, 1000, 0, 500))).toEqual(['no recent 5-min average to check the sell price against']);
+    expect(said(avg(1200, null, 500, 0))).toEqual(['no recent 5-min average to check the buy price against']);
+    // Ahead of the other things to be wary of.
+    expect(byId(rank([{ ...item, limit: 2, highAgeMs: 30 * MINUTE }]))[90].caveats[0]).toMatch(/^no recent 5-min average/);
+  });
+
+  it('is listed after every item that has both, however well it scores', () => {
+    const items = [
+      { ...item, id: 91, avg5m: avg(null, 1000, 0, 500) },
+      { ...item, id: 92, high: 1300 },
+      { id: 93, low: 1000, high: 1100, avg5m: avg(1100, 1000, 1, 1), avg1h: avg(1100, 1000, 2, 2) },
+      { ...item, id: 94, avg5m: both },
+    ];
+    const result = rank(items);
+    const rows = byId(result);
+    // Among those with both, and among those without, the score decides as ever.
+    expect(ids(result)).toEqual([94, 93, 92, 91]);
+    expect(rows[91].score).toBeGreaterThan(rows[93].score);
+    expect(rows[92].score).toBeGreaterThan(rows[91].score);
+    expect(result.rows.map((row) => row.averaged)).toEqual([true, true, false, false]);
+  });
+
+  it('keeps the prices and the score it had: they are doubted, not made up', () => {
+    const without = rowWith(undefined);
+    const held = rowWith(both);
+    for (const field of ['buy', 'sell', 'netPerUnit', 'scenarioProfitPerCycle', 'score']) expect(without[field]).toBe(held[field]);
+  });
+
+  it('is told by what a price is, not by an entry being there', () => {
+    expect(rowWith(avg(0, 1000, 5, 5))).toMatchObject({ averaged: false, confidence: 'low' });
+    expect(rowWith(avg(1200, 1000, null, null))).toMatchObject({ averaged: true, confidence: 'high' });
+  });
+});
