@@ -243,7 +243,7 @@ function sliceValues(raw) {
   const prices = {};
   for (const [id, entry] of Object.entries(raw.latest.data)) {
     if (!/^\d+$/.test(id) || !entry || typeof entry !== 'object') continue;
-    const price = { high: priceOrNull(entry.high), low: priceOrNull(entry.low) };
+    const price = { high: priceOrNull(entry.high), low: priceOrNull(entry.low), highTime: numberOrNull(entry.highTime), lowTime: numberOrNull(entry.lowTime) };
     if (price.high !== null || price.low !== null) prices[id] = price;
   }
   return { mapping, prices, equipment: raw.equipment, aliases: raw.aliases };

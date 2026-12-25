@@ -2066,8 +2066,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //       rows: [Opportunity], prefs, counts: { ranked, watched } }
   // prices is the state of the latest prices, volumes that of the hourly figures (prices-1h).
   // A stored copy of the latest prices without the times of the trades counts as none here, since
-  // its age cannot be told: fetchedAt is then null and rows is empty until the registry, which asks
-  // for a new copy at once, has one.
+  // its age cannot be told, until the registry, which asks for a new copy at once, has one. Without
+  // the latest prices fetchedAt is null and rows is empty: the averages alone are no list of flips.
   // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
   // here. The same object until the prices, the preferences or the watchlist change, or a minute passes.
   async function geTrading(accountId) {
@@ -2089,8 +2089,8 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       account.id, watchlist, prefs, stale, volumesStale, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
     ]);
     if (tradingCache?.key !== key) {
-      const { rows, asOf } = rankOpportunities({
-        latest: data.prices?.value,
+      const { rows, asOf } = data.prices === null ? { rows: [], asOf: now } : rankOpportunities({
+        latest: data.prices.value,
         avg5m: data['prices-5m']?.value,
         avg1h: data['prices-1h']?.value,
         mapping: data.mapping?.value,

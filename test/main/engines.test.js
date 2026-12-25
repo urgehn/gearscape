@@ -5542,7 +5542,9 @@ describe('engines: GE trading', () => {
     } };
 
     function upgraded() {
-      const onDisk = { ...tradingData(), prices: legacyPrices, equipment: { value: equipment, fetchedAt: NOW }, aliases: { value: aliases, fetchedAt: NOW } };
+      // The averages arrive before the latest prices do, and cover the whip on both sides.
+      const averages = { value: { [WHIP]: { avgHighPrice: 2_090_000, avgLowPrice: 1_910_000, highPriceVolume: 40, lowPriceVolume: 60 } }, fetchedAt: NOW };
+      const onDisk = { ...tradingData(), 'prices-5m': averages, 'prices-1h': averages, prices: legacyPrices, equipment: { value: equipment, fetchedAt: NOW }, aliases: { value: aliases, fetchedAt: NOW } };
       const requests = [];
       const http = { getJson: vi.fn((url) => new Promise((resolve, reject) => {
         requests.push({ url, resolve, reject });
