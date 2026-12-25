@@ -50,7 +50,7 @@ const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded ye
 const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
 const VOLUMES_LOADING_TEXT = 'Until the hourly figures arrive, traded per hour reads 0 / 0, every item shows low confidence and the order means little.';
 const VOLUMES_STALE_TITLE = 'Hourly volumes may be out of date';
-const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, and confidence are based on older data. Check again before you trade.';
+const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, and confidence are based on older data. The order and the volume filter use it too. Check again before you trade.';
 // Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
 const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
@@ -74,8 +74,9 @@ const CONFIDENCE = { high: ['High', 'badge-green'], medium: ['Medium', 'badge-or
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const rowsOfData = (data) => (Array.isArray(data?.rows) ? data.rows : []);
 const sortOf = (state) => (SORTS.some(([key]) => key === state?.tradingSort) ? state.tradingSort : 'best');
-// The hourly figures have not arrived: the answer says so with no time of fetching.
-const volumesLoading = (data) => data?.volumes?.fetchedAt === null;
+// The hourly figures have not arrived: the answer says so with no time of fetching. An answer
+// with no volumes at all reads the same.
+const volumesLoading = (data) => (data?.volumes?.fetchedAt ?? null) === null;
 // The hourly figures arrived, but are past their time to live.
 const volumesStale = (data) => data?.volumes?.stale === true;
 const volumesOutdated = (data) => volumesStale(data) && !volumesLoading(data);
@@ -132,7 +133,7 @@ function rowOf({ row, rank }, asOf, now, chart) {
   return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
-const head = (outdated) => html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / instant sells in the last hour. A rough liquidity guide from past trades, not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
+const head = (outdated) => html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / sells in the last hour, a rough guide from past trades: not order-book depth, not a live quote and not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
 
 // The list under the controls. This is the part a search replaces.
 function listOf(data, state) {

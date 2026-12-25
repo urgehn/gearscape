@@ -257,8 +257,9 @@ export function profileRaw() {
   return raw;
 }
 
-// Writes the profile into `dir`: wiki-cache/<name>.json for the sixteen datasets and travel-pages
-// but those held in memory only (prices-5m, prices-1h), fetched now; accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
+// Writes the profile into `dir`: wiki-cache/<name>.json, fetched now, for every persisted dataset and
+// for travel-pages (prices-5m and prices-1h are memory-only, so they are not seeded);
+// accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
 // SMOKE_OPEN_QUESTS (src/main/smoke.js, which a seeded run holds the Quests tab to); settings.json

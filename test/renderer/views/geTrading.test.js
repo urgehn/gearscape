@@ -242,6 +242,7 @@ describe('the freshness of the hourly volumes', () => {
     expect(statOf(markup, 'Hourly volumes')).toContain('Out of date');
     expect(columnOf(markup)).toContain('>Out of date</span>');
     expect(markup).toContain('role="status"');
+    expect(markup).toContain('The order and the volume filter use it too.');
     // The pick is still ranked and headlined.
     expect(markup).toMatch(/Top pick|Best available/);
   });
@@ -252,6 +253,14 @@ describe('the freshness of the hourly volumes', () => {
       expect(seen(markup)).toEqual({ ...NONE, loading: true });
       expect(statOf(markup, 'Hourly volumes')).toContain('Loading…');
     }
+  });
+
+  it('reads loading, without throwing, where the answer holds no volumes', () => {
+    const data = tradingAnswer(ITEMS);
+    delete data.volumes;
+    const markup = draw(data);
+    expect(seen(markup)).toEqual({ ...NONE, loading: true });
+    expect(statOf(markup, 'Hourly volumes')).toContain('Loading…');
   });
 
   it('shows both marks where both are stale', () => {
@@ -265,8 +274,8 @@ describe('what the figures are said to be', () => {
   const titleOf = (heading) => markup.match(new RegExp(`<th[^>]*title="([^"]*)">${heading}`))?.[1] ?? '';
 
   it('calls traded per hour a rough liquidity guide and confidence an estimate', () => {
-    expect(titleOf('Traded per hour')).toContain('rough liquidity guide from past trades');
-    expect(titleOf('Traded per hour')).toContain('not a guarantee an order fills');
+    expect(titleOf('Traded per hour')).toContain('rough guide from past trades');
+    for (const caveat of ['not order-book depth', 'not a live quote', 'not a guarantee an order fills']) expect(titleOf('Traded per hour')).toContain(caveat);
     expect(titleOf('Confidence')).toContain('liquidity, freshness and margin');
     expect(titleOf('Confidence')).toContain('not a promise of profit');
   });
