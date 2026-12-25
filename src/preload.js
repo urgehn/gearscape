@@ -130,7 +130,7 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
   // The GE Trading Assistant for the active account.
   geTrading: {
-    // → { asOf, prices, rows, prefs, counts } | { locked: true } | { ironman: true } | null.
+    // → { asOf, prices, volumes, rows, prefs, counts } | { locked: true } | { ironman: true } | null.
     get: call(CHANNELS.tradingGet),
     // payload: { id, lookback: '6h' | '24h' | '7d' | '30d' | '6m' | '1y' }. → { id, lookback, timestep, points },
     // { id, lookback, error: 'unavailable' } when it cannot be fetched, or as get().

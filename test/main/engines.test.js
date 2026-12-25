@@ -5433,8 +5433,8 @@ describe('engines: GE trading', () => {
 
   function trading({ stored = watching(), unlocked = true, tradingPrefs, getJson } = {}) {
     const data = tradingData();
-    const state = { stale: false };
-    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(() => [{ name: 'prices', stale: state.stale }]) };
+    const state = { stale: false, volumesStale: false };
+    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(() => [{ name: 'prices', stale: state.stale }, { name: 'prices-1h', stale: state.volumesStale }]) };
     const store = fakeStore(stored);
     const current = { ...DEFAULT_SETTINGS, ...(tradingPrefs ? { tradingPrefs } : {}) };
     const settings = { current, get: () => settings.current };
@@ -5483,6 +5483,7 @@ describe('engines: GE trading', () => {
 
     expect(view.asOf).toBe(NOW);
     expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+    expect(view.volumes).toEqual({ fetchedAt: NOW, stale: false });
     expect(view.prefs).toEqual(DEFAULT_SETTINGS.tradingPrefs);
     expect(view.counts).toEqual({ ranked: 1, watched: 1 });
     expect(view.rows).toHaveLength(1);
@@ -5510,6 +5511,18 @@ describe('engines: GE trading', () => {
     settings.current = { ...DEFAULT_SETTINGS };
     await store.setManual(ID, { trading: { watchlist: [] } });
     expect((await engines.geTrading(ID)).rows[0].watched).toBe(false);
+  });
+
+  it('says whether the hourly volumes have arrived, and whether they are out of date', async () => {
+    const { engines, datasets, state } = trading();
+    delete datasets.data['prices-1h'];
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: null, stale: false });
+
+    datasets.data['prices-1h'] = tradingData()['prices-1h'];
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: false });
+
+    state.volumesStale = true;
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: true });
   });
 
   it('ranks again after a minute, so ages do not stand still while no prices arrive', async () => {

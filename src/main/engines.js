@@ -2053,7 +2053,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   }
 
   // → null (no such account) | { ironman: true } | { locked: true }
-  //   | { asOf, prices: { fetchedAt: ms|null, stale }, rows: [Opportunity], prefs, counts: { ranked, watched } }
+  //   | { asOf, prices: { fetchedAt: ms|null, stale }, volumes: { fetchedAt: ms|null, stale },
+  //       rows: [Opportunity], prefs, counts: { ranked, watched } }
+  // prices is the state of the latest prices, volumes that of the hourly figures (prices-1h).
   // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
   // here. The same object until the prices, the preferences or the watchlist change, or a minute passes.
   async function geTrading(accountId) {
@@ -2065,10 +2067,13 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const data = await read(TRADING_DATASETS);
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);
-    const stale = datasets.status().some((entry) => entry.name === 'prices' && entry.stale);
+    const status = datasets.status();
+    const isStale = (name) => status.some((entry) => entry.name === name && entry.stale);
+    const stale = isStale('prices');
+    const volumesStale = isStale('prices-1h');
     const now = Date.now();
     const key = JSON.stringify([
-      account.id, watchlist, prefs, stale, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
+      account.id, watchlist, prefs, stale, volumesStale, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
     ]);
     if (tradingCache?.key !== key) {
       const { rows, asOf } = rankOpportunities({
@@ -2081,7 +2086,14 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
         watchlist,
       });
       const counts = { ranked: rows.length, watched: rows.filter((row) => row.watched).length };
-      tradingCache = { key, view: { asOf, prices: { fetchedAt: fetchedAt(data.prices), stale }, rows, prefs, counts } };
+      tradingCache = { key, view: {
+        asOf,
+        prices: { fetchedAt: fetchedAt(data.prices), stale },
+        volumes: { fetchedAt: fetchedAt(data['prices-1h']), stale: volumesStale },
+        rows,
+        prefs,
+        counts,
+      } };
     }
     return tradingCache.view;
   }

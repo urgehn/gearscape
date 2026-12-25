@@ -78,6 +78,36 @@ describe('the dashboard', () => {
     expect(draw(data)).toContain('<tr class="getrade-row" data-item="12">');
   });
 
+  it('headlines the first row as the top pick only where its confidence is not low', () => {
+    expect(data.rows[0].confidence).not.toBe('low');
+    for (const confidence of ['high', 'medium']) {
+      const markup = draw({ ...data, rows: [{ ...data.rows[0], confidence }] });
+      expect(markup).toContain('Top pick, per cycle');
+      expect(markup).toMatch(/<div class="stat-val gold">/);
+    }
+    const weak = draw({ ...data, rows: data.rows.map((row) => ({ ...row, confidence: 'low' })) });
+    expect(weak).not.toContain('Top pick');
+    expect(weak).not.toContain('stat-val gold');
+    expect(weak).toContain('Best available, per cycle');
+    expect(weak).toContain('Low confidence');
+    expect(weak).not.toContain('is-top');
+  });
+
+  it('says the volumes are still loading, and headlines no row meanwhile', () => {
+    const partial = tradingAnswer(ITEMS, { volumesAt: null });
+    const markup = draw(partial);
+    expect(markup).toContain('Trade volumes are still loading');
+    expect(shownIds(markup)).toHaveLength(3);
+    expect(markup).not.toMatch(/Top pick|Best available|No data yet|No flips pass/);
+    // With nothing listed, that is still what is said: not that the filters let nothing through.
+    const empty = draw(tradingAnswer([], { volumesAt: null }));
+    expect(empty).toContain('Trade volumes are still loading');
+    expect(empty).not.toMatch(/No data yet|No flips pass/);
+    expect(draw(data)).not.toContain('still loading');
+    expect(draw(tradingAnswer([]))).not.toContain('still loading');
+    expect(draw(tradingAnswer([], { fetchedAt: null, volumesAt: null }))).not.toContain('volumes are still loading');
+  });
+
   it('keeps the order it is handed', () => {
     const reversed = { ...data, rows: data.rows.toReversed() };
     expect(shownIds(draw(reversed))).toEqual(reversed.rows.map((row) => row.id));

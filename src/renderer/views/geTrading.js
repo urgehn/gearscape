@@ -36,6 +36,8 @@ const IRONMAN_TITLE = 'Not available on Ironman accounts';
 const IRONMAN_TEXT = 'Ironman accounts cannot trade on the Grand Exchange, so there are no flips to show.';
 const NO_DATA_TITLE = 'No data yet';
 const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded yet. Check your connection, then use Update wiki data under Settings.';
+const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
+const VOLUMES_LOADING_TEXT = 'Until the hourly figures arrive, traded per hour reads 0 / 0, every item shows low confidence and the order means little.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
 const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Try another risk level, or look again later.';
 
@@ -57,6 +59,8 @@ const CONFIDENCE = { high: ['High', 'badge-green'], medium: ['Medium', 'badge-or
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const rowsOfData = (data) => (Array.isArray(data?.rows) ? data.rows : []);
 const sortOf = (state) => (SORTS.some(([key]) => key === state?.tradingSort) ? state.tradingSort : 'best');
+// The hourly figures have not arrived: the answer says so with no time of fetching.
+const volumesLoading = (data) => data?.volumes?.fetchedAt === null;
 const searchOf = (state) => (typeof state?.tradingSearch === 'string' ? state.tradingSearch.trim() : '');
 const percent = (fraction) => `${(fraction * 100).toFixed(1)}%`;
 const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp(value)}</span>`;
@@ -119,7 +123,8 @@ function listOf(data, state) {
     const typed = searchOf(state);
     if (typed !== '') return emptyState('No item matches', `Nothing in the list has "${typed}" in its name.`);
     if (state.watchedOnly === true) return emptyState('No watched items in this list', 'Your watched items do not pass the filters right now.');
-    return emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
+    // Not the filters' doing while volumes are missing; the notice above the controls says why.
+    return volumesLoading(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
   return html`<div class="getrade-table"><table class="data-table">${HEAD}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
@@ -129,17 +134,23 @@ function listOf(data, state) {
 
 const stat = (label, value, sub, tone = '') => html`<div class="stat-box"><div class="stat-label">${label}</div><div class="stat-val${tone}">${value}</div><div class="stat-sub">${sub}</div></div>`;
 
-// The top pick, how many there are, and how old the prices are. The age is that of the latest
+// The first row's profit, headlined as the top pick only where its confidence is not low. While the
+// volumes are loading the order says nothing, so no row is headlined.
+function headline(data) {
+  const best = rowsOfData(data)[0];
+  if (best === undefined || volumesLoading(data)) return '';
+  if (best.confidence !== 'low') return stat('Top pick, per cycle', exact(best.scenarioProfitPerCycle), best.name, ' gold');
+  return stat('Best available, per cycle', exact(best.scenarioProfitPerCycle), html`${best.name} <span class="badge badge-muted">Low confidence</span>`);
+}
+
+// The headline row, how many there are, and how old the prices are. The age is that of the latest
 // prices alone; the hourly and 5-minute figures are fetched on their own.
 function summary(data, now) {
   const rows = rowsOfData(data);
-  const best = rows[0];
   const fresh = data.prices.stale === true
     ? html`<span class="chip chip-old">Out of date</span> Check a price in game first.`
     : 'When they were last fetched';
-  return html`<div class="stats-grid">${
-    best === undefined ? '' : stat('Top pick, per cycle', exact(best.scenarioProfitPerCycle), best.name, ' gold')
-  }${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
+  return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
 }
 
 function controls(data, state) {
@@ -157,7 +168,10 @@ function controls(data, state) {
 
 function dashboard(data, state) {
   if (!Number.isFinite(data.prices?.fetchedAt) || data.mappingMissing === true) return html`<div class="stack getrade">${emptyState(NO_DATA_TITLE, NO_DATA_TEXT)}</div>`;
-  return html`<div class="stack getrade">${summary(data, state.now)}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
+  const loading = volumesLoading(data)
+    ? html`<div class="note-box" role="status"><strong>${VOLUMES_LOADING_TITLE}.</strong> ${VOLUMES_LOADING_TEXT}</div>`
+    : '';
+  return html`<div class="stack getrade">${summary(data, state.now)}${loading}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------
