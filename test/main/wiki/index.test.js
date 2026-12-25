@@ -1144,7 +1144,7 @@ describe('DATASETS', () => {
 
     const prices = await DATASETS.prices.load(http);
     expect(Object.keys(prices)).toHaveLength(1000);
-    expect(prices[1]).toEqual({ high: 800, low: 700 });
+    expect(prices[1]).toEqual({ high: 800, low: 700, highTime: 1, lowTime: 2 });
     expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
   });
 
