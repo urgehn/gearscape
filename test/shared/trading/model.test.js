@@ -87,6 +87,20 @@ describe('mergeTrading', () => {
     }
   });
 
+  it('drops only shadow-only entries over the cap when the ids overlap', () => {
+    const target = list(...range(1, MAX_WATCHLIST));
+    const shadow = list(entry(1, { note: 'shadow' }), entry(1000));
+    const once = mergeTrading(target, shadow);
+    expect(once).toEqual(target);
+    expect(mergeTrading(once, shadow)).toEqual(once);
+
+    const roomy = list(...range(1, MAX_WATCHLIST - 1));
+    const wider = list(entry(1000), entry(1), entry(1001));
+    const merged = mergeTrading(roomy, wider);
+    expect(merged).toEqual(list(entry(1001), ...roomy.watchlist));
+    expect(mergeTrading(merged, wider)).toEqual(merged);
+  });
+
   it('revives a missing side as empty', () => {
     expect(mergeTrading(undefined, a)).toEqual(a);
     expect(mergeTrading(a, undefined)).toEqual(a);

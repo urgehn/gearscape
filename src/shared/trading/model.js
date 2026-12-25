@@ -54,11 +54,11 @@ export function cleanTrading(value) {
 
 // Folds an `rsn:` account's trading state (shadow) into the hash account's (target). IDEMPOTENT: it
 // is re-run after a crash (accountStore.js), so it is a union by item id, never an append. Where both
-// hold an item, the target's entry wins whole. Shadow entries come first, so over the cap they are
-// the ones dropped before the target's.
+// hold an item, the target's entry wins whole, in the target's place. Only shadow-only entries go in
+// front, so over the cap nothing of the target's is ever dropped.
 export function mergeTrading(target, shadow) {
   const t = cleanTrading(target);
   const s = cleanTrading(shadow);
-  const own = new Map(t.watchlist.map((entry) => [entry.id, entry]));
-  return { watchlist: watchList([...s.watchlist.map((entry) => own.get(entry.id) ?? entry), ...t.watchlist]) };
+  const own = new Set(t.watchlist.map((entry) => entry.id));
+  return { watchlist: watchList([...s.watchlist.filter((entry) => !own.has(entry.id)), ...t.watchlist]) };
 }
