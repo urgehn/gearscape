@@ -51,6 +51,17 @@ const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
 const VOLUMES_LOADING_TEXT = 'Until the hourly figures arrive, traded per hour reads 0 / 0, every item shows low confidence and the order means little.';
 const VOLUMES_STALE_TITLE = 'Hourly volumes may be out of date';
 const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, and confidence are based on older data. The order and the volume filter use it too. Check again before you trade.';
+// Without current 5-minute averages the engine ranks nothing: they hold the buy and sell prices to
+// cautious levels. What is said of them, by averagesState().
+const AVERAGES_LABEL = '5-minute averages';
+const AVERAGES_NOTES = Object.freeze({
+  loading: Object.freeze(['The 5-minute averages are still loading', 'Flips are listed once they are in.']),
+  unavailable: Object.freeze(['The 5-minute averages are unavailable', 'They could not be fetched from the OSRS Wiki. GearScape tries again by itself.']),
+  stale: Object.freeze(['The 5-minute averages are out of date', 'Newer ones have not come in from the OSRS Wiki yet. GearScape tries again by itself.']),
+});
+const AVERAGES_WHY = 'Without them, buy and sell prices could look better than they are.';
+const PAUSED_TITLE = 'Flips are paused';
+const PAUSED_TEXT = 'They come back by themselves once there are current 5-minute averages.';
 // Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
 const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
@@ -80,6 +91,13 @@ const volumesLoading = (data) => (data?.volumes?.fetchedAt ?? null) === null;
 // The hourly figures arrived, but are past their time to live.
 const volumesStale = (data) => data?.volumes?.stale === true;
 const volumesOutdated = (data) => volumesStale(data) && !volumesLoading(data);
+// → 'ready' | 'loading' | 'unavailable' | 'stale'. An answer that says nothing of them reads as loading.
+function averagesState(data) {
+  const { fetchedAt = null, stale, failed } = data?.averages ?? {};
+  if (fetchedAt === null) return failed === true ? 'unavailable' : 'loading';
+  return stale === true ? 'stale' : 'ready';
+}
+const isPaused = (data) => averagesState(data) !== 'ready';
 const searchOf = (state) => (typeof state?.tradingSearch === 'string' ? state.tradingSearch.trim() : '');
 const percent = (fraction) => `${(fraction * 100).toFixed(1)}%`;
 const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp(value)}</span>`;
@@ -139,6 +157,7 @@ const head = (outdated) => html`<thead><tr><th>Rank</th><th>Item</th><th class="
 
 // The list under the controls. This is the part a search replaces.
 function listOf(data, state) {
+  if (isPaused(data)) return emptyState(PAUSED_TITLE, PAUSED_TEXT);
   const { found, shown } = pick(data, state);
   if (found === 0) {
     const typed = searchOf(state);
@@ -156,10 +175,11 @@ function listOf(data, state) {
 const stat = (label, value, sub, tone = '') => html`<div class="stat-box"><div class="stat-label">${label}</div><div class="stat-val${tone}">${value}</div><div class="stat-sub">${sub}</div></div>`;
 
 // The first row's profit, headlined as the top pick only where its confidence is not low. While the
-// volumes are loading the order says nothing, so no row is headlined.
+// volumes are loading the order says nothing, and while the flips are paused there is none, so no row
+// is headlined.
 function headline(data) {
   const best = rowsOfData(data)[0];
-  if (best === undefined || volumesLoading(data)) return '';
+  if (best === undefined || volumesLoading(data) || isPaused(data)) return '';
   if (best.confidence !== 'low') return stat('Top pick, per cycle', exact(best.scenarioProfitPerCycle), best.name, ' gold');
   return stat('Best available, per cycle', exact(best.scenarioProfitPerCycle), html`${best.name} <span class="badge badge-muted">Low confidence</span>`);
 }
@@ -170,14 +190,25 @@ function ageStat(label, { fetchedAt, stale }, now, advice) {
   return stat(label, formatAge(fetchedAt, now), sub);
 }
 
-// The headline row, how many there are, and how old the figures are. The latest prices and the
-// hourly volumes are fetched on their own, so each has an age of its own.
+// The state of the 5-minute averages: how old they are, or why there are none.
+function averagesStat(data, now) {
+  const state = averagesState(data);
+  if (state === 'loading') return stat(AVERAGES_LABEL, 'Loading…', 'Not fetched yet');
+  if (state === 'unavailable') return stat(AVERAGES_LABEL, 'Unavailable', 'The last try failed');
+  return ageStat(AVERAGES_LABEL, data.averages, now, 'Flips are paused.');
+}
+
+// The headline row, how many there are, and how old the figures are. The latest prices, the 5-minute
+// averages and the hourly volumes are fetched on their own, so each has an age of its own.
 function summary(data, now) {
   const rows = rowsOfData(data);
+  const flips = isPaused(data)
+    ? stat('Flips found', 'Paused', 'Waiting for 5-minute averages')
+    : stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax');
   const volumes = volumesLoading(data)
     ? stat('Hourly volumes', 'Loading…', 'Not fetched yet')
     : ageStat('Hourly volumes', data.volumes, now, 'Check volumes in game first.');
-  return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${ageStat('Latest prices', data.prices, now, 'Check a price in game first.')}${volumes}</div><div class="getrade-estimates">${ESTIMATES_TEXT}</div>`;
+  return html`<div class="stats-grid">${headline(data)}${flips}${ageStat('Latest prices', data.prices, now, 'Check a price in game first.')}${averagesStat(data, now)}${volumes}</div><div class="getrade-estimates">${ESTIMATES_TEXT}</div>`;
 }
 
 // A field shows what is typed into it and not yet applied, else the stored value. A fraction shown
@@ -205,15 +236,22 @@ function controls(data, state) {
   }</select></label>${watched}</div>${filters(data.prefs, state.filterDraft)}`;
 }
 
+const note = (title, text) => html`<div class="note-box" role="status"><strong>${title}.</strong> ${text}</div>`;
+
+// What to know before reading the list. While the flips are paused that is all there is to say: the
+// other two speak of the figures in the table.
+function notes(data) {
+  if (isPaused(data)) {
+    const [title, text] = AVERAGES_NOTES[averagesState(data)];
+    return note(title, `${text} ${AVERAGES_WHY}`);
+  }
+  if (volumesLoading(data)) return note(VOLUMES_LOADING_TITLE, VOLUMES_LOADING_TEXT);
+  return volumesOutdated(data) ? note(VOLUMES_STALE_TITLE, VOLUMES_STALE_TEXT) : '';
+}
+
 function dashboard(data, state) {
   if (!Number.isFinite(data.prices?.fetchedAt) || data.mappingMissing === true) return html`<div class="stack getrade">${emptyState(NO_DATA_TITLE, NO_DATA_TEXT)}</div>`;
-  const loading = volumesLoading(data)
-    ? html`<div class="note-box" role="status"><strong>${VOLUMES_LOADING_TITLE}.</strong> ${VOLUMES_LOADING_TEXT}</div>`
-    : '';
-  const outdated = volumesOutdated(data)
-    ? html`<div class="note-box" role="status"><strong>${VOLUMES_STALE_TITLE}.</strong> ${VOLUMES_STALE_TEXT}</div>`
-    : '';
-  return html`<div class="stack getrade">${summary(data, state.now)}${loading}${outdated}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
+  return html`<div class="stack getrade">${summary(data, state.now)}${notes(data)}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------
@@ -289,8 +327,9 @@ const view = {
       for (const field of ACCOUNT_FIELDS) delete state[field];
       state.accountId = accountId;
     }
-    // A row that is no longer listed is not open.
-    if (state.chart !== undefined && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
+    // A row that is no longer listed is not open. A pause lists none, and its rows come back.
+    const pausedHere = isRecord(answer?.averages) && isPaused(answer);
+    if (state.chart !== undefined && !pausedHere && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
     return markMissingData(api, answer);
   },
 
@@ -381,11 +420,15 @@ const view = {
     }])),
   },
 
-  // A smoke run searches for the first pick and clears the search again. Nothing is done where
-  // there are no rows: a locked app, or prices that have not arrived.
+  // A smoke run searches for the first pick and clears the search again. Nothing is done in a locked
+  // app or without the latest prices. A profile that holds those is a seeded one, which lists flips.
   async smoke(getContext) {
-    const first = rowsOfData(getContext().data)[0];
-    if (first === undefined) return;
+    const { data } = getContext();
+    const first = rowsOfData(data)[0];
+    if (first === undefined) {
+      if (Number.isFinite(data?.prices?.fetchedAt)) console.error(`The smoke steps of GE Trading failed: no flip is listed (5-minute averages: ${averagesState(data)})`);
+      return;
+    }
     view.inputs['trading-search'](getContext(), first.name);
     if (getContext().seen?.(SMOKE_TRADING_SIGHTS.row) !== true) console.error(`The smoke steps of GE Trading failed: "${first.name}" is not found by its name`);
     view.inputs['trading-search'](getContext(), '');

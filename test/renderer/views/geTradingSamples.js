@@ -5,7 +5,7 @@ import { rankOpportunities } from '../../../src/shared/trading/signals.js';
 import { MINUTE, NOW } from './samples.js';
 
 // items: [{ id, name, low, high, volume?, ageMs?, limit?, icon? }]
-export function tradingAnswer(items, { watched = [], stale = false, fetchedAt = NOW - 3 * MINUTE, volumesAt = NOW - 3 * MINUTE, volumesStale = false, prefs = TRADING_DEFAULTS, now = NOW } = {}) {
+export function tradingAnswer(items, { watched = [], stale = false, fetchedAt = NOW - 3 * MINUTE, volumesAt = NOW - 3 * MINUTE, volumesStale = false, averages = {}, prefs = TRADING_DEFAULTS, now = NOW } = {}) {
   const latest = {};
   const avg1h = {};
   const mapping = {};
@@ -15,9 +15,12 @@ export function tradingAnswer(items, { watched = [], stale = false, fetchedAt = 
     avg1h[id] = { avgLowPrice: low, avgHighPrice: high, lowPriceVolume: volume, highPriceVolume: volume };
     mapping[id] = { name, limit, icon };
   }
-  const { rows, asOf } = rankOpportunities({ latest, avg5m: {}, avg1h: volumesAt === null ? {} : avg1h, mapping, prefs, now, watchlist: watched.map((id) => ({ id })) });
+  // As the engine does it: nothing is ranked without current 5-minute averages.
+  const recent = { fetchedAt: NOW - 3 * MINUTE, stale: false, failed: false, ...averages };
+  const { rows: ranked, asOf } = rankOpportunities({ latest, avg5m: {}, avg1h: volumesAt === null ? {} : avg1h, mapping, prefs, now, watchlist: watched.map((id) => ({ id })) });
+  const rows = recent.fetchedAt === null || recent.stale ? [] : ranked;
   const counts = { ranked: rows.length, watched: rows.filter((row) => row.watched).length };
-  return { asOf, prices: { fetchedAt, stale }, volumes: { fetchedAt: volumesAt, stale: volumesStale }, rows, prefs, counts };
+  return { asOf, prices: { fetchedAt, stale }, averages: recent, volumes: { fetchedAt: volumesAt, stale: volumesStale }, rows, prefs, counts };
 }
 
 // A liquid fresh item, a thin one with a far wider spread, and one more.

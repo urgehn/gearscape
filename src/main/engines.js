@@ -100,8 +100,13 @@ const TRAVEL_PAGES = 'travel-pages';
 const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages'];
 const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
 const GOAL_READ = [...PROGRESS_READ, 'prices'];
-// The GE Trading Assistant ranks over the latest prices and the averages of the last 5 minutes and hour.
-const TRADING_DATASETS = ['mapping', 'prices', 'prices-5m', 'prices-1h'];
+// The GE Trading Assistant ranks over the latest prices and the averages of the last hour, and over
+// those of the last 5 minutes, without a current copy of which it ranks nothing. They run out every
+// 5 minutes, so it waits this long for a download of them: a list that is only being renewed then
+// stays on screen, and a slow answer does not hold up the page.
+const TRADING_DATASETS = ['mapping', 'prices', 'prices-1h'];
+const TRADING_AVERAGES = 'prices-5m';
+const TRADING_AVERAGES_WAIT_MS = 4000;
 // A ranking holds the ages of its trades, so it is made again this often even while no new prices arrive.
 const TRADING_RERANK_MS = 60 * 1000;
 // The groups of Next steps that hold steps to do; the fourth holds the goals of unknown state.
@@ -2062,21 +2067,24 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   }
 
   // → null (no such account) | { ironman: true } | { locked: true }
-  //   | { asOf, prices: { fetchedAt: ms|null, stale }, volumes: { fetchedAt: ms|null, stale },
-  //       rows: [Opportunity], prefs, counts: { ranked, watched } }
-  // prices is the state of the latest prices, volumes that of the hourly figures (prices-1h).
+  //   | { asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, stale, failed },
+  //       volumes: { fetchedAt: ms|null, stale }, rows: [Opportunity], prefs, counts: { ranked, watched } }
+  // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m; failed:
+  // the last try to fetch them did), volumes that of the hourly figures (prices-1h).
+  // The 5-minute averages hold the buy and sell prices to cautious levels. While there are none, or only
+  // old ones, rows is empty: a list without them would promise more than it should.
   // A stored copy of the latest prices without the times of the trades counts as none here, since
   // its age cannot be told, until the registry, which asks for a new copy at once, has one. Without
   // the latest prices fetchedAt is null and rows is empty: the averages alone are no list of flips.
   // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
-  // here. The same object until the prices, the preferences or the watchlist change, or a minute passes.
+  // here. The same object until the prices, their state, the preferences or the watchlist change, or a minute passes.
   async function geTrading(accountId) {
     const account = store.get(accountId);
     if (!account) return null;
     const refused = tradingRefusal(account);
     if (refused !== null) return refused;
 
-    const data = await read(TRADING_DATASETS);
+    const [data, recent] = await Promise.all([read(TRADING_DATASETS), datasets.get(TRADING_AVERAGES, { waitAtMostMs: TRADING_AVERAGES_WAIT_MS })]);
     if (!isCurrentPrices(data.prices?.value)) data.prices = null;
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);
@@ -2084,14 +2092,20 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     const isStale = (name) => status.some((entry) => entry.name === name && entry.stale);
     const stale = data.prices !== null && isStale('prices');
     const volumesStale = isStale('prices-1h');
+    const averages = {
+      fetchedAt: fetchedAt(recent),
+      stale: isStale(TRADING_AVERAGES),
+      failed: status.some((entry) => entry.name === TRADING_AVERAGES && (entry.error ?? null) !== null),
+    };
+    const ranks = data.prices !== null && averages.fetchedAt !== null && !averages.stale;
     const now = Date.now();
     const key = JSON.stringify([
-      account.id, watchlist, prefs, stale, volumesStale, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
+      account.id, watchlist, prefs, stale, volumesStale, averages, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
     ]);
     if (tradingCache?.key !== key) {
-      const { rows, asOf } = data.prices === null ? { rows: [], asOf: now } : rankOpportunities({
+      const { rows, asOf } = !ranks ? { rows: [], asOf: now } : rankOpportunities({
         latest: data.prices.value,
-        avg5m: data['prices-5m']?.value,
+        avg5m: recent.value,
         avg1h: data['prices-1h']?.value,
         mapping: data.mapping?.value,
         prefs,
@@ -2102,6 +2116,7 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
       tradingCache = { key, view: {
         asOf,
         prices: { fetchedAt: fetchedAt(data.prices), stale },
+        averages,
         volumes: { fetchedAt: fetchedAt(data['prices-1h']), stale: volumesStale },
         rows,
         prefs,

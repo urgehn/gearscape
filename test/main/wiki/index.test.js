@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCache } from '../../../src/main/cache.js';
 import { createHttp } from '../../../src/main/http.js';
 import { WikiError } from '../../../src/main/wiki/api.js';
@@ -170,6 +170,54 @@ describe('createDatasets: get', () => {
     expect(emit).toHaveBeenCalledWith('data-status', datasets.status());
     expect(await datasets.get('alpha', { wait: false })).toEqual({ value: 'alpha-new', fetchedAt: T0 });
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  // A caller to whom an old copy is of no use (the 5-minute averages of GE Trading): it waits for the
+  // running download, with or without a copy at hand, but not for longer than it says.
+  describe('a caller that waits for a while', () => {
+    const old = { value: 'alpha-old', fetchedAt: T0 - 1000 };
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([['an old copy', { alpha: old }, old], ['no copy', {}, null]])('gets the new copy where it comes in time, over %s', async (_label, cached) => {
+      const { datasets, release, load } = setupHeld({ cached });
+      const getting = datasets.get('alpha', { waitAtMostMs: 4000 });
+      await vi.advanceTimersByTimeAsync(3999);
+      release('alpha-new');
+
+      expect(await getting).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each([['an old copy', { alpha: old }, old], ['no copy', {}, null]])('gets what is held where it does not, over %s, and the download runs on', async (_label, cached, held) => {
+      const { datasets, release, load } = setupHeld({ cached });
+      const getting = datasets.get('alpha', { waitAtMostMs: 4000 });
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(await getting).toEqual(held);
+
+      release('alpha-new');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(await datasets.get('alpha', { waitAtMostMs: 4000 })).toEqual({ value: 'alpha-new', fetchedAt: T0 });
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait for a copy that is fresh, nor in the pause after a failure', async () => {
+      const load = vi.fn().mockResolvedValueOnce('good').mockRejectedValue(new Error('offline'));
+      const { datasets, clock } = setup({ defs: { alpha: { ttlMs: 1000, load } } });
+      const good = { value: 'good', fetchedAt: T0 };
+      expect(await datasets.get('alpha', { waitAtMostMs: 4000 })).toEqual(good);
+      expect(await datasets.get('alpha', { waitAtMostMs: 4000 })).toEqual(good);
+      clock.now = T0 + 1000;
+      expect(await datasets.get('alpha', { waitAtMostMs: 4000 })).toEqual(good);
+      expect(await datasets.get('alpha', { waitAtMostMs: 4000 })).toEqual(good);
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    });
   });
 
   it('loading(name) says whether a download of the dataset runs now, so a view can say it is still downloading', async () => {

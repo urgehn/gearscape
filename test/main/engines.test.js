@@ -5433,8 +5433,9 @@ describe('engines: GE trading', () => {
 
   function trading({ stored = watching(), unlocked = true, tradingPrefs, getJson } = {}) {
     const data = tradingData();
-    const state = { stale: false, volumesStale: false };
-    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(() => [{ name: 'prices', stale: state.stale }, { name: 'prices-1h', stale: state.volumesStale }]) };
+    const state = { stale: false, volumesStale: false, averagesStale: false, averagesError: null };
+    const status = () => [{ name: 'prices', stale: state.stale }, { name: 'prices-5m', stale: state.averagesStale, error: state.averagesError }, { name: 'prices-1h', stale: state.volumesStale }];
+    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(status) };
     const store = fakeStore(stored);
     const current = { ...DEFAULT_SETTINGS, ...(tradingPrefs ? { tradingPrefs } : {}) };
     const settings = { current, get: () => settings.current };
@@ -5487,6 +5488,7 @@ describe('engines: GE trading', () => {
 
     expect(view.asOf).toBe(NOW);
     expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+    expect(view.averages).toEqual({ fetchedAt: NOW, stale: false, failed: false });
     expect(view.volumes).toEqual({ fetchedAt: NOW, stale: false });
     expect(view.prefs).toEqual(DEFAULT_SETTINGS.tradingPrefs);
     expect(view.counts).toEqual({ ranked: 1, watched: 1 });
@@ -5527,6 +5529,65 @@ describe('engines: GE trading', () => {
 
     state.volumesStale = true;
     expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: true });
+  });
+
+  // The averages of the last 5 minutes hold the buy and sell prices to cautious levels (signals.js). Without
+  // a current copy there is no list, rather than one of less cautious prices.
+  describe('without current 5-minute averages', () => {
+    const NOTHING = { rows: [], counts: { ranked: 0, watched: 0 } };
+
+    it('ranks nothing while they have not arrived, and says whether a try failed', async () => {
+      const { engines, datasets, state } = trading();
+      delete datasets.data['prices-5m'];
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: null, stale: false, failed: false } });
+
+      state.averagesError = 'offline';
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: null, stale: false, failed: true } });
+    });
+
+    it('ranks nothing while they are out of date, and again once they are not', async () => {
+      const { engines, datasets, state } = trading();
+      const before = await engines.geTrading(ID);
+      expect(before.rows).toHaveLength(1);
+
+      state.averagesStale = true;
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: NOW, stale: true, failed: false } });
+
+      state.averagesStale = false;
+      datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW + 1 };
+      const after = await engines.geTrading(ID);
+      expect(after.averages).toEqual({ fetchedAt: NOW + 1, stale: false, failed: false });
+      expect(after.rows).toEqual(before.rows);
+    });
+
+    it('leaves the state of the latest prices and of the hourly volumes as it is', async () => {
+      const { engines, datasets, state } = trading();
+      delete datasets.data['prices-5m'];
+      for (const [stale, volumesStale] of [[false, false], [true, false], [false, true]]) {
+        Object.assign(state, { stale, volumesStale });
+        expect(await engines.geTrading(ID)).toMatchObject({ prices: { fetchedAt: NOW, stale }, volumes: { fetchedAt: NOW, stale: volumesStale } });
+      }
+    });
+
+    it('goes on ranking where the latest prices or the hourly volumes are the ones out of date', async () => {
+      const { engines, state } = trading();
+      Object.assign(state, { stale: true, volumesStale: true });
+      expect(await engines.geTrading(ID)).toMatchObject({ averages: { stale: false }, counts: { ranked: 1 } });
+    });
+
+    // An item that did not trade in the window is not in a sound answer.
+    it('ranks an item that a sound answer holds no average of', async () => {
+      const { engines, datasets } = trading();
+      datasets.data['prices-5m'] = { value: { 2: { avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 1 } }, fetchedAt: NOW };
+      expect((await engines.geTrading(ID)).rows.map((row) => row.id)).toEqual([WHIP]);
+    });
+
+    it('waits a moment for them, and for them alone', async () => {
+      const { engines, datasets } = trading();
+      await engines.geTrading(ID);
+      const waits = Object.fromEntries(datasets.get.mock.calls.map(([name, options]) => [name, options?.waitAtMostMs]));
+      expect(waits).toEqual({ mapping: undefined, prices: undefined, 'prices-1h': undefined, 'prices-5m': 4000 });
+    });
   });
 
   // A copy of the latest prices that a build before this one stored: young, and without the times

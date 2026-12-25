@@ -287,6 +287,89 @@ describe('the freshness of the hourly volumes', () => {
   });
 });
 
+// Without current 5-minute averages the engine ranks nothing. The page says so, and does not make it
+// read as a list without flips.
+describe('the state of the 5-minute averages', () => {
+  const statOf = (markup, label) => markup.match(new RegExp(`<div class="stat-label">${label}</div>.*?<div class="stat-sub">.*?</div>`, 's'))?.[0] ?? '';
+  const STATES = [
+    ['loading', { fetchedAt: null }, 'The 5-minute averages are still loading', 'Loading…'],
+    ['unavailable', { fetchedAt: null, failed: true }, 'The 5-minute averages are unavailable', 'Unavailable'],
+    ['out of date', { fetchedAt: NOW - 12 * MINUTE, stale: true }, 'The 5-minute averages are out of date', '12 min ago'],
+    ['out of date after a failure', { fetchedAt: NOW - 12 * MINUTE, stale: true, failed: true }, 'The 5-minute averages are out of date', '12 min ago'],
+  ];
+  const TITLES = [...new Set(STATES.map(([, , title]) => title))];
+
+  it('shows their age beside the others, and no warning, while they are current', () => {
+    const markup = draw(tradingAnswer(ITEMS, { averages: { fetchedAt: NOW - 2 * MINUTE } }));
+    expect(statOf(markup, '5-minute averages')).toContain('>2 min ago<');
+    expect(statOf(markup, '5-minute averages')).not.toContain('chip-old');
+    expect(statOf(markup, 'Latest prices')).toContain('>3 min ago<');
+    expect(markup).not.toMatch(/paused/i);
+    for (const title of TITLES) expect(markup).not.toContain(title);
+  });
+
+  it.each(STATES)('%s: warns, pauses the flips and headlines none', (_label, averages, title, value) => {
+    // Rows that came along would still not be shown.
+    for (const rows of [[], tradingAnswer(ITEMS).rows]) {
+      const markup = draw({ ...tradingAnswer(ITEMS, { averages }), rows });
+      expect(markup).toMatch(new RegExp(`<div class="note-box" role="status"><strong>${title}\\.</strong>`));
+      expect(TITLES.filter((each) => markup.includes(each))).toEqual([title]);
+      expect(statOf(markup, '5-minute averages')).toContain(value);
+      expect(statOf(markup, 'Flips found')).toContain('>Paused<');
+      expect(markup).toContain('Flips are paused');
+      expect(shownIds(markup)).toEqual([]);
+      expect(markup).not.toMatch(/Top pick|Best available|No flips pass|No data yet|No item matches|No watched items/);
+    }
+  });
+
+  it('marks them alone as old, whatever the state of the others', () => {
+    const old = (markup) => ['Latest prices', '5-minute averages', 'Hourly volumes'].map((label) => statOf(markup, label).includes('chip-old'));
+    const averages = { fetchedAt: NOW - 12 * MINUTE, stale: true };
+    expect(old(draw(tradingAnswer(ITEMS, { averages })))).toEqual([false, true, false]);
+    expect(old(draw(tradingAnswer(ITEMS, { averages, volumesStale: true })))).toEqual([false, true, true]);
+    expect(old(draw(tradingAnswer(ITEMS, { stale: true })))).toEqual([true, false, false]);
+  });
+
+  it('speaks of no figure in the table while there is none', () => {
+    for (const volumes of [{ volumesAt: null }, { volumesStale: true }]) {
+      const markup = draw(tradingAnswer(ITEMS, { averages: { fetchedAt: null }, ...volumes }));
+      expect(markup).not.toMatch(/Trade volumes are still loading|Hourly volumes may be out of date/);
+    }
+  });
+
+  it('keeps the filters in reach, and says paused whatever is searched for or watched', () => {
+    const answer = tradingAnswer(ITEMS, { averages: { fetchedAt: null } });
+    for (const state of [{ tradingSearch: 'whip' }, { watchedOnly: true }]) {
+      const markup = draw(answer, state);
+      expect(markup).toContain('data-input="trading-risk"');
+      expect(markup).toContain('Flips are paused');
+      expect(markup).not.toMatch(/No item matches|No watched items/);
+    }
+    const ctx = fakeContext(vi, { data: answer, state: { now: NOW } });
+    geTrading.inputs['trading-search'](ctx, 'whip');
+    expect(toString(ctx.patch.mock.calls[0][1])).toContain('Flips are paused');
+  });
+
+  it('takes an answer that says nothing of them for one without them', () => {
+    const data = tradingAnswer(ITEMS);
+    delete data.averages;
+    const markup = draw(data);
+    expect(markup).toContain(TITLES[0]);
+    expect(shownIds(markup)).toEqual([]);
+  });
+
+  it('keeps the open chart through a pause, and drops it where its row is no longer listed', async () => {
+    const api = (answer) => ({ accounts: { state: async () => ({ activeId: 'a' }) }, geTrading: { get: async () => answer }, data: { status: async () => [] } });
+    const state = { accountId: 'a', chart: { id: 4151, lookback: '24h' } };
+    await geTrading.load(api(tradingAnswer(ITEMS, { averages: { stale: true } })), state);
+    expect(state.chart).toEqual({ id: 4151, lookback: '24h' });
+    await geTrading.load(api(tradingAnswer(ITEMS)), state);
+    expect(state.chart).toBeDefined();
+    await geTrading.load(api(tradingAnswer(ITEMS.filter(({ id }) => id !== 4151))), state);
+    expect(state.chart).toBeUndefined();
+  });
+});
+
 describe('what the figures are said to be', () => {
   const markup = draw(tradingAnswer(ITEMS));
   const titleOf = (heading) => markup.match(new RegExp(`<th[^>]*title="([^"]*)">${heading}`))?.[1] ?? '';
@@ -502,6 +585,17 @@ describe('the smoke steps', () => {
     await geTrading.smoke(() => ctx);
     expect(ctx.patch).toHaveBeenCalledTimes(2);
     expect(ctx.state.tradingSearch).toBe('');
+  });
+
+  // The prices of a seeded run are there and current, so a list without rows is a fault.
+  it('reports a list without rows where there are prices', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const answer of [tradingAnswer(ITEMS, { averages: { stale: true } }), tradingAnswer([])]) await geTrading.smoke(() => fakeContext(vi, { data: answer }));
+    expect(said).toHaveBeenCalledTimes(2);
+    said.mockClear();
+    await geTrading.smoke(() => fakeContext(vi, { data: tradingAnswer([], { fetchedAt: null }) }));
+    expect(said).not.toHaveBeenCalled();
+    said.mockRestore();
   });
 
   it('does nothing without rows', async () => {

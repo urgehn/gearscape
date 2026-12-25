@@ -60,6 +60,17 @@ const isRejected = (err) => err instanceof WikiError && (err.kind === 'invalid' 
 
 const messageOf = (err) => (err instanceof Error ? err.message : String(err));
 
+// Resolves once `promise` has settled or `ms` have passed. `promise` must not reject.
+function atMost(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    promise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export const DATASETS = {
   mapping: {
     ttlMs: DAY_MS,
@@ -323,7 +334,10 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   // wait: false is for a caller that has something to show without the dataset (Getting there,
   // which travel-pages, the largest download and the last one asked for at start, only adds to):
   // it is answered with what is held now, null during a first download, which runs on.
-  async function get(name, { wait = true } = {}) {
+  // waitAtMostMs is for a caller to whom an old copy is of no use (the 5-minute averages of GE
+  // Trading): it waits for a download that runs, whether or not a copy is held, but no longer than
+  // this, and is then answered with what is held.
+  async function get(name, { wait = true, waitAtMostMs = null } = {}) {
     const state = stateOf(name);
     await prime(name, state);
     if (!isFresh(name, state) && !isPausedAfterFailure(state)) {
@@ -333,7 +347,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       // again. Waiting here would hold a view on "Loading" for as long as a
       // failing network takes to give up. Only a caller with nothing to show
       // waits. `loading` never rejects, so leaving it alone is safe.
-      if (!state.entry && wait) await loading;
+      if (waitAtMostMs !== null) await atMost(loading, waitAtMostMs);
+      else if (!state.entry && wait) await loading;
     }
     return state.entry ? { value: state.entry.value, fetchedAt: state.entry.fetchedAt } : null;
   }
