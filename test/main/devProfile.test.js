@@ -1,10 +1,10 @@
 // The profile a development run can be given (src/main/devProfile.js), over real folders in the
 // system's temp folder and a stand-in for Electron's app.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { PROFILE_ENV, PROFILE_MARK, profileReport, useDevProfile } from '../../src/main/devProfile.js';
+import { APP_FOLDER, PROFILE_ENV, PROFILE_MARK, isInstalledBuild, profileReport, useDevProfile } from '../../src/main/devProfile.js';
 
 const WINDOWS = process.platform === 'win32';
 
@@ -30,13 +30,13 @@ describe('the profile of a development run', () => {
   });
 
   // Electron's app, as far as this goes: setPath() throws for a folder that is not there, as the real one does.
-  function fakeApp({ isPackaged = false } = {}) {
+  function fakeApp({ isPackaged = false, name = 'GearScape' } = {}) {
     const paths = { appData: path.join(home, 'Roaming'), userData: normal, sessionData: normal };
     const set = [];
     return {
       isPackaged,
       set,
-      getName: () => 'GearScape',
+      getName: () => name,
       getPath: (name) => paths[name],
       setPath(name, dir) {
         if (!existsSync(dir)) throw new Error('Failed to set path');
@@ -98,6 +98,26 @@ describe('the profile of a development run', () => {
     expect(readdirSync(base).sort()).toEqual(['home', 'source']);
   });
 
+  // ELECTRON_FORCE_IS_PACKAGED makes a run from source say that it is packaged. Electron's own marker of
+  // a run that was handed an app (process.defaultApp) tells the two apart.
+  describe('a run from source that is told to act as a packaged build', () => {
+    const forced = (asked, app = fakeApp({ isPackaged: true })) => useDevProfile({ app, env: { [PROFILE_ENV]: asked }, homedir: home, sourceDir: source, defaultApp: true });
+
+    it('is no installed build', () => {
+      expect(isInstalledBuild(fakeApp({ isPackaged: true }), undefined)).toBe(true);
+      expect(isInstalledBuild(fakeApp({ isPackaged: true }), true)).toBe(false);
+      expect(isInstalledBuild(fakeApp(), true)).toBe(false);
+      expect(isInstalledBuild(fakeApp(), undefined)).toBe(false);
+    });
+
+    it('takes the folder it is given, or is refused, as any development run', () => {
+      const dir = path.join(base, 'first-use');
+      expect(forced(dir)).toBe(dir);
+      expect(() => forced('first-use')).toThrow(/GEARSCAPE_USER_DATA_DIR/);
+      expect(() => forced(normal)).toThrow(/normal GearScape profile/);
+    });
+  });
+
   it.each([
     ['nothing', ''],
     ['blanks', '   '],
@@ -118,11 +138,19 @@ describe('the profile of a development run', () => {
     ['a network folder', '\\\\server\\share\\first-use'],
     ['a device path', '\\\\?\\C:\\first-use'],
     ['quotes that came along', '"C:\\first-use"'],
-    ['a variable that was not filled in', 'C:\\$env:LOCALAPPDATA\\first-use'],
-    ['a name Windows would shorten', 'C:\\first-use.'],
-    ['a name Windows would shorten, on its way', 'C:\\first \\use'],
   ])('refuses %s', (_label, asked) => {
     expectRefused(asked, /GEARSCAPE_USER_DATA_DIR/);
+  });
+
+  it.runIf(WINDOWS).each([
+    ['a variable that was not filled in', '$env:LOCALAPPDATA\\first-use'],
+    ['a name Windows keeps for a device', 'first-use\\NUL'],
+    ['a name Windows keeps for a device, with an ending', 'com1.txt\\first-use'],
+    ['a name Windows would shorten', 'first-use.'],
+    ['a name Windows would shorten, on its way', 'first \\use'],
+  ])('refuses a folder with %s', (_label, asked) => {
+    expectRefused(`${base}\\${asked}`, /GEARSCAPE_USER_DATA_DIR (?!cannot be used)/);
+    expect(readdirSync(base).sort()).toEqual(['home', 'source']);
   });
 
   it('refuses the root of a drive', () => {
@@ -140,6 +168,31 @@ describe('the profile of a development run', () => {
 
     expect(() => use(normal, app)).toThrow(/normal GearScape profile/);
     expect(existsSync(normal)).toBe(false);
+  });
+
+  // `electron dist/main/index.js` leaves the app the name Electron.
+  it('knows the normal profile whatever name the app was started under', () => {
+    const app = fakeApp({ name: 'Electron' });
+    expect(() => use(path.join(normal, 'inside'), app)).toThrow(/normal GearScape profile/);
+    expect(existsSync(path.join(normal, 'inside'))).toBe(false);
+    expect(profileReport({ app, dir: null })).toMatch(/NORMAL profile/);
+
+    app.setPath('userData', source);
+    app.setPath('sessionData', source);
+    expect(profileReport({ app, dir: null })).not.toMatch(/NORMAL profile/);
+  });
+
+  it('goes by the name the app is installed under', () => {
+    const file = (name) => readFileSync(new URL(`../../${name}`, import.meta.url), 'utf8');
+    expect(JSON.parse(file('package.json')).productName).toBe(APP_FOLDER);
+    expect(file('electron-builder.yml')).toMatch(new RegExp(`^productName: ${APP_FOLDER}$`, 'm'));
+  });
+
+  it.runIf(WINDOWS)('refuses a drive that leads to a network folder', () => {
+    const realPathOf = (dir) => dir.replace(/^z:/i, '\\\\localhost\\C$');
+    const app = fakeApp();
+    expect(() => useDevProfile({ app, env: { [PROFILE_ENV]: 'Z:\\first-use' }, homedir: home, sourceDir: source, realPathOf })).toThrow(/network/);
+    expect(app.set).toEqual([]);
   });
 
   it.runIf(WINDOWS)('refuses the normal profile in other letters', () => {
@@ -227,6 +280,15 @@ describe('the profile of a development run', () => {
 
       expect(lines(app, null)).toContain(`  userData:    ${source}`);
       expect(() => use(path.join(base, 'first-use'), app)).toThrow(/GEARSCAPE_USER_DATA_DIR cannot be used/);
+    });
+
+    it('knows the normal profile through a link', () => {
+      const link = path.join(base, 'link');
+      symlinkSync(normal, link, 'junction');
+      const app = fakeApp();
+      app.setPath('userData', link);
+      app.setPath('sessionData', link);
+      expect(lines(app, null)[0]).toMatch(/NORMAL profile/);
     });
 
     it('does not call a folder the normal profile that Electron was given another way', () => {

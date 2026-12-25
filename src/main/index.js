@@ -22,7 +22,7 @@ import { tables } from '../shared/data/index.js';
 // The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
 import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
-import { profileReport, useDevProfile } from './devProfile.js';
+import { isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
@@ -134,7 +134,7 @@ let profileRefused = false;
 if (smokeCheck === null) {
   try {
     const dir = useDevProfile({ app, env: process.env, homedir: os.homedir(), sourceDir: path.resolve(__dirname, '../..') });
-    if (!app.isPackaged) console.log(profileReport({ app, dir }));
+    if (!isInstalledBuild(app)) console.log(profileReport({ app, dir }));
   } catch (error) {
     console.error(error.message);
     profileRefused = true;

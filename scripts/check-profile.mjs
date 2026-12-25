@@ -5,7 +5,8 @@
 // Every run gets a made-up home folder in the system temp folder, with a stand-in for the normal
 // profile and a RuneLite folder cut from the test fixtures, so nothing real can be read or changed.
 // The runs that are to fill a profile ask the wiki for its data, as any start does; the others have
-// no network. It leaves a production build in dist/. The last line is PROFILE OK or PROFILE FAIL.
+// no network. On Windows one of them is a real packaged build, made in the temp folder and published
+// nowhere. It leaves a production build in dist/. The last line is PROFILE OK or PROFILE FAIL.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,9 +14,10 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PROFILE_ENV } from '../src/main/devProfile.js';
+import { APP_FOLDER, PROFILE_ENV } from '../src/main/devProfile.js';
 
 const LIMIT_MS = 90000;
+const WINDOWS = process.platform === 'win32';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const electronPath = createRequire(import.meta.url)('electron');
 const base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'gearscape-check-profile-')));
@@ -38,7 +40,7 @@ function digest(dir) {
 function makeHome(name) {
   const home = path.join(base, name, 'home');
   const roaming = path.join(home, 'AppData', 'Roaming');
-  const normal = path.join(roaming, 'GearScape');
+  const normal = path.join(roaming, APP_FOLDER);
   mkdirSync(normal, { recursive: true });
   mkdirSync(path.join(home, 'AppData', 'Local'));
   writeFileSync(path.join(normal, 'settings.json'), '{}');
@@ -50,8 +52,16 @@ function makeHome(name) {
   return { home, roaming, normal, env, dir: path.join(base, name, 'first-use') };
 }
 
+// Windows looks the folder for application data up in the registry, where it follows the home folder
+// unless it was moved. A run without the variable would then open the real profile.
+function followsHome({ roaming, env }) {
+  if (!WINDOWS) return true;
+  const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', "[Environment]::GetFolderPath('ApplicationData')"], { env, encoding: 'utf8' });
+  return stdout.trim().toLowerCase() === roaming.toLowerCase();
+}
+
 function killTree(child) {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  if (WINDOWS) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
   else child.kill('SIGTERM');
 }
 
@@ -104,14 +114,36 @@ async function filled(name, command, args) {
   ];
 }
 
-// A packaged build, as far as app.isPackaged says it: Electron answers true with this variable set.
-async function packaged() {
-  const { normal, env, dir } = makeHome('packaged');
-  const { output } = await run(electronPath, ['.', OFFLINE], { ...env, [PROFILE_ENV]: dir, ELECTRON_FORCE_IS_PACKAGED: '1' }, () => has(normal, 'Local State'));
+// A packaged build, as the installer would hold it. → the path of its program, or null
+function makePackage() {
+  const out = path.join(base, 'packaged-build');
+  const builder = path.join(root, 'node_modules', 'electron-builder', 'cli.js');
+  spawnSync(process.execPath, [builder, '--win', '--dir', '--publish', 'never', `-c.directories.output=${out}`, '-c.npmRebuild=false'], { cwd: root, stdio: 'ignore' });
+  const program = path.join(out, 'win-unpacked', `${APP_FOLDER}.exe`);
+  return existsSync(program) ? program : null;
+}
+
+// It does not look at the variable, whether what it holds could be used or not.
+async function packaged(name, program, asked) {
+  if (program === null) return [['the build was packaged', false]];
+  const { normal, env, dir } = makeHome(name);
+  const { output } = await run(program, [OFFLINE], { ...env, [PROFILE_ENV]: asked ?? dir }, () => has(normal, 'Local State'));
   return [
     ['the folder is not made', !existsSync(dir)],
     ['the run uses the normal profile', has(normal, 'Local State')],
-    ['nothing is said of a development run', !output.includes('development run')],
+    ['nothing is said of a development run', !output.includes('development run') && !output.includes(PROFILE_ENV)],
+  ];
+}
+
+// A run from source that Electron is told to call packaged is still a development run.
+async function forced() {
+  const { roaming, env, dir } = makeHome('forced');
+  const before = digest(roaming);
+  const { output } = await run(electronPath, ['.', OFFLINE], { ...env, [PROFILE_ENV]: dir, ELECTRON_FORCE_IS_PACKAGED: '1' }, () => has(dir, 'Local State'));
+  return [
+    ['prints the folder as userData and sessionData', says(output, dir)],
+    ['the folder is in use', has(dir, 'Local State')],
+    ['the normal profile is untouched', digest(roaming) === before],
   ];
 }
 
@@ -145,13 +177,26 @@ async function main() {
       console.log(`${ok ? 'ok  ' : 'FAIL'} [${name}] ${what}`);
     }
   };
-  // The launcher builds for development, so it goes first and alone; the build after it is the one that stays.
+  if (!followsHome(makeHome('lookup'))) {
+    console.log('PROFILE FAIL: the application data folder of this computer was moved, so a made-up home cannot stand in for it');
+    process.exitCode = 1;
+    return;
+  }
+  // The launcher builds for development, so it goes first and alone; the build after it is the one that
+  // stays. It finds a build from before, which knows nothing of the variable, and must not start it.
+  mkdirSync(path.join(root, 'dist', 'main'), { recursive: true });
+  writeFileSync(path.join(root, 'dist', 'main', 'index.js'), "console.log('AN OLD BUILD'); process.exit(0);\n");
   report('npm start', await filled('launcher', process.execPath, [path.join(root, 'scripts', 'dev.mjs')]));
   const built = spawnSync('npm run build', { cwd: root, stdio: 'ignore', shell: true });
   report('build', [['the production build', built.status === 0]]);
+  const program = WINDOWS ? makePackage() : null;
   const runs = {
     'electron .': filled('electron', electronPath, ['.']),
-    packaged: packaged(),
+    ...(WINDOWS && {
+      'packaged build': packaged('packaged', program),
+      'packaged build, a relative folder': packaged('packaged-relative', program, 'first-use'),
+    }),
+    'electron . called packaged': forced(),
     'no variable': normalRun(),
     'the normal profile': refused('refused-normal', ({ normal }) => normal),
     'a relative folder': refused('refused-relative', () => 'first-use'),

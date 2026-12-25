@@ -283,6 +283,6 @@ describe('the profile of a development run in src/main/index.js', () => {
   });
 
   it('is told by a development run alone', () => {
-    expect(main()).toMatch(/if \(!app\.isPackaged\) console\.log\(profileReport\(/);
+    expect(main()).toMatch(/if \(!isInstalledBuild\(app\)\) console\.log\(profileReport\(/);
   });
 });
