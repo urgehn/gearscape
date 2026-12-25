@@ -130,6 +130,17 @@ npm test         # the test suite (Vitest)
 npm run make     # build the Windows installer into out/make/
 ```
 
+A development run uses the profile of the installed app: its settings, accounts and licence. To keep
+the two apart, give it a new or empty folder of its own, as a full path:
+
+```powershell
+$env:GEARSCAPE_USER_DATA_DIR = "$env:LOCALAPPDATA\GearScape-Development"
+npm start
+```
+
+It prints the folders it uses at its start, and does not start where the folder is no safe choice.
+An installed build does not look at the variable.
+
 ## Not affiliated with Jagex
 
 GearScape is a fan-made tool. It isn't made by, endorsed by, or associated with Jagex, and Old

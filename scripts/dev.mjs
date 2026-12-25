@@ -23,7 +23,8 @@ const waitForBuild = setInterval(() => {
   if (electron !== null || !existsSync(mainBundle)) return;
   clearInterval(waitForBuild);
   // `electron .` reads the root package.json (main: dist/main/index.js), so the app is named
-  // GearScape and uses the same userData folder as production.
+  // GearScape and uses the same userData folder as production, unless GEARSCAPE_USER_DATA_DIR
+  // names another (src/main/devProfile.js). The environment is passed on as it is.
   electron = spawn(electronPath, ['.'], { cwd: root, stdio: 'inherit' });
   electron.on('exit', (code) => {
     webpack.kill();

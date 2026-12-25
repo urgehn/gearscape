@@ -22,6 +22,7 @@ import { tables } from '../shared/data/index.js';
 // The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
 import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
+import { profileReport, useDevProfile } from './devProfile.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
@@ -124,6 +125,19 @@ if (isSmokeRun(process.argv, process.env)) {
   // decoded: the renderer would wait for its logo until the run times out. Whether the window
   // is covered depends on what else is on the screen, which must not decide the verdict.
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+}
+
+// The profile of a development run (devProfile.js; __dirname is dist/main). Settled here, before
+// anything reads a path of the app and before the single-instance lock at the end of this file.
+let profileRefused = false;
+if (smokeCheck === null) {
+  try {
+    const dir = useDevProfile({ app, env: process.env, homedir: os.homedir(), sourceDir: path.resolve(__dirname, '../..') });
+    if (!app.isPackaged) console.log(profileReport({ app, dir }));
+  } catch (error) {
+    console.error(error.message);
+    profileRefused = true;
+  }
 }
 
 // One honest User-Agent for every request the app makes, set before any window exists.
@@ -454,7 +468,10 @@ function start() {
 // Only one running copy at a time: a second quits at once and leaves the first
 // in charge. (NSIS, unlike Squirrel, passes no install/uninstall arguments that
 // the app would otherwise have to handle and quit for.)
-if (!app.requestSingleInstanceLock()) {
+if (profileRefused) {
+  // At once, before Chromium opens the normal profile.
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   start();
