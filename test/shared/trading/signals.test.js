@@ -1,0 +1,297 @@
+import { describe, expect, it } from 'vitest';
+import { rankOpportunities } from '../../../src/shared/trading/signals.js';
+import { netSell, roi, scenarioProfit } from '../../../src/shared/ge.js';
+import { MINUTE, NOW, SECOND, avg, inputs, prefs } from './data.js';
+
+// Rank a list of item specs and return the rows keyed by id for easy assertions.
+function rank(items, over = {}, extra = {}) {
+  const { latest, avg5m, avg1h, mapping, now } = inputs(items);
+  return rankOpportunities({ latest, avg5m, avg1h, mapping, now, prefs: prefs(over), ...extra });
+}
+const byId = (result) => Object.fromEntries(result.rows.map((row) => [row.id, row]));
+const ids = (result) => result.rows.map((row) => row.id);
+
+// A healthy, liquid, fresh item used as a baseline in many tests.
+const liquid = (over = {}) => ({
+  id: 1,
+  name: 'Liquid',
+  low: 1000,
+  high: 1100,
+  avg1h: avg(1100, 1000, 800, 800),
+  ...over,
+});
+
+describe('rankOpportunities — shape and basics', () => {
+  it('returns { rows, asOf } with asOf echoing now', () => {
+    const result = rank([liquid()]);
+    expect(Array.isArray(result.rows)).toBe(true);
+    expect(result.asOf).toBe(NOW);
+  });
+
+  it('returns [] for empty inputs', () => {
+    expect(rankOpportunities({ latest: {}, avg5m: {}, avg1h: {}, mapping: {}, now: NOW, prefs: prefs() }).rows).toEqual([]);
+    expect(rankOpportunities({ mapping: {}, now: NOW, prefs: prefs() }).rows).toEqual([]);
+  });
+
+  it('builds the documented Opportunity shape', () => {
+    const row = byId(rank([liquid()]))[1];
+    expect(row).toMatchObject({
+      id: 1,
+      name: 'Liquid',
+      icon: '1.png',
+      buy: expect.any(Number),
+      sell: expect.any(Number),
+      spread: expect.any(Number),
+      tax: expect.any(Number),
+      netPerUnit: expect.any(Number),
+      roi: expect.any(Number),
+      volumeHigh: 800,
+      volumeLow: 800,
+      liquidity: expect.any(Number),
+      unitsPerCycle: expect.any(Number),
+      scenarioProfitPerCycle: expect.any(Number),
+      momentum: expect.any(Number),
+      confidence: expect.stringMatching(/^(high|medium|low)$/),
+      score: expect.any(Number),
+      watched: false,
+    });
+    expect(row.scenarios.base).toMatchObject({ netPerUnit: expect.any(Number) });
+    expect(row.scenarios.conservative).toMatchObject({ netPerUnit: expect.any(Number) });
+    expect(row.freshness).toMatchObject({ highAgeMs: expect.any(Number), lowAgeMs: expect.any(Number), score: expect.any(Number) });
+    expect(Array.isArray(row.reasons)).toBe(true);
+    expect(Array.isArray(row.caveats)).toBe(true);
+    expect(row.liquidity).toBeGreaterThan(0);
+    expect(row.liquidity).toBeLessThanOrEqual(1);
+    expect(row.freshness.score).toBeGreaterThan(0);
+    expect(row.freshness.score).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('rankOpportunities — the ranking rule (owner quality bar)', () => {
+  it('ranks a liquid, modest-margin item ABOVE a fat-margin item with near-zero bottleneck volume', () => {
+    const result = rank([
+      liquid(), // 100 gp gross spread, 800/800 per hour
+      { id: 2, name: 'Fat but thin', low: 1_000_000, high: 1_500_000, avg1h: avg(1_500_000, 1_000_000, 2, 2) },
+    ]);
+    expect(ids(result)).toEqual([1, 2]);
+    const rows = byId(result);
+    // The fat item has a vastly larger per-unit margin yet a crushed liquidity.
+    expect(rows[2].netPerUnit).toBeGreaterThan(rows[1].netPerUnit * 1000);
+    expect(rows[2].liquidity).toBeLessThan(rows[1].liquidity);
+    expect(rows[2].score).toBeLessThan(rows[1].score);
+  });
+
+  it('ranks a stale item below a fresh one at equal spread and flags the stale prices', () => {
+    const result = rank([
+      { id: 11, name: 'Stale', low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500), highAgeMs: 30 * MINUTE, lowAgeMs: 30 * MINUTE },
+      { id: 10, name: 'Fresh', low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500), highAgeMs: 5 * SECOND, lowAgeMs: 5 * SECOND },
+    ]);
+    expect(ids(result)).toEqual([10, 11]);
+    const rows = byId(result);
+    expect(rows[10].score).toBeGreaterThan(rows[11].score);
+    expect(rows[11].freshness.score).toBeLessThan(rows[10].freshness.score);
+    expect(rows[11].caveats.some((c) => /old/.test(c))).toBe(true);
+    expect(rows[10].caveats.some((c) => /old/.test(c))).toBe(false);
+  });
+});
+
+describe('rankOpportunities — freshness', () => {
+  it('treats a missing highTime as not-fresh and adds an unknown-time caveat', () => {
+    const row = byId(rank([{ id: 5, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500), highTime: null, lowAgeMs: 5 * SECOND }]))[5];
+    expect(row.freshness.highAgeMs).toBeNull();
+    expect(row.freshness.score).toBeLessThan(0.5);
+    expect(row.caveats.some((c) => /unknown/.test(c))).toBe(true);
+  });
+
+  it('reports per-side ages in ms from seconds timestamps', () => {
+    const row = byId(rank([{ id: 5, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500), highAgeMs: 2 * MINUTE, lowAgeMs: 1 * MINUTE }]))[5];
+    expect(row.freshness.highAgeMs).toBeGreaterThanOrEqual(2 * MINUTE - SECOND);
+    expect(row.freshness.highAgeMs).toBeLessThanOrEqual(2 * MINUTE + SECOND);
+    expect(row.freshness.lowAgeMs).toBeGreaterThanOrEqual(1 * MINUTE - SECOND);
+  });
+});
+
+describe('rankOpportunities — liquidity', () => {
+  it('gives a one-sided (thin sell) item low liquidity and a thin-side caveat', () => {
+    const row = byId(rank([{ id: 7, low: 1000, high: 1100, avg1h: avg(1100, 1000, 2, 600) }]))[7];
+    expect(row.volumeHigh).toBe(2);
+    expect(row.volumeLow).toBe(600);
+    expect(row.liquidity).toBeLessThan(0.3);
+    expect(row.caveats.some((c) => /thin sell side/.test(c))).toBe(true);
+  });
+
+  it('uses the bottleneck (min) side, not the fat side, to gauge liquidity', () => {
+    const rows = byId(rank([
+      { id: 20, low: 1000, high: 1100, avg1h: avg(1100, 1000, 900, 900) },
+      { id: 21, low: 1000, high: 1100, avg1h: avg(1100, 1000, 900, 3) }, // fat buy, thin sell-through
+    ]));
+    expect(rows[20].liquidity).toBeGreaterThan(rows[21].liquidity);
+  });
+});
+
+describe('rankOpportunities — averaged-data fallback', () => {
+  it('falls back to latest when avg5m is absent, empty or partial', () => {
+    const absent = byId(rank([{ id: 30, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500) }]))[30];
+    const empty = byId(rank([{ id: 30, low: 1000, high: 1100, avg5m: {}, avg1h: avg(1100, 1000, 500, 500) }]))[30];
+    const partial = byId(rank([{ id: 30, low: 1000, high: 1100, avg5m: { avgLowPrice: 1000 }, avg1h: avg(1100, 1000, 500, 500) }]))[30];
+    // Base scenario is anchored on the raw latest low/high in every case.
+    for (const row of [absent, empty, partial]) {
+      expect(row.scenarios.base.netPerUnit).toBe(scenarioProfit(1000, 1100));
+    }
+  });
+
+  it('never treats a missing average as a price of 0', () => {
+    // avgHighPrice missing must NOT drag the conservative sell to ~0.
+    const row = byId(rank([{ id: 31, low: 1000, high: 1100, avg5m: { avgLowPrice: 1000 }, avg1h: avg(1100, 1000, 500, 500) }]))[31];
+    expect(row.sell).toBeGreaterThan(1000);
+    expect(row.netPerUnit).toBeGreaterThan(0);
+  });
+});
+
+describe('rankOpportunities — conservatism / adverse movement', () => {
+  it('uses the lower 5m average when the latest high is an outlier, so conservative net < base net', () => {
+    const row = byId(rank([{ id: 40, low: 1000, high: 1400, avg5m: avg(1100, 1000, 0, 0), avg1h: avg(1200, 1000, 500, 500) }]))[40];
+    expect(row.scenarios.conservative.netPerUnit).toBeLessThan(row.scenarios.base.netPerUnit);
+    // Reported headline net is the conservative one.
+    expect(row.netPerUnit).toBe(row.scenarios.conservative.netPerUnit);
+    expect(row.caveats.some((c) => /average/.test(c))).toBe(true);
+  });
+
+  it('applies a larger haircut for low risk tolerance than for high', () => {
+    const spec = { id: 41, low: 1000, high: 2000, avg1h: avg(2000, 1000, 500, 500) };
+    const low = byId(rank([spec], { riskTolerance: 'low' }))[41];
+    const high = byId(rank([spec], { riskTolerance: 'high' }))[41];
+    expect(low.netPerUnit).toBeLessThan(high.netPerUnit);
+  });
+});
+
+describe('rankOpportunities — units per cycle', () => {
+  it('bounds units by the GE buy limit and flags it', () => {
+    const row = byId(rank([{ id: 50, low: 1000, high: 1100, limit: 2, avg1h: avg(1100, 1000, 500, 500) }], { budget: 100_000_000 }))[50];
+    expect(row.unitsPerCycle).toBe(2);
+    expect(row.caveats.some((c) => /buy limit/.test(c))).toBe(true);
+  });
+
+  it('bounds units by the budget when the buy limit is 0/missing', () => {
+    // buy ~= 1000, budget 5000 -> at most 5 units, limit absent.
+    const row = byId(rank([{ id: 51, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500) }], { budget: 5000 }))[51];
+    expect(row.unitsPerCycle).toBeLessThanOrEqual(5);
+    expect(row.unitsPerCycle).toBeGreaterThanOrEqual(1);
+  });
+
+  it('bounds units by maxPerItem', () => {
+    const row = byId(rank([{ id: 52, low: 1000, high: 1100, limit: 1000, avg1h: avg(1100, 1000, 500, 500) }], { budget: 100_000_000, maxPerItem: 3 }))[52];
+    expect(row.unitsPerCycle).toBe(3);
+  });
+
+  it('drops an item that cannot afford even one unit', () => {
+    const result = rank([{ id: 53, low: 1_000_000, high: 1_100_000, avg1h: avg(1_100_000, 1_000_000, 500, 500) }], { budget: 500_000 });
+    expect(ids(result)).toEqual([]);
+  });
+});
+
+describe('rankOpportunities — tax', () => {
+  it('nets with netSell(sell) - buy, never sell - buy', () => {
+    const buy = 1000;
+    const sell = 1100;
+    const row = byId(rank([{ id: 60, low: buy, high: sell, avg1h: avg(sell, buy, 500, 500) }]))[60];
+    // Base scenario uses raw latest; it must equal the ge.js arithmetic exactly.
+    expect(row.scenarios.base.netPerUnit).toBe(netSell(sell) - buy);
+    expect(row.scenarios.base.netPerUnit).not.toBe(sell - buy);
+    expect(row.tax).toBe(row.sell - netSell(row.sell));
+  });
+
+  it('respects the tax-free-below-50 boundary', () => {
+    // sell 49 is tax-free; sell 50 pays 1 gp. Verified against ge.js directly.
+    expect(netSell(49)).toBe(49);
+    expect(netSell(50)).toBe(49);
+  });
+
+  it('respects the 5,000,000 tax cap on a whale sell', () => {
+    expect(netSell(250_000_000)).toBe(245_000_000);
+    expect(netSell(1_000_000_000)).toBe(995_000_000);
+  });
+
+  it('drops an item whose positive spread vanishes after tax', () => {
+    // Gross spread is +1, but netSell(101) - 100 = -1, so minProfit 0 drops it.
+    expect(scenarioProfit(100, 101)).toBe(-1);
+    const result = rank([{ id: 61, low: 100, high: 101, avg1h: avg(101, 100, 500, 500) }], { minProfit: 0 });
+    expect(ids(result)).toEqual([]);
+  });
+});
+
+describe('rankOpportunities — pref gates', () => {
+  const ok = { id: 70, low: 1000, high: 1200, avg1h: avg(1200, 1000, 500, 500) };
+
+  it('drops items below minProfit', () => {
+    expect(ids(rank([ok], { minProfit: 1_000_000 }))).toEqual([]);
+    expect(ids(rank([ok], { minProfit: 1 }))).toEqual([70]);
+  });
+
+  it('drops items below minRoi', () => {
+    expect(ids(rank([ok], { minRoi: 10 }))).toEqual([]);
+    expect(ids(rank([ok], { minRoi: 0 }))).toEqual([70]);
+  });
+
+  it('drops items below minVolume on the bottleneck side', () => {
+    const thin = { id: 71, low: 1000, high: 1200, avg1h: avg(1200, 1000, 500, 5) };
+    expect(ids(rank([thin], { minVolume: 100 }))).toEqual([]);
+    expect(ids(rank([thin], { minVolume: 5 }))).toEqual([71]);
+  });
+
+  it('drops an item with no usable both-side price', () => {
+    expect(ids(rank([{ id: 72, high: 1100, low: null, avg1h: avg(1100, 1000, 500, 500) }]))).toEqual([]);
+    expect(ids(rank([{ id: 73, latest: false, avg1h: avg(1100, 1000, 500, 500) }]))).toEqual([]);
+  });
+});
+
+describe('rankOpportunities — watchlist', () => {
+  it('marks watched items', () => {
+    const watchlist = [{ id: 1, addedAt: 1 }];
+    const rows = byId(rank([liquid(), { id: 2, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500) }], {}, { watchlist }));
+    expect(rows[1].watched).toBe(true);
+    expect(rows[2].watched).toBe(false);
+  });
+
+  it('tolerates an absent watchlist', () => {
+    expect(byId(rank([liquid()]))[1].watched).toBe(false);
+  });
+});
+
+describe('rankOpportunities — determinism and overflow', () => {
+  it('is stable across runs and breaks ties by id ascending', () => {
+    const items = [
+      { id: 200, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500) },
+      { id: 100, low: 1000, high: 1100, avg1h: avg(1100, 1000, 500, 500) }, // identical -> tie
+    ];
+    const a = rankOpportunities({ ...inputs(items), prefs: prefs() });
+    const b = rankOpportunities({ ...inputs(items), prefs: prefs() });
+    expect(ids(a)).toEqual(ids(b));
+    expect(ids(a)).toEqual([100, 200]); // tie broken by id asc
+    expect(a).toEqual(b);
+  });
+
+  it('handles prices above 2^31 without overflow', () => {
+    const buy = 2_000_000_000;
+    const sell = 2_100_000_000;
+    const row = byId(rank([{ id: 300, low: buy, high: sell, avg1h: avg(sell, buy, 500, 500) }], { budget: 1e13 }))[300];
+    expect(Number.isFinite(row.score)).toBe(true);
+    expect(row.score).toBeGreaterThan(0);
+    expect(row.netPerUnit).toBe(row.scenarios.conservative.netPerUnit);
+    expect(Number.isFinite(row.scenarioProfitPerCycle)).toBe(true);
+    expect(row.unitsPerCycle).toBeGreaterThanOrEqual(1);
+  });
+
+  it('never emits NaN in a score or a non-finite roi', () => {
+    const result = rank([
+      liquid(),
+      { id: 2, low: 1000, high: 5000, avg1h: avg(5000, 1000, 1, 1) },
+      { id: 3, low: 1000, high: 1100, avg1h: avg(1100, 1000, 300, 300), highAgeMs: 45 * MINUTE, lowAgeMs: 45 * MINUTE },
+    ]);
+    for (const row of result.rows) {
+      expect(Number.isFinite(row.score)).toBe(true);
+      expect(Number.isFinite(row.roi)).toBe(true);
+      expect(Number.isFinite(row.liquidity)).toBe(true);
+    }
+  });
+});
