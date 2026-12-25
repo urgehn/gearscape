@@ -165,6 +165,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     playstyle: vi.fn(async (id) => ({ accountId: id, preferences: {}, cold: true, lanes: { ready: [], almost: [], discovery: [], snoozed: [] }, counts: {} })),
     geTrading: vi.fn(async (id) => ({ accountId: id, rows: [] })),
     geTradingSeries: vi.fn(async (_id, itemId, lookback) => ({ id: itemId, lookback, timestep: 300, points: [] })),
+    geTradingRefusal: vi.fn(() => null),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -1876,6 +1877,22 @@ describe('GE trading watchlist', () => {
     for (const asked of [undefined, {}, { itemId: '4151' }, { itemId: 0 }, { itemId: -1 }, { itemId: 1.5 }, { itemId: 2 ** 53 }]) {
       await expect(call(CHANNELS[name], asked)).rejects.toThrow(TypeError);
     }
+    expect(store.setTradeWatch).not.toHaveBeenCalled();
+    expect(store.removeTradeWatch).not.toHaveBeenCalled();
+  });
+
+  // The page of a locked app or of an ironman offers no star, but the channel can be called without it.
+  it.each([
+    ['tradingWatch', { locked: true }],
+    ['tradingWatch', { ironman: true }],
+    ['tradingUnwatch', { locked: true }],
+    ['tradingUnwatch', { ironman: true }],
+  ])('%s answers %o for an account the engine refuses, and changes nothing', async (name, refusal) => {
+    const { call, store, engines } = watching();
+    engines.geTradingRefusal.mockReturnValue(refusal);
+
+    expect(await call(CHANNELS[name], { accountId: 'rsn:other', itemId: 4151 })).toEqual(refusal);
+    expect(engines.geTradingRefusal.mock.calls).toEqual([[ID]]);
     expect(store.setTradeWatch).not.toHaveBeenCalled();
     expect(store.removeTradeWatch).not.toHaveBeenCalled();
   });

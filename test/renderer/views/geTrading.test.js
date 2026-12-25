@@ -541,6 +541,18 @@ describe('the watch star', () => {
     expect(data.counts.watched).toBe(0);
   });
 
+  // The licence can lapse while the list is on screen: the view is asked for again and says so.
+  it.each([[null], [{ locked: true }], [{ ironman: true }]])('loads the view again and flips nothing when the answer is %o', async (answer) => {
+    const data = tradingAnswer(ITEMS);
+    const ctx = fakeContext(vi, { api: { geTrading: { watch: vi.fn(async () => answer) } }, data });
+
+    await geTrading.actions['trading-star'](ctx, { item: '4151' });
+
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(data.rows.find((row) => row.id === 4151).watched).not.toBe(true);
+    expect(ctx.patch).not.toHaveBeenCalled();
+  });
+
   it('does nothing for an item that is not listed', async () => {
     const api = apiWith();
     const ctx = fakeContext(vi, { api, data: tradingAnswer(ITEMS) });

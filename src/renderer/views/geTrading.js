@@ -308,7 +308,8 @@ const view = {
       const watched = row.watched !== true;
       const accountId = state.accountId;
       const stored = await ctx.api.geTrading[watched ? 'watch' : 'unwatch']({ itemId: row.id });
-      if (stored === null || state.accountId !== accountId) {
+      // No list: no account is active any more, or it may not use this (locked, an ironman).
+      if (!Array.isArray(stored) || state.accountId !== accountId) {
         await ctx.reload();
         return;
       }

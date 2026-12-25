@@ -5454,6 +5454,7 @@ describe('engines: GE trading', () => {
 
     expect(await engines.geTrading('rsn:nobody')).toBeNull();
     expect(await engines.geTradingSeries('rsn:nobody', WHIP, '24h')).toBeNull();
+    expect(engines.geTradingRefusal('rsn:nobody')).toBeNull();
   });
 
   it.each(['ironman', 'hardcore', 'ultimate', 'group'])('answers ironman for a %s account, unlocked or not, and reads nothing', async (mode) => {
@@ -5462,6 +5463,7 @@ describe('engines: GE trading', () => {
 
       expect(await engines.geTrading(ID)).toEqual({ ironman: true });
       expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ ironman: true });
+      expect(engines.geTradingRefusal(ID)).toEqual({ ironman: true });
       expect(datasets.get).not.toHaveBeenCalled();
       expect(timeseries.get).not.toHaveBeenCalled();
     }
@@ -5472,6 +5474,7 @@ describe('engines: GE trading', () => {
 
     expect(await engines.geTrading(ID)).toEqual({ locked: true });
     expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ locked: true });
+    expect(engines.geTradingRefusal(ID)).toEqual({ locked: true });
     expect(datasets.get).not.toHaveBeenCalled();
     expect(timeseries.get).not.toHaveBeenCalled();
   });
@@ -5479,6 +5482,7 @@ describe('engines: GE trading', () => {
   it.each(['main', 'unknown'])('ranks opportunities for a %s account, with the time in milliseconds', async (mode) => {
     const { engines } = trading({ stored: watching(mode) });
 
+    expect(engines.geTradingRefusal(ID)).toBeNull();
     const view = await engines.geTrading(ID);
 
     expect(view.asOf).toBe(NOW);

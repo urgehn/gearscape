@@ -561,13 +561,15 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
 
     // Watches an item, or changes the entry of a watched one, or stops watching it. Always for the
     // active account: an account the page names is not read. → the stored watchlist, or null with no
-    // active account.
+    // active account, or why the account may not use it, as trading:get says it, and nothing stored.
     async [CHANNELS.tradingWatch](asked) {
       const channel = CHANNELS.tradingWatch;
       check(isPlainObject(asked), channel, 'an object');
       check(isItemId(asked.itemId), channel, 'the id of an item');
       const id = activeId();
       if (id === null) return null;
+      const refused = engines.geTradingRefusal(id);
+      if (refused !== null) return refused;
       const account = await store.setTradeWatch(id, asked.itemId, watchDetails(asked));
       return account === null ? null : account.manual.trading.watchlist;
     },
@@ -578,6 +580,8 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isItemId(asked.itemId), channel, 'the id of an item');
       const id = activeId();
       if (id === null) return null;
+      const refused = engines.geTradingRefusal(id);
+      if (refused !== null) return refused;
       const account = await store.removeTradeWatch(id, asked.itemId);
       return account === null ? null : account.manual.trading.watchlist;
     },

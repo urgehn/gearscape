@@ -136,7 +136,7 @@ contextBridge.exposeInMainWorld('gearscape', {
     // { id, lookback, error: 'unavailable' } when it cannot be fetched, or as get().
     series: callWith(CHANNELS.tradingSeries),
     // The watchlist. payload: { itemId, note?, targetBuy?, targetSell? } to watch, { itemId } to stop.
-    // → the stored watchlist, or null with no active account.
+    // → the stored watchlist, or null with no active account, or { locked: true } | { ironman: true }.
     watch: callWith(CHANNELS.tradingWatch),
     unwatch: callWith(CHANNELS.tradingUnwatch),
   },

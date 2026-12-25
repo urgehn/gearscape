@@ -2044,12 +2044,20 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
 
   // --- GE Trading Assistant -------------------------------------------------------------------
 
-  // What both trading calls answer instead of data, or null for an account that may see it. An
+  // What every trading call answers instead of data, or null for an account that may use it. An
   // ironman cannot trade, which is said whether or not the app is unlocked; it is read from the
   // account of now and never stored.
   function tradingRefusal(account) {
     if (IRON_MODES.includes(account.mode)) return { ironman: true };
     return isUnlocked() ? null : { locked: true };
+  }
+
+  // The same for a call that stores something and reads no prices (the watchlist): → { ironman: true }
+  // | { locked: true }, or null where nothing stands against it. An account the store does not hold
+  // is not refused here; the store has nothing to change for it.
+  function geTradingRefusal(accountId) {
+    const account = store.get(accountId);
+    return account ? tradingRefusal(account) : null;
   }
 
   // → null (no such account) | { ironman: true } | { locked: true }
@@ -2110,5 +2118,5 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     return { id, lookback, timestep, points };
   }
 
-  return { geTrading, geTradingSeries, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
+  return { geTrading, geTradingSeries, geTradingRefusal, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
 }
