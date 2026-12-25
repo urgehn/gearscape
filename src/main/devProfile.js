@@ -102,8 +102,13 @@ export function useDevProfile({ app, env, homedir, sourceDir }) {
 // `dir` is what useDevProfile() gave.
 export function profileReport({ app, dir }) {
   const [userData, sessionData] = [app.getPath('userData'), app.getPath('sessionData')];
-  const normal = path.join(app.getPath('appData'), app.getName());
-  const isNormal = [userData, sessionData].some((used) => sameCase(used) === sameCase(normal));
+  let normal = null;
+  try {
+    normal = sameCase(path.join(app.getPath('appData'), app.getName()));
+  } catch {
+    // A user without a folder for application data has no normal profile to run on.
+  }
+  const isNormal = [userData, sessionData].some((used) => sameCase(used) === normal);
   let says = 'GearScape development run on a profile set outside the app:';
   if (dir !== null) says = `GearScape development run on an isolated profile (${PROFILE_ENV}):`;
   else if (isNormal) says = `GearScape development run on the NORMAL profile, the one the installed app uses. Set ${PROFILE_ENV} to use another:`;

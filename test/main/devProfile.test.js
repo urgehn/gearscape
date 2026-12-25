@@ -215,6 +215,20 @@ describe('the profile of a development run', () => {
       expect(text).toContain(`  userData:    ${normal}`);
     });
 
+    // Electron throws for the folder of the application data where the user has none.
+    it('does not keep a run from starting where the normal profile cannot be told', () => {
+      const app = fakeApp();
+      app.setPath('userData', source);
+      const { getPath } = app;
+      app.getPath = (name) => {
+        if (name === 'appData') throw new Error("Failed to get 'appData' path");
+        return getPath(name);
+      };
+
+      expect(lines(app, null)).toContain(`  userData:    ${source}`);
+      expect(() => use(path.join(base, 'first-use'), app)).toThrow(/GEARSCAPE_USER_DATA_DIR cannot be used/);
+    });
+
     it('does not call a folder the normal profile that Electron was given another way', () => {
       const app = fakeApp();
       app.setPath('userData', source);
