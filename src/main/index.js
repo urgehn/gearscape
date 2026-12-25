@@ -4,7 +4,7 @@
 // service gets what it needs from here as an argument. Started with --smoke the
 // app checks its own health, prints one verdict line and exits (see ./smoke.js).
 import { execFile } from 'node:child_process';
-import { cpSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,6 +39,7 @@ import {
   isSmokeRun,
   registerSmokeSteps,
   seededRunProblems,
+  smokeAnswerFile,
   smokeReport,
   smokeSeedDir,
 } from './smoke.js';
@@ -177,11 +178,14 @@ function sendToWindow(event, payload) {
 // installation and the accounts of whoever runs it.
 function outsideWorld() {
   if (smokeCheck) {
+    const seed = smokeSeedDir(process.env);
     return {
       // The throwaway profile holds no .runelite folder: "RuneLite not found".
       homedir: app.getPath('userData'),
-      fetchImpl: async () => {
-        throw new Error('the network is switched off in a smoke run');
+      fetchImpl: async (url) => {
+        const file = seed === null ? null : smokeAnswerFile(url);
+        if (file === null) throw new Error('the network is switched off in a smoke run');
+        return new Response(readFileSync(path.join(seed, file)), { headers: { 'content-type': 'application/json' } });
       },
       detectWindows: async () => ({ running: false, rsns: [] }),
     };

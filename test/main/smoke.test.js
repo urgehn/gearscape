@@ -18,6 +18,7 @@ import {
   registerSmokeSteps,
   runSmokeStep,
   seededRunProblems,
+  smokeAnswerFile,
   smokeReport,
   smokeRequestRule,
   smokeSeedDir,
@@ -402,6 +403,17 @@ describe('smokeSeedDir', () => {
     expect(smokeSeedDir({})).toBeNull();
     expect(smokeSeedDir({ GEARSCAPE_SMOKE_SEED: '' })).toBeNull();
     expect(smokeSeedDir({ GEARSCAPE_SMOKE_SEED: undefined })).toBeNull();
+  });
+});
+
+// The averaged prices are held in memory only, so no profile brings them: a seeded run is given the
+// wiki's answers for them as files.
+describe('smokeAnswerFile', () => {
+  it('names a file for the averaged prices and for nothing else', () => {
+    const base = 'https://prices.runescape.wiki/api/v2/osrs';
+    expect(smokeAnswerFile(`${base}/5m`)).toBe('answers/5m.json');
+    expect(smokeAnswerFile(`${base}/1h`)).toBe('answers/1h.json');
+    for (const url of [`${base}/latest`, `${base}/mapping`, `${base}/timeseries?id=5m`, `${base}/5m?timestamp=1`, 'https://example.com/5m', 'no address']) expect(smokeAnswerFile(url), url).toBeNull();
   });
 });
 

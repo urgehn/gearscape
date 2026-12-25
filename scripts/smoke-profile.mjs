@@ -14,6 +14,7 @@
 // (scripts/data/seed-cache.mjs), the account by the app's account store and the settings by
 // its settings store, so every file has the shape the app itself would have left.
 
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createSettings } from '../src/main/settings.js';
@@ -259,6 +260,7 @@ export function profileRaw() {
 
 // Writes the profile into `dir`: wiki-cache/<name>.json, fetched now, for every persisted dataset and
 // for travel-pages (prices-5m and prices-1h are memory-only, so they are not seeded);
+// answers/5m.json and answers/1h.json, what the app is given when it asks for those two (smokeAnswerFile);
 // accounts/<id>.json for "Test Main" with the bank 'skiller' (the mid bank with the
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
@@ -268,6 +270,10 @@ export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(profileRaw(), { slices: true, now });
   const datasets = await writeDatasetCache(path.join(dir, 'wiki-cache'), values, now);
+  // Every item trades at its latest prices, as often on both sides.
+  const averages = Object.fromEntries(Object.entries(values.prices).map(([id, { high, low }]) => [id, { avgHighPrice: high, avgLowPrice: low, highPriceVolume: 500, lowPriceVolume: 500 }]));
+  await mkdir(path.join(dir, 'answers'));
+  for (const name of ['5m', '1h']) await writeFile(path.join(dir, 'answers', `${name}.json`), JSON.stringify({ data: averages }));
 
   // A copy, so that the store holds no object of this module.
   const slayer = structuredClone(SMOKE_SLAYER_TASK);

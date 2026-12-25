@@ -17,7 +17,7 @@ import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
-import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems } from '../../src/main/smoke.js';
+import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
@@ -490,7 +490,7 @@ describe('smoke profile', () => {
     // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
     expect(made).toEqual({ accountId: 'rsn:test main', datasets: onDisk(ALL) });
-    expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
+    expect((await readdir(dir)).sort()).toEqual(['accounts', 'answers', 'settings.json', 'wiki-cache']);
 
     expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(onDisk(ALL).map((name) => `${name}.json`).sort());
     for (const name of onDisk(ALL)) {
@@ -513,6 +513,21 @@ describe('smoke profile', () => {
     const settings = createSettings(path.join(dir, 'settings.json'));
     expect((await settings.load()).selectedAccountId).toBe('rsn:test main');
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
+  });
+
+  it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips', async () => {
+    const { accountId } = await buildSmokeProfile(dir);
+    const { engines, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation(async (url) => {
+      const file = smokeAnswerFile(url);
+      if (file === null) throw new Error('the network is switched off');
+      return new Response(await readFile(path.join(dir, file)), { headers: { 'content-type': 'application/json' } });
+    });
+
+    const view = await engines.geTrading(accountId);
+    expect(view.averages).toMatchObject({ stale: false, failed: false });
+    expect(view.volumes.fetchedAt).not.toBeNull();
+    expect(view.rows.length).toBeGreaterThan(0);
   });
 
   it('smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open', async () => {

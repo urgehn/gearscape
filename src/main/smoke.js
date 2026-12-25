@@ -48,6 +48,14 @@ export function smokeSeedDir(env) {
   return typeof dir === 'string' && dir !== '' ? dir : null;
 }
 
+// The file of a seed folder that answers a request of the app itself, or null for one that has no
+// answer. The averaged prices are held in memory only, so the profile cannot bring them, and without
+// the 5-minute averages GE Trading lists no flip.
+export function smokeAnswerFile(url) {
+  const name = /^https:\/\/prices\.runescape\.wiki\/[^?#]*\/(5m|1h)$/.exec(url)?.[1];
+  return name === undefined ? null : `answers/${name}.json`;
+}
+
 // What a smoke run does with a request of the page:
 //   'image'     a picture of the wiki; answered inside the app with SMOKE_PIXEL_PNG
 //   'local'     the page's own files and its dev server; passes
