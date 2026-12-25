@@ -275,45 +275,89 @@ describe('the budget and the filters', () => {
     expect(markup).toContain('Reset filters');
   });
 
-  it.each([
-    ['trading-budget', '1000000', { budget: 1000000 }],
-    ['trading-min-profit', '250', { minProfit: 250 }],
-    ['trading-min-roi', '5', { minRoi: 0.05 }],
-    ['trading-min-roi', '2.5', { minRoi: 0.025 }],
-    ['trading-min-volume', '12.9', { minVolume: 12 }],
-    ['trading-max-per-item', '0', { maxPerItem: 0 }],
-    ['trading-budget', '99999999999', { budget: 2147483647 }],
-    ['trading-min-profit', '1e300', { minProfit: 2147483647 }],
-    ['trading-min-roi', '5000', { minRoi: 10 }],
-    ['trading-min-volume', '99999999999', { minVolume: 2147483647 }],
-    ['trading-max-per-item', '99999999999', { maxPerItem: 2147483647 }],
-  ])('%s given %s stores the whole bundle and asks for the list again', async (name, value, change) => {
+  const draftKey = { 'trading-budget': 'budget', 'trading-min-profit': 'minProfit', 'trading-min-roi': 'minRoi', 'trading-min-volume': 'minVolume', 'trading-max-per-item': 'maxPerItem' };
+  const apply = (ctx) => geTrading.actions['trading-apply-filters'](ctx, {});
+
+  it('a keystroke keeps the typed text and writes and reloads nothing', () => {
     const { ctx, set } = setUp();
-    await geTrading.inputs[name](ctx, value);
-    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, ...change } }]]);
+    for (const name of FIELDS) for (const value of ['1', '10', '1,0']) geTrading.inputs[name](ctx, value);
+    expect(ctx.state.filterDraft).toEqual(Object.fromEntries(FIELDS.map((name) => [draftKey[name], '1,0'])));
+    expect(ctx.api.settings.get).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+    expect(ctx.reload).not.toHaveBeenCalled();
+    expect(ctx.patch).not.toHaveBeenCalled();
+  });
+
+  it('shows what is typed over the stored value, also an emptied field', () => {
+    const markup = draw(data, { filterDraft: { budget: '1,000,000', minRoi: '2.', minProfit: '' } });
+    const shown = FIELDS.map((name) => inputOf(markup, name).match(/ value="([^"]*)"/)?.[1]);
+    expect(shown).toEqual(['1,000,000', '', '2.', '0', '0']);
+  });
+
+  it('offers Apply, by button and by Enter in every field', () => {
+    const markup = draw(data);
+    for (const name of FIELDS) expect(inputOf(markup, name)).toContain('data-enter="trading-apply-filters"');
+    expect(markup).toMatch(/<button[^>]*data-action="trading-apply-filters"[^>]*>Apply<\/button>/);
+  });
+
+  it('apply writes the whole bundle once, with the full numbers, and reloads once', async () => {
+    const { ctx, set } = setUp();
+    for (const value of ['1', '10', '1000000']) geTrading.inputs['trading-budget'](ctx, value);
+    geTrading.inputs['trading-min-roi'](ctx, '5');
+    await apply(ctx);
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, budget: 1000000, minRoi: 0.05 } }]]);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.state.filterDraft).toBeUndefined();
   });
 
-  it.each(FIELDS)('%s stores nothing for empty, negative or non-numeric input', async (name) => {
+  it.each([
+    ['budget', '99999999999', 2147483647],
+    ['minProfit', '1e300', 2147483647],
+    ['minProfit', '250', 250],
+    ['minRoi', '2.5', 0.025],
+    ['minRoi', '5000', 10],
+    ['minVolume', '12.9', 12],
+    ['minVolume', '99999999999', 2147483647],
+    ['maxPerItem', '0', 0],
+    ['maxPerItem', '99999999999', 2147483647],
+  ])('apply takes %s typed as %s as %s', async (field, typed, taken) => {
     const { ctx, set } = setUp();
-    for (const value of ['', '   ', '-10', 'abc', 'Infinity']) await geTrading.inputs[name](ctx, value);
-    expect(set).not.toHaveBeenCalled();
-    expect(ctx.reload).not.toHaveBeenCalled();
+    ctx.state.filterDraft = { [field]: typed };
+    await apply(ctx);
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...stored, [field]: taken } }]]);
   });
 
-  // Every keystroke is handed on, and the reload writes the field anew from what is stored.
-  it.each(FIELDS)('%s leaves a decimal that is still being typed alone', async (name) => {
+  it.each(['', '   ', '-10', 'abc', 'Infinity', '1,000,000', '10m'])('apply keeps the stored value of a field that holds "%s"', async (typed) => {
     const { ctx, set } = setUp();
-    for (const value of ['2.', '2.0', '0.50']) await geTrading.inputs[name](ctx, value);
-    expect(set).not.toHaveBeenCalled();
-    expect(ctx.reload).not.toHaveBeenCalled();
+    ctx.state.filterDraft = Object.fromEntries(Object.values(draftKey).map((field) => [field, typed]));
+    await apply(ctx);
+    expect(set.mock.calls).toEqual([[{ tradingPrefs: stored }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.state.filterDraft).toBeUndefined();
   });
 
-  it('reset restores the five defaults and keeps the style and the risk level', async () => {
+  it('keeps what is typed where it could not be saved', async () => {
     const { ctx, set } = setUp();
+    set.mockRejectedValueOnce(new Error('disk'));
+    ctx.state.filterDraft = { budget: '1000000' };
+    await expect(apply(ctx)).rejects.toThrow('disk');
+    expect(ctx.state.filterDraft).toEqual({ budget: '1000000' });
+  });
+
+  it('a change of the risk level leaves what is typed in the fields', async () => {
+    const { ctx } = setUp();
+    ctx.state.filterDraft = { budget: '1000000' };
+    await geTrading.inputs['trading-risk'](ctx, 'high');
+    expect(ctx.state.filterDraft).toEqual({ budget: '1000000' });
+  });
+
+  it('reset restores the five defaults, drops what is typed and keeps the style and the risk level', async () => {
+    const { ctx, set } = setUp();
+    ctx.state.filterDraft = { budget: '77' };
     await geTrading.actions['trading-reset-filters'](ctx);
     expect(set.mock.calls).toEqual([[{ tradingPrefs: { ...TRADING_DEFAULTS, style: 'high-volume', riskTolerance: 'low' } }]]);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.state.filterDraft).toBeUndefined();
   });
 });
 

@@ -164,17 +164,17 @@ function summary(data, now) {
   return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
 }
 
-// A stored value as its field shows it. A fraction shown as a percentage is rounded, so that 0.07
-// does not read 7.000000000000001.
-function filterField({ input, field, label, max, scale }, prefs) {
+// A field shows what is typed into it and not yet applied, else the stored value. A fraction shown
+// as a percentage is rounded, so that 0.07 does not read 7.000000000000001.
+function filterField({ input, field, label, scale }, prefs, draft) {
   const stored = prefs?.[field] ?? TRADING_DEFAULTS[field];
-  const value = scale === undefined ? stored : Number((stored * scale).toFixed(4));
-  // A text field, not a number one: it is written anew after each keystroke, and only a text field
-  // keeps its caret through that.
-  return html`<label class="getrade-filter">${label}<input type="text" inputmode="${scale === undefined ? 'numeric' : 'decimal'}" class="input-full" id="${input}" data-input="${input}" pattern="[0-9]*([.][0-9]*)?" autocomplete="off" spellcheck="false" value="${value}"></label>`;
+  const value = draft?.[field] ?? (scale === undefined ? stored : Number((stored * scale).toFixed(4)));
+  // A text field, not a number one: the view can be written anew while it is typed in, and only a
+  // text field keeps its caret through that.
+  return html`<label class="getrade-filter">${label}<input type="text" inputmode="${scale === undefined ? 'numeric' : 'decimal'}" class="input-full" id="${input}" data-input="${input}" data-enter="trading-apply-filters" pattern="[0-9]*([.][0-9]*)?" autocomplete="off" spellcheck="false" value="${value}"></label>`;
 }
 
-const filters = (prefs) => html`<div class="getrade-filters" role="group" aria-label="Budget and filters">${FILTERS.map((filter) => filterField(filter, prefs))}<button type="button" class="btn btn-sm" id="trading-reset-filters" data-action="trading-reset-filters">Reset filters</button></div>`;
+const filters = (prefs, draft) => html`<div class="getrade-filters" role="group" aria-label="Budget and filters">${FILTERS.map((filter) => filterField(filter, prefs, draft))}<button type="button" class="btn btn-sm btn-primary" id="trading-apply-filters" data-action="trading-apply-filters">Apply</button><button type="button" class="btn btn-sm" id="trading-reset-filters" data-action="trading-reset-filters">Reset filters</button></div>`;
 
 function controls(data, state) {
   const sort = sortOf(state);
@@ -186,7 +186,7 @@ function controls(data, state) {
     SORTS.map(([key, label]) => html`<option value="${key}"${key === sort ? html` selected` : ''}>${label}</option>`)
   }</select></label><label class="getrade-choice">Risk <select class="input-full input-inline" id="trading-risk" data-input="trading-risk">${
     RISK_TOLERANCES.map((level) => html`<option value="${level}"${level === risk ? html` selected` : ''}>${RISK_LABELS[level]}</option>`)
-  }</select></label>${watched}</div>${filters(data.prefs)}`;
+  }</select></label>${watched}</div>${filters(data.prefs, state.filterDraft)}`;
 }
 
 function dashboard(data, state) {
@@ -226,20 +226,21 @@ async function showChart(ctx, id, lookback) {
   ctx.patch('#trading-chart', chartBody(request, ctx.state.now));
 }
 
-// The preferences are stored as one whole bundle; the reload ranks the list by them.
-async function savePrefs(ctx, change) {
+// The preferences are stored as one whole bundle; the reload ranks the list by them. filtersDone:
+// the filter fields are to show the stored values again, once those are stored.
+async function savePrefs(ctx, change, { filtersDone = false } = {}) {
   const tradingPrefs = readTradingPrefs(await ctx.api.settings.get());
   await ctx.api.settings.set({ tradingPrefs: { ...tradingPrefs, ...change } });
+  if (filtersDone) delete ctx.state.filterDraft;
   await ctx.reload();
 }
 
-// Stores what a filter's field holds. Anything but a number of 0 or more stores nothing, and so
-// does "2." or "2.0": writing the field anew would take away what is still being typed.
-async function saveFilter(ctx, { field, max, scale }, text) {
-  const typed = String(text).trim() === '' ? Number.NaN : Number(text);
-  if (!Number.isFinite(typed) || typed < 0 || /\.(\d*0)?$/.test(text)) return;
+// What a filter's typed text is stored as. Anything but a number of 0 or more is undefined.
+function filterValue({ max, scale }, text) {
+  const typed = String(text ?? '').trim() === '' ? Number.NaN : Number(text);
+  if (!Number.isFinite(typed) || typed < 0) return undefined;
   const bounded = Math.min(typed, max);
-  await savePrefs(ctx, { [field]: scale === undefined ? Math.floor(bounded) : bounded / scale });
+  return scale === undefined ? Math.floor(bounded) : bounded / scale;
 }
 
 const listedRow = (data, item) => rowsOfData(data).find((row) => String(row.id) === item);
@@ -272,7 +273,7 @@ const view = {
     return markMissingData(api, answer);
   },
 
-  // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, chart?: { id, lookback, series? } }
+  // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, filterDraft?, chart?: { id, lookback, series? } }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
     // A limit of the account, not a lock: no word of buying.
@@ -320,9 +321,16 @@ const view = {
       await showChart(ctx, id, dataset.lookback);
     },
 
+    // Stores what was typed into the filters, on Apply or Enter. A field that holds no number
+    // keeps its stored value.
+    async 'trading-apply-filters'(ctx) {
+      const typed = FILTERS.map((filter) => [filter.field, filterValue(filter, ctx.state.filterDraft?.[filter.field])]);
+      await savePrefs(ctx, Object.fromEntries(typed.filter(([, value]) => value !== undefined)), { filtersDone: true });
+    },
+
     // The budget and the filters go back to their defaults; the style and the risk level stay.
     async 'trading-reset-filters'(ctx) {
-      await savePrefs(ctx, Object.fromEntries(FILTERS.map(({ field }) => [field, TRADING_DEFAULTS[field]])));
+      await savePrefs(ctx, Object.fromEntries(FILTERS.map(({ field }) => [field, TRADING_DEFAULTS[field]])), { filtersDone: true });
     },
   },
 
@@ -345,7 +353,10 @@ const view = {
       if (!RISK_TOLERANCES.includes(value)) return;
       await savePrefs(ctx, { riskTolerance: value });
     },
-    ...Object.fromEntries(FILTERS.map((filter) => [filter.input, (ctx, value) => saveFilter(ctx, filter, value)])),
+    // A filter is only kept as typed: nothing is stored until it is applied.
+    ...Object.fromEntries(FILTERS.map(({ input, field }) => [input, (ctx, value) => {
+      ctx.state.filterDraft = { ...ctx.state.filterDraft, [field]: value };
+    }])),
   },
 
   // A smoke run searches for the first pick and clears the search again. Nothing is done where
