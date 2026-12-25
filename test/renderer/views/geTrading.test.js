@@ -95,7 +95,8 @@ describe('the dashboard', () => {
     expect(weak).not.toContain('is-top');
   });
 
-  // The averages as a whole are current, but this item did not trade in those five minutes.
+  // The averages as a whole are current, but this item did not trade, on one side or on both, in those
+  // five minutes.
   describe('with an item that has no 5-minute average of its own', () => {
     const best = ITEMS.find((item) => item.id === data.rows[0].id);
     const lacking = (lacks, options) => tradingAnswer(ITEMS.map((item) => (item === best ? { ...item, lacks } : item)), options);
@@ -110,6 +111,19 @@ describe('the dashboard', () => {
         expect(markup).toContain(`<tr class="getrade-row" data-item="${best.id}">`);
         expect(own).toContain('<span class="badge badge-muted">Low</span>');
         expect(own).toContain(`Watch out</span> no recent 5-min average to check the ${price} against`);
+      }
+    });
+
+    // Its price is held to nothing, so it would often win the orders by profit and by ROI.
+    it('comes after the items that have both in every order that can be chosen', () => {
+      const items = [...ITEMS.slice(0, 2), { ...ITEMS[2], ageMs: 0, lacks: 'sell' }, { ...ITEMS[2], id: 13, name: 'Thinner relic', high: 2500000, ageMs: 0, lacks: 'both' }];
+      const answer = tradingAnswer(items);
+      const [relic, thinner, ...checked] = answer.rows.toSorted((a, b) => b.roi - a.roi);
+      expect([relic.id, thinner.id]).toEqual([12, 13]);
+      for (const tradingSort of ['best', 'profit', 'roi', 'fresh']) {
+        const shown = shownIds(draw(answer, { tradingSort }));
+        expect(shown.slice(0, 2).toSorted(), tradingSort).toEqual(checked.map((row) => row.id).toSorted());
+        expect(shown.slice(2), tradingSort).toEqual([12, 13]);
       }
     });
 

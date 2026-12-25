@@ -299,7 +299,7 @@ describe('rankOpportunities — determinism and overflow', () => {
 // No hourly answer at all (it has not arrived, or could not be fetched) says nothing of any item. An
 // item that is missing from an answer did not trade in that hour.
 describe('without the hourly figures', () => {
-  const item = { id: 80, low: 1000, high: 1200, avg1h: avg(1200, 1000, 500, 500) };
+  const item = { id: 80, low: 1000, high: 1200, avg5m: avg(1200, 1000, 500, 500), avg1h: avg(1200, 1000, 500, 500) };
   const without = (over) => rank([item], over, { avg1h: undefined });
 
   it('knows no volume, and claims none', () => {
@@ -329,7 +329,8 @@ describe('without the hourly figures', () => {
 });
 
 // The 5-minute averages as a whole can be current while an item has none, or one for only one side: it
-// did not trade in those five minutes. Its prices are then those of the last trades, held to nothing.
+// did not trade on the other in those five minutes. The price of such a side is that of its last trade,
+// held to nothing.
 describe('an item without its own 5-minute average', () => {
   const both = avg(1200, 1000, 500, 500);
   const item = { id: 90, low: 1000, high: 1200, avg1h: avg(1200, 1000, 5000, 5000) };
@@ -349,7 +350,12 @@ describe('an item without its own 5-minute average', () => {
     expect(said(avg(null, 1000, 0, 500))).toEqual(['no recent 5-min average to check the sell price against']);
     expect(said(avg(1200, null, 500, 0))).toEqual(['no recent 5-min average to check the buy price against']);
     // Ahead of the other things to be wary of.
-    expect(byId(rank([{ ...item, limit: 2, highAgeMs: 30 * MINUTE }]))[90].caveats[0]).toMatch(/^no recent 5-min average/);
+    const thin = { ...item, limit: 2, highAgeMs: 30 * MINUTE, avg1h: avg(1200, 1000, 2, 2) };
+    for (const extra of [{}, { avg1h: undefined }]) {
+      const { caveats } = byId(rank([thin], {}, extra))[90];
+      expect(caveats.length).toBeGreaterThan(2);
+      expect(caveats[0]).toMatch(/^no recent 5-min average/);
+    }
   });
 
   it('is listed after every item that has both, however well it scores', () => {

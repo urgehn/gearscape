@@ -111,6 +111,8 @@ const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp
 // --- Which rows ---------------------------------------------------------------------------------
 
 // → { found: how many rows match, shown: [{ row, rank }] }. rank is the engine's, whatever the order.
+// In every order the items without both 5-minute averages of their own come last, as in the engine's:
+// their prices are often old and are held to nothing, and would fill the top by profit and by ROI.
 // Below the cap a watched row stays on screen, and so does the one whose chart is open: the list is
 // ranked anew while the page is open, and that must not close a chart.
 function pick(data, state) {
@@ -119,7 +121,7 @@ function pick(data, state) {
   if (state.watchedOnly === true) found = found.filter(({ row }) => row.watched === true);
   if (needle !== '') found = found.filter(({ row }) => String(row.name).toLowerCase().includes(needle));
   const by = RANKS[sortOf(state)];
-  if (by !== undefined) found = found.toSorted((a, b) => by(b.row) - by(a.row) || a.rank - b.rank);
+  if (by !== undefined) found = found.toSorted((a, b) => b.row.averaged - a.row.averaged || by(b.row) - by(a.row) || a.rank - b.rank);
   return { found: found.length, shown: [...found.slice(0, ROWS_SHOWN), ...found.slice(ROWS_SHOWN).filter(({ row }) => row.watched === true || row.id === state.chart?.id)] };
 }
 
