@@ -22,7 +22,7 @@ export const RENEW_MS = 30 * 1000;
 // most, whatever is called.
 export function createRenewal({ loader, isHidden, isBusy, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
   let timer = null;
-  let passed = false; // whether the last turn was passed over
+  let passed = false; // whether the last turn was passed over, since the view was opened or seen again
 
   const renews = () => loader.shown().view?.renews === true;
 
@@ -39,8 +39,12 @@ export function createRenewal({ loader, isHidden, isBusy, setTimeoutImpl = setTi
   }
 
   return {
-    navigated: wait,
+    navigated() {
+      passed = false;
+      wait();
+    },
     visibilityChanged() {
+      passed = false;
       // What stood still while nobody could see it is brought up to date at once.
       if (renews() && !isHidden()) loader.reloadSoon();
       wait();

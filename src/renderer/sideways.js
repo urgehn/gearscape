@@ -1,5 +1,5 @@
 // A table that is wider than its window scrolls sideways inside its view. Its place is lost when the
-// view is written anew, as it is once a minute while a view renews (renewal.js): the content area
+// view is written anew, as it is every half minute while a view renews (renewal.js): the content area
 // keeps its own place (writeKeepingPlace in loader.js), not that of an element inside it.
 // A view marks the one element whose place is kept with `data-sideways`.
 export const SIDEWAYS_SELECTOR = '[data-sideways]';

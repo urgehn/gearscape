@@ -177,6 +177,34 @@ describe('createRenewal', () => {
     expect(2 * RENEW_MS).toBeLessThanOrEqual(60_000);
   });
 
+  it.each([
+    ['left and opened again', async ({ open }, trading, bank) => {
+      await open(bank);
+      await open(trading);
+    }],
+    ['hidden and seen again', async ({ hide }) => {
+      hide(true);
+      hide(false);
+      await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS);
+    }],
+  ])('counts the turns anew where the view was %s: a dropdown opened then is not closed by the first one', async (_how, comeBack) => {
+    const made = setup();
+    const { page, view, open } = made;
+    const trading = view('trading', true);
+    await open(trading);
+    page.busy = true;
+    await vi.advanceTimersByTimeAsync(RENEW_MS); // passed over
+    page.busy = false;
+    await comeBack(made, trading, view('bank'));
+
+    trading.load.mockClear();
+    page.busy = true;
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(trading.load).toHaveBeenCalledTimes(1);
+  });
+
   it('holds back what new data would write under an open dropdown, only where a turn is to come', async () => {
     const { page, renewal, view, open, hide } = setup();
     await open(view('trading', true));
