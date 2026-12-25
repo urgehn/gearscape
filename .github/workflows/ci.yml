@@ -1,7 +1,7 @@
 # Non-publishing CI. Runs the deterministic test subset (npm run test:ci: the full suite minus the
 # licensed wiki-evidence tests, which need a sidecar this repo never ships) and the production
-# webpack build on pushes to the work branch and on pull requests into main. The build runs whenever
-# install succeeded, even if tests fail, and the job still fails if either fails. Licensed-data
+# webpack build on pushes to the work branch and on pull requests into main or into the work branch.
+# The build runs whenever install succeeded, even if tests fail, and the job still fails if either fails. Licensed-data
 # validation is reported as NOT RUN, never as passed. It never packages an installer and never publishes: it
 # does not call electron-builder, holds a read-only token, and references no secrets, so it cannot
 # create a release or a tag. Release publication stays solely in release.yml (v* tags / manual
@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - main
+      - work/live-gear
 
 # Least privilege: read-only. The job cannot write releases, tags, or repo content.
 permissions:
