@@ -113,13 +113,13 @@ describe('emptyAccount', () => {
       mode: 'unknown',
       modeSource: null,
       sections: {},
-      manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: { preferences: {}, decisions: [], favourites: [], doing: [] } },
+      manual: { owned: [], unlocks: {}, quests: {}, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: { preferences: {}, decisions: [], favourites: [], doing: [] }, trading: { watchlist: [] } },
       revision: 0,
       updatedAt: 0,
     });
   });
 
-  it('has the eight manual fields', () => {
+  it('has the nine manual fields', () => {
     expect(emptyAccount('rsn:test main', 'Test Main').manual).toEqual({
       owned: [],
       unlocks: {},
@@ -129,6 +129,7 @@ describe('emptyAccount', () => {
       slayerVariant: {},
       focus: null,
       playstyle: { preferences: {}, decisions: [], favourites: [], doing: [] },
+      trading: { watchlist: [] },
     });
   });
 

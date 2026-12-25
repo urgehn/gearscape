@@ -17,7 +17,7 @@ import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
 import { createSettings } from '../../src/main/settings.js';
-import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems } from '../../src/main/smoke.js';
+import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { DATASETS, createDatasets, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
@@ -29,10 +29,12 @@ import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages } from '../shared/travel/data.js';
 
-// The thirteen datasets of DATASETS and the quest list, which the seed makes from every set of
+// The fifteen datasets of DATASETS and the quest list, which the seed makes from every set of
 // data; travel-pages, which it makes once its pages are saved.
 const SEEDED = [...Object.keys(DATASETS), 'quest-list'];
 const ALL = [...SEEDED, 'travel-pages'];
+// What a seeded cache holds: not the datasets the app keeps in memory only.
+const onDisk = (names) => names.filter((name) => DATASETS[name]?.persist !== false);
 const FETCHED_AT = fx.FIXTURE_NOW;
 
 // The datasets of the app's registry (datasetDefinitions). travel-pages loads with a failure at
@@ -84,17 +86,19 @@ afterEach(async () => {
 const readJsonFile = async (...parts) => JSON.parse(await readFile(path.join(dir, ...parts), 'utf8'));
 
 describe('seed cache', () => {
-  it('builds the fourteen dataset values from the fixtures', async () => {
+  it('builds the sixteen dataset values from the fixtures', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
     expect(Object.keys(values)).toEqual(SEEDED);
-    expect(SEEDED).toHaveLength(14);
+    expect(SEEDED).toHaveLength(16);
 
     // Each value is what the app holds after a download of the same answers.
     expect(values.equipment).toEqual(fx.equipment());
     expect(values.aliases).toEqual(fx.aliases());
     expect(values.mapping).toEqual(fx.mapping());
     expect(values.prices).toEqual(fx.prices());
+    // No averaged prices are saved: seeded as no item, so that the app asks for none.
+    expect([values['prices-5m'], values['prices-1h']]).toEqual([{}, {}]);
     expect(values['item-index'].rows).toEqual(fx.itemRows());
     expect(values['item-index'].stats.raw).toBe(fx.rawItemRows().length);
     expect(values.monsters).toEqual({ rows: fx.monsterRows(), categories: fx.slayerCategories(), attributesFrom: 'bucket' });
@@ -162,10 +166,10 @@ describe('seed cache', () => {
   it('writes one { fetchedAt, value } file per dataset', async () => {
     const values = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
 
-    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(SEEDED);
+    expect(await writeDatasetCache(dir, values, FETCHED_AT)).toEqual(onDisk(SEEDED));
 
-    expect((await readdir(dir)).sort()).toEqual(SEEDED.map((name) => `${name}.json`).sort());
-    for (const name of SEEDED) {
+    expect((await readdir(dir)).sort()).toEqual(onDisk(SEEDED).map((name) => `${name}.json`).sort());
+    for (const name of onDisk(SEEDED)) {
       const file = await readJsonFile(`${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBe(FETCHED_AT);
@@ -270,8 +274,8 @@ describe('seed cache', () => {
     // Not saved: nothing is seeded for it, and the run says so.
     const without = await datasetValues(fixtureRaw(), { slices: true, now: FETCHED_AT });
     expect(Object.keys(without)).toEqual(SEEDED);
-    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['14 datasets written to D:\\cache', 'travel-pages: not saved']);
-    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['15 datasets written to D:\\cache']);
+    expect(seedLines(Object.keys(without), 'D:\\cache')).toEqual(['16 datasets written to D:\\cache', 'travel-pages: not saved']);
+    expect(seedLines(Object.keys(values), 'D:\\cache')).toEqual(['17 datasets written to D:\\cache']);
     // The list the app ships with is the one asked for when no other is given.
     expect(readTravelList()).toEqual(JSON.parse(await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/shared/data/travel-pages.json'), 'utf8')));
   });
@@ -479,17 +483,17 @@ describe('testAccount', () => {
 });
 
 describe('smoke profile', () => {
-  it('writes the fifteen datasets, one account and the settings', async () => {
+  it('writes the fifteen persisted datasets, one account and the settings', async () => {
     const before = Date.now();
     const made = await buildSmokeProfile(dir);
 
-    // The thirteen datasets of DATASETS, the quest list, and travel-pages with the pages of
+    // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
-    expect(made).toEqual({ accountId: 'rsn:test main', datasets: ALL });
-    expect((await readdir(dir)).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
+    expect(made).toEqual({ accountId: 'rsn:test main', datasets: onDisk(ALL) });
+    expect((await readdir(dir)).sort()).toEqual(['accounts', 'answers', 'settings.json', 'wiki-cache']);
 
-    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(ALL.map((name) => `${name}.json`).sort());
-    for (const name of ALL) {
+    expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(onDisk(ALL).map((name) => `${name}.json`).sort());
+    for (const name of onDisk(ALL)) {
       const file = await readJsonFile('wiki-cache', `${name}.json`);
       expect(Object.keys(file).sort(), name).toEqual(['fetchedAt', 'value']);
       expect(file.fetchedAt, name).toBeGreaterThanOrEqual(before);
@@ -509,6 +513,21 @@ describe('smoke profile', () => {
     const settings = createSettings(path.join(dir, 'settings.json'));
     expect((await settings.load()).selectedAccountId).toBe('rsn:test main');
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
+  });
+
+  it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips', async () => {
+    const { accountId } = await buildSmokeProfile(dir);
+    const { engines, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation(async (url) => {
+      const file = smokeAnswerFile(url);
+      if (file === null) throw new Error('the network is switched off');
+      return new Response(await readFile(path.join(dir, file)), { headers: { 'content-type': 'application/json' } });
+    });
+
+    const view = await engines.geTrading(accountId);
+    expect(view.averages).toMatchObject({ stale: false, failed: false });
+    expect(view.volumes.fetchedAt).not.toBeNull();
+    expect(view.rows.length).toBeGreaterThan(0);
   });
 
   it('smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open', async () => {
@@ -661,7 +680,7 @@ describe('smoke profile', () => {
     // them, holds against the check of the dry run (plan task 8), which reads the table of transport
     // methods and the item rows itself and asks the route code for nothing but the view: a method
     // shown as met is open, nothing the ways name is dropped, every place is one of the data.
-    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(onDisk(ALL).map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = { ...travelCheckData(appTables(), values, { entries: slayerEntriesOf(values, appTables()) }), account: store.get(accountId), area: null };
     const first = list.rows.find((row) => row.hasSetup && row.wilderness === null);
     const shown = [
@@ -703,7 +722,7 @@ describe('smoke profile', () => {
     // With the bank and the prices of the profile the setup is picked for risk with a figure,
     // and in Recommended every alternative that names an item or a group says what it costs to
     // lose; the check of the dry run finds nothing in either.
-    const values = Object.fromEntries(await Promise.all(ALL.map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
+    const values = Object.fromEntries(await Promise.all(onDisk(ALL).map(async (name) => [name, (await readJsonFile('wiki-cache', `${name}.json`)).value])));
     const data = wildernessCheckData(appTables(), values);
     for (const mode of ['bank', 'recommended']) {
       await settings.set({ setupMode: mode });

@@ -64,6 +64,7 @@ const SETTINGS = {
   unlock: null,
   ownerUnlock: false,
   updateChannel: 'beta',
+  tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
 };
 
 // What the page gets of the settings: all but the raw license key.
@@ -162,6 +163,9 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     focusTargetKnown: vi.fn(async (accountId, target) =>
       accountId === ID && ((target.kind === 'boss' && target.key === 'vorkath') || (target.kind === 'goal' && GOALS.includes(target.goalId)))),
     playstyle: vi.fn(async (id) => ({ accountId: id, preferences: {}, cold: true, lanes: { ready: [], almost: [], discovery: [], snoozed: [] }, counts: {} })),
+    geTrading: vi.fn(async (id) => ({ accountId: id, rows: [] })),
+    geTradingSeries: vi.fn(async (_id, itemId, lookback) => ({ id: itemId, lookback, timestep: 300, points: [] })),
+    geTradingRefusal: vi.fn(() => null),
   };
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -257,8 +261,12 @@ describe('channel names', () => {
       openExternal: 'gs:openExternal',
       updateInstall: 'gs:update:install',
       updateCheck: 'gs:update:check',
+      tradingGet: 'gs:trading:get',
+      tradingSeries: 'gs:trading:series',
+      tradingWatch: 'gs:trading:watch',
+      tradingUnwatch: 'gs:trading:unwatch',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(47);
+    expect(Object.keys(CHANNELS)).toHaveLength(51);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -1770,5 +1778,130 @@ describe('playstyle', () => {
     await call(CHANNELS.playstyleClear, { accountId: ID, scope: 'all' });
     expect(store.clearPlaystyle).toHaveBeenCalledWith(ID, 'all');
     await expect(call(CHANNELS.playstyleClear, { accountId: ID, scope: 'everything' })).rejects.toThrow(TypeError);
+  });
+});
+
+describe('GE trading', () => {
+  it('trading:get asks for the active account, whatever the page sends; null with none', async () => {
+    const { call, engines } = setup();
+
+    expect(await call(CHANNELS.tradingGet, { accountId: 'rsn:other' })).toEqual({ accountId: ID, rows: [] });
+    expect(engines.geTrading.mock.calls).toEqual([[ID]]);
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS.tradingGet)).toBeNull();
+    expect(nobody.engines.geTrading).not.toHaveBeenCalled();
+  });
+
+  it.each(['6h', '24h', '7d', '30d', '6m', '1y'])('trading:series passes a lookback of %s for the active account', async (lookback) => {
+    const { call, engines } = setup();
+
+    expect(await call(CHANNELS.tradingSeries, { accountId: 'rsn:other', id: 4151, lookback })).toEqual({ id: 4151, lookback, timestep: 300, points: [] });
+    expect(engines.geTradingSeries.mock.calls).toEqual([[ID, 4151, lookback]]);
+  });
+
+  it('trading:series answers null with no active account', async () => {
+    const { call, engines } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.tradingSeries, { id: 4151, lookback: '24h' })).toBeNull();
+    expect(engines.geTradingSeries).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no object', undefined],
+    ['an id as text', { id: '4151', lookback: '24h' }],
+    ['an id of 0', { id: 0, lookback: '24h' }],
+    ['a negative id', { id: -1, lookback: '24h' }],
+    ['a fraction', { id: 1.5, lookback: '24h' }],
+    ['an unsafe id', { id: 2 ** 53, lookback: '24h' }],
+    ['no lookback', { id: 4151 }],
+    ['another lookback', { id: 4151, lookback: '2y' }],
+    ['a lookback with more', { id: 4151, lookback: '24h&id=2' }],
+  ])('trading:series refuses %s', async (_what, asked) => {
+    const { call, engines } = setup();
+
+    await expect(call(CHANNELS.tradingSeries, asked)).rejects.toThrow(TypeError);
+    expect(engines.geTradingSeries).not.toHaveBeenCalled();
+  });
+
+  it('trading:series answers with an error and no points when the fetch fails', async () => {
+    const { call, engines } = setup();
+    engines.geTradingSeries.mockRejectedValueOnce(new Error('offline'));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await call(CHANNELS.tradingSeries, { id: 4151, lookback: '7d' })).toEqual({ id: 4151, lookback: '7d', error: 'unavailable' });
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
+  });
+});
+
+describe('GE trading watchlist', () => {
+  const held = [{ id: 4151, addedAt: 1 }];
+  const watching = (options) => {
+    const made = setup(options);
+    const answer = async () => ({ manual: { trading: { watchlist: held } } });
+    made.store.setTradeWatch = vi.fn(answer);
+    made.store.removeTradeWatch = vi.fn(answer);
+    return made;
+  };
+
+  it('trading:watch writes to the active account, whatever the page sends', async () => {
+    const { call, store } = watching();
+
+    expect(await call(CHANNELS.tradingWatch, { accountId: 'rsn:other', itemId: 4151, addedAt: 5 })).toEqual(held);
+    expect(store.setTradeWatch.mock.calls).toEqual([[ID, 4151, {}]]);
+  });
+
+  it('trading:watch passes on a note cut to 200 characters and targets of 0 or more, null to clear', async () => {
+    const { call, store } = watching();
+
+    await call(CHANNELS.tradingWatch, { itemId: 4151, note: 'x'.repeat(500), targetBuy: 0, targetSell: 3000000000 });
+    await call(CHANNELS.tradingWatch, { itemId: 4151, note: null, targetBuy: null });
+    await call(CHANNELS.tradingWatch, { itemId: 4151, note: 5, targetBuy: -1, targetSell: Infinity });
+    expect(store.setTradeWatch.mock.calls.map((each) => each[2])).toEqual([
+      { note: 'x'.repeat(200), targetBuy: 0, targetSell: 3000000000 },
+      { note: null, targetBuy: null },
+      {},
+    ]);
+  });
+
+  it('trading:unwatch removes by item id from the active account', async () => {
+    const { call, store } = watching();
+
+    expect(await call(CHANNELS.tradingUnwatch, { accountId: 'rsn:other', itemId: 4151 })).toEqual(held);
+    expect(store.removeTradeWatch.mock.calls).toEqual([[ID, 4151]]);
+  });
+
+  it.each(['tradingWatch', 'tradingUnwatch'])('%s refuses a bad item id and changes nothing', async (name) => {
+    const { call, store } = watching();
+
+    for (const asked of [undefined, {}, { itemId: '4151' }, { itemId: 0 }, { itemId: -1 }, { itemId: 1.5 }, { itemId: 2 ** 53 }]) {
+      await expect(call(CHANNELS[name], asked)).rejects.toThrow(TypeError);
+    }
+    expect(store.setTradeWatch).not.toHaveBeenCalled();
+    expect(store.removeTradeWatch).not.toHaveBeenCalled();
+  });
+
+  // The page of a locked app or of an ironman offers no star, but the channel can be called without it.
+  it.each([
+    ['tradingWatch', { locked: true }],
+    ['tradingWatch', { ironman: true }],
+    ['tradingUnwatch', { locked: true }],
+    ['tradingUnwatch', { ironman: true }],
+  ])('%s answers %o for an account the engine refuses, and changes nothing', async (name, refusal) => {
+    const { call, store, engines } = watching();
+    engines.geTradingRefusal.mockReturnValue(refusal);
+
+    expect(await call(CHANNELS[name], { accountId: 'rsn:other', itemId: 4151 })).toEqual(refusal);
+    expect(engines.geTradingRefusal.mock.calls).toEqual([[ID]]);
+    expect(store.setTradeWatch).not.toHaveBeenCalled();
+    expect(store.removeTradeWatch).not.toHaveBeenCalled();
+  });
+
+  it.each(['tradingWatch', 'tradingUnwatch'])('%s answers null with no active account', async (name) => {
+    const { call, store } = watching({ activeId: null });
+
+    expect(await call(CHANNELS[name], { itemId: 4151 })).toBeNull();
+    expect(store.setTradeWatch).not.toHaveBeenCalled();
+    expect(store.removeTradeWatch).not.toHaveBeenCalled();
   });
 });

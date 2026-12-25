@@ -14,7 +14,8 @@
     "publish": "node scripts/local-publish-guard.mjs && npm run build && electron-builder --publish always",
     "test": "vitest run",
     "test:ci": "vitest run --config vitest.ci.config.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "check:profile": "node scripts/check-profile.mjs"
   },
   "keywords": [],
   "author": "sondreholmen",

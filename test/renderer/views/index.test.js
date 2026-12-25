@@ -54,6 +54,7 @@ import {
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
+import { ITEMS, tradingAnswer } from './geTradingSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
@@ -190,6 +191,17 @@ const SAMPLES = {
   upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
   // The list in each of its states, and a page of each kind (the states below open them).
   playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
+  // The dashboard with a watched item and with prices out of date, its two empty states, and what
+  // stands in its place for a locked and an ironman account.
+  'ge-trading': [
+    FRESH_INSTALL()['ge-trading'],
+    tradingAnswer(ITEMS, { watched: [4151] }),
+    tradingAnswer(ITEMS, { stale: true }),
+    tradingAnswer([], { fetchedAt: null }),
+    tradingAnswer([]),
+    { locked: true },
+    { ironman: true },
+  ],
   next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
@@ -217,6 +229,8 @@ const SAMPLES = {
 
 const STATES = [
   {},
+  // GE Trading: a row whose chart is open.
+  { chart: { id: 4151, lookback: '24h', series: { points: [] } } },
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
@@ -301,6 +315,7 @@ describe('view registry', () => {
       ['slayer', 'Slayer'],
       ['upgrades', 'Upgrades'],
       ['playstyle', 'Playstyle'],
+      ['ge-trading', 'GE Trading'],
       ['next', 'Next steps'],
       ['quests', 'Quests & Diaries'],
       ['skilling', 'Skilling'],
@@ -335,7 +350,7 @@ const ACTIONLESS_VIEWS = new Set(['help']);
 
 describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) => {
   it('has the shape of a view module', () => {
-    expect(view.id).toMatch(/^[a-z]+$/);
+    expect(view.id).toMatch(/^[a-z]+(-[a-z]+)*$/);
     expect(view.title).toBeTypeOf('string');
     expect(view.load).toBeTypeOf('function');
     expect(view.render).toBeTypeOf('function');
@@ -344,6 +359,8 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
       for (const handler of Object.values(table)) expect(handler).toBeTypeOf('function');
     }
     for (const event of view.reloadOn ?? []) expect(EVENTS).toContain(event);
+    // Whether it is loaded again by the clock while it is open (renewal.js). Most are not.
+    if (view.renews !== undefined) expect(view.renews).toBe(true);
     // What a smoke run does in the view once it is on screen. A view may have none.
     if (view.smoke !== undefined) expect(view.smoke).toBeTypeOf('function');
     // What its entry of the navigation merges into its state to show its root; a view without a

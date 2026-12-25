@@ -256,3 +256,41 @@ describe('what only a smoke run does in src/main/index.js', () => {
     expect(code).not.toMatch(/\bSMOKE_STEP_CHANNEL\b|gs:smoke:step/);
   });
 });
+
+// Which profile a run uses is settled by where these lines stand: the lock of a running copy is kept
+// in the profile, and a path that was read before is the path of another one.
+describe('the profile of a development run in src/main/index.js', () => {
+  const main = () => codeOf('src/main/index.js');
+  const at = (code, text) => {
+    const found = code.indexOf(text);
+    expect(found, text).toBeGreaterThan(-1);
+    expect(code.indexOf(text, found + 1), text).toBe(-1);
+    return found;
+  };
+
+  it('is settled at the top level, before the lock, before the app is ready and before its data is read', () => {
+    const code = main();
+    const settled = at(code, 'useDevProfile({ app');
+
+    expect(code).toMatch(/\nif \(smokeCheck === null\) \{\n {2}try \{\n[^}]*useDevProfile\(\{ app/);
+    for (const later of ['app.requestSingleInstanceLock()', 'app.whenReady()', "app.getPath('userData')", 'app.userAgentFallback', 'session.defaultSession']) {
+      expect(code.indexOf(later), later).toBeGreaterThan(settled);
+    }
+  });
+
+  // The imports run ahead of every line of the file, so what breaks in one of them is met by the first.
+  it('is guarded from the first import until it is settled', () => {
+    const code = main();
+    expect(code.match(/^import .*$/m)[0]).toBe("import { loaded } from './loadGuard.js';");
+    expect(at(code, '\nloaded();')).toBeGreaterThan(at(code, 'useDevProfile({ app'));
+    expect(importsOf('src/main/loadGuard.js')).toEqual([]);
+  });
+
+  it('starts nothing once the folder was refused', () => {
+    expect(main()).toMatch(/\nif \(profileRefused\) \{\n\s*app\.exit\(1\);\n\} else if \(!app\.requestSingleInstanceLock\(\)\)/);
+  });
+
+  it('is told by a development run alone', () => {
+    expect(main()).toMatch(/if \(!isInstalledBuild\(app\)\) console\.log\(profileReport\(/);
+  });
+});

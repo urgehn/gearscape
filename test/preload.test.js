@@ -69,6 +69,7 @@ describe('window.gearscape', () => {
       playstyle: ['clear', 'decide', 'get', 'setDoing', 'setFavourites', 'setPreferences', 'undecide'],
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
+      geTrading: ['get', 'series', 'unwatch', 'watch'],
       openExternal: 'function',
       update: ['check', 'install'],
       on: 'function',
@@ -76,7 +77,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update, api.geTrading]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -93,6 +94,7 @@ describe('window.gearscape', () => {
     ['slayer.get', () => api.slayer.get('stray'), CHANNELS.slayerGet],
     ['skilling.list', () => api.skilling.list('stray'), CHANNELS.skillingList],
     ['upgrades.get', () => api.upgrades.get('stray'), CHANNELS.upgradesGet],
+    ['geTrading.get', () => api.geTrading.get('stray'), CHANNELS.tradingGet],
     ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
     ['progress.focus', () => api.progress.focus('stray'), CHANNELS.progressFocus],
     ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
@@ -120,6 +122,9 @@ describe('window.gearscape', () => {
     ['license.activate', (...args) => api.license.activate(...args), CHANNELS.licenseActivate, 'KEY-1'],
     ['license.override', (...args) => api.license.override(...args), CHANNELS.licenseOverride, 'passphrase'],
     ['openExternal', (...args) => api.openExternal(...args), CHANNELS.openExternal, 'https://runelite.net/'],
+    ['geTrading.series', (...args) => api.geTrading.series(...args), CHANNELS.tradingSeries, { id: 4151, lookback: '24h' }],
+    ['geTrading.watch', (...args) => api.geTrading.watch(...args), CHANNELS.tradingWatch, { itemId: 4151 }],
+    ['geTrading.unwatch', (...args) => api.geTrading.unwatch(...args), CHANNELS.tradingUnwatch, { itemId: 4151 }],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);

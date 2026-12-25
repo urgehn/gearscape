@@ -63,6 +63,11 @@ const WIKI_LOADERS = {
   'progress-pages': [loadProgressPages, PROGRESS_LIMITS],
 };
 
+// The datasets of DATASETS no answer is saved for. They are seeded as no item at all. Both are
+// held in memory only (persist: false), so no file of them is written: the app asks for the data
+// itself (a smoke run, with the network off, goes without).
+const UNSAVED = new Set(['prices-5m', 'prices-1h']);
+
 const BUCKET_QUERY = /^bucket\('([^']+)'\)\.select\([^)]*\)\.limit\((\d+)\)(?:\.offset\((\d+)\))?\.run\(\)$/;
 
 const numberOrNull = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
@@ -238,7 +243,7 @@ function sliceValues(raw) {
   const prices = {};
   for (const [id, entry] of Object.entries(raw.latest.data)) {
     if (!/^\d+$/.test(id) || !entry || typeof entry !== 'object') continue;
-    const price = { high: priceOrNull(entry.high), low: priceOrNull(entry.low) };
+    const price = { high: priceOrNull(entry.high), low: priceOrNull(entry.low), highTime: numberOrNull(entry.highTime), lowTime: numberOrNull(entry.lowTime) };
     if (price.high !== null || price.low !== null) prices[id] = price;
   }
   return { mapping, prices, equipment: raw.equipment, aliases: raw.aliases };
@@ -249,7 +254,7 @@ function sliceValues(raw) {
 // the two boss pages as text, the titles of the Slayer task pages and, as a Map like `pages`,
 // those of them that are no gear pages; dpsMonsters may be null; travelPageTexts, the saved
 // travel pages, may be null or left out).
-// → { [datasetName]: value } for the thirteen datasets of DATASETS, in its order, then quest-list,
+// → { [datasetName]: value } for the fifteen datasets of DATASETS, in its order, then quest-list,
 // and travel-pages after them when raw holds its pages (the order of datasetDefinitions).
 // slices: the data are cuts of the real answers (the fixtures). The minimum counts of the
 // loaders are then not applied, and equipment, aliases, mapping and prices are taken in the
@@ -265,7 +270,8 @@ export async function datasetValues(raw, { slices = false, now = Date.now(), tra
 
   const values = {};
   for (const name of Object.keys(DATASETS)) {
-    if (Object.hasOwn(cut, name)) values[name] = cut[name];
+    if (UNSAVED.has(name)) values[name] = {};
+    else if (Object.hasOwn(cut, name)) values[name] = cut[name];
     else if (!slices) values[name] = await DATASETS[name].load(http, context);
     else {
       const [load, limits] = WIKI_LOADERS[name];
@@ -313,11 +319,11 @@ export function seedLines(names, out) {
   return lines;
 }
 
-// Writes one <name>.json per dataset into `dir`, as the app's dataset cache holds them.
+// Writes one <name>.json per persisted dataset into `dir`, as the app's dataset cache holds them.
 // → the names written.
 export async function writeDatasetCache(dir, values, fetchedAt) {
   const cache = createCache(dir);
-  const names = Object.keys(values);
+  const names = Object.keys(values).filter((name) => DATASETS[name]?.persist !== false);
   for (const name of names) await cache.set(name, values[name], fetchedAt);
   return names;
 }

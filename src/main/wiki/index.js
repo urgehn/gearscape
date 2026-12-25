@@ -1,22 +1,25 @@
 // Dataset registry: which wiki datasets exist, how long each stays fresh, and
 // the one place that chooses between the cached copy and a new download.
 // A failed or invalid download never replaces the last good copy, and a caller
-// never waits for the network while a copy is at hand.
+// never waits for the network while a copy is at hand. A dataset is also kept on disk for the
+// next start, unless its definition says persist: false: that one is held in memory only, never
+// written to the cache or read from it, and a file of it found at start is removed.
 //
-// A definition is { ttlMs, load(http, { previous }), client?, current? }. `previous` is the value
+// A definition is { ttlMs, load(http, { previous }), client?, current?, persist? }. `previous` is the value
 // of the last good copy, or null. A definition with client 'wiki' asks the wiki's own API and is
 // handed the client that sends one request at a time. current(value) → boolean says whether a copy
 // is of the form this build reads (D9 of the Wilderness plan): a copy it refuses is treated as one
 // past its ttl, answered at once and fetched again in the background, and a download it refuses
 // is refused as an invalid answer.
 
+import { isCurrentPrices } from '../../shared/prices.js';
 import { WikiError, loadFirstValid } from './api.js';
 import { isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
 import { loadGearTables } from './gearTables.js';
 import { isCurrentItemIndex, loadItemIndex } from './itemIndex.js';
 import { isCurrentMonsters, loadMonsters } from './monsters.js';
-import { PRICES_BASE, parseLatest, parseMapping } from './prices.js';
+import { PRICES_BASE, parse1h, parse5m, parseLatest, parseMapping, parseTimeseries } from './prices.js';
 import { loadProgressPages, loadQuestList, loadQuests } from './progressSources.js';
 import { loadSlayerTasks } from './slayerTasks.js';
 import { TRAVEL_PAGES_TTL_MS, loadTravelPages, travelPageTitles } from './travelPages.js';
@@ -57,6 +60,17 @@ const isRejected = (err) => err instanceof WikiError && (err.kind === 'invalid' 
 
 const messageOf = (err) => (err instanceof Error ? err.message : String(err));
 
+// Resolves once `promise` has settled or `ms` have passed. `promise` must not reject.
+function atMost(promise, ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    promise.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
 export const DATASETS = {
   mapping: {
     ttlMs: DAY_MS,
@@ -66,6 +80,25 @@ export const DATASETS = {
     ttlMs: 5 * MINUTE_MS,
     // parseLatest throws on an answer with too few prices, which keeps the last good copy.
     load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`)),
+    // A copy without the times of the trades (cached before the trading assistant) is fetched again.
+    current: isCurrentPrices,
+  },
+  // Averaged prices and volumes of the last window, the whole list at once. Memory only
+  // (persist: false): GearScape stores no Grand Exchange market history, these two included.
+  // noStore keeps the answers out of Chromium's own cache on disk as well.
+  'prices-5m': {
+    persist: false,
+    ttlMs: 5 * MINUTE_MS,
+    load: async (http) => {
+      let sentAt;
+      const json = await http.getJson(`${PRICES_BASE}/5m`, { noStore: true, onDate: (at) => { sentAt = at; } });
+      return parse5m(json, sentAt);
+    },
+  },
+  'prices-1h': {
+    persist: false,
+    ttlMs: HOUR_MS,
+    load: async (http) => parse1h(await http.getJson(`${PRICES_BASE}/1h`, { noStore: true })),
   },
   equipment: {
     ttlMs: DAY_MS,
@@ -92,6 +125,44 @@ export const DATASETS = {
   quests: { ttlMs: DAY_MS, client: 'wiki', load: loadQuests },
   'progress-pages': { ttlMs: DAY_MS, client: 'wiki', load: loadProgressPages },
 };
+
+const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
+
+// The price history of one item, asked for when it is looked at: too many items and lookbacks
+// for a dataset of the registry, so it is kept in memory only, the `max` last used, and out of
+// Chromium's cache on disk (noStore). http: the client of the datasets, whose limit on requests
+// under way it then shares.
+// → { get(id, lookback) → Promise of what parseTimeseries gives }
+// lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
+export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
+  // key → { series: the promise, shared by callers that ask while it loads; askedAt }. A Map
+  // keeps the order of insertion, so its first key is the one used longest ago.
+  const entries = new Map();
+
+  async function load(id, lookback) {
+    return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`, { noStore: true }));
+  }
+
+  function get(id, lookback) {
+    const key = `${id}:${lookback}`;
+    let entry = entries.get(key);
+    const age = entry ? now() - entry.askedAt : null;
+    if (!entry || age < 0 || age >= TIMESERIES_TTL_MS) {
+      entry = { series: load(id, lookback), askedAt: now() };
+      const asked = entry;
+      asked.series.catch(() => {
+        if (entries.get(key) === asked) entries.delete(key);
+      });
+    }
+    // Taken out and put back, to be the newest.
+    entries.delete(key);
+    entries.set(key, entry);
+    if (entries.size > max) entries.delete(entries.keys().next().value);
+    return entry.series;
+  }
+
+  return { get };
+}
 
 export const QUEST_LIST_TTL_MS = 7 * DAY_MS;
 
@@ -128,7 +199,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   // failedAt: when that attempt failed, for the retry pause
   // failures: how many attempts failed in a row; a success sets it back to 0
   // pauseMs:  how long get() waits after failedAt before it tries again
-  // primed:   promise of the one read of the disk cache
+  // primed:   promise of the one look at the disk cache: the read of the copy, or for a dataset
+  //           that is not persisted the removal of any file of it
   // loading:  promise of the download in flight, shared by concurrent callers
   const states = new Map(
     names.map((name) => [name, { entry: null, error: null, failedAt: null, failures: 0, pauseMs: 0, primed: null, loading: null }]),
@@ -154,9 +226,22 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     return false;
   }
 
-  // The disk copy is read once; after that the copy in memory is the truth.
+  const persists = (name) => defs[name].persist !== false;
+
+  // For a dataset that is not persisted: a file of it, left by a build that stored it, is removed
+  // and never read. Resolves to false: the disk held nothing for this session.
+  async function dropCached(name) {
+    try {
+      await cache.remove(name);
+    } catch {
+      // A file that cannot be removed is still never read.
+    }
+    return false;
+  }
+
+  // The disk cache is looked at once; after that the copy in memory is the truth.
   function prime(name, state) {
-    state.primed ??= readCache(name, state);
+    state.primed ??= persists(name) ? readCache(name, state) : dropCached(name);
     return state.primed;
   }
 
@@ -226,11 +311,13 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
     state.failedAt = null;
     state.failures = 0;
     state.pauseMs = 0;
-    try {
-      await cache.set(name, value, fetchedAt);
-    } catch (err) {
-      // The data is good and stays in memory; only the next start loses it.
-      state.error = `could not save to the cache: ${messageOf(err)}`;
+    if (persists(name)) {
+      try {
+        await cache.set(name, value, fetchedAt);
+      } catch (err) {
+        // The data is good and stays in memory; only the next start loses it.
+        state.error = `could not save to the cache: ${messageOf(err)}`;
+      }
     }
     announce();
   }
@@ -251,7 +338,10 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
   // wait: false is for a caller that has something to show without the dataset (Getting there,
   // which travel-pages, the largest download and the last one asked for at start, only adds to):
   // it is answered with what is held now, null during a first download, which runs on.
-  async function get(name, { wait = true } = {}) {
+  // waitAtMostMs is for a caller to whom an old copy is of no use (the 5-minute averages of GE
+  // Trading): it waits for a download that runs, whether or not a copy is held, but no longer than
+  // this, and is then answered with what is held.
+  async function get(name, { wait = true, waitAtMostMs = null } = {}) {
     const state = stateOf(name);
     await prime(name, state);
     if (!isFresh(name, state) && !isPausedAfterFailure(state)) {
@@ -261,7 +351,8 @@ export function createDatasets({ http, wikiHttp = http, cache, now = Date.now, d
       // again. Waiting here would hold a view on "Loading" for as long as a
       // failing network takes to give up. Only a caller with nothing to show
       // waits. `loading` never rejects, so leaving it alone is safe.
-      if (!state.entry && wait) await loading;
+      if (waitAtMostMs !== null) await atMost(loading, waitAtMostMs);
+      else if (!state.entry && wait) await loading;
     }
     return state.entry ? { value: state.entry.value, fetchedAt: state.entry.fetchedAt } : null;
   }

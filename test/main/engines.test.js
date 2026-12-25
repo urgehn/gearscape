@@ -8,7 +8,7 @@ import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engine
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { foundOnly } from '../../src/renderer/components/foundOnly.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
-import { createDatasets } from '../../src/main/wiki/index.js';
+import { DATASETS, createDatasets, createTimeseriesCache } from '../../src/main/wiki/index.js';
 import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
 import { isUnlockId } from '../../src/shared/account.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
@@ -5413,5 +5413,337 @@ describe('playstyle view', () => {
     expect(everywhere).not.toContain(someKey);
     expect(after.counts.doing).toBe(1);
     expect(after.cold).toBe(false);
+  });
+});
+
+describe('engines: GE trading', () => {
+  const NOW = 1_800_000_300_000;
+  const SEC = NOW / 1000;
+  const WHIP = 4151;
+  const tradingData = () => ({
+    mapping: { value: { [WHIP]: { id: WHIP, name: 'Abyssal whip', icon: 'Abyssal whip.png', limit: 70 } }, fetchedAt: NOW },
+    prices: { value: { [WHIP]: { high: 2_000_000, low: 1_800_000, highTime: SEC - 30, lowTime: SEC - 90 } }, fetchedAt: NOW },
+    'prices-5m': { value: {}, fetchedAt: NOW },
+    'prices-1h': { value: { [WHIP]: { avgHighPrice: 2_000_000, avgLowPrice: 1_800_000, highPriceVolume: 100, lowPriceVolume: 100 } }, fetchedAt: NOW },
+  });
+  const watching = (mode = 'main') => {
+    const made = account({ bank: BANK });
+    return { ...made, mode, manual: { ...made.manual, trading: { watchlist: [{ id: WHIP, addedAt: 1 }] } } };
+  };
+
+  function trading({ stored = watching(), unlocked = true, tradingPrefs, getJson } = {}) {
+    const data = tradingData();
+    const state = { stale: false, volumesStale: false, volumesError: null, averagesStale: false, averagesError: null };
+    const status = () => [{ name: 'prices', stale: state.stale }, { name: 'prices-5m', ttlMs: 300_000, stale: state.averagesStale, error: state.averagesError }, { name: 'prices-1h', stale: state.volumesStale, error: state.volumesError }];
+    const datasets = { data, get: vi.fn(async (name) => data[name] ?? null), status: vi.fn(status) };
+    const store = fakeStore(stored);
+    const current = { ...DEFAULT_SETTINGS, ...(tradingPrefs ? { tradingPrefs } : {}) };
+    const settings = { current, get: () => settings.current };
+    const http = { getJson: vi.fn(getJson ?? (async () => ({ data: [], timestep: 300 }))) };
+    const timeseries = createTimeseriesCache({ http });
+    vi.spyOn(timeseries, 'get');
+    const engines = createEngines({ datasets, store, settings, isUnlocked: () => unlocked, timeseries });
+    return { engines, datasets, store, settings, state, http, timeseries };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+  });
+
+  it('is null for an account the store does not know', async () => {
+    const { engines } = trading();
+
+    expect(await engines.geTrading('rsn:nobody')).toBeNull();
+    expect(await engines.geTradingSeries('rsn:nobody', WHIP, '24h')).toBeNull();
+    expect(engines.geTradingRefusal('rsn:nobody')).toBeNull();
+  });
+
+  it.each(['ironman', 'hardcore', 'ultimate', 'group'])('answers ironman for a %s account, unlocked or not, and reads nothing', async (mode) => {
+    for (const unlocked of [true, false]) {
+      const { engines, datasets, timeseries } = trading({ stored: watching(mode), unlocked });
+
+      expect(await engines.geTrading(ID)).toEqual({ ironman: true });
+      expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ ironman: true });
+      expect(engines.geTradingRefusal(ID)).toEqual({ ironman: true });
+      expect(datasets.get).not.toHaveBeenCalled();
+      expect(timeseries.get).not.toHaveBeenCalled();
+    }
+  });
+
+  it('answers locked before it reads anything', async () => {
+    const { engines, datasets, timeseries } = trading({ unlocked: false });
+
+    expect(await engines.geTrading(ID)).toEqual({ locked: true });
+    expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ locked: true });
+    expect(engines.geTradingRefusal(ID)).toEqual({ locked: true });
+    expect(datasets.get).not.toHaveBeenCalled();
+    expect(timeseries.get).not.toHaveBeenCalled();
+  });
+
+  it.each(['main', 'unknown'])('ranks opportunities for a %s account, with the time in milliseconds', async (mode) => {
+    const { engines } = trading({ stored: watching(mode) });
+
+    expect(engines.geTradingRefusal(ID)).toBeNull();
+    const view = await engines.geTrading(ID);
+
+    expect(view.asOf).toBe(NOW);
+    expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+    expect(view.averages).toEqual({ fetchedAt: NOW, expiresAt: NOW + 300_000, stale: false, failed: false });
+    expect(view.volumes).toEqual({ fetchedAt: NOW, stale: false, failed: false });
+    expect(view.prefs).toEqual(DEFAULT_SETTINGS.tradingPrefs);
+    expect(view.counts).toEqual({ ranked: 1, watched: 1 });
+    expect(view.rows).toHaveLength(1);
+    expect(view.rows[0]).toMatchObject({ id: WHIP, name: 'Abyssal whip', watched: true });
+    expect(view.rows[0].freshness).toMatchObject({ highAgeMs: 30_000, lowAgeMs: 90_000 });
+  });
+
+  it('answers with the same view until the prices, the preferences or the watchlist change', async () => {
+    const { engines, datasets, store, settings, state } = trading();
+    const first = await engines.geTrading(ID);
+    expect(await engines.geTrading(ID)).toBe(first);
+
+    state.stale = true;
+    const stale = await engines.geTrading(ID);
+    expect(stale.prices.stale).toBe(true);
+
+    datasets.data.prices = { ...datasets.data.prices, fetchedAt: NOW + 1 };
+    const fetched = await engines.geTrading(ID);
+    expect(fetched).not.toBe(stale);
+    expect(fetched.prices.fetchedAt).toBe(NOW + 1);
+
+    settings.current = { ...settings.current, tradingPrefs: { ...DEFAULT_SETTINGS.tradingPrefs, budget: 0 } };
+    expect((await engines.geTrading(ID)).rows).toEqual([]);
+
+    settings.current = { ...DEFAULT_SETTINGS };
+    await store.setManual(ID, { trading: { watchlist: [] } });
+    expect((await engines.geTrading(ID)).rows[0].watched).toBe(false);
+  });
+
+  it('says whether the hourly volumes have arrived, and whether they are out of date', async () => {
+    const { engines, datasets, state } = trading();
+    delete datasets.data['prices-1h'];
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: null, stale: false, failed: false });
+
+    state.volumesError = 'offline';
+    const failed = await engines.geTrading(ID);
+    expect(failed.volumes).toEqual({ fetchedAt: null, stale: false, failed: true });
+    // A failure says nothing of how much an item trades.
+    expect(failed.rows[0]).toMatchObject({ volumeHigh: null, volumeLow: null });
+    state.volumesError = null;
+
+    datasets.data['prices-1h'] = tradingData()['prices-1h'];
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: false, failed: false });
+
+    state.volumesStale = true;
+    expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: true, failed: false });
+  });
+
+  // The averages of the last 5 minutes hold the buy and sell prices to cautious levels (signals.js). Without
+  // a current copy there is no list, rather than one of less cautious prices.
+  describe('without current 5-minute averages', () => {
+    // The watched items are still counted: the page offers its filter for them all the same.
+    const NOTHING = { rows: [], counts: { ranked: 0, watched: 1 } };
+
+    it('ranks nothing while they have not arrived, and says whether a try failed', async () => {
+      const { engines, datasets, state } = trading();
+      delete datasets.data['prices-5m'];
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: null, expiresAt: null, stale: false, failed: false } });
+
+      state.averagesError = 'offline';
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: null, stale: false, failed: true } });
+    });
+
+    it('ranks nothing while they are out of date, and again once they are not', async () => {
+      const { engines, datasets, state } = trading();
+      const before = await engines.geTrading(ID);
+      expect(before.rows).toHaveLength(1);
+
+      state.averagesStale = true;
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: NOW, stale: true, failed: false } });
+
+      state.averagesStale = false;
+      datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW + 1 };
+      const after = await engines.geTrading(ID);
+      expect(after.averages).toEqual({ fetchedAt: NOW + 1, expiresAt: NOW + 300_001, stale: false, failed: false });
+      expect(after.rows).toEqual(before.rows);
+    });
+
+    it('leaves the state of the latest prices and of the hourly volumes as it is', async () => {
+      const { engines, datasets, state } = trading();
+      delete datasets.data['prices-5m'];
+      for (const [stale, volumesStale] of [[false, false], [true, false], [false, true]]) {
+        Object.assign(state, { stale, volumesStale });
+        expect(await engines.geTrading(ID)).toMatchObject({ prices: { fetchedAt: NOW, stale }, volumes: { fetchedAt: NOW, stale: volumesStale } });
+      }
+    });
+
+    it('goes on ranking where the latest prices or the hourly volumes are the ones out of date', async () => {
+      const { engines, state } = trading();
+      Object.assign(state, { stale: true, volumesStale: true });
+      expect(await engines.geTrading(ID)).toMatchObject({ averages: { stale: false }, counts: { ranked: 1 } });
+    });
+
+    // An item that did not trade in the window is not in a sound answer.
+    it('ranks an item that a sound answer holds no average of', async () => {
+      const { engines, datasets } = trading();
+      datasets.data['prices-5m'] = { value: { 2: { avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 1 } }, fetchedAt: NOW };
+      expect((await engines.geTrading(ID)).rows.map((row) => row.id)).toEqual([WHIP]);
+    });
+
+    // The state is that of the copy that was ranked, not of one that arrived meanwhile.
+    it('ranks no copy past its time, whatever the registry says of the one it holds by then', async () => {
+      const { engines, datasets } = trading();
+      datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW - 300_000 };
+      expect(await engines.geTrading(ID)).toMatchObject({ ...NOTHING, averages: { fetchedAt: NOW - 300_000, stale: true } });
+      datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW - 299_999 };
+      expect(await engines.geTrading(ID)).toMatchObject({ averages: { stale: false }, counts: { ranked: 1 } });
+    });
+
+    it('ranks the copy that is there once all the others are', async () => {
+      const { engines, datasets } = trading();
+      const { mapping } = datasets.data;
+      datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW - 400_000 };
+      datasets.get.mockImplementation(async (name, options) => {
+        if (name === 'mapping' && options?.wait !== false) {
+          await new Promise((resolve) => setImmediate(resolve));
+          datasets.data['prices-5m'] = { value: {}, fetchedAt: NOW };
+          return mapping;
+        }
+        return datasets.data[name] ?? null;
+      });
+      expect(await engines.geTrading(ID)).toMatchObject({ averages: { fetchedAt: NOW, stale: false }, counts: { ranked: 1 } });
+    });
+
+    it('goes by the watchlist as it is after the wait', async () => {
+      const { engines, datasets, store } = trading();
+      const { get } = store;
+      datasets.get.mockImplementation(async (name, options) => {
+        // The star is taken off while the page waits: the store then holds another account object.
+        if (options?.waitAtMostMs) store.get = (id) => ({ ...get(id), manual: { ...get(id).manual, trading: { watchlist: [] } } });
+        return datasets.data[name] ?? null;
+      });
+      const view = await engines.geTrading(ID);
+      expect(view.rows[0].watched).toBe(false);
+      expect(view.counts).toEqual({ ranked: 1, watched: 0 });
+    });
+
+    it('answers for an account that is gone or an ironman after the wait as before it', async () => {
+      for (const [after, answer] of [[null, null], [watching('ironman'), { ironman: true }]]) {
+        const { engines, datasets, store } = trading();
+        datasets.get.mockImplementation(async (name) => {
+          store.get = () => after;
+          return datasets.data[name] ?? null;
+        });
+        expect(await engines.geTrading(ID)).toEqual(answer);
+      }
+    });
+
+    it('waits a moment for them and for the hourly volumes, and asks for them first', async () => {
+      const { engines, datasets } = trading();
+      await engines.geTrading(ID);
+      const waited = datasets.get.mock.calls.filter(([, options]) => options?.wait !== false);
+      expect(waited[0]).toEqual(['prices-5m', { waitAtMostMs: 1500 }]);
+      expect(waited.find(([name]) => name === 'prices-1h')).toEqual(['prices-1h', { waitAtMostMs: 1500 }]);
+      expect(waited.map(([name]) => name).sort()).toEqual(['mapping', 'prices', 'prices-1h', 'prices-5m']);
+    });
+  });
+
+  // A copy of the latest prices that a build before this one stored: young, and without the times
+  // of the trades. The registry and the definition of the prices are the app's own.
+  describe('over a stored copy of the prices without the times of the trades', () => {
+    const MINUTE = 60_000;
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const legacyPrices = { value: { [WHIP]: { high: 2_000_000, low: 1_800_000 } }, fetchedAt: NOW - MINUTE };
+    // The live answer: the whip, and enough other items to be taken for a whole one.
+    const live = { data: {
+      ...Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [String(100_000 + i), { high: 10, low: 9, highTime: SEC, lowTime: SEC }])),
+      [WHIP]: { high: 2_100_000, low: 1_900_000, highTime: SEC - 30, lowTime: SEC - 90 },
+    } };
+
+    function upgraded() {
+      // The averages arrive before the latest prices do, and cover the whip on both sides.
+      const averages = { value: { [WHIP]: { avgHighPrice: 2_090_000, avgLowPrice: 1_910_000, highPriceVolume: 40, lowPriceVolume: 60 } }, fetchedAt: NOW };
+      const onDisk = { ...tradingData(), 'prices-5m': averages, 'prices-1h': averages, prices: legacyPrices, equipment: { value: equipment, fetchedAt: NOW }, aliases: { value: aliases, fetchedAt: NOW } };
+      const requests = [];
+      const http = { getJson: vi.fn((url) => new Promise((resolve, reject) => {
+        requests.push({ url, resolve, reject });
+      })) };
+      const held = (name) => ({ ttlMs: 60 * MINUTE, load: async () => onDisk[name].value });
+      const defs = { ...Object.fromEntries(['mapping', 'prices-5m', 'prices-1h', 'equipment', 'aliases'].map((name) => [name, held(name)])), prices: DATASETS.prices };
+      const datasets = createDatasets({ http, cache: { get: async (name) => onDisk[name] ?? null, set: vi.fn(async () => {}) }, now: () => Date.now(), defs });
+      const engines = createEngines({ datasets, store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
+      return { engines, requests };
+    }
+
+    const NOTHING_YET = { prices: { fetchedAt: null, stale: false }, rows: [], counts: { ranked: 0, watched: 1 } };
+
+    it('holds no prices while the replacement is on its way, and asks for it once', async () => {
+      const { engines, requests } = upgraded();
+
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      expect(requests.map(({ url }) => url)).toEqual([expect.stringMatching(/\/latest$/)]);
+    });
+
+    it('ranks the live answer once it is there', async () => {
+      const { engines, requests } = upgraded();
+      await engines.geTrading(ID);
+
+      requests[0].resolve(live);
+      await settle();
+      const view = await engines.geTrading(ID);
+
+      expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+      expect(view.rows.map((row) => row.id)).toEqual([WHIP]);
+      expect(view.rows[0].freshness).toMatchObject({ highAgeMs: 30_000, lowAgeMs: 90_000 });
+    });
+
+    it('still holds no prices after the download failed, while the bank keeps its value', async () => {
+      const { engines, requests } = upgraded();
+      await engines.geTrading(ID);
+
+      requests[0].reject(new Error('offline'));
+      await settle();
+
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      const bank = await engines.bank(ID);
+      expect(bank.pricesAt).toBe(NOW - MINUTE);
+      expect(bank.totalValue).toBe(bank.gp + 1_900_000);
+    });
+  });
+
+  it('ranks again after a minute, so ages do not stand still while no prices arrive', async () => {
+    const { engines } = trading();
+    const first = await engines.geTrading(ID);
+
+    vi.mocked(Date.now).mockReturnValue(NOW + 60_000);
+    const later = await engines.geTrading(ID);
+
+    expect(later.asOf).toBe(NOW + 60_000);
+    expect(later.rows[0].freshness.highAgeMs).toBe(first.rows[0].freshness.highAgeMs + 60_000);
+  });
+
+  it('gives the series of an item', async () => {
+    const point = { timestamp: SEC, avgHighPrice: 10, avgLowPrice: 9, highPriceVolume: 1, lowPriceVolume: 2 };
+    const { engines, timeseries } = trading({ getJson: async () => ({ data: [point], timestep: 300 }) });
+
+    expect(await engines.geTradingSeries(ID, WHIP, '24h')).toEqual({ id: WHIP, lookback: '24h', timestep: 300, points: [point] });
+    expect(timeseries.get).toHaveBeenCalledWith(WHIP, '24h');
+  });
+
+  it('rejects when the series cannot be fetched', async () => {
+    const { engines } = trading({
+      getJson: async () => {
+        throw new Error('offline');
+      },
+    });
+
+    await expect(engines.geTradingSeries(ID, WHIP, '24h')).rejects.toThrow('offline');
+  });
+
+  it('keeps the watchlist out of the digest the boss list and the setups are cached under', () => {
+    const made = watching();
+
+    expect(accountDataKey({ ...made, manual: { ...made.manual, trading: { watchlist: [] } } })).toBe(accountDataKey(made));
   });
 });

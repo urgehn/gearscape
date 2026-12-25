@@ -4,7 +4,8 @@
 // what the account should get next (Upgrades), the setup of one activity: a boss, a Slayer task,
 // the strategy page of a special monster, a skill or a skilling place, where a boss or a Slayer task is
 // with the ways there the account can use (Getting there), and the account's progress: Next steps,
-// the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
+// the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries, and the
+// Grand Exchange opportunities of the Trading Assistant. The
 // pure modules under src/shared do the work; this file decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
@@ -21,7 +22,7 @@
 // that need the same build while it runs wait for that one.
 
 import { createHash } from 'node:crypto';
-import { sectionValue } from '../shared/account.js';
+import { IRON_MODES, sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
@@ -39,6 +40,7 @@ import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
 import { familiarAnchors } from '../shared/profile/familiarity.js';
+import { isCurrentPrices } from '../shared/prices.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -65,6 +67,9 @@ import { buildSkillIndex } from '../shared/skilling/skillIndex.js';
 import { skillView, skillsView } from '../shared/skilling/view.js';
 import { UNKNOWN_ACTIVITY, createSlayerCatalogue, slayerActivityId } from '../shared/slayer/catalogue.js';
 import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '../shared/slayer/taskName.js';
+import { cleanTrading } from '../shared/trading/model.js';
+import { readTradingPrefs } from '../shared/trading/prefs.js';
+import { rankOpportunities } from '../shared/trading/signals.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
 
@@ -95,6 +100,14 @@ const TRAVEL_PAGES = 'travel-pages';
 const PROGRESS_DATASETS = ['quests', 'quest-list', 'progress-pages'];
 const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
 const GOAL_READ = [...PROGRESS_READ, 'prices'];
+// The GE Trading Assistant ranks over the latest prices and the averages of the last hour, and over
+// those of the last 5 minutes, without a current copy of which it ranks nothing. For either of the
+// averages it waits this long and no longer: a list that is only being renewed then stays on screen,
+// and a slow answer holds up neither the page nor the word that the list is out of date.
+const TRADING_DATASETS = ['mapping', 'prices', 'prices-1h', 'prices-5m'];
+const TRADING_WAIT_MS = 1500;
+// A ranking holds the ages of its trades, so it is made again this often even while no new prices arrive.
+const TRADING_RERANK_MS = 60 * 1000;
 // The groups of Next steps that hold steps to do; the fourth holds the goals of unknown state.
 const STEP_GROUPS = GROUPS.filter((group) => group !== 'unknown');
 
@@ -254,13 +267,13 @@ const SECTION_READERS = { skills: levelsOf, slayer: taskOf };
 // revision; keyed by the revision, all rows would be built again three times a minute although
 // nothing they say has changed.
 // The manual fields the boss list and the setups read: everything but the Personal Playstyle
-// Advisor's own state (manual.playstyle). Editing a preference or logging a decision must not bust
-// the boss or setup caches, so that key is left out of the digest. A shallow clone, never a delete:
+// Advisor's own state (manual.playstyle) and the trading watchlist (manual.trading). Editing either
+// must not bust the boss or setup caches, so those keys are left out of the digest. A shallow clone, never a delete:
 // accounts handed out by the store are shared and read-only (accountStore.js).
 function dataManual(account) {
   const manual = account?.manual;
   if (manual === null || typeof manual !== 'object') return null;
-  const { playstyle, ...rest } = manual;
+  const { playstyle, trading, ...rest } = manual;
   return rest;
 }
 
@@ -515,13 +528,15 @@ function taskOfSetup(task, { activity, entry }) {
 // that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
 // paid tier (the licensing service); while it answers false the engines withhold paid-boss data
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
-// existing tests and the packaged smoke run build them.
+// existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
+// history of one item; only geTradingSeries() reads it.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
-//     progress, goal, quests, diaries, combat, questKnown }
-export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true }) {
+//     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries }
+export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
   let viewCache = null; // { key, view }: the last bank view, which is the active account's
+  let tradingCache = null; // { key, view }: the last ranking of the Trading Assistant
 
   // Building the index walks every equipment row, so it is kept until new
   // equipment data or a new alias file arrives.
@@ -572,8 +587,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // copy comes back at once while the registry fetches a new one; the
   // data-status event that follows makes the view ask again.
   // → { [name]: { value, fetchedAt } | null }
-  async function read(names) {
-    const entries = await Promise.all(names.map((name) => datasets.get(name)));
+  // options: those of datasets.get(), for every name.
+  async function read(names, ...options) {
+    const entries = await Promise.all(names.map((name) => datasets.get(name, ...options)));
     return Object.fromEntries(names.map((name, i) => [name, entries[i]]));
   }
 
@@ -2032,5 +2048,103 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     };
   }
 
-  return { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
+  // --- GE Trading Assistant -------------------------------------------------------------------
+
+  // What every trading call answers instead of data, or null for an account that may use it. An
+  // ironman cannot trade, which is said whether or not the app is unlocked; it is read from the
+  // account of now and never stored.
+  function tradingRefusal(account) {
+    if (IRON_MODES.includes(account.mode)) return { ironman: true };
+    return isUnlocked() ? null : { locked: true };
+  }
+
+  // The same for a call that stores something and reads no prices (the watchlist): → { ironman: true }
+  // | { locked: true }, or null where nothing stands against it. An account the store does not hold
+  // is not refused here; the store has nothing to change for it.
+  function geTradingRefusal(accountId) {
+    const account = store.get(accountId);
+    return account ? tradingRefusal(account) : null;
+  }
+
+  // → null (no such account) | { ironman: true } | { locked: true }
+  //   | { asOf, prices: { fetchedAt: ms|null, stale }, averages: { fetchedAt: ms|null, expiresAt: ms|null, stale, failed },
+  //       volumes: { fetchedAt: ms|null, stale, failed }, rows: [Opportunity], prefs, counts: { ranked, watched } }
+  // prices is the state of the latest prices, averages that of the 5-minute averages (prices-5m;
+  // expiresAt: when they are out of date), volumes that of the hourly figures (prices-1h). failed: the
+  // last try to fetch them did. Without hourly figures the volumes of the rows are null.
+  // The 5-minute averages hold the buy and sell prices to cautious levels. While there are none, or only
+  // old ones, rows is empty: a list without them would promise more than it should. counts.watched is
+  // then how many items are watched, else how many of the rows are.
+  // A stored copy of the latest prices without the times of the trades counts as none here, since
+  // its age cannot be told, until the registry, which asks for a new copy at once, has one. Without
+  // the latest prices fetchedAt is null and rows is empty: the averages alone are no list of flips.
+  // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
+  // here. The same object until the prices, their state, the preferences or the watchlist change, or a minute passes.
+  async function geTrading(accountId) {
+    if (!store.get(accountId)) return null;
+    const refused = geTradingRefusal(accountId);
+    if (refused !== null) return refused;
+
+    // The 5-minute averages first: few requests run at a time, and nothing is listed without them.
+    await Promise.all([read(['prices-5m', 'prices-1h'], { waitAtMostMs: TRADING_WAIT_MS }), read(['prices', 'mapping'])]);
+    // What is held now, so that the copies are those whose state status() tells.
+    const data = await read(TRADING_DATASETS, { wait: false });
+    // The account too: an item may have been watched, or the account changed, during the wait.
+    const account = store.get(accountId);
+    if (!account) return null;
+    const refusedNow = tradingRefusal(account);
+    if (refusedNow !== null) return refusedNow;
+    if (!isCurrentPrices(data.prices?.value)) data.prices = null;
+    const prefs = readTradingPrefs(settings.get());
+    const { watchlist } = cleanTrading(account.manual?.trading);
+    const now = Date.now();
+    const status = datasets.status();
+    const isStale = (name) => status.some((entry) => entry.name === name && entry.stale);
+    const hasFailed = (name) => status.some((entry) => entry.name === name && (entry.error ?? null) !== null);
+    const stale = data.prices !== null && isStale('prices');
+    const volumes = { fetchedAt: fetchedAt(data['prices-1h']), stale: isStale('prices-1h'), failed: hasFailed('prices-1h') };
+    const recentAt = fetchedAt(data['prices-5m']);
+    const expiresAt = recentAt === null ? null : recentAt + status.find(({ name }) => name === 'prices-5m').ttlMs;
+    const averages = { fetchedAt: recentAt, expiresAt, stale: recentAt !== null && (isStale('prices-5m') || now >= expiresAt), failed: hasFailed('prices-5m') };
+    const ranks = data.prices !== null && recentAt !== null && !averages.stale;
+    const key = JSON.stringify([
+      account.id, watchlist, prefs, stale, volumes, averages, Math.floor(now / TRADING_RERANK_MS), ...TRADING_DATASETS.map((name) => fetchedAt(data[name])),
+    ]);
+    if (tradingCache?.key !== key) {
+      const { rows, asOf } = !ranks ? { rows: [], asOf: now } : rankOpportunities({
+        latest: data.prices.value,
+        avg5m: data['prices-5m'].value,
+        avg1h: data['prices-1h']?.value,
+        mapping: data.mapping?.value,
+        prefs,
+        now,
+        watchlist,
+      });
+      const counts = { ranked: rows.length, watched: ranks ? rows.filter((row) => row.watched).length : watchlist.length };
+      tradingCache = { key, view: {
+        asOf,
+        prices: { fetchedAt: fetchedAt(data.prices), stale },
+        averages,
+        volumes,
+        rows,
+        prefs,
+        counts,
+      } };
+    }
+    return tradingCache.view;
+  }
+
+  // → null (no such account) | { ironman: true } | { locked: true } | { id, lookback, timestep, points }
+  // The price history of one item, for the chart that is open. Rejects when it cannot be fetched.
+  async function geTradingSeries(accountId, id, lookback) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    const refused = tradingRefusal(account);
+    if (refused !== null) return refused;
+
+    const { timestep, points } = await timeseries.get(id, lookback);
+    return { id, lookback, timestep, points };
+  }
+
+  return { geTrading, geTradingSeries, geTradingRefusal, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
 }

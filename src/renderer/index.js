@@ -20,6 +20,7 @@ import {
   loadingState,
   navFoot,
   navList,
+  navViews,
   noticeBanner,
   pageTitle,
   reloadsOn,
@@ -37,8 +38,10 @@ import { createPictureRetry, pictureFailed } from './components/itemIcon.js';
 import { sourcesPanel } from './components/sources.js';
 import { createLoader, createWriter, writeKeepingPlace } from './loader.js';
 import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilDrawn } from './motion.js';
+import { createRenewal } from './renewal.js';
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
+import { keepSideways } from './sideways.js';
 import { runSplash } from './splash.js';
 import { playChime } from './sound.js';
 import { createStore } from './store.js';
@@ -137,8 +140,10 @@ const loader = createLoader({
   // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
   // title of the top bar follows what the view shows (a boss that is open).
   show(safe, force) {
-    motion.arriving(() => writeKeepingPlace(writer, page.content, document, safe, force), force);
+    if (!force && renewal.defers()) return;
+    motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
+    renewal.drawn();
   },
   showLoading(view) {
     motion.navigated();
@@ -156,6 +161,16 @@ const loader = createLoader({
 // nothing outside a smoke run waits for a frame.
 if (api.smoke) holdUntilDrawn(loader, createDrawn({ requestFrame: (run) => requestAnimationFrame(run) }));
 
+// Loads a view that shows ages again as time goes by, while it can be seen (see renewal.js). A
+// window that is minimised, hidden or covered by another one is a hidden page. The list of a
+// dropdown closes when its view is written anew, so a turn is passed over while one is open.
+const renewal = createRenewal({
+  loader,
+  isHidden: () => document.hidden,
+  isBusy: () => page.content.querySelector('select:open') !== null,
+});
+document.addEventListener('visibilitychange', renewal.visibilityChanged);
+
 // The title of the top bar: the view the router names, and what the view on screen says is open
 // in it (view.crumb, such as the boss of the Bosses view), with the way back.
 function renderTitle() {
@@ -168,7 +183,7 @@ function renderTitle() {
 function renderFrame(state) {
   const status = syncStatus(state.sync, Date.now(), state.busy, state.account);
   // Written keeping the keyboard focus on the entry that was chosen, as the content area keeps it.
-  writeKeepingPlace(writer, page.nav, document, navList(VIEWS, state.view));
+  writeKeepingPlace(writer, page.nav, document, navList(navViews(VIEWS, state.account?.mode), state.view));
   writeKeepingPlace(writer, page.navFoot, document, navFoot(VIEWS, state.view, state.installed));
   // The chip and the menu it opens keep the keyboard focus on the control that had it, as the
   // navigation does: a choice in the menu writes it anew.
@@ -217,7 +232,9 @@ function navigate(id, patch) {
   delete state.removing;
   if (patch !== null && typeof patch === 'object' && !Array.isArray(patch)) Object.assign(state, patch);
   store.set(view.id === SLAYER_VIEW ? { view: view.id, banner: null } : { view: view.id });
-  return loader.navigate(view, state);
+  const done = loader.navigate(view, state);
+  renewal.navigated();
+  return done;
 }
 
 // Scrolls the view back just far enough that the start of one of its elements is in sight.
@@ -284,6 +301,7 @@ async function loadChip() {
       account: answer && {
         id: answer.account.id,
         rsn: answer.account.rsn,
+        mode: answer.account.mode,
         combatLevel: answer.derived.combatLevel,
         totalLevel: answer.derived.totalLevel,
         sections: sectionsOf(answer.account),
@@ -709,7 +727,8 @@ async function start() {
     loadMenu();
   });
   api.on('data-status', () => {
-    if (reloadsOn(loader.shown().view, 'data-status')) loader.reloadSoon();
+    // What arrives while a dropdown is open waits for the next turn of the renewal.
+    if (reloadsOn(loader.shown().view, 'data-status') && !renewal.holds()) loader.reloadSoon();
   });
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.

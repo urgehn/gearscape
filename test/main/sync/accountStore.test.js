@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readJson, writeJsonAtomic } from '../../../src/main/jsonFile.js';
 import { emptyPlaystyle } from '../../../src/shared/playstyle/model.js';
+import { emptyTrading } from '../../../src/shared/trading/model.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 
 // The store's file functions are wrapped in spies so tests can count, delay or fail disk
@@ -22,7 +23,7 @@ const section = (source, at, value) => ({ value, at, source });
 const skills = (attack) => ({ attack: { level: attack, xp: null, rank: null } });
 const items = (...ids) => ({ items: ids.map((id) => ({ id, qty: 1 })) });
 // The manual fields of the Setup Advisor, as an account has them before the user chose anything.
-const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() };
+const NO_CHOICES = { unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle(), trading: emptyTrading() };
 
 let dir;
 let clock;
@@ -133,11 +134,11 @@ describe('load', () => {
 
     expect(second.get(HASH)).toEqual({
       ...stageOne,
-      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() },
+      manual: { ...stageOne.manual, unusable: [], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle(), trading: emptyTrading() },
     });
     // The next change of a manual field leaves the other new fields in place.
     const changed = await second.setManual(HASH, { unusable: [4151] });
-    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle() });
+    expect(changed.manual).toEqual({ ...stageOne.manual, unusable: [4151], variantChoice: {}, slayerVariant: {}, focus: null, playstyle: emptyPlaystyle(), trading: emptyTrading() });
   });
 
   it('revives the new manual fields a file holds and drops what is malformed in them', async () => {
@@ -170,6 +171,7 @@ describe('load', () => {
       slayerVariant: {},
       focus: null,
       playstyle: emptyPlaystyle(),
+      trading: emptyTrading(),
     });
   });
 
@@ -805,7 +807,7 @@ describe('setManual', () => {
       },
       ...NO_CHOICES,
     });
-    expect(Object.keys(account.manual).sort()).toEqual(['focus', 'owned', 'playstyle', 'quests', 'slayerVariant', 'unlocks', 'unusable', 'variantChoice']);
+    expect(Object.keys(account.manual).sort()).toEqual(['focus', 'owned', 'playstyle', 'quests', 'slayerVariant', 'trading', 'unlocks', 'unusable', 'variantChoice']);
   });
 
   it('replaces only the keys the patch contains', async () => {
@@ -1379,5 +1381,95 @@ describe('absorbing an rsn: account carries its focus', () => {
 
   it('stays null when neither has one', async () => {
     expect(await mergeWith(null, null)).toBeNull();
+  });
+});
+
+describe('manual.trading', () => {
+  const RSN_ID = 'rsn:test main';
+  const seed = () => store.apply({ accountHash: HASH, rsn: 'Test Main', sections: {} });
+
+  it('is empty on a fresh account and on a legacy file without it', async () => {
+    await seed();
+    expect(store.get(HASH).manual.trading).toEqual(emptyTrading());
+
+    const legacy = { id: RSN_ID, rsn: 'Old', sections: {}, manual: { owned: [] }, revision: 1, updatedAt: T0 };
+    await writeFile(path.join(dir, 'rsn_test_main.json'), JSON.stringify(legacy));
+    const second = newStore();
+    await second.load();
+    expect(second.get(RSN_ID).manual.trading).toEqual(emptyTrading());
+  });
+
+  it('adds a watched item, stamps it and persists it', async () => {
+    await seed();
+    const before = store.get(HASH).revision;
+    const account = await store.setTradeWatch(HASH, 4151, { note: 'flip', targetBuy: 1000, targetSell: 1200 });
+    const expected = { watchlist: [{ id: 4151, addedAt: T0, note: 'flip', targetBuy: 1000, targetSell: 1200 }] };
+    expect(account.manual.trading).toEqual(expected);
+    expect(account.revision).toBe(before + 1);
+    const second = newStore();
+    await second.load();
+    expect(second.get(HASH).manual.trading).toEqual(expected);
+  });
+
+  it('is a no-op, without a new revision, when nothing would change', async () => {
+    await seed();
+    const added = await store.setTradeWatch(HASH, 4151, { note: 'flip' });
+    vi.mocked(writeJsonAtomic).mockClear();
+    clock = T0 + HOUR;
+    expect(await store.setTradeWatch(HASH, 4151, { note: 'flip' })).toBe(added);
+    expect(await store.setTradeWatch(HASH, 4151)).toBe(added);
+    expect(await store.setTradeWatch(HASH, 4151, { note: 5 })).toBe(added);
+    expect(await store.setTradeWatch(HASH, -1)).toBe(added);
+    expect(await store.removeTradeWatch(HASH, 11802)).toBe(added);
+    expect(writeJsonAtomic).not.toHaveBeenCalled();
+  });
+
+  it('updates an entry in place: addedAt and unnamed fields stay, null clears a field', async () => {
+    await seed();
+    await store.setTradeWatch(HASH, 4151, { note: 'flip', targetBuy: 1000 });
+    await store.setTradeWatch(HASH, 11802);
+    clock = T0 + HOUR;
+    const account = await store.setTradeWatch(HASH, 4151, { targetSell: 1200, note: null });
+    expect(account.manual.trading.watchlist).toEqual([
+      { id: 4151, addedAt: T0, targetBuy: 1000, targetSell: 1200 },
+      { id: 11802, addedAt: T0 },
+    ]);
+  });
+
+  it('removes a watched item by its id', async () => {
+    await seed();
+    await store.setTradeWatch(HASH, 4151);
+    await store.setTradeWatch(HASH, 11802);
+    const before = store.get(HASH).revision;
+    const account = await store.removeTradeWatch(HASH, 4151);
+    expect(account.manual.trading.watchlist.map((e) => e.id)).toEqual([11802]);
+    expect(account.revision).toBe(before + 1);
+  });
+
+  it('returns null for an unknown account', async () => {
+    expect(await store.setTradeWatch('rsn:nobody', 4151)).toBeNull();
+    expect(await store.removeTradeWatch('rsn:nobody', 4151)).toBeNull();
+  });
+
+  it('is not written by setManual', async () => {
+    await seed();
+    const before = store.get(HASH);
+    expect(await store.setManual(HASH, { trading: { watchlist: [{ id: 4151, addedAt: T0 }] } })).toBe(before);
+    const account = await store.setManual(HASH, { owned: [4151], trading: { watchlist: [{ id: 4151, addedAt: T0 }] } });
+    expect(account.manual.trading).toEqual(emptyTrading());
+  });
+
+  it('is merged without duplicates when an rsn: account is absorbed', async () => {
+    const base = { rsn: 'Test Main', sections: {}, revision: 1, updatedAt: T0 };
+    const file = (id, watchlist) => JSON.stringify({ ...base, id, manual: { trading: { watchlist } } });
+    await writeFile(path.join(dir, `${HASH}.json`), file(HASH, [{ id: 1, addedAt: T0, note: 'hash' }]));
+    await writeFile(path.join(dir, 'rsn_test_main.json'), file(RSN_ID, [{ id: 1, addedAt: T0 + 1 }, { id: 2, addedAt: T0 }]));
+    const second = newStore();
+    await second.load();
+    const result = await second.apply({ accountHash: HASH, rsn: 'Test Main' });
+    expect(result.absorbedId).toBe(RSN_ID);
+    const { watchlist } = result.account.manual.trading;
+    expect(watchlist).toHaveLength(2);
+    expect(watchlist).toEqual(expect.arrayContaining([{ id: 1, addedAt: T0, note: 'hash' }, { id: 2, addedAt: T0 }]));
   });
 });

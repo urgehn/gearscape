@@ -116,6 +116,32 @@ describe('getJson', () => {
     expect(url).toBe(LATEST);
     expect(init.headers).toEqual({ 'User-Agent': UA, Accept: 'application/json' });
     expect(init.signal).toBeInstanceOf(AbortSignal);
+    // Nothing is said of the browser cache unless it is asked for.
+    expect(Object.hasOwn(init, 'cache')).toBe(false);
+  });
+
+  it('tells the time of the answer by the clock of the server when asked to', async () => {
+    const seen = [];
+    const ask = async (date) => {
+      const { fetchImpl, response } = answering();
+      const get = response.headers.get;
+      response.headers.get = (name) => (name === 'date' ? date : get(name));
+      await createHttp({ fetchImpl, userAgent: UA }).getJson(LATEST, { onDate: (at) => seen.push(at) });
+    };
+    await ask('Fri, 25 Dec 2026 16:11:15 GMT');
+    // An answer that says no time, or none that can be read, tells nothing.
+    await ask(null);
+    await ask('soon');
+    expect(seen).toEqual([Date.UTC(2026, 11, 25, 16, 11, 15)]);
+  });
+
+  it('keeps an answer out of the browser cache on disk when asked to', async () => {
+    const { fetchImpl } = answering();
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    await http.getJson(LATEST, { noStore: true });
+
+    expect(fetchImpl.mock.calls[0][1].cache).toBe('no-store');
   });
 
   it.each([

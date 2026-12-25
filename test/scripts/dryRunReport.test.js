@@ -540,7 +540,7 @@ describe('dry run', () => {
     // pages of R1 the fixtures hold (four diary pages, the guide, its notable unlocks, the Combat
     // Achievements page and the completion figures).
     expect(stats.datasets).toMatchObject({ quests: 151, 'quest-list': 1, 'progress-pages': 8 });
-    expect(Object.keys(stats.datasets)).toHaveLength(15);
+    expect(Object.keys(stats.datasets)).toHaveLength(17);
     // The seeded item index carries the fixture rows' values: every row with an id has one.
     expect(stats.itemValues).toBe(fx.itemRows().length);
     expect(stats.itemValues).toBe(fx.itemRows().filter((row) => Number.isFinite(row.value)).length);

@@ -438,11 +438,11 @@ export const monsterRows = ({ attributes = false } = {}) => (attributes ? monste
 // The Slayer categories of those rows, as the dataset lists them.
 export const slayerCategories = () => monsterData().categories;
 
-// The prices as the app's dataset holds them: { [id]: { high, low } }, each side a positive
-// number or null, without the items that have neither side.
+// The prices as the app's dataset holds them: { [id]: { high, low, highTime, lowTime } }, each side
+// a positive number or null, without the items that have neither side.
 export const prices = () => once('prices', () => deepFreeze(Object.fromEntries(
   Object.entries(rawLatest().data)
-    .map(([id, entry]) => [id, { high: priceOrNull(entry.high), low: priceOrNull(entry.low) }])
+    .map(([id, entry]) => [id, { high: priceOrNull(entry.high), low: priceOrNull(entry.low), highTime: entry.highTime ?? null, lowTime: entry.lowTime ?? null }])
     .filter(([, price]) => price.high !== null || price.low !== null),
 )));
 

@@ -55,6 +55,10 @@ export const CHANNELS = Object.freeze({
   playstyleSetDoing: 'gs:playstyle:setDoing',
   playstyleSetFavourites: 'gs:playstyle:setFavourites',
   playstyleClear: 'gs:playstyle:clear',
+  tradingGet: 'gs:trading:get',
+  tradingSeries: 'gs:trading:series',
+  tradingWatch: 'gs:trading:watch',
+  tradingUnwatch: 'gs:trading:unwatch',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -206,6 +210,23 @@ const PLAYSTYLE_SCOPES = ['preferences', 'decisions', 'all'];
 // The two reversible per-boss intents the player can undo: "Bring back" removes a postpone, "un-plan"
 // removes an accept. A reject is a firm fact and is never undone this way, so it is not listed here.
 const UNDECIDE_ACTIONS = ['accept', 'postpone'];
+
+// How far back the price history of an item can be asked for (wiki/index.js, createTimeseriesCache).
+// The value goes into the address of the request, so nothing else passes.
+const LOOKBACKS = ['6h', '24h', '7d', '30d', '6m', '1y'];
+const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
+// What a watchlist entry may hold beside its item. The store does not cap a note, so it is cut here.
+// null clears a field; anything else that is not of its kind is left out, and the field stays as it is.
+const MAX_WATCH_NOTE = 200;
+function watchDetails({ note, targetBuy, targetSell }) {
+  const details = {};
+  if (note === null) details.note = null;
+  else if (isString(note)) details.note = note.slice(0, MAX_WATCH_NOTE);
+  for (const [field, value] of Object.entries({ targetBuy, targetSell })) {
+    if (value === null || (Number.isFinite(value) && value >= 0)) details[field] = value;
+  }
+  return details;
+}
 
 // A call that stores something for an account names the account its view was drawn for. A view
 // can outlive its account: RuneLite logs another one in while a setup is on screen. Such a
@@ -511,6 +532,58 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     [CHANNELS.playstyleGet]() {
       const id = activeId();
       return id === null ? null : engines.playstyle(id);
+    },
+
+    // The GE Trading Assistant for the active account: the ranked opportunities, or why there are
+    // none to show (engines.geTrading). It takes no argument, so no account can be named.
+    [CHANNELS.tradingGet]() {
+      const id = activeId();
+      return id === null ? null : engines.geTrading(id);
+    },
+
+    // The price history of one item. A fetch that fails is answered with error and no points, so
+    // the view cannot take it for a history without trades.
+    async [CHANNELS.tradingSeries](asked) {
+      const channel = CHANNELS.tradingSeries;
+      check(isPlainObject(asked), channel, 'an object');
+      const { id: itemId, lookback } = asked;
+      check(isItemId(itemId), channel, 'the id of an item');
+      check(LOOKBACKS.includes(lookback), channel, `a lookback of ${LOOKBACKS.join(', ')}`);
+      const id = activeId();
+      if (id === null) return null;
+      try {
+        return await engines.geTradingSeries(id, itemId, lookback);
+      } catch (error) {
+        console.error(`Could not get the price history of item ${itemId}:`, messageOf(error));
+        return { id: itemId, lookback, error: 'unavailable' };
+      }
+    },
+
+    // Watches an item, or changes the entry of a watched one, or stops watching it. Always for the
+    // active account: an account the page names is not read. → the stored watchlist, or null with no
+    // active account, or why the account may not use it, as trading:get says it, and nothing stored.
+    async [CHANNELS.tradingWatch](asked) {
+      const channel = CHANNELS.tradingWatch;
+      check(isPlainObject(asked), channel, 'an object');
+      check(isItemId(asked.itemId), channel, 'the id of an item');
+      const id = activeId();
+      if (id === null) return null;
+      const refused = engines.geTradingRefusal(id);
+      if (refused !== null) return refused;
+      const account = await store.setTradeWatch(id, asked.itemId, watchDetails(asked));
+      return account === null ? null : account.manual.trading.watchlist;
+    },
+
+    async [CHANNELS.tradingUnwatch](asked) {
+      const channel = CHANNELS.tradingUnwatch;
+      check(isPlainObject(asked), channel, 'an object');
+      check(isItemId(asked.itemId), channel, 'the id of an item');
+      const id = activeId();
+      if (id === null) return null;
+      const refused = engines.geTradingRefusal(id);
+      if (refused !== null) return refused;
+      const account = await store.removeTradeWatch(id, asked.itemId);
+      return account === null ? null : account.manual.trading.watchlist;
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

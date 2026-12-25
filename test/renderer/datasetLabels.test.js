@@ -40,12 +40,17 @@ describe('datasetLabel', () => {
     expect(datasetLabel('progress-pages')).toBe('Diaries, quest guide and Combat Achievements');
   });
 
+  it('datasetLabels: the averaged price datasets have their labels', () => {
+    expect(datasetLabel('prices-5m')).toBe('GE prices (5-min avg)');
+    expect(datasetLabel('prices-1h')).toBe('GE prices (1-hour avg)');
+  });
+
   it("datasetLabels: every dataset of the app's registry has a label of its own", () => {
     // The registry as src/main/index.js builds it, with the two tables it is handed.
     const table = (file) => JSON.parse(readFileSync(path.join(DATA, file), 'utf8'));
     const names = Object.keys(datasetDefinitions({ travelTitles: table('travel-pages.json'), questNames: table('quest-names.json') }));
 
-    expect(names).toHaveLength(15);
+    expect(names).toHaveLength(17);
     expect(names.filter((name) => datasetLabel(name) === name)).toEqual([]);
     expect(new Set(names.map(datasetLabel)).size).toBe(names.length);
   });

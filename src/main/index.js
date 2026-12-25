@@ -3,8 +3,10 @@
 // window.gearscape. This is the only main module that imports electron; every
 // service gets what it needs from here as an argument. Started with --smoke the
 // app checks its own health, prints one verdict line and exits (see ./smoke.js).
+// The first import on purpose: it watches over the loading of all the others.
+import { loaded } from './loadGuard.js';
 import { execFile } from 'node:child_process';
-import { cpSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +24,7 @@ import { tables } from '../shared/data/index.js';
 // The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
 import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
+import { isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
 import { createEngines } from './engines.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
@@ -38,13 +41,14 @@ import {
   isSmokeRun,
   registerSmokeSteps,
   seededRunProblems,
+  smokeAnswerFile,
   smokeReport,
   smokeSeedDir,
 } from './smoke.js';
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
-import { createDatasets, datasetDefinitions } from './wiki/index.js';
+import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wiki/index.js';
 
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
@@ -126,6 +130,20 @@ if (isSmokeRun(process.argv, process.env)) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 }
 
+// The profile of a development run (devProfile.js; __dirname is dist/main). Settled here, before
+// anything reads a path of the app and before the single-instance lock at the end of this file.
+let profileRefused = false;
+if (smokeCheck === null) {
+  try {
+    const dir = useDevProfile({ app, env: process.env, homedir: os.homedir(), sourceDir: path.resolve(__dirname, '../..') });
+    if (!isInstalledBuild(app)) console.log(profileReport({ app, dir }));
+  } catch (error) {
+    console.error(error.message);
+    profileRefused = true;
+  }
+}
+loaded();
+
 // One honest User-Agent for every request the app makes, set before any window exists.
 app.userAgentFallback = userAgent(app.getVersion());
 
@@ -163,11 +181,14 @@ function sendToWindow(event, payload) {
 // installation and the accounts of whoever runs it.
 function outsideWorld() {
   if (smokeCheck) {
+    const seed = smokeSeedDir(process.env);
     return {
       // The throwaway profile holds no .runelite folder: "RuneLite not found".
       homedir: app.getPath('userData'),
-      fetchImpl: async () => {
-        throw new Error('the network is switched off in a smoke run');
+      fetchImpl: async (url) => {
+        const file = seed === null ? null : smokeAnswerFile(url);
+        if (file === null) throw new Error('the network is switched off in a smoke run');
+        return new Response(readFileSync(path.join(seed, file)), { headers: { 'content-type': 'application/json' } });
       },
       detectWindows: async () => ({ running: false, rsns: [] }),
     };
@@ -231,8 +252,11 @@ async function createServices() {
   const store = createAccountStore(path.join(userData, 'accounts'));
   await loadOrCarryOn('the stored accounts', () => store.load());
 
+  // One client for the datasets and the price history of single items, which then share its limit
+  // on requests under way.
+  const http = createHttp({ fetchImpl, userAgent: agent });
   const datasets = createDatasets({
-    http: createHttp({ fetchImpl, userAgent: agent }),
+    http,
     // The wiki's own API is asked one request at a time. The app asks for every dataset at
     // start, and through the shared client two of those requests would be under way at once.
     wikiHttp: createHttp({ fetchImpl, userAgent: agent, timeoutMs: WIKI_API_TIMEOUT_MS, maxConcurrent: 1 }),
@@ -281,7 +305,8 @@ async function createServices() {
         secret: LICENSE_SECRET,
         now: () => Date.now(),
       });
-  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true) });
+  const timeseries = createTimeseriesCache({ http });
+  const engines = createEngines({ datasets, store, settings, tables, isUnlocked: licensing?.isUnlocked ?? (() => true), timeseries });
 
   // Sync announces a switch to another account. New data for the account on
   // screen is announced here, under the same event, so views reload on both.
@@ -450,7 +475,10 @@ function start() {
 // Only one running copy at a time: a second quits at once and leaves the first
 // in charge. (NSIS, unlike Squirrel, passes no install/uninstall arguments that
 // the app would otherwise have to handle and quit for.)
-if (!app.requestSingleInstanceLock()) {
+if (profileRefused) {
+  // At once, before Chromium opens the normal profile.
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   start();

@@ -5,7 +5,7 @@
 //
 //   node scripts/dev-profile.mjs
 //   npm run build
-//   npx electron dist/main/index.js --user-data-dir="<the folder it prints>"
+//   $env:GEARSCAPE_USER_DATA_DIR = "<the folder it prints>"; npx electron .
 //
 // The folder is gearscape-dev-profile in the system temp folder; it is emptied
 // on every run. The fixture account is written as logged in right now, and the
@@ -17,6 +17,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { PROFILE_ENV, PROFILE_MARK } from '../src/main/devProfile.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = path.join(root, 'test', 'fixtures');
@@ -52,8 +53,10 @@ await writeFile(path.join(runelite, 'profiles2', '$rsprofile--1.properties'), pr
 await writeFile(path.join(runelite, 'account-data-exporter', 'latest.json'), JSON.stringify(snapshot, null, 2));
 await writeFile(path.join(runelite, 'account-data-exporter', `${snapshot.rsn}.json`), JSON.stringify(snapshot, null, 2));
 await writeFile(path.join(profile, 'settings.json'), JSON.stringify({ runeliteDir: runelite }, null, 2));
+// Without this file the app refuses a folder that holds files (src/main/devProfile.js).
+await writeFile(path.join(profile, PROFILE_MARK), 'Made by scripts/dev-profile.mjs.\n');
 
 console.log(`Profile: ${profile}`);
 console.log(`Account: ${snapshot.rsn}`);
 console.log('Close RuneLite, build (npm run build), then start the app with it:');
-console.log(`  npx electron dist/main/index.js --user-data-dir="${profile}"`);
+console.log(`  $env:${PROFILE_ENV} = "${profile}"; npx electron .`);
