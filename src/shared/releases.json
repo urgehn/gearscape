@@ -1,5 +1,13 @@
 [
   {
+    "version": "2.4.2-beta.10",
+    "date": "2026-12-25",
+    "changes": [
+      "New: GE Trading. Find items worth flipping on the Grand Exchange, with careful estimates after tax. Part of premium, and not shown for ironmen.",
+      "Star items to keep an eye on them, open their price charts, and set your own budget and limits."
+    ]
+  },
+  {
     "version": "2.4.2-beta.9",
     "date": "2026-12-21",
     "changes": [
