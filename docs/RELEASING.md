@@ -47,7 +47,7 @@ Every release is followed by the job `update-check` in the same run. It shows th
 
 The page of the run shows every check as passed, failed or not run, with what was seen. The artifact `update-check-<attempt>` holds the same as `result.json` and `summary.md`, with pictures and the output of the app. A check that was not come to is "not run", and the run is then red. The only checks that may be left out are those the result gives a reason for, such as the watchlist when the old version had none.
 
-If it fails, the release is already public. Read the result first. "Re-run failed jobs" repeats the check without releasing anything again. If the fault is in the release, fix it with a new version: a released tag is never moved.
+If it fails, the release is already public. Read the result first. "Re-run failed jobs" repeats the check without releasing anything again. Do not use "Re-run all jobs": it builds the installer anew and replaces the public one. If the fault is in the release, fix it with a new version: a released tag is never moved.
 
 To run it without a release, push a commit to a branch named `update-check/<anything>` and delete the branch afterwards. It then takes the two newest public versions. ("Run workflow" in the Actions tab, where the versions can be typed in, appears only once the workflow is on the default branch.) The new version must be the newest one its channel offers, because the app updates to nothing else.
 
@@ -57,7 +57,8 @@ What it cannot show:
 
 - No licence is used. In the updated app the paid views are seen locked; only the smoke run opens them, on test data and offline.
 - The installer is not code-signed. The check downloads it without a browser, so the SmartScreen warning a user may get is not seen.
-- It runs on one version of Windows, the one of `windows-latest` (the result names it), and as an administrator. Windows 10 and 11 at home may differ.
+- It runs on one version of Windows, the Windows Server behind `windows-latest` (the result names it), and as an administrator. Windows 10 and 11 at home may differ.
+- The watchlist is put into the old version's profile as a file, because the app lets nobody without a licence change it. The preferences of GE Trading are changed through the app.
 - It updates from one version only, the one before. A user who skipped versions is not tried unless that version is given as `from`.
 
 ## Still pending

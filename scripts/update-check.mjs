@@ -23,7 +23,7 @@ import { isEntryPoint } from './release-contract.mjs';
 import { versionInAsar } from './update-check/asar.mjs';
 import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
 import { openPage } from './update-check/page.mjs';
-import { CHANGES, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
+import { changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
 import { createReport, markdown, trail } from './update-check/report.mjs';
 import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersion, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
 import { sleep, until } from './update-check/wait.mjs';
@@ -214,9 +214,10 @@ async function steps({ env, out, report, started }) {
   });
 
   const accountFile = Object.entries(readProfile(profile)).find(([name, value]) => name.startsWith('accounts/') && value?.id === accountId)[0];
-  const storesWatchlist = await old.page.evaluate('typeof window.gearscape.geTrading?.watch === "function"');
+  const bridge = await old.page.evaluate('Object.keys(window.gearscape)');
+  const changes = changesFor(bridge);
   await report.check('old-writes', async () => {
-    for (const { in: place, calls } of CHANGES) {
+    for (const { in: place, calls } of changes) {
       for (const [name, args] of calls) {
         const given = (place === 'account' ? [...args, accountId] : args).map((value) => JSON.stringify(value)).join(', ');
         await old.page.evaluate(`window.gearscape.${name}(${given})`);
@@ -226,11 +227,11 @@ async function steps({ env, out, report, started }) {
     const stored = () => {
       const now = readProfile(profile);
       const held = { settings: now['settings.json'], account: now[accountFile]?.manual };
-      missing = CHANGES.flatMap(({ in: place, expected }) => differences(expected, held[place]));
+      missing = changes.flatMap(({ in: place, expected }) => differences(expected, held[place]));
       return missing.length === 0;
     };
     await until('the changes to be on the disk', 20 * SECOND, stored).catch(() => insist(missing.map((what) => `not on the disk: ${what}`)));
-    return `${CHANGES.reduce((sum, { calls }) => sum + calls.length, 0)} calls of the page, read back from the disk: ${CHANGES.map(({ id }) => id).join(', ')}`;
+    return `${changes.reduce((sum, { calls }) => sum + calls.length, 0)} calls of the page, read back from the disk: ${changes.map(({ id }) => id).join(', ')}`;
   });
 
   await report.need('found', async () => {
@@ -287,10 +288,10 @@ async function steps({ env, out, report, started }) {
     const list = await processes();
     const main = mainProcesses(list, app.exe);
     if (!main.some(({ pid }) => pid === old.pid)) once(`the old app (process ${old.pid}) had ended`);
-    for (const { path: at, command } of list) if (/\s--updated\b.*\s\/S\b/.test(command ?? '')) once(`the installer ran: ${path.win32.basename(at)} ${command.replace(/^("[^"]*"|\S+)\s*/, '')}`);
+    for (const { path: at, command } of list) if (/\s--updated\b.*\s\/S\b/.test(command ?? '')) once(`the installer ran: ${path.win32.basename(at)} ${argumentsOf(command)}`);
     if (versionInAsar(app.archive) === expect) once(`the installed app was ${expect}`);
     restarted = main.find(({ pid, started: at }) => pid !== old.pid && at >= clickedAt);
-    if (restarted !== undefined) once(`the app ran again as process ${restarted.pid}`);
+    if (restarted !== undefined) once(`the app ran again as process ${restarted.pid}, started with ${argumentsOf(restarted.command) || 'no arguments'}`);
     return restarted !== undefined && versionInAsar(app.archive) === expect;
   }).catch(() => {});
   old.page.close();
@@ -410,7 +411,7 @@ async function steps({ env, out, report, started }) {
     return `${names.length} files; ${again} of them downloaded again since, the others unchanged`;
   });
 
-  if (!storesWatchlist) report.skip('watchlist', `${from} has no watchlist, so there was none to keep`);
+  if (!bridge.includes('geTrading')) report.skip('watchlist', `${from} has no watchlist, so there was none to keep`);
   else {
     await report.check('watchlist', () => {
       const lists = { 'before the update': before[accountFile], 'after it': left[accountFile] };
@@ -434,6 +435,9 @@ async function steps({ env, out, report, started }) {
     return verdict.line;
   });
 }
+
+// command: the command line of a process. → what stands behind the program.
+const argumentsOf = (command) => (command ?? '').replace(/^("[^"]*"|\S+)\s*/, '');
 
 // Closes the app by its window and waits until it is gone.
 async function endByWindow(pid, exe) {

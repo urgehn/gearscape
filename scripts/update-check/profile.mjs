@@ -43,14 +43,17 @@ const SETTINGS = Object.freeze({
   setupMode: 'recommended', bossSort: 'tier', completionSound: false, liveGear: false, slayerAutoOpen: false, assumePotions: false,
   wildernessKept: 1, wildernessLimit: 50000, wildernessRiskOff: ['boss:vetion'], favoriteBosses: ['vorkath', 'zulrah'],
 });
+const TRADING = Object.freeze({ budget: 25000000, minProfit: 1000, minRoi: 2, minVolume: 100, maxPerItem: 5000000, style: 'high-volume', riskTolerance: 'low' });
 const ADVICE = Object.freeze({ style: 'ranged', social: 'solo', length: 'short', avoidWilderness: true, rewards: ['gp', 'pet'] });
 
 // What the old version is asked to store, through the calls its own page makes (src/preload.js).
 // calls: [the call under window.gearscape, its arguments]; a call for an account gets its id
 // behind them. expected: what must then be on the disk, in settings.json or in the manual part of
-// the file of the account.
+// the file of the account. needs: the part of window.gearscape that came with what is changed; a
+// version without it is not asked.
 export const CHANGES = Object.freeze([
   { id: 'settings', in: 'settings', calls: [['settings.set', [SETTINGS]]], expected: SETTINGS },
+  { id: 'the preferences of GE Trading', needs: 'geTrading', in: 'settings', calls: [['settings.set', [{ tradingPrefs: TRADING }]]], expected: { tradingPrefs: TRADING } },
   {
     id: 'what the player has',
     in: 'account',
@@ -82,6 +85,9 @@ export const CHANGES = Object.freeze([
     },
   },
 ]);
+
+// bridge: the names under window.gearscape in the old version. → the changes it can be asked for.
+export const changesFor = (bridge) => CHANGES.filter(({ needs }) => needs === undefined || bridge.includes(needs));
 
 // The profile as it stands on the disk: { 'settings.json': …, 'accounts/<file>': …,
 // 'wiki-cache/<file>': … }, null for a file that cannot be read. What else lies in the folder is

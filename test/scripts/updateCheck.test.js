@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
-import { CHANGES, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
+import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
 import { createReport, markdown, trail } from '../../scripts/update-check/report.mjs';
 import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersion, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
 import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.mjs';
@@ -276,11 +276,33 @@ describe('the profile of the update check', () => {
   it('is asked for changes that no fresh profile holds', async () => {
     const settings = createSettings(path.join(dir, 'settings.json'));
     const defaults = settings.get();
-    const wanted = CHANGES.find(({ id }) => id === 'settings').expected;
+    const wanted = Object.assign({}, ...CHANGES.filter((change) => change.in === 'settings').map(({ expected }) => expected));
     expect(Object.keys(wanted).length).toBeGreaterThan(5);
     for (const [key, value] of Object.entries(wanted)) expect(defaults[key], key).not.toEqual(value);
     // Each is a value the store keeps.
     expect(await settings.set(wanted)).toMatchObject(wanted);
+  });
+
+  it('asks an old version for nothing it does not know yet', () => {
+    const ids = (bridge) => changesFor(bridge).map(({ id }) => id);
+    expect(ids(['account', 'geTrading', 'playstyle', 'settings'])).toEqual(CHANGES.map(({ id }) => id));
+    expect(ids(['account', 'playstyle', 'settings'])).toEqual(CHANGES.map(({ id }) => id).filter((id) => id !== 'the preferences of GE Trading'));
+  });
+
+  // What an old version that knows the watchlist does to it: it reads the file and writes it anew
+  // with the changes asked of it.
+  it('keeps its watchlist when an account is changed by a version that knows it', async () => {
+    const profile = path.join(dir, 'profile');
+    const { accountIds: [id], watchlist } = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
+    const store = createAccountStore(path.join(profile, 'accounts'));
+    await store.load();
+    const before = readProfile(profile);
+    await store.setManual(id, { owned: [4151] });
+    const after = readProfile(profile);
+    const name = 'accounts/rsn_test_main__fixture_.json';
+    expect(after[name].revision).toBeGreaterThan(before[name].revision);
+    expect(differences({ watchlist }, after[name].manual.trading)).toEqual([]);
+    expect(compareProfiles(before, after).lost).toEqual(['accounts/rsn_test_main__fixture_.json: manual.owned was [] and is [4151]']);
   });
 
   const DAY = 24 * 60 * 60 * 1000;
