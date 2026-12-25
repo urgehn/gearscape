@@ -4,6 +4,8 @@ import { cpSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { createSettings } from '../../src/main/settings.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
+import { createTrades } from '../../src/main/trades.js';
+import { addFill, startTrade } from '../../src/shared/trading/ledger.js';
 import { buildSmokeProfile, testAccount } from '../smoke-profile.mjs';
 
 // A player name has at most twelve characters, so no player can have one of these: the app asks
@@ -17,13 +19,19 @@ const WATCHED = Object.freeze([
   [385, {}],
 ]);
 
+// One finished trade, sold in two goes, and one that still holds what was bought.
+const TRADED = Object.freeze([
+  { item: { itemId: 4151, name: 'Abyssal whip' }, plan: { buy: 1200000, sell: 1350000, quantity: 3 }, fills: [['buy', 3, 1199000], ['sell', 1, 1350000], ['sell', 2, 1349000]] },
+  { item: { itemId: 385, name: 'Shark' }, plan: null, fills: [['buy', 5000, 640]] },
+]);
+
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-// Writes the profile into `profile`: two accounts, the first selected and with a watchlist, the
-// settings, and the wiki data of the smoke profile as the app keeps it on the disk. smokeProfile:
+// Writes the profile into `profile`: two accounts, the first selected, with a watchlist and trades,
+// the settings, and the wiki data of the smoke profile as the app keeps it on the disk. smokeProfile:
 // where the smoke profile itself is written, whole, for the packaged smoke run; the answers it
 // holds for a network stub have no place in the profile of an app that is online.
-// → { accountIds, watchlist }
+// → { accountIds, watchlist, trades }
 export async function seedProfile({ profile, smokeProfile, updateChannel }) {
   await buildSmokeProfile(smokeProfile);
   mkdirSync(profile, { recursive: true });
@@ -35,8 +43,15 @@ export async function seedProfile({ profile, smokeProfile, updateChannel }) {
   const accountIds = [await add(NAMES.main, 'skiller', { progress: 'full' }), await add(NAMES.alt, 'mid')];
   for (const [itemId, details] of WATCHED) await store.setTradeWatch(accountIds[0], itemId, details);
 
+  const trades = createTrades({ dir: path.join(profile, 'trades') });
+  const recorded = (fn) => trades.change(store.get(accountIds[0]), (ledger, { now: at, newId }) => fn(ledger, { now: at, id: newId() }));
+  for (const { item, plan, fills } of TRADED) {
+    const { trade } = await recorded((ledger, stamp) => startTrade(ledger, { ...item, icon: null, exempt: false, plan }, stamp));
+    for (const [side, quantity, price] of fills) await recorded((ledger, stamp) => addFill(ledger, trade.id, side, { quantity, price }, stamp));
+  }
+
   await createSettings(path.join(profile, 'settings.json')).set({ selectedAccountId: accountIds[0], updateChannel });
-  return { accountIds, watchlist: store.get(accountIds[0]).manual.trading.watchlist };
+  return { accountIds, watchlist: store.get(accountIds[0]).manual.trading.watchlist, trades: (await trades.get(store.get(accountIds[0]))).trades };
 }
 
 const SETTINGS = Object.freeze({
@@ -90,7 +105,7 @@ export const CHANGES = Object.freeze([
 export const changesFor = (bridge) => CHANGES.filter(({ needs }) => needs === undefined || bridge.includes(needs));
 
 // The profile as it stands on the disk: { 'settings.json': …, 'accounts/<file>': …,
-// 'wiki-cache/<file>': … }, null for a file that cannot be read. What else lies in the folder is
+// 'trades/<file>': …, 'wiki-cache/<file>': … }, null for a file that cannot be read. What else lies in the folder is
 // Chromium's own.
 export function readProfile(profile) {
   const json = (name) => {
@@ -107,7 +122,7 @@ export function readProfile(profile) {
       return []; // no folder: its files are then gone, which the comparison says
     }
   };
-  return Object.fromEntries(['settings.json', ...inside('accounts'), ...inside('wiki-cache')].map((name) => [name, json(name)]));
+  return Object.fromEntries(['settings.json', ...inside('accounts'), ...inside('trades'), ...inside('wiki-cache')].map((name) => [name, json(name)]));
 }
 
 const short = (value) => {

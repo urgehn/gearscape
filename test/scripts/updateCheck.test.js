@@ -16,6 +16,7 @@ import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.
 import { createSettings } from '../../src/main/settings.js';
 import { smokeReport } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
+import { createTrades } from '../../src/main/trades.js';
 
 const RUNNER = Object.freeze({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
 
@@ -252,10 +253,10 @@ describe('the profile of the update check', () => {
   beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'gearscape-update-check-test-')); });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('holds two invented accounts, settings, a watchlist and the data of the wiki, and no answers for a network stub', async () => {
+  it('holds two invented accounts, settings, a watchlist, recorded trades and the data of the wiki, and no answers for a network stub', async () => {
     const profile = path.join(dir, 'profile');
     const seeded = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
-    expect(readdirSync(profile).sort()).toEqual(['accounts', 'settings.json', 'wiki-cache']);
+    expect(readdirSync(profile).sort()).toEqual(['accounts', 'settings.json', 'trades', 'wiki-cache']);
 
     const store = createAccountStore(path.join(profile, 'accounts'));
     await store.load();
@@ -266,6 +267,10 @@ describe('the profile of the update check', () => {
     expect(main.manual.trading.watchlist).toEqual(seeded.watchlist);
     expect(seeded.watchlist.length).toBeGreaterThan(1);
     expect(main.sections.bank.value.items.length).toBeGreaterThan(0);
+
+    const { trades } = await createTrades({ dir: path.join(profile, 'trades') }).get(main);
+    expect(trades).toEqual(seeded.trades);
+    expect(trades.map(({ status, buys, sells }) => [status, buys.length, sells.length])).toEqual([['done', 1, 2], ['open', 1, 0]]);
 
     const settings = createSettings(path.join(profile, 'settings.json'));
     expect(await settings.load()).toMatchObject({ selectedAccountId: seeded.accountIds[0], updateChannel: 'beta', unlock: null, ownerUnlock: false });
@@ -303,6 +308,16 @@ describe('the profile of the update check', () => {
     expect(after[name].revision).toBeGreaterThan(before[name].revision);
     expect(differences({ watchlist }, after[name].manual.trading)).toEqual([]);
     expect(compareProfiles(before, after).lost).toEqual(['accounts/rsn_test_main__fixture_.json: manual.owned was [] and is [4151]']);
+  });
+
+  it('says of the recorded trades what did not come through', async () => {
+    const profile = path.join(dir, 'profile');
+    const { accountIds: [id], trades } = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
+    const before = readProfile(profile);
+    const name = Object.keys(before).find((each) => each.startsWith('trades/'));
+    expect(before[name]).toMatchObject({ accountId: id, trades });
+    await createTrades({ dir: path.join(profile, 'trades') }).change({ id, rsn: 'x' }, (ledger) => ({ ledger: { ...ledger, trades: ledger.trades.slice(1) } }));
+    expect(compareProfiles(before, readProfile(profile)).lost).toEqual([expect.stringContaining(`${name}: trades was `)]);
   });
 
   const DAY = 24 * 60 * 60 * 1000;
@@ -347,7 +362,7 @@ describe('the profile of the update check', () => {
     writeFileSync(path.join(profile, 'Preferences'), '{}');
     writeFileSync(path.join(profile, 'accounts', 'broken.json'), '{');
     const read = readProfile(profile);
-    expect(Object.keys(read).filter((name) => !name.startsWith('wiki-cache/')).sort()).toEqual(['accounts/broken.json', 'accounts/rsn_test_alt__fixture_.json', 'accounts/rsn_test_main__fixture_.json', 'settings.json']);
+    expect(Object.keys(read).filter((name) => !name.startsWith('wiki-cache/')).sort()).toEqual(['accounts/broken.json', 'accounts/rsn_test_alt__fixture_.json', 'accounts/rsn_test_main__fixture_.json', 'settings.json', 'trades/rsn_test_main__fixture_.json']);
     expect(read['accounts/broken.json']).toBeNull();
     expect(read['settings.json'].updateChannel).toBe('stable');
     expect(Object.keys(read).filter((name) => name.startsWith('wiki-cache/')).length).toBeGreaterThan(10);
