@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { midPrice, priceOrNull } from '../../src/shared/prices.js';
+import { isCurrentPrices, midPrice, priceOrNull } from '../../src/shared/prices.js';
 
 describe('priceOrNull', () => {
   it('keeps a positive number', () => {
@@ -40,5 +40,25 @@ describe('midPrice', () => {
     expect(midPrice({})).toBeNull();
     expect(midPrice(undefined)).toBeNull();
     expect(midPrice(null)).toBeNull();
+  });
+});
+
+// A copy of the latest prices from a build before the trading assistant holds { high, low } alone.
+describe('isCurrentPrices', () => {
+  const entry = { high: 800, low: 700, highTime: 1791834700, lowTime: 1791834701 };
+
+  it('takes prices whose every entry says when each side last traded', () => {
+    expect(isCurrentPrices({ 2: entry, 6: { ...entry, high: null, highTime: null } })).toBe(true);
+  });
+
+  it('refuses prices without the times of the trades, one entry being enough', () => {
+    expect(isCurrentPrices({ 2: { high: 800, low: 700 } })).toBe(false);
+    expect(isCurrentPrices({ 2: entry, 6: { high: 800, low: 700 } })).toBe(false);
+    expect(isCurrentPrices({ 2: { high: 800, low: 700, highTime: 1791834700 } })).toBe(false);
+    expect(isCurrentPrices({ 2: { high: 800, low: 700, lowTime: 1791834701 } })).toBe(false);
+  });
+
+  it('refuses what is no price list', () => {
+    for (const value of [null, undefined, 'prices', [], [entry], {}, { 2: null }, { 2: 800 }]) expect(isCurrentPrices(value)).toBe(false);
   });
 });

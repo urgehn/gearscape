@@ -13,7 +13,7 @@ import { DEFAULT_LIMITS as GEAR_LIMITS, loadGearTables } from '../../../src/main
 import { DATASETS, QUEST_LIST_TTL_MS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../../src/main/wiki/index.js';
 import { DEFAULT_LIMITS as ITEM_LIMITS, loadItemIndex } from '../../../src/main/wiki/itemIndex.js';
 import { DEFAULT_LIMITS as MONSTER_LIMITS, isCurrentMonsters, loadMonsters } from '../../../src/main/wiki/monsters.js';
-import { PRICES_BASE } from '../../../src/main/wiki/prices.js';
+import { PRICES_BASE, parseLatest } from '../../../src/main/wiki/prices.js';
 import { loadProgressPages, loadQuests } from '../../../src/main/wiki/progressSources.js';
 import { DEFAULT_LIMITS as TASK_LIMITS, loadSlayerTasks } from '../../../src/main/wiki/slayerTasks.js';
 import { TRAVEL_PAGES_TTL_MS, travelPageTitles } from '../../../src/main/wiki/travelPages.js';
@@ -994,7 +994,8 @@ describe('registry', () => {
     // The item index says which copies are current, one without values is not (D9), the
     // Combat Achievements, one without the tasks' ids, types and words is not (stage 3b part 1),
     // and the monsters, one whose rows lack what they attack with is not (the prayer rulings, P1).
-    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['item-index', 'monsters', 'combat-achievements']);
+    // The latest prices do too: a copy without the times of the trades is not.
+    expect(Object.keys(DATASETS).filter((name) => Object.hasOwn(DATASETS[name], 'current'))).toEqual(['prices', 'item-index', 'monsters', 'combat-achievements']);
     expect(DATASETS['item-index'].current).toBeTypeOf('function');
     expect(DATASETS.monsters).toEqual({ ttlMs: DAY, client: 'wiki', load: loadMonsters, current: isCurrentMonsters });
   });
@@ -1205,6 +1206,72 @@ describe('DATASETS', () => {
     expect(cache.set).not.toHaveBeenCalled();
   });
 
+  // Builds before the trading assistant stored { high, low } alone. Such a copy says nothing of when
+  // an item was traded, so it is asked for again however young it is.
+  describe('a copy of the latest prices without the times of the trades', () => {
+    const legacy = Object.fromEntries(Object.entries(latest(1000).data).map(([id, { high, low }]) => [id, { high, low }]));
+    const young = { value: legacy, fetchedAt: T0 - MINUTE };
+    const priceStatus = (datasets) => datasets.status().find((entry) => entry.name === 'prices');
+    const start = (cached, getJson) => {
+      const http = { getJson: vi.fn(getJson) };
+      const cache = fakeCache(cached);
+      return { http, cache, datasets: createDatasets({ http, cache, now: () => T0, defs: { mapping: DATASETS.mapping, prices: DATASETS.prices } }) };
+    };
+
+    it('is stale while it is young, and asked for again at once', async () => {
+      const { datasets, http } = start({ prices: young }, () => new Promise(() => {}));
+
+      expect(await datasets.get('prices')).toEqual(young);
+      expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+      expect(priceStatus(datasets)).toMatchObject({ fetchedAt: T0 - MINUTE, stale: true });
+    });
+
+    it('is replaced in memory and on disk by the live answer', async () => {
+      const { datasets, cache } = start({ prices: young }, async () => latest(1000));
+
+      await datasets.get('prices');
+      await settle();
+
+      const live = { value: parseLatest(latest(1000)), fetchedAt: T0 };
+      expect(await datasets.get('prices')).toEqual(live);
+      expect(cache.files.get('prices')).toEqual(live);
+      expect(priceStatus(datasets)).toMatchObject({ error: null, stale: false });
+    });
+
+    it('stays stale, with the error, where the download fails, and is not written again', async () => {
+      const { datasets, cache } = start({ prices: young }, async () => {
+        throw new Error('offline');
+      });
+
+      await datasets.get('prices');
+      await settle();
+
+      // The last good copy is still there for what only needs a price.
+      expect(await datasets.get('prices')).toEqual(young);
+      expect(priceStatus(datasets)).toMatchObject({ fetchedAt: T0 - MINUTE, error: 'offline', stale: true });
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+
+    it('leaves a copy that has the times, and the other datasets, as they are', async () => {
+      const mapping = { value: { 2: { id: 2, name: 'Cannonball' } }, fetchedAt: T0 - MINUTE };
+      const prices = { value: parseLatest(latest(1000)), fetchedAt: T0 - MINUTE };
+      const { datasets, http, cache } = start({ mapping, prices }, async () => latest(1000));
+
+      expect(await datasets.get('prices')).toEqual(prices);
+      expect(await datasets.get('mapping')).toEqual(mapping);
+      expect(priceStatus(datasets).stale).toBe(false);
+
+      // Beside a legacy copy of the prices the item list is left alone just the same.
+      const beside = start({ mapping, prices: young }, async () => latest(1000));
+      await beside.datasets.get('prices');
+      expect(await beside.datasets.get('mapping')).toEqual(mapping);
+      await settle();
+      expect(beside.http.getJson.mock.calls).toEqual([[`${PRICES_BASE}/latest`]]);
+      expect(http.getJson).not.toHaveBeenCalled();
+      expect(cache.set).not.toHaveBeenCalled();
+    });
+  });
+
   it('loads equipment from the CDN with the content-type check on', async () => {
     const http = { getJson: vi.fn(async () => equipmentRows) };
 
@@ -1293,8 +1360,9 @@ describe('createDatasets: memory-only datasets', () => {
   const DISK = ['mapping', 'prices'];
   const stored = { value: 'from-disk', fetchedAt: T0 - 1 };
 
-  // The registry's own definitions, so their policy is the one under test, over loads that answer at once.
-  const defsOf = (load = async () => 'downloaded') => Object.fromEntries([...DISK, ...MARKET].map((name) => [name, { ...DATASETS[name], load }]));
+  // The registry's own definitions, so their policy is the one under test, over loads that answer at
+  // once. What they answer with stands for a value, so no definition judges its form.
+  const defsOf = (load = async () => 'downloaded') => Object.fromEntries([...DISK, ...MARKET].map((name) => [name, { ...DATASETS[name], load, current: undefined }]));
   const calledFor = (spy) => spy.mock.calls.map(([name]) => name).sort();
 
   it('are the two averaged price datasets and no other', () => {
@@ -1388,7 +1456,7 @@ describe('createDatasets: memory-only datasets', () => {
       await createCache(dir).set(name, 'from-disk', T0 - 1);
       await createCache(dir).set('prices', 'from-disk', T0 - 1);
       const load = vi.fn(async () => 'downloaded');
-      const start = () => createDatasets({ http: {}, cache: createCache(dir), now: () => T0, defs: { prices: { ...DATASETS.prices, load }, [name]: { ...DATASETS[name], load } } });
+      const start = () => createDatasets({ http: {}, cache: createCache(dir), now: () => T0, defs: { prices: { ...DATASETS.prices, load, current: undefined }, [name]: { ...DATASETS[name], load } } });
 
       const datasets = start();
       expect(await datasets.get(name)).toEqual({ value: 'downloaded', fetchedAt: T0 });

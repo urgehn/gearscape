@@ -8,7 +8,7 @@ import { SLOT_ORDER, accountDataKey, createEngines } from '../../src/main/engine
 import { DEFAULT_SETTINGS } from '../../src/main/settings.js';
 import { foundOnly } from '../../src/renderer/components/foundOnly.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
-import { createDatasets, createTimeseriesCache } from '../../src/main/wiki/index.js';
+import { DATASETS, createDatasets, createTimeseriesCache } from '../../src/main/wiki/index.js';
 import { TRAVEL_PAGES_TTL_MS, travelEntry } from '../../src/main/wiki/travelPages.js';
 import { isUnlockId } from '../../src/shared/account.js';
 import { buildCatalogue } from '../../src/shared/bosses/catalogue.js';
@@ -5527,6 +5527,68 @@ describe('engines: GE trading', () => {
 
     state.volumesStale = true;
     expect((await engines.geTrading(ID)).volumes).toEqual({ fetchedAt: NOW, stale: true });
+  });
+
+  // A copy of the latest prices that a build before this one stored: young, and without the times
+  // of the trades. The registry and the definition of the prices are the app's own.
+  describe('over a stored copy of the prices without the times of the trades', () => {
+    const MINUTE = 60_000;
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const legacyPrices = { value: { [WHIP]: { high: 2_000_000, low: 1_800_000 } }, fetchedAt: NOW - MINUTE };
+    // The live answer: the whip, and enough other items to be taken for a whole one.
+    const live = { data: {
+      ...Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [String(100_000 + i), { high: 10, low: 9, highTime: SEC, lowTime: SEC }])),
+      [WHIP]: { high: 2_100_000, low: 1_900_000, highTime: SEC - 30, lowTime: SEC - 90 },
+    } };
+
+    function upgraded() {
+      const onDisk = { ...tradingData(), prices: legacyPrices, equipment: { value: equipment, fetchedAt: NOW }, aliases: { value: aliases, fetchedAt: NOW } };
+      const requests = [];
+      const http = { getJson: vi.fn((url) => new Promise((resolve, reject) => {
+        requests.push({ url, resolve, reject });
+      })) };
+      const held = (name) => ({ ttlMs: 60 * MINUTE, load: async () => onDisk[name].value });
+      const defs = { ...Object.fromEntries(['mapping', 'prices-5m', 'prices-1h', 'equipment', 'aliases'].map((name) => [name, held(name)])), prices: DATASETS.prices };
+      const datasets = createDatasets({ http, cache: { get: async (name) => onDisk[name] ?? null, set: vi.fn(async () => {}) }, now: () => Date.now(), defs });
+      const engines = createEngines({ datasets, store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
+      return { engines, requests };
+    }
+
+    const NOTHING_YET = { prices: { fetchedAt: null, stale: false }, rows: [], counts: { ranked: 0, watched: 0 } };
+
+    it('holds no prices while the replacement is on its way, and asks for it once', async () => {
+      const { engines, requests } = upgraded();
+
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      expect(requests.map(({ url }) => url)).toEqual([expect.stringMatching(/\/latest$/)]);
+    });
+
+    it('ranks the live answer once it is there', async () => {
+      const { engines, requests } = upgraded();
+      await engines.geTrading(ID);
+
+      requests[0].resolve(live);
+      await settle();
+      const view = await engines.geTrading(ID);
+
+      expect(view.prices).toEqual({ fetchedAt: NOW, stale: false });
+      expect(view.rows.map((row) => row.id)).toEqual([WHIP]);
+      expect(view.rows[0].freshness).toMatchObject({ highAgeMs: 30_000, lowAgeMs: 90_000 });
+    });
+
+    it('still holds no prices after the download failed, while the bank keeps its value', async () => {
+      const { engines, requests } = upgraded();
+      await engines.geTrading(ID);
+
+      requests[0].reject(new Error('offline'));
+      await settle();
+
+      expect(await engines.geTrading(ID)).toMatchObject(NOTHING_YET);
+      const bank = await engines.bank(ID);
+      expect(bank.pricesAt).toBe(NOW - MINUTE);
+      expect(bank.totalValue).toBe(bank.gp + 1_900_000);
+    });
   });
 
   it('ranks again after a minute, so ages do not stand still while no prices arrive', async () => {

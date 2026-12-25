@@ -12,6 +12,7 @@
 // past its ttl, answered at once and fetched again in the background, and a download it refuses
 // is refused as an invalid answer.
 
+import { isCurrentPrices } from '../../shared/prices.js';
 import { WikiError, loadFirstValid } from './api.js';
 import { isCurrentCombatAchievements, loadBossPages, loadCombatAchievements, loadMoneyMaking } from './bossSources.js';
 import { EQUIPMENT_URLS, validateAliases, validateEquipment } from './equipment.js';
@@ -68,6 +69,8 @@ export const DATASETS = {
     ttlMs: 5 * MINUTE_MS,
     // parseLatest throws on an answer with too few prices, which keeps the last good copy.
     load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`)),
+    // A copy without the times of the trades (cached before the trading assistant) is fetched again.
+    current: isCurrentPrices,
   },
   // Averaged prices and volumes of the last window, the whole list at once. Memory only
   // (persist: false): GearScape stores no Grand Exchange market history, these two included.

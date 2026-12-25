@@ -40,6 +40,7 @@ import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
 import { familiarAnchors } from '../shared/profile/familiarity.js';
+import { isCurrentPrices } from '../shared/prices.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
 import { diariesView } from '../shared/progress/diariesView.js';
@@ -2064,6 +2065,9 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   //   | { asOf, prices: { fetchedAt: ms|null, stale }, volumes: { fetchedAt: ms|null, stale },
   //       rows: [Opportunity], prefs, counts: { ranked, watched } }
   // prices is the state of the latest prices, volumes that of the hourly figures (prices-1h).
+  // A stored copy of the latest prices without the times of the trades counts as none here, since
+  // its age cannot be told: fetchedAt is then null and rows is empty until the registry, which asks
+  // for a new copy at once, has one.
   // rows: rankOpportunities() (shared/trading/signals.js), best first; the price lists themselves stay
   // here. The same object until the prices, the preferences or the watchlist change, or a minute passes.
   async function geTrading(accountId) {
@@ -2073,11 +2077,12 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
     if (refused !== null) return refused;
 
     const data = await read(TRADING_DATASETS);
+    if (!isCurrentPrices(data.prices?.value)) data.prices = null;
     const prefs = readTradingPrefs(settings.get());
     const { watchlist } = cleanTrading(account.manual?.trading);
     const status = datasets.status();
     const isStale = (name) => status.some((entry) => entry.name === name && entry.stale);
-    const stale = isStale('prices');
+    const stale = data.prices !== null && isStale('prices');
     const volumesStale = isStale('prices-1h');
     const now = Date.now();
     const key = JSON.stringify([
