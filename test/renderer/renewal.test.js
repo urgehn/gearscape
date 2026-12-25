@@ -34,7 +34,7 @@ describe('createRenewal', () => {
       page.hidden = hidden;
       renewal.visibilityChanged();
     };
-    return { shows, errors, page, view, open, hide };
+    return { shows, errors, page, renewal, view, open, hide };
   }
 
   it('loads a view that renews again and again while it is open, more than once a minute', async () => {
@@ -167,6 +167,31 @@ describe('createRenewal', () => {
     expect(trading.load).toHaveBeenCalledTimes(2);
   });
 
+  it('passes over one turn and no more, so that a dropdown left open stops no age for longer than a minute', async () => {
+    const { page, shows, view, open } = setup();
+    await open(view('trading', true));
+
+    page.busy = true;
+    await vi.advanceTimersByTimeAsync(6 * RENEW_MS);
+    expect(shows).toEqual([0, 2, 4, 6].map((n) => `trading@${n * RENEW_MS}`));
+    expect(2 * RENEW_MS).toBeLessThanOrEqual(60_000);
+  });
+
+  it('holds back what new data would write under an open dropdown, only where a turn is to come', async () => {
+    const { page, renewal, view, open, hide } = setup();
+    await open(view('trading', true));
+    expect(renewal.holds()).toBe(false);
+    page.busy = true;
+    expect(renewal.holds()).toBe(true);
+    // Nobody sees a hidden window, and no turn comes there.
+    hide(true);
+    expect(renewal.holds()).toBe(false);
+    hide(false);
+
+    await open(view('bank'));
+    expect(renewal.holds()).toBe(false);
+  });
+
   it('goes on after a load that failed', async () => {
     const { shows, errors, view, open } = setup();
     const trading = view('trading', true);
@@ -189,6 +214,7 @@ describe('renderer/index.js', () => {
     expect(code).toContain('isHidden: () => document.hidden');
     expect(code).toContain("isBusy: () => page.content.querySelector('select:open') !== null");
     expect(code).toContain("document.addEventListener('visibilitychange', renewal.visibilityChanged)");
+    expect(code).toContain("if (reloadsOn(loader.shown().view, 'data-status') && !renewal.holds()) loader.reloadSoon();");
     // One place navigates the loader, and the renewal hears of it there.
     expect(code.match(/loader\.navigate\(/g)).toHaveLength(1);
     expect(code).toMatch(/loader\.navigate\(view, state\);\s*renewal\.navigated\(\);/);

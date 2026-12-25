@@ -193,6 +193,24 @@ describe('the dashboard', () => {
     expect(draw(data, { watchedOnly: true })).toContain('No watched items in this list');
   });
 
+  it('keeps the row whose chart is open on screen when it falls below the cap, once', () => {
+    const long = tradingAnswer(manyItems(80));
+    const below = long.rows[59].id;
+    const chart = { id: below, lookback: '24h', series: { loading: true } };
+    const markup = draw(long, { chart });
+    expect(shownIds(markup)).toEqual([...long.rows.slice(0, 50).map((row) => row.id), below]);
+    expect(rowOf(markup, below)).toContain('#60</span>');
+    expect(rowOf(markup, below)).toContain('id="trading-chart"');
+    // A row that is watched as well is no second row, and a search still decides what is found.
+    const watched = { ...long, rows: long.rows.map((row) => (row.id === below ? { ...row, watched: true } : row)) };
+    expect(shownIds(draw(watched, { chart })).filter((id) => id === below)).toHaveLength(1);
+    expect(shownIds(draw(long, { chart, tradingSearch: long.rows[0].name }))).not.toContain(below);
+  });
+
+  it('marks its table as one that scrolls sideways, so that a rewrite keeps its place', () => {
+    expect(draw(tradingAnswer(ITEMS))).toContain('<div class="getrade-table" data-sideways>');
+  });
+
   it('finds an item by name, also one below the cap', () => {
     const long = tradingAnswer(manyItems(80));
     const name = long.rows[70].name;

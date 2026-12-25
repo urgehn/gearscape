@@ -87,6 +87,8 @@ const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp
 // --- Which rows ---------------------------------------------------------------------------------
 
 // → { found: how many rows match, shown: [{ row, rank }] }. rank is the engine's, whatever the order.
+// Below the cap a watched row stays on screen, and so does the one whose chart is open: the list is
+// ranked anew while the page is open, and that must not close a chart.
 function pick(data, state) {
   const needle = searchOf(state).toLowerCase();
   let found = rowsOfData(data).map((row, i) => ({ row, rank: i + 1 }));
@@ -94,7 +96,7 @@ function pick(data, state) {
   if (needle !== '') found = found.filter(({ row }) => String(row.name).toLowerCase().includes(needle));
   const by = RANKS[sortOf(state)];
   if (by !== undefined) found = found.toSorted((a, b) => by(b.row) - by(a.row) || a.rank - b.rank);
-  return { found: found.length, shown: [...found.slice(0, ROWS_SHOWN), ...found.slice(ROWS_SHOWN).filter(({ row }) => row.watched === true)] };
+  return { found: found.length, shown: [...found.slice(0, ROWS_SHOWN), ...found.slice(ROWS_SHOWN).filter(({ row }) => row.watched === true || row.id === state.chart?.id)] };
 }
 
 // --- A row --------------------------------------------------------------------------------------
@@ -146,7 +148,7 @@ function listOf(data, state) {
     return volumesLoading(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
-  return html`<div class="getrade-table"><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
+  return html`<div class="getrade-table" data-sideways><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
 }
 
 // --- The top of the page ------------------------------------------------------------------------

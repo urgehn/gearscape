@@ -1571,6 +1571,17 @@ describe('createTimeseriesCache', () => {
     expect(asked(http)).toEqual([url(2, '6h')]);
   });
 
+  it('holds fifty answers at the most where nothing else is said, as the app has it', async () => {
+    const { cache, http } = make();
+    for (let id = 1; id <= 51; id += 1) await cache.get(id, '6h');
+    http.getJson.mockClear();
+
+    for (let id = 2; id <= 51; id += 1) await cache.get(id, '6h');
+    expect(http.getJson).not.toHaveBeenCalled();
+    await cache.get(1, '6h');
+    expect(asked(http)).toEqual([url(1, '6h')]);
+  });
+
   it('does not keep a failed or unusable answer', async () => {
     const { cache, http } = make();
     http.getJson.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({});

@@ -41,6 +41,7 @@ import { ACTED_ATTRIBUTE, ENTER_ATTRIBUTE, createDrawn, createMotion, holdUntilD
 import { createRenewal } from './renewal.js';
 import { roveKey } from './roving.js';
 import { SEARCH_BOX_SELECTOR, isSearchKey } from './shortcuts.js';
+import { keepSideways } from './sideways.js';
 import { runSplash } from './splash.js';
 import { playChime } from './sound.js';
 import { createStore } from './store.js';
@@ -139,7 +140,7 @@ const loader = createLoader({
   // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
   // title of the top bar follows what the view shows (a boss that is open).
   show(safe, force) {
-    motion.arriving(() => writeKeepingPlace(writer, page.content, document, safe, force), force);
+    motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
   },
   showLoading(view) {
@@ -160,7 +161,7 @@ if (api.smoke) holdUntilDrawn(loader, createDrawn({ requestFrame: (run) => reque
 
 // Loads a view that shows ages again as time goes by, while it can be seen (see renewal.js). A
 // window that is minimised, hidden or covered by another one is a hidden page. The list of a
-// dropdown closes when its view is written anew, so it is left to the user while it is open.
+// dropdown closes when its view is written anew, so a turn is passed over while one is open.
 const renewal = createRenewal({
   loader,
   isHidden: () => document.hidden,
@@ -724,7 +725,8 @@ async function start() {
     loadMenu();
   });
   api.on('data-status', () => {
-    if (reloadsOn(loader.shown().view, 'data-status')) loader.reloadSoon();
+    // What arrives while a dropdown is open waits for the next turn of the renewal.
+    if (reloadsOn(loader.shown().view, 'data-status') && !renewal.holds()) loader.reloadSoon();
   });
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.

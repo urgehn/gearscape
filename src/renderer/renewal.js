@@ -9,17 +9,20 @@
 // what a download brings reaches the page by the data-status event as ever. Nothing here names a DOM
 // element or a global, as in loader.js.
 
-// Ages are shown in whole minutes, so half a minute keeps every one of them right to the minute.
+// Ages are shown in whole minutes. Half a minute keeps them right to the minute, and leaves room to
+// pass over one turn without any age standing still for longer than that.
 export const RENEW_MS = 30 * 1000;
 
 //   loader      the loader of the page (createLoader)
 //   isHidden()  whether the window cannot be seen: minimised, hidden or covered
-//   isBusy()    whether the page is in a state that a rewrite would take from the user: that turn is
-//               passed over
-// → { navigated(), visibilityChanged() }, to be called after every navigation of the loader and
-// whenever isHidden() may answer differently. There is one timer at the most, whatever is called.
+//   isBusy()    whether the page is in a state that a rewrite would take from the user: one turn is
+//               then passed over, and no more than one in a row
+// → { navigated(), visibilityChanged(), holds() }. The first two are to be called after every
+// navigation of the loader and whenever isHidden() may answer differently. There is one timer at the
+// most, whatever is called.
 export function createRenewal({ loader, isHidden, isBusy, setTimeoutImpl = setTimeout, clearTimeoutImpl = clearTimeout }) {
   let timer = null;
+  let passed = false; // whether the last turn was passed over
 
   const renews = () => loader.shown().view?.renews === true;
 
@@ -30,7 +33,8 @@ export function createRenewal({ loader, isHidden, isBusy, setTimeoutImpl = setTi
   }
 
   function renew() {
-    if (!isBusy()) loader.reload();
+    passed = isBusy() && !passed;
+    if (!passed) loader.reload();
     wait();
   }
 
@@ -41,5 +45,7 @@ export function createRenewal({ loader, isHidden, isBusy, setTimeoutImpl = setTi
       if (renews() && !isHidden()) loader.reloadSoon();
       wait();
     },
+    // Whether a reload that data brings is better left to the turn that is to come.
+    holds: () => timer !== null && isBusy(),
   };
 }
