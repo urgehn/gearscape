@@ -3,11 +3,13 @@
 // function of its arguments and `now` — no Date.now(), no I/O, no Node/Electron
 // imports — so the main process, the renderer and the tests all run the same code.
 //
-// The ranking is NEVER a raw-spread sort. A fat theoretical margin on a thin or
-// stale item must not outrank a smaller, liquid, fresh one. The sort key is a
-// bounded, scenario-adjusted score (conservative profit-per-cycle, compressed by
-// log1p, times a liquidity factor and a freshness factor, each in [0,1]), so an
-// illiquid item has liquidity -> 0 and sinks regardless of how wide its spread is.
+// The ranking is NEVER a raw-spread sort, and neither one by the profit of a full buy limit, which few
+// can buy and sell. A fat theoretical margin on a thin or stale item must not outrank a smaller, liquid,
+// fresh one. The sort key is what the trade is worth at a size that can realistically be bought and sold
+// (rules.js): the profit per item at prices also held to those of the last hour, less a charge for the
+// money it ties up, times that quantity, times a freshness factor in [0,1]. An item that trades too
+// rarely for one unit is worth 0, however wide its spread is. This is the first pass, over every item;
+// the best rows are then checked against their own last 24 hours (check.js, best.js).
 //
 // The prices of an item are held to its own 5-minute averages. One that lacks an average, of either
 // side, did not trade there in those five minutes: its latest price is held to nothing, which says less
@@ -21,6 +23,9 @@
 
 import { netSell, roi, scenarioProfit } from '../ge.js';
 import { priceOrNull } from '../prices.js';
+import { listConfidence, lowerLevel } from './confidence.js';
+import { canResell, isTaxExempt } from './exempt.js';
+import { CAPITAL_COST, fillHours, haircutOf, realisticQuantity, riskOf } from './rules.js';
 
 // --- tunable constants (documented, bounded) ----------------------------------
 
@@ -43,17 +48,8 @@ const STALE_FRESHNESS = 0.5;
 // A per-hour side volume below this earns a thin-side caveat.
 const THIN_VOLUME = 30;
 
-// How much of the gross spread the conservative anchors give up, by risk
-// tolerance. Low tolerance concedes the most; the value is split across the two
-// sides. Bounded fractions keep the haircut small.
-const RISK_HAIRCUTS = { low: 0.1, medium: 0.05, high: 0.02 };
-
 // A base-vs-conservative net gap this wide marks the flip as fragile.
 const WIDE_GAP = 0.5;
-
-// Confidence label thresholds on liquidity x freshness x (1 - fragility).
-const CONFIDENCE_HIGH = 0.5;
-const CONFIDENCE_MEDIUM = 0.2;
 
 // --- small pure helpers --------------------------------------------------------
 
@@ -103,7 +99,7 @@ const mid = (high, low) => {
 
 // --- the engine ----------------------------------------------------------------
 
-// rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist? })
+// rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist?, limitUsed? })
 //   -> { rows: Opportunity[], asOf }
 // Iterates the mapping's ids; for each item with a usable both-side price it
 // builds an Opportunity, keeps those that clear the pref gates, and returns them
@@ -111,40 +107,18 @@ const mid = (high, low) => {
 // averages of their own before those without.
 // avg1h: null or undefined where there are no hourly figures at all. The volumes of every row are then
 // null, not 0, as are those of an item that comes without its counts; neither passes a volume filter.
-export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, watchlist } = {}) {
-  const nowMs = Number.isFinite(now) ? now : null;
-
+// limitUsed: { [id]: { quantity } }, what the player has bought of an item within its buy limit.
+export function rankOpportunities({ mapping, prefs, now, ...given } = {}) {
   // Prefs arrive already validated; still tolerate a missing field as its neutral
   // default (no gate / no cap) without importing or re-running the prefs module.
-  const budget = nonNegOrNull(prefs?.budget) ?? Infinity;
   const minProfit = nonNegOrNull(prefs?.minProfit) ?? 0;
   const minRoi = nonNegOrNull(prefs?.minRoi) ?? 0;
   const minVolume = nonNegOrNull(prefs?.minVolume) ?? 0;
-  const maxPerItemRaw = nonNegOrNull(prefs?.maxPerItem) ?? 0;
-  const maxPerItem = maxPerItemRaw > 0 ? Math.floor(maxPerItemRaw) : Infinity; // 0 means no cap
-  const riskTolerance = RISK_HAIRCUTS[prefs?.riskTolerance] !== undefined ? prefs.riskTolerance : 'medium';
-
-  const watched = new Set(
-    (Array.isArray(watchlist) ? watchlist : [])
-      .map((entry) => entry?.id)
-      .filter((id) => Number.isFinite(id)),
-  );
 
   const rows = [];
+  const read = reader({ mapping, prefs, now, ...given });
   for (const key of Object.keys(mapping ?? {})) {
-    const opportunity = buildOpportunity({
-      id: Number(key),
-      map: mapping[key],
-      latest: latest?.[key],
-      avg5m: avg5m?.[key],
-      avg1h: avg1h?.[key],
-      volumesKnown: knowsVolumes(avg1h, key),
-      nowMs,
-      budget,
-      maxPerItem,
-      riskTolerance,
-      watched,
-    });
+    const opportunity = read(key);
     if (!opportunity) continue;
     if (opportunity.netPerUnit < minProfit) continue;
     if ((opportunity.roi ?? 0) < minRoi) continue;
@@ -154,7 +128,38 @@ export function rankOpportunities({ latest, avg5m, avg1h, mapping, prefs, now, w
   }
 
   rows.sort((a, b) => b.averaged - a.averaged || b.score - a.score || a.id - b.id);
-  return { rows, asOf: nowMs };
+  return { rows, asOf: Number.isFinite(now) ? now : null };
+}
+
+// One item as a row, whatever the filters say and whether or not there is a profit in it: for a trade
+// the player picks by name. Takes what rankOpportunities() takes. → null without a price on both sides.
+export function describeItem(id, given) {
+  return Object.hasOwn(given?.mapping ?? {}, id) ? reader(given)(String(id)) : null;
+}
+
+export const budgetOf = (prefs) => nonNegOrNull(prefs?.budget) ?? Infinity;
+// 0 means no cap.
+export const maxPerItemOf = (prefs) => (nonNegOrNull(prefs?.maxPerItem) ?? 0 ? Math.floor(prefs.maxPerItem) : Infinity);
+
+// → (key of the mapping) → a row or null
+function reader({ latest, avg5m, avg1h, mapping, prefs, now, watchlist, limitUsed } = {}) {
+  const shared = {
+    nowMs: Number.isFinite(now) ? now : null,
+    budget: budgetOf(prefs),
+    maxPerItem: maxPerItemOf(prefs),
+    riskTolerance: riskOf(prefs?.riskTolerance),
+    watched: new Set((Array.isArray(watchlist) ? watchlist : []).map((entry) => entry?.id).filter((id) => Number.isFinite(id))),
+  };
+  return (key) => buildOpportunity({
+    ...shared,
+    id: Number(key),
+    map: mapping[key],
+    latest: latest?.[key],
+    avg5m: avg5m?.[key],
+    avg1h: avg1h?.[key],
+    volumesKnown: knowsVolumes(avg1h, key),
+    used: asCount(limitUsed?.[key]?.quantity),
+  });
 }
 
 // Whether the hourly figures say how much an item traded: they do for one they leave out (it did not
@@ -165,8 +170,11 @@ function knowsVolumes(avg1h, key) {
   return entry === undefined || (Number.isFinite(entry.highPriceVolume) && Number.isFinite(entry.lowPriceVolume));
 }
 
-// Build one Opportunity, or null when the item has no usable both-side price.
-function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, budget, maxPerItem, riskTolerance, watched }) {
+// Build one Opportunity, or null when the item has no usable both-side price or cannot be sold on.
+function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, budget, maxPerItem, riskTolerance, watched, used }) {
+  if (!canResell(id)) return null;
+  const exempt = isTaxExempt(id);
+  const taxed = { exempt };
   const latestLow = asGp(latest?.low);
   const latestHigh = asGp(latest?.high);
   const avgLow5 = asGp(avg5m?.avgLowPrice);
@@ -189,16 +197,16 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
   const averaged = avgLow5 !== null && avgHigh5 !== null;
   const adverseBuy = avgLow5 === null ? buyBase : Math.max(buyBase, avgLow5);
   const adverseSell = avgHigh5 === null ? sellBase : Math.min(sellBase, avgHigh5);
-  const half = Math.max(0, Math.floor((grossSpread > 0 ? grossSpread : 0) * RISK_HAIRCUTS[riskTolerance] / 2));
+  const half = haircutOf(buyBase, sellBase, riskTolerance);
   const buyC = adverseBuy + half;
   const sellC = adverseSell - half;
 
-  const baseNet = scenarioProfit(buyBase, sellBase);
-  const consNet = scenarioProfit(buyC, sellC);
+  const baseNet = scenarioProfit(buyBase, sellBase, taxed);
+  const consNet = scenarioProfit(buyC, sellC, taxed);
   if (consNet === null || baseNet === null) return null; // anchors are finite; defensive
 
-  const consRoi = roi(buyC, sellC);
-  const baseRoi = roi(buyBase, sellBase);
+  const consRoi = roi(buyC, sellC, taxed);
+  const baseRoi = roi(buyBase, sellBase, taxed);
 
   // Liquidity is never volume alone: the bottleneck (min) 1h side saturates on a
   // log curve, then a recency factor discounts a stale market.
@@ -226,9 +234,15 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
 
   const scenarioProfitPerCycle = consNet * unitsPerCycle;
 
-  // The ranking key: log1p compresses the gp term so one whale item cannot
-  // dominate, then the two bounded [0,1] factors gate it. Bounded and finite.
-  const score = Math.log1p(Math.max(0, scenarioProfitPerCycle)) * liquidity * freshnessScore;
+  // What can realistically be bought and sold, of what the player has left of the buy limit.
+  const limitLeft = geLimit === null ? null : Math.max(0, geLimit - used);
+  const quantity = realisticQuantity({ low: volumeLow, high: volumeHigh, price: buyC, budget, limit: limitLeft, maxPerItem });
+
+  // The ranking key (see the top of the file). A side that has no price of its own in the last hour did
+  // not trade in it, and the quantity is then 0.
+  const hourNet = scenarioProfit(Math.max(buyC, Math.ceil(priceOrNull(avg1h?.avgLowPrice) ?? 0)), Math.min(sellC, asGp(avg1h?.avgHighPrice) ?? Infinity), taxed);
+  const worth = Math.max(0, hourNet - buyC * CAPITAL_COST) * (quantity ?? 0);
+  const score = worth * recencyFactor;
 
   // Momentum: latest mid versus the 1h average mid, a signed drift fraction.
   const mid1h = mid(asGp(avg1h?.avgHighPrice), asGp(avg1h?.avgLowPrice));
@@ -237,9 +251,8 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
 
   // Fragility: how much of the base net the conservative scenario gives back.
   const gapRatio = baseNet > 0 ? clamp01((baseNet - consNet) / baseNet) : 0;
-  const confScore = liquidity * freshnessScore * (1 - gapRatio);
-  // Where an average is missing the gap is unknown, not small, so nothing is read from it.
-  const confidence = !averaged ? 'low' : confScore >= CONFIDENCE_HIGH ? 'high' : confScore >= CONFIDENCE_MEDIUM ? 'medium' : 'low';
+  // Where an average is missing the gap is unknown, not small; the labels then go by its absence.
+  const { profit: profitConfidence, fill: fillConfidence } = listConfidence({ ages, gap: gapRatio, averaged, hourNet, low: volumeLow, high: volumeHigh, quantity, limit: geLimit, limitLeft, affordable: buyC <= budget });
 
   const nearLimit = geLimit !== null && limitCap <= budgetCap && limitCap <= maxPerItem && unitsPerCycle === limitCap;
   const adversePulled = (avgHigh5 !== null && avgHigh5 < sellBase) || (avgLow5 !== null && avgLow5 > buyBase);
@@ -254,7 +267,10 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     freshnessScore,
     scenarioProfitPerCycle,
     unitsPerCycle,
+    quantity,
+    potentialProfit: quantity === null ? null : consNet * quantity,
     geLimit,
+    limitLeft,
     nearLimit,
     gapRatio,
     adversePulled,
@@ -268,7 +284,7 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     buy: buyC,
     sell: sellC,
     spread: grossSpread,
-    tax: sellC - netSell(sellC),
+    tax: sellC - netSell(sellC, taxed),
     netPerUnit: consNet,
     roi: consRoi ?? 0,
     scenarios: {
@@ -279,12 +295,25 @@ function buildOpportunity({ id, map, latest, avg5m, avg1h, volumesKnown, nowMs, 
     volumeLow,
     liquidity,
     geLimit,
+    limitLeft,
+    exempt,
     unitsPerCycle,
     scenarioProfitPerCycle,
+    // At the realistic size: null while the volumes are not known.
+    quantity,
+    capital: quantity === null ? null : buyC * quantity,
+    potentialProfit: quantity === null ? null : consNet * quantity,
+    hours: fillHours(quantity, volumeLow, volumeHigh),
+    // For the check against the last 24 hours: the prices before the haircut, and the low one to sell at now.
+    held: { buy: adverseBuy, sell: adverseSell },
+    lowNow: Math.min(buyBase, avgLow5 ?? buyBase),
+    gap: gapRatio,
     freshness: { highAgeMs: ages.high, lowAgeMs: ages.low, score: freshnessScore },
     momentum,
     averaged,
-    confidence,
+    profitConfidence,
+    fillConfidence,
+    confidence: lowerLevel(profitConfidence.level, fillConfidence.level),
     score,
     reasons,
     caveats,
@@ -319,10 +348,13 @@ function explain(ctx) {
   if (ctx.volumesKnown) reasons.push(`~${groupThousands(ctx.volumeHigh)} bought / ${groupThousands(ctx.volumeLow)} sold per hour`);
   const freshestAge = freshest(ctx.ages);
   if (freshestAge !== null) reasons.push(`last traded ${formatAge(freshestAge)} ago`);
-  reasons.push(`${groupThousands(ctx.scenarioProfitPerCycle)} gp per cycle at ${groupThousands(ctx.unitsPerCycle)}/buy`);
+  if (ctx.quantity === null) reasons.push(`${groupThousands(ctx.scenarioProfitPerCycle)} gp per cycle at ${groupThousands(ctx.unitsPerCycle)}/buy`);
+  else if (ctx.quantity >= 1) reasons.push(`${groupThousands(ctx.potentialProfit)} gp if all ${groupThousands(ctx.quantity)} are bought and sold`);
 
   if (ctx.unheld !== null) caveats.push(`no recent 5-min average to check the ${ctx.unheld} against`);
   if (!ctx.volumesKnown) caveats.push('hourly volume unknown');
+  if (ctx.limitLeft === 0) caveats.push('you have used up its buy limit for now');
+  else if (ctx.quantity === 0) caveats.push('trades too rarely to count on buying and selling even one');
   if (ctx.volumesKnown && ctx.volumeHigh < THIN_VOLUME) caveats.push(`thin sell side — only ${groupThousands(ctx.volumeHigh)}/hr`);
   if (ctx.volumesKnown && ctx.volumeLow < THIN_VOLUME) caveats.push(`thin buy side — only ${groupThousands(ctx.volumeLow)}/hr`);
   if (ctx.freshnessScore < STALE_FRESHNESS) {

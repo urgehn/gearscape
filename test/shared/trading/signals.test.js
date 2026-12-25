@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankOpportunities } from '../../../src/shared/trading/signals.js';
+import { describeItem, rankOpportunities } from '../../../src/shared/trading/signals.js';
 import { netSell, roi, scenarioProfit } from '../../../src/shared/ge.js';
 import { MINUTE, NOW, SECOND, avg, inputs, prefs } from './data.js';
 
@@ -336,8 +336,8 @@ describe('an item without its own 5-minute average', () => {
   const item = { id: 90, low: 1000, high: 1200, avg1h: avg(1200, 1000, 5000, 5000) };
   const rowWith = (avg5m) => byId(rank([{ ...item, avg5m }]))[90];
 
-  it('can be a flip of high confidence with both averages, and never above low without', () => {
-    expect(rowWith(both).confidence).toBe('high');
+  it('can be a flip of medium confidence with both averages, and never above low without', () => {
+    expect(rowWith(both).confidence).toBe('medium');
     for (const missing of [undefined, {}, avg(1200, null, 500, 0), avg(null, 1000, 0, 500)]) {
       expect(rowWith(missing).confidence).toBe('low');
     }
@@ -382,6 +382,153 @@ describe('an item without its own 5-minute average', () => {
 
   it('is told by what a price is, not by an entry being there', () => {
     expect(rowWith(avg(0, 1000, 5, 5))).toMatchObject({ averaged: false, confidence: 'low' });
-    expect(rowWith(avg(1200, 1000, null, null))).toMatchObject({ averaged: true, confidence: 'high' });
+    expect(rowWith(avg(1200, 1000, null, null))).toMatchObject({ averaged: true, confidence: 'medium' });
+  });
+});
+
+// What can realistically be traded, beside what a full buy limit would give.
+describe('the realistic size of a trade', () => {
+  const item = (over = {}) => ({ id: 1, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, 90, 90), avg1h: avg(1200, 1000, 1200, 1200), ...over });
+  const rowFor = (over, wanted, extra) => rank([item(over)], wanted, extra).rows[0];
+
+  it('is what the volumes of both sides fill, with the money and the time it takes', () => {
+    const row = rowFor();
+    expect(row.quantity).toBe(180);
+    expect(row.unitsPerCycle).toBe(10_000);
+    expect(row.capital).toBe(180 * row.buy);
+    expect(row.potentialProfit).toBe(180 * row.netPerUnit);
+    expect(row.hours).toEqual({ buy: 1.5, sell: 1.5 });
+  });
+
+  it('is not known without volumes, and 0 for an item that trades too rarely', () => {
+    expect(rowFor({}, {}, { avg1h: undefined })).toMatchObject({ quantity: null, capital: null, potentialProfit: null, score: 0 });
+    const rare = rowFor({ avg1h: avg(1200, 1000, 3, 3) });
+    expect(rare).toMatchObject({ quantity: 0, score: 0, fillConfidence: { level: 'low' } });
+    expect(rare.caveats.join()).toMatch(/trades too rarely/);
+  });
+
+  it('counts what the player has already bought of the buy limit', () => {
+    const used = { 1: { quantity: 9_950, resetsAt: NOW + MINUTE } };
+    expect(rowFor({}, {}, { limitUsed: used })).toMatchObject({ limitLeft: 50, quantity: 50, geLimit: 10_000 });
+    expect(rowFor({}, {}, { limitUsed: { 1: { quantity: 12_000, resetsAt: NOW } } })).toMatchObject({ limitLeft: 0, quantity: 0 });
+    expect(rowFor({ limit: null }, {}, { limitUsed: used }).limitLeft).toBeNull();
+  });
+});
+
+describe('the order of the list', () => {
+  const base = { low: 1000, high: 1200, limit: 100_000, avg5m: avg(1200, 1000, 90, 90) };
+
+  it('goes by what can be earned with the realistic size, not by a full buy limit', () => {
+    const result = rank([
+      { ...base, id: 1, avg1h: avg(1200, 1000, 60, 60) }, // a wide margin on few trades
+      { ...base, id: 2, high: 1100, avg5m: avg(1100, 1000, 90, 90), avg1h: avg(1100, 1000, 6000, 6000) },
+    ]);
+    const rows = byId(result);
+    expect(rows[1].scenarioProfitPerCycle).toBeGreaterThan(rows[2].scenarioProfitPerCycle);
+    expect(ids(result)).toEqual([2, 1]);
+  });
+
+  it('puts a margin the last hour does not show behind one it does', () => {
+    const result = rank([
+      { ...base, id: 1, avg1h: avg(1020, 1000, 1200, 1200) },
+      { ...base, id: 2, avg1h: avg(1200, 1000, 300, 300) },
+    ]);
+    expect(ids(result)).toEqual([2, 1]);
+    expect(byId(result)[1]).toMatchObject({ score: 0, profitConfidence: { level: 'low' } });
+  });
+
+  it('charges for tied-up money, so a thin return on a large sum ranks behind a small good one', () => {
+    const result = rank([
+      { ...base, id: 1, low: 100_000_000, high: 102_150_000, limit: 8, avg5m: avg(102_150_000, 100_000_000, 9, 9), avg1h: avg(102_150_000, 100_000_000, 300, 300) },
+      { ...base, id: 2, avg1h: avg(1200, 1000, 1200, 1200) },
+    ], { budget: 1e9, riskTolerance: 'high' });
+    const rows = byId(result);
+    expect(rows[1].potentialProfit).toBeGreaterThan(0);
+    expect(rows[1].score).toBe(0);
+    expect(ids(result)).toEqual([2, 1]);
+  });
+});
+
+describe('the tax of an item that has none', () => {
+  it('is 0 in the prices, the profit and the return', () => {
+    const lobster = { id: 379, low: 100, high: 130, avg5m: avg(130, 100, 50, 50), avg1h: avg(130, 100, 5000, 5000) };
+    const row = rank([lobster, { ...lobster, id: 380 }]).rows;
+    const [free, taxed] = [379, 380].map((id) => row.find((each) => each.id === id));
+    expect(free).toMatchObject({ exempt: true, tax: 0, netPerUnit: free.sell - free.buy });
+    expect(taxed).toMatchObject({ exempt: false, tax: 2 });
+    expect(free.roi).toBeGreaterThan(taxed.roi);
+  });
+});
+
+// Two labels: whether there is a profit in it, and whether it can be bought and sold. From the lists of
+// all items alone neither can be high: the item's own last 24 hours have not been looked at.
+describe('the two confidence labels of a row', () => {
+  const good = { id: 1, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, 90, 90), avg1h: avg(1200, 1000, 1200, 1200) };
+  const labels = (over = {}, wanted, extra) => {
+    const { profitConfidence, fillConfidence, confidence } = rank([{ ...good, ...over }], wanted, extra).rows[0];
+    return { profit: profitConfidence.level, fill: fillConfidence.level, both: confidence, said: [...profitConfidence.factors, ...fillConfidence.factors] };
+  };
+  const bad = ({ said }) => said.filter((factor) => !factor.good).map((factor) => factor.text).join(' | ');
+
+  it('are medium at best, and say what was not checked', () => {
+    const result = labels();
+    expect(result).toMatchObject({ profit: 'medium', fill: 'medium', both: 'medium' });
+    expect(bad(result)).toMatch(/last 24 hours have not been checked/);
+  });
+
+  it('say apart what is wrong with the price and what is wrong with the trade', () => {
+    const old = labels({ highAgeMs: 45 * MINUTE, lowAgeMs: 45 * MINUTE });
+    expect(old).toMatchObject({ profit: 'low', fill: 'medium', both: 'low' });
+    expect(bad(old)).toMatch(/45 min/);
+    const thin = labels({ avg1h: avg(1200, 1000, 12, 1200) });
+    expect(thin).toMatchObject({ profit: 'medium', fill: 'low', both: 'low' });
+  });
+
+  it('name a one-sided market and a buy limit nobody knows', () => {
+    expect(bad(labels({ avg1h: avg(1200, 1000, 200, 5000) }))).toMatch(/25 times as many/);
+    expect(bad(labels({ limit: null }))).toMatch(/buy limit is not known/);
+  });
+
+  it('fall when the 5-minute averages leave little of the margin of the latest price', () => {
+    const result = labels({ high: 1600 });
+    expect(result.profit).toBe('low');
+    expect(bad(result)).toMatch(/5-minute average/);
+  });
+});
+
+describe('an item that cannot be sold on', () => {
+  it('is no flip: a bond that is bought cannot be sold again without a fee', () => {
+    const bond = { id: 13190, low: 10_000_000, high: 11_000_000, limit: 100, avg5m: avg(11_000_000, 10_000_000, 50, 50), avg1h: avg(11_000_000, 10_000_000, 600, 600) };
+    expect(rank([bond]).rows).toEqual([]);
+    expect(describeItem(13190, { ...inputs([bond]), prefs: prefs() })).toBeNull();
+  });
+});
+
+describe('describeItem', () => {
+  const given = (spec, over) => ({ ...inputs([spec]), prefs: prefs(over) });
+
+  it('gives the row of the list', () => {
+    const spec = liquid({ limit: 100, avg5m: avg(1100, 1000, 60, 60) });
+    expect(describeItem(1, given(spec))).toEqual(rank([spec]).rows[0]);
+  });
+
+  it('gives one for an item without a profit, or that the filters hide', () => {
+    expect(describeItem(1, given(liquid({ high: 1001 })))).toMatchObject({ id: 1, score: 0 });
+    expect(describeItem(1, given(liquid(), { minProfit: 1e9 }))).toMatchObject({ id: 1 });
+  });
+
+  it('gives null for an item without prices, and for one there is none of', () => {
+    expect(describeItem(1, given(liquid({ high: null })))).toBeNull();
+    for (const id of [2, 'constructor', undefined]) expect(describeItem(id, given(liquid()))).toBeNull();
+  });
+});
+
+describe('a buy limit that is used up', () => {
+  it('is said as that, not as an item that trades too rarely', () => {
+    const spec = { id: 1, low: 1000, high: 1200, limit: 100, avg5m: avg(1200, 1000, 90, 90), avg1h: avg(1200, 1000, 1200, 1200) };
+    const row = rank([spec], {}, { limitUsed: { 1: { quantity: 100 } } }).rows[0];
+    const said = [...row.caveats, ...row.fillConfidence.factors.map(({ text }) => text)].join(' | ');
+    expect(said).toMatch(/used up/);
+    expect(said).not.toMatch(/too rarely/);
   });
 });
