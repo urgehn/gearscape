@@ -9,7 +9,7 @@
 // nowhere. It leaves a production build in dist/. The last line is PROFILE OK or PROFILE FAIL.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -147,6 +147,21 @@ async function forced() {
   ];
 }
 
+// A build that breaks while it is loaded, before a line of index.js has run: here one without its
+// packages. Electron by itself would stay up and open the normal profile.
+async function broken() {
+  const { roaming, env, dir } = makeHome('broken');
+  const appDir = path.join(base, 'broken-app');
+  cpSync(path.join(root, 'dist'), path.join(appDir, 'dist'), { recursive: true });
+  cpSync(path.join(root, 'package.json'), path.join(appDir, 'package.json'));
+  const before = digest(roaming);
+  const { output, code } = await run(electronPath, [appDir, OFFLINE], { ...env, [PROFILE_ENV]: dir }, () => has(path.join(roaming, APP_FOLDER), 'Local State'));
+  return [
+    ['ends with an error', code === 1 && output.includes('could not be loaded')],
+    ['the normal profile is untouched', digest(roaming) === before],
+  ];
+}
+
 // Without the variable, which also shows that the checks above can tell a touched profile.
 async function normalRun() {
   const { roaming, normal, env } = makeHome('normal');
@@ -197,6 +212,7 @@ async function main() {
       'packaged build, a relative folder': packaged('packaged-relative', program, 'first-use'),
     }),
     'electron . called packaged': forced(),
+    'a build that cannot be loaded': broken(),
     'no variable': normalRun(),
     'the normal profile': refused('refused-normal', ({ normal }) => normal),
     'a relative folder': refused('refused-relative', () => 'first-use'),

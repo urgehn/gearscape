@@ -278,6 +278,14 @@ describe('the profile of a development run in src/main/index.js', () => {
     }
   });
 
+  // The imports run ahead of every line of the file, so what breaks in one of them is met by the first.
+  it('is guarded from the first import until it is settled', () => {
+    const code = main();
+    expect(code.match(/^import .*$/m)[0]).toBe("import { loaded } from './loadGuard.js';");
+    expect(at(code, '\nloaded();')).toBeGreaterThan(at(code, 'useDevProfile({ app'));
+    expect(importsOf('src/main/loadGuard.js')).toEqual([]);
+  });
+
   it('starts nothing once the folder was refused', () => {
     expect(main()).toMatch(/\nif \(profileRefused\) \{\n\s*app\.exit\(1\);\n\} else if \(!app\.requestSingleInstanceLock\(\)\)/);
   });

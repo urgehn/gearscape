@@ -3,6 +3,8 @@
 // window.gearscape. This is the only main module that imports electron; every
 // service gets what it needs from here as an argument. Started with --smoke the
 // app checks its own health, prints one verdict line and exits (see ./smoke.js).
+// The first import on purpose: it watches over the loading of all the others.
+import { loaded } from './loadGuard.js';
 import { execFile } from 'node:child_process';
 import { cpSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -140,6 +142,7 @@ if (smokeCheck === null) {
     profileRefused = true;
   }
 }
+loaded();
 
 // One honest User-Agent for every request the app makes, set before any window exists.
 app.userAgentFallback = userAgent(app.getVersion());

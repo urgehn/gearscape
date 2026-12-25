@@ -5,8 +5,10 @@
 // back to the normal profile. An installed build does not look at the variable.
 import { mkdirSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { PROFILE_ENV } from './loadGuard.js';
 
-export const PROFILE_ENV = 'GEARSCAPE_USER_DATA_DIR';
+export { PROFILE_ENV };
+
 // The folder of the installed app in the application data. Not app.getName(): a run that is started by
 // the file of its bundle is named Electron.
 export const APP_FOLDER = 'GearScape';
