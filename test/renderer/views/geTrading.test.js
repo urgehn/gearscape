@@ -54,6 +54,7 @@ describe('what stands in place of the dashboard', () => {
   it('says nothing passes the filters when there are prices and no rows', () => {
     const markup = draw(tradingAnswer([]));
     expect(markup).toContain('No flips pass your filters');
+    expect(markup).toContain('Nothing clears them at these prices. Loosen the filters or try another risk level, then look again.');
     expect(markup).not.toContain('No data yet');
     // The risk level stays in reach, and the prices keep their age.
     expect(markup).toContain('data-input="trading-risk"');
@@ -203,6 +204,81 @@ describe('the dashboard', () => {
     const markup = draw(tradingAnswer([{ id: 1, name: '<img src=x onerror=alert(1)>', low: 100, high: 200, icon: null }]));
     expect(markup).not.toContain('<img src=x');
     expect(markup).toContain('&lt;img src=x');
+  });
+});
+
+describe('the freshness of the hourly volumes', () => {
+  const WARNING = 'Hourly volumes may be out of date';
+  const LOADING = 'Trade volumes are still loading';
+  const statOf = (markup, label) => markup.match(new RegExp(`<div class="stat-label">${label}</div>.*?<div class="stat-sub">.*?</div>`, 's'))?.[0] ?? '';
+  const columnOf = (markup) => markup.match(/<th[^>]*>Traded per hour.*?<\/th>/s)?.[0] ?? '';
+  const seen = (markup) => ({
+    latestOld: statOf(markup, 'Latest prices').includes('chip-old'),
+    volumesOld: statOf(markup, 'Hourly volumes').includes('chip-old'),
+    columnOld: columnOf(markup).includes('chip-old'),
+    warned: markup.includes(WARNING),
+    loading: markup.includes(LOADING),
+  });
+  const NONE = { latestOld: false, volumesOld: false, columnOld: false, warned: false, loading: false };
+
+  it('shows both ages and no warning while all is fresh', () => {
+    const markup = draw(tradingAnswer(ITEMS, { volumesAt: NOW - 7 * MINUTE }));
+    expect(seen(markup)).toEqual(NONE);
+    expect(statOf(markup, 'Latest prices')).toContain('>3 min ago<');
+    expect(statOf(markup, 'Hourly volumes')).toContain('>7 min ago<');
+    expect(markup).not.toContain('Out of date');
+  });
+
+  it('marks stale latest prices alone', () => {
+    const markup = draw(tradingAnswer(ITEMS, { stale: true, fetchedAt: NOW - 2 * HOUR }));
+    expect(seen(markup)).toEqual({ ...NONE, latestOld: true });
+    expect(statOf(markup, 'Latest prices')).toContain('Out of date');
+  });
+
+  it('marks stale hourly volumes in the stat, the column and a warning of their own', () => {
+    const markup = draw(tradingAnswer(ITEMS, { volumesStale: true, volumesAt: NOW - 5 * HOUR }));
+    expect(seen(markup)).toEqual({ ...NONE, volumesOld: true, columnOld: true, warned: true });
+    expect(statOf(markup, 'Hourly volumes')).toContain('>5 h ago<');
+    expect(statOf(markup, 'Hourly volumes')).toContain('Out of date');
+    expect(columnOf(markup)).toContain('>Out of date</span>');
+    expect(markup).toContain('role="status"');
+    // The pick is still ranked and headlined.
+    expect(markup).toMatch(/Top pick|Best available/);
+  });
+
+  it('reads loading, not stale, while the hourly figures have not arrived', () => {
+    for (const volumesStale of [false, true]) {
+      const markup = draw(tradingAnswer(ITEMS, { volumesAt: null, volumesStale }));
+      expect(seen(markup)).toEqual({ ...NONE, loading: true });
+      expect(statOf(markup, 'Hourly volumes')).toContain('Loading…');
+    }
+  });
+
+  it('shows both marks where both are stale', () => {
+    const markup = draw(tradingAnswer(ITEMS, { stale: true, volumesStale: true }));
+    expect(seen(markup)).toEqual({ ...NONE, latestOld: true, volumesOld: true, columnOld: true, warned: true });
+  });
+});
+
+describe('what the figures are said to be', () => {
+  const markup = draw(tradingAnswer(ITEMS));
+  const titleOf = (heading) => markup.match(new RegExp(`<th[^>]*title="([^"]*)">${heading}`))?.[1] ?? '';
+
+  it('calls traded per hour a rough liquidity guide and confidence an estimate', () => {
+    expect(titleOf('Traded per hour')).toContain('rough liquidity guide from past trades');
+    expect(titleOf('Traded per hour')).toContain('not a guarantee an order fills');
+    expect(titleOf('Confidence')).toContain('liquidity, freshness and margin');
+    expect(titleOf('Confidence')).toContain('not a promise of profit');
+  });
+
+  it('says once that the figures are estimates', () => {
+    expect(markup.match(/Estimates from past Wiki trade data\. Actual fills and prices can differ\./g)).toHaveLength(1);
+  });
+
+  it('promises nothing', () => {
+    for (const options of [{}, { stale: true }, { volumesStale: true }, { volumesAt: null }]) {
+      expect(draw(tradingAnswer(ITEMS, options))).not.toMatch(/guaranteed|risk-free|sure profit/i);
+    }
   });
 });
 

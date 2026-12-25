@@ -49,8 +49,12 @@ const NO_DATA_TITLE = 'No data yet';
 const NO_DATA_TEXT = 'Prices and item data from the OSRS Wiki have not loaded yet. Check your connection, then use Update wiki data under Settings.';
 const VOLUMES_LOADING_TITLE = 'Trade volumes are still loading';
 const VOLUMES_LOADING_TEXT = 'Until the hourly figures arrive, traded per hour reads 0 / 0, every item shows low confidence and the order means little.';
+const VOLUMES_STALE_TITLE = 'Hourly volumes may be out of date';
+const VOLUMES_STALE_TEXT = 'Traded per hour, in the table and under each item, and confidence are based on older data. Check again before you trade.';
+// Volume is a stand-in for liquidity: past trades, not what can be bought or sold now.
+const ESTIMATES_TEXT = 'Estimates from past Wiki trade data. Actual fills and prices can differ.';
 const NO_FLIPS_TITLE = 'No flips pass your filters';
-const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Try another risk level, or look again later.';
+const NO_FLIPS_TEXT = 'Nothing clears them at these prices. Loosen the filters or try another risk level, then look again.';
 
 // [key, label]. 'best' is the engine's order.
 const SORTS = Object.freeze([
@@ -72,6 +76,9 @@ const rowsOfData = (data) => (Array.isArray(data?.rows) ? data.rows : []);
 const sortOf = (state) => (SORTS.some(([key]) => key === state?.tradingSort) ? state.tradingSort : 'best');
 // The hourly figures have not arrived: the answer says so with no time of fetching.
 const volumesLoading = (data) => data?.volumes?.fetchedAt === null;
+// The hourly figures arrived, but are past their time to live.
+const volumesStale = (data) => data?.volumes?.stale === true;
+const volumesOutdated = (data) => volumesStale(data) && !volumesLoading(data);
 const searchOf = (state) => (typeof state?.tradingSearch === 'string' ? state.tradingSearch.trim() : '');
 const percent = (fraction) => `${(fraction * 100).toFixed(1)}%`;
 const exact = (value) => html`<span title="${formatNumber(value)} gp">${formatGp(value)}</span>`;
@@ -125,7 +132,7 @@ function rowOf({ row, rank }, asOf, now, chart) {
   return html`<tbody class="getrade-pick"><tr class="getrade-row${top ? ' is-top' : ''}" data-item="${row.id}"><td><span class="badge ${top ? 'badge-gold' : 'badge-muted'}">#${rank}</span></td>${itemCell(row, open)}<td class="num">${formatNumber(row.buy)}</td><td class="num">${formatNumber(row.sell)}</td><td class="num">${formatNumber(row.netPerUnit)}</td><td class="num">${percent(row.roi)}</td><td class="num"><strong class="getrade-cycle">${exact(row.scenarioProfitPerCycle)}</strong><span class="getrade-units">× ${formatNumber(row.unitsPerCycle)}</span></td><td class="num">${formatNumber(row.volumeHigh)} / ${formatNumber(row.volumeLow)}</td><td>${tradeAge(row, asOf, now)}</td><td><span class="badge ${badge}">${confidence}</span></td></tr><tr class="getrade-why"><td></td><td colspan="${COLUMNS - 1}"><div class="getrade-reasons">${row.reasons.join(' · ')}</div>${caveats}</td></tr>${charted}</tbody>`;
 }
 
-const HEAD = html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / instant sells in the last hour">Traded per hour</th><th title="The older of the last buy and the last sell">Last trade</th><th>Confidence</th></tr></thead>`;
+const head = (outdated) => html`<thead><tr><th>Rank</th><th>Item</th><th class="num">Buy at</th><th class="num">Sell at</th><th class="num" title="Per item, after GE tax">Net each</th><th class="num">ROI</th><th class="num" title="Net each times the units one buy limit cycle allows with your budget">Per cycle</th><th class="num" title="Instant buys / instant sells in the last hour. A rough liquidity guide from past trades, not a guarantee an order fills">Traded per hour${outdated ? html` <span class="chip chip-old">Out of date</span>` : ''}</th><th title="The older of the last buy and the last sell">Last trade</th><th title="Reflects liquidity, freshness and margin. An estimate, not a promise of profit">Confidence</th></tr></thead>`;
 
 // The list under the controls. This is the part a search replaces.
 function listOf(data, state) {
@@ -138,7 +145,7 @@ function listOf(data, state) {
     return volumesLoading(data) ? '' : emptyState(NO_FLIPS_TITLE, NO_FLIPS_TEXT);
   }
   const more = found > shown.length ? html`<div class="getrade-more">Showing ${formatNumber(shown.length)} of ${formatNumber(found)}. Search by name to find another item.</div>` : '';
-  return html`<div class="getrade-table"><table class="data-table">${HEAD}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
+  return html`<div class="getrade-table"><table class="data-table">${head(volumesOutdated(data))}${shown.map((entry) => rowOf(entry, data.asOf, state.now, state.chart))}</table></div>${more}`;
 }
 
 // --- The top of the page ------------------------------------------------------------------------
@@ -154,14 +161,20 @@ function headline(data) {
   return stat('Best available, per cycle', exact(best.scenarioProfitPerCycle), html`${best.name} <span class="badge badge-muted">Low confidence</span>`);
 }
 
-// The headline row, how many there are, and how old the prices are. The age is that of the latest
-// prices alone; the hourly and 5-minute figures are fetched on their own.
+// How old one set of figures is, marked where it is past its time to live.
+function ageStat(label, { fetchedAt, stale }, now, advice) {
+  const sub = stale === true ? html`<span class="chip chip-old">Out of date</span> ${advice}` : 'When they were last fetched';
+  return stat(label, formatAge(fetchedAt, now), sub);
+}
+
+// The headline row, how many there are, and how old the figures are. The latest prices and the
+// hourly volumes are fetched on their own, so each has an age of its own.
 function summary(data, now) {
   const rows = rowsOfData(data);
-  const fresh = data.prices.stale === true
-    ? html`<span class="chip chip-old">Out of date</span> Check a price in game first.`
-    : 'When they were last fetched';
-  return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${stat('Latest prices', formatAge(data.prices.fetchedAt, now), fresh)}</div>`;
+  const volumes = volumesLoading(data)
+    ? stat('Hourly volumes', 'Loading…', 'Not fetched yet')
+    : ageStat('Hourly volumes', data.volumes, now, 'Check volumes in game first.');
+  return html`<div class="stats-grid">${headline(data)}${stat('Flips found', formatNumber(data.counts?.ranked ?? rows.length), 'Cautious estimates after tax')}${ageStat('Latest prices', data.prices, now, 'Check a price in game first.')}${volumes}</div><div class="getrade-estimates">${ESTIMATES_TEXT}</div>`;
 }
 
 // A field shows what is typed into it and not yet applied, else the stored value. A fraction shown
@@ -194,7 +207,10 @@ function dashboard(data, state) {
   const loading = volumesLoading(data)
     ? html`<div class="note-box" role="status"><strong>${VOLUMES_LOADING_TITLE}.</strong> ${VOLUMES_LOADING_TEXT}</div>`
     : '';
-  return html`<div class="stack getrade">${summary(data, state.now)}${loading}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
+  const outdated = volumesOutdated(data)
+    ? html`<div class="note-box" role="status"><strong>${VOLUMES_STALE_TITLE}.</strong> ${VOLUMES_STALE_TEXT}</div>`
+    : '';
+  return html`<div class="stack getrade">${summary(data, state.now)}${loading}${outdated}<div id="trading-controls">${controls(data, state)}</div><div class="stack" id="opps-list">${listOf(data, state)}</div></div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------

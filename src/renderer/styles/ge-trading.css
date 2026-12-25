@@ -84,6 +84,7 @@
 
 .getrade-watch-out { font-weight: 700; }
 
+.getrade-estimates,
 .getrade-more {
   font-size: 12px;
   color: var(--text-muted);
