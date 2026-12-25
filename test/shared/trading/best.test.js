@@ -187,6 +187,14 @@ describe('judge', () => {
     expect(judge(row, day, { budget: BUDGET })).toMatchObject({ good: false, code: 'gap', text: expect.stringMatching(/5-minute average/) });
   });
 
+  it('says that such trades lost money where they did, and not that they made 0%', () => {
+    // It fell all day long: what was bought had to be sold for less.
+    const fallen = { ...steady(1, { low: 1000, high: 1100 }), points: series((i) => avg(3100 - i * 7, 3000 - i * 7, 500, 500)) };
+    const { profitConfidence: { factors } } = verdictOn(fallen);
+    expect(factors).toContainEqual({ good: false, text: 'On average they lost money' });
+    expect(factors.map(({ text }) => text).join(' ')).not.toMatch(/ 0%/);
+  });
+
   it('holds the budget to the price of the plan, not to the last cheap sale', () => {
     // The last one went for 1,000,000; for two hours they have cost 1,040,000.
     const dear = { ...steady(1, { low: 1_000_000, high: 1_200_000, units: 50 }), points: series(() => avg(1_200_000, 1_040_000, 50, 50)) };

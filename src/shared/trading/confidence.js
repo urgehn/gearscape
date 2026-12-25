@@ -134,7 +134,7 @@ export function checkedConfidence({ ages, gap, averaged = true, limit, limitLeft
   return {
     profit: { level: profit, factors: [
       factor(won >= DEMANDS.medium.won, `Started at ${formatNumber(tries)} moments of the last 24 hours, this trade would have made a profit ${formatNumber(wins)} times`),
-      factor(kept >= DEMANDS.medium.kept, `On average they made ${percent(Math.max(0, kept))} of the profit planned now`),
+      factor(kept >= DEMANDS.medium.kept, kept < 0 ? 'On average they lost money' : `On average they made ${percent(kept)} of the profit planned now`),
       ageFactor(ages),
       averagesFactor(averaged, gap),
       ...(trend <= FALLING ? [factor(false, `The price is falling: ${percent(-trend)} below its level over the day`)] : []),
