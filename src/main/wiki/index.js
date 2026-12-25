@@ -132,25 +132,30 @@ const TIMESERIES_TTL_MS = 5 * MINUTE_MS;
 // for a dataset of the registry, so it is kept in memory only, the `max` last used, and out of
 // Chromium's cache on disk (noStore). http: the client of the datasets, whose limit on requests
 // under way it then shares.
-// → { get(id, lookback) → Promise of what parseTimeseries gives }
+// → { get(id, lookback, { maxAgeMs }?) → Promise of what parseTimeseries gives,
+//     held(id, lookback) → the same out of memory, or null: it asks for nothing }
 // lookback: '6h', '24h', '7d', '30d', '6m' or '1y'. A failed request rejects and is not kept.
+// maxAgeMs: how old a copy the caller takes, five minutes where it does not say.
 export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
-  // key → { series: the promise, shared by callers that ask while it loads; askedAt }. A Map
-  // keeps the order of insertion, so its first key is the one used longest ago.
+  // key → { series: the promise, shared by callers that ask while it loads; askedAt; value: what came
+  // of it, null until then }. A Map keeps the order of insertion, so its first key is the one used
+  // longest ago.
   const entries = new Map();
 
   async function load(id, lookback) {
     return parseTimeseries(await http.getJson(`${PRICES_BASE}/timeseries?id=${id}&lookback=${lookback}`, { noStore: true }));
   }
 
-  function get(id, lookback) {
+  function get(id, lookback, { maxAgeMs = TIMESERIES_TTL_MS } = {}) {
     const key = `${id}:${lookback}`;
     let entry = entries.get(key);
     const age = entry ? now() - entry.askedAt : null;
-    if (!entry || age < 0 || age >= TIMESERIES_TTL_MS) {
-      entry = { series: load(id, lookback), askedAt: now() };
+    if (!entry || age < 0 || age >= maxAgeMs) {
+      entry = { series: load(id, lookback), askedAt: now(), value: null };
       const asked = entry;
-      asked.series.catch(() => {
+      asked.series.then((value) => {
+        asked.value = value;
+      }, () => {
         if (entries.get(key) === asked) entries.delete(key);
       });
     }
@@ -161,7 +166,9 @@ export function createTimeseriesCache({ http, max = 50, now = Date.now }) {
     return entry.series;
   }
 
-  return { get };
+  const held = (id, lookback) => entries.get(`${id}:${lookback}`)?.value ?? null;
+
+  return { get, held };
 }
 
 export const QUEST_LIST_TTL_MS = 7 * DAY_MS;

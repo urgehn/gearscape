@@ -1621,6 +1621,36 @@ describe('createTimeseriesCache', () => {
     expect(http.getJson).toHaveBeenCalledTimes(3);
   });
 
+  it('takes an older copy from a caller that says how old it may be', async () => {
+    const { cache, http, clock } = make();
+
+    await cache.get(2, '24h');
+    clock.now = T0 + 10 * MINUTE - 1;
+    expect(await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE })).toEqual(series);
+    expect(http.getJson).toHaveBeenCalledTimes(1);
+    clock.now = T0 + 10 * MINUTE;
+    await cache.get(2, '24h', { maxAgeMs: 10 * MINUTE });
+    expect(http.getJson).toHaveBeenCalledTimes(2);
+  });
+
+  it('says what it holds without asking for it', async () => {
+    const { cache, http } = make({ max: 1 });
+    expect(cache.held(2, '24h')).toBeNull();
+
+    const loading = cache.get(2, '24h');
+    expect(cache.held(2, '24h')).toBeNull(); // on its way
+    await loading;
+    expect(cache.held(2, '24h')).toEqual(series);
+    expect(cache.held(2, '6h')).toBeNull();
+
+    await cache.get(3, '24h');
+    expect(cache.held(2, '24h')).toBeNull(); // evicted
+    http.getJson.mockRejectedValueOnce(new Error('offline'));
+    await expect(cache.get(4, '24h')).rejects.toThrow('offline');
+    expect(cache.held(4, '24h')).toBeNull();
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+  });
+
   it('evicts the least recently used entry past max', async () => {
     const { cache, http } = make({ max: 2 });
 
