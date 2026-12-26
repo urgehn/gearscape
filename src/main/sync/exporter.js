@@ -276,14 +276,21 @@ function parseSetups(inventorySetups) {
     });
 }
 
+// { [skill]: experience } of the skills whose experience the file says, or null.
+function parseExperience(skills) {
+  const known = Object.entries(parseSkills(skills) ?? {}).filter(([, { xp }]) => xp !== null);
+  return known.length > 0 ? Object.fromEntries(known.map(([name, { xp }]) => [name, xp])) : null;
+}
+
 // What the snapshot says of the moment it was taken, for whoever follows the account from one to the next. It is
-// no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp: the
-// total, which tells whose save this is. bankIsLive: whether the file holds the bank as it is. Else there is none, or
-// the plugin's last copy of one, which after a League is the League's. leftOut: which of the blocks a day of use needs
-// are not in the file at all, as they are turned off in the plugin.
+// no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp, skills: the
+// experience in all and in each skill, which tells whose save this is. bankIsLive: whether the file holds the bank as
+// it is. Else there is none, or the plugin's last copy of one, which after a League is the League's. leftOut: which of
+// the blocks a day of use needs are not in the file at all, as they are turned off in the plugin.
 function parseLive(json, timestamp) {
   return {
     xp: positiveOrNull(json.totalXp),
+    skills: parseExperience(json.skills),
     world: positiveOrNull(json.world),
     offers: parseOffers(json.grandExchange),
     fighting: parseFighting(json.combat),

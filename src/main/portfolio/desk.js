@@ -6,8 +6,9 @@
 // of what the prices did and what to make of it. What an account may not see is not read for it either. That is asked
 // again after every wait, as a licence can end and a mode turn out to be another one meanwhile.
 //
-// The page never waits for the prices of 30 days ago, nor for the needs of the account: it is answered "waiting", or
-// "renewing" with the needs from before, and 'portfolio-checked' tells it once when that try is over.
+// The page never waits for the prices of 30 days ago, nor for the first time the needs of the account are worked out: it is
+// answered "waiting", and 'portfolio-checked' tells it once when that try is over. Needs that are worked out again are there
+// in a moment as a rule, so for them it waits, but not for long: then it is answered "renewing" with those from before.
 
 import { IRON_MODES } from '../../shared/account.js';
 import { worthTelling } from '../../shared/portfolio/alerts.js';
@@ -18,6 +19,7 @@ import { emptyUse, markTold } from '../../shared/portfolio/use.js';
 import { ACCESS, joinMarks, portfolioItem, portfolioNews, portfolioView } from '../../shared/portfolio/view.js';
 
 const CHECKED_EVENT = 'portfolio-checked';
+const NEEDS_WAIT_MS = 2000;
 const IRONMAN = Object.freeze({ ironman: true });
 const UNREAD = Object.freeze({
   book: 'Could not read what was bought and sold:', use: 'Could not read the days gear was used:', trades: 'Could not read the recorded trades:',
@@ -25,13 +27,16 @@ const UNREAD = Object.freeze({
 const NO_NEEDS = Object.freeze({ state: 'off', needs: null, unchecked: [], done: null });
 
 const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // bank(accountId): the Bank view of the engines. itemData(): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
-// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut: of the watch.
-// emit(event, payload): to the page.
-export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, emit = () => {}, now = Date.now }) {
+// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut, isOther: of the watch.
+// emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
+export function createPortfolioDesk({
+  store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, isOther, emit = () => {}, now = Date.now, wait = pause,
+}) {
   const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
   const said = new Set(); // the files of which it was said that they cannot be read
   const toldUnsaved = new Map(); // account id → what was told of and could not be written down
@@ -72,7 +77,8 @@ export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemDat
   }
 
   // withNeeds: whether it is asked where the gear is needed, which has that worked out.
-  // → { given: what view.js is made from, tries: the promises of what the answer does not hold yet }, or null.
+  // → { given: what view.js is made from, tries: the promises of what the answer does not hold yet, renewal: the one of them that is
+  // worth a wait, or null }, or null.
   async function gather(accountId, { withNeeds = true } = {}) {
     let access = accessOf(accountId);
     while (access !== null) {
@@ -96,12 +102,12 @@ export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemDat
     const at = now();
     const given = {
       accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
-      use, leftOut: leftOut(accountId), book, trades: recorded, setups: premium ? setupsOf(accountId) : null,
+      use, leftOut: leftOut(accountId), otherSave: isOther(accountId), book, trades: recorded, setups: premium ? setupsOf(accountId) : null,
       past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
       states: { month, needs: premium ? needed.state : 'off' }, unread,
     };
     const tries = [month === 'waiting' ? asking : null, premium ? needed.done : null].filter((attempt) => attempt !== null);
-    return { given, tries };
+    return { given, tries, renewal: premium && needed.state === 'renewing' ? needed.done : null };
   }
 
   // One word for each try and account, however many pages wait. A promise of false is no try: a page that was told of it would
@@ -117,7 +123,11 @@ export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemDat
   }
 
   async function answer(accountId, make) {
-    const found = await gather(accountId);
+    let found = await gather(accountId);
+    if ((found?.renewal ?? null) !== null) {
+      await Promise.race([found.renewal, wait(NEEDS_WAIT_MS)]);
+      found = await gather(accountId);
+    }
     if (found === null) return null;
     for (const attempt of found.tries) tellWhenOver(attempt, accountId);
     return make(found.given);
@@ -166,8 +176,15 @@ export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemDat
     return change(accountId, (book, help) => work(book, index, help));
   }
 
-  const record = (accountId, { side, itemId, quantity, price, day }) => changeItem(accountId, itemId, { isTraded: true }, (book, _index, { now: at, newId }) =>
-    addEntry(book, { side, itemId, quantity, price, day }, { now: at, id: newId() }));
+  // A purchase is stored with how many of the gear had no known price when it was typed: it is the price of those, as far as it goes.
+  async function record(accountId, { side, itemId, quantity, price, day }) {
+    const found = side === 'buy' && refusal(accountId) === undefined ? await gather(accountId, { withNeeds: false }) : null;
+    return changeItem(accountId, itemId, { isTraded: true }, (book, index, { now: at, newId }) => {
+      // By the records as they are by now.
+      const ofOwned = found === null ? 0 : portfolioItem({ ...found.given, book }, index.familyOf(itemId).key)?.cost?.missing ?? 0;
+      return addEntry(book, { side, itemId, quantity, price, day, ofOwned }, { now: at, id: newId() });
+    });
+  }
   const remove = (accountId, { id }) => change(accountId, (book) => removeEntry(book, id));
   const count = (accountId, { id, counted }) => change(accountId, (book) => setCounted(book, id, counted));
 

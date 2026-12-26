@@ -46,11 +46,11 @@ function memoryFile(name, content, state) {
 export const NO_NEED = { state: 'ready', needs: new Map(), unchecked: [], done: null };
 
 export function world({ held = { bank: [], inventory: [], equipment: [] }, mode = 'main', unlocked = true, book = emptyBook(), use = usedOf({}), trades = [], settings = {} } = {}) {
-  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
+  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], isOther: false, latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
   const accounts = new Map([[ID, accountOf(held, { mode })]]);
   const files = { book: memoryFile('book', book, state), use: memoryFile('use', use, state) };
   const ledger = memoryFile('ledger', { ...emptyLedger(), trades }, state);
-  const waiting = [];
+  const [waiting, patient] = [[], []];
   const http = {
     getJson: vi.fn(async (url) => {
       if (state.hold) await new Promise((resolve) => waiting.push(resolve));
@@ -69,12 +69,13 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     return { index: state.index ?? index, mapping: state.mapping === undefined ? mapping : state.mapping, latest: state.latest };
   });
   const setupsOf = vi.fn(() => state.setups);
+  const wait = vi.fn(() => new Promise((resolve) => patient.push(resolve)));
   const emit = vi.fn();
   const store = { get: (id) => accounts.get(id) ?? null };
   const desk = createPortfolioDesk({
     store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger, past,
     bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: state.latest }) : null),
-    setupsOf, leftOut: () => state.leftOut, emit, now: () => state.now,
+    setupsOf, leftOut: () => state.leftOut, isOther: () => state.isOther, emit, now: () => state.now, wait,
   });
   const change = (fields) => accounts.set(ID, { ...accounts.get(ID), ...fields });
   // Lets the hours that were asked for arrive, one after the other as they are asked for.
@@ -83,5 +84,7 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     waiting.splice(0).forEach((go) => go());
     await settle();
   };
-  return { desk, state, accounts, change, files, ledger, http, needs, setupsOf, itemData, emit, release };
+  // Lets the time pass that a page waits at most.
+  const runOut = () => patient.splice(0).forEach((go) => go());
+  return { desk, state, accounts, change, files, ledger, http, needs, setupsOf, itemData, emit, release, wait, runOut };
 }

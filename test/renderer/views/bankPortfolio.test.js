@@ -152,9 +152,21 @@ describe('the top of the page', () => {
     expect(fresh).toContain('<span class="gear-age">Bank read 3 h ago</span>');
     expect(fresh).not.toContain('What you see may be out of date');
     expect(render(gearView({ readAgo: 3 * DAY }))).not.toContain('What you see may be out of date');
+    expect(render(gearView({ readAgo: 4 * DAY }))).toContain('Your bank was last read 4 d ago. What you see may be out of date');
     const old = render(gearView({ readAgo: OLD_BANK }));
     expect(old).toContain('<span class="gear-age is-old">Bank read 5 d ago</span>');
     expect(old).toContain('<div class="note-box">Your bank was last read 5 d ago. What you see may be out of date: open your bank in RuneLite.</div>');
+  });
+
+  it('says of an old bank in two places that it is, and not in a third', () => {
+    const chip = '<span class="chip-label">Bank</span>';
+    expect(count(render(gearView({ readAgo: 2 * DAY })), chip)).toBe(1);
+    expect(render(gearView({ readAgo: OLD_BANK }))).not.toContain(chip);
+    expect(count(render(gearView({ readAgo: OLD_BANK })), '5 d ago')).toBe(2);
+    // The chips of what else is old stay.
+    const view = gearView({ readAgo: OLD_BANK });
+    const sources = [...view.bank.sources, { section: 'storage', source: 'exporter', at: NOW - 4 * DAY }];
+    expect(render({ ...view, bank: { ...view.bank, sources } })).toContain('<div class="chip-row"><span class="chip chip-old"><span class="chip-label">Storage</span>');
   });
 
   it('dates a bank of Quest Helper by when it changed, as that is all there is to know', () => {
@@ -176,6 +188,14 @@ describe('the top of the page', () => {
     expect(status('waiting', 'waiting')).toBe('Loading the prices of 30 days ago. Working out which bosses need your gear.');
     expect(status('failed', 'renewing')).toBe('The prices of 30 days ago could not be loaded. Checking again which bosses need your gear.');
     expect(status('ready', 'failed')).toBe("It could not be worked out which bosses need your gear, so there is nothing under Worth a look.");
+  });
+
+  it('says once, and in a box, that RuneLite shows another save of this name', () => {
+    const view = gearView(nothingNoted);
+    const markup = render({ ...view, watch: { ...view.watch, otherSave: true } });
+    expect(markup).toContain('<div class="gear-watch-line note-box">What RuneLite shows now looks like another save of this name, such as a League.');
+    expect(plain(markup)).not.toContain('GearScape started noting');
+    expect(render({ ...view, watch: { ...view.watch, otherSave: false } })).not.toContain('League');
   });
 
   it('has the line on the recording, with the way to turn it on', () => {
@@ -318,6 +338,14 @@ describe('gear that is no longer there', () => {
 describe('limits and alerts', () => {
   const open = { shared: { folds: { gearLimits: true } } };
 
+  it('have a way to them at the end of the filters, by the name of what is there', () => {
+    const link = (view) => view.match(/<\/button><button type="button" class="link gear-to-limits" id="gear-to-limits" data-action="gear-limits">([^<]*)<\/button><\/div>/)?.[1];
+    expect(link(render(gearView()))).toBe('Limits and alerts');
+    // Without premium there are no alerts, but from what value gear counts and the noting are there for everyone.
+    expect(link(render(gearView({ access: 'free' })))).toBe('Limits');
+    expect(link(render(gearView({ access: 'ironman' })))).toBe('Limits');
+  });
+
   it('stand in a closed fold, and are what they say', () => {
     expect(render(gearView())).toContain('data-fold="gearLimits"');
     const markup = render(gearView(), open);
@@ -325,6 +353,7 @@ describe('limits and alerts', () => {
     expect(markup).toMatch(/id="gear-min-value"[^>]*value="1,000,000"/);
     expect(markup).toContain('<option value="30" selected>30 days</option>');
     expect(markup).toMatch(/<input type="checkbox" id="gear-alerts" data-input="gear-alerts">/);
+    expect(plain(markup)).toContain('GearScape looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.');
   });
 
   it('have the alerts and their limits with premium alone', () => {

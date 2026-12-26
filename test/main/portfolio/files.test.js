@@ -49,7 +49,7 @@ const FULL_BOOK = setMark(
 ).book;
 const FULL_USE = setSave(
   markTold(used(emptyUse(), '2026-12-19', { held: [WHIP, BOW], bankDay: '2026-12-18' }), ['fall:whip'], '2026-12-19'),
-  { xp: 200_000_000, day: '2026-12-19', other: 5_000_000, otherDay: '2026-12-18', worlds: [420] },
+  { xp: 200_000_000, day: '2026-12-19', other: 5_000_000, otherDay: '2026-12-18' },
 );
 
 // Everything the two stores have in common is asked of both.

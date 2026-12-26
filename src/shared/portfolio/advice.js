@@ -7,9 +7,9 @@
 // checked, is something to look at and not something to sell.
 
 import { dayWords, formatGp } from '../format.js';
-import { addDays, daysBetween } from './days.js';
+import { daysBetween } from './days.js';
 import { percentOf } from './trend.js';
-import { PROOF_DAYS, proofSpread } from './use.js';
+import { PROOF_DAYS, judgedFrom, proofSpread, watchedFrom } from './use.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -155,7 +155,7 @@ function useReason({ use, today }, { idleDays }) {
   const lastSeen = day === null ? null : `Last seen ${wasWorn ? 'worn' : 'with you in a fight'} on ${shortDay(day, today)}.`;
   if (state === 'idle') {
     return con(lastSeen === null
-      ? `Not seen in use on any of the ${daysWords(use.watchedDays)} GearScape watched since ${shortDay(first, today)}.`
+      ? `Not seen in use on any of the ${daysWords(use.watchedDays)} GearScape watched since ${shortDay(watchedFrom(use), today)}.`
       : `${lastSeen} GearScape watched ${use.windowWatched} of the last ${idleDays} days.`);
   }
   if (state === 'unknown') return lastSeen === null ? null : fact(lastSeen);
@@ -213,12 +213,13 @@ function reasonsOf(facts, settings) {
 // --- what is missing -------------------------------------------------------------------------------
 
 // What it takes before the use of the item can be judged, by what useOf() found lacking.
-function tooEarly({ use: { lacks, first, windowFights }, today }, { idleDays }) {
+function tooEarly({ use, today }, { idleDays }) {
+  const { lacks, first, windowFights } = use;
   if (lacks === 'off') return 'Noting which gear you use is turned off.';
   if (lacks === 'new') {
     return first === null
       ? "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."
-      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(addDays(first, idleDays), today)}.`;
+      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
   }
   // Also where the plugin leaves out a part of it every time: the player may well have played.
   if (lacks === 'stopped') return "GearScape hasn't had a full look at what you wear and carry for over a week.";

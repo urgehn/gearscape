@@ -4,14 +4,13 @@
 //   { days, fights, bankDays: [day],     with a complete reading, with a fight in one, with the bank read
 //     items: { [id]: { first: day, gone: day|null, worn: [day], fight: [day], carried: [day] } },
 //     told: { [key]: day },                        what an alert told, and when last
-//     save: { xp, day, other, otherDay, worlds } | null }  see save.js
+//     save: { xp, day, other, otherDay } | null }  see save.js
 //
 // first: since when the item is there: the day GearScape first saw it anywhere, or saw it again after it was gone.
 // gone: the first day it was missed, null while it is there. fight: worn in a fight. carried: in the inventory in
 // a fight. Every list of days is sorted, holds a day once, and keeps the newest KEPT_DAYS.
 
 import { addDays, daysBetween, isDay } from './days.js';
-import { KEPT_WORLDS } from './save.js';
 
 export const USE_VERSION = 1;
 export const KEPT_DAYS = 400;
@@ -145,11 +144,11 @@ const thereSince = (items) => (items.length > 0 ? items.toSorted((a, b) => (a.fi
 // ids: the family of one item; its days are those of all of them. watching: whether use is being noted.
 // wornOn: the day of the last reading of worn gear where it holds one of the ids, else null.
 //   state: 'worn', 'often', 'recent', 'idle' or 'unknown'. 'idle' needs proof, and what is short of it is 'unknown'.
-//   lacks: what that is short of, the first that applies, else null. 'off': the recording is off. 'new': the item
-//     is not there for idleDays yet, or was never noted. 'stopped': no complete reading for over a week. 'fights':
-//     too few days with a fight. 'spread': those lie too close together.
-//   first: since when it is there. lastWorn, lastFight, seenBefore: of all days noted, also before that.
-//     lastFight: worn or carried in a fight.
+//   lacks: what that is short of, the first that applies, else null. 'off': the recording is off. 'new': the item was
+//     never noted, or idleDays have not passed yet (judgedFrom()). 'stopped': no complete reading for over a week, or
+//     none ever. 'fights': too few days with a fight. 'spread': those lie too close together.
+//   first: since when it is there. watchedSince: the first day the account itself was watched, or null.
+//   lastWorn, lastFight, seenBefore: of all days noted, also before `first`. lastFight: worn or carried in a fight.
 //   wornDays, fightDays, and of the account watchedDays, foughtDays, bankReads: how many since `first`.
 //   windowWatched, windowFights: of the account, those within the last idleDays days. thin: under half of them
 //     were watched.
@@ -182,6 +181,8 @@ export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
     if (!watching) return 'off';
     if (first === null || first >= from) return 'new';
     if (days.length === 0 || hasStopped(days.at(-1), today)) return 'stopped';
+    // It can have been seen before, in a reading that lacked a part.
+    if (days[0] >= from) return 'new';
     if (windowFights < PROOF_DAYS) return 'fights';
     return daysBetween(fights.at(-windowFights), fights.at(-1)) < proofSpread(idleDays) ? 'spread' : null;
   };
@@ -192,6 +193,7 @@ export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
     state: inUse ?? (lacks === null ? 'idle' : 'unknown'),
     lacks,
     first,
+    watchedSince: days[0] ?? null,
     lastWorn,
     lastFight,
     wornDays: sinceFirst(worn),
@@ -205,6 +207,11 @@ export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
     bankReads: sinceFirst(bankDays),
   };
 }
+
+// use: of useOf(), `first` known. → since when GearScape could have seen the item in use: both were there.
+export const watchedFrom = ({ first, watchedSince }) => (watchedSince > first ? watchedSince : first);
+// → from which day on it can be told of the item that it was not seen in use, if the account fought enough.
+export const judgedFrom = (use, idleDays) => addDays(watchedFrom(use), idleDays);
 
 // How far the watching itself has come. days, fights: all that are noted. readyOn: from that day on gear can
 // be called not seen in use, if the account fought enough; null before the first watched day.
@@ -255,10 +262,6 @@ const isSave = (value) => isObject(value) && isXp(value.xp) && isDay(value.day)
 // The other save has a day exactly where there is one. A file from before it had one of its own is taken to have
 // seen both on the same.
 const withOtherDay = (value) => (isObject(value) ? { ...value, otherDay: value.other === null ? null : value.otherDay ?? value.day } : value);
-const isWorld = (value) => Number.isSafeInteger(value) && value > 0;
-// A file from before they were noted has none. They are a help alone, so one that is damaged is no loss.
-const worldsOf = ({ other, worlds }) =>
-  (other === null || !Array.isArray(worlds) ? [] : [...new Set(worlds.filter(isWorld))].slice(-KEPT_WORLDS));
 
 // The well-formed part of whatever a file held → { use, dropped }, `dropped` counting what was not kept.
 // Never throws. A day that stands there twice, or is older than those kept, is no loss.
@@ -295,9 +298,7 @@ export function cleanUse(raw) {
   const told = entriesOf(held.told).filter(([, day]) => isDay(day));
   drop(entriesOf(held.told).length - told.length);
   const written = withOtherDay(held.save ?? null);
-  const save = isSave(written)
-    ? { xp: written.xp, day: written.day, other: written.other, otherDay: written.otherDay, worlds: worldsOf(written) }
-    : null;
+  const save = isSave(written) ? { xp: written.xp, day: written.day, other: written.other, otherDay: written.otherDay } : null;
   if (save === null && written !== null) drop();
   const use = { days: listOf(held.days), fights: listOf(held.fights), bankDays: listOf(held.bankDays), items, told: Object.fromEntries(told), save };
   return { use, dropped };

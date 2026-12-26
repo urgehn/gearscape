@@ -702,6 +702,7 @@ describe('parseExporterSnapshot: live', () => {
   it('reads what the fixture holds, and says null of the blocks it does not', () => {
     expect(liveOf()).toEqual({
       xp: 29432116,
+      skills: expect.objectContaining({ attack: 2514336, runecraft: 1012, sailing: 0 }),
       world: 302,
       offers: null,
       fighting: null,
@@ -716,7 +717,7 @@ describe('parseExporterSnapshot: live', () => {
   it('is all null for a file that has none of it', () => {
     const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT });
     expect(live).toEqual({
-      xp: null, world: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
+      xp: null, skills: null, world: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
       leftOut: ['inventory', 'equipment', 'combat'],
     });
   });
@@ -731,6 +732,12 @@ describe('parseExporterSnapshot: live', () => {
     const notLoaded = { loaded: false, fromCache: false, lastSeenTimestamp: 0, items: [] };
     expect(liveOf({ combat: {}, inventory: notLoaded, equipment: notLoaded })).toMatchObject({ worn: null, carried: null, fighting: null, leftOut: [] });
     expect(liveOf({ combat, grandExchange: undefined, inventorySetups: undefined, bank: undefined }).leftOut).toEqual([]);
+  });
+
+  it('gives the experience in each skill by its name in small letters, of those the file says it of', () => {
+    const skills = { Attack: { level: 82, xp: 2514336 }, Slayer: { level: 55 }, Magic: { level: 0, xp: 0 }, Overall: { level: 137, xp: 2514336 }, Sailing: { level: 1, xp: 0 } };
+    expect(liveOf({ skills }).skills).toEqual({ attack: 2514336, sailing: 0 });
+    expect(liveOf({ skills: [] }).skills).toBeNull();
   });
 
   // No account is without experience, so nothing at all means that the stats had not arrived yet.

@@ -7,7 +7,7 @@ import {
   parseHiscores,
   fetchHiscores,
   probeMode,
-  totalXpOf,
+  experienceOf,
 } from '../../../src/main/sync/hiscores.js';
 
 const fixture = JSON.parse(
@@ -365,23 +365,26 @@ describe('probeMode', () => {
 });
 
 // Whose save a snapshot shows is told by it: the account has at least what the hiscores list (shared/portfolio/save.js).
-describe('totalXpOf', () => {
+describe('experienceOf', () => {
   const partialOf = async (json) => fetchHiscores({ getJson: async () => json }, 'Test Main', NOW);
   const skill = (name, xp, rank = 100) => ({ id: 1, name, rank, level: rank > 0 ? 50 : 1, xp });
 
-  it('is the experience of Overall', async () => {
-    expect(totalXpOf(await partialOf(fixture))).toBe(29432073);
-    expect(totalXpOf(await partialOf({ skills: [skill('Overall', 500), skill('Attack', 300)], activities: [] }))).toBe(500);
+  it('is the experience of Overall, and of each skill that is ranked', async () => {
+    const { xp, skills } = experienceOf(await partialOf(fixture));
+    expect(xp).toBe(29432073);
+    expect(skills).toMatchObject({ attack: 2514336, construction: 382812 });
+    expect(Object.keys(skills)).toHaveLength(22); // not Runecraft and Sailing
+    expect(experienceOf(await partialOf({ skills: [skill('Overall', 500), skill('Attack', 300)], activities: [] }))).toEqual({ xp: 500, skills: { attack: 300 } });
   });
 
   it('is the sum of the ranked skills for a player whose Overall is not ranked', async () => {
     const skills = [skill('Overall', 0, -1), skill('Attack', 300), skill('Defence', -1, -1), skill('Ranged', 250)];
-    expect(totalXpOf(await partialOf({ skills, activities: [] }))).toBe(550);
-    expect(totalXpOf(await partialOf({ skills: [skill('Overall', undefined), skill('Attack', 300)], activities: [] }))).toBe(300);
+    expect(experienceOf(await partialOf({ skills, activities: [] }))).toEqual({ xp: 550, skills: { attack: 300, ranged: 250 } });
+    expect(experienceOf(await partialOf({ skills: [skill('Overall', undefined), skill('Attack', 300)], activities: [] }))).toEqual({ xp: 300, skills: { attack: 300 } });
   });
 
   it('is null where the hiscores say nothing of it', async () => {
-    expect(totalXpOf(await partialOf({ skills: [skill('Overall', 0, -1)], activities: [{ id: 0, name: 'Zulrah', rank: 5, score: 60 }] }))).toBeNull();
-    expect(totalXpOf(await partialOf({ skills: [skill('Attack', undefined)], activities: [] }))).toBeNull();
+    expect(experienceOf(await partialOf({ skills: [skill('Overall', 0, -1)], activities: [{ id: 0, name: 'Zulrah', rank: 5, score: 60 }] }))).toBeNull();
+    expect(experienceOf(await partialOf({ skills: [skill('Attack', undefined)], activities: [] }))).toBeNull();
   });
 });

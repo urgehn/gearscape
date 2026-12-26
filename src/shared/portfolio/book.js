@@ -3,12 +3,13 @@
 // bookkeeping like trading/ledger.js: `now`, times and new ids are arguments, and a book is never changed in
 // place. What it adds up to is worked out in cost.js.
 //
-//   { entries: [{ id, side: 'buy'|'sell', itemId, quantity, price, day | null, tax, recordedAt, counted }],
+//   { entries: [{ id, side: 'buy'|'sell', itemId, quantity, price, day | null, tax, recordedAt, ofOwned, counted }],
 //     offers:  [{ id, slot, side, itemId, listed, total, done, spent, tax, state: 'running'|'finished'|'cancelled',
 //       at, lastAt, begun, inSlot, closedAt, counted }],
 //     marks: { [itemId]: { keep, cost: 'drop'|'forgotten'|null } } }
 //
-// An entry knows only its day, null for one the player does not remember. listed, total: the price asked per item
+// An entry knows only its day, null for one the player does not remember. ofOwned: how many of a purchase are of those the
+// player had when it was typed, and had no price for. listed, total: the price asked per item
 // and how many, as last seen. done, spent: how many were bought or sold and the gp that changed hands for them,
 // before tax. tax: of all that was sold, fixed when recorded. at: when something of the offer was first seen
 // done, lastAt: when that last grew. begun: GearScape was watching when it began. inSlot: it stands in its slot as
@@ -50,6 +51,7 @@ export class BookError extends Error {
   }
 }
 
+const isAmount = (value) => Number.isSafeInteger(value) && value >= 0;
 const isCount = (value, max) => Number.isSafeInteger(value) && value >= 1 && value <= max;
 const isQuantity = (value) => isCount(value, BOOK_LIMITS.quantity);
 const isPrice = (value) => isCount(value, BOOK_LIMITS.price);
@@ -78,11 +80,16 @@ const withFields = (object, fields) =>
 const taxOf = (side, itemId, price, quantity) =>
   (side === 'sell' ? sellTax(price, { exempt: isTaxExempt(itemId) }) * quantity : 0);
 
+// Of how many owned ones a record gives the price: a purchase of no more than it holds, a sale of none.
+const pricedOf = (side, quantity, ofOwned) => (side === 'buy' ? Math.min(quantity, ofOwned) : 0);
+
 // --- what the player says -----------------------------------------------------------------------
 
-// Writes down a purchase or a sale. price: of one, before tax. day: null where the player does not remember it.
-export function addEntry(book, { side, itemId, quantity, price, day }, { now, id }) {
+// Writes down a purchase or a sale. price: of one, before tax. day: null where the player does not remember it. ofOwned: how
+// many are owned now whose price is not known.
+export function addEntry(book, { side, itemId, quantity, price, day, ofOwned = 0 }, { now, id }) {
   if (!SIDES.includes(side)) throw new TypeError("addEntry: expected the side 'buy' or 'sell'");
+  if (!isAmount(ofOwned)) throw new TypeError('addEntry: expected how many are owned without a known price');
   if (!isTime(now) || !isId(id)) throw new TypeError('addEntry: expected the time and a new id');
   if (!isItemId(itemId)) refuse('no-item');
   if (!isQuantity(quantity)) refuse('bad-quantity');
@@ -91,7 +98,8 @@ export function addEntry(book, { side, itemId, quantity, price, day }, { now, id
   if (known && (!isDay(day) || day < FIRST_DAY || day > dayOf(now))) refuse('bad-day');
   if (book.entries.length >= BOOK_LIMITS.entries) refuse('full');
   const entry = {
-    id, side, itemId, quantity, price, day: known ? day : null, tax: taxOf(side, itemId, price, quantity), recordedAt: now, counted: 'auto',
+    id, side, itemId, quantity, price, day: known ? day : null, tax: taxOf(side, itemId, price, quantity), recordedAt: now,
+    ofOwned: pricedOf(side, quantity, ofOwned), counted: 'auto',
   };
   return { book: { ...book, entries: [...book.entries, entry] }, entry };
 }
@@ -335,11 +343,14 @@ function cleanTax({ side, tax }, worth) {
 }
 
 function cleanEntry(raw) {
-  const { id, side, itemId, quantity, price, day, recordedAt, counted } = raw;
+  const { id, side, itemId, quantity, price, day, recordedAt, ofOwned, counted } = raw;
   if (!SIDES.includes(side) || !isItemId(itemId) || !isQuantity(quantity) || !isPrice(price) || !isWorth(price * quantity)) return null;
   if ((day !== null && !(isDay(day) && day >= FIRST_DAY)) || !isTime(recordedAt)) return null;
   const tax = cleanTax(raw, price * quantity);
-  return tax === null ? null : { id, side, itemId, quantity, price, day, tax, recordedAt, counted: cleanCounted(counted) };
+  if (tax === null) return null;
+  // Records from before it was noted do not say it.
+  const priced = pricedOf(side, quantity, isAmount(ofOwned) ? ofOwned : 0);
+  return { id, side, itemId, quantity, price, day, tax, recordedAt, ofOwned: priced, counted: cleanCounted(counted) };
 }
 
 function cleanOffer(raw) {

@@ -116,7 +116,7 @@ export function tradeOf(itemId, quantity, price, day, { closed = true, id = `t${
 export function givenFor(held, { access = 'premium', latest = prices, account = accountOf(held), ...over } = {}) {
   return {
     accountId: account.id, access, today: TODAY, now: NOW, settings: { ...PORTFOLIO_DEFAULTS }, bank: bankOf(account, { latest }),
-    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], book: emptyBook(), trades: [], setups: [], past,
+    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], otherSave: false, book: emptyBook(), trades: [], setups: [], past,
     needs: new Map(), unchecked: [], states: { month: 'ready', needs: 'ready' }, unread: [], ...over,
   };
 }

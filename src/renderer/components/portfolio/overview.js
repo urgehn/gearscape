@@ -58,7 +58,7 @@ function fact(label, value, title = '') {
   return html`<span class="bank-fact"><span class="bank-fact-label">${label}</span><span class="bank-fact-val"${title ? html` title="${title}"` : ''}>${value}</span></span>`;
 }
 
-const isOldBank = (bank, now) => now - bank.at > OLD_BANK_DAYS * DAY_MS;
+export const isOldBank = (bank, now) => now - bank.at > OLD_BANK_DAYS * DAY_MS;
 
 // How old the bank is, by when it was read, or by when it changed where the source tells no more than that.
 function bankAge(bank, now) {

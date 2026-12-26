@@ -3,6 +3,7 @@
 // main process, and what it refuses is said where it was asked for.
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
+import { foldOpen } from '../../../src/renderer/components/fold.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { addEntry, removeEntry } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
@@ -154,6 +155,22 @@ describe('writing down a purchase', () => {
     expect(ctx.focus).toHaveBeenCalledWith('[id="gear-records"]');
   });
 
+  it('takes the day as people write it, and says so where it is none', async () => {
+    const saved = async (day) => {
+      const ctx = page('dragon claws', { gearDrafts: { 'dragon claws': { ...typed, day } } });
+      await actions['gear-record'](ctx, {});
+      return ctx;
+    };
+    expect((await saved('3 Oct')).api.portfolio.record).toHaveBeenCalledWith(expect.objectContaining({ day: '2026-10-03' }));
+    const unread = await saved('last week');
+    expect(unread.api.portfolio.record).not.toHaveBeenCalled();
+    expect(unread.state.gearProblem).toEqual({ key: 'dragon claws', field: 'day', code: 'bad-day' });
+    expect(unread.state.gearDrafts['dragon claws'].day).toBe('last week');
+    expect(unread.focus).toHaveBeenCalledWith('[data-input="gear-day"]');
+    // A day that has not come is refused by the main process, in the same words.
+    expect((await saved('1 Jan 2027')).api.portfolio.record).toHaveBeenCalledWith(expect.objectContaining({ day: '2027-01-01' }));
+  });
+
   it('without a day only where that was ticked', async () => {
     const without = page('dragon claws', { gearDrafts: { 'dragon claws': { ...typed, day: '' } } });
     await actions['gear-record'](without, {});
@@ -214,7 +231,7 @@ describe('writing down a purchase', () => {
     inputs['gear-day'](ctx, ago(2));
     expect(ctx.state.gearDrafts).toEqual({ 'dragon claws': { quantity: '2', price: '40m', day: ago(2) } });
     expect(ctx.reload).not.toHaveBeenCalled();
-    expect(toString(ctx.patch.mock.lastCall[1])).toBe('Bought 2 for 40,000,000 gp each, 80M in all');
+    expect(toString(ctx.patch.mock.lastCall[1])).toBe('Bought 2 for 40,000,000 gp each, 80M in all, on 10 Oct 2026');
     expect(ctx.patch.mock.lastCall[0]).toBe('#gear-read');
   });
 
@@ -334,6 +351,17 @@ describe('the chart', () => {
 });
 
 describe('the limits', () => {
+  it('are opened from the filters and brought into sight from the last to the first, where the keyboard goes on', async () => {
+    const ctx = on(gearView());
+    await actions['gear-limits'](ctx, {});
+    expect(foldOpen(ctx.state, 'gearLimits')).toBe(true);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.focus.mock.calls).toEqual([['[id="gear-limits-apply"]'], ['[id="gear-watch"]']]);
+    // Open already, they stay open.
+    await actions['gear-limits'](ctx, {});
+    expect(foldOpen(ctx.state, 'gearLimits')).toBe(true);
+  });
+
   it('are stored as one bundle when applied, and what cannot be read stays with its reason', async () => {
     const ctx = on(gearView());
     inputs['gear-min-value'](ctx, '2.5m');

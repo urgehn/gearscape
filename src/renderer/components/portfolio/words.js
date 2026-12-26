@@ -2,8 +2,8 @@
 // why something the player asked for was refused. No line claims more than was seen: gear is "not seen in use", never
 // "not used", and what cannot be known says for what reason.
 import { dayWords } from '../../../shared/format.js';
-import { addDays, dayOf, daysBetween } from '../../../shared/portfolio/days.js';
-import { PROOF_DAYS, proofSpread } from '../../../shared/portfolio/use.js';
+import { dayOf, daysBetween } from '../../../shared/portfolio/days.js';
+import { PROOF_DAYS, judgedFrom, proofSpread, watchedFrom } from '../../../shared/portfolio/use.js';
 import { ICONS } from './icons.js';
 
 export const LOCATION_LABELS = Object.freeze({ bank: 'Bank', inventory: 'Inventory', equipment: 'Worn', storage: 'Storage', manual: 'Added by hand' });
@@ -49,7 +49,7 @@ const BLIND_REASONS = Object.freeze({
   plain: "It has no combat stats, so GearScape can't tell what you keep it for.",
 });
 
-const newReason = (first, readyOn) => (first === null ? ', nothing noted yet' : ` until ${readyOn}`);
+const newReason = (use, { today, idleDays }) => (use.first === null ? ', nothing noted yet' : ` until ${shortDay(judgedFrom(use, idleDays), today)}`);
 
 // The last day it was seen in use, and whether it was worn then. Else it lay in the inventory during a fight, and nobody
 // saw whether it was used there.
@@ -75,7 +75,7 @@ const placeOf = (locations) => PLACES[['equipment', 'bank', 'inventory', 'storag
 // → { icon, said: what the icon stands for, text }
 export function useLine(use, { today, idleDays, locations, wornOn }) {
   if (use === null) return { ...placeOf(locations), text: 'Usage unknown, it could not be read' };
-  const { state, lacks, first } = use;
+  const { state, lacks } = use;
   const { day, wasWorn } = lastUse(use);
   if (state === 'worn') {
     const isNow = wornOn === null || daysBetween(wornOn, today) <= NOW_DAYS;
@@ -83,8 +83,8 @@ export function useLine(use, { today, idleDays, locations, wornOn }) {
   }
   if (state === 'often') return { ...IN_FIGHT, text: 'You often bring it to a fight' };
   if (state === 'recent') return wasWorn ? { ...WORN, text: `Worn ${sinceText(day, today)}` } : { ...IN_FIGHT, text: `With you in a fight ${sinceText(day, today)}` };
-  if (state === 'idle') return { ...placeOf(locations), text: `Not seen in use for ${daysText(daysBetween(day ?? first, today))}` };
-  const reason = lacks === 'new' ? newReason(first, first === null ? null : shortDay(addDays(first, idleDays), today)) : SHORT_REASONS[lacks] ?? '';
+  if (state === 'idle') return { ...placeOf(locations), text: `Not seen in use for ${daysText(daysBetween(day ?? watchedFrom(use), today))}` };
+  const reason = lacks === 'new' ? newReason(use, { today, idleDays }) : SHORT_REASONS[lacks] ?? '';
   return { ...placeOf(locations), text: `Usage unknown${reason}` };
 }
 
@@ -99,7 +99,7 @@ export function useWhy(use, { today, idleDays }) {
   if (lacks === 'new') {
     return first === null
       ? "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."
-      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(addDays(first, idleDays), today)}.`;
+      : `GearScape has seen it since ${shortDay(first, today)}. It can't say more before ${shortDay(judgedFrom(use, idleDays), today)}.`;
   }
   if (lacks === 'stopped') return "GearScape hasn't had a full look at what you wear and carry for over a week.";
   const fought = `You were seen fighting on ${windowFights === 0 ? 'none' : windowFights} of the last ${idleDays} days`;
@@ -120,12 +120,16 @@ export const SCOPE_TEXT = 'Only bosses and Slayer are looked at, not the Wildern
 const BLOCKS = Object.freeze({ inventory: 'Inventory', equipment: 'Worn equipment', combat: 'Combat' });
 const PROMISE = 'It stays on this computer.';
 
+// What RuneLite shows is written down neither as use nor as a purchase then, whatever the noting is set to.
+const OTHER_SAVE = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
+
 // How far the noting has come: null when all is well, and where the file could not be read, which a notice says.
 // → { text, isQuiet: whether there is nothing to do about it, canTurnOn }
 export function watchLine({ watch, today, hasWorn }) {
   if (watch === null) return null;
   const { state, since, last, readyOn, leftOut } = watch;
   const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin });
+  if (watch.otherSave) return line(OTHER_SAVE);
   if (state === 'off') return line('Noting which gear you use is turned off.', { isQuiet: true, canTurnOn: true });
   const blocks = (leftOut ?? []).map((block) => labelOf(BLOCKS, block));
   if (blocks.length > 0) {
@@ -147,9 +151,9 @@ export function watchLine({ watch, today, hasWorn }) {
 
 const PROBLEMS = Object.freeze({
   'bad-quantity': 'Type how many as a whole number of 1 or more.',
-  'bad-price': 'Type what one cost in gp, 1 or more. 1.2m and 850k work too.',
-  'bad-day': 'Pick a day from the start of Old School RuneScape up to today.',
-  'no-day': 'Pick the day, or tick that you don\'t remember it.',
+  'bad-price': 'Type what one cost in gp, 1 or more.',
+  'bad-day': 'Type the day like 5 Sep 2026. It can be any from the start of Old School RuneScape up to today.',
+  'no-day': 'Type the day, or tick that you don\'t remember it.',
   'no-entry': 'This record is no longer there.',
   'no-item': 'This item is not traded on the Grand Exchange, so no price can be recorded for it.',
   'no-data': 'The list of traded items has not been downloaded yet. Check your connection and try again in a moment.',

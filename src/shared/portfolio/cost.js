@@ -29,6 +29,7 @@ const isSale = ({ side }) => side === 'sell';
 //   seenOn: the day that stands for it when it is matched, null for none.
 //   onTheWay: how many of those it stands for are on their way: in the Grand Exchange still, as far as is known.
 //   notYet: how many of these are surely not among the owned ones yet.
+//   ofOwned: of how many that were owned when it was typed it gives the price.
 
 const dayAt = (ms) => {
   const day = dayOf(ms);
@@ -38,21 +39,21 @@ const dayAt = (ms) => {
 function rowOf(kind, { id, side, itemId, quantity, price, tax, counted }, { tradeId = null, total, day, at, ...rest }) {
   return {
     kind, id, tradeId, side, itemId, quantity, price, total, tax, day, at,
-    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0,
+    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0, ofOwned: 0,
     key: [kind, tradeId, id].join(' '), ...rest,
   };
 }
 
-// A typed purchase counts from the start of its day and a typed sale at the end. Without a day a purchase comes
-// first of all, and a sale when it was typed: it was not later than that.
+// A typed purchase counts from the start of its day, and without one first of all. A typed sale counts at the end of its
+// day, but no later than when it was typed.
 function typedTime({ side, day, recordedAt }) {
-  if (day !== null) return timeOfDay(day, side === 'sell' ? 'end' : 'start');
-  return side === 'sell' ? recordedAt : -Infinity;
+  if (side === 'sell') return day === null ? recordedAt : Math.min(timeOfDay(day, 'end'), recordedAt);
+  return day === null ? -Infinity : timeOfDay(day, 'start');
 }
 
 const typedRow = (entry) => rowOf('typed', entry, {
   total: entry.price * entry.quantity, day: entry.day, at: null,
-  time: typedTime(entry), order: entry.recordedAt, seenOn: entry.day ?? dayAt(entry.recordedAt),
+  time: typedTime(entry), order: entry.recordedAt, seenOn: entry.day ?? dayAt(entry.recordedAt), ofOwned: entry.ofOwned,
 });
 
 // A purchase counts when it was first seen, a sale when it last grew: so what it sold was there by then. What was
@@ -230,9 +231,23 @@ function splitPart({ row, units, gp }) {
   return parts;
 }
 
+// A price that was typed for ones that were owned is theirs: they count from when it was typed, so that no sale from before
+// uses it up. What else the record holds counts as it does.
+function splitOwned(part) {
+  const { row, units, gp, place } = part;
+  const count = place === HERE ? Math.min(row.ofOwned, units) : 0;
+  if (count === 0) return [part];
+  const share = shareOf(gp, count, units);
+  const owned = { ...part, units: count, gp: share, enters: { ...row, time: row.order } };
+  return count === units ? [owned] : [owned, { ...part, units: units - count, gp: gp - share }];
+}
+
+// The order parts go into the pool in.
+const byEntry = (a, b) => inOrder(a.enters ?? a.row, b.enters ?? b.row);
+
 // Buys go into a pool, and a sale takes its share of the gp out at the average of that moment. What the pool
 // does not hold was bought without a record: its cost is not known, and it earns nothing here.
-// layers: what is left of each purchase, oldest first. A sale at the average takes the same part of every one of
+// layers: what is left of each purchase, in the order they came in. A sale at the average takes the same part of every one of
 //   them, so these are no whole numbers; units and cost of the pool are, and exact.
 function pool(parts) {
   let [units, cost, soldUnknown] = [0, 0, 0];
@@ -263,7 +278,7 @@ function pool(parts) {
 function newestOf({ cost, layers }, owned) {
   let [missing, sum] = [owned, 0];
   const rows = [];
-  for (const layer of layers.toReversed().sort((a, b) => a.place - b.place)) {
+  for (const layer of layers.toSorted((a, b) => a.place - b.place || inOrder(b.row, a.row))) {
     // Not 0: parts that make up a whole number can add up to a hair less.
     if (missing <= owned * 1e-12) break;
     const part = Math.min(1, missing / layer.units);
@@ -300,10 +315,14 @@ export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }
   const parts = [
     ...[...typed, ...seen].filter(({ counts }) => counts > 0).map(ownPart),
     ...traded.flatMap(({ figures, buys }) => heldParts(figures, buys)),
-  ].flatMap(splitPart).sort((a, b) => inOrder(a.row, b.row));
-  const all = pool(parts);
+  ].flatMap(splitPart);
+  const unitsOf = (picks) => parts.reduce((sum, part) => sum + (picks(part) ? part.units : 0), 0);
+  const unitsFrom = (first) => unitsOf(({ place }) => place >= first);
+  // Whether some that are there or were sold have no record of their purchase. A price that was typed for the owned ones
+  // is then none of those that were sold before. Else a sale takes its share of all that was bought until then.
+  const isShort = owned + unitsFrom(ON_THE_WAY) + unitsOf(({ row }) => isSale(row)) > unitsOf(({ row }) => !isSale(row));
+  const all = pool((isShort ? parts.flatMap(splitOwned) : parts).toSorted(byEntry));
 
-  const unitsFrom = (first) => parts.reduce((sum, { units, place }) => sum + (place >= first ? units : 0), 0);
   // Also where fewer are recorded than are owned: the owned ones may have no record at all, and what is surely not
   // among them yet says nothing of their price.
   const known = Math.max(0, Math.min(all.units - unitsFrom(NOT_YET), owned));

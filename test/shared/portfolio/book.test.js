@@ -85,7 +85,7 @@ describe('addEntry', () => {
     const before = emptyBook();
     const { book, entry } = add(before);
     expect(entry).toEqual({
-      id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01', tax: 0, recordedAt: NOW, counted: 'auto',
+      id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01', tax: 0, recordedAt: NOW, ofOwned: 0, counted: 'auto',
     });
     expect(book).toEqual({ entries: [entry], offers: [], marks: {} });
     expect(before).toEqual(emptyBook());
@@ -121,6 +121,14 @@ describe('addEntry', () => {
     expect(codeOf(() => add(emptyBook(), { quantity: 2, price: BOOK_LIMITS.worth }))).toBe('bad-price');
     expect(add(emptyBook(), { quantity: BOOK_LIMITS.quantity, price: 1 }).entry.quantity).toBe(BOOK_LIMITS.quantity);
     expect(add(emptyBook(), { price: BOOK_LIMITS.price }).entry.price).toBe(BOOK_LIMITS.price);
+  });
+
+  it('keeps of how many owned ones a purchase gives the price, at most its quantity', () => {
+    const kept = (fields) => add(emptyBook(), fields).entry.ofOwned;
+    expect([0, 1, 2, 3, 50].map((ofOwned) => kept({ quantity: 2, ofOwned }))).toEqual([0, 1, 2, 2, 2]);
+    // A sale is of none that are there.
+    expect(kept({ side: 'sell', quantity: 2, ofOwned: 2 })).toBe(0);
+    for (const ofOwned of [-1, 1.5, null, '1']) expect(() => kept({ ofOwned }), String(ofOwned)).toThrow(TypeError);
   });
 
   it('is a mistake in the code without a side, a time or an id', () => {
@@ -458,7 +466,7 @@ describe('seeOffers', () => {
 
 describe('cleanBook', () => {
   const GOOD = (() => {
-    let book = add(emptyBook()).book;
+    let book = add(emptyBook(), { ofOwned: 1 }).book;
     book = add(book, { side: 'sell', price: 3_000_000, day: null }, 'e2').book;
     book = setCounted(book, 'e2', 'no').book;
     book = watch([[buying(3), buying(2, { slot: 1, side: 'sell' })]], { book });
@@ -530,6 +538,19 @@ describe('cleanBook', () => {
     expect(book.entries[0]).toEqual({ ...BUY, counted: 'auto', tax: 0 });
     expect(book.offers[0]).toEqual({ ...BOUGHT, counted: 'auto', begun: false, inSlot: false, tax: 0 });
     expect(dropped).toBe(0);
+  });
+
+  // Those of before it was noted have none, which is no damage.
+  it('takes a price for none of the owned ones where that is not said, or cannot be', () => {
+    const read = (fields) => {
+      const { book, dropped } = cleanBook({ ...GOOD, entries: [{ ...BUY, quantity: 2, ...fields }] });
+      expect(dropped).toBe(0);
+      return book.entries[0].ofOwned;
+    };
+    expect([0, 1, 2].map((ofOwned) => read({ ofOwned }))).toEqual([0, 1, 2]);
+    for (const ofOwned of [undefined, null, 'x', -1, 1.5]) expect(read({ ofOwned }), String(ofOwned)).toBe(0);
+    expect(read({ ofOwned: 7 })).toBe(2);
+    expect(read({ ...SALE, quantity: 2, ofOwned: 1 })).toBe(0);
   });
 
   it('keeps more records than may be added, so that a fold loses nothing', () => {

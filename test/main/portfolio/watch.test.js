@@ -60,11 +60,13 @@ const restart = () => {
 // otherwise.
 const snapshot = (at, live = {}) => ({
   ok: true, rsn: 'Test Main', loggedIn: true, timestamp: at, partial: {},
-  live: { xp: XP, world: WORLD, offers: [], fighting: false, worn: [WHIP], carried: [], bankIsLive: true, setups: null, leftOut: [], ...live },
+  live: { xp: XP, skills: null, world: WORLD, offers: [], fighting: false, worn: [WHIP], carried: [], bankIsLive: true, setups: null, leftOut: [], ...live },
 });
 const container = (at, ...ids) => ({ value: { items: ids.map((id) => ({ id, qty: 1 })) }, at, source: 'exporter' });
-// said: { leastXp }, what the hiscores said. null unless told otherwise: they were asked, and gave nothing.
-const see = (at, live, { account = MAIN, sections = {}, ...said } = {}) => watch.seen({ ...account, sections }, snapshot(at, live), { leastXp: null, ...said });
+// hiscores: what they said. null unless told otherwise: they were asked, and gave nothing.
+const see = (at, live, { account = MAIN, sections = {}, hiscores = null } = {}) => watch.seen({ ...account, sections }, snapshot(at, live), { hiscores });
+// They answered with that total at `at`.
+const said = (at, xp, skills = {}) => ({ hiscores: { xp, skills, at } });
 
 // 10 whips asked for at 2M each, `done` of them bought.
 const buying = (done, fields = {}) => ({
@@ -127,7 +129,7 @@ describe('one snapshot', () => {
         [BOW]: { first: TODAY, gone: null, worn: [], fight: [], carried: [] },
       },
       told: {},
-      save: { xp: XP, day: TODAY, other: null, otherDay: null, worlds: [] },
+      save: { xp: XP, day: TODAY, other: null, otherDay: null },
     });
   });
 
@@ -304,7 +306,7 @@ describe('recording turned off', () => {
     await see(T0, { offers: [buying(3)], fighting: true }, { sections: { bank: container(T0, BOW) } });
     expect(await offers()).toHaveLength(1);
     // Whose save it is has to be known for the offers too.
-    expect(await useOf()).toEqual({ ...emptyUse(), save: { xp: XP, day: TODAY, other: null, otherDay: null, worlds: [] } });
+    expect(await useOf()).toEqual({ ...emptyUse(), save: { xp: XP, day: TODAY, other: null, otherDay: null } });
   });
 
   it('keeps what was noted before, and notes again once it is turned on', async () => {
@@ -323,15 +325,15 @@ describe('another save under the same name', () => {
   const league = (xp) => ({ world: LEAGUE, xp, worn: [BOW], offers: [buying(7, { slot: 3, itemId: BOW })], fighting: true });
 
   it('is not recorded, only that it is there', async () => {
-    await see(T0, { offers: [buying(3)] }, { leastXp: XP });
+    await see(T0, { offers: [buying(3)] });
     const before = await files.book.get(MAIN);
-    await see(T0 + HOUR, league(5_000_000), { sections: { bank: container(T0 + HOUR, TORSO) }, leastXp: XP });
+    await see(T0 + HOUR, league(5_000_000), { sections: { bank: container(T0 + HOUR, TORSO) } });
 
     expect(await files.book.get(MAIN)).toBe(before);
-    expect(await useOf()).toMatchObject({ days: [TODAY], fights: [], bankDays: [], save: { xp: XP, day: TODAY, other: 5_000_000, otherDay: TODAY, worlds: [LEAGUE] } });
+    expect(await useOf()).toMatchObject({ days: [TODAY], fights: [], bankDays: [], save: { xp: XP, day: TODAY, other: 5_000_000, otherDay: TODAY } });
     expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
 
-    await see(T0 + 2 * HOUR, { offers: [buying(4)] }, { leastXp: XP });
+    await see(T0 + 2 * HOUR, { offers: [buying(4)] });
     expect(await offers()).toMatchObject([{ done: 4 }]);
   });
 
@@ -348,7 +350,7 @@ describe('another save under the same name', () => {
     restart();
     await see(T0 + HOUR, league(150_000_000));
     // It went on past the account while GearScape was open, and goes on after the next restart.
-    await see(T0 + 2 * HOUR, league(XP + 6_000_000));
+    await see(T0 + HOUR + 2 * MINUTE, league(XP + 6_000_000));
     restart();
     await see(T0 + 3 * HOUR, league(XP + 6_500_000));
     expect(await offers()).toEqual([]);
@@ -357,25 +359,36 @@ describe('another save under the same name', () => {
     expect((await useOf()).fights).toEqual([TODAY]);
   });
 
-  // By its experience it could be the account, which has 1M less.
-  it('is known by its world after a restart, when it passed the account while GearScape was closed', async () => {
-    const [M, leastXp] = [1_000_000, 20_000_000];
-    await see(T0 - HOUR, { xp: 20 * M }, { leastXp });
-    await see(T0, league(18 * M), { leastXp });
+  // The account was last seen at 20M and the League at 18M. By its total this could be the account, which has 1M less.
+  it('is known by a skill it has less in, when it passed the account while GearScape was closed', async () => {
+    const M = 1_000_000;
+    const skills = { attack: 13 * M, cooking: 7 * M };
+    await see(T0 - HOUR, { xp: 20 * M, skills }, said(T0 - 2 * HOUR, 20 * M, skills));
+    await see(T0, league(18 * M), said(T0 - 2 * HOUR, 20 * M, skills));
     restart();
-    await see(T0 + 24 * HOUR, league(21 * M), { leastXp });
+    await see(T0 + 24 * HOUR, { ...league(21 * M), skills: { attack: 20 * M, cooking: M } }, said(T0 + 23 * HOUR, 20 * M, skills));
     expect(await offers()).toEqual([]);
     expect((await useOf()).fights).toEqual([]);
-    await see(T0 + 25 * HOUR, { xp: 20_005_000, fighting: true }, { leastXp });
+    await see(T0 + 25 * HOUR, { xp: 20_005_000, skills: { attack: 13 * M, cooking: 7_005_000 }, fighting: true }, said(T0 + 23 * HOUR, 20 * M, skills));
     expect(await useOf()).toMatchObject({
-      fights: ['2026-12-21'], save: { xp: 20_005_000, day: '2026-12-21', other: 21 * M, otherDay: '2026-12-21', worlds: [LEAGUE] },
+      fights: ['2026-12-21'], save: { xp: 20_005_000, day: '2026-12-21', other: 21 * M, otherDay: '2026-12-21' },
     });
   });
 
-  it('is written down with every world the hiscores know it in, also when nothing else is new', async () => {
-    await see(T0, {}, { leastXp: XP });
-    for (const world of [LEAGUE, 421, LEAGUE]) await see(T0 + HOUR, { ...league(5_000_000), world }, { leastXp: XP });
-    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, other: 5_000_000, otherDay: TODAY, worlds: [LEAGUE, 421] });
+  // The player logged out and in again between the two, so nothing in the slots follows on what stood there before.
+  it('comes between two snapshots of the account, also in the same world', async () => {
+    const at = (seconds, xp, slots = []) =>
+      see(T0 + seconds * SECOND, { xp, skills: { attack: xp }, offers: slots }, said(T0 - HOUR, XP, { attack: XP }));
+    await at(0, XP);
+    await at(5, XP);
+    await at(10, 5_000_000);
+    await at(15, XP, [buying(1)]);
+    expect(await offers()).toMatchObject([{ done: 1, begun: false }]);
+    // Nor are empty slots before and after it the end of an offer.
+    await at(20, XP);
+    await at(25, 5_000_000);
+    await at(30, XP);
+    expect(await offers()).toMatchObject([{ done: 1, inSlot: true }]);
   });
 
   it('is told by the experience seen last, also where the file does not say it yet', async () => {
@@ -435,76 +448,119 @@ describe('another save under the same name', () => {
     // What its file under the name knew is kept when the two become one.
     await see(T0 + 5 * SECOND, {}, { account: NAMED });
     await see(T0 + 10 * SECOND, { xp: null });
-    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, other: null, otherDay: null, worlds: [] });
+    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, other: null, otherDay: null });
   });
 });
 
-// GearScape asks the hiscores of the main game a moment after its start, so the first snapshots come before they answer.
-describe('another save, once the hiscores told what the account has at least', () => {
+// The hiscores of the main game tell what the account has at least.
+describe('another save, by the hiscores', () => {
   const [M, FIGHT] = [1_000_000, { fighting: true }];
   const days = async () => (await useOf()).fights;
 
-  // It could be of any save: a League would be written down as the account's own, with what was bought there.
-  it('is waited for before anything is written of an account that is not known yet', async () => {
-    const league = { xp: 3 * M, world: LEAGUE, ...FIGHT, worn: [BOW], offers: [buying(3)] };
-    for (const seconds of [0, 5, 10]) await see(T0 + seconds * SECOND, league, { leastXp: undefined });
-    expect(await fs.readdir(dir)).toEqual([]);
-    await see(T0 + 15 * SECOND, league, { leastXp: 150 * M });
-    expect([await days(), await offers()]).toEqual([[], []]);
-    await see(T0 + HOUR, { xp: 150 * M, ...FIGHT }, { leastXp: 150 * M });
-    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
-  });
-
-  it('is not waited for any longer once they were asked and gave nothing', async () => {
-    await see(T0, { offers: [buying(3)] }, { leastXp: undefined });
-    await see(T0 + 5 * SECOND, { offers: [buying(3)] }, { leastXp: null });
-    expect(await offers()).toMatchObject([{ done: 3, begun: false }]);
-    expect((await useOf()).days).toEqual([TODAY]);
-  });
-
-  it('is told by what is known of the account until they answer', async () => {
-    await see(T0 - 24 * HOUR);
-    restart();
-    await see(T0, { offers: [buying(3)] }, { leastXp: undefined });
-    expect(await offers()).toMatchObject([{ done: 3 }]);
-    await see(T0 + 5 * SECOND, { xp: 5 * M, world: LEAGUE, ...FIGHT }, { leastXp: undefined });
-    expect(await useOf()).toMatchObject({ days: [YESTERDAY, TODAY], fights: [], save: { xp: XP, other: 5 * M } });
-  });
-
   it('is known when it is the first one ever seen', async () => {
-    await see(T0, { xp: 3 * M, world: LEAGUE, ...FIGHT, offers: [buying(3)] }, { leastXp: 150 * M });
+    await see(T0, { xp: 3 * M, world: LEAGUE, ...FIGHT, offers: [buying(3)] }, said(T0 - MINUTE, 150 * M));
     expect([await days(), await offers()]).toEqual([[], []]);
-    await see(T0 + HOUR, { xp: 150 * M, ...FIGHT }, { leastXp: 150 * M });
-    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M, day: TODAY, other: null, otherDay: null, worlds: [] } });
+    await see(T0 + HOUR, { xp: 150 * M, ...FIGHT }, said(T0 - MINUTE, 150 * M));
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M, day: TODAY, other: null, otherDay: null } });
+  });
+
+  // GearScape is opened after a League was played, or long before the account went on elsewhere.
+  it('is not looked for in a snapshot from before they answered that has less: nothing is written, whatever is known', async () => {
+    const league = { xp: 3 * M, world: LEAGUE, ...FIGHT, worn: [BOW], offers: [buying(3)] };
+    await see(T0, league, { sections: { bank: container(T0, TORSO) }, ...said(T0 + SECOND, 150 * M) });
+    expect(await fs.readdir(dir)).toEqual([]);
+    // What the plugin goes on giving of its bank is not taken for the account's.
+    await see(T0 + HOUR, { xp: 150 * M, bankIsLive: false }, { sections: { bank: container(T0, TORSO) }, ...said(T0 + SECOND, 150 * M) });
+    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
+    restart();
+    const [use, book] = [await useOf(), await files.book.get(MAIN)];
+    await see(T0 + 2 * HOUR, league, said(T0 + 3 * HOUR, 150 * M));
+    expect([await useOf(), await files.book.get(MAIN)]).toEqual([use, book]);
+  });
+
+  // They were asked as the player logged out, and know what was gained since the file was read.
+  it('is not made of the last seconds before a logout', async () => {
+    await see(T0, { xp: 150 * M });
+    await see(T0 + 5 * SECOND, { xp: 150 * M + 80, offers: [buying(3)] }, said(T0 + 6 * SECOND, 150 * M + 200));
+    expect(await offers()).toHaveLength(1);
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+
+  it('is told by what is known of the account where they were asked and gave nothing', async () => {
+    await see(T0, { offers: [buying(3)] });
+    restart();
+    await see(T0 + HOUR, { offers: [buying(4)] });
+    await see(T0 + HOUR + 5 * SECOND, { xp: 5 * M, world: LEAGUE, ...FIGHT });
+    expect(await offers()).toMatchObject([{ done: 4 }]);
+    expect(await useOf()).toMatchObject({ fights: [], save: { xp: XP, other: 5 * M } });
   });
 
   it('does not keep the account out that has far more than the League seen first', async () => {
     await see(T0 - 24 * HOUR, { xp: 3 * M, world: LEAGUE });
     await see(T0, { xp: 150 * M, ...FIGHT });
-    expect(await days()).toEqual([]);
-    // The player stays on the same world all the time.
-    await see(T0 + 5 * SECOND, { xp: 150 * M + 100, ...FIGHT }, { leastXp: 149_900_000 });
-    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M + 100, day: TODAY } });
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M, day: TODAY } });
   });
 
   it('does not keep the account out that has less than the League seen first', async () => {
+    const hiscores = said(T0 + SECOND, 59_900_000);
     await see(T0 - 24 * HOUR, { xp: 100 * M, world: LEAGUE });
     restart();
     await see(T0, { xp: 60 * M, ...FIGHT });
-    expect((await useOf()).save).toEqual({ xp: 100 * M, day: YESTERDAY, other: 60 * M, otherDay: TODAY, worlds: [] });
-    // What was made of that snapshot is judged anew with the next one, and the League is the other save from then on.
-    await see(T0 + 5 * SECOND, { xp: 60 * M + 1000, ...FIGHT }, { leastXp: 59_900_000 });
-    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 60 * M + 1000, day: TODAY, other: 100 * M, otherDay: YESTERDAY, worlds: [] } });
-    await see(T0 + HOUR, { xp: 101 * M, world: LEAGUE, worn: [BOW] }, { leastXp: 59_900_000 });
+    expect((await useOf()).save).toMatchObject({ xp: 100 * M, day: YESTERDAY, other: 60 * M, otherDay: TODAY });
+    // What was made of that snapshot is judged anew with the next one, in the same world, and the League is the other save
+    // from then on.
+    await see(T0 + 5 * SECOND, { xp: 60 * M + 1000, ...FIGHT }, hiscores);
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 60 * M + 1000, day: TODAY, other: 100 * M, otherDay: YESTERDAY } });
+    await see(T0 + HOUR, { xp: 101 * M, world: LEAGUE, worn: [BOW] }, hiscores);
     expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
   });
 
   it('is not judged anew again and again', async () => {
+    const hiscores = said(T0 + SECOND, 60 * M);
     await see(T0, { xp: 60 * M });
-    await see(T0 + 5 * SECOND, { xp: 60 * M }, { leastXp: 60 * M });
-    await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE }, { leastXp: 60 * M });
-    await see(T0 + 2 * HOUR, { xp: 60 * M }, { leastXp: 60 * M });
-    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, other: 5 * M, otherDay: TODAY, worlds: [LEAGUE] });
+    await see(T0 + 5 * SECOND, { xp: 60 * M }, hiscores);
+    await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE }, hiscores);
+    await see(T0 + 2 * HOUR, { xp: 60 * M }, hiscores);
+    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, other: 5 * M, otherDay: TODAY });
+  });
+
+  // Without them and without the skills the League is told from the account by its last total alone, and may be mistaken.
+  it('is not made of the account for longer than until the player logs in again', async () => {
+    const hiscores = said(T0 - HOUR, 150 * M);
+    const at = (minutes, xp, more = hiscores) => see(T0 + minutes * MINUTE, { xp, ...FIGHT }, more);
+    await at(0, 150 * M);
+    await see(T0 + MINUTE, { xp: 151 * M, world: LEAGUE }, hiscores);
+    await at(10, 150_500_000);
+    restart();
+    // On mobile the account passed the League, which it is nearer to now. It stays in one world.
+    await at(60, 151_100_000);
+    await at(61, 151_200_000);
+    expect(watch.isOther(HASH)).toBe(true);
+    // It logged out, and they know it. A moment later it is back in the same world.
+    await at(80, 151_300_000, said(T0 + 75 * MINUTE, 151_200_000));
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+});
+
+describe('isOther', () => {
+  it('says whether the newest snapshot was taken for another save', async () => {
+    expect(watch.isOther(HASH)).toBe(false);
+    await see(T0);
+    expect(watch.isOther(HASH)).toBe(false);
+    await see(T0 + HOUR, { xp: 5, world: LEAGUE });
+    expect([watch.isOther(HASH), watch.isOther(IRON.id)]).toEqual([true, false]);
+    // One without experience says nothing of it.
+    await see(T0 + HOUR + SECOND, { xp: null, world: LEAGUE });
+    expect(watch.isOther(HASH)).toBe(true);
+    await see(T0 + 2 * HOUR);
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+
+  it('knows nothing of the run before', async () => {
+    await see(T0);
+    await see(T0 + HOUR, { xp: 5, world: LEAGUE });
+    restart();
+    expect(watch.isOther(HASH)).toBe(false);
   });
 });
 
@@ -543,7 +599,7 @@ describe('what it costs', () => {
     expect((await useOf()).save.xp).toBe(XP + 100_002);
     // The day either save was last read counts for as much.
     await see(T0 + 24 * HOUR, { xp: XP + 100_003, worn: null });
-    expect((await useOf()).save).toEqual({ xp: XP + 100_003, day: '2026-12-21', other: null, otherDay: null, worlds: [] });
+    expect((await useOf()).save).toEqual({ xp: XP + 100_003, day: '2026-12-21', other: null, otherDay: null });
     await see(T0 + 25 * HOUR, { xp: 5, world: LEAGUE });
     forgetWrites();
     await see(T0 + 26 * HOUR, { xp: 6, world: LEAGUE });
@@ -752,7 +808,7 @@ describe('a file as the plugin writes it', () => {
       };
       if (leave) delete json[leave];
       const parsed = parseExporterSnapshot(json);
-      await watch.seen({ ...MAIN, sections: parsed.partial.sections }, parsed, { leastXp: null });
+      await watch.seen({ ...MAIN, sections: parsed.partial.sections }, parsed, { hiscores: null });
     }
     return judgeUse(await useOf(), [BOW], { today: TODAY, idleDays: 30, watching: true, wornOn: null }).state;
   }
@@ -782,7 +838,7 @@ describe('a file as the plugin writes it', () => {
     const store = createAccountStore(path.join(dir, 'accounts'), { now: () => parsed.timestamp });
     await store.load();
     const { account } = await store.apply({ ...parsed.partial, accountHash: HASH });
-    await watch.seen(account, parsed, { leastXp: null });
+    await watch.seen(account, parsed, { hiscores: null });
 
     expect(await offers(account)).toMatchObject([{ slot: 1, side: 'buy', itemId: WHIP, done: 1, spent: 1_440_000, state: 'finished' }]);
     const day = dayOf(json.timestamp);
@@ -795,7 +851,7 @@ describe('a file as the plugin writes it', () => {
         [WHIP]: { first: day, gone: null, worn: [], fight: [], carried: [] }, // in the bank
       },
       told: {},
-      save: { xp: 29432116, day, other: null, otherDay: null, worlds: [] },
+      save: { xp: 29432116, day, other: null, otherDay: null },
     });
   });
 });

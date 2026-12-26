@@ -131,9 +131,9 @@ const BOOK = {
   version: 1,
   accountId: ACCOUNT_ID,
   entries: [
-    { id: 'e1', side: 'buy', itemId: 4151, quantity: 2, price: 1_650_000, day: '2026-11-02', tax: 0, recordedAt: 1_700_000_500_000, counted: 'auto' },
-    { id: 'e2', side: 'buy', itemId: 6585, quantity: 1, price: 2_400_000, day: null, tax: 0, recordedAt: 1_700_000_600_000, counted: 'yes' },
-    { id: 'e3', side: 'sell', itemId: 11804, quantity: 1, price: 18_400_000, day: '2026-11-20', tax: 368_000, recordedAt: 1_700_000_700_000, counted: 'auto' },
+    { id: 'e1', side: 'buy', itemId: 4151, quantity: 2, price: 1_650_000, day: '2026-11-02', tax: 0, recordedAt: 1_700_000_500_000, ofOwned: 1, counted: 'auto' },
+    { id: 'e2', side: 'buy', itemId: 6585, quantity: 1, price: 2_400_000, day: null, tax: 0, recordedAt: 1_700_000_600_000, ofOwned: 0, counted: 'yes' },
+    { id: 'e3', side: 'sell', itemId: 11804, quantity: 1, price: 18_400_000, day: '2026-11-20', tax: 368_000, recordedAt: 1_700_000_700_000, ofOwned: 0, counted: 'auto' },
   ],
   offers: [{
     id: 'o1', slot: 2, side: 'buy', itemId: 4712, listed: 1_300_000, total: 1, done: 1, spent: 1_284_500, tax: 0, state: 'finished',
@@ -152,7 +152,7 @@ const USE = {
     12926: { first: '2026-11-16', gone: '2026-11-19', worn: [], fight: [], carried: ['2026-11-17'] },
   },
   told: { 'fall:abyssal whip': '2026-11-19' },
-  save: { xp: 27_714_661, day: '2026-11-19', other: null, otherDay: null, worlds: [] },
+  save: { xp: 27_714_661, day: '2026-11-19', other: null, otherDay: null },
 };
 
 describe('the purchases and the days of use of a previous build', () => {

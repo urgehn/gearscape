@@ -3,6 +3,7 @@
 // that a page that is drawn anew under it takes nothing away.
 import { IDLE_DAYS, readPortfolioSettings } from '../../../shared/portfolio/settings.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
+import { setFold } from '../fold.js';
 import { isHeld } from '../trading/handlers.js';
 import { gearId, gearList } from './card.js';
 import { RANGES, chartBody, chartPart } from './chart.js';
@@ -82,7 +83,7 @@ const typing = (field) => (ctx, value) => {
   if (item === undefined) return;
   const { state } = ctx;
   state.gearDrafts = { ...state.gearDrafts, [item.key]: { ...state.gearDrafts?.[item.key], [field]: value } };
-  ctx.patch('#gear-read', readBack(draftOf(item, state)));
+  ctx.patch('#gear-read', readBack(draftOf(item, state), ctx.data.today));
 };
 
 function setDraft({ state }, { key }, fields) {
@@ -117,6 +118,14 @@ export const GEAR_ACTIONS = Object.freeze({
     delete ctx.state.gearProblem;
     await ctx.reload();
     ctx.focus(byId(`gear-filter-${filter}`));
+  },
+
+  // The limits stand closed at the foot of the page. The focus brings what it goes to into sight, so it goes to the end of them
+  // first: else only their first line may be seen.
+  async 'gear-limits'(ctx) {
+    setFold(ctx.state, 'gearLimits', true);
+    await ctx.reload();
+    ['gear-limits-apply', 'gear-watch'].forEach((id) => ctx.focus(byId(id)));
   },
 
   // The page of an item. It is shown through navigate, which starts it from its top: a reload keeps the scroll position,
@@ -161,7 +170,7 @@ export const GEAR_ACTIONS = Object.freeze({
     const item = openOf(ctx);
     if (item === undefined || ctx.state.changing === true) return;
     const { key, itemId } = item;
-    const { field, code, ...entry } = entryOf(draftOf(item, ctx.state));
+    const { field, code, ...entry } = entryOf(draftOf(item, ctx.state), ctx.data.today);
     if (code !== undefined) {
       await refuse(ctx, { key, field, code });
       return;

@@ -382,7 +382,7 @@ describe('the profile of the update check', () => {
       // A day of use is noted by it, once the hiscores have answered that they know no such player.
       const files = createPortfolioFiles({ dir: profile });
       const watch = createGearWatch({ files, isGear: async () => (itemId) => worn.includes(itemId), isOn: () => true, isKnown: () => true });
-      await watch.seen(store.get(id), snapshot, { leastXp: null });
+      await watch.seen(store.get(id), snapshot, { hiscores: null });
       const use = readProfile(profile)['gear-use/rsn_test_main__fixture_.json'];
       expect(use.days).toEqual([dayOf(snapshot.timestamp)]);
       expect(use.items[worn[0]].worn).toEqual(use.days);

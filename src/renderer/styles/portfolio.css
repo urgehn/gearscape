@@ -217,7 +217,8 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
   gap: 6px;
 }
 
-.gear-filters > .filter-btn { border-radius: var(--radius-pill); }
+.gear-filters > .filter-btn { padding: 6px 10px; border-radius: var(--radius-pill); }
+.gear-filters > .gear-to-limits { margin-left: auto; font-size: 12.5px; color: var(--text-secondary); }
 .gear-count { margin-left: 3px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
 /* === A CARD === */
@@ -242,6 +243,9 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 /* The name is clipped to its line, and so would its outline be: the card shows it. */
 .item-card .gear-name:focus-visible { outline: none; }
 .item-card:has(.gear-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* How the values of a section compare. Green and red say on this page what was gained and lost, so the bar has neither. */
+.item-card .value-fill { background: var(--gold-dim); }
 
 .item-card .gs-item { display: flex; align-items: baseline; gap: 6px; }
 .item-card .gs-qty { flex: none; }
@@ -310,7 +314,6 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 
 .gear-field > .input-full { flex: none; box-sizing: border-box; width: 170px; height: var(--control-h); padding: 0 12px; }
 .gear-field > #gear-quantity { width: 110px; }
-.gear-field > #gear-day { color-scheme: dark; }
 
 .gear-form-note {
   display: flex;
@@ -374,8 +377,7 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
   outline: none;
 }
 
-.gear-head-line,
-.gear-use-line {
+.gear-head-line {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -394,15 +396,19 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
   color: var(--accent-bright);
 }
 
+/* Five of them stand in one row in the smallest window too. */
+.gear-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .gear-stats .gear-change { font-size: 17px; }
 .gear-page .stat-val { font-variant-numeric: tabular-nums; }
 
 /* The chart and what a sale brings, side by side where there is room for both. */
 .gear-split { display: flex; flex-wrap: wrap; gap: 16px; }
-.gear-chart-card { flex: 2 1 560px; min-width: 0; }
-.gear-sale { flex: 1 1 260px; min-width: 0; }
+.gear-chart-card { flex: 2 1 520px; min-width: 0; }
+.gear-sale { flex: 1 1 300px; min-width: 0; }
 .gear-sale > .gear-lines { gap: 7px; max-width: 420px; font-size: 13px; }
 .gear-sale > .gear-hint { margin-top: 12px; }
+/* No other line has a percentage to stand under. */
+.gear-sale .gear-change-share { min-width: 0; }
 
 .gear-use-card p,
 .gear-short p { margin: 0; max-width: 90ch; font-size: 13px; line-height: 1.55; }

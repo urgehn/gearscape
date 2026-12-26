@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { changeLine } from '../../../src/renderer/components/portfolio/change.js';
 import { FILTERS, filterCounts, filterLabel, listedGear, noMatchText } from '../../../src/renderer/components/portfolio/list.js';
+import { readDay } from '../../../src/renderer/components/portfolio/typedDay.js';
 import { problemText, sinceText, shortDay, useLine, useWhy, watchLine } from '../../../src/renderer/components/portfolio/words.js';
 import { toString } from '../../../src/renderer/html.js';
 import { adviseOn } from '../../../src/shared/portfolio/advice.js';
@@ -64,11 +65,36 @@ describe('days in words', () => {
   });
 });
 
+describe('a day that is typed', () => {
+  // Today is 12 Oct 2026.
+  it.each([
+    ['5 Sep 2026', '2026-09-05'], ['5 sep', '2026-09-05'], ['5. September 2026', '2026-09-05'], ['Sep 5, 2026', '2026-09-05'], ['september 5', '2026-09-05'],
+    ['5.9.2026', '2026-09-05'], ['05.09.2026', '2026-09-05'], ['2026-09-05', '2026-09-05'], [' 29 Feb 2024 ', '2024-02-29'],
+    ['today', TODAY], ['Yesterday', ago(1)],
+  ])('"%s" is read as %s', (text, day) => {
+    expect(readDay(text, TODAY)).toBe(day);
+  });
+
+  it('without a year is the last such day', () => {
+    expect(readDay('12 Oct', TODAY)).toBe('2026-10-12');
+    expect(readDay('13 Oct', TODAY)).toBe('2025-10-13');
+    expect(readDay('31.12.', TODAY)).toBe('2025-12-31');
+  });
+
+  it('is not guessed at where it could be two days, and is none where there is no such day', () => {
+    for (const text of ['5/9/2026', '5-9-2026', '30 Feb 2026', '5.13.2026', '32 Dec 2025', '5 Smarch', '5', 'Sep', '2026', '5 Sep 26', '', 'last week']) expect(readDay(text, TODAY), text).toBeNull();
+  });
+
+  it('is the one the page writes itself', () => {
+    for (const n of [0, 1, 40, 300]) expect(readDay(shortDay(ago(n), TODAY), TODAY)).toBe(ago(n));
+  });
+});
+
 // --- the use of an item ---------------------------------------------------------------------------
 
 const USE = Object.freeze({
   state: 'unknown', lacks: null, first: ago(40), lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0, watchedDays: 41, foughtDays: 41,
-  windowWatched: 30, windowFights: 30, thin: false, seenBefore: false, bankReads: 41,
+  windowWatched: 30, windowFights: 30, thin: false, seenBefore: false, bankReads: 41, watchedSince: ago(40),
 });
 const about = { today: TODAY, idleDays: 30, locations: ['bank'], wornOn: TODAY };
 const textOf = (use, more = {}) => useLine(use === null ? null : { ...USE, ...use }, { ...about, ...more }).text;
@@ -87,9 +113,11 @@ describe('the line on the use of an item', () => {
     expect(textOf({ state: 'worn', lastWorn: ago(9) }, { wornOn: ago(9) })).toBe('Worn at the last sync, 9 days ago');
   });
 
-  it('counts the days it was not seen, from the last use or from the first day it was there', () => {
+  it('counts the days it was not seen, from the last use or from the first day it was there and GearScape watched', () => {
     expect(textOf({ state: 'idle', lastFight: ago(34) })).toBe('Not seen in use for 34 days');
     expect(textOf({ state: 'idle' })).toBe('Not seen in use for 40 days');
+    expect(textOf({ state: 'idle', first: ago(36) })).toBe('Not seen in use for 36 days');
+    expect(textOf({ state: 'idle', first: ago(90) })).toBe('Not seen in use for 40 days');
   });
 
   it('says why it is not known, for every reason there is', () => {
@@ -106,6 +134,7 @@ describe('the line on the use of an item', () => {
     };
     for (const [lacks, text] of Object.entries(reasons)) expect(textOf({ lacks }), lacks).toBe(text);
     expect(textOf({ lacks: 'new', first: ago(12) })).toBe('Usage unknown until 30 Oct');
+    expect(textOf({ lacks: 'new', first: ago(90), watchedSince: ago(12) })).toBe('Usage unknown until 30 Oct');
     expect(textOf({ lacks: 'new', first: null })).toBe('Usage unknown, nothing noted yet');
     expect(textOf(null)).toBe('Usage unknown, it could not be read');
   });
@@ -156,10 +185,24 @@ describe('why the use of an item is not known', () => {
   it('and for what gets used up, for what was never noted and for a file that cannot be read', () => {
     const spent = { ...USE, lacks: 'spent' };
     expect(useWhy(spent, about)).toBe(adviseOn({ ...facts, use: spent, spent: true }, PORTFOLIO_DEFAULTS).line);
+    const late = { ...USE, lacks: 'new', first: ago(90), watchedSince: ago(12) };
+    expect(useWhy(late, about)).toBe(adviseOn({ ...facts, use: late }, PORTFOLIO_DEFAULTS).missing[0]);
     const never = { ...USE, lacks: 'new', first: null };
     expect(useWhy(never, about)).toBe(adviseOn({ ...facts, use: never }, PORTFOLIO_DEFAULTS).missing[0]);
     expect(useWhy(null, about)).toBe('GearScape could not read the days you used your gear.');
     expect(useWhy({ ...USE, state: 'idle' }, about)).toBeNull();
+  });
+});
+
+// The page is tried on two kinds of answers: those put together by the app's own modules, and a plain one made by hand.
+describe('the answer made by hand', () => {
+  it('has the fields of one the main process gives', () => {
+    const [real, made] = [gearView({ access: 'free' }), portfolioOf(bankView())];
+    const [realItem, madeItem] = [real, made].map(({ items }) => Object.values(items)[0]);
+    const fields = (value) => Object.keys(value).sort();
+    for (const [mine, its] of [[made, real], [made.watch, real.watch], [made.totals, real.totals], [madeItem, realItem], [madeItem.use, realItem.use], [madeItem.cost, realItem.cost]]) {
+      expect(fields(mine)).toEqual(fields(its));
+    }
   });
 });
 
@@ -200,6 +243,20 @@ describe('the line on the recording', () => {
     expect(watchLine(gearView({ settings: off }))).toMatchObject({ text: 'Noting which gear you use is turned off.', canTurnOn: true });
     // What is turned off is not missed: no word on the plugin.
     expect(line(undefined, { settings: off, leftOut: ['inventory'] })).toBe('Noting which gear you use is turned off.');
+  });
+
+  it('says in place of all else that RuneLite shows another save of this name', () => {
+    const OTHER = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
+    const elsewhere = (over) => {
+      const view = gearView(over);
+      return watchLine({ ...view, watch: { ...view.watch, otherSave: true } });
+    };
+    expect(elsewhere()).toMatchObject({ text: OTHER, isQuiet: false, canTurnOn: false, needsPlugin: false });
+    // Purchases are noted there no more than use is, so it stands where the noting of use is off, or has stopped.
+    expect(elsewhere({ settings: off }).text).toBe(OTHER);
+    expect(elsewhere({ use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }).text).toBe(OTHER);
+    const view = gearView();
+    expect(watchLine({ ...view, watch: { ...view.watch, otherSave: false } })).toBeNull();
   });
 
   it('is silent where the file cannot be read: a notice says that', () => {
@@ -245,6 +302,27 @@ describe('the filters', () => {
     expect(filterCounts(gearView({ use: none }))).toMatchObject({ idle: null });
     expect(filterCounts(gearView({ book: null, unread: ['book'] }))).toMatchObject({ look: null, missing: null });
     expect(filterCounts(gearView({ needs: null, states: { month: 'waiting', needs: 'waiting' }, past: null }))).toMatchObject({ look: null, down: null, up: null });
+    // Without a price nothing can be judged, whoever asks.
+    for (const access of ['premium', 'free']) expect(filterCounts(gearView({ access, latest: null, past: null })), access).toMatchObject({ look: null, high: null });
+  });
+
+  it('never call it nothing to look at while that is not known', () => {
+    const look = (over) => noMatchText(gearView(over), { gearFilter: 'look' });
+    const needs = (state, map = null) => ({ needs: map, states: { month: 'ready', needs: state } });
+    const plainAccount = { held: { bank: [[13652]], inventory: [], equipment: [] }, needs: new Map([['dragon claws', [{ activityId: 'vorkath', name: 'Vorkath', slayer: false, how: 'worn', wanted: 'focus' }]]]) };
+    expect(look(plainAccount)).toBe('Nothing stands out right now.');
+    expect(look(needs('waiting'))).toBe('GearScape is still working out which bosses need your gear.');
+    expect(look(needs('renewing', new Map()))).toBe('GearScape is still working out which bosses need your gear.');
+    expect(look(needs('failed'))).toBe("GearScape can't tell: which bosses need your gear could not be worked out.");
+    expect(look({ book: null, unread: ['book'] })).toBe("GearScape can't tell: what you marked could not be read.");
+    for (const access of ['premium', 'free']) expect(look({ access, latest: null, past: null }), access).toBe("GearScape can't tell: there are no prices yet.");
+  });
+
+  it('of what is worth a look leaves out without premium what the player keeps', () => {
+    const kept = { ...emptyBook(), marks: { 6737: { keep: true, cost: null } } };
+    expect(keysOf(gearView({ access: 'free' }), { gearFilter: 'look' })).toEqual(['dragon claws', 'berserker ring']);
+    expect(keysOf(gearView({ access: 'free', book: kept }), { gearFilter: 'look' })).toEqual(['dragon claws']);
+    expect(keysOf(gearView({ access: 'free', book: kept }), { gearFilter: 'idle' })).toEqual(['dragon claws', 'berserker ring']);
   });
 
   it('say for how many items the figure is known where they leave nothing', () => {

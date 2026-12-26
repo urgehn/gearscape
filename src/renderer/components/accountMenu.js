@@ -25,10 +25,11 @@ const NONE_KNOWN = 'No account is known yet. GearScape shows the account logged 
 // What it says while every account it knows is hidden.
 const ALL_HIDDEN = 'Every account GearScape knows is hidden. Show one again under Manage accounts, or add one by name.';
 const MANAGE = 'Manage accounts';
-// What the question before an account is removed says after its name. Its snapshot goes with it,
-// and with it what the user entered for it here; shown again, it starts from what RuneLite, the
-// exporter and the hiscores hold (sync/index.js).
-const REMOVE_NOTE = 'What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.';
+// What the question before an account is removed says after its name. Its own file goes, and with it
+// what the user entered for its bosses and progress; shown again, it starts from what RuneLite, the
+// exporter and the hiscores hold (sync/index.js). What was paid for gear, the trades and the days of
+// use have files of their own, which stay: nobody could type them in again after a wrong click.
+const REMOVE_NOTE = 'It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, and the days you used your gear, stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.';
 // The mark of the control that removes an account: a cross, drawn in the colour of its text.
 const REMOVE_ICON = raw(
   '<svg class="account-remove-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 3l6 6M9 3l-6 6"/></svg>',

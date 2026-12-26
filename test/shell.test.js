@@ -284,6 +284,23 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/createSync\(\{[\s\S]*?onSnapshot: gearWatch\.seen,/);
     expect(code).toMatch(/createEngines\(\{[^}]*\n {4}portfolioFiles,\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}gearWatch,/);
   });
+
+  it('notes days of use only as long as the player leaves that on', () => {
+    expect(main()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isOn: \(\) => readPortfolioSettings\(settings\.get\(\)\)\.watch,\n/);
+  });
+
+  it('writes nothing down of an account that is not in the store, such as one that was just removed', () => {
+    expect(main()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isKnown: \(id\) => store\.get\(id\) !== null,\n/);
+  });
+
+  // The engines hand out what is premium by this answer alone.
+  it('asks the licence whether premium is unlocked, and leaves it open in a smoke run alone, which has none', () => {
+    const code = main();
+
+    expect(code).toMatch(/createEngines\(\{[^}]*\n {4}isUnlocked: licensing\?\.isUnlocked \?\? \(\(\) => true\),\n/);
+    expect(code).toMatch(/const licensing = smokeCheck\s*\? null\s*: createLicensing\(\{/);
+    expect(code.match(/\bisUnlocked:/g)).toHaveLength(1);
+  });
 });
 
 // Which profile a run uses is settled by where these lines stand: the lock of a running copy is kept

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../../src/shared/portfolio/days.js';
 import {
-  KEPT_DAYS, USE_VERSION, cleanUse, emptyUse, markTold, mergeUse, observe, setSave, useOf, watchOf,
+  KEPT_DAYS, USE_VERSION, cleanUse, emptyUse, judgedFrom, markTold, mergeUse, observe, setSave, useOf, watchOf, watchedFrom,
 } from '../../../src/shared/portfolio/use.js';
 
 const TODAY = '2026-12-26';
@@ -165,7 +165,8 @@ describe('observe: gear that left and came back', () => {
 
 // Gear GearScape has known for long and never saw in use, of an account it saw fighting on enough days: idle.
 const FIGHTS = daysAgo(20, 15, 10, 8, 5);
-const usual = ({ days = FIGHTS, fights = FIGHTS, bankDays = [], ...over } = {}) => ({
+const WATCHED = [ago(30), ...FIGHTS];
+const usual = ({ days = WATCHED, fights = FIGHTS, bankDays = [], ...over } = {}) => ({
   ...emptyUse(), days, fights, bankDays, items: { [WHIP]: item({ first: ago(30), ...over }) },
 });
 const ask = (over) => ({ today: TODAY, idleDays: 30, watching: true, wornOn: null, ...over });
@@ -237,8 +238,18 @@ describe('useOf: idle', () => {
     const answer = useOf(usual({ first: ago(1), days: stretch(100), fights: stretch(100), bankDays: stretch(100) }), [WHIP], ask());
     expect(answer).toEqual({
       state: 'unknown', first: ago(1), lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0,
-      watchedDays: 2, foughtDays: 2, windowWatched: 2, windowFights: 2, thin: true, seenBefore: false, bankReads: 2, lacks: 'new',
+      watchedDays: 2, foughtDays: 2, windowWatched: 2, windowFights: 2, thin: true, seenBefore: false, bankReads: 2, lacks: 'new', watchedSince: ago(100),
     });
+  });
+
+  // A reading that lacks a part shows that the gear is there, and makes no watched day.
+  it('not before the account was watched for as long, however long the gear is there', () => {
+    const since = (days, over) => useOf(usual({ first: ago(200), days: [ago(days), ...FIGHTS], ...over }), [WHIP], ask());
+    expect(since(30)).toMatchObject({ state: 'idle', lacks: null, watchedSince: ago(30) });
+    expect(since(29)).toMatchObject({ state: 'unknown', lacks: 'new', first: ago(200), watchedSince: ago(29) });
+    // What was seen is known at once.
+    expect(since(29, { worn: [ago(3)] })).toMatchObject({ state: 'recent', lacks: null });
+    expect(stateOf(usual({ first: ago(200), days: [ago(29), ...FIGHTS], fights: daysAgo(13, 9, 8, 7, 5) }), { idleDays: 14 })).toBe('idle');
   });
 
   it('not for what passed through the account long ago and came back yesterday', () => {
@@ -276,8 +287,8 @@ describe('useOf: idle', () => {
 
   it('not once the watching stopped a week ago', () => {
     const fights = daysAgo(28, 20, 15, 12, 10);
-    expect(stateOf(usual({ fights, days: daysAgo(28, 7) }))).toBe('idle');
-    expect(stateOf(usual({ fights, days: daysAgo(28, 8) }))).toBe('unknown');
+    expect(stateOf(usual({ fights, days: daysAgo(30, 7) }))).toBe('idle');
+    expect(stateOf(usual({ fights, days: daysAgo(30, 8) }))).toBe('unknown');
     expect(stateOf(usual({ fights, days: [] }))).toBe('unknown');
   });
 
@@ -313,7 +324,13 @@ describe('useOf: what is lacking while it cannot tell', () => {
 
   it('then the watching that stopped or never began', () => {
     expect(lacks(usual({ days: daysAgo(28, 8), fights: [] }))).toBe('stopped');
+    expect(lacks(usual({ days: daysAgo(12, 8), fights: [] }))).toBe('stopped');
     expect(lacks(usual({ days: [], fights: [] }))).toBe('stopped');
+  });
+
+  it('then the watching that has not gone on for long enough', () => {
+    expect(lacks(usual({ first: ago(90), days: stretch(29), fights: [] }))).toBe('new');
+    expect(lacks(usual({ first: ago(90), days: stretch(30), fights: [] }))).toBe('fights');
   });
 
   it('then days with a fight, of which it gives the number in the days asked for', () => {
@@ -341,7 +358,7 @@ describe('useOf: the figures', () => {
     });
     expect(useOf(use, [WHIP], ask())).toEqual({
       state: 'unknown', first: ago(40), lastWorn: ago(33), lastFight: ago(31), wornDays: 3, fightDays: 3,
-      watchedDays: 41, foughtDays: 3, windowWatched: 30, windowFights: 2, thin: false, seenBefore: true, bankReads: 2, lacks: 'fights',
+      watchedDays: 41, foughtDays: 3, windowWatched: 30, windowFights: 2, thin: false, seenBefore: true, bankReads: 2, lacks: 'fights', watchedSince: ago(100),
     });
   });
 
@@ -369,7 +386,7 @@ describe('useOf: the figures', () => {
   it('knows nothing of gear that was never noted', () => {
     expect(useOf(usual({ days: stretch(100), bankDays: stretch(100) }), [BOW], ask())).toEqual({
       state: 'unknown', first: null, lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0,
-      watchedDays: 0, foughtDays: 0, windowWatched: 0, windowFights: 0, thin: true, seenBefore: false, bankReads: 0, lacks: 'new',
+      watchedDays: 0, foughtDays: 0, windowWatched: 0, windowFights: 0, thin: true, seenBefore: false, bankReads: 0, lacks: 'new', watchedSince: ago(100),
     });
   });
 
@@ -415,6 +432,31 @@ describe('useOf: the figures', () => {
   });
 });
 
+describe('watchedFrom', () => {
+  it('is the day on which both the gear and the watching were there', () => {
+    expect(watchedFrom({ first: ago(3), watchedSince: ago(100) })).toBe(ago(3));
+    expect(watchedFrom({ first: ago(100), watchedSince: ago(3) })).toBe(ago(3));
+    expect(watchedFrom({ first: ago(3), watchedSince: null })).toBe(ago(3));
+  });
+});
+
+describe('judgedFrom', () => {
+  it('is the day on which both the gear and the watching are there for as long as asked', () => {
+    expect(judgedFrom({ first: ago(3), watchedSince: ago(100) }, 30)).toBe(addDays(TODAY, 27));
+    expect(judgedFrom({ first: ago(100), watchedSince: ago(3) }, 30)).toBe(addDays(TODAY, 27));
+    expect(judgedFrom({ first: ago(3), watchedSince: null }, 14)).toBe(addDays(TODAY, 11));
+  });
+
+  it('is the day from which the use is no longer too new', () => {
+    for (const [first, days] of [[ago(5), stretch(60)], [ago(60), stretch(5)], [ago(5), stretch(5)]]) {
+      const use = usual({ first, days, fights: [] });
+      const from = judgedFrom(useOf(use, [WHIP], ask()), 30);
+      const lacksOn = (today) => useOf({ ...use, days: [...use.days, today] }, [WHIP], ask({ today })).lacks;
+      expect([addDays(from, -1), from].map(lacksOn)).toEqual(['new', 'fights']);
+    }
+  });
+});
+
 describe('watchOf', () => {
   const watch = (use, over) => watchOf({ ...emptyUse(), ...use }, { today: TODAY, idleDays: 30, watching: true, ...over });
 
@@ -449,8 +491,8 @@ describe('watchOf', () => {
 });
 
 describe('cleanUse', () => {
-  const SAVE = { xp: 120_000_000, day: TODAY, other: null, otherDay: null, worlds: [] };
-  const BOTH = { xp: 120_000_000, day: TODAY, other: 4_000_000, otherDay: ago(5), worlds: [420, 421] };
+  const SAVE = { xp: 120_000_000, day: TODAY, other: null, otherDay: null };
+  const BOTH = { xp: 120_000_000, day: TODAY, other: 4_000_000, otherDay: ago(5) };
   const whole = {
     days: daysAgo(2, 1), fights: daysAgo(1), bankDays: daysAgo(2),
     items: { [WHIP]: item({ first: ago(9), worn: daysAgo(2, 1), fight: daysAgo(1) }) },
@@ -464,9 +506,9 @@ describe('cleanUse', () => {
     expect(cleanUse(gone)).toEqual({ use: gone, dropped: 0 });
   });
 
-  it('reads what was written before gear could be gone and before the other save had a day and worlds', () => {
+  it('reads what was written before gear could be gone and before the other save had a day', () => {
     const older = { ...whole, items: { [WHIP]: { first: ago(9), worn: daysAgo(2, 1), fight: daysAgo(1), carried: [] } }, save: { xp: 120_000_000, day: ago(2), other: 4_000_000 } };
-    expect(cleanUse(older)).toEqual({ use: { ...whole, save: { ...BOTH, day: ago(2), otherDay: ago(2), worlds: [] } }, dropped: 0 });
+    expect(cleanUse(older)).toEqual({ use: { ...whole, save: { ...BOTH, day: ago(2), otherDay: ago(2) } }, dropped: 0 });
     expect(cleanUse({ ...whole, save: { xp: 120_000_000, day: TODAY, other: null } })).toEqual({ use: whole, dropped: 0 });
   });
 
@@ -474,20 +516,6 @@ describe('cleanUse', () => {
   it('gives the other save a day exactly where there is one', () => {
     expect(cleanUse({ ...whole, save: { ...BOTH, otherDay: null } }).use.save).toEqual({ ...BOTH, otherDay: TODAY });
     expect(cleanUse({ ...whole, save: { ...SAVE, otherDay: TODAY } }).use.save).toEqual(SAVE);
-  });
-
-  it('keeps the worlds of the other save that can be ones, and loses nothing else over them', () => {
-    const worldsOf = (worlds, save = BOTH) => {
-      const { use, dropped } = cleanUse({ ...whole, save: { ...save, worlds } });
-      expect({ ...use.save, worlds: save.worlds }).toEqual(save);
-      expect(dropped).toBe(0);
-      return use.save.worlds;
-    };
-    expect(worldsOf([420, 0, -1, 1.5, '421', null, 420, 422])).toEqual([420, 422]);
-    for (const damaged of [undefined, null, 'x', 420, { 0: 420 }]) expect(worldsOf(damaged)).toEqual([]);
-    // More than are kept: the newest stand last.
-    expect(worldsOf([420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430])).toEqual([421, 422, 423, 424, 425, 426, 427, 428, 429, 430]);
-    expect(worldsOf([420], SAVE)).toEqual([]);
   });
 
   it.each([null, undefined, [], 'text', 7, {}])('reads %j as nothing', (raw) => {
@@ -543,7 +571,7 @@ describe('mergeUse', () => {
   const other = {
     days: daysAgo(4, 3), fights: daysAgo(4), bankDays: daysAgo(9),
     items: { [WHIP]: item({ first: ago(9), worn: daysAgo(4), fight: daysAgo(4) }), [CLAWS]: item({ first: ago(4), carried: daysAgo(4) }) },
-    told: { a: ago(4), b: ago(4), c: ago(4) }, save: { xp: 5, day: ago(4), other: null, otherDay: null, worlds: [] },
+    told: { a: ago(4), b: ago(4), c: ago(4) }, save: { xp: 5, day: ago(4), other: null, otherDay: null },
   };
 
   it('knows every day either of them knows', () => {
@@ -555,7 +583,7 @@ describe('mergeUse', () => {
         [CLAWS]: item({ first: ago(4), carried: daysAgo(4) }),
       },
       told: { a: ago(4), b: ago(3), c: ago(4) },
-      save: { xp: 5, day: ago(4), other: null, otherDay: null, worlds: [] },
+      save: { xp: 5, day: ago(4), other: null, otherDay: null },
     });
   });
 
@@ -590,7 +618,7 @@ describe('mergeUse', () => {
   });
 
   it('keeps the save the account itself is known by', () => {
-    const save = { xp: 9, day: ago(8), other: null, otherDay: null, worlds: [] };
+    const save = { xp: 9, day: ago(8), other: null, otherDay: null };
     expect(mergeUse({ ...own, save }, other).save).toBe(save);
   });
 
@@ -611,12 +639,12 @@ describe('markTold and setSave', () => {
   });
 
   it('takes over what is known of the save, and nothing when that is the same', () => {
-    const known = { xp: 5, day: TODAY, other: 1, otherDay: ago(3), worlds: [420] };
+    const known = { xp: 5, day: TODAY, other: 1, otherDay: ago(3) };
     const use = setSave(emptyUse(), known);
     expect(use).toEqual({ ...emptyUse(), save: known });
     expect(setSave(use, known)).toBe(use);
     expect(setSave(use, { ...known })).toBe(use);
     expect(setSave(emptyUse(), null)).toEqual(emptyUse());
-    for (const change of [{ xp: 6 }, { day: ago(1) }, { other: 2 }, { otherDay: TODAY }, { worlds: [420, 421] }]) expect(setSave(use, { ...known, ...change }).save).toEqual({ ...known, ...change });
+    for (const change of [{ xp: 6 }, { day: ago(1) }, { other: 2 }, { otherDay: TODAY }]) expect(setSave(use, { ...known, ...change }).save).toEqual({ ...known, ...change });
   });
 });

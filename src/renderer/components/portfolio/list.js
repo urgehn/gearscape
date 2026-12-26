@@ -27,7 +27,7 @@ const isMissing = (item) => isHigh(item) && item.cost !== null && item.cost.know
 // The rule of looksOf() in shared/portfolio/view.js, without its limit of five.
 const isToLookAt = ({ premium }) => (premium ? ({ advice }) => ['sell', 'review'].includes(advice?.state) : (item) => isIdle(item) && item.mark?.keep !== true);
 
-const canLook = ({ premium, needs, unread }) => !unread.includes('book') && (!premium || needs === 'ready');
+const canLook = ({ premium, needs, unread, totals }) => totals.high !== null && !unread.includes('book') && (!premium || needs === 'ready');
 
 const matcher = (view, filter) => ({
   all: () => true, look: canLook(view) ? isToLookAt(view) : () => false, high: isHigh, idle: isIdle, missing: isMissing,
@@ -148,6 +148,8 @@ function noIdleText(view) {
 }
 
 function noLookText(view) {
+  const why = whyNoValues(view);
+  if (why !== null) return cannotTell(why);
   if (view.unread.includes('book')) return cannotTell('What you marked could not be read');
   if (view.premium && view.needs === 'failed') return cannotTell('Which bosses need your gear could not be worked out');
   if (view.premium && view.needs !== 'ready') return 'GearScape is still working out which bosses need your gear.';

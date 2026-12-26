@@ -126,16 +126,27 @@ and stable updates in Settings.
 ## What it reads, and what it doesn't
 
 GearScape reads the exporter's files from your own machine and talks to only a few hosts, all
-over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki) and the hiscores, to build setups
-and read levels; GitHub, to check for a newer release; and Gumroad, to check a license key. It
-doesn't talk to the game, it never logs in anywhere as you, and your account data never leaves
-your computer.
+over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki), for setups, item data, pictures and
+Grand Exchange prices, with premium the earlier prices too; the hiscores, to look up your levels by
+your name; GitHub, to check for a newer release and as a second source for the wiki's item data; and
+Gumroad, to check a license key. It doesn't talk to the game, it never logs in anywhere as you, and
+apart from that name your account data never leaves your computer.
 
 From the exporter's file, Bank reads your bank, inventory, worn gear and storage, your Grand Exchange
-offers, whether you're in a fight, your total experience and world (to tell a League or a beta world
-apart from your own save), and your saved setups. What you paid for gear is kept in `portfolio` and the
-days you used it in `gear-use`, both in `%APPDATA%\GearScape` on your computer. Of your use it keeps
-only the days, never times or places, and you can turn that off under Limits at the bottom of Bank.
+offers, whether you're in a fight, your experience and world, and your saved setups. The experience,
+held against your hiscores, tells a League or a beta world apart from your own save.
+
+What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with a file for each account:
+
+- `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked.
+- `gear-use`: the days it saw your gear in use, only the days, never times or places. You can turn that off
+  under Limits at the bottom of Bank. The file also has the account's total experience and the day it was
+  last seen, and the same for a League or beta world, so the two aren't mixed up. Those are kept even with
+  the days turned off.
+- `trades`: what you wrote down in GE Trading.
+
+To delete any of it, close GearScape, then delete the folder, or an account's file in it and the `.bak`
+file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.
 
 ## Install
 

@@ -21,6 +21,10 @@ export function changeValue(change, { times = 1, missing = 'Unknown' } = {}) {
   return html`<span class="gear-change ${tone}" title="${formatNumber(gp)} gp"><span class="gear-arrow" role="img" aria-label="${word}">${ICONS[change.tone]}</span><span class="gear-change-gp">${gp > 0 ? '+' : ''}${formatGp(gp)}</span> <span class="gear-change-share">${shareText(change.share)}</span></span>`;
 }
 
+// gp that a sale brings, or brought, beyond what was paid: { gp, share } → as changeValue() takes it. Here every gp counts, where a
+// price that moved by less than 1% is called stable.
+export const earnedChange = (gain) => ({ ...gain, tone: gain.gp > 0 ? 'up' : gain.gp < 0 ? 'down' : 'flat' });
+
 // One line of a card: a label, and what stands under those of the other lines.
 export const gearLine = (label, value) => html`<div class="gear-line"><span class="gear-line-label">${label}</span> ${value}</div>`;
 export const changeLine = (label, change, options) => gearLine(label, changeValue(change, options));

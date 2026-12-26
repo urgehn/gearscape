@@ -80,8 +80,8 @@ function used(use, { held, xp, today, isGear }) {
     const worn = ago > GREATAXE_DAYS ? [GREATAXE, ...WORN.filter((id) => id !== WHIP)] : WORN;
     next = observe(next, { day, worn, carried: CARRIED, fighting: ago % 2 === 0, held, bankDay: day }, { isGear });
   }
-  // Without it the first snapshot of a run would wait for the hiscores, which a smoke run cannot ask.
-  return setSave(next, { xp, day: addDays(today, -1), other: null, otherDay: null, worlds: [] });
+  // Whose save it is, as the app would have noted it on the day before.
+  return setSave(next, { xp, day: addDays(today, -1), other: null, otherDay: null });
 }
 
 // A trade of My Trades whose item was kept.

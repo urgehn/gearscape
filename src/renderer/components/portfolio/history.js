@@ -1,15 +1,14 @@
 // What was bought and sold of an item, with where each record comes from. The same purchase can stand in two places: it is
 // shown as one and counted once, and the player can say otherwise. Below the list stands the form that adds a record.
-import { formatGp, formatNumber } from '../../../shared/format.js';
+import { dayWords, formatGp, formatNumber } from '../../../shared/format.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
 import { html } from '../../html.js';
 import { button } from '../trading/parts.js';
+import { readDay } from './typedDay.js';
 import { problemText, shortDay } from './words.js';
 
 const SOURCES = Object.freeze({ typed: 'You added it', trade: 'My Trades', offer: 'Seen in the Grand Exchange' });
 const SIDES = Object.freeze({ buy: Object.freeze(['Bought', 'purchase']), sell: Object.freeze(['Sold', 'sale']) });
-// Old School RuneScape opened on this day; the book takes none before it.
-const FIRST_DAY = '2013-02-22';
 
 export const sourceText = (sources) => (sources.length === 1 ? SOURCES[sources[0]] : 'From several records');
 
@@ -64,47 +63,53 @@ function recordRow(row, history, today) {
 
 // --- the form -------------------------------------------------------------------------------------
 
-// What the form of an item holds: what was typed, else a purchase of the copies whose price is not known.
-export const draftOf = (item, { gearDrafts }) => ({
-  side: 'buy', quantity: String(Math.max(1, item.cost?.missing ?? 1)), price: '', day: '', undated: false, ...gearDrafts?.[item.key],
-});
+// What the form of an item holds: what was typed, else a purchase of the copies whose price is not known, or the sale of one.
+export function draftOf(item, { gearDrafts }) {
+  const typed = { side: 'buy', price: '', day: '', undated: false, ...gearDrafts?.[item.key] };
+  return { quantity: String(typed.side === 'buy' ? Math.max(1, item.cost?.missing ?? 1) : 1), ...typed };
+}
 
 // The draft as record() of the bridge takes it, or { field, code } of the first thing that is wrong with it.
-export function entryOf({ side, quantity, price, day, undated }) {
+export function entryOf({ side, quantity, price, day, undated }, today) {
   const [count, each] = [parseAmount(quantity), parseAmount(price)];
   if (count === null || count < 1) return { field: 'quantity', code: 'bad-quantity' };
   if (each === null || each < 1) return { field: 'price', code: 'bad-price' };
-  if (!undated && day === '') return { field: 'day', code: 'no-day' };
-  return { side, quantity: count, price: each, day: undated ? null : day };
+  if (undated) return { side, quantity: count, price: each, day: null };
+  const when = readDay(day, today);
+  return when === null ? { field: 'day', code: day.trim() === '' ? 'no-day' : 'bad-day' } : { side, quantity: count, price: each, day: when };
 }
 
 // What was typed, as it would be written down.
-export function readBack({ side, quantity, price }) {
+export function readBack({ side, quantity, price, day, undated }, today) {
   const [count, each] = [parseAmount(quantity), parseAmount(price)];
   if (count === null || count < 1 || each === null || each < 1) return '1.2m and 850k work too.';
-  const of = `${SIDES[side][0]} ${formatNumber(count)} for ${formatNumber(each)} gp`;
-  return count > 1 ? `${of} each, ${formatGp(count * each)} in all` : of;
+  const of = `${SIDES[side][0]} ${formatNumber(count)} for ${formatNumber(each)} gp${count > 1 ? ` each, ${formatGp(count * each)} in all` : ''}`;
+  const when = undated ? null : readDay(day, today);
+  return when === null ? of : `${of}, on ${dayWords(when)}`;
 }
 
 function form(item, state, today) {
   const draft = draftOf(item, state);
   const at = (field) => problemAt(state, item.key, field);
   const side = (name, label) => html`<button type="button" class="setup-seg" id="gear-side-${name}" data-action="gear-side" data-side="${name}" aria-pressed="${String(draft.side === name)}">${label}</button>`;
-  const text = (id, label, value, problem, mode) => html`<label class="gear-field">${label}<input type="text" inputmode="${mode}" class="input-full" id="${id}" data-input="${id}" data-enter="gear-record" autocomplete="off" spellcheck="false" value="${value}">${problem}</label>`;
+  const text = (id, label, value, problem, mode, more = '') => html`<label class="gear-field">${label}<input type="text" inputmode="${mode}" class="input-full" id="${id}" data-input="${id}" data-enter="gear-record" autocomplete="off" spellcheck="false" value="${value}"${more}>${problem}</label>`;
   return html`<div class="gear-add-record"><h3 class="gear-sub">Add a purchase or a sale</h3><div class="gear-form"><div class="setup-modes gear-side" role="group" aria-label="Bought or sold">${side('buy', 'Bought')}${side('sell', 'Sold')}</div>${
     text('gear-quantity', 'Quantity', draft.quantity, at('quantity'), 'numeric')
-  }${text('gear-each', 'Price each (gp)', draft.price, at('price'), 'decimal')}<label class="gear-field">Day<input type="date" class="input-full" id="gear-day" data-input="gear-day" data-enter="gear-record" min="${FIRST_DAY}" max="${today}" value="${draft.undated ? '' : draft.day}"${draft.undated ? html` disabled` : ''}>${at('day')}</label>${
+  }${text('gear-each', 'Price each (gp)', draft.price, at('price'), 'decimal')}${
+    text('gear-day', 'Day', draft.undated ? '' : draft.day, at('day'), 'text', draft.undated ? html` disabled` : html` placeholder="5 Sep 2026"`)
+  }${
     button('gear-record', 'Add', { primary: true })
-  }</div><div class="gear-form-note"><label class="gear-check"><input type="checkbox" id="gear-undated" data-input="gear-undated"${draft.undated ? html` checked` : ''}> I don't remember when</label><span class="gear-hint" id="gear-read">${readBack(draft)}</span></div>${at('form')}</div>`;
+  }</div><div class="gear-form-note"><label class="gear-check"><input type="checkbox" id="gear-undated" data-input="gear-undated"${draft.undated ? html` checked` : ''}> I don't remember when</label><span class="gear-hint" id="gear-read">${readBack(draft, today)}</span></div>${at('form')}</div>`;
 }
 
 // --- the card -------------------------------------------------------------------------------------
 
 // What the records leave open.
 function remarks({ cost, qty }) {
-  const { known, unaccounted, inTrades } = cost;
+  const { known, unaccounted, onTheWay, inTrades } = cost;
   return [
-    unaccounted > 0 && `Your records show ${formatNumber(known + unaccounted)} bought, ${qty === 0 ? 'and you have none now' : `you have ${formatNumber(qty)}. The newest ones count`}.`,
+    onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when GearScape last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
+    unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but you have ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}.`,
     known > 0 && known < qty && `What you paid is known for ${formatNumber(known)} of ${formatNumber(qty)}.`,
     inTrades && 'You recorded this in My Trades. It counts here with premium.',
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);

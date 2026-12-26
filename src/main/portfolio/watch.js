@@ -31,7 +31,7 @@ function dayAt(ms) {
 
 const isFar = (a, b) => a !== b && (a === null || b === null || Math.abs(a - b) >= BEHIND_XP);
 const isBehind = (stored, save) => stored === null || stored.day !== save.day || stored.otherDay !== save.otherDay
-  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other) || stored.worlds.join() !== save.worlds.join();
+  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other);
 
 // Whether the snapshot of that world and time follows on `last`, { world, at } or null. An unknown world is never the
 // same one.
@@ -54,7 +54,7 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   // account id → what this run knows of it:
   //   turn: settles when the snapshot before is done with.
   //   save: what is known of the account's own save (save.js), undefined until its file was read.
-  //   last: { world, own }, whose save the snapshot before was of, or null.
+  //   last: { world, at, own }, whose save the newest snapshot was of that could be told, or null.
   //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
   //     they answered.
   //   strangeAt: the time of the newest thing seen of another save.
@@ -111,28 +111,28 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
 
   // Without the hiscores a League can pass for the account, and the account for a League. So what was made of the
   // snapshots until they answered is judged anew, from where it started. What was written down meanwhile stays.
-  function heedHiscores(held, leastXp) {
-    if (leastXp === null) {
+  function heedHiscores(held, hiscores) {
+    if (hiscores === null) {
       held.unsure ??= { save: held.save };
     } else if (held.unsure !== null) {
       Object.assign(held, { save: held.unsure.save, last: null, unsure: null });
     }
   }
 
-  async function take(account, held, { timestamp: at, live }, told) {
+  async function take(account, held, { timestamp: at, live }, hiscores) {
     const day = Number.isSafeInteger(at) ? dayAt(at) : null;
     if (day === null) return;
 
     // Without its file it cannot be told whose save this is, and nothing of another one may be written down.
     if (!(await knowsSave(account, held))) return;
-    // The first save that is seen would be taken for the account's own, and the hiscores tell in a moment whether it is.
-    if (told === undefined && held.save === null) return;
-    const leastXp = told ?? null;
-    heedHiscores(held, leastXp);
-    const { own, known } = sameSave(held.save, { xp: live.xp, world: live.world, day, least: leastXp }, held.last);
+    heedHiscores(held, hiscores);
+    // The save stays the same as long as the player stays in the world. After a break it may be another one there.
+    const before = goesOn(held.last, live.world, at) ? held.last.own : null;
+    const { own, known } = sameSave(held.save, { xp: live.xp, skills: live.skills, day, at, hiscores }, before);
     held.save = known;
-    if (live.xp !== null) held.last = { world: live.world, own };
-    if (!own) {
+    if (live.xp !== null && own !== null) held.last = { world: live.world, at, own };
+    // What may be of another save is treated as if it were.
+    if (own !== true) {
       held.exchange = null;
       held.strangeAt = Math.max(at, ...Object.values(containersOf(account.sections, 0)).map((container) => container.at));
       await changeUse(account, (use) => withSave(use, use, known));
@@ -165,14 +165,14 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   }
 
   // account: as the store has it with this snapshot in it. snapshot: as parseExporterSnapshot() gives it
-  // (sync/exporter.js). leastXp: the experience the account has at least by the hiscores, null where they were asked and
-  // gave nothing, or are not asked for this account; undefined while they are still to be asked.
+  // (sync/exporter.js). hiscores: { xp, skills, at }, the experience they gave for the account and when they answered
+  // (save.js), or null where they were asked and gave nothing.
   // → a promise, settled once all of it is on disk that could be. It rejects only with a mistake in the code.
-  function seen(account, snapshot, { leastXp }) {
+  function seen(account, snapshot, { hiscores }) {
     const held = heldOf(account.id);
     held.setups = snapshot.live.setups;
     held.leftOut = snapshot.live.leftOut;
-    const run = held.turn.then(() => take(account, held, snapshot, leastXp));
+    const run = held.turn.then(() => take(account, held, snapshot, hiscores));
     held.turn = run.catch(() => {}); // whoever called is told; the snapshots behind it go on
     return run;
   }
@@ -184,5 +184,8 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   // are turned off in the plugin: without all three no day of use is noted. null where no snapshot was seen.
   const leftOut = (accountId) => accounts.get(accountId)?.leftOut ?? null;
 
-  return { seen, setupsOf, leftOut };
+  // → whether the newest snapshot of this run was taken for another save than the account's own: nothing of it is recorded.
+  const isOther = (accountId) => accounts.get(accountId)?.last?.own === false;
+
+  return { seen, setupsOf, leftOut, isOther };
 }

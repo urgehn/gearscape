@@ -85,13 +85,14 @@ export async function fetchHiscores(http, rsn, now) {
   return { rsn, sections };
 }
 
-// The total experience a partial of fetchHiscores() says the player has at least: that of "Overall", or of the skills
-// that are ranked where it is not. null when it says nothing of it.
-export function totalXpOf({ sections }) {
-  const { overall, ...skills } = sections.skills?.value ?? {};
-  if ((overall?.xp ?? null) !== null) return overall.xp;
-  const ranked = Object.values(skills).map(({ xp }) => xp).filter((xp) => xp !== null);
-  return ranked.length > 0 ? ranked.reduce((sum, xp) => sum + xp, 0) : null;
+// The experience a partial of fetchHiscores() says the player has at least: { xp, skills }, that in all and { [skill]: xp } of
+// the skills that are ranked. In all it is that of "Overall", or of those skills where that is not ranked. null when it says
+// nothing of it.
+export function experienceOf({ sections }) {
+  const { overall, ...rows } = sections.skills?.value ?? {};
+  const ranked = Object.entries(rows).filter(([, { xp }]) => xp !== null).map(([name, { xp }]) => [name, xp]);
+  const xp = overall?.xp ?? (ranked.length > 0 ? ranked.reduce((sum, [, each]) => sum + each, 0) : null);
+  return xp === null ? null : { xp, skills: Object.fromEntries(ranked) };
 }
 
 // The mode tables answer 404 for an account that is not of that mode, so the first table that

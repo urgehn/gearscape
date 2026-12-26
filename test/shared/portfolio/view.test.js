@@ -25,7 +25,7 @@ const VIEW_KEYS = [
   'accountId', 'today', 'bank', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'bankAgeMs', 'unread',
 ];
 const ITEM_KEYS = ['itemId', 'value', 'high', 'spent', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
-const COST_KEYS = ['known', 'missing', 'unaccounted', 'total', 'average', 'sources', 'inTrades'];
+const COST_KEYS = ['known', 'missing', 'unaccounted', 'onTheWay', 'total', 'average', 'realized', 'soldUnknown', 'sources', 'inTrades'];
 const TOTAL_KEYS = ['value', 'paid', 'paidItems', 'worth', 'change', 'realized', 'worn', 'idle', 'missing', 'high'];
 
 describe('what the answer holds, and for whom', () => {
@@ -44,7 +44,8 @@ describe('what the answer holds, and for whom', () => {
 
     expect(view.bank).toBe(given.bank);
     expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, bankAgeMs: DAY_MS, unread: [] });
-    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [] });
+    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [], otherSave: false });
+    expect(portfolioView({ ...given, leftOut: ['combat'], otherSave: true }).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave: true });
   });
 
   it('with premium an item has its cost, its price movement and what to make of it', () => {
@@ -52,7 +53,7 @@ describe('what the answer holds, and for whom', () => {
 
     expect(items['scythe of vitur']).toMatchObject({
       itemId: SCYTHE_EMPTY, value: 500 * M, high: true, spent: false, mark: null,
-      cost: { known: 1, missing: 0, unaccounted: 0, total: 450 * M, average: 450 * M, sources: ['trade'], inTrades: false },
+      cost: { known: 1, missing: 0, unaccounted: 0, onTheWay: 0, total: 450 * M, average: 450 * M, realized: null, soldUnknown: 0, sources: ['trade'], inTrades: false },
       bought: { gp: 50 * M, share: 50 / 450, tone: 'up' }, month: { gp: 100 * M, share: 0.25, tone: 'up' },
     });
     expect(Object.keys(items['abyssal whip'].cost)).toEqual(COST_KEYS);
@@ -206,6 +207,50 @@ describe('gear that was there before an offer for more of it', () => {
   });
 });
 
+describe('gear of which some was sold', () => {
+  const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+  const costOf = (over) => viewOf(held, over).items['dragon claws'].cost;
+  // Two for 40M each, and one sold for 50M, less 1M tax.
+  const book = bookOf(['buy', CLAWS, 2, 40 * M, ago(50)], ['sell', CLAWS, 1, 50 * M, ago(20)]);
+
+  it('says what that earned, beside what the one that is there cost', () => {
+    expect(costOf({ book })).toMatchObject({ known: 1, missing: 0, total: 40 * M, realized: 9 * M, soldUnknown: 0, onTheWay: 0 });
+  });
+
+  it('says of how many it is not known', () => {
+    expect(costOf({ book: bookOf(['sell', CLAWS, 2, 50 * M, ago(20)]) })).toMatchObject({ known: 0, missing: 1, realized: null, soldUnknown: 2 });
+  });
+
+  it('does not take what is on its way to the bank for one that is gone', () => {
+    const more = { ...book, offers: [offerOf(CLAWS, 1, 30 * M, TODAY)] };
+    expect(costOf({ book: more, use: usedOf({ [CLAWS]: {} }) })).toMatchObject({ known: 1, total: 40 * M, onTheWay: 1, unaccounted: 0 });
+  });
+
+  it('leaves out without premium what a trade of My Trades earned', () => {
+    const { trades: [sold] } = addFill({ version: 1, trades: [tradeOf(CLAWS, 1, 38 * M, ago(30), { closed: false })] }, `t${CLAWS}`, 'sell', { quantity: 1, price: 40 * M, at: NOW }, { now: NOW, id: 's' }).ledger;
+    expect(costOf({ trades: [sold] }).realized).toBe(1_200_000); // less 800K tax
+    expect(costOf({ trades: [sold], access: 'free' }).realized).toBeNull();
+  });
+});
+
+describe('what a sale would bring beside what was paid', () => {
+  // One of the claws brings 39.5M now, less 790K tax.
+  const gainOf = (book) => portfolioItem(givenFor({ bank: [[CLAWS, 2]], inventory: [], equipment: [] }, { book }), 'dragon claws').sale.gain;
+
+  it('is what is left of the average price after tax, and the part of it', () => {
+    expect(gainOf(bookOf(['buy', CLAWS, 1, 30 * M, ago(50)]))).toEqual({ gp: 8_710_000, share: 8_710_000 / (30 * M) });
+    expect(gainOf(bookOf(['buy', CLAWS, 1, 30 * M, ago(50)], ['buy', CLAWS, 1, 50 * M, ago(40)]))).toEqual({ gp: -1_290_000, share: -1_290_000 / (40 * M) });
+  });
+
+  it('is in whole gp', () => {
+    expect(gainOf(bookOf(['buy', CLAWS, 1, 30 * M, ago(50)], ['buy', CLAWS, 1, 30 * M + 1, ago(40)])).gp).toBe(8_710_000); // less half a gp
+  });
+
+  it('is not known where nothing is known of what was paid', () => {
+    expect(gainOf(bookOf())).toBeNull();
+  });
+});
+
 describe('gear that was not seen in use', () => {
   const held = { bank: [[CLAWS], [ARROW, 1000], [WEBWEAVER], [PICKAXE], [SCIMITAR]], inventory: [], equipment: [] };
   const use = usedOf({ [CLAWS]: {}, [ARROW]: {}, [WEBWEAVER]: {}, [PICKAXE]: {}, [SCIMITAR]: {} });
@@ -302,6 +347,11 @@ describe('worth a look', () => {
       { key: 'dragon claws', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' },
       { key: 'berserker ring', why: 'Last seen with you in a fight on 23 Nov 2026.' },
     ]);
+  });
+
+  it('without premium counts from when GearScape watched, where the gear was there before', () => {
+    const early = { ...use, items: { ...use.items, [SCYTHE]: { ...use.items[SCYTHE], first: ago(60) } } };
+    expect(viewOf(held, { use: early, access: 'free' }).look[0]).toEqual({ key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' });
   });
 
   it('leaves out without premium too what the player keeps', () => {
@@ -434,7 +484,7 @@ describe('one item', () => {
     expect(item).toMatchObject({
       accountId: 'hash:1', name: 'Scythe of Vitur', slot: 'weapon', qty: 1, locations: ['bank'], counts: { bank: 1 }, price: 500 * M,
       needs: [{ activityId: 'boss:zulrah', name: 'Zulrah', how: 'worn', wanted: 'focus' }], saved: ['Zulrah'],
-      sale: { sell: 495 * M, tax: 5 * M, net: 490 * M, buyBack: 505 * M, ageMs: HOUR },
+      sale: { sell: 495 * M, tax: 5 * M, net: 490 * M, gain: { gp: 40 * M, share: 40 / 450 }, buyBack: 505 * M, ageMs: HOUR },
       history: [{ kind: 'trade', side: 'buy', quantity: 1, price: 450 * M }],
       chart: { itemId: SCYTHE_EMPTY, lookback: '6m' }, // bought 30 days ago, a day more than the last 30 days are sure to hold
     });

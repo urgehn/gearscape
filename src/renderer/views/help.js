@@ -50,7 +50,7 @@ const FAQ = [
   },
   {
     q: html`How does GearScape know what I paid?`,
-    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, so add that one yourself. If you place the very same order again after a restart, GearScape can take it for the first one. Ironman accounts see value and use only.`,
+    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. Ironman accounts see value and use only.`,
   },
   {
     q: html`How does it know which gear I use?`,
@@ -58,11 +58,15 @@ const FAQ = [
   },
   {
     q: html`What does Bank read from RuneLite?`,
-    a: html`The file that the plugin Account Data Exporter writes: your bank, inventory, worn gear and storage, your Grand Exchange offers, whether you're in a fight, your total experience and world, and your saved setups. The last two numbers tell a League or a beta world apart from your own save. GearScape only reads that file.`,
+    a: html`The file that the plugin Account Data Exporter writes: your bank, inventory, worn gear and storage, your Grand Exchange offers, whether you're in a fight, your experience and world, and your saved setups. The experience, held against your hiscores, tells a League or a beta world apart from your own save. GearScape never changes that file.`,
   },
   {
     q: html`Where does my data go?`,
-    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress. Trades you write down in GE Trading stay there too. What you paid for gear is in the folder <strong>portfolio</strong> and the days you used it in <strong>gear-use</strong>, both in %APPDATA%\\GearScape. Of your use it keeps only the days, never times or places.`,
+    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress. It looks up your levels on the hiscores by your name, and gets setups and prices from the OSRS Wiki.`,
+  },
+  {
+    q: html`What does GearScape keep about my gear, and can I delete it?`,
+    a: html`It keeps three folders in %APPDATA%\\GearScape, with a file for each account. <strong>portfolio</strong> has what you paid and sold for, the offers it saw for gear and when, and what you marked. <strong>gear-use</strong> has the days it saw your gear in use: only the days, never times or places. That file also has the account's total experience and the day it was last seen, and the same for a League or beta world, so the two aren't mixed up. Those are kept even with the days turned off. <strong>trades</strong> has what you wrote down in GE Trading. To delete any of it, close GearScape, then delete the folder, or an account's file in it and the .bak file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.`,
   },
 ];
 

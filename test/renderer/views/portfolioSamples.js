@@ -22,9 +22,9 @@ export const stretch = (from) => Array.from({ length: from + 1 }, (_, i) => ago(
 
 const NEW_USE = Object.freeze({
   state: 'unknown', lacks: 'new', first: null, lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0, watchedDays: 0, foughtDays: 0,
-  windowWatched: 0, windowFights: 0, thin: true, seenBefore: false, bankReads: 0,
+  windowWatched: 0, windowFights: 0, thin: true, seenBefore: false, bankReads: 0, watchedSince: ago(40),
 });
-const NO_COST = Object.freeze({ known: 0, unaccounted: 0, total: null, average: null, sources: [], inTrades: false });
+const NO_COST = Object.freeze({ known: 0, unaccounted: 0, onTheWay: 0, total: null, average: null, realized: null, soldUnknown: 0, sources: [], inTrades: false });
 const NO_TOTALS = Object.freeze({ paid: null, paidItems: 0, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
 
 // The portfolio of an account of which nothing was noted and nothing recorded, with this Bank view in it. items: { [key]: the fields that differ }.
@@ -40,7 +40,7 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
   const at = bank.sources.find(({ section }) => section === 'bank')?.at ?? null;
   return {
     accountId: bank.accountId, today: TODAY, bank, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
-    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [] },
+    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [], otherSave: false },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
     totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, look: [], past: [], month: 'off', needs: 'off', bankAgeMs: at === null ? null : NOW - at, unread: [], ...over,

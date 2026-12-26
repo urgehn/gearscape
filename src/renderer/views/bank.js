@@ -3,7 +3,7 @@
 // the BankView); the parts that draw it are in components/portfolio. From top to bottom: what it is all worth, what is not
 // known, what may be worth a look, the search with the order and the filters, and the gear in the sections of its slots.
 // The page of one item stands in place of all that. Where the data came from is said by a chip only where it is older than
-// a day: the Sources panel of the top bar lists it always.
+// a day, and not of the bank while a notice says it: the Sources panel of the top bar lists it always.
 import '../styles/blocks.css';
 import '../styles/bank.css';
 import '../styles/portfolio.css';
@@ -14,10 +14,10 @@ import { connectPointer } from '../components/getConnected.js';
 import { gearList } from '../components/portfolio/card.js';
 import { ACCOUNT_FIELDS, GEAR_ACTIONS, GEAR_INPUTS, closedGear } from '../components/portfolio/handlers.js';
 import { itemPage } from '../components/portfolio/itemPage.js';
-import { limits } from '../components/portfolio/limits.js';
+import { limits, limitsLabel } from '../components/portfolio/limits.js';
 import { filterCounts, filterLabel, filterOf, sortOf, sortsOf } from '../components/portfolio/list.js';
 import { missingPrices } from '../components/portfolio/missingPrices.js';
-import { BANK_UNKNOWN_TEXT, BANK_UNKNOWN_TITLE, notices, recording, statusLine, summary, worthALook } from '../components/portfolio/overview.js';
+import { BANK_UNKNOWN_TEXT, BANK_UNKNOWN_TITLE, isOldBank, notices, recording, statusLine, summary, worthALook } from '../components/portfolio/overview.js';
 import { pastGear } from '../components/portfolio/past.js';
 import { smokeGear } from '../components/portfolio/smoke.js';
 import { labelOf, problemText } from '../components/portfolio/words.js';
@@ -43,15 +43,17 @@ function controls(view, state) {
   const filters = Object.entries(counts).map(([name, count]) =>
     html`<button type="button" class="setup-seg filter-btn" id="gear-filter-${name}" data-action="gear-filter" data-filter="${name}" aria-pressed="${name === filter ? 'true' : 'false'}">${filterLabel(name, view)}${count === null ? '' : html` <span class="gear-count">${formatNumber(count)}</span>`}</button>`);
   return html`<div class="bank-bar"><input type="search" class="input-full" data-input="filter" placeholder="Search gear by name"
-        aria-label="Search gear by name" autocomplete="off" spellcheck="false" value="${typeof state.filter === 'string' ? state.filter : ''}"><div class="boss-sort" role="group" aria-label="Order of the gear"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${orders}</div></div></div><div class="gear-filters" role="group" aria-label="Which gear is shown">${filters}</div>`;
+        aria-label="Search gear by name" autocomplete="off" spellcheck="false" value="${typeof state.filter === 'string' ? state.filter : ''}"><div class="boss-sort" role="group" aria-label="Order of the gear"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${orders}</div></div></div><div class="gear-filters" role="group" aria-label="Which gear is shown">${filters}<button type="button" class="link gear-to-limits" id="gear-to-limits" data-action="gear-limits">${limitsLabel(view)}</button></div>`;
 }
 
 // What was asked for and is about no item of this account: another one is open by now.
 const pageProblem = ({ gearProblem }) => (gearProblem?.field === 'page' ? html`<div class="note-box" role="alert">${problemText(gearProblem.code)}</div>` : '');
 
 function page(view, state) {
-  // A container whose data is older than a day says so; the Sources panel says it of all.
+  // A container whose data is older than a day says so; the Sources panel says it of all. Of a bank that is older still there is
+  // a notice.
   const chips = view.bank.sources
+    .filter((source) => source.section !== 'bank' || !isOldBank(source, state.now))
     .map((source) => staleChip({ label: labelOf(CONTAINER_LABELS, source.section), source: source.source, at: source.at }, state.now))
     .filter((chip) => chip !== '');
   return html`<div class="stack">

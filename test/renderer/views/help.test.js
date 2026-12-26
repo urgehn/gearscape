@@ -1,6 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import help from '../../../src/renderer/views/help.js';
+
+// The README as running text: without the ends of its lines and its marks for bold text and names.
+const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ').replace(/[*`]/g, '');
+// The answer to a question, as it is read.
+const answerTo = (markup, question) => {
+  const [, answer] = markup.split(`<summary class="faq-q">${question}</summary><p class="faq-a">`);
+  return answer.slice(0, answer.indexOf('</p>')).replace(/<\/?strong>/g, '');
+};
 
 describe('the Help view', () => {
   const markup = toString(help.render(null, { now: 0 }));
@@ -37,8 +46,12 @@ describe('the Help view', () => {
 
   it('says how GearScape knows what was paid and what is used, and what it cannot see', () => {
     expect(markup).toContain('How does GearScape know what I paid?');
-    expect(markup).toContain('while GearScape is closed isn\'t seen');
-    expect(markup).toContain('take it for the first one');
+    const paid = answerTo(markup, 'How does GearScape know what I paid?');
+    expect(paid).toContain('while GearScape is closed isn\'t seen');
+    // The same order again (shared/portfolio/book.js): the slots look empty for a moment after a login.
+    expect(paid).toContain('within a few minutes or after a restart');
+    expect(paid).toContain('taken for the first one');
+    expect(paid).toContain('Add what\'s missing yourself');
     expect(markup).toContain('How does it know which gear I use?');
     expect(markup).toContain('nothing is seen on mobile');
     // How to turn it off, by the words of the page, and what is noted all the same.
@@ -47,10 +60,25 @@ describe('the Help view', () => {
   });
 
   it('says what Bank reads from the plugin, and where the files are', () => {
-    for (const text of ['Account Data Exporter', 'worn gear', 'storage', 'Grand Exchange offers', 'in a fight', 'total experience', 'world', 'saved setups']) expect(markup).toContain(text);
+    const read = answerTo(markup, 'What does Bank read from RuneLite?');
+    for (const text of ['Account Data Exporter', 'worn gear', 'storage', 'Grand Exchange offers', 'in a fight', 'experience', 'world', 'saved setups', 'hiscores', 'League']) expect(read).toContain(text);
     expect(markup).toContain('%APPDATA%\\GearScape');
-    expect(markup).toContain('<strong>portfolio</strong>');
-    expect(markup).toContain('<strong>gear-use</strong>');
+    for (const folder of ['portfolio', 'gear-use', 'trades']) expect(markup).toContain(`<strong>${folder}</strong>`);
+  });
+
+  // The file of the days also holds what tells another save from the account's own (shared/portfolio/save.js), which is noted
+  // whether or not the days are.
+  it('says all that is kept, what the switch leaves on, and how to delete it', () => {
+    const kept = answerTo(markup, 'What does GearScape keep about my gear, and can I delete it?');
+    for (const text of ['only the days, never times or places', 'total experience', 'the day it was last seen', 'League', 'even with the days turned off']) expect(kept).toContain(text);
+    for (const text of ['close GearScape', '.bak', 'Removing an account in GearScape leaves these files']) expect(kept).toContain(text);
+  });
+
+  it('says in the README what it says here of the files, and which hosts are asked for what', () => {
+    for (const text of ['portfolio', 'gear-use', 'trades', '%APPDATA%\\GearScape', 'only the days, never times or places', 'total experience', 'the day it was last seen', 'even with the days turned off', 'close GearScape', '.bak', 'Removing an account in GearScape leaves these files']) expect(readme).toContain(text);
+    for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
+    // Nobody's own folder.
+    for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
   });
 
   it('carries the Jagex disclaimer verbatim', () => {
@@ -66,8 +94,8 @@ describe('the Help view', () => {
 describe('the Help view header and FAQ', () => {
   const markup = toString(help.render(null, { now: 0 }));
 
-  it('opens with a section header and keeps all thirteen FAQ items', () => {
+  it('opens with a section header and keeps all fourteen FAQ items', () => {
     expect(markup).toContain('<div class="section-header"><div class="section-title">Help</div><div class="section-desc">');
-    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(13);
+    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(14);
   });
 });

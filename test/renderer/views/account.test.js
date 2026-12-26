@@ -495,7 +495,7 @@ describe('the account menu of the head', () => {
 
   it('asks in the menu whether to remove an account while the question is open, also while no account is shown', () => {
     const asking = { shared: { folds: { accounts: true } }, removing: 'rsn:iron tester' };
-    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.</div>';
+    const question = '<div class="account-confirm-text" id="account-confirm-text">Remove <strong>Iron Tester</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, and the days you used your gear, stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>';
 
     expect(render(accountData(), asking)).toContain(question);
     expect(render(accountData({ active: null, sync: syncState({ activeId: null, reason: 'none' }) }), { removing: 'rsn:iron tester' })).toContain(question);

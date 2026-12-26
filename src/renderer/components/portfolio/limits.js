@@ -41,7 +41,11 @@ function typedField({ id, key, label, show, problem }, settings, { limitDraft = 
   return html`<label class="gear-field">${label}<input type="text" inputmode="decimal" class="input-full" id="${id}" data-input="${id}" data-enter="gear-limits-apply"${wrong ? html` aria-invalid="true" aria-describedby="${id}-error"` : ''} autocomplete="off" spellcheck="false" value="${limitDraft[key] ?? show(settings[key])}">${wrong ? html`<span class="form-error" id="${id}-error" role="alert">${problem}</span>` : ''}</label>`;
 }
 
-export function limits({ settings, premium }, state) {
+// An account without premium has no alerts.
+export const limitsLabel = ({ premium }) => (premium ? 'Limits and alerts' : 'Limits');
+
+export function limits(view, state) {
+  const { settings, premium } = view;
   const [minValue, ...moves] = FIELDS.map((field) => (premium || !field.isAlert ? typedField(field, settings, state) : ''));
   const days = html`<label class="gear-field">Not seen in use after<select class="input-full" id="gear-idle-days" data-input="gear-idle-days">${IDLE_DAYS.map((count) => html`<option value="${count}"${count === settings.idleDays ? html` selected` : ''}>${count} days</option>`)}</select></label>`;
   const alerts = premium
@@ -51,6 +55,6 @@ export function limits({ settings, premium }, state) {
       check('gear-alert-unused', "When valuable gear isn't seen in use any more", settings.alertUnused),
     ]}</div><div class="gear-form">${moves}</div></div>`
     : '';
-  const body = html`<div class="gear-limit-group"><div class="gear-checks">${check('gear-watch', 'Note which days I use my gear', settings.watch)}</div><p class="gear-hint">GearScape looks at what you wear, and at what you carry in a fight. It keeps the days only, on this computer.</p><div class="gear-form">${minValue}${days}</div></div>${alerts}<div>${button('gear-limits-apply', 'Apply', { small: true, primary: true })}</div>`;
-  return fold('gearLimits', premium ? 'Limits and alerts' : 'Limits', foldOpen(state, 'gearLimits'), html`<div class="card gear-limits">${body}</div>`, 'gear-fold');
+  const body = html`<div class="gear-limit-group"><div class="gear-checks">${check('gear-watch', 'Note which days I use my gear', settings.watch)}</div><p class="gear-hint">GearScape looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.</p><div class="gear-form">${minValue}${days}</div></div>${alerts}<div>${button('gear-limits-apply', 'Apply', { small: true, primary: true })}</div>`;
+  return fold('gearLimits', limitsLabel(view), foldOpen(state, 'gearLimits'), html`<div class="card gear-limits">${body}</div>`, 'gear-fold');
 }

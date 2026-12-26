@@ -123,7 +123,7 @@ describe('the controls of the menu', () => {
 // the menu itself, and the way to the accounts that were removed.
 describe('removing an account', () => {
   const REMOVE = /<button type="button" class="account-remove" id="account-remove-([\w-]+)" data-action="account-remove-ask" data-id="([^"]*)" aria-label="([^"]*)" title="([^"]*)"><svg [^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/button>/g;
-  const QUESTION = 'What you entered for it here (owned items, marks, setup choices) is deleted, and it stays hidden until you show it again in Settings.';
+  const QUESTION = 'It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, and the days you used your gear, stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.';
 
   it('gives each account a control that removes it, named for a screen reader, beside its way to choose it', () => {
     const markup = draw(data());

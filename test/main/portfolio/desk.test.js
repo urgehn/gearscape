@@ -153,8 +153,19 @@ describe('the prices of 30 days ago', () => {
 });
 
 describe('the needs of the account', () => {
-  it('are not waited for either: the page is told once when that try is over', async () => {
-    const { desk, state, emit } = await ready();
+  const ZULRAH = { activityId: 'boss:zulrah', name: 'Zulrah', slayer: false, how: 'worn', wanted: null };
+  // The needs while they are worked out again. → finish(): that is over, and those of now are there.
+  function renew(state, next = NO_NEED) {
+    let resolve;
+    state.needs = { state: 'renewing', needs: new Map([['dragon claws', [ZULRAH]]]), unchecked: [], done: new Promise((given) => { resolve = given; }) };
+    return () => {
+      state.needs = next;
+      resolve(true);
+    };
+  }
+
+  it('are not waited for either the first time: the page is told once when that try is over', async () => {
+    const { desk, state, emit, wait } = await ready();
     let finish;
     state.needs = { state: 'waiting', needs: null, unchecked: [], done: new Promise((resolve) => { finish = () => resolve(true); }) };
 
@@ -163,6 +174,7 @@ describe('the needs of the account', () => {
     await desk.item(ID, 'dragon claws');
     await settle();
     expect(emit).not.toHaveBeenCalled();
+    expect(wait).not.toHaveBeenCalled();
 
     state.needs = NO_NEED;
     finish();
@@ -171,22 +183,72 @@ describe('the needs of the account', () => {
     expect((await desk.view(ID)).look).toHaveLength(2);
   });
 
-  it('are shown as they were while they are worked out again, and the page is told once when that is over', async () => {
-    const { desk, state, emit } = await ready();
-    const zulrah = { activityId: 'boss:zulrah', name: 'Zulrah', slayer: false, how: 'worn', wanted: null };
-    let finish;
-    state.needs = { state: 'renewing', needs: new Map([['dragon claws', [zulrah]]]), unchecked: [], done: new Promise((resolve) => { finish = () => resolve(true); }) };
+  it('are waited for while they are worked out again, and nothing is said of it where the answer has the new ones', async () => {
+    const { desk, state, emit, wait } = await ready();
+    const finish = renew(state);
+    const answered = vi.fn((answer) => answer);
+    const asked = [desk.view(ID), desk.item(ID, 'dragon claws')].map((question) => question.then(answered));
+    await settle();
+    expect(answered).not.toHaveBeenCalled();
+    expect(wait.mock.calls).toEqual([[2000], [2000]]);
 
-    expect(await desk.view(ID)).toMatchObject({ needs: 'renewing', look: [], items: { 'scythe of vitur': { advice: { state: 'review' } } } });
-    expect((await desk.item(ID, 'dragon claws')).needs).toEqual([zulrah]);
+    finish();
+    const [view, claws] = await Promise.all(asked);
+    expect(view).toMatchObject({ needs: 'ready', items: { 'scythe of vitur': { advice: { state: 'sell' } } } });
+    expect(claws.needs).toEqual([]);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('are shown as they were where that takes longer than 2 seconds, and the page is told once when it is over', async () => {
+    const { desk, state, emit, runOut } = await ready();
+    const finish = renew(state);
+    const asked = [desk.view(ID), desk.item(ID, 'dragon claws')];
+    await settle();
+    runOut();
+
+    const [view, claws] = await Promise.all(asked);
+    expect(view).toMatchObject({ needs: 'renewing', look: [], items: { 'scythe of vitur': { advice: { state: 'review' } } } });
+    expect(claws.needs).toEqual([ZULRAH]);
     await settle();
     expect(emit).not.toHaveBeenCalled();
 
-    state.needs = NO_NEED;
     finish();
     await settle();
     expect(emit.mock.calls).toEqual([CHECKED]);
     expect(await desk.view(ID)).toMatchObject({ needs: 'ready', items: { 'scythe of vitur': { advice: { state: 'sell' } } } });
+  });
+
+  // The bank changed once more meanwhile.
+  it('are waited for once: a page is not held up by one change after the other', async () => {
+    const { desk, state, emit, wait } = await ready();
+    const finishSecond = renew(state);
+    const second = state.needs;
+    const finishFirst = renew(state, second);
+    const asked = desk.view(ID);
+    await settle();
+
+    finishFirst();
+    expect((await asked).needs).toBe('renewing');
+    expect(wait).toHaveBeenCalledTimes(1);
+    expect(emit).not.toHaveBeenCalled();
+    finishSecond();
+    await settle();
+    expect(emit.mock.calls).toEqual([CHECKED]);
+  });
+
+  it('are not waited for without looking again at who may see them', async () => {
+    const waitedBy = async (change) => {
+      const made = await ready();
+      const finish = renew(made.state);
+      const asked = made.desk.view(ID);
+      await settle();
+      change(made);
+      finish();
+      return asked;
+    };
+    expect(await waitedBy(({ state }) => { state.unlocked = false; })).toMatchObject({ premium: false, needs: 'off', items: { 'dragon claws': { advice: null } } });
+    expect(await waitedBy(({ accounts }) => accounts.delete(ID))).toBeNull();
   });
 
   it('say nothing to a page while there is no try to be over', async () => {
@@ -255,7 +317,13 @@ describe('one item', () => {
   it('says what the plugin leaves out of its snapshots', async () => {
     const { desk, state } = full();
     state.leftOut = ['combat'];
-    expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', leftOut: ['combat'] });
+    expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave: false });
+  });
+
+  it('says that RuneLite shows another save of the account', async () => {
+    const { desk, state } = full();
+    state.isOther = true;
+    expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', otherSave: true });
   });
 });
 
@@ -266,8 +334,54 @@ describe('writing down what was bought and sold', () => {
     const { desk, files } = full({ unlocked: false });
 
     expect(await desk.record(ID, purchase)).toEqual({ ok: true });
-    expect(files.book.content.entries.at(-1)).toEqual({ ...purchase, id: 'n1', tax: 0, recordedAt: NOW, counted: 'auto' });
+    expect(files.book.content.entries.at(-1)).toEqual({ ...purchase, id: 'n1', tax: 0, recordedAt: NOW, ofOwned: 1, counted: 'auto' });
     expect((await desk.view(ID)).items['dragon claws'].cost).toMatchObject({ known: 1, total: 38 * M });
+  });
+
+  it('gives a purchase to those of the gear whose price was not known, and a sale to none', async () => {
+    const { desk, files } = full({ held: { bank: [[SCYTHE], [CLAWS, 3]], inventory: [], equipment: [[WHIP]] }, book: bookOf(['buy', CLAWS, 1, 40 * M, ago(9)]) });
+    const ofOwned = async (over) => {
+      expect(await desk.record(ID, { ...purchase, ...over })).toEqual({ ok: true });
+      return files.book.content.entries.at(-1).ofOwned;
+    };
+
+    expect(await ofOwned({ quantity: 5 })).toBe(2);
+    expect(await ofOwned()).toBe(0);
+    expect(await ofOwned({ itemId: RAPIER, side: 'sell' })).toBe(0);
+    expect(await ofOwned({ itemId: WHIP, quantity: 3 })).toBe(1);
+    // It has none of these.
+    expect(await ofOwned({ itemId: RAPIER })).toBe(0);
+    // The charged scythe is the same gear, and its price is known from My Trades.
+    expect(await ofOwned({ itemId: SCYTHE_EMPTY })).toBe(0);
+  });
+
+  it('gives it to gear that only My Trades knows of where the account does not see that', async () => {
+    const { desk, files } = full({ unlocked: false });
+    await desk.record(ID, { ...purchase, itemId: SCYTHE_EMPTY });
+    expect(files.book.content.entries.at(-1).ofOwned).toBe(1);
+  });
+
+  // Two claws are there, and one was sold before their price was typed.
+  it('does not let an earlier sale use up what the ones that are there cost', async () => {
+    for (const day of [null, ago(2), ago(60)]) {
+      const { desk, state, accounts } = full({ held: { bank: [[CLAWS, 2]], inventory: [], equipment: [] }, book: bookOf(['sell', CLAWS, 1, 45 * M, ago(20)]) });
+      const cost = async () => (await desk.view(ID)).items['dragon claws'].cost;
+      await desk.record(ID, { ...purchase, quantity: 2, day });
+      expect(await cost(), String(day)).toMatchObject({ known: 2, missing: 0, total: 76 * M, realized: null, soldUnknown: 1 });
+
+      // Another one is sold: 50M, less 1M tax and the 38M it cost.
+      state.now += MINUTE;
+      await desk.record(ID, { ...purchase, side: 'sell', price: 50 * M, day: TODAY });
+      accounts.get(ID).sections.bank.value.items = [{ id: CLAWS, qty: 1 }];
+      expect(await cost(), String(day)).toMatchObject({ known: 1, missing: 0, total: 38 * M, realized: 11 * M, soldUnknown: 1 });
+    }
+  });
+
+  it('is kept also where the days of use or My Trades cannot be read', async () => {
+    const { desk, state, files } = full();
+    Object.assign(state.broken, { use: 'EACCES', ledger: 'EACCES' });
+    expect(await desk.record(ID, purchase)).toEqual({ ok: true });
+    expect(files.book.content.entries.at(-1).ofOwned).toBe(1);
   });
 
   it('takes the tax of a sale off by the rule of the item itself', async () => {

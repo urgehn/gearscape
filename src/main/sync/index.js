@@ -4,7 +4,7 @@
 // One cycle:
 //   1 RuneLite directory status       4 RuneLite window titles
 //   2 RuneLite config file            5 who is logged in, and the active account
-//   3 Account Data Exporter files     6 hiscores for the active account
+//   3 Account Data Exporter files     6 hiscores for the active account, and once for others that are played
 // Steps 1 to 5 read local files and are cheap, so they run on every cycle. Step 6 is the only
 // network access and is rate limited here. Each provider is isolated: its failure is recorded in
 // `providers.<name>.error` and the cycle carries on with the next one.
@@ -24,7 +24,7 @@ import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
 import { resolveActiveAccount } from './activeAccount.js';
 import { readExporterSnapshots } from './exporter.js';
-import { fetchHiscores, probeMode, totalXpOf } from './hiscores.js';
+import { experienceOf, fetchHiscores, probeMode } from './hiscores.js';
 import { readRuneliteConfig } from './runeliteConfig.js';
 import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from './runeliteDir.js';
 
@@ -70,10 +70,11 @@ function addressOf(account) {
   return address;
 }
 
-// onSnapshot(account, snapshot, { leastXp }): told of every snapshot of a logged-in account, once, after the store took it.
-// snapshot: as parseExporterSnapshot() gives it (exporter.js). leastXp: the total experience the hiscores gave for the
-// account when they last answered in this run; the account has at least that much. null where they were asked and gave
-// none, or are not asked for this account. undefined while they are still to be asked, so that who needs it can wait.
+// onSnapshot(account, snapshot, { hiscores }): told of every snapshot of a logged-in account, once, after the store took it and
+// after the hiscores were asked for the account in this run. They are for the one on screen and for those that are played;
+// the newest snapshot of any other waits until it is one of them. snapshot: as parseExporterSnapshot() gives it (exporter.js).
+// hiscores: { xp, skills, at }, the experience they last gave for the account in all and in each ranked skill, and when that
+// answer came. The account has had at least that much since. null where they gave none.
 export function createSync({
   settings,
   store,
@@ -127,9 +128,9 @@ export function createSync({
   let exporterOnline = []; // those of them that count as logged in now, see whoIsOnline()
   let windowsSeen = false; // the last window detection found at least one RuneLite window
   let windowOnline = []; // ids of accounts named in a RuneLite window title
-  const lookups = new Map(); // account id -> { okAt, error, retryAt, leastXp }: last hiscores lookup of this run
+  const lookups = new Map(); // account id -> { askedAt, okAt, error, retryAt, hiscores }: last hiscores lookup of this run
   const probes = new Map(); // account id -> { done, error }: last mode probe of this run
-  let untold = []; // { account, snapshot }[]: taken by the store, and not told to onSnapshot yet
+  const untold = new Map(); // account id -> its newest snapshot, taken by the store and not told to onSnapshot yet
   // Hidden account id -> the name RuneLite's config gives its hash, as of the last read of the
   // config: the name a hidden account was renamed to in the game, which nothing kept with it says.
   let hiddenRenames = new Map();
@@ -146,24 +147,26 @@ export function createSync({
   // Never waited for, and never rejects: what follows an account from snapshot to snapshot can write
   // files, and must neither break a cycle nor hold it up. The error of a file is logged by its code
   // alone, because its message names the path.
-  async function follow(account, snapshot, leastXp) {
+  async function follow(account, snapshot, hiscores) {
     try {
-      await onSnapshot(account, snapshot, { leastXp });
+      await onSnapshot(account, snapshot, { hiscores });
     } catch (error) {
       console.error('A snapshot was not followed:', error?.code ?? messageOf(error));
     }
   }
 
-  // Tells of the snapshots taken since the last time, once the active account is settled: that is the one the hiscores
-  // are asked for. A check looks for no windows, so another account it finds logged in may turn out to be the active one.
-  function tellSnapshots({ isCheck }) {
-    const leastXpOf = ({ id }) => {
-      if (lookups.has(id)) return lookups.get(id).leastXp;
-      return id === current.activeId || isCheck ? undefined : null;
-    };
-    const told = untold;
-    untold = [];
-    for (const { account, snapshot } of told) follow(account, snapshot, leastXpOf(account));
+  function keepUntold(id, snapshot) {
+    if (snapshot.timestamp >= (untold.get(id)?.timestamp ?? 0)) untold.set(id, snapshot);
+  }
+
+  // Tells of the snapshots taken since the last time, of each account the hiscores were asked for in this run. The others
+  // wait: the first save that is seen would be taken for the account's own, and it may be a League's.
+  function tellSnapshots() {
+    for (const [id, snapshot] of untold) {
+      if (!lookups.has(id)) continue;
+      untold.delete(id);
+      follow(store.get(id), snapshot, lookups.get(id).hiscores);
+    }
   }
 
   // settings.set() keeps a change in memory even when the file cannot be written, so a failed
@@ -181,6 +184,8 @@ export function createSync({
   async function followMerge(from, to) {
     if (lookups.has(from) && !lookups.has(to)) lookups.set(to, lookups.get(from));
     lookups.delete(from);
+    if (untold.has(from)) keepUntold(to, untold.get(from));
+    untold.delete(from);
     if (current.activeId === from) {
       current.activeId = to;
       send('account-changed', { activeId: to });
@@ -339,7 +344,7 @@ export function createSync({
         if (taken === null) continue;
         snapshotSeen.set(name, snapshot.timestamp);
         tally.applied += 1;
-        if (snapshot.loggedIn) untold.push({ account: taken.account, snapshot });
+        if (snapshot.loggedIn) keepUntold(taken.account.id, snapshot);
       } catch (error) {
         failure ??= error;
       }
@@ -417,24 +422,31 @@ export function createSync({
     await saveSettings({ lastActiveAccountId: resolved.id });
   }
 
+  // What the hiscores say of the experience in an answer that came right now, or null.
+  function heardIn(partial) {
+    const experience = partial === null ? null : experienceOf(partial);
+    return experience === null ? null : { ...experience, at: now() };
+  }
+
   // Fetches skills and kill counts for `account` when its stored activities are missing or 15
-  // minutes old. The timer (`onDemand` false) also waits after an attempt that left nothing to
-  // store: a minute after a failure, 15 minutes after an answer. A refresh the user asked for
-  // does not wait. Resolves to true when the hiscores were asked.
+  // minutes old, or when a snapshot waits for the first answer of this run (tellSnapshots()). The
+  // timer (`onDemand` false) also waits after an attempt that left nothing to store: a minute after
+  // a failure, 15 minutes after an answer. A refresh the user asked for does not wait. Resolves to
+  // true when the hiscores were asked.
   async function lookUp(account, onDemand) {
     const time = now();
     const last = lookups.get(account.id);
     const stored = account.sections.activities;
-    // A capture time in the future (the clock was set back) does not count as fresh.
+    // A time in the future (the clock was set back) does not count as fresh, nor as one to wait after.
     const fresh = stored !== undefined && time >= stored.at && time - stored.at < HISCORES_MAX_AGE_MS;
-    const waiting = !onDemand && last !== undefined && time < last.retryAt;
-    if (fresh || waiting) return false;
+    const waiting = !onDemand && last !== undefined && time >= last.askedAt && time < last.retryAt;
+    if ((fresh && !untold.has(account.id)) || waiting) return false;
 
-    const result = { okAt: last?.okAt ?? null, error: null, retryAt: time + HISCORES_RETRY_MS, leastXp: last?.leastXp ?? null };
+    const result = { askedAt: time, okAt: last?.okAt ?? null, error: null, retryAt: time + HISCORES_RETRY_MS, hiscores: last?.hiscores ?? null };
     try {
       const partial = await fetchHiscores(http, account.rsn, time);
+      result.hiscores = heardIn(partial) ?? result.hiscores;
       result.retryAt = time + HISCORES_MAX_AGE_MS; // the hiscores answered
-      result.leastXp = partial === null ? null : totalXpOf(partial);
       if (partial === null) {
         result.error = NOT_FOUND;
       } else if ((await applyToStore({ ...partial, ...addressOf(account) })) !== null) {
@@ -477,13 +489,23 @@ export function createSync({
     return true;
   }
 
-  // Hiscores for the active account only. Resolves to true when the hiscores were asked.
+  // Hiscores for the active account, and for each other one the exporter shows to be played right now, until they have
+  // answered for it once in this run. Resolves to true when the hiscores were asked.
   async function syncHiscores(onDemand) {
-    const account = store.get(current.activeId);
-    if (!account || account.rsn === '') return false;
-    const lookedUp = await lookUp(account, onDemand);
-    const probed = await probe(account, onDemand);
-    return lookedUp || probed;
+    const { activeId } = current;
+    const hasAnswered = (id) => lookups.has(id) && [null, NOT_FOUND].includes(lookups.get(id).error);
+    const others = exporterOnline.map(({ id }) => id).filter((id) => id !== activeId && !hasAnswered(id));
+    let asked = false;
+    const account = store.get(activeId);
+    if (account && account.rsn !== '') {
+      asked = await lookUp(account, onDemand);
+      if (await probe(account, onDemand)) asked = true;
+    }
+    for (const id of others) {
+      const other = store.get(id);
+      if (other !== null && (await lookUp(other, false))) asked = true;
+    }
+    return asked;
   }
 
   async function guarded(name, work) {
@@ -505,11 +527,12 @@ export function createSync({
     await syncWindows();
     whoIsOnline();
     await resolveActive();
-    tellSnapshots({ isCheck: false });
+    tellSnapshots();
     current.cycles += 1;
     // The local results go out before the network is asked, which can take many seconds.
     send('sync-status', state());
     if (await syncHiscores(onDemand)) {
+      tellSnapshots();
       current.providers.hiscores = hiscoresStatus();
       send('sync-status', state());
     }
@@ -563,7 +586,7 @@ export function createSync({
     await guarded('exporter', () => syncExporter(current.runelite.dir, tally));
     whoIsOnline();
     await resolveActive();
-    tellSnapshots({ isCheck: true });
+    tellSnapshots();
     if (tally.applied > 0 || current.activeId !== shown) send('sync-status', state());
   }
 
@@ -647,6 +670,7 @@ export function createSync({
       return { ok: false, error: 'network' };
     }
     if (partial === null) return { ok: false, error: 'not-found' };
+    const hiscores = heardIn(partial);
 
     // The hiscores were asked alongside whatever else was going on. The account is made, and
     // the active account settled, between two checks.
@@ -658,7 +682,7 @@ export function createSync({
       // A name the app already has an account for adds to that account, under its spelling.
       const known = store.findByRsn(name);
       const { account } = await applyToStore(known ? { ...partial, ...addressOf(known) } : partial);
-      lookups.set(account.id, { okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS, leastXp: totalXpOf(partial) });
+      lookups.set(account.id, { askedAt: time, okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS, hiscores });
       // Resolved first, and only then asked whether an account is shown. Until the first cycle of
       // a run has got that far, `current.activeId` is still null although the app is about to show
       // an account, the one it showed last: an account added in that moment would otherwise be
@@ -756,7 +780,8 @@ export function createSync({
 
   // Deletes the snapshot of `id` and what this run remembers of it, so that, shown again, it
   // starts from nothing: its exporter snapshot (by any of `names`) is applied anew, its hiscores
-  // asked anew. A snapshot that cannot be deleted is logged.
+  // asked anew. A snapshot that cannot be deleted is logged. The files of its purchases, its trades
+  // and its days of use are no part of it and stay on purpose: nobody could enter them again.
   async function forgetStored(id, names) {
     try {
       await store.remove(id);
@@ -765,6 +790,7 @@ export function createSync({
     }
     for (const name of names) snapshotSeen.delete(name);
     lookups.delete(id);
+    untold.delete(id);
     probes.delete(id);
   }
 

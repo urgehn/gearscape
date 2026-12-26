@@ -21,6 +21,7 @@ const ROPE = 954;
 const ANTIFIRE = 22209; // Extended super antifire(4)
 const DHAROKS_SET = 12877;
 const DRAGONFIRE_SHIELD = 11284;
+const ARENA_ROBE_TOP = 27193; // Ancestral robe top (Last Man Standing)
 const [BLOWPIPE, TWISTED_BOW, ARMADYL_CROSSBOW] = [12926, 20997, 11785];
 const CHECKED = 'portfolio-checked';
 
@@ -71,17 +72,19 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
     http: {}, cache: { get: async () => null, set: async () => {} }, now: () => clock.now, defs: Object.fromEntries(NAMES.map((name) => [name, { ttlMs: DAY, load: load(name) }])),
   });
   const settings = { more: {}, get: () => ({ ...DEFAULT_SETTINGS, ...settings.more }) };
-  const turns = { held: null };
+  // held: what a build waits for between its parts. late: whether the time is over at once that a page waits for one.
+  const turns = { held: null, late: false };
   const yieldImpl = vi.fn(() => turns.held ?? Promise.resolve());
+  const waitImpl = vi.fn(() => (turns.late ? Promise.resolve() : new Promise(() => {})));
   const emit = vi.fn();
   const engines = createEngines({
-    datasets, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, emit, now: () => clock.now,
+    datasets, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
     pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' },
-    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [] }, ...more,
+    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => false }, ...more,
   });
   const [{ id }] = accounts;
   return {
-    engines, portfolio: engines.portfolio, datasets, settings, clock, yieldImpl, turns, emit, id,
+    engines, portfolio: engines.portfolio, datasets, settings, clock, yieldImpl, waitImpl, turns, emit, id,
     put: (account) => stored.set(account.id, account),
     account: () => stored.get(id),
     // The first copy of every dataset.
@@ -102,6 +105,16 @@ const quietIn = ({ yieldImpl }) => vi.waitFor(async () => {
   await settle();
   expect(yieldImpl.mock.calls.length).toBe(before);
 }, { timeout: 20_000, interval: 5 });
+
+// Stops every build where it is, for longer than a page waits. → go on
+function holdUp({ turns }) {
+  let go;
+  Object.assign(turns, { late: true, held: new Promise((resolve) => { go = resolve; }) });
+  return () => {
+    turns.held = null;
+    go();
+  };
+}
 
 // An account whose needs are there, with nothing counted yet.
 async function made(options) {
@@ -184,16 +197,15 @@ describe('where the gear is needed', () => {
 describe('what is worked out again', () => {
   const account = () => holding({ quests: { 'Dragon Slayer II': 'IN_PROGRESS' }, activities: { Zulrah: 3 }, rlKillcount: { vorkath: 1 } });
   const inventory = (...items) => ({ inventory: { items } });
-  // Whether the needs were worked out anew once the page asked. It is told so, and once more when that is over.
+  // Whether the needs were worked out anew once the page asked. It has the new ones then, and there is nothing to tell it.
   async function isMadeAgain(all) {
     all.yieldImpl.mockClear();
     all.emit.mockClear();
     const { needs } = await all.portfolio.view(all.id);
     await quietIn(all);
     const isAgain = all.yieldImpl.mock.calls.length > 0;
-    expect(needs).toBe(isAgain ? 'renewing' : 'ready');
-    expect(all.emit.mock.calls).toEqual(isAgain ? [[CHECKED, { accountId: all.id }]] : []);
-    expect((await all.portfolio.view(all.id)).needs).toBe('ready');
+    expect(needs).toBe('ready');
+    expect(all.emit).not.toHaveBeenCalled();
     return isAgain;
   }
 
@@ -269,17 +281,33 @@ describe('what is worked out again', () => {
     expect(await namesOf(all)).toContain('Vorkath');
   });
 
-  it('is shown as before until the new one is there, which the page is told once', async () => {
+  // Last Man Standing hands out gear of its own. It is not in the list of gear, and a setup takes it for the real one all the same.
+  it('is all of it when something comes that is gear to a setup alone', async () => {
+    const placesOf = async ({ portfolio, id }) => (await portfolio.item(id, "ahrim's robetop")).needs.length;
+    const all = await made({ accounts: [holding({ skills: allAt(95) })] });
+    const before = await placesOf(all);
+
+    all.put(again(all.account(), inventory({ id: ARENA_ROBE_TOP, qty: 1 })));
+    expect(await isMadeAgain(all)).toBe(true);
+    expect(await placesOf(all)).toBeLessThan(before);
+  });
+
+  it('is shown as before where it takes longer than 2 seconds, and the page is told once when it is there', async () => {
     const all = await made({ accounts: [account()] });
     all.settings.more = { portfolio: { ...DEFAULT_SETTINGS.portfolio, minValue: 1 } };
     const whip = await all.portfolio.item(all.id, 'abyssal whip');
     expect(whip.needs.length).toBeGreaterThan(0);
     all.put(again(all.account(), inventory({ id: CLAWS, qty: 1 })));
 
+    expect(all.waitImpl).not.toHaveBeenCalled();
+    const go = holdUp(all);
     const claws = await all.portfolio.item(all.id, 'dragon claws');
+    expect(all.waitImpl.mock.calls).toEqual([[2000]]);
     expect(claws.needs).toEqual([]);
     expect(claws.advice.missing).toContain('Which bosses need it is being checked again.');
     expect((await all.portfolio.item(all.id, 'abyssal whip')).needs).toEqual(whip.needs);
+    expect(all.emit).not.toHaveBeenCalled();
+    go();
     await overIn(all);
     expect(all.emit.mock.calls).toEqual([[CHECKED, { accountId: all.id }]]);
     expect((await all.portfolio.item(all.id, 'dragon claws')).needs.length).toBeGreaterThan(0);
@@ -304,10 +332,12 @@ describe('what is worked out again', () => {
       expect(before.needs).toBe('ready');
       sell(all, BLOWPIPE);
 
+      const go = holdUp(all);
       const during = await all.portfolio.view(all.id);
       expect(during.needs).toBe('renewing');
       expect(during.look).toEqual([]);
       for (const { advice } of Object.values(during.items)) expect(advice?.state).not.toBe('sell');
+      go();
       await overIn(all);
       const after = await all.portfolio.view(all.id);
       expect(after.needs).toBe('ready');
@@ -321,16 +351,13 @@ describe('what is worked out again', () => {
       all.turns.held = Promise.reject(new Error('planted fault'));
       all.turns.held.catch(() => {});
 
-      expect((await all.portfolio.view(all.id)).needs).toBe('renewing');
-      await overIn(all);
       expect(await all.portfolio.view(all.id)).toMatchObject({ needs: 'failed', look: [] });
       expect(await all.portfolio.item(all.id, 'twisted bow')).toMatchObject({ needs: null, advice: { state: 'review', missing: expect.arrayContaining(["Which bosses need it isn't known yet."]) } });
-      expect(all.emit).toHaveBeenCalledTimes(1);
 
       // What held before holds again once the bank is as it was.
       all.put(again(all.account(), { bank: { items: bank } }));
       expect((await all.portfolio.view(all.id)).needs).toBe('ready');
-      expect(all.emit).toHaveBeenCalledTimes(1);
+      expect(all.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -395,9 +422,19 @@ describe('the engines without the parts of the portfolio', () => {
     await all.download();
 
     const view = await all.portfolio.view(all.id);
-    expect(view).toMatchObject({ premium: true, month: 'failed', needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null }, totals: { paid: null } });
+    expect(view).toMatchObject({ premium: true, month: 'failed', needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
+  });
+});
+
+describe('what the watch says of the newest snapshot', () => {
+  it('reaches the page, for the account it is of', async () => {
+    const other = { ...holding(), id: 'hash:2' };
+    const all = world({ accounts: [holding(), other], more: { gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []), isOther: (id) => id === 'hash:2' } } });
+    await all.download();
+    expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false });
+    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: true });
   });
 });
 

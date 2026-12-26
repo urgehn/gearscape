@@ -138,6 +138,7 @@ describe('the assessment, by the first rule that fits', () => {
     ['the recording is off', { lacks: 'off' }, 'Noting which gear you use is turned off.'],
     ['nothing was noted of it', { lacks: 'new', first: null }, "GearScape hasn't noted anything about its use yet. That starts when you play with RuneLite and GearScape open."],
     ['it is new', { lacks: 'new', first: '2026-12-20' }, "GearScape has seen it since 20 Dec. It can't say more before 19 Jan 2027."],
+    ['the watching began after it was first seen', { lacks: 'new', first: '2026-10-01', watchedSince: '2026-12-20' }, "GearScape has seen it since 1 Oct. It can't say more before 19 Jan 2027."],
     ['the watching stopped', { lacks: 'stopped' }, "GearScape hasn't had a full look at what you wear and carry for over a week."],
     ['there were few fights', { lacks: 'fights', windowFights: 2 }, 'You were seen fighting on 2 of the last 30 days. It takes at least 5.'],
     ['there was no fight', { lacks: 'fights', windowFights: 0 }, 'You were seen fighting on none of the last 30 days. It takes at least 5.'],
@@ -171,6 +172,11 @@ describe('the assessment, by the first rule that fits', () => {
       expect(reasons.map(({ good }) => good)).toEqual([null, null, null]);
       expect(reasons[0].text).toBe('Not seen in use on any of the 48 days GearScape watched since 1 Oct.');
     }
+  });
+
+  it('counts the days from when GearScape watched, where the gear was there before', () => {
+    const watched = use('idle', { first: '2026-10-01', watchedSince: '2026-11-08' });
+    expect(advise({ use: watched }).reasons[0].text).toBe('Not seen in use on any of the 48 days GearScape watched since 8 Nov.');
   });
 
   it('still keeps such gear once it was seen in use', () => {

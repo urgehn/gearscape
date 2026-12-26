@@ -413,7 +413,8 @@ async function steps({ env, out, report, started }) {
     const early = Object.keys(gearFiles(profile)).filter((name) => !Object.hasOwn(planted, name) && !expected.some((file) => name.startsWith(file)));
     insist(early.map((name) => `${name} was there before anything was written down`));
     if (isNew) await store(now.page, CHANGES.filter(({ in: place }) => place === 'portfolio'));
-    // The first snapshots of an account wait for the hiscores, which are asked at the start. The next one after that counts.
+    // The newest snapshot of an account waits until the hiscores were asked for it. The game goes on writing meanwhile, as it
+    // does for a player, so that one of now is there once they were.
     await until(`a day of use in ${useFile}`, 3 * MINUTE, () => {
       if (readProfile(profile)[useFile]?.days.length > 0) return true;
       game.write();

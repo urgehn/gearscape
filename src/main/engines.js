@@ -19,8 +19,8 @@
 // setup reads, and nothing is built before it is asked for: the rows of the list when the list
 // is, the summaries of a boss when its row or its setup is, a setup when it is on screen, the
 // list of Upgrades when its page is.
-// Where the gear is needed (the portfolio) is kept for each account under a coarser digest, and no
-// view waits for it (gearNeeds()).
+// Where the gear is needed (the portfolio) is kept for each account under a coarser digest, and it is
+// worked out behind the views (gearNeeds()).
 // A build of the list or of the datasets yields to the event loop between bosses, and calls
 // that need the same build while it runs wait for that one.
 
@@ -114,7 +114,7 @@ const NO_PORTFOLIO_FILES = Object.freeze({
   use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
 });
 const NO_PAST_PRICES = Object.freeze({ ask: async () => false, held: () => null, state: () => 'failed' });
-const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, isOther: () => false });
 // Without one of these there is no telling where the gear of a bank is needed.
 const NEEDS_DATASETS = ['equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages'];
 // A build of the needs that failed fails again, so the next one waits this long.
@@ -333,23 +333,14 @@ function needsKeyOf(account, { isWearable, asked, current, data }) {
 // The items a requirement names, whether or not they are gear: → [[item id]], of each of which one is enough.
 const itemsAskedBy = (req) => (Array.isArray(req?.of) ? req.of.flatMap(itemsAskedBy) : req?.t === 'item' ? [listOf(req.anyOf)] : []);
 
-// ownership: of createOwnership(). → the same, which hands the items of every question it is asked to note([item id]), held or not.
-// inSlot() and weapons() name none: they answer with gear.
+// ownership: of createOwnership(). → the same, which hands the items it is asked to find or to count together to note([item id]), held
+// or not: potions decide what is worn, and a setup takes some things for gear that the list of gear does not have. The other
+// questions add nothing to that: qty() is asked of what is looked for as well, inSlot() and weapons() answer with gear, and
+// `counts` is read for requirements, whose items are taken from the bosses themselves.
 function overheard(ownership, note) {
-  const { qty, total, find } = ownership;
-  class Counts extends Map {
-    get(id) {
-      note([id]);
-      return super.get(id);
-    }
-  }
+  const { total, find } = ownership;
   return {
     ...ownership,
-    counts: new Counts(ownership.counts),
-    qty(id) {
-      note([id]);
-      return qty(id);
-    },
     total(ids) {
       note([...ids]);
       return total(ids);
@@ -605,14 +596,15 @@ function taskOfSetup(task, { activity, entry }) {
 // existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
 // history of one item; trades: createTrades(), what the player recorded; emit: sends an event to the
 // page. Only the two desks use those three.
-// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut } of createGearWatch(),
-// which asks these engines for isGear() in turn. now: the clock of the portfolio.
+// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut, isOther } of
+// createGearWatch(), which asks these engines for isGear() in turn. now, waitImpl: the clock of the portfolio, and its (ms) → a
+// promise that resolves after that time.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
 //     trading: the whole desk, portfolio: the whole desk, isGear }
 export function createEngines({
   datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries, trades = NO_TRADES, emit,
-  portfolioFiles = NO_PORTFOLIO_FILES, pastPrices = NO_PAST_PRICES, gearWatch = NO_WATCH, now = Date.now,
+  portfolioFiles = NO_PORTFOLIO_FILES, pastPrices = NO_PAST_PRICES, gearWatch = NO_WATCH, now = Date.now, waitImpl,
 }) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
@@ -2264,7 +2256,7 @@ export function createEngines({
 
   const portfolio = createPortfolioDesk({
     store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades, past: pastPrices,
-    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, emit, now,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, emit, now, wait: waitImpl,
   });
 
   return { portfolio, isGear, geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
