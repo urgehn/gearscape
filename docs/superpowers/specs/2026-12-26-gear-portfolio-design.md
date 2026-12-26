@@ -59,15 +59,17 @@ rest, and that part realizes nothing.
 - A typed record knows only its day. A typed buy counts from the start of its day and a typed sale at the
   end of it. A typed buy without a date counts first of all. A seen buy counts when it was first seen, a
   seen sale when it last grew.
-- A price typed for the copies the player holds is theirs. While the records hold fewer than were owned and sold, a sale
-  from before the price was typed does not use it up: what that sale cost is unknown, and is not made up.
+- A price typed for the copies the player holds is theirs. Where the records held fewer than were owned and sold when it was
+  typed, a sale from before that does not use it up: what that sale cost is unknown, and is not made up. What was earned by
+  selling follows from the records alone: a copy that is lost, or lies in a sell offer, changes nothing of it.
 - A trade contributes what it still holds (`held` + `kept`) at its cost, placed at the times of its newest
   buys that add up to that quantity. Its own `realized` is added to the item's.
 - Pool and owned the same, or fewer in the pool: the pool's cost is the known cost, and "cost known for 1 of
   2" is said where more is owned.
 - More in the pool than owned: something left without a record (ammunition fired, a sale on mobile). What
   left is taken to be the oldest, so the known cost is that of the newest buys that add up to what is owned.
-  The page says "records show 2,000 bought, you have 1,000". What is missing is neither profit nor loss. A
+  The page says "records show 2,000 bought, you have 1,000". What is missing is not taken for a sale. It
+  does stay in the average that a later sale is measured against, as nobody knows which copy left, and the page says so. A
   purchase that still stands in its slot, or was seen after the bank was last read, is on its way: it is left out
   first and is not counted as missing. Where the player had the item before that purchase began, it is never
   taken for the price of the copy they hold.
@@ -133,14 +135,15 @@ Stored per account as local calendar days, never times or places:
 
 Each list keeps its newest 400 days. An item's days are read over its whole family.
 
-**Another save under the same name** (Leagues, Deadman, a beta world) is written to the same file. Total
-experience never falls within a save, and the hiscores GearScape already fetches are those of the main game. So a
-snapshot below either is another save, and neither its offers nor its gear is recorded. So is one far above the
-hiscores, and one from a world where the hiscores told the other save apart lately. Until it is known whose save the first
-snapshot shows, nothing is written. A wrong answer must heal by itself: no refusal may be the reason for the next one.
-The hiscores bind only as far as they reach: a snapshot from before they were asked may be below them, and an answer
-older than 20 minutes says nothing of how much more the account may have by now. While the newest snapshot is taken for
-another save, Bank says so. The rule is a pure function with its cases in the plan.
+**Another save under the same name** (Leagues, Deadman, a beta world) is written to the same file. Experience
+never falls within a save, neither in all nor in any skill, and the hiscores GearScape already fetches are those of the
+main game. So a snapshot that lacks experience they gave is another save, and neither its offers nor its gear is
+recorded. So is one far above them. Where the hiscores and the skills are both there they decide alone, so a wrong answer
+heals by itself: no refusal is the reason for the next one. Only without them it goes by the totals remembered of the
+account and of the other save. A snapshot waits until the hiscores were asked for its account in this run. They bind only as
+far as they reach: a snapshot from before they were asked may be below them, and an answer older than 20 minutes says
+nothing of how much more the account may have by now. While the newest snapshot is taken for another save, Bank says
+so. The rule is a pure function, `sameSave` in `src/shared/portfolio/save.js`.
 
 An item that is gone over a live bank reading and comes back later is judged from the day it came back. What first
 shows up in the inventory during a fight is loot, and is not noted as carried until the next day.
@@ -217,8 +220,9 @@ trade, as in GE Trading.
 ## Alerts
 
 Off until turned on. Every 30 minutes while the app runs, for the account in use. Told of: a fall or a rise
-of at least `moveShare` and `moveGp` over 30 days, and valuable gear that turned `idle` after GearScape had
-seen it used. One notification a day at most, all in one; the same thing again after 30 days at the earliest.
+of at least `moveShare` and `moveGp` over 30 days, and valuable gear that is `idle`, also what was never seen in use:
+that is the gear that lies in the bank the whole time. One notification a day at most, all in one; the same thing again after
+30 days at the earliest, so a bank full of idle gear is one notification and not many.
 What was told is kept with the use file, and in memory where that cannot be written. A click opens Bank.
 
 Settings `portfolio` (whole bundle, like the trade alerts): `watch: true`, `minValue: 1000000`,
@@ -235,14 +239,18 @@ trades file, which move into one module that all three use: a backup before each
 aside, a newer version never written over, records made while an account was known by name only folded into
 it, errors that carry no path.
 
+Removing an account from GearScape leaves both files and the trades file where they are, and the question before it
+says so: nobody could enter them again after a wrong click, and shown again the account has them. Help and README say
+where they are and how to delete them by hand.
+
 ## The page
 
 **Top.** Total value today (coins included, as now). The three figures that belong together stand together, so
-that nobody subtracts the wrong ones: "You paid 50M for 3 items. Worth 62M now. +12M (+24%), before tax."
+that nobody subtracts the wrong ones: "You paid 50M for 3 items. They are worth about 62M now. +12M (+24%), an estimate before tax."
 Then: earned by selling (once there is a sale), worn at last sync, not seen in use, no purchase price. The last
 two count gear worth `minValue` or more and say so. A count that is not known reads "Unknown" with the reason,
-never 0. A figure that has a filter is a button to it. The age of the bank stands beside; over 3 days is a
-warning.
+never 0. A figure that has a filter is a button to it. The age of the bank and that of the prices stand beside; a bank over 3
+days old is a warning, on the page of an item too, and prices over a day old are marked as old.
 
 **One line on the recording**, by its state: started ("GearScape started noting which days you use your gear
 today. From 25 Jan it can say what you don't seem to use. It stays on this computer."), no plugin, a block that is

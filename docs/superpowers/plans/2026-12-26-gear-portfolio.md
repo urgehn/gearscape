@@ -272,6 +272,52 @@ an answer lacked something. The view gains `watch.otherSave`, and for every item
 
 **Removing an account** keeps its purchases, trades and days of use on disk, and says so.
 
+## Changed after the fourth review (these win over all of the above)
+
+**Whose save.** `hiscores` is `{ xp, skills, at }` or `null`, never `undefined`: the sync holds the newest snapshot of an account back until the hiscores
+were asked for it in this run, and hands it on then. `sameSave(known, { xp, skills, day, at, hiscores }, before)`: where the hiscores and the skills of the
+snapshot are both there they decide alone; only without them it goes by `known`. The worlds (`worlds`) and the rise of 50M a day are gone.
+
+**Since when.** What is said of gear not seen in use counts from `watchedFrom(use)`: the item was there and GearScape watched.
+
+## Changed after the fifth review (these win over all of the above)
+
+**Cost.** What was earned by selling never depends on how many are owned now. A typed buy is stored with `ownedThen` beside `ofOwned`: how many of the
+family were there when it was typed, those on their way included (the desk works it out; `cleanBook` heals a record without it to 0). Its `ofOwned` units enter
+the pool at `recordedAt` only where the records were short at that moment: `ownedThen` + what was sold until then > what was bought until then, over every
+row that counts (typed, seen and the fills of My Trades, by their own time, as the records stand now). Else they enter by the day of the record. The present
+`isShort`, which reads `owned`, goes. For fixed records `realized` and `soldUnknown` are the same whatever `owned` is.
+- A sale goes on taking its share at the average of all that was bought until then, the ones that are gone included. Where `unaccounted > 0` and something
+  was sold, the page says that beside "Earned by selling".
+
+**Whose save.** `known` also holds `skills`: `{ [skill]: experience }` of the account's newest own snapshot, null where that had none. Without an answer of the
+hiscores, a snapshot that has less in any skill than `known.skills` is of another save, before any other remembered rule. The file of the days of use holds
+it with the rest of `save`.
+- `createGearWatch` gains `claim(accountId) → Promise<boolean>`: the newest snapshot of this run is of the account's own save, because the player says so. What
+  is known is set from it (what was thought before becomes `other`), `strangeAt` starts again, and the snapshot is gone through once more. It does nothing where the hiscores decided
+  against the snapshot. `isOther(accountId) → false | 'told' | 'guessed'`: `told` where the hiscores decided, else `guessed`.
+- The view: `watch.otherSave: false | 'told' | 'guessed'`. For `guessed` the notice has a button "This is my main save". Channel `gs:portfolio:own-save`, `{ accountId }`,
+  through `forActive`; `portfolio.ownSave(payload)` in the preload; `desk.ownSave(accountId) → { ok: true } | { error: 'not-now' }`.
+
+**Which accounts are asked for.** Beside the one on screen: every account with a live snapshot under 150 seconds old (`exporterFresh`), whether or not a window title
+names it. Who is shown as logged in does not change.
+
+**Use.** Each item gains `banked`: the first day of the unbroken run of bank readings that had it in the bank, null while the newest did not. `useOf` answers `bankedSince` and
+`bankReads` (on how many days the bank was read since then) for the family: the earliest day of the versions that are in the bank now. The item page says "In your bank: on all 12
+days it was read since 16 Nov".
+
+**Alerts.** Valuable gear that is `idle` is told of whether or not it was ever seen in use. The rest stays: one notification a day with all of it, and the same thing
+again after 30 days at the earliest. Where the same item fell and is idle, one line says both.
+
+**Page.**
+- The age of the prices stands wherever a figure comes from them: "Prices from 5 min ago" beside the age of the bank, and under "Worth now" on the item page, at all three levels.
+  Over a day old it is marked as old, in the way of the bank. Nothing says "today's price".
+- Figures worked out from market prices are called estimates where they stand: the worth, the change since bought, and "Since bought" on the item page.
+- The notice on an old bank also stands on the item page, at all three levels.
+- "Worth a look" has no number and gives the reason where nothing is found and it is not known what is used. "Price down/up since bought" has none without prices.
+- "Since bought" says why it is empty: "You didn't buy it", "Needs a market price" or "Needs a purchase price".
+- When an open item closes by itself (another account, or it left), the list starts at its top.
+
 ---
 
 ## Tasks
