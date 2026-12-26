@@ -156,12 +156,13 @@ each account:
 - `trades`: what you wrote down in GE Trading.
 - `ge-notes`: every offer GearScape saw in your Grand Exchange slots, for any item, and when. With each are
   your world, the part of the map you were in, your experience in total and in each skill, your name and the
-  number RuneLite gives your account. Every ten minutes it also notes that it was looking, with or without an
-  offer, in a League too, and with the days turned off. Nothing in GearScape uses these notes yet. A later
-  version may use them for your trades. An account has a file for each month, and no `.bak` file.
+  number RuneLite gives your account. It writes the same down without an offer too: when GearScape starts or
+  closes, when you change worlds, and about every ten minutes, in a League too, and with the days turned off.
+  Nothing in GearScape uses these notes yet. A later version may use them for your trades. An account has one
+  or more files for each month, and no `.bak` file.
 
-To delete any of it, close GearScape, then delete the folder, or an account's file in it and the `.bak`
-file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.
+To delete any of it, close GearScape, then delete the folder, or an account's files in it and the `.bak`
+files beside them. Removing an account in GearScape leaves these files, so they're back if you show it again.
 
 ## Install
 

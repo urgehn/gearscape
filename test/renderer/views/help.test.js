@@ -16,11 +16,11 @@ const STILL_NOTED = ['With the days turned off, only the experience and what ale
 // What a line of the notes holds about the player (shared/exchange/notes.js), when one is written, and what they are good for so far.
 const IN_THE_NOTES = [
   'every offer GearScape saw in your Grand Exchange slots, for any item, and when', 'your world, the part of the map you were in, your experience in total and in each skill, your name and the number RuneLite gives your account',
-  'Every ten minutes it also notes that it was looking, with or without an offer, in a League too, and with the days turned off',
-  'Nothing in GearScape uses these notes yet. A later version may use them for your trades', 'a file for each month, and no .bak file',
+  'It writes the same down without an offer too: when GearScape starts or closes, when you change worlds, and about every ten minutes, in a League too, and with the days turned off',
+  'Nothing in GearScape uses these notes yet. A later version may use them for your trades', 'one or more files for each month, and no .bak file',
 ];
 const THE_MAP = "For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in";
-const TO_DELETE = ['close GearScape', '.bak', 'Removing an account in GearScape leaves these files'];
+const TO_DELETE = ['close GearScape', "an account's files in it and the .bak files beside them", 'Removing an account in GearScape leaves these files'];
 const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
 // The answer to a question, as it is read.
 const answerTo = (markup, question) => {
