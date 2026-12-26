@@ -109,7 +109,7 @@ function remarks({ cost, qty }) {
   const { known, unaccounted, onTheWay, inTrades } = cost;
   return [
     onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when GearScape last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
-    unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but you have ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}.`,
+    unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but GearScape sees ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}. What you have up for sale isn't counted.`,
     known > 0 && known < qty && `What you paid is known for ${formatNumber(known)} of ${formatNumber(qty)}.`,
     inTrades && 'You recorded this in My Trades. It counts here with premium.',
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);

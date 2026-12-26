@@ -188,6 +188,10 @@ export function recording(view, state) {
   return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${claim}${refused}</div>`;
 }
 
+// The same on the page of an item, where only another save is worth a word: what is said there of its use, and where it is, may
+// be of that one.
+export const otherSave = (view, state) => (view.watch?.otherSave ? recording(view, state) : problemAt(state, null, 'save'));
+
 // --- worth a look ---------------------------------------------------------------------------------
 
 export function worthALook(view) {

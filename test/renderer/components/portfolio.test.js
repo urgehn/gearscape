@@ -311,6 +311,17 @@ describe('the filters', () => {
     for (const access of ['premium', 'free']) expect(filterCounts(gearView({ access, latest: null, past: null })), access).toMatchObject({ look: null, high: null, down: null, up: null });
   });
 
+  it('have no number for a price that moved while no change is known of any item', () => {
+    const none = { book: emptyBook(), trades: [] };
+    expect(filterCounts(gearView({ access: 'free', ...none }))).toMatchObject({ down: null, up: null, high: 8 });
+    // One purchase at the price of today: it is known now, and nothing fell.
+    const one = { book: bookOf(['buy', 13652, 1, 40 * M, ago(9)]), trades: [] };
+    expect(filterCounts(gearView({ access: 'free', ...one }))).toMatchObject({ down: 0, up: 0 });
+    // Over 30 days it takes no purchase, but a price of 30 days ago.
+    expect(filterCounts(gearView(none))).toMatchObject({ down: 1, up: 1 });
+    expect(filterCounts(gearView({ past: new Map() }))).toMatchObject({ down: null, up: null });
+  });
+
   // What nobody can say yet of the use of the gear, and why.
   const UNSEEN = [
     ['turned off', { settings: off }, "GearScape can't tell: noting is turned off."],

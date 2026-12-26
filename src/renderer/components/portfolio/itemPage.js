@@ -11,7 +11,7 @@ import { adviceBadge, quantityOf } from './card.js';
 import { changeValue, earnedChange, gearLine } from './change.js';
 import { chartCard } from './chart.js';
 import { problemAt, recordsCard, sourceText } from './history.js';
-import { oldBank, pricesAge } from './overview.js';
+import { oldBank, otherSave, pricesAge } from './overview.js';
 import { LOCATION_LABELS, SCOPE_TEXT, labelOf, shortDay, sinceText, useLine, useWhy, wornDay } from './words.js';
 
 const capital = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
@@ -210,5 +210,5 @@ export function itemPage(view, item, state) {
   const facts = [useCard(view, item), recordsCard(view, item, state)];
   // The assessment is what the page was opened for. Without premium it is a line on what premium adds, and that comes last.
   const below = view.premium ? [inShort(view, item), ...facts] : [...facts, inShort(view, item)];
-  return html`<div class="stack gear-page">${head(view, item, state)}${oldBank(view, state.now)}${figures(view, item, state.now)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
+  return html`<div class="stack gear-page">${head(view, item, state)}${oldBank(view, state.now)}${otherSave(view, state)}${figures(view, item, state.now)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
 }

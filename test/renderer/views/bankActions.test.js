@@ -320,6 +320,13 @@ describe('saying that RuneLite shows the main save', () => {
     expect(elsewhere.state.gearProblem).toEqual({ key: null, field: 'page', code: 'other-account' });
   });
 
+  it('leaves the keyboard at the name of the item where it was told on the page of one', async () => {
+    const ctx = on(guessed(), { gear: 'dragon claws' });
+    ctx.focus = vi.fn((selector) => selector === '[id="gear-page"]');
+    await actions['gear-own-save'](ctx, {});
+    expect(ctx.focus).toHaveLastReturnedWith(true);
+  });
+
   it('is told once for a double click', async () => {
     expect((await press({}, { type: 'click', detail: 2, timeStamp: 1 })).api.portfolio.ownSave).not.toHaveBeenCalled();
   });

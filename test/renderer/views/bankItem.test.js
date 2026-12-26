@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { addEntry, emptyBook, setCounted } from '../../../src/shared/portfolio/book.js';
+import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
 import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf } from './portfolioSamples.js';
@@ -150,6 +151,25 @@ describe('the page of an item', () => {
     }
   });
 
+  // Gear that is only there would else read as if GearScape were about to note its use.
+  it('says on every account that RuneLite shows another save, with the way to correct a guess, as the list does', () => {
+    const elsewhere = (access, otherSave, state) => {
+      const page = gearPage('dragon claws', { access });
+      return draw({ ...page, watch: { ...page.watch, otherSave } }, state);
+    };
+    for (const access of ['premium', 'free', 'ironman']) {
+      expect(count(elsewhere(access, 'told'), 'What RuneLite shows now looks like another save of this name'), access).toBe(1);
+      expect(elsewhere(access, 'told'), access).not.toContain('gear-own-save');
+      expect(elsewhere(access, 'guessed'), access).toContain('id="gear-own-save" data-action="gear-own-save"');
+      expect(elsewhere(access, false), access).not.toContain('another save of this name');
+    }
+    const refused = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
+    for (const otherSave of ['guessed', false]) expect(count(elsewhere('premium', otherSave, refused), 'role="alert"'), String(otherSave)).toBe(1);
+    // How far the noting has come is said on the list alone.
+    const page = gearPage('dragon claws', { settings: { ...PORTFOLIO_DEFAULTS, watch: false } });
+    expect(draw(page)).not.toContain('gear-watch-line');
+  });
+
   it('says of an old bank once that it is, in the notice and not in the assessment again', () => {
     const over = { readAgo: 9 * DAY };
     expect(gearPage('dragon claws', over).item.advice.missing).toContain('Your bank was last read 9 days ago.');
@@ -267,13 +287,13 @@ describe('its purchases and sales', () => {
 
   it('that do not add up to what is there say so', () => {
     const says = (...entries) => textOf(render('dragon arrow', { book: bookOf(...entries) }), 'gear-records-card');
-    expect(says(['buy', ARROW, 5000, 1_850, ago(20)])).toContain('By your records you should have 5,000, but you have 2,000. The newest ones count.');
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)])).toContain("By your records you should have 5,000, but GearScape sees 2,000. The newest ones count. What you have up for sale isn't counted.");
     // What was sold is not missing: 5,000 bought and 1,000 sold.
-    expect(says(['buy', ARROW, 5000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).toContain('By your records you should have 4,000, but you have 2,000. The newest ones count.');
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).toContain('By your records you should have 4,000, but GearScape sees 2,000. The newest ones count.');
     expect(says(['buy', ARROW, 3000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).not.toContain('By your records');
     // Two bought and one sold, and none left.
     const gone = render('armadyl crossbow', { book: bookOf(['buy', 11785, 2, 30 * M, ago(80)], ['sell', 11785, 1, 34 * M, ago(12)]) });
-    expect(textOf(gone, 'gear-records-card')).toContain('By your records you should have 1, but you have none.');
+    expect(textOf(gone, 'gear-records-card')).toContain("By your records you should have 1, but GearScape sees none. What you have up for sale isn't counted.");
     expect(textOf(render('dragon claws'), 'gear-records-card')).toContain('What you paid is known for 1 of 2.');
     expect(textOf(render('scythe of vitur', { access: 'free' }), 'gear-records-card')).toContain('You recorded this in My Trades. It counts here with premium.');
   });

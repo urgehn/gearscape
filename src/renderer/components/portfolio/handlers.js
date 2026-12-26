@@ -233,8 +233,8 @@ export const GEAR_ACTIONS = Object.freeze({
   'gear-watch-on': (ctx) => saveSettings(ctx, { watch: true }),
 
   // GearScape took what RuneLite shows for another save, and the player knows better. The notice goes with its button, so the
-  // keyboard goes on at the figure right above it.
-  'gear-own-save': (ctx, dataset, event) => change(ctx, event, 'ownSave', {}, { key: null, field: 'save', focus: [byId('gear-figure-idle')] }),
+  // keyboard goes on at what stands above it: a figure on the list, the name on the page of an item.
+  'gear-own-save': (ctx, dataset, event) => change(ctx, event, 'ownSave', {}, { key: null, field: 'save', focus: [byId('gear-figure-idle'), byId('gear-page')] }),
 
   // Stores what can be read. What cannot stays as it was typed, and says why.
   async 'gear-limits-apply'(ctx) {

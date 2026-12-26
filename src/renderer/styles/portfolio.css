@@ -147,6 +147,7 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 
 .gear-watch-line > span:first-child { flex: 1 1 400px; }
 .gear-watch-line > .form-error { flex-basis: 100%; }
+.gear-watch-line:not(.note-box) > .form-error { display: block; margin-top: 4px; }
 
 /* === WORTH A LOOK === */
 .gear-look-top {

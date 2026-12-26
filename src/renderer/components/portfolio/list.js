@@ -35,12 +35,13 @@ const matcher = (view, filter) => ({
 })[filter];
 
 const allGear = ({ bank }) => bank.slots.flatMap(({ items }) => items);
+const withChange = (view) => allGear(view).filter(({ key }) => priceChange(view)(view.items[key]) !== null);
 const gearMatching = (view, filter) => allGear(view).filter(({ key }) => matcher(view, filter)(view.items[key]));
 
 // → { [filter]: how many it shows, null where that is not known }, for the filters the account has.
 export function filterCounts(view) {
   const { totals, premium, month } = view;
-  const moved = totals.high !== null && (!premium || month === 'ready');
+  const moved = totals.high !== null && (!premium || month === 'ready') && withChange(view).length > 0;
   const known = { all: true, look: canLook(view), high: totals.high !== null, idle: totals.idle !== null, missing: totals.missing !== null, down: moved, up: moved };
   const counts = Object.fromEntries(filtersOf(view).map((filter) => [filter, known[filter] ? gearMatching(view, filter).length : null]));
   // A spare copy is worth a look whether or not its use is known. That there is nothing can only be said once it is.
@@ -132,11 +133,10 @@ function noChangeText(view, filter) {
   if (why !== null) return cannotTell(why);
   if (view.premium && view.month === 'waiting') return 'The prices of 30 days ago are still loading.';
   if (view.premium && view.month !== 'ready') return 'The prices of 30 days ago could not be loaded.';
-  const items = allGear(view);
-  const known = items.filter(({ key }) => priceChange(view)(view.items[key]) !== null).length;
+  const [all, known] = [allGear(view).length, withChange(view).length];
   const what = `The change ${view.premium ? 'over 30 days' : 'since bought'}`;
   if (known === 0) return `${what} isn't known for any of your gear.`;
-  return `${what} is known for ${formatNumber(known)} of ${formatNumber(items.length)} ${items.length === 1 ? 'item' : 'items'}. None of them ${filter === 'down' ? 'fell' : 'rose'} by 1% or more.`;
+  return `${what} is known for ${formatNumber(known)} of ${formatNumber(all)} ${all === 1 ? 'item' : 'items'}. None of them ${filter === 'down' ? 'fell' : 'rose'} by 1% or more.`;
 }
 
 // Why nobody can say which gear was not seen in use, as a sentence; null where that is known.

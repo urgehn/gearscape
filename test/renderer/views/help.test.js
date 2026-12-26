@@ -75,6 +75,8 @@ describe('the Help view', () => {
     for (const text of ['Account Data Exporter', 'worn gear', 'storage', 'Grand Exchange offers', 'in a fight', 'world', 'saved setups']) expect(read).toContain(text);
     // What tells a League from the account, and what the player can do where that went wrong, by the words of the page.
     for (const text of APART) expect(read).toContain(text);
+    // The button corrects what comes. A purchase already noted from the other save is put aside by hand (components/portfolio/history.js).
+    expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
     expect(markup).toContain('%APPDATA%\\GearScape');
     for (const folder of ['portfolio', 'gear-use', 'trades']) expect(markup).toContain(`<strong>${folder}</strong>`);
   });
