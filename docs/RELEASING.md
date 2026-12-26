@@ -44,10 +44,11 @@ Every release is followed by the job `update-check` in the same run. It shows th
 
 1. downloads the installer of the version before, compares it with the checksum in its release, and installs it silently;
 2. starts it on the profile of an invented user (two accounts, settings, a watchlist, recorded trades, wiki data) and changes settings and account data through the app, so that the old version has written them;
-3. waits until the app has found and downloaded the new version by itself, and clicks "Restart to update";
+3. waits until the app has found and downloaded the new version by itself, puts a file of purchases and one of used gear into the profile for the second account, and clicks "Restart to update";
 4. checks that the installed app was replaced and started again by itself, and closes it;
 5. starts it again and checks the version it shows, every view in the navigation, the accounts, the settings and all files of the profile value by value, and that its updater now says it is up to date;
-6. runs the installed app once in its smoke mode, which is offline and has the paid views open.
+6. checks that the new version makes the files of the first account in `portfolio/` and `gear-use/` when there is something to write down and not before, that it can read those of the second account, and that those are the same byte for byte at the end;
+7. runs the installed app once in its smoke mode, which is offline and has the paid views open.
 
 The page of the run shows every check as passed, failed or not run, with what was seen. The artifact `update-check-<attempt>` holds the same as `result.json` and `summary.md`, with pictures and the output of the app. A check that was not come to is "not run", and the run is then red. The only checks that may be left out are those the result gives a reason for, such as the watchlist or the recorded trades when the old version had none.
 
@@ -61,6 +62,7 @@ What it cannot show:
 
 - No licence is used. In the updated app the paid views are seen locked; only the smoke run opens them, on test data and offline.
 - The installer is not code-signed. The check downloads it without a browser, so the SmartScreen warning a user may get is not seen.
+- No game is played. The file the RuneLite plugin would write is an invented one, for one account and a few minutes.
 - It runs on one version of Windows, the Windows Server behind `windows-latest` (the result names it), and as an administrator. Windows 10 and 11 at home may differ.
 - The watchlist and the recorded trades are put into the old version's profile as files, because the app lets nobody without a licence change them. The preferences of GE Trading are changed through the app.
 - It updates from one version only, the one before. A user who skipped versions is not tried unless that version is given as `from`.

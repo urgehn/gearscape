@@ -1,7 +1,8 @@
 // Builds the profile of the seeded smoke pass (scripts/smoke.mjs): a userData folder that
-// holds a dataset cache, one account and settings that select it, all made from the test
-// fixtures. Started on a copy of it, the app shows a bank, a boss list, a Slayer task,
-// setups, the Skilling page and Getting there without asking anyone for anything. Its gear pages are
+// holds a dataset cache, one account with the records of its gear (smoke-gear.mjs) and settings that
+// select it, all made from the test fixtures. Started on a copy of it, the app shows a bank with what was
+// paid for it, a boss list, a Slayer task, setups, the Skilling page and Getting there without asking
+// anyone for anything. Its gear pages are
 // those of the fixtures, the six of the Wilderness fixtures (withWildernessPages) and those of the
 // skilling places (withSkillingPages) among them, and one stand-in
 // (OWN_TABLE_STAND_IN); its travel pages are stand-ins as well
@@ -29,6 +30,7 @@ import * as progressData from '../test/shared/progress/data.js';
 import * as fx from '../test/shared/setup/data.js';
 import { standInPlacePages } from '../test/shared/travel/data.js';
 import { datasetValues, readQuestNames, writeDatasetCache } from './data/seed-cache.mjs';
+import { writeGear } from './smoke-gear.mjs';
 
 // The levels each bank was put together for, as its description in banks.json states them.
 // `base` is every skill the description does not name. The bank `edge` is a set of edge cases
@@ -273,7 +275,8 @@ const HISTORIES = 24;
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
 // SMOKE_OPEN_QUESTS (src/main/smoke.js, which a seeded run holds the Quests tab to); settings.json
-// with that account selected. → { accountId, datasets: [name] }
+// with that account selected; and the gear of that account: portfolio/, gear-use/, trades/, a snapshot of the exporter
+// under .runelite/ and the older prices among the answers (writeGear). → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();
   const values = await datasetValues(profileRaw(), { slices: true, now });
@@ -298,6 +301,7 @@ export async function buildSmokeProfile(dir) {
   const seeded = testAccount('skiller', now, { slayer, progress: 'full', openQuests, questNames: readQuestNames() });
   const { account } = await createAccountStore(path.join(dir, 'accounts')).apply(seeded);
   await createSettings(path.join(dir, 'settings.json')).set({ selectedAccountId: account.id });
+  await writeGear(dir, { account, equipment: values.equipment, aliases: values.aliases, prices: values.prices, now });
   return { accountId: account.id, datasets };
 }
 

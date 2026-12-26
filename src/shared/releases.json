@@ -1,5 +1,15 @@
 [
   {
+    "version": "2.4.2-beta.12",
+    "date": "2026-12-26",
+    "changes": [
+      "Bank now shows what you paid for your gear and what it has gained or lost since. Type a price in, or let GearScape note what you buy on the Grand Exchange while it's running.",
+      "See which gear you use. GearScape notes the days you wear it or bring it to a fight, and points out valuable pieces it hasn't seen in use. The notes stay on your computer, and you can turn them off.",
+      "Every piece has a page of its own, with what you bought and sold.",
+      "Premium adds price changes over 30 days, a price chart for each item, which bosses need it, what may be worth a look, and alerts."
+    ]
+  },
+  {
     "version": "2.4.2-beta.11",
     "date": "2026-12-26",
     "changes": [

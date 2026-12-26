@@ -7,6 +7,7 @@ import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { createTrades } from '../../src/main/trades.js';
 import { addFill, startTrade } from '../../src/shared/trading/ledger.js';
 import { buildSmokeProfile, testAccount } from '../smoke-profile.mjs';
+import { GEAR_FOLDERS } from './gear.mjs';
 
 // A player name has at most twelve characters, so no player can have one of these: the app asks
 // the hiscores about them as about anybody, and no real player's data can end up in the profile.
@@ -28,7 +29,8 @@ const TRADED = Object.freeze([
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Writes the profile into `profile`: two accounts, the first selected, with a watchlist and trades,
-// the settings, and the wiki data of the smoke profile as the app keeps it on the disk. smokeProfile:
+// the settings, and the wiki data of the smoke profile as the app keeps it on the disk. It has no purchases and no days
+// of use, as the versions before 2.4.2-beta.12 left it (gear.mjs). smokeProfile:
 // where the smoke profile itself is written, whole, for the packaged smoke run; the answers it
 // holds for a network stub have no place in the profile of an app that is online.
 // → { accountIds, watchlist, trades }
@@ -59,13 +61,15 @@ const SETTINGS = Object.freeze({
   wildernessKept: 1, wildernessLimit: 50000, wildernessRiskOff: ['boss:vetion'], favoriteBosses: ['vorkath', 'zulrah'],
 });
 const TRADING = Object.freeze({ budget: 25000000, minProfit: 1000, minRoi: 2, minVolume: 100, maxPerItem: 5000000, style: 'high-volume', riskTolerance: 'low' });
+const BOUGHT = Object.freeze({ side: 'buy', itemId: 4151, quantity: 2, price: 1650000, day: '2026-11-02' });
 const ADVICE = Object.freeze({ style: 'ranged', social: 'solo', length: 'short', avoidWilderness: true, rewards: ['gp', 'pet'] });
 
 // What the old version is asked to store, through the calls its own page makes (src/preload.js).
 // calls: [the call under window.gearscape, its arguments]; a call for an account gets its id
-// behind them. expected: what must then be on the disk, in settings.json or in the manual part of
-// the file of the account. needs: the part of window.gearscape that came with what is changed; a
-// version without it is not asked.
+// behind them, one for its purchases among what it hands over (askedArguments). expected: what must then be on the
+// disk, in settings.json, in the manual part of the file of the account or in its file in portfolio/. needs: the part of
+// window.gearscape that came with what is changed; a version without it is not asked. What only the new version
+// knows, that one is asked for after the update.
 export const CHANGES = Object.freeze([
   { id: 'settings', in: 'settings', calls: [['settings.set', [SETTINGS]]], expected: SETTINGS },
   { id: 'the preferences of GE Trading', needs: 'geTrading', in: 'settings', calls: [['settings.set', [{ tradingPrefs: TRADING }]]], expected: { tradingPrefs: TRADING } },
@@ -99,13 +103,26 @@ export const CHANGES = Object.freeze([
       },
     },
   },
+  {
+    id: 'a purchase and a mark',
+    needs: 'portfolio',
+    in: 'portfolio',
+    calls: [['portfolio.record', [BOUGHT]], ['portfolio.mark', [{ itemId: 11802, keep: true }]]],
+    expected: { entries: [BOUGHT], marks: { 11802: { keep: true } } },
+  },
 ]);
+
+// The arguments of a call as the page gives them, for the account `accountId`. place: the `in` of the change.
+export function askedArguments(place, args, accountId) {
+  if (place === 'account') return [...args, accountId];
+  return place === 'portfolio' ? args.map((asked) => ({ accountId, ...asked })) : args;
+}
 
 // bridge: the names under window.gearscape in the old version. → the changes it can be asked for.
 export const changesFor = (bridge) => CHANGES.filter(({ needs }) => needs === undefined || bridge.includes(needs));
 
-// The profile as it stands on the disk: { 'settings.json': …, 'accounts/<file>': …,
-// 'trades/<file>': …, 'wiki-cache/<file>': … }, null for a file that cannot be read. What else lies in the folder is
+// The profile as it stands on the disk: { 'settings.json': …, 'accounts/<file>': …, and the same of trades/, portfolio/,
+// gear-use/ and wiki-cache/ }, null for a file that cannot be read. What else lies in the folder is
 // Chromium's own.
 export function readProfile(profile) {
   const json = (name) => {
@@ -122,7 +139,7 @@ export function readProfile(profile) {
       return []; // no folder: its files are then gone, which the comparison says
     }
   };
-  return Object.fromEntries(['settings.json', ...inside('accounts'), ...inside('trades'), ...inside('wiki-cache')].map((name) => [name, json(name)]));
+  return Object.fromEntries(['settings.json', ...['accounts', 'trades', ...GEAR_FOLDERS, 'wiki-cache'].flatMap(inside)].map((name) => [name, json(name)]));
 }
 
 const short = (value) => {

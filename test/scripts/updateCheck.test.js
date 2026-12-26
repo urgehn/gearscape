@@ -2,21 +2,27 @@
 // which two versions it takes, what counts as the user's data having survived, and what the result
 // says. The check itself installs GearScape and drives it, which no test may do on the computer of
 // a developer; it runs in the workflow update-check.
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { main } from '../../scripts/update-check.mjs';
+import { CHECKS as ALL_CHECKS, main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
+import { changedFiles, gearFiles, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
 import { createReport, markdown, trail } from '../../scripts/update-check/report.mjs';
 import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersion, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
 import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.mjs';
+import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
+import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { createSettings } from '../../src/main/settings.js';
 import { smokeReport } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
+import { readExporterSnapshots } from '../../src/main/sync/exporter.js';
 import { createTrades } from '../../src/main/trades.js';
+import { addEntry, emptyBook, setMark } from '../../src/shared/portfolio/book.js';
+import { dayOf } from '../../src/shared/portfolio/days.js';
 
 const RUNNER = Object.freeze({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
 
@@ -275,7 +281,7 @@ describe('the profile of the update check', () => {
     const settings = createSettings(path.join(profile, 'settings.json'));
     expect(await settings.load()).toMatchObject({ selectedAccountId: seeded.accountIds[0], updateChannel: 'beta', unlock: null, ownerUnlock: false });
     // The smoke profile is whole, for the packaged smoke run.
-    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['accounts', 'answers', 'settings.json', 'wiki-cache']);
+    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
   });
 
   it('is asked for changes that no fresh profile holds', async () => {
@@ -290,8 +296,97 @@ describe('the profile of the update check', () => {
 
   it('asks an old version for nothing it does not know yet', () => {
     const ids = (bridge) => changesFor(bridge).map(({ id }) => id);
-    expect(ids(['account', 'geTrading', 'playstyle', 'settings'])).toEqual(CHANGES.map(({ id }) => id));
-    expect(ids(['account', 'playstyle', 'settings'])).toEqual(CHANGES.map(({ id }) => id).filter((id) => id !== 'the preferences of GE Trading'));
+    expect(ids(['account', 'geTrading', 'playstyle', 'portfolio', 'settings'])).toEqual(CHANGES.map(({ id }) => id));
+    // 2.4.2-beta.11 has no purchases and marks, and a version before it no GE Trading either.
+    expect(ids(['account', 'geTrading', 'playstyle', 'settings'])).toEqual(CHANGES.map(({ id }) => id).filter((id) => id !== 'a purchase and a mark'));
+    expect(ids(['account', 'playstyle', 'settings'])).toEqual(['settings', 'what the player has', 'the focus', 'the advisor']);
+  });
+
+  it('is asked for a purchase and a mark that the app takes', () => {
+    const { calls: [[record, [entry]], [mark, [{ itemId, ...marked }]]], expected } = CHANGES.find(({ needs }) => needs === 'portfolio');
+    expect([record, mark]).toEqual(['portfolio.record', 'portfolio.mark']);
+    const { book } = addEntry(emptyBook(), entry, { now: Date.UTC(2026, 11, 26), id: 'a' });
+    expect(differences(expected, setMark(book, itemId, marked).book)).toEqual([]);
+    expect(differences(expected, emptyBook())).toHaveLength(2);
+  });
+
+  describe('and the files of the gear', () => {
+    let profile;
+    let seeded;
+    beforeEach(async () => {
+      profile = path.join(dir, 'profile');
+      seeded = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
+    });
+    const plant = () => plantGear(profile, { account: readProfile(profile)['accounts/rsn_test_alt__fixture_.json'], smokeProfile: path.join(dir, 'smoke') });
+
+    it('are put there for the account that is not shown, as the app writes them', async () => {
+      const planted = await plant();
+      expect(Object.keys(planted).filter((name) => name.endsWith('.json')).sort()).toEqual(['gear-use/rsn_test_alt__fixture_.json', 'portfolio/rsn_test_alt__fixture_.json']);
+      const files = createPortfolioFiles({ dir: profile });
+      const account = { id: seeded.accountIds[1], rsn: 'x' };
+      expect((await files.book.get(account)).entries.length).toBeGreaterThan(1);
+      expect((await files.use.get(account)).days.length).toBeGreaterThan(30);
+      expect(gearFiles(profile)).toEqual(planted);
+    });
+
+    it('are the same only byte for byte', async () => {
+      const planted = await plant();
+      expect(changedFiles(planted, gearFiles(profile))).toEqual([]);
+      const file = path.join(profile, 'portfolio', 'rsn_test_alt__fixture_.json');
+      const text = readFileSync(file, 'utf8');
+      // The same values, written another way.
+      writeFileSync(file, JSON.stringify(JSON.parse(text), null, 3));
+      expect(changedFiles(planted, gearFiles(profile))).toEqual(['portfolio/rsn_test_alt__fixture_.json is not what it was']);
+      writeFileSync(file, text);
+      rmSync(path.join(profile, 'gear-use'), { recursive: true });
+      expect(changedFiles(planted, gearFiles(profile))).toEqual(['gear-use/rsn_test_alt__fixture_.json is gone']);
+      // What was made beside them is no change of them.
+      expect(changedFiles({}, gearFiles(profile))).toEqual([]);
+    });
+
+    it('are part of the comparison around the update, value by value', async () => {
+      await plant();
+      const before = readProfile(profile);
+      const account = { id: seeded.accountIds[1], rsn: 'x' };
+      await createPortfolioFiles({ dir: profile }).book.change(account, (book) => ({ book: { ...book, marks: {} } }));
+      expect(compareProfiles(before, readProfile(profile)).lost).toEqual([expect.stringMatching(/^portfolio\/rsn_test_alt__fixture_\.json: marks\.\d+ was /), expect.stringContaining('is not there')]);
+      rmSync(path.join(profile, 'gear-use'), { recursive: true });
+      expect(compareProfiles(before, readProfile(profile)).lost).toContain('gear-use/rsn_test_alt__fixture_.json is gone');
+    });
+
+    // The account has no worn gear so far, so what the snapshot brings takes nothing of it away.
+    it('are made anew for the first account from a snapshot that changes nothing else of it', async () => {
+      const home = path.join(dir, 'home');
+      mkdirSync(home);
+      const account = readProfile(profile)['accounts/rsn_test_main__fixture_.json'];
+      const game = playedOn(home, account);
+      game.write();
+      // Again and again, as the game does; but never where somebody has a RuneLite folder.
+      game.write();
+      expect(() => playedOn(home, account)).toThrow();
+      const { worn } = game;
+      const { snapshots: [snapshot] } = await readExporterSnapshots(path.join(home, '.runelite'));
+      expect(snapshot).toMatchObject({ ok: true, loggedIn: true, rsn: account.rsn, live: { worn, fighting: false } });
+      expect(dayOf(snapshot.timestamp)).toBe(dayOf(Date.now()));
+      const brought = Object.keys(snapshot.partial.sections);
+      expect(brought).toEqual(['inventory', 'equipment']);
+      for (const name of brought) expect(account.sections).not.toHaveProperty(name);
+
+      const store = createAccountStore(path.join(profile, 'accounts'));
+      await store.load();
+      const before = readProfile(profile);
+      const { account: { id } } = await store.apply(snapshot.partial);
+      expect(id).toBe(seeded.accountIds[0]);
+      expect(compareProfiles(before, readProfile(profile)).lost).toEqual([]);
+
+      // A day of use is noted by it, once the hiscores have answered that they know no such player.
+      const files = createPortfolioFiles({ dir: profile });
+      const watch = createGearWatch({ files, isGear: async () => (itemId) => worn.includes(itemId), isOn: () => true, isKnown: () => true });
+      await watch.seen(store.get(id), snapshot, { leastXp: null });
+      const use = readProfile(profile)['gear-use/rsn_test_main__fixture_.json'];
+      expect(use.days).toEqual([dayOf(snapshot.timestamp)]);
+      expect(use.items[worn[0]].worn).toEqual(use.days);
+    });
   });
 
   // What an old version that knows the watchlist does to it: it reads the file and writes it anew
@@ -460,5 +555,8 @@ describe('the result of a run', () => {
     const ids = [...source.matchAll(/\{ id: '([a-z-]+)', what: /g)].map(([, id]) => id);
     expect(ids.length).toBeGreaterThan(15);
     expect(new Set(ids).size).toBe(ids.length);
+    // Each is come to, by its name.
+    const steps = source.slice(source.indexOf('async function steps('));
+    for (const { id } of ALL_CHECKS) expect(steps, id).toMatch(new RegExp(`(?:check|need|kept)\\('${id}'`));
   });
 });

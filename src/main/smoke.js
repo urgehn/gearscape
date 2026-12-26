@@ -487,17 +487,78 @@ async function progressProblems(engines, accountId, checkProgress) {
   return problems;
 }
 
+// --- Bank in a seeded run -------------------------------------------------------------------------
+
+// The gear of the seeded account a run looks at, by the key of its family. Each has a part of its own in the
+// profile (scripts/smoke-gear.mjs): what was paid for the first three is known from a record of another kind each,
+// one is worn, one was not seen in use, and one was bought in the snapshot of the exporter alone.
+export const SMOKE_GEAR = Object.freeze({
+  typed: 'amulet of fury', trade: 'berserker ring', offer: "ahrim's robetop", worn: 'abyssal whip', idle: 'archers ring', arriving: "guthan's helm",
+});
+// The setup saved in RuneLite that has the worn one.
+export const SMOKE_SAVED_SETUP = 'Slayer';
+
+// The page is never kept waiting for the prices of 30 days ago, for what the bosses need and for what the snapshot
+// says, so they are missing from the first answers.
+const PORTFOLIO_MS = 15000;
+const PORTFOLIO_POLL_MS = 250;
+const hasOffer = (item) => listOf(item?.history).some((row) => row?.kind === 'offer');
+
+// The Bank page as its smoke steps open it: what the gear cost from each kind of record, its use, the change over 30
+// days, what is worth a look, the bosses and the saved setup that need the worn one, and the offer of the snapshot,
+// which shows that the exporter's file was followed. → [string]
+async function portfolioProblems({ portfolio }, accountId) {
+  const until = Date.now() + PORTFOLIO_MS;
+  let view;
+  let arriving;
+  for (;;) {
+    view = await portfolio.view(accountId);
+    if (!isRecord(view)) return ['the seeded run has no portfolio'];
+    arriving = await portfolio.item(accountId, SMOKE_GEAR.arriving);
+    const isComplete = view.month !== 'waiting' && !['waiting', 'renewing'].includes(view.needs) && hasOffer(arriving);
+    if (isComplete || Date.now() >= until) break;
+    await new Promise((resolve) => {
+      setTimeout(resolve, PORTFOLIO_POLL_MS);
+    });
+  }
+
+  if (view.premium !== true) return ['the portfolio of the seeded run is not the one with premium'];
+  const problems = [];
+  const itemOf = (key) => (isRecord(view.items?.[key]) ? view.items[key] : null);
+  if (listOf(view.unread).length > 0) problems.push(`the portfolio could not read: ${view.unread.join(', ')}`);
+  if (view.month !== 'ready') problems.push(`the prices of 30 days ago are ${view.month}, not ready`);
+  if (view.needs !== 'ready') problems.push(`which bosses need the gear is ${view.needs}, not ready`);
+  if (view.watch?.state !== 'ready') problems.push(`the days of use in the portfolio are ${view.watch?.state ?? 'not known'}, not ready`);
+  for (const source of ['typed', 'trade', 'offer']) {
+    if (!listOf(itemOf(SMOKE_GEAR[source])?.cost?.sources).includes(source)) problems.push(`the portfolio does not know what "${SMOKE_GEAR[source]}" cost from the ${source === 'typed' ? 'typed purchase' : source}`);
+  }
+  for (const state of ['worn', 'idle']) {
+    const found = itemOf(SMOKE_GEAR[state])?.use?.state ?? 'not known';
+    if (found !== state) problems.push(`the portfolio says of "${SMOKE_GEAR[state]}" that it is ${found}, not ${state}`);
+  }
+  if (view.month === 'ready' && !isRecord(itemOf(SMOKE_GEAR.typed)?.month)) problems.push('the portfolio knows no change over 30 days');
+  if (view.needs === 'ready') {
+    if (listOf(view.look).length === 0) problems.push('nothing in the portfolio is worth a look');
+    const worn = await portfolio.item(accountId, SMOKE_GEAR.worn);
+    if (listOf(worn?.needs).length === 0) problems.push(`the portfolio names no boss for "${SMOKE_GEAR.worn}"`);
+    if (!listOf(worn?.saved).includes(SMOKE_SAVED_SETUP)) problems.push(`the portfolio does not name the setup "${SMOKE_SAVED_SETUP}" of "${SMOKE_GEAR.worn}"`);
+  }
+  if (!hasOffer(arriving)) problems.push(`the offer for "${SMOKE_GEAR.arriving}" in the snapshot was not seen`);
+  return problems;
+}
+
 // What a run on the seeded profile must show once the services are built: an
 // active account, the Slayer task it is on with the setup of that task, a boss
 // list that accounts for every boss and holds one with a setup outside the
 // Wilderness and one of the Wilderness, setups that keep their rules, the
 // Wilderness boss's setup with what it risks in both modes, Getting there of
 // the first boss and of the task with a monster picked, each with a way, the
-// Skilling page (skillingProblems), the Upgrades page (upgradesProblems) and the
-// progress views (progressProblems).
+// Skilling page (skillingProblems), the Upgrades page (upgradesProblems), the
+// progress views (progressProblems) and the Bank page (portfolioProblems).
 // sync: the sync service ({ refresh() → state }). engines: the engines
 // ({ bosses(id), selfCheck(id), slayer(id), setup(id, asked), travel(id, asked), skills(id),
-// upgrades(id), progress(id), goal(id, goalId), quests(id), diaries(id), combat(id) }).
+// upgrades(id), progress(id), goal(id, goalId), quests(id), diaries(id), combat(id),
+// portfolio: { view(id), item(id, key) } }).
 // settings: the app settings ({ get(), set(patch) }); the setup mode is changed
 // while the Slayer setup, the Wilderness boss's and Mining's are asked for, and
 // put back.
@@ -528,6 +589,7 @@ export async function seededRunProblems({ sync, engines, settings, checkProgress
   problems.push(...(await skillingProblems({ engines, settings }, activeId)));
   problems.push(...(await upgradesProblems(engines, activeId)));
   problems.push(...(await progressProblems(engines, activeId, checkProgress)));
+  problems.push(...(await portfolioProblems(engines, activeId)));
   // A boss whose row threw and a setup whose build threw are lines of the self check.
   return [...problems, ...(await engines.selfCheck(activeId))];
 }

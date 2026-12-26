@@ -198,7 +198,8 @@ function outsideWorld() {
   if (smokeCheck) {
     const seed = smokeSeedDir(process.env);
     return {
-      // The throwaway profile holds no .runelite folder: "RuneLite not found".
+      // An empty profile holds no .runelite folder: "RuneLite not found". A seeded one holds a snapshot of the
+      // exporter in it, which is read as one of the game would be (scripts/smoke-gear.mjs).
       homedir: app.getPath('userData'),
       fetchImpl: async (url) => {
         const file = seed === null ? null : smokeAnswerFile(url);
@@ -465,9 +466,9 @@ async function onReady() {
     answerRequestsInside();
     // What the page says of the last update hangs on this; nothing else would fail without it.
     if (services.settings.get().installed?.version !== BUILD.version) smokeCheck.problem('main: the build that runs was not noted in the settings');
-    // On a seeded profile the verdict also waits for the Slayer task, the boss list, every setup
-    // and the progress views of the seeded account to be built and checked here, next to what the
-    // renderer shows of them, Next steps held to its rules (checkProgress). The page then drives two
+    // On a seeded profile the verdict also waits for the Slayer task, the boss list, every setup,
+    // the progress views and the portfolio of the seeded account to be built and checked here, next to what
+    // the renderer shows of them, Next steps held to its rules (checkProgress). The page then drives two
     // task changes through the store, the watcher and its own subscription (plan D37); only such a
     // run answers the channel it asks for them over.
     if (smokeSeedDir(process.env) !== null) {
