@@ -70,6 +70,7 @@ describe('window.gearscape', () => {
       settings: ['get', 'set'],
       license: ['activate', 'get', 'override'],
       geTrading: ['finish', 'get', 'item', 'record', 'remove', 'reopen', 'search', 'series', 'start', 'takeBack', 'testAlert', 'trades', 'unwatch', 'watch'],
+      portfolio: ['count', 'get', 'item', 'mark', 'record', 'remove'],
       openExternal: 'function',
       update: ['check', 'install'],
       on: 'function',
@@ -77,7 +78,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update, api.geTrading]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update, api.geTrading, api.portfolio]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -96,6 +97,7 @@ describe('window.gearscape', () => {
     ['upgrades.get', () => api.upgrades.get('stray'), CHANNELS.upgradesGet],
     ['geTrading.get', () => api.geTrading.get('stray'), CHANNELS.tradingGet],
     ['geTrading.testAlert', () => api.geTrading.testAlert('stray'), CHANNELS.tradingTestAlert],
+    ['portfolio.get', () => api.portfolio.get('stray'), CHANNELS.portfolioGet],
     ['progress.next', () => api.progress.next('stray'), CHANNELS.progressNext],
     ['progress.focus', () => api.progress.focus('stray'), CHANNELS.progressFocus],
     ['progress.quests', () => api.progress.quests('stray'), CHANNELS.progressQuests],
@@ -135,6 +137,11 @@ describe('window.gearscape', () => {
     ['geTrading.finish', (...args) => api.geTrading.finish(...args), CHANNELS.tradingFinish, { accountId: 'a', tradeId: 't1' }],
     ['geTrading.reopen', (...args) => api.geTrading.reopen(...args), CHANNELS.tradingReopen, { accountId: 'a', tradeId: 't1' }],
     ['geTrading.remove', (...args) => api.geTrading.remove(...args), CHANNELS.tradingRemove, { accountId: 'a', tradeId: 't1' }],
+    ['portfolio.item', (...args) => api.portfolio.item(...args), CHANNELS.portfolioItem, { key: 'abyssal whip' }],
+    ['portfolio.record', (...args) => api.portfolio.record(...args), CHANNELS.portfolioRecord, { accountId: 'a', side: 'buy', itemId: 4151, quantity: 1, price: 1, day: null }],
+    ['portfolio.remove', (...args) => api.portfolio.remove(...args), CHANNELS.portfolioRemove, { accountId: 'a', id: 'e1' }],
+    ['portfolio.count', (...args) => api.portfolio.count(...args), CHANNELS.portfolioCount, { accountId: 'a', id: 'e1', counted: 'no' }],
+    ['portfolio.mark', (...args) => api.portfolio.mark(...args), CHANNELS.portfolioMark, { accountId: 'a', itemId: 4151, keep: true }],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);
@@ -350,6 +357,8 @@ describe('window.gearscape.on', () => {
     ['account-changed', EVENTS.accountChanged, { activeId: 'rsn:iron tester' }],
     ['sync-status', EVENTS.syncStatus, { activeId: null, mode: 'auto' }],
     ['data-status', EVENTS.dataStatus, [{ name: 'prices', fetchedAt: null, ttlMs: 300000, error: null }]],
+    ['portfolio-checked', EVENTS.portfolioChecked, { accountId: 'rsn:iron tester' }],
+    ['portfolio-open', EVENTS.portfolioOpen, {}],
   ])('%s hands the callback the payload and nothing else', (event, channel, payload) => {
     const callback = vi.fn();
 

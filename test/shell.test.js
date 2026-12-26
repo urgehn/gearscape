@@ -257,6 +257,35 @@ describe('what only a smoke run does in src/main/index.js', () => {
   });
 });
 
+// The timers of the alerts and what follows the snapshots: none of it fails a unit test when it is wired wrongly.
+describe('the portfolio in src/main/index.js', () => {
+  const main = () => codeOf('src/main/index.js');
+
+  it('starts the alerts outside a smoke run alone, where nothing is shown either, and stops them with the app', () => {
+    const code = main();
+
+    expect(code.match(/\b\w*[aA]lerts\.start\(/g)).toEqual(['tradeAlerts.start(', 'portfolioAlerts.start(']);
+    expect(code).toMatch(/if \(!smokeCheck\) \{\s*services\.tradeAlerts\.start\(\);\s*services\.portfolioAlerts\.start\(\);\s*\}/);
+    expect(code).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*services\.tradeAlerts\.stop\(\);\s*services\.portfolioAlerts\.stop\(\);/);
+    // One place makes the notifications of both, and a smoke run makes none.
+    expect(code.match(/\bcreateNotifier\(/g)).toHaveLength(1);
+    expect(code).toMatch(/smokeCheck\s*\? async \(\) => false\s*: createNotifier\(/);
+  });
+
+  it('opens Bank when an alert of the gear is clicked, and GE Trading when one of a trade is', () => {
+    expect(main()).toMatch(/createTradeAlerts\(\{[^}]*notify: notifierFor\('trading-open'\)/);
+    expect(main()).toMatch(/createPortfolioAlerts\(\{[^}]*notify: notifierFor\('portfolio-open'\)/);
+  });
+
+  it('shows the watch every snapshot, and gives the engines the same watch and files', () => {
+    const code = main();
+
+    expect(code).toMatch(/createGearWatch\(\{\s*files: portfolioFiles,/);
+    expect(code).toMatch(/createSync\(\{[\s\S]*?onSnapshot: gearWatch\.seen,/);
+    expect(code).toMatch(/createEngines\(\{[^}]*\n {4}portfolioFiles,\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}gearWatch,/);
+  });
+});
+
 // Which profile a run uses is settled by where these lines stand: the lock of a running copy is kept
 // in the profile, and a path that was read before is the path of another one.
 describe('the profile of a development run in src/main/index.js', () => {

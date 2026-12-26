@@ -69,6 +69,12 @@ export const CHANNELS = Object.freeze({
   tradingReopen: 'gs:trading:reopen',
   tradingRemove: 'gs:trading:remove',
   tradingTestAlert: 'gs:trading:testAlert',
+  portfolioGet: 'gs:portfolio:get',
+  portfolioItem: 'gs:portfolio:item',
+  portfolioRecord: 'gs:portfolio:record',
+  portfolioRemove: 'gs:portfolio:remove',
+  portfolioCount: 'gs:portfolio:count',
+  portfolioMark: 'gs:portfolio:mark',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -99,6 +105,10 @@ export const EVENTS = Object.freeze({
   tradingChecked: 'gs:event:trading-checked',
   // The player clicked a trade alert: the page opens GE Trading.
   tradingOpen: 'gs:event:trading-open',
+  // The prices of 30 days ago or the needs of the account have arrived, or could not be had: { accountId }.
+  portfolioChecked: 'gs:event:portfolio-checked',
+  // The player clicked an alert of the gear: the page opens Bank.
+  portfolioOpen: 'gs:event:portfolio-open',
 });
 
 const EVENT_PREFIX = 'gs:event:';
@@ -232,10 +242,17 @@ const isItemId = (value) => Number.isSafeInteger(value) && value > 0;
 // The recorded trades. Whether an amount can be is for the ledger to say, which answers with a reason the
 // page can show; here it only has to be a number.
 const isNumber = (value) => typeof value === 'number';
-const MAX_TRADE_ID = 100;
-const isTradeId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_TRADE_ID;
+// The id of a trade, of one of its buys or sales, or of a record of the portfolio.
+const MAX_RECORD_ID = 100;
+const isRecordId = (value) => isString(value) && value.length >= 1 && value.length <= MAX_RECORD_ID;
 const isPlan = (value) => value === null || (isPlainObject(value) && isNumber(value.buy) && isNumber(value.sell) && isNumber(value.quantity));
 const MAX_SEARCH = 100;
+// The portfolio. An item is asked for by the key of its family, a name of the wiki in lower case. Whether there is
+// such a family is for the desk to say, and whether a day can be for the book, as with the amounts.
+const MAX_FAMILY_KEY = 200;
+const isFamilyKey = (value) => isString(value) && value.length >= 1 && value.length <= MAX_FAMILY_KEY;
+const COUNTED = ['auto', 'yes', 'no'];
+const COST_MARKS = ['drop', 'forgotten', null];
 // What a watchlist entry may hold beside its item. The store does not cap a note, so it is cut here.
 // null clears a field; anything else that is not of its kind is left out, and the field stays as it is.
 const MAX_WATCH_NOTE = 200;
@@ -298,9 +315,9 @@ function forPage(all) {
 
 export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, settings, openExternal, copyText, licensing = null, testAlert = async () => false, installUpdate = () => {}, checkUpdate = () => {} }) {
   const activeId = () => sync.state().activeId;
-  // A change of the recorded trades: what was asked, once it names an account; and the change itself,
-  // done for the account in use alone.
-  const tradeChange = (channel, asked) => {
+  // A change of the recorded trades or of the portfolio: what was asked, once it names an account; and the
+  // change itself, done for the account in use alone.
+  const changeAsked = (channel, asked) => {
     check(isPlainObject(asked), channel, 'an object');
     check(isAccountId(asked.accountId), channel, 'an account id');
     return asked;
@@ -637,7 +654,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isPlainObject(asked), channel, 'an object or nothing');
       const { itemId = null, all = false, tradeId = null } = asked;
       check(itemId === null || isItemId(itemId), channel, 'the id of an item or null');
-      check(tradeId === null || isTradeId(tradeId), channel, 'the id of a trade or null');
+      check(tradeId === null || isRecordId(tradeId), channel, 'the id of a trade or null');
       check(typeof all === 'boolean', channel, 'all as true or false');
       const id = activeId();
       if (id === null) return null;
@@ -653,7 +670,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
     // The changes of a recorded trade. Each names the account it is for, and does nothing when another
     // one has come into use since the page was drawn. → null then, or as the desk answers (trading/desk.js).
     [CHANNELS.tradingStart](asked) {
-      const { itemId, plan = null } = tradeChange(CHANNELS.tradingStart, asked);
+      const { itemId, plan = null } = changeAsked(CHANNELS.tradingStart, asked);
       check(isItemId(itemId), CHANNELS.tradingStart, 'the id of an item');
       check(isPlan(plan), CHANNELS.tradingStart, 'a plan of buy, sell and quantity, or null');
       return forActive(asked, (id) => engines.trading.start(id, { itemId, plan: plan && { buy: plan.buy, sell: plan.sell, quantity: plan.quantity } }));
@@ -661,8 +678,8 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
 
     [CHANNELS.tradingRecord](asked) {
       const channel = CHANNELS.tradingRecord;
-      const { tradeId, side, quantity, price, at } = tradeChange(channel, asked);
-      check(isTradeId(tradeId), channel, 'the id of a trade');
+      const { tradeId, side, quantity, price, at } = changeAsked(channel, asked);
+      check(isRecordId(tradeId), channel, 'the id of a trade');
       check(side === 'buy' || side === 'sell', channel, 'a side of buy or sell');
       check(isNumber(quantity) && isNumber(price), channel, 'a quantity and a price');
       check(at === undefined || isNumber(at), channel, 'a time or none');
@@ -671,8 +688,8 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
 
     [CHANNELS.tradingTakeBack](asked) {
       const channel = CHANNELS.tradingTakeBack;
-      const { tradeId, fillId } = tradeChange(channel, asked);
-      check(isTradeId(tradeId) && isTradeId(fillId), channel, 'the id of a trade and of one of its buys or sales');
+      const { tradeId, fillId } = changeAsked(channel, asked);
+      check(isRecordId(tradeId) && isRecordId(fillId), channel, 'the id of a trade and of one of its buys or sales');
       return forActive(asked, (id) => engines.trading.takeBack(id, { tradeId, fillId }));
     },
 
@@ -680,8 +697,8 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       [[CHANNELS.tradingFinish, 'finish'], [CHANNELS.tradingReopen, 'reopen'], [CHANNELS.tradingRemove, 'remove']].map(([channel, method]) => [
         channel,
         (asked) => {
-          const { tradeId } = tradeChange(channel, asked);
-          check(isTradeId(tradeId), channel, 'the id of a trade');
+          const { tradeId } = changeAsked(channel, asked);
+          check(isRecordId(tradeId), channel, 'the id of a trade');
           return forActive(asked, (id) => engines.trading[method](id, { tradeId }));
         },
       ]),
@@ -692,6 +709,58 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       const id = activeId();
       if (id === null) return null;
       return engines.geTradingRefusal(id) ?? { shown: await testAlert() };
+    },
+
+    // The portfolio of the active account: what its gear cost, how the price moved and whether it is used.
+    [CHANNELS.portfolioGet]() {
+      const id = activeId();
+      return id === null ? null : engines.portfolio.view(id);
+    },
+
+    [CHANNELS.portfolioItem](asked) {
+      const channel = CHANNELS.portfolioItem;
+      check(isPlainObject(asked), channel, 'an object');
+      check(isFamilyKey(asked.key), channel, 'the key of a family of items');
+      const id = activeId();
+      return id === null ? null : engines.portfolio.item(id, asked.key);
+    },
+
+    // The changes of its records, in the way of those of a recorded trade. → null, or as the desk answers
+    // (portfolio/desk.js).
+    [CHANNELS.portfolioRecord](asked) {
+      const channel = CHANNELS.portfolioRecord;
+      const { side, itemId, quantity, price, day } = changeAsked(channel, asked);
+      check(side === 'buy' || side === 'sell', channel, 'a side of buy or sell');
+      check(isItemId(itemId), channel, 'the id of an item');
+      check(isNumber(quantity) && isNumber(price), channel, 'a quantity and a price');
+      check(day === null || isString(day), channel, 'a day or null');
+      return forActive(asked, (id) => engines.portfolio.record(id, { side, itemId, quantity, price, day }));
+    },
+
+    [CHANNELS.portfolioRemove](asked) {
+      const { id: recordId } = changeAsked(CHANNELS.portfolioRemove, asked);
+      check(isRecordId(recordId), CHANNELS.portfolioRemove, 'the id of a record');
+      return forActive(asked, (id) => engines.portfolio.remove(id, { id: recordId }));
+    },
+
+    [CHANNELS.portfolioCount](asked) {
+      const channel = CHANNELS.portfolioCount;
+      const { id: recordId, counted } = changeAsked(channel, asked);
+      check(isRecordId(recordId), channel, 'the id of a record');
+      check(COUNTED.includes(counted), channel, 'counted as auto, yes or no');
+      return forActive(asked, (id) => engines.portfolio.count(id, { id: recordId, counted }));
+    },
+
+    // What is left out of a mark stays as it was, so it is not passed on: null takes the word on the cost back.
+    [CHANNELS.portfolioMark](asked) {
+      const channel = CHANNELS.portfolioMark;
+      const { itemId, keep, cost } = changeAsked(channel, asked);
+      check(isItemId(itemId), channel, 'the id of an item');
+      check(keep !== undefined || cost !== undefined, channel, 'keep or cost');
+      check(keep === undefined || typeof keep === 'boolean', channel, 'keep as true or false');
+      check(cost === undefined || COST_MARKS.includes(cost), channel, 'cost as drop, forgotten or null');
+      const mark = { itemId, ...(keep === undefined ? {} : { keep }), ...(cost === undefined ? {} : { cost }) };
+      return forActive(asked, (id) => engines.portfolio.mark(id, mark));
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

@@ -87,7 +87,7 @@ const GLOBAL_ACTIONS = [
   'account-manage',
   'fold',
 ];
-const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked'];
+const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'portfolio-checked'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
   'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',

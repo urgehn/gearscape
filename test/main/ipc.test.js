@@ -67,6 +67,7 @@ const SETTINGS = {
   tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
   tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
   tradingIntroSeen: false,
+  portfolio: { watch: true, minValue: 1000000, idleDays: 30, moveShare: 0.15, moveGp: 1000000, alerts: false, alertRise: true, alertDrop: true, alertUnused: true },
 };
 
 // What the page gets of the settings: all but the raw license key.
@@ -169,10 +170,10 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     geTradingSeries: vi.fn(async (_id, itemId, lookback) => ({ id: itemId, lookback, timestep: 300, points: [] })),
     geTradingRefusal: vi.fn(() => null),
   };
-  // The desk answers for the account it is asked for, so a test sees which one that was.
-  const trading = Object.fromEntries(
-    ['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove'].map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]),
-  );
+  // A desk answers for the account it is asked for, so a test sees which one that was.
+  const deskOf = (names) => Object.fromEntries(names.map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]));
+  const trading = deskOf(['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove']);
+  const portfolio = deskOf(['view', 'item', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
   const testAlert = vi.fn(async () => true);
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -204,7 +205,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     sync,
     store,
     datasets,
-    engines: { ...engines, trading },
+    engines: { ...engines, trading, portfolio },
     settings,
     testAlert,
     openExternal,
@@ -216,7 +217,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, trading, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, trading, portfolio, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -283,8 +284,14 @@ describe('channel names', () => {
       tradingReopen: 'gs:trading:reopen',
       tradingRemove: 'gs:trading:remove',
       tradingTestAlert: 'gs:trading:testAlert',
+      portfolioGet: 'gs:portfolio:get',
+      portfolioItem: 'gs:portfolio:item',
+      portfolioRecord: 'gs:portfolio:record',
+      portfolioRemove: 'gs:portfolio:remove',
+      portfolioCount: 'gs:portfolio:count',
+      portfolioMark: 'gs:portfolio:mark',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(61);
+    expect(Object.keys(CHANNELS)).toHaveLength(67);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -295,6 +302,8 @@ describe('channel names', () => {
       updateStatus: 'gs:event:update-status',
       tradingChecked: 'gs:event:trading-checked',
       tradingOpen: 'gs:event:trading-open',
+      portfolioChecked: 'gs:event:portfolio-checked',
+      portfolioOpen: 'gs:event:portfolio-open',
     });
     expect(EXTERNAL_HOSTS).toEqual(['oldschool.runescape.wiki', 'secure.runescape.com', 'runelite.net', 'github.com', 'gumroad.com']);
   });
@@ -320,7 +329,7 @@ describe('eventChannel', () => {
     for (const other of ['slayerTaskChanged', 'slayer-task-change', 'Slayer-Task-Changed', 'slayer:task:changed']) {
       expect(eventChannel(other), other).toBeNull();
     }
-    expect(Object.keys(EVENTS)).toHaveLength(9);
+    expect(Object.keys(EVENTS)).toHaveLength(11);
   });
 
   it('ipc: eventChannel knows progress-completed', () => {
@@ -405,13 +414,13 @@ describe('registerIpc', () => {
   });
 
   it.each(Object.entries(CHANNELS))('%s refuses a sender that is not the app window', async (_name, channel) => {
-    const { callFrom, sync, store, datasets, engines, trading, settings, openExternal, testAlert } = setup();
+    const { callFrom, sync, store, datasets, engines, trading, portfolio, settings, openExternal, testAlert } = setup();
     const stranger = { sender: { id: 2 } };
 
     await expect(callFrom(stranger, channel, 'https://runelite.net/')).rejects.toThrow('untrusted sender');
 
     // Refused before anything was read or done.
-    for (const service of [sync, store, datasets, engines, trading, settings]) {
+    for (const service of [sync, store, datasets, engines, trading, portfolio, settings]) {
       for (const method of Object.values(service)) expect(method).not.toHaveBeenCalled();
     }
     expect(openExternal).not.toHaveBeenCalled();
@@ -1555,6 +1564,16 @@ describe('settings', () => {
     expect(sync.refresh).not.toHaveBeenCalled();
   });
 
+  it('set passes the bundle of the portfolio to the store, as it does that of the trade alerts', async () => {
+    const { call, settings, sync } = setup();
+    const patch = { portfolio: { ...SETTINGS.portfolio, alerts: true, idleDays: 60 }, tradingAlerts: { ...SETTINGS.tradingAlerts, enabled: true } };
+
+    expect(await call(CHANNELS.settingsSet, patch)).toEqual({ ...PAGE_SETTINGS, ...patch });
+
+    expect(settings.set.mock.calls).toEqual([[patch]]);
+    expect(sync.refresh).not.toHaveBeenCalled();
+  });
+
   // The fake above answers with this constant. If it drifts from what the app really stores,
   // these tests pass against settings no user has.
   it('are tested here in the shape the settings store gives them', () => {
@@ -2040,5 +2059,109 @@ describe('GE trading: one item, search and the recorded trades', () => {
     expect(await nobody.call(CHANNELS.tradingTestAlert)).toBeNull();
     expect(testAlert).toHaveBeenCalledTimes(1);
     expect(nobody.testAlert).not.toHaveBeenCalled();
+  });
+});
+
+describe('the portfolio', () => {
+  const OTHER = 'rsn:other';
+
+  it('is read for the active account, whatever the page sends', async () => {
+    const { call, portfolio } = setup();
+
+    expect(await call(CHANNELS.portfolioGet, { accountId: OTHER })).toEqual({ accountId: ID });
+    expect(await call(CHANNELS.portfolioItem, { accountId: OTHER, key: "craw's bow" })).toEqual({ accountId: ID });
+    expect(portfolio.view.mock.calls).toEqual([[ID]]);
+    expect(portfolio.item.mock.calls).toEqual([[ID, "craw's bow"]]);
+  });
+
+  it('is null with no active account', async () => {
+    const { call, portfolio } = setup({ activeId: null });
+
+    expect(await call(CHANNELS.portfolioGet)).toBeNull();
+    expect(await call(CHANNELS.portfolioItem, { key: 'abyssal whip' })).toBeNull();
+    for (const method of Object.values(portfolio)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it.each([[undefined], [null], ['abyssal whip'], [{}], [{ key: 4151 }], [{ key: '' }], [{ key: 'x'.repeat(201) }]])('portfolio:item refuses %j', async (asked) => {
+    const { call, portfolio } = setup();
+
+    await expect(call(CHANNELS.portfolioItem, asked)).rejects.toThrow(TypeError);
+    expect(portfolio.item).not.toHaveBeenCalled();
+  });
+
+  const CHANGES = [
+    ['portfolioRecord', 'record', { side: 'buy', itemId: 4151, quantity: 1, price: 1_200_000, day: '2026-10-12' }],
+    ['portfolioRecord', 'record', { side: 'sell', itemId: 4151, quantity: 2, price: 1_300_000, day: null }],
+    ['portfolioRemove', 'remove', { id: 'e1' }],
+    ['portfolioCount', 'count', { id: 'e1', counted: 'auto' }],
+    ['portfolioCount', 'count', { id: 'e1', counted: 'yes' }],
+    ['portfolioCount', 'count', { id: 'e1', counted: 'no' }],
+    ['portfolioMark', 'mark', { itemId: 4151, keep: true }],
+    ['portfolioMark', 'mark', { itemId: 4151, keep: false, cost: 'forgotten' }],
+    ['portfolioMark', 'mark', { itemId: 4151, cost: 'drop' }],
+    ['portfolioMark', 'mark', { itemId: 4151, cost: null }],
+  ];
+
+  it.each(CHANGES)('%s passes on what it knows of, for the account the page names when that is the active one', async (name, method, asked) => {
+    const { call, portfolio } = setup();
+
+    expect(await call(CHANNELS[name], { accountId: ID, ...asked, more: 'stray' })).toEqual({ accountId: ID });
+    expect(portfolio[method].mock.calls).toEqual([[ID, asked]]);
+  });
+
+  it.each(CHANGES)('%s changes nothing for another account, or without an active one', async (name, method, asked) => {
+    const { call, portfolio } = setup();
+    expect(await call(CHANNELS[name], { accountId: OTHER, ...asked })).toBeNull();
+    expect(portfolio[method]).not.toHaveBeenCalled();
+
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS[name], { accountId: ID, ...asked })).toBeNull();
+    expect(nobody.portfolio[method]).not.toHaveBeenCalled();
+  });
+
+  // Whether an amount or a day can be is for the book to say, which answers with a reason the page can show.
+  it('portfolio:record leaves the amounts and the day to the book', async () => {
+    const { call, portfolio } = setup();
+    const asked = { side: 'buy', itemId: 4151, quantity: 0, price: -5, day: '31 October' };
+
+    await call(CHANNELS.portfolioRecord, { accountId: ID, ...asked });
+    expect(portfolio.record.mock.calls).toEqual([[ID, asked]]);
+  });
+
+  const PURCHASE = { side: 'buy', itemId: 4151, quantity: 1, price: 1_200_000, day: null };
+
+  it.each([
+    ['portfolioRecord', { ...PURCHASE, side: 'both' }],
+    ['portfolioRecord', { ...PURCHASE, itemId: '4151' }],
+    ['portfolioRecord', { ...PURCHASE, itemId: 0 }],
+    ['portfolioRecord', { ...PURCHASE, quantity: '1' }],
+    ['portfolioRecord', { ...PURCHASE, price: null }],
+    ['portfolioRecord', { ...PURCHASE, day: 20261012 }],
+    ['portfolioRecord', { ...PURCHASE, day: undefined }],
+    ['portfolioRemove', {}],
+    ['portfolioRemove', { id: '' }],
+    ['portfolioRemove', { id: 'x'.repeat(101) }],
+    ['portfolioCount', { id: 5, counted: 'no' }],
+    ['portfolioCount', { id: 'e1' }],
+    ['portfolioCount', { id: 'e1', counted: true }],
+    ['portfolioMark', { itemId: 1.5, keep: true }],
+    ['portfolioMark', { itemId: 4151, keep: 'yes' }],
+    ['portfolioMark', { itemId: 4151, keep: null }],
+    ['portfolioMark', { itemId: 4151, cost: 'gift' }],
+    ['portfolioMark', { itemId: 4151 }],
+  ])('%s refuses %j', async (name, asked) => {
+    const { call, portfolio } = setup();
+
+    await expect(call(CHANNELS[name], { accountId: ID, ...asked })).rejects.toThrow(TypeError);
+    for (const method of Object.values(portfolio)) expect(method).not.toHaveBeenCalled();
+  });
+
+  it.each(CHANGES.filter(([name], index) => CHANGES.findIndex(([other]) => other === name) === index))('%s refuses a call that names no account', async (name, method, asked) => {
+    const { call, portfolio } = setup();
+
+    for (const none of [undefined, null, [asked], asked, { ...asked, accountId: 5 }, { ...asked, accountId: '' }]) {
+      await expect(call(CHANNELS[name], none)).rejects.toThrow(TypeError);
+    }
+    expect(portfolio[method]).not.toHaveBeenCalled();
   });
 });

@@ -21,6 +21,7 @@ import { BUILD } from '../shared/build.js';
 // The curated tables of the Setup Advisor. This is the one place the app imports them; the
 // engines get them as an argument.
 import { tables } from '../shared/data/index.js';
+import { readPortfolioSettings } from '../shared/portfolio/settings.js';
 // The rules of Next steps, which a seeded smoke run holds the steps to (smoke.js imports nothing).
 import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
@@ -30,6 +31,10 @@ import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
+import { createPortfolioAlerts } from './portfolio/alerts.js';
+import { createPortfolioFiles } from './portfolio/files.js';
+import { createPastPrices } from './portfolio/past.js';
+import { createGearWatch } from './portfolio/watch.js';
 import { createProgressWatch } from './progressWatch.js';
 import { createSettings, defaultChannelForVersion } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
@@ -92,7 +97,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts } once the app is ready
+let services = null; // { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts } once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -290,6 +295,15 @@ async function createServices() {
     slayerWatch.observe(account, state);
     progressWatch.observe(account, state);
   };
+  // Writes down what every snapshot shows of the gear: the offers for it and the days it was used. It asks the
+  // engines below what is gear, and they ask it in turn what the newest snapshot said.
+  const portfolioFiles = createPortfolioFiles({ dir: userData });
+  const gearWatch = createGearWatch({
+    files: portfolioFiles,
+    isGear: () => engines.isGear(),
+    isOn: () => readPortfolioSettings(settings.get()).watch,
+    isKnown: (id) => store.get(id) !== null,
+  });
   const sync = createSync({
     settings,
     store,
@@ -302,6 +316,7 @@ async function createServices() {
       sendToWindow(event, payload);
       lookAtTask();
     },
+    onSnapshot: gearWatch.seen,
   });
   // The licence (licensing.js) decides what the engines withhold. A smoke run has none and stays
   // fully unlocked, and reaches no network: no licence check is built outside a normal run.
@@ -327,22 +342,34 @@ async function createServices() {
     timeseries,
     trades,
     emit: sendToWindow,
+    portfolioFiles,
+    pastPrices: createPastPrices({ http }),
+    gearWatch,
   });
-  // Trade alerts, which the player turns on in GE Trading. A smoke run shows none.
+  // Shows an alert, and sends the page `event` when it is clicked. A smoke run shows none.
+  const notifierFor = (event) => (smokeCheck
+    ? async () => false
+    : createNotifier({
+        Notification,
+        icon: WINDOW_ICON,
+        onClick: (alert) => {
+          raiseWindow();
+          sendToWindow(event, alert);
+        },
+      }));
+  const activeId = () => sync.state().activeId ?? null;
+  // Trade alerts, which the player turns on in GE Trading, and those of the gear, turned on in Bank.
   const tradeAlerts = createTradeAlerts({
     settings,
-    activeId: () => sync.state().activeId ?? null,
+    activeId,
     look: engines.trading.look,
-    notify: smokeCheck
-      ? async () => false
-      : createNotifier({
-          Notification,
-          icon: WINDOW_ICON,
-          onClick: (alert) => {
-            raiseWindow();
-            sendToWindow('trading-open', alert);
-          },
-        }),
+    notify: notifierFor('trading-open'),
+  });
+  const portfolioAlerts = createPortfolioAlerts({
+    settings,
+    activeId,
+    desk: engines.portfolio,
+    notify: notifierFor('portfolio-open'),
   });
 
   // Sync announces a switch to another account. New data for the account on
@@ -382,7 +409,7 @@ async function createServices() {
     checkUpdate: updater?.checkNow,
   });
 
-  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts };
+  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts };
 }
 
 function createWindow() {
@@ -452,7 +479,10 @@ async function onReady() {
   // Runs one cycle now and then one every 20 seconds. Between two cycles it looks at the
   // exporter files every five seconds while a RuneLite window is open.
   services.sync.start();
-  if (!smokeCheck) services.tradeAlerts.start();
+  if (!smokeCheck) {
+    services.tradeAlerts.start();
+    services.portfolioAlerts.start();
+  }
   // Only a packaged build checks GitHub for a newer release; a development run never does. The
   // check is built only outside a smoke run, so this is also off in a packaged smoke run.
   if (app.isPackaged) {
@@ -504,6 +534,7 @@ function start() {
     if (services) {
       services.sync.stop();
       services.tradeAlerts.stop();
+      services.portfolioAlerts.stop();
     }
   });
 }

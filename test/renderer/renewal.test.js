@@ -426,4 +426,11 @@ describe('renderer/index.js', () => {
     expect(code.match(/loader\.navigate\(/g)).toHaveLength(1);
     expect(code).toMatch(/loader\.navigate\(view, state\);\s*renewal\.navigated\(\);/);
   });
+
+  // The account on screen, not that of the data: a view that loads for the first time has none yet.
+  it('loads Bank again when what its account waited for is there, and opens it for an alert that is clicked', () => {
+    expect(code).toMatch(/api\.on\('portfolio-checked', \(\{ accountId \}\) => \{\s*if \(accountId !== store\.get\(\)\.account\?\.id\) return;/);
+    expect(code).toContain("if (reloadsOn(loader.shown().view, 'portfolio-checked') && !renewal.holds()) loader.reloadSoon();");
+    expect(code).toContain("api.on('portfolio-open', () => navigate('bank', homeOf('bank'))");
+  });
 });
