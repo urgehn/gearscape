@@ -121,16 +121,17 @@ const BLOCKS = Object.freeze({ inventory: 'Inventory', equipment: 'Worn equipmen
 const PROMISE = 'It stays on this computer.';
 
 // What RuneLite shows is written down neither as use nor as a purchase then, whatever the noting is set to.
-const OTHER_SAVE = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
+const otherSaveText = (ironman) =>
+  `What RuneLite shows now looks like another save of this name, such as a League. Nothing you ${ironman ? 'use' : 'buy or use'} there is noted, and the bank shown here may be from it.`;
 
 // How far the noting has come: null when all is well, and where the file could not be read, which a notice says.
 // → { text, isQuiet: whether there is nothing to do about it, canTurnOn, needsPlugin, canClaim: whether the player can say that the
 //     save is the main one, where only GearScape took it for another and not the hiscores }
-export function watchLine({ watch, today, hasWorn }) {
+export function watchLine({ watch, today, hasWorn, ironman }) {
   if (watch === null) return null;
   const { state, since, last, readyOn, leftOut } = watch;
   const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false, canClaim = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin, canClaim });
-  if (watch.otherSave !== false) return line(OTHER_SAVE, { canClaim: watch.otherSave === 'guessed' });
+  if (watch.otherSave !== false) return line(otherSaveText(ironman), { canClaim: watch.otherSave === 'guessed' });
   if (state === 'off') return line('Noting which gear you use is turned off.', { isQuiet: true, canTurnOn: true });
   const blocks = (leftOut ?? []).map((block) => labelOf(BLOCKS, block));
   if (blocks.length > 0) {

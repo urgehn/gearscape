@@ -33,17 +33,16 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
   const of = ({ key, qty, price, ownedIds }) => {
     const value = price === null ? null : price * qty;
     return {
-      itemId: ownedIds[0], value, high: value === null ? null : value >= minValue, spent: false, use: NEW_USE, mark: null, cost: { ...NO_COST, missing: qty },
+      itemId: ownedIds[0], value, high: value === null ? null : value >= minValue, use: NEW_USE, mark: null, cost: { ...NO_COST, missing: qty },
       bought: null, month: null, advice: null, ...items[key],
     };
   };
-  const at = bank.sources.find(({ section }) => section === 'bank')?.at ?? null;
   return {
     accountId: bank.accountId, today: TODAY, bank, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
-    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [], otherSave: false },
+    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
-    totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, look: [], past: [], month: 'off', needs: 'off', bankAgeMs: at === null ? null : NOW - at, unread: [], ...over,
+    totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, look: [], past: [], month: 'off', needs: 'off', unread: [], ...over,
   };
 }
 

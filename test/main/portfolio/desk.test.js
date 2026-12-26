@@ -566,6 +566,20 @@ describe('what the alerts may tell', () => {
     ]);
   });
 
+  // The alerts ask every minute until there is something to judge by.
+  it('reads nothing else while the prices of then are not there, however often it is asked', async () => {
+    const { desk, state, itemData, files, http } = full(over);
+    state.offline = true;
+    for (let minute = 0; minute < 180; minute += 1) {
+      expect(await desk.notable(ID)).toBeNull();
+      await settle();
+      state.now += MINUTE;
+    }
+    for (const read of [itemData, files.use.get, files.book.get]) expect(read).not.toHaveBeenCalled();
+    // Three hours of that day each, after 0, 10, 30, 70 and 150 minutes.
+    expect(http.getJson).toHaveBeenCalledTimes(15);
+  });
+
   it('does not hang on where the gear is needed, and has none of it worked out', async () => {
     const { desk, state, needs } = await ready(over);
     needs.mockClear();

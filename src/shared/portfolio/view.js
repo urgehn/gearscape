@@ -24,12 +24,12 @@
 //   accountId, today, ironman, premium: whether what costs premium is in it, settings,
 //   bank: the BankView itself, with pricesAt: ms, when the prices behind every figure of now were fetched, also where they are a copy
 //     that an earlier run left; null while there are none,
-//   watch: { state: 'off'|'never'|'started'|'ready'|'stopped', since, last, days, fights, readyOn: of watchOf(), leftOut: [block]|null,
+//   watch: { state: 'off'|'never'|'started'|'ready'|'stopped', since, last, days, readyOn: of watchOf(), leftOut: [block]|null,
 //     otherSave: false|'told'|'guessed' }, null where the days of use could not be read,
 //   hasWorn: whether worn gear was ever read, items: { [family key]: an item, as below },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
-//   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', bankAgeMs, unread }
-// an item: { itemId: the id to record it by, value, high, spent, use, mark: { keep, cost }|null, cost, bought, month, advice: { state, about, line } }
+//   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', unread }
+// an item: { itemId: the id to record it by, value, high, use, mark: { keep, cost }|null, cost, bought, month, advice: { state, about, line } }
 //   use: of useOf(), with more reasons in `lacks`: see judgeable(). judgedFrom() of use.js tells from which day on one that lacks 'new' can be judged.
 //     In it bankedSince: day, since when every reading of the bank had it there, null where the newest did not or none is noted,
 //     and bankReads: on how many days the bank was read since then, 0 with that null,
@@ -220,8 +220,8 @@ function describe(given, found, owned) {
 
 const ageOf = ({ now }, { bankAt }) => (bankAt === null ? null : now - bankAt);
 
-const listed = ({ itemId, value, high, spent, use, mark, cost, bought, month, advice }) => ({
-  itemId, value, high, spent, use, mark, cost, bought, month,
+const listed = ({ itemId, value, high, use, mark, cost, bought, month, advice }) => ({
+  itemId, value, high, use, mark, cost, bought, month,
   advice: advice === null ? null : { state: advice.state, about: advice.about, line: advice.line },
 });
 
@@ -324,7 +324,6 @@ export function portfolioView(given) {
       .map(({ key, itemId, name, image, position }) => ({ key, itemId, name, image, realized: position.realized, soldUnknown: position.soldUnknown })),
     month: access === 'premium' ? states.month : 'off',
     needs: access === 'premium' ? states.needs : 'off',
-    bankAgeMs: ageOf(given, found),
     unread,
   };
 }

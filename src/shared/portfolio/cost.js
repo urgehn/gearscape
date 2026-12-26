@@ -322,7 +322,7 @@ const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [fi
 //   realized: earned by selling, after tax, the sales inside a trade included; null while nothing was sold whose cost
 //     is known. soldUnknown: how many were sold without a known cost. Both follow from the records alone: a copy that is
 //     lost, or stands unsold in the Grand Exchange, changes nothing of them.
-//   firstBought, lastBought, undated, sources: of the purchases that make up the known ones.
+//   firstBought, lastBought, sources: of the purchases that make up the known ones.
 //   history: every record, the newest first and the undated last. counts: how many of it count as its own, as the
 //     others stand in the record named in `same`. near: there is a record that may be the same one.
 export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }) {
@@ -361,7 +361,6 @@ export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }
     soldUnknown: all.soldUnknown,
     firstBought: days[0] ?? null,
     lastBought: days.at(-1) ?? null,
-    undated: rows.some(({ day }) => day === null),
     sources: SOURCES.filter((source) => rows.some(({ kind }) => kind === source)),
     history: [...typed, ...fills.flat(), ...seen]
       .sort((a, b) => Number(a.day === null) - Number(b.day === null) || inOrder(b, a))

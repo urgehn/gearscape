@@ -119,6 +119,10 @@ identical order placed again within 5 minutes or over a restart is taken for the
 Use) settles whose the next offers are. What was noted from the other save before that stays, and an open offer of the account
 that was closed meanwhile is noted once more: the player leaves out what is wrong on the page of the item.
 
+A book holds 5,000 typed records and 5,000 offers. One more typed record is refused. For one more offer, the oldest gear that was
+bought and sold again goes, purchase and sale together, as no price of today hangs on it; what it earned goes with it. Where that is
+not enough, it is the oldest offer of the item there are most of, which is something like arrows and not the one Scythe.
+
 **If sold now.** Net = the last instant-sell price, less tax (2%, at most 5M per item, none on exempt
 items). Buying back = the last instant-buy price. The difference is the cost of changing one's mind. Never
 called a guaranteed price; the age of the last trade is shown.
@@ -237,6 +241,7 @@ of at least `moveShare` and `moveGp` over 30 days, and valuable gear that is `id
 that is the gear that lies in the bank the whole time. One notification a day at most, all in one; the same thing again after
 30 days at the earliest, so a bank full of idle gear is one notification and not many.
 What was told is kept with the use file, and in memory where that cannot be written. A click opens Bank.
+While the prices of 30 days ago are not there it is asked again every minute, and nothing else is read or fetched for that.
 
 Settings `portfolio` (whole bundle, like the trade alerts): `watch: true`, `minValue: 1000000`,
 `idleDays: 30` (14, 30, 60, 90), `moveShare: 0.15`, `moveGp: 1000000`, `alerts: false`, `alertRise: true`,

@@ -220,6 +220,9 @@ export function createPortfolioDesk({
   async function notable(accountId) {
     const wantsNone = () => accessOf(accountId) !== 'premium' || !readPortfolioSettings(settings.get()).alerts;
     if (wantsNone()) return [];
+    // It is asked every minute until there is something to judge by, so nothing else is read before.
+    past.ask();
+    if (past.state() !== 'ready') return null;
     const found = await gather(accountId, { withNeeds: false });
     if (found === null || wantsNone()) return [];
     const { given } = found;

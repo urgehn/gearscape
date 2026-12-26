@@ -18,7 +18,7 @@ export function changeValue(change, { times = 1, missing = 'Unknown' } = {}) {
   if (change === null) return html`<span class="gear-change is-unknown">${missing}</span>`;
   const [tone, word] = TONES[change.tone];
   const gp = change.gp * times;
-  return html`<span class="gear-change ${tone}" title="${formatNumber(gp)} gp"><span class="gear-arrow" role="img" aria-label="${word}">${ICONS[change.tone]}</span><span class="gear-change-gp">${gp > 0 ? '+' : ''}${formatGp(gp)}</span> <span class="gear-change-share">${shareText(change.share)}</span></span>`;
+  return html`<span class="gear-change ${tone}" title="${formatNumber(gp)} gp"><span class="gear-arrow" role="img" aria-label="${word}">${ICONS[change.tone]}</span><span>${gp > 0 ? '+' : ''}${formatGp(gp)}</span> <span class="gear-change-share">${shareText(change.share)}</span></span>`;
 }
 
 // gp that a sale brings, or brought, beyond what was paid: { gp, share } → as changeValue() takes it. Here every gp counts, where a

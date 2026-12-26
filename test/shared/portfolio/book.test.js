@@ -471,6 +471,46 @@ describe('seeOffers', () => {
     expect(offers.some(({ id }) => id === `n${oldest - 1}`)).toBe(false);
     expect(offers.at(-1)).toMatchObject({ id: 'o1', slot: 0 });
   });
+
+  describe('when the book is full', () => {
+    const [BOUGHT] = watch([[buying(1, { state: 'finished' })], ...EMPTIED]).offers;
+    // Offers that came a minute after each other, the first a year ago. each: [side, itemId, done], more fields where given.
+    const past = (each) => each.map(([side, itemId, done, fields], index) => {
+      const at = NOW - 365 * DAY + index * MINUTE;
+      return { ...BOUGHT, id: `n${index}`, slot: 7, side, itemId, done, at, lastAt: at, closedAt: at, ...fields };
+    });
+    // The ids that went for one new offer.
+    const goneFrom = (offers) => {
+      const next = watch([[buying(1)]], { book: { ...emptyBook(), offers } }).offers;
+      const left = new Set(next.map(({ id }) => id));
+      expect(left.has('o1')).toBe(true);
+      return offers.map(({ id }) => id).filter((id) => !left.has(id));
+    };
+    const filled = (first, next) => past([...first, ...Array.from({ length: BOOK_LIMITS.offers - first.length }, (_, index) => next(index))]);
+    const flips = (index) => [index % 2 === 0 ? 'buy' : 'sell', WHIP, 1];
+
+    it('what was bought and sold again goes first, both together, and never the price of what is still there', () => {
+      expect(goneFrom(filled([['buy', BOW, 1]], flips))).toEqual(['n1', 'n2']);
+      // One of two was sold: the average of what is left hangs on both of them.
+      expect(goneFrom(filled([['buy', BOW, 2], ['sell', BOW, 1]], flips))).toEqual(['n2', 'n3']);
+      // Sold in two parts, with something else in between.
+      expect(goneFrom(filled([['buy', BOW, 2], ['sell', BOW, 1], ['buy', BRONZE_ARROW, 9], ['sell', BOW, 1]], flips))).toEqual(['n0', 'n1', 'n3']);
+      // Bought before GearScape was there to see it.
+      expect(goneFrom(filled([['buy', BOW, 1], ['sell', WHIP, 3]], flips))).toEqual(['n1']);
+    });
+
+    it('nothing goes with a sale that still stands in its slot', () => {
+      expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, { slot: 5, inSlot: true, closedAt: null }]], flips))).toEqual(['n2', 'n3']);
+    });
+
+    it('of gear that is only ever bought, as arrows are, the oldest goes of what there is most of', () => {
+      expect(goneFrom(filled([['buy', BOW, 1], ['buy', WHIP, 1], ['buy', WHIP, 1]], () => ['buy', BRONZE_ARROW, 500]))).toEqual(['n3']);
+    });
+
+    it('keeps them all where every one still stands in a slot', () => {
+      expect(goneFrom(filled([], () => ['buy', BOW, 1, { inSlot: true, closedAt: null }]))).toEqual([]);
+    });
+  });
 });
 
 describe('cleanBook', () => {

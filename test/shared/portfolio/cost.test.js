@@ -50,7 +50,7 @@ describe('positionOf: what the owned ones cost', () => {
   it('knows nothing without a record, and does not call it 0', () => {
     expect(position({ owned: 2 })).toEqual({
       known: 0, cost: null, average: null, missing: 2, onTheWay: 0, unaccounted: 0, realized: null, soldUnknown: 0,
-      firstBought: null, lastBought: null, undated: false, sources: [], history: [],
+      firstBought: null, lastBought: null, sources: [], history: [],
     });
   });
 
@@ -64,7 +64,7 @@ describe('positionOf: what the owned ones cost', () => {
     // 100 + 260 = 360M for 3, 120M each. Sold for 150M less 3M tax: 27M earned. Left: 240M for 2, then 420M for 3.
     expect(position({ entries, owned: 3 })).toMatchObject({
       known: 3, cost: 420 * M, average: 140 * M, missing: 0, unaccounted: 0, realized: 27 * M, soldUnknown: 0,
-      firstBought: '2026-01-10', lastBought: '2026-04-10', undated: false, sources: ['typed'],
+      firstBought: '2026-01-10', lastBought: '2026-04-10', sources: ['typed'],
     });
   });
 
@@ -96,11 +96,11 @@ describe('positionOf: what the owned ones cost', () => {
       typed('buy', 1, 90 * M, null),
     ];
     // The sale takes the undated one: 117.6M less 90M.
-    expect(position({ entries, owned: 1 })).toMatchObject({ cost: 110 * M, realized: 27_600_000, soldUnknown: 0, undated: false, firstBought: '2026-01-10' });
+    expect(position({ entries, owned: 1 })).toMatchObject({ cost: 110 * M, realized: 27_600_000, soldUnknown: 0, firstBought: '2026-01-10' });
     expect(position({ entries: entries.slice(1), owned: 2 })).toMatchObject({
-      cost: 200 * M, undated: true, firstBought: '2026-01-10', lastBought: '2026-01-10',
+      cost: 200 * M, firstBought: '2026-01-10', lastBought: '2026-01-10',
     });
-    expect(position({ entries: entries.slice(2), owned: 1 })).toMatchObject({ cost: 90 * M, undated: true, firstBought: null, lastBought: null });
+    expect(position({ entries: entries.slice(2), owned: 1 })).toMatchObject({ cost: 90 * M, firstBought: null, lastBought: null });
   });
 
   it('counts an undated sale when it was typed, the latest it can have been', () => {
@@ -145,7 +145,7 @@ describe('positionOf: a price that is typed for the ones the player has', () => 
 
   it.each([[null], ['2026-06-10']])('is not used up by a sale from before, with the day %s', (day) => {
     expect(position({ entries: [priced(day)], offers: [soldBefore], owned: 2 })).toMatchObject({
-      known: 2, missing: 0, cost: 200 * M, average: 100 * M, unaccounted: 0, realized: null, soldUnknown: 1, firstBought: day, undated: day === null,
+      known: 2, missing: 0, cost: 200 * M, average: 100 * M, unaccounted: 0, realized: null, soldUnknown: 1, firstBought: day,
     });
     // One more is sold afterwards: 150M less 3M of tax less the 100M it cost.
     expect(position({ entries: [priced(day)], offers: [soldBefore, soldLater], owned: 1 })).toMatchObject({
@@ -364,7 +364,7 @@ describe('positionOf: more in the records than is owned', () => {
 
   it('counts an undated purchase as the oldest', () => {
     const entries = [typed('buy', 1, 90 * M, null), typed('buy', 1, 110 * M, '2026-01-10')];
-    expect(position({ entries, owned: 1 })).toMatchObject({ cost: 110 * M, undated: false });
+    expect(position({ entries, owned: 1 })).toMatchObject({ cost: 110 * M });
   });
 });
 
@@ -441,7 +441,7 @@ describe('positionOf: a purchase on its way, beside what was there before it', (
 
   it('is not the one that is owned, whose price stays unknown', () => {
     expect(beside(second({ inSlot: true }))).toMatchObject({
-      known: 0, missing: 1, cost: null, average: null, onTheWay: 1, unaccounted: 0, firstBought: null, lastBought: null, undated: false, sources: [],
+      known: 0, missing: 1, cost: null, average: null, onTheWay: 1, unaccounted: 0, firstBought: null, lastBought: null, sources: [],
     });
     // The same once it is out of its slot, until the bank is read.
     expect(beside(second(), { bankAt: at('2026-12-18') })).toMatchObject({ known: 0, missing: 1, cost: null, onTheWay: 1 });

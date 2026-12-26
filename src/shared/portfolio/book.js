@@ -187,12 +187,44 @@ const close = (known, at) => (known.inSlot ? { ...known, inSlot: false, closedAt
 // What becomes of an offer when something else stands in its slot: it is over, also where its end was not seen.
 const endOf = (known, at) => withFields(close(known, at), { state: known.state === 'running' ? 'cancelled' : known.state });
 
-// The oldest ones out of their slots go for the new ones that no longer fit.
+// When an offer counts, as cost.js has it: a purchase from when it was first seen, a sale once it last grew.
+const timeOf = ({ side, at, lastAt }) => (side === 'sell' ? lastAt : at);
+const inTime = (a, b) => timeOf(a) - timeOf(b) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.lastAt - b.lastAt;
+const byItem = (offers) => [...Map.groupBy(offers, ({ itemId }) => itemId).values()].map((own) => own.sort(inTime));
+
+// The offers no price of today hangs on: all those of an item up to the moment its sales had used up what was bought.
+// → a list of them for each such moment, the earliest first.
+function usedUp(offers) {
+  const rounds = byItem(offers).flatMap((own) => {
+    const ended = [];
+    let [round, left] = [[], 0];
+    for (const offer of own) {
+      round.push(offer);
+      left = Math.max(0, left + (offer.side === 'buy' ? offer.done : -offer.done));
+      if (left > 0) continue;
+      ended.push(round);
+      round = [];
+    }
+    return ended;
+  });
+  return rounds.filter((round) => round.every(({ inSlot }) => !inSlot)).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
+}
+
+// Makes room for the new ones that no longer fit, out of those that left their slots. What was bought and sold again goes
+// first. Where that is not enough, it is the oldest of the item there is most of: arrows, and not the one Scythe.
 function withRoomFor(count, offers) {
   const tooMany = Math.min(count, offers.length + count - BOOK_LIMITS.offers);
   if (tooMany <= 0) return offers;
-  const oldest = offers.filter(({ inSlot }) => !inSlot).sort((a, b) => a.lastAt - b.lastAt).slice(0, tooMany);
-  const gone = new Set(oldest);
+  const gone = new Set();
+  for (const round of usedUp(offers)) {
+    if (gone.size >= tooMany) break;
+    for (const offer of round) gone.add(offer);
+  }
+  while (gone.size < tooMany) {
+    const most = byItem(offers.filter((offer) => !offer.inSlot && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];
+    if (most === undefined) break;
+    gone.add(most[0]);
+  }
   return offers.filter((offer) => !gone.has(offer));
 }
 

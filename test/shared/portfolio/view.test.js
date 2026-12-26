@@ -22,9 +22,9 @@ const TRADES = [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))];
 const everything = { book: BOOK, trades: TRADES, use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [RING]: {} }) };
 
 const VIEW_KEYS = [
-  'accountId', 'today', 'bank', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'bankAgeMs', 'unread',
+  'accountId', 'today', 'bank', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
 ];
-const ITEM_KEYS = ['itemId', 'value', 'high', 'spent', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
+const ITEM_KEYS = ['itemId', 'value', 'high', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
 const COST_KEYS = ['known', 'missing', 'unaccounted', 'onTheWay', 'total', 'average', 'realized', 'soldUnknown', 'sources', 'inTrades'];
 const TOTAL_KEYS = ['value', 'paid', 'paidItems', 'worth', 'change', 'realized', 'worn', 'idle', 'missing', 'high'];
 
@@ -43,8 +43,8 @@ describe('what the answer holds, and for whom', () => {
     const view = portfolioView(given);
 
     expect(view.bank).toBe(given.bank);
-    expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, bankAgeMs: DAY_MS, unread: [] });
-    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [], otherSave: false });
+    expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, unread: [] });
+    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false });
     for (const otherSave of ['told', 'guessed']) expect(portfolioView({ ...given, leftOut: ['combat'], otherSave }).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave });
   });
 
@@ -52,7 +52,7 @@ describe('what the answer holds, and for whom', () => {
     const { items } = viewOf(HELD, everything);
 
     expect(items['scythe of vitur']).toMatchObject({
-      itemId: SCYTHE_EMPTY, value: 500 * M, high: true, spent: false, mark: null,
+      itemId: SCYTHE_EMPTY, value: 500 * M, high: true, mark: null,
       cost: { known: 1, missing: 0, unaccounted: 0, onTheWay: 0, total: 450 * M, average: 450 * M, realized: null, soldUnknown: 0, sources: ['trade'], inTrades: false },
       bought: { gp: 50 * M, share: 50 / 450, tone: 'up' }, month: { gp: 100 * M, share: 0.25, tone: 'up' },
     });
@@ -155,7 +155,6 @@ describe('the totals', () => {
   it('do not count while the bank was never read: what is worn is not all there is', () => {
     const view = viewOf({ inventory: [], equipment: [[WHIP]] }, everything);
 
-    expect(view.bankAgeMs).toBeNull();
     expect(view.totals).toMatchObject({ worn: 1, idle: null, missing: null, high: null, paid: 1_200_000 });
   });
 
@@ -267,7 +266,7 @@ describe('gear that was not seen in use', () => {
     const { items, totals } = viewOf(held, { use });
 
     expect(items['dragon claws'].use).toMatchObject({ state: 'idle', lacks: null });
-    expect(items['dragon arrow']).toMatchObject({ value: 2 * M, high: true, spent: true, use: { state: 'unknown', lacks: 'spent' } });
+    expect(items['dragon arrow']).toMatchObject({ value: 2 * M, high: true, use: { state: 'unknown', lacks: 'spent' } });
     expect(items['webweaver bow'].use).toMatchObject({ state: 'unknown', lacks: 'wilderness' });
     expect(items['dragon pickaxe'].use).toMatchObject({ state: 'unknown', lacks: 'skilling' });
     expect(totals).toMatchObject({ high: 4, idle: 1 });
@@ -404,7 +403,7 @@ describe('a bank that was read long ago', () => {
   it('is no ground to advise a sale by', () => {
     expect(claws(ago(7)).items['dragon claws'].advice.state).toBe('sell');
     expect(claws(ago(10))).toMatchObject({
-      bankAgeMs: 10 * DAY_MS, items: { 'dragon claws': { advice: { state: 'review', line: 'Not seen in use lately, but your bank was last read 10 days ago.' } } },
+      items: { 'dragon claws': { advice: { state: 'review', line: 'Not seen in use lately, but your bank was last read 10 days ago.' } } },
     });
   });
 });

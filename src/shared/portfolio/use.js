@@ -232,7 +232,7 @@ export const watchedFrom = ({ first, watchedSince }) => (watchedSince > first ? 
 // → from which day on it can be told of the item that it was not seen in use, if the account fought enough.
 export const judgedFrom = (use, idleDays) => addDays(watchedFrom(use), idleDays);
 
-// How far the watching itself has come. days, fights: all that are noted. readyOn: from that day on gear can
+// How far the watching itself has come. days: all that are noted. readyOn: from that day on gear can
 // be called not seen in use, if the account fought enough; null before the first watched day.
 export function watchOf(use, { today, idleDays, watching }) {
   const days = upTo(use.days, today);
@@ -245,7 +245,7 @@ export function watchOf(use, { today, idleDays, watching }) {
     if (hasStopped(last, today)) return 'stopped';
     return today < readyOn ? 'started' : 'ready';
   };
-  return { state: stateNow(), since, last, days: days.length, fights: upTo(use.fights, today).length, readyOn };
+  return { state: stateNow(), since, last, days: days.length, readyOn };
 }
 
 // --- two accounts that are one, and reading what a file holds ---------------------------------------

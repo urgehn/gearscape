@@ -142,7 +142,9 @@ beta world apart from your own save. If GearScape guesses wrong, press "This is 
 
 What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with a file for each account:
 
-- `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked.
+- `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked. It holds
+  5,000 offers. When it's full, the oldest gear you bought and sold again goes first, and what you earned on
+  it no longer counts in "Earned by selling".
 - `gear-use`: the days you wore a piece or had it in a fight, only the days, never times or places. It also
   has when GearScape first saw each piece, when it was gone, since when it's been in your bank, the days
   GearScape could look, and what an alert told you and when. To keep a League or beta world apart from your

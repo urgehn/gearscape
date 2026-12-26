@@ -264,6 +264,14 @@ describe('the line on the recording', () => {
     expect(watchLine({ ...view, watch: { ...view.watch, otherSave: false } })).toBeNull();
   });
 
+  it('says to an ironman nothing of buying there', () => {
+    const view = gearView();
+    for (const otherSave of ['told', 'guessed']) {
+      expect(watchLine({ ...view, ironman: true, watch: { ...view.watch, otherSave } }).text)
+        .toBe('What RuneLite shows now looks like another save of this name, such as a League. Nothing you use there is noted, and the bank shown here may be from it.');
+    }
+  });
+
   it('is silent where the file cannot be read: a notice says that', () => {
     expect(watchLine(gearView({ use: null, unread: ['use'] }))).toBeNull();
   });

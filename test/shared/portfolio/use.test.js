@@ -523,14 +523,14 @@ describe('watchOf', () => {
   const watch = (use, over) => watchOf({ ...emptyUse(), ...use }, { today: TODAY, idleDays: 30, watching: true, ...over });
 
   it('has never seen anything before the first complete reading', () => {
-    expect(watch({})).toEqual({ state: 'never', since: null, last: null, days: 0, fights: 0, readyOn: null });
+    expect(watch({})).toEqual({ state: 'never', since: null, last: null, days: 0, readyOn: null });
     expect(watch({ days: [addDays(TODAY, 9)] })).toMatchObject({ state: 'never', since: null });
   });
 
   it('has started, and says from which day it can tell', () => {
-    expect(watch({ days: [TODAY] })).toEqual({ state: 'started', since: TODAY, last: TODAY, days: 1, fights: 0, readyOn: '2027-01-25' });
+    expect(watch({ days: [TODAY] })).toEqual({ state: 'started', since: TODAY, last: TODAY, days: 1, readyOn: '2027-01-25' });
     expect(watch({ days: daysAgo(29, 2, 0), fights: daysAgo(2) })).toEqual({
-      state: 'started', since: ago(29), last: TODAY, days: 3, fights: 1, readyOn: addDays(TODAY, 1),
+      state: 'started', since: ago(29), last: TODAY, days: 3, readyOn: addDays(TODAY, 1),
     });
   });
 

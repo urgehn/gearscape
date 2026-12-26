@@ -1,5 +1,6 @@
-// Calendar days, written YYYY-MM-DD, on the clock of this computer. What was bought when, and on which days
-// gear was seen worn, is kept by the day: no time of the day is stored. Written so, days sort as text.
+// Calendar days, written YYYY-MM-DD, on the clock of this computer. Written so, they sort as text. On which days gear
+// was seen in use is kept by the day alone, never with a time (use.js). The book (book.js) has times beside its days:
+// when a record was typed, and when an offer was seen.
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
