@@ -176,12 +176,14 @@ export function createAccountFiles({ dir, what, version, empty, isWhole, clean, 
   }
 
   // One change: fn(value, { now, newId }) → { value, ...rest }, `now` being the time and newId() a new id.
-  // → what fn answered, once it is on disk. Rejects, with nothing changed, with what fn throws and with an
-  // AccountFileError when the file cannot be written or is of a newer version ('newer-file').
+  // → what fn answered, once it is on disk. Rejects, with nothing changed, with what fn throws, with an
+  // AccountFileError when the file cannot be written or is of a newer version ('newer-file'), and with a
+  // TypeError when fn gives no value back: that is a mistake in the code, never an account without records.
   async function change(account, fn) {
     return withEntry(account, async ({ value, newer }) => {
       if (newer) throw new AccountFileError(what, 'newer-file');
       const result = await fn(value, { now: now(), newId });
+      if ((result?.value ?? null) === null) throw new TypeError(`${what}: a change has to give the content back`);
       if (result.value !== value) await withoutPaths(() => store(account.id, result.value));
       return result;
     });

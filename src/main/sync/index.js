@@ -24,7 +24,7 @@ import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
 import { resolveActiveAccount } from './activeAccount.js';
 import { readExporterSnapshots } from './exporter.js';
-import { fetchHiscores, probeMode } from './hiscores.js';
+import { fetchHiscores, probeMode, totalXpOf } from './hiscores.js';
 import { readRuneliteConfig } from './runeliteConfig.js';
 import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from './runeliteDir.js';
 
@@ -70,6 +70,9 @@ function addressOf(account) {
   return address;
 }
 
+// onSnapshot(account, snapshot, { leastXp }): told of every snapshot of a logged-in account, once, after the store took it.
+// snapshot: as parseExporterSnapshot() gives it (exporter.js). leastXp: the total experience the hiscores gave for the
+// account when they last answered in this run, null where they did not. The account has at least that much.
 export function createSync({
   settings,
   store,
@@ -78,6 +81,7 @@ export function createSync({
   now = Date.now,
   detectWindows,
   emit,
+  onSnapshot = () => {},
   setIntervalImpl = setInterval,
   clearIntervalImpl = clearInterval,
 }) {
@@ -87,6 +91,7 @@ export function createSync({
   }
   if (typeof detectWindows !== 'function') throw new TypeError('createSync: detectWindows must be a function');
   if (typeof emit !== 'function') throw new TypeError('createSync: emit must be a function');
+  if (typeof onSnapshot !== 'function') throw new TypeError('createSync: onSnapshot must be a function');
 
   const current = {
     activeId: null,
@@ -121,7 +126,7 @@ export function createSync({
   let exporterOnline = []; // those of them that count as logged in now, see whoIsOnline()
   let windowsSeen = false; // the last window detection found at least one RuneLite window
   let windowOnline = []; // ids of accounts named in a RuneLite window title
-  const lookups = new Map(); // account id -> { okAt, error, retryAt }: last hiscores lookup of this run
+  const lookups = new Map(); // account id -> { okAt, error, retryAt, leastXp }: last hiscores lookup of this run
   const probes = new Map(); // account id -> { done, error }: last mode probe of this run
   // Hidden account id -> the name RuneLite's config gives its hash, as of the last read of the
   // config: the name a hidden account was renamed to in the game, which nothing kept with it says.
@@ -133,6 +138,17 @@ export function createSync({
       emit(event, payload);
     } catch (error) {
       console.error(`Sync event ${event} was not delivered:`, messageOf(error));
+    }
+  }
+
+  // Never waited for, and never rejects: what follows an account from snapshot to snapshot can write
+  // files, and must neither break a cycle nor hold it up. The error of a file is logged by its code
+  // alone, because its message names the path.
+  async function follow(account, snapshot) {
+    try {
+      await onSnapshot(account, snapshot, { leastXp: lookups.get(account.id)?.leastXp ?? null });
+    } catch (error) {
+      console.error('A snapshot was not followed:', error?.code ?? messageOf(error));
     }
   }
 
@@ -149,6 +165,8 @@ export function createSync({
   // The store folds an account first known by name only (id `rsn:<name>`) into the account RuneLite
   // identifies by hash, and the old id stops existing. Everything that points at it moves along.
   async function followMerge(from, to) {
+    if (lookups.has(from) && !lookups.has(to)) lookups.set(to, lookups.get(from));
+    lookups.delete(from);
     if (current.activeId === from) {
       current.activeId = to;
       send('account-changed', { activeId: to });
@@ -303,9 +321,11 @@ export function createSync({
       if (snapshotSeen.get(name) === snapshot.timestamp) continue;
       try {
         // One of a hidden account is not counted as seen, so it is applied once the account is shown again.
-        if ((await applyToStore(snapshot.partial)) === null) continue;
+        const taken = await applyToStore(snapshot.partial);
+        if (taken === null) continue;
         snapshotSeen.set(name, snapshot.timestamp);
         tally.applied += 1;
+        if (snapshot.loggedIn) follow(taken.account, snapshot);
       } catch (error) {
         failure ??= error;
       }
@@ -396,10 +416,11 @@ export function createSync({
     const waiting = !onDemand && last !== undefined && time < last.retryAt;
     if (fresh || waiting) return false;
 
-    const result = { okAt: last?.okAt ?? null, error: null, retryAt: time + HISCORES_RETRY_MS };
+    const result = { okAt: last?.okAt ?? null, error: null, retryAt: time + HISCORES_RETRY_MS, leastXp: last?.leastXp ?? null };
     try {
       const partial = await fetchHiscores(http, account.rsn, time);
       result.retryAt = time + HISCORES_MAX_AGE_MS; // the hiscores answered
+      result.leastXp = partial === null ? null : totalXpOf(partial);
       if (partial === null) {
         result.error = NOT_FOUND;
       } else if ((await applyToStore({ ...partial, ...addressOf(account) })) !== null) {
@@ -621,7 +642,7 @@ export function createSync({
       // A name the app already has an account for adds to that account, under its spelling.
       const known = store.findByRsn(name);
       const { account } = await applyToStore(known ? { ...partial, ...addressOf(known) } : partial);
-      lookups.set(account.id, { okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS });
+      lookups.set(account.id, { okAt: time, error: null, retryAt: time + HISCORES_MAX_AGE_MS, leastXp: totalXpOf(partial) });
       // Resolved first, and only then asked whether an account is shown. Until the first cycle of
       // a run has got that far, `current.activeId` is still null although the app is about to show
       // an account, the one it showed last: an account added in that moment would otherwise be

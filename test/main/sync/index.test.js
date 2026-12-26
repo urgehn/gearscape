@@ -86,7 +86,7 @@ async function installRunelite(dir) {
 
 // Builds the app's sync stack the way src/main/index.js does: load settings and accounts, then
 // create the orchestrator. Returns it with the handles the tests steer and inspect.
-async function startApp({ time = START } = {}) {
+async function startApp({ time = START, onSnapshot } = {}) {
   const clock = { time };
   const now = () => clock.time;
   const settings = createSettings(settingsFile());
@@ -124,6 +124,7 @@ async function startApp({ time = START } = {}) {
       events.push({ event, payload });
       hooks.afterEvent?.(event, payload);
     },
+    onSnapshot,
     setIntervalImpl,
     clearIntervalImpl,
   });
@@ -178,7 +179,9 @@ describe('createSync', () => {
     expect(() => createSync({ ...parts, homedir: '' })).toThrow(TypeError);
     expect(() => createSync({ ...parts, detectWindows: undefined })).toThrow(TypeError);
     expect(() => createSync({ ...parts, emit: undefined })).toThrow(TypeError);
-    expect(() => createSync(parts)).not.toThrow(); // the clock and the interval functions have defaults
+    expect(() => createSync({ ...parts, onSnapshot: null })).toThrow(TypeError);
+    // The clock, the interval functions and who is told of a snapshot have defaults.
+    expect(() => createSync(parts)).not.toThrow();
   });
 
   it('reports nothing before the first cycle', async () => {
@@ -2128,6 +2131,229 @@ describe('state and events', () => {
     expect(errors).toHaveBeenCalledWith('Sync cycle failed:', 'unexpected');
 
     expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID });
+  });
+});
+
+// Whoever follows an account from one snapshot of the exporter to the next is told of each, once the store has it.
+describe('onSnapshot', () => {
+  const mainAt = (timestamp, fields = {}) => ({ ...fixtureJson('exporter-logged-in'), timestamp, ...fields });
+  const told = (onSnapshot) => onSnapshot.mock.calls.map(([account, snapshot]) => [account.id, snapshot.timestamp]);
+
+  it('gets every logged-in snapshot once, with the account as the store then has it', async () => {
+    await installRunelite();
+    const onSnapshot = vi.fn();
+    const { sync, store, clock } = await startApp({ onSnapshot });
+    await sync.refresh();
+
+    expect(told(onSnapshot)).toEqual([[MAIN_ID, MAIN_SNAPSHOT_AT], [IRON_ID, IRON_SNAPSHOT_AT]]);
+    const [account, snapshot] = onSnapshot.mock.calls[0];
+    expect(account).toMatchObject({ id: MAIN_ID, rsn: 'Test Main' });
+    expect(account.sections.bank.at).toBe(MAIN_SNAPSHOT_AT - 42_000);
+    expect(snapshot).toMatchObject({ rsn: 'Test Main', loggedIn: true, live: { xp: 29432116, world: 302 } });
+
+    // The same files again say nothing new.
+    await sync.refresh();
+    expect(onSnapshot).toHaveBeenCalledTimes(2);
+
+    clock.time = START + 20_000;
+    await writeSnapshot('Test Main.json', mainAt(clock.time - 1000));
+    await sync.refresh();
+    expect(told(onSnapshot).slice(2)).toEqual([[MAIN_ID, clock.time - 1000]]);
+    expect(onSnapshot.mock.calls[2][0]).toBe(store.get(MAIN_ID));
+  });
+
+  it('gets the snapshots of the five-second check too', async () => {
+    await installRunelite();
+    const onSnapshot = vi.fn();
+    const { sync, clock, windows, tick, check } = await startApp({ onSnapshot });
+    windows.rsns = ['Test Main'];
+    sync.start();
+    await tick();
+    onSnapshot.mockClear();
+
+    clock.time = START + 5000;
+    await writeSnapshot('Test Main.json', mainAt(clock.time - 1000));
+    await check();
+    expect(told(onSnapshot)).toEqual([[MAIN_ID, clock.time - 1000]]);
+  });
+
+  describe('and the experience the account has at least, by the hiscores', () => {
+    const HISCORES_XP = 29432073; // Overall of hiscores-main.json
+    const leasts = (onSnapshot, id = MAIN_ID) => onSnapshot.mock.calls.filter(([account]) => account.id === id).map(([, , { leastXp }]) => leastXp);
+    // Test Main's file is written anew, and a cycle takes it in.
+    async function goOn({ sync, clock }, by, name = 'Test Main.json', fixture = 'exporter-logged-in') {
+      clock.time += by;
+      await writeSnapshot(name, { ...fixtureJson(fixture), timestamp: clock.time - 1000 });
+      await sync.refresh();
+    }
+
+    it('is null until they answered in this run, and then what they said', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.sync.refresh();
+      // Nothing was asked for Iron Tester, who is not the account on screen.
+      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[null], [null]]);
+
+      await goOn(app, 20_000);
+      await goOn(app, 1000, 'Iron Tester.json', 'exporter-bank-unloaded');
+      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[null, HISCORES_XP], [null, null]]);
+      expect(app.store.get(MAIN_ID)).not.toHaveProperty('leastXp');
+    });
+
+    it('is not known in a run that did not ask, as what is stored may be another provider\'s', async () => {
+      await installRunelite();
+      await (await startApp()).sync.refresh();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ time: START + MINUTE, onSnapshot });
+      app.http.getJson.mockClear();
+      await goOn(app, 0);
+      await goOn(app, 20_000);
+      expect(app.asked()).toEqual([]);
+      expect(leasts(onSnapshot)).toEqual([null, null]);
+    });
+
+    it('stays while the hiscores cannot be reached, and goes when they no longer list the player', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.sync.refresh();
+      app.http.getJson.mockImplementation(async (url) => { throw unreachable(url); });
+      await goOn(app, 16 * MINUTE);
+      await goOn(app, 20_000);
+      app.http.getJson.mockImplementation(async (url) => { throw notFound(url); });
+      await goOn(app, 16 * MINUTE);
+      await goOn(app, 20_000);
+      expect(leasts(onSnapshot)).toEqual([null, HISCORES_XP, HISCORES_XP, HISCORES_XP, null]);
+    });
+
+    it('is known for an account that was added by its name', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.sync.refresh();
+      await app.sync.addByRsn('Iron Tester');
+      await goOn(app, 20_000, 'Iron Tester.json', 'exporter-bank-unloaded');
+      expect(leasts(onSnapshot, IRON_ID)).toEqual([null, HISCORES_XP]);
+    });
+
+    it('goes along when the account known by name only is folded into the one RuneLite identifies', async () => {
+      await writeSnapshot('Test Main.json', fixtureJson('exporter-logged-in'));
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.sync.refresh();
+      expect(leasts(onSnapshot, 'rsn:test main')).toEqual([null]);
+      await writeProfile();
+      await goOn(app, 20_000);
+      expect(leasts(onSnapshot)).toEqual([HISCORES_XP]);
+    });
+
+    it('is forgotten with an account that is removed', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.sync.refresh();
+      await app.sync.remove(MAIN_ID);
+      onSnapshot.mockClear();
+      app.http.getJson.mockImplementation(async (url) => { throw unreachable(url); });
+      await app.sync.show(MAIN_ID);
+      await goOn(app, 20_000);
+      expect(leasts(onSnapshot).length).toBeGreaterThan(0);
+      expect(new Set(leasts(onSnapshot))).toEqual(new Set([null]));
+    });
+  });
+
+  it('is not told of a snapshot of an account that was not logged in', async () => {
+    await writeProfile();
+    await writeSnapshot('Test Main.json', mainAt(MAIN_SNAPSHOT_AT, { gameState: 'LOGIN_SCREEN' }));
+    const onSnapshot = vi.fn();
+    const { sync, store } = await startApp({ onSnapshot });
+    await sync.refresh();
+    expect(store.get(MAIN_ID).sections.bank).toBeDefined();
+    expect(onSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('is told nothing of a hidden account, and gets the snapshot once the account is shown again', async () => {
+    await installRunelite();
+    const onSnapshot = vi.fn();
+    const { sync, clock } = await startApp({ onSnapshot });
+    await sync.refresh();
+    await sync.hide(IRON_ID);
+    onSnapshot.mockClear();
+
+    clock.time = START + MINUTE;
+    await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: START + 50_000 });
+    await sync.refresh();
+    expect(onSnapshot).not.toHaveBeenCalled();
+
+    await sync.show(IRON_ID);
+    await sync.refresh();
+    expect(told(onSnapshot)).toEqual([[IRON_ID, START + 50_000]]);
+  });
+
+  it('is not told of a snapshot the store could not save, but once it could', async () => {
+    await installRunelite();
+    const onSnapshot = vi.fn();
+    const { sync, store } = await startApp({ onSnapshot });
+    const { apply } = store;
+    vi.spyOn(store, 'apply').mockImplementation(async (partial) => {
+      if (partial.rsn === 'Test Main') throw new Error('disk full');
+      return apply(partial);
+    });
+    await sync.refresh();
+    expect(told(onSnapshot)).toEqual([[IRON_ID, IRON_SNAPSHOT_AT]]);
+
+    store.apply.mockRestore();
+    await sync.refresh();
+    expect(told(onSnapshot)).toEqual([[IRON_ID, IRON_SNAPSHOT_AT], [MAIN_ID, MAIN_SNAPSHOT_AT]]);
+  });
+
+  // The exporter names an account seconds after the login, RuneLite's config minutes later.
+  it('gets the account RuneLite identifies once the one known by name only was folded into it', async () => {
+    await writeSnapshot('Test Main.json', fixtureJson('exporter-logged-in'));
+    const onSnapshot = vi.fn();
+    const { sync, store, clock } = await startApp({ onSnapshot });
+    await sync.refresh();
+    expect(told(onSnapshot)).toEqual([['rsn:test main', MAIN_SNAPSHOT_AT]]);
+
+    await writeProfile();
+    clock.time = START + 20_000;
+    await writeSnapshot('Test Main.json', mainAt(clock.time - 1000));
+    await sync.refresh();
+    expect(store.get('rsn:test main')).toBeNull();
+    expect(told(onSnapshot).slice(1)).toEqual([[MAIN_ID, clock.time - 1000]]);
+  });
+
+  it.each([
+    ['throws', () => { throw new Error('a mistake'); }, 'a mistake'],
+    ['rejects', async () => { throw new Error('a mistake'); }, 'a mistake'],
+    // The error of a file names its path, and with it the account.
+    ['rejects with the error of a file', async () => { throw Object.assign(new Error("EPERM: open 'C:/x.json'"), { code: 'EPERM' }); }, 'EPERM'],
+  ])('does not break the cycle when it %s, and is told of the next snapshot all the same', async (_label, listener, logged) => {
+    await installRunelite();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const onSnapshot = vi.fn(listener);
+    const { sync, clock } = await startApp({ onSnapshot });
+
+    expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID, online: [MAIN_ID], providers: { exporter: { at: START, error: null } } });
+    expect(onSnapshot).toHaveBeenCalledTimes(2);
+    expect(errors.mock.calls).toEqual(Array.from({ length: 2 }, () => ['A snapshot was not followed:', logged]));
+
+    // What went wrong there is no reason to hand the store the snapshot again.
+    await sync.refresh();
+    expect(onSnapshot).toHaveBeenCalledTimes(2);
+    clock.time = START + 20_000;
+    await writeSnapshot('Test Main.json', mainAt(clock.time - 1000));
+    await sync.refresh();
+    expect(onSnapshot).toHaveBeenCalledTimes(3);
+  });
+
+  it('is not waited for', async () => {
+    await installRunelite();
+    const onSnapshot = vi.fn(() => new Promise(() => {}));
+    const { sync } = await startApp({ onSnapshot });
+    expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID, cycles: 1 });
+    expect(onSnapshot).toHaveBeenCalledTimes(2);
   });
 });
 
