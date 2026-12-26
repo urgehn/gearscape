@@ -28,6 +28,7 @@ const isSale = ({ side }) => side === 'sell';
 //   time, order: where it counts among the others. key: its own among all rows.
 //   seenOn: the day that stands for it when it is matched, null for none.
 //   onTheWay: how many of those it stands for are on their way: in the Grand Exchange still, as far as is known.
+//   notYet: how many of these are surely not among the owned ones yet.
 
 const dayAt = (ms) => {
   const day = dayOf(ms);
@@ -37,7 +38,7 @@ const dayAt = (ms) => {
 function rowOf(kind, { id, side, itemId, quantity, price, tax, counted }, { tradeId = null, total, day, at, ...rest }) {
   return {
     kind, id, tradeId, side, itemId, quantity, price, total, tax, day, at,
-    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0,
+    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0,
     key: [kind, tradeId, id].join(' '), ...rest,
   };
 }
@@ -55,15 +56,20 @@ const typedRow = (entry) => rowOf('typed', entry, {
 });
 
 // A purchase counts when it was first seen, a sale when it last grew: so what it sold was there by then. What was
-// bought is on its way as long as the offer stands in its slot, and until the bank was read after it last grew.
-const offerRow = (bankAt) => (offer) => {
+// bought is on its way as long as the offer stands in its slot, and until the bank was read after it last grew. What was
+// there on an earlier day is not what comes from it then.
+const offerRow = ({ bankAt, heldSince }) => (offer) => {
   const { side, done, spent, at, lastAt, inSlot } = offer;
   const time = side === 'sell' ? lastAt : at;
+  const isOnTheWay = side === 'buy' && (inSlot || (bankAt !== null && lastAt > bankAt));
   return rowOf('offer', { ...offer, quantity: done, price: spent / done }, {
     total: spent, day: dayAt(time), at: time, time, order: time, offer,
-    isOnTheWay: side === 'buy' && (inSlot || (bankAt !== null && lastAt > bankAt)),
+    isOnTheWay, isNotYet: isOnTheWay && heldSince !== null && earliestDay(offer, 0) > heldSince,
   });
 };
+
+// The first day something of an offer can have been bought, or written down up to `before` days too early.
+const earliestDay = ({ at, begun }, before) => addDays(dayAt(at), -(begun ? before : DAYS_BEFORE_UNSEEN));
 
 const fillRow = (trade, side) => (fill) => {
   const { quantity, price, at, tax = 0 } = fill;
@@ -140,7 +146,7 @@ function daysFrom({ at, lastAt }, day) {
 // An offer is what was written down around the time it was seen, at the price it was filled for or asked for.
 const offerPairs = (offers, records) => offers.flatMap((row) => {
   const { offer } = row;
-  const from = addDays(dayAt(offer.at), -(offer.begun ? DAYS_BEFORE : DAYS_BEFORE_UNSEEN));
+  const from = earliestDay(offer, DAYS_BEFORE);
   const to = addDays(dayAt(offer.lastAt), DAYS_AFTER);
   return records
     .filter((record) => record.side === row.side && record.seenOn >= from && record.seenOn <= to)
@@ -169,6 +175,7 @@ function matchOffers(offers, records) {
     row.counts -= units;
     row.same ??= record.kind;
     if (row.isOnTheWay) record.onTheWay += units;
+    if (row.isNotYet) record.notYet += units;
   }
 }
 
@@ -181,7 +188,7 @@ function matchAll(typed, trades, offers) {
   const dated = trades.map((fills) => fills.filter(({ seenOn }) => seenOn !== null).sort(inOrder)).filter((fills) => fills.length > 0);
   matchTyped(typed.filter(isAuto), dated);
   matchOffers(offers.filter(isAuto), [...dated.flat(), ...typed.filter(({ counted, same }) => counted !== 'no' && same === null)]);
-  for (const row of offers) if (row.isOnTheWay) row.onTheWay = row.counts;
+  for (const row of offers) Object.assign(row, { onTheWay: row.isOnTheWay ? row.counts : 0, notYet: row.isNotYet ? row.counts : 0 });
 }
 
 // --- what counts, in the order of its time ------------------------------------------------------
@@ -205,13 +212,22 @@ function heldParts({ held, kept, heldCost, keptCost }, buys) {
   return parts;
 }
 
-// A part of which some units are on their way, as two parts.
-function splitPart(part) {
-  const { row, units, gp } = part;
-  const away = Math.min(row.onTheWay, units);
-  if (away === 0 || away === units) return [{ ...part, isAway: away > 0 }];
-  const awayGp = shareOf(gp, away, units);
-  return [{ row, units: units - away, gp: gp - awayGp, isAway: false }, { row, units: away, gp: awayGp, isAway: true }];
+// Where the units of a part are: not on their way, on their way, or that and surely not among the owned ones yet.
+const [HERE, ON_THE_WAY, NOT_YET] = [0, 1, 2];
+
+// A part as one for each place some of its units are at.
+function splitPart({ row, units, gp }) {
+  const parts = [];
+  let [left, rest] = [units, gp];
+  for (const [place, most] of [[NOT_YET, row.notYet], [ON_THE_WAY, row.onTheWay - row.notYet], [HERE, units]]) {
+    const count = Math.min(most, left);
+    if (count === 0) continue;
+    const share = shareOf(rest, count, left);
+    parts.unshift({ row, units: count, gp: share, place });
+    left -= count;
+    rest -= share;
+  }
+  return parts;
 }
 
 // Buys go into a pool, and a sale takes its share of the gp out at the average of that moment. What the pool
@@ -222,11 +238,11 @@ function pool(parts) {
   let [units, cost, soldUnknown] = [0, 0, 0];
   let realized = null;
   let layers = [];
-  for (const { row, units: count, gp, isAway } of parts) {
+  for (const { row, units: count, gp, place } of parts) {
     if (!isSale(row)) {
       units += count;
       cost += gp;
-      layers.push({ row, units: count, cost: gp, isAway });
+      layers.push({ row, units: count, cost: gp, place });
       continue;
     }
     const known = Math.min(count, units);
@@ -247,7 +263,7 @@ function pool(parts) {
 function newestOf({ cost, layers }, owned) {
   let [missing, sum] = [owned, 0];
   const rows = [];
-  for (const layer of layers.toReversed().sort((a, b) => Number(a.isAway) - Number(b.isAway))) {
+  for (const layer of layers.toReversed().sort((a, b) => a.place - b.place)) {
     // Not 0: parts that make up a whole number can add up to a hair less.
     if (missing <= owned * 1e-12) break;
     const part = Math.min(1, missing / layer.units);
@@ -262,7 +278,8 @@ const HISTORY_FIELDS = ['kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', '
 const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [field, row[field]]));
 
 // entries, offers: of the book. trades: of the ledger, [] where they may not be used. All of one family.
-// owned: how many of it there are now. bankAt: when the bank was last read, null where that is not known.
+// owned: how many of it there are now. bankAt: when the bank was last read, null where that is not known. heldSince: the
+// day it was first seen on the account (`first` of useOf() in use.js), null where that is not known.
 //   known, missing: of how many owned ones the records tell the cost, and of how many not. onTheWay, unaccounted: how
 //     many more were bought than are owned or were sold: those that are not in the bank yet, and those that are gone.
 //   cost, average: of the known ones; null where there is none. average is not rounded.
@@ -271,9 +288,9 @@ const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [fi
 //   firstBought, lastBought, undated, sources: of the purchases that make up the known ones.
 //   history: every record, the newest first and the undated last. counts: how many of it count as its own, as the
 //     others stand in the record named in `same`. near: there is a record that may be the same one.
-export function positionOf({ entries, offers, trades, owned, bankAt }) {
+export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }) {
   const typed = entries.map(typedRow);
-  const seen = offers.map(offerRow(bankAt));
+  const seen = offers.map(offerRow({ bankAt, heldSince }));
   const traded = trades.map((trade) => ({
     figures: tradeFigures(trade), buys: trade.buys.map(fillRow(trade, 'buy')), sells: trade.sells.map(fillRow(trade, 'sell')),
   }));
@@ -286,10 +303,13 @@ export function positionOf({ entries, offers, trades, owned, bankAt }) {
   ].flatMap(splitPart).sort((a, b) => inOrder(a.row, b.row));
   const all = pool(parts);
 
-  const known = Math.min(all.units, owned);
+  const unitsFrom = (first) => parts.reduce((sum, { units, place }) => sum + (place >= first ? units : 0), 0);
+  // Also where fewer are recorded than are owned: the owned ones may have no record at all, and what is surely not
+  // among them yet says nothing of their price.
+  const known = Math.max(0, Math.min(all.units - unitsFrom(NOT_YET), owned));
   const { cost, rows } = known === all.units ? { cost: all.cost, rows: all.layers.map(({ row }) => row) } : newestOf(all, known);
   const over = all.units - known;
-  const onTheWay = Math.min(over, parts.reduce((sum, { units, isAway }) => sum + (isAway ? units : 0), 0));
+  const onTheWay = Math.min(over, unitsFrom(ON_THE_WAY));
   const days = rows.map(({ day }) => day).filter((day) => day !== null).sort();
   const earned = traded.filter(({ figures }) => figures.sold > 0).map(({ figures }) => figures.realized);
   if (all.realized !== null) earned.push(all.realized);

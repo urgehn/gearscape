@@ -31,14 +31,12 @@ function dayAt(ms) {
 
 const isFar = (a, b) => a !== b && (a === null || b === null || Math.abs(a - b) >= BEHIND_XP);
 const isBehind = (stored, save) => stored === null || stored.day !== save.day || stored.otherDay !== save.otherDay
-  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other);
+  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other) || stored.worlds.join() !== save.worlds.join();
 
-// The offers of `last`, { world, at, offers } or null, where the snapshot of that world and time follows on it; else null.
-// An unknown world is never the same one.
-function offersBefore(last, world, at) {
-  const goesOn = last !== null && world !== null && world === last.world && at >= last.at && at - last.at <= GAP_MS;
-  return goesOn ? last.offers : null;
-}
+// Whether the snapshot of that world and time follows on `last`, { world, at } or null. An unknown world is never the
+// same one.
+const goesOn = (last, world, at) =>
+  last !== null && world !== null && world === last.world && at >= last.at && at - last.at <= GAP_MS;
 
 // files: from createPortfolioFiles().
 // isGear() → Promise of what is gear, (id) => boolean, or of null while the item data is not there.
@@ -60,7 +58,8 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
   //     they answered.
   //   strangeAt: the time of the newest thing seen of another save.
-  //   exchange: { world, at, offers } of the newest snapshot whose offers were written down, or null.
+  //   exchange: { world, at, offers, isFirst } of the newest snapshot whose offers were written down, or null. isFirst:
+  //     it followed on none itself.
   //   setups: the ones saved in RuneLite, null when the snapshot does not say. leftOut: see leftOut().
   const accounts = new Map();
 
@@ -120,12 +119,15 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     }
   }
 
-  async function take(account, held, { timestamp: at, live }, leastXp) {
+  async function take(account, held, { timestamp: at, live }, told) {
     const day = Number.isSafeInteger(at) ? dayAt(at) : null;
     if (day === null) return;
 
     // Without its file it cannot be told whose save this is, and nothing of another one may be written down.
     if (!(await knowsSave(account, held))) return;
+    // The first save that is seen would be taken for the account's own, and the hiscores tell in a moment whether it is.
+    if (told === undefined && held.save === null) return;
+    const leastXp = told ?? null;
     heedHiscores(held, leastXp);
     const { own, known } = sameSave(held.save, { xp: live.xp, world: live.world, day, least: leastXp }, held.last);
     held.save = known;
@@ -142,10 +144,11 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
 
     if (live.offers !== null) {
       const { world, offers } = live;
-      const before = offersBefore(held.exchange, world, at);
-      const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { before, isGear: isGearId, newId }));
+      const last = goesOn(held.exchange, world, at) ? held.exchange : null;
+      const follows = { before: last?.offers ?? null, loginBefore: last?.isFirst ?? false };
+      const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { ...follows, isGear: isGearId, newId }));
       // A snapshot the book does not know of is not the one before the next.
-      if (seen) held.exchange = { world, at, offers };
+      if (seen) held.exchange = { world, at, offers, isFirst: last === null };
     }
 
     const containers = containersOf(account.sections, held.strangeAt);
@@ -156,12 +159,14 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
       fighting: live.fighting,
       held: Object.values(containers).flatMap(({ value }) => value.items.map(({ id }) => id)),
       bankDay: dayAt(containers.bank?.at),
+      bankIsLive: live.bankIsLive,
     };
     await changeUse(account, (use) => withSave(use, isOn() ? observe(use, reading, { isGear: isGearId }) : use, known));
   }
 
   // account: as the store has it with this snapshot in it. snapshot: as parseExporterSnapshot() gives it
-  // (sync/exporter.js). leastXp: the experience the account has at least by the hiscores, null while they have not said.
+  // (sync/exporter.js). leastXp: the experience the account has at least by the hiscores, null where they were asked and
+  // gave nothing, or are not asked for this account; undefined while they are still to be asked.
   // → a promise, settled once all of it is on disk that could be. It rejects only with a mistake in the code.
   function seen(account, snapshot, { leastXp }) {
     const held = heldOf(account.id);

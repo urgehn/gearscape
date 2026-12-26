@@ -129,6 +129,7 @@ describe('observe: gear that left and came back', () => {
   it.each([
     ['the bank was not read', { bankDay: null }],
     ['the bank was read the day before', { bankDay: ago(11) }],
+    ['the plugin gave an older copy of the bank', { bankIsLive: false }],
     ['worn gear was not read', { worn: null }],
     ['the inventory was not read', { carried: null }],
     ['the reading does not say whether it was a fight', { fighting: null }],
@@ -136,6 +137,13 @@ describe('observe: gear that left and came back', () => {
     ['it is in the inventory', { carried: [BOW] }],
   ])('is not gone where %s', (_label, over) => {
     expect(seen(before, { day: ago(10), held: [WHIP], bankDay: ago(10), ...over }).items[BOW].gone).toBeNull();
+  });
+
+  // After a League the plugin goes on giving the bank it saw there, until the account's own is opened.
+  it('comes in with an older copy of the bank as with any other', () => {
+    const use = seen(left, { held: [WHIP, BOW], bankDay: ago(2), bankIsLive: false });
+    expect(use.items[BOW]).toEqual(item({ first: TODAY, carried: [ago(20)] }));
+    expect(use.bankDays).toEqual([ago(10), ago(2)]);
   });
 
   it('is known anew from the day it came back, and keeps its days of use', () => {
@@ -441,8 +449,8 @@ describe('watchOf', () => {
 });
 
 describe('cleanUse', () => {
-  const SAVE = { xp: 120_000_000, day: TODAY, other: null, otherDay: null };
-  const BOTH = { xp: 120_000_000, day: TODAY, other: 4_000_000, otherDay: ago(5) };
+  const SAVE = { xp: 120_000_000, day: TODAY, other: null, otherDay: null, worlds: [] };
+  const BOTH = { xp: 120_000_000, day: TODAY, other: 4_000_000, otherDay: ago(5), worlds: [420, 421] };
   const whole = {
     days: daysAgo(2, 1), fights: daysAgo(1), bankDays: daysAgo(2),
     items: { [WHIP]: item({ first: ago(9), worn: daysAgo(2, 1), fight: daysAgo(1) }) },
@@ -456,9 +464,9 @@ describe('cleanUse', () => {
     expect(cleanUse(gone)).toEqual({ use: gone, dropped: 0 });
   });
 
-  it('reads what was written before gear could be gone and before the other save had a day', () => {
+  it('reads what was written before gear could be gone and before the other save had a day and worlds', () => {
     const older = { ...whole, items: { [WHIP]: { first: ago(9), worn: daysAgo(2, 1), fight: daysAgo(1), carried: [] } }, save: { xp: 120_000_000, day: ago(2), other: 4_000_000 } };
-    expect(cleanUse(older)).toEqual({ use: { ...whole, save: { ...BOTH, day: ago(2), otherDay: ago(2) } }, dropped: 0 });
+    expect(cleanUse(older)).toEqual({ use: { ...whole, save: { ...BOTH, day: ago(2), otherDay: ago(2), worlds: [] } }, dropped: 0 });
     expect(cleanUse({ ...whole, save: { xp: 120_000_000, day: TODAY, other: null } })).toEqual({ use: whole, dropped: 0 });
   });
 
@@ -466,6 +474,20 @@ describe('cleanUse', () => {
   it('gives the other save a day exactly where there is one', () => {
     expect(cleanUse({ ...whole, save: { ...BOTH, otherDay: null } }).use.save).toEqual({ ...BOTH, otherDay: TODAY });
     expect(cleanUse({ ...whole, save: { ...SAVE, otherDay: TODAY } }).use.save).toEqual(SAVE);
+  });
+
+  it('keeps the worlds of the other save that can be ones, and loses nothing else over them', () => {
+    const worldsOf = (worlds, save = BOTH) => {
+      const { use, dropped } = cleanUse({ ...whole, save: { ...save, worlds } });
+      expect({ ...use.save, worlds: save.worlds }).toEqual(save);
+      expect(dropped).toBe(0);
+      return use.save.worlds;
+    };
+    expect(worldsOf([420, 0, -1, 1.5, '421', null, 420, 422])).toEqual([420, 422]);
+    for (const damaged of [undefined, null, 'x', 420, { 0: 420 }]) expect(worldsOf(damaged)).toEqual([]);
+    // More than are kept: the newest stand last.
+    expect(worldsOf([420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 430])).toEqual([421, 422, 423, 424, 425, 426, 427, 428, 429, 430]);
+    expect(worldsOf([420], SAVE)).toEqual([]);
   });
 
   it.each([null, undefined, [], 'text', 7, {}])('reads %j as nothing', (raw) => {
@@ -521,7 +543,7 @@ describe('mergeUse', () => {
   const other = {
     days: daysAgo(4, 3), fights: daysAgo(4), bankDays: daysAgo(9),
     items: { [WHIP]: item({ first: ago(9), worn: daysAgo(4), fight: daysAgo(4) }), [CLAWS]: item({ first: ago(4), carried: daysAgo(4) }) },
-    told: { a: ago(4), b: ago(4), c: ago(4) }, save: { xp: 5, day: ago(4), other: null, otherDay: null },
+    told: { a: ago(4), b: ago(4), c: ago(4) }, save: { xp: 5, day: ago(4), other: null, otherDay: null, worlds: [] },
   };
 
   it('knows every day either of them knows', () => {
@@ -533,7 +555,7 @@ describe('mergeUse', () => {
         [CLAWS]: item({ first: ago(4), carried: daysAgo(4) }),
       },
       told: { a: ago(4), b: ago(3), c: ago(4) },
-      save: { xp: 5, day: ago(4), other: null, otherDay: null },
+      save: { xp: 5, day: ago(4), other: null, otherDay: null, worlds: [] },
     });
   });
 
@@ -568,7 +590,7 @@ describe('mergeUse', () => {
   });
 
   it('keeps the save the account itself is known by', () => {
-    const save = { xp: 9, day: ago(8), other: null, otherDay: null };
+    const save = { xp: 9, day: ago(8), other: null, otherDay: null, worlds: [] };
     expect(mergeUse({ ...own, save }, other).save).toBe(save);
   });
 
@@ -589,12 +611,12 @@ describe('markTold and setSave', () => {
   });
 
   it('takes over what is known of the save, and nothing when that is the same', () => {
-    const known = { xp: 5, day: TODAY, other: 1, otherDay: ago(3) };
+    const known = { xp: 5, day: TODAY, other: 1, otherDay: ago(3), worlds: [420] };
     const use = setSave(emptyUse(), known);
     expect(use).toEqual({ ...emptyUse(), save: known });
     expect(setSave(use, known)).toBe(use);
     expect(setSave(use, { ...known })).toBe(use);
     expect(setSave(emptyUse(), null)).toEqual(emptyUse());
-    for (const change of [{ xp: 6 }, { day: ago(1) }, { other: 2 }, { otherDay: TODAY }]) expect(setSave(use, { ...known, ...change }).save).toEqual({ ...known, ...change });
+    for (const change of [{ xp: 6 }, { day: ago(1) }, { other: 2 }, { otherDay: TODAY }, { worlds: [420, 421] }]) expect(setSave(use, { ...known, ...change }).save).toEqual({ ...known, ...change });
   });
 });

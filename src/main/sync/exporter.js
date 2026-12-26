@@ -278,8 +278,9 @@ function parseSetups(inventorySetups) {
 
 // What the snapshot says of the moment it was taken, for whoever follows the account from one to the next. It is
 // no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp: the
-// total, which tells whose save this is. leftOut: which of the blocks a day of use needs are not in the file at all,
-// as they are turned off in the plugin.
+// total, which tells whose save this is. bankIsLive: whether the file holds the bank as it is. Else there is none, or
+// the plugin's last copy of one, which after a League is the League's. leftOut: which of the blocks a day of use needs
+// are not in the file at all, as they are turned off in the plugin.
 function parseLive(json, timestamp) {
   return {
     xp: positiveOrNull(json.totalXp),
@@ -288,6 +289,7 @@ function parseLive(json, timestamp) {
     fighting: parseFighting(json.combat),
     worn: liveIds(json.equipment, timestamp),
     carried: liveIds(json.inventory, timestamp),
+    bankIsLive: parseContainer(json.bank) !== null && json.bank.fromCache === false,
     setups: parseSetups(json.inventorySetups),
     leftOut: USE_BLOCKS.filter((name) => (json[name] ?? null) === null),
   };

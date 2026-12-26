@@ -707,6 +707,7 @@ describe('parseExporterSnapshot: live', () => {
       fighting: null,
       worn: [10828, 1712, 4587, 1127, 12954, 1079, 7462],
       carried: [379, 772, 995],
+      bankIsLive: true,
       setups: null,
       leftOut: ['combat'],
     });
@@ -715,7 +716,8 @@ describe('parseExporterSnapshot: live', () => {
   it('is all null for a file that has none of it', () => {
     const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT });
     expect(live).toEqual({
-      xp: null, world: null, offers: null, fighting: null, worn: null, carried: null, setups: null, leftOut: ['inventory', 'equipment', 'combat'],
+      xp: null, world: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
+      leftOut: ['inventory', 'equipment', 'combat'],
     });
   });
 
@@ -772,6 +774,33 @@ describe('parseExporterSnapshot: live', () => {
       ['has no time', { loaded: true, items: [] }],
     ])('are null when the container %s', (_label, value) => {
       expect(liveOf({ equipment: value, inventory: value })).toMatchObject({ worn: null, carried: null });
+    });
+  });
+
+  // The plugin goes on giving the bank it saw last, with the time it had then, until one is opened again. After a
+  // League that is the League's.
+  describe('bankIsLive', () => {
+    const bank = (fields = {}) => ({ bank: { loaded: true, fromCache: false, lastSeenTimestamp: AT, items: [{ slot: 0, id: 4151, quantity: 1 }], ...fields } });
+
+    it('is said of a bank the plugin does not call an older copy', () => {
+      expect(liveOf(bank()).bankIsLive).toBe(true);
+      expect(liveOf(bank({ items: [] })).bankIsLive).toBe(true);
+      expect(liveOf(bank({ fromCache: true })).bankIsLive).toBe(false);
+    });
+
+    it.each([
+      ['is missing', { bank: undefined }],
+      ['is null', { bank: null }],
+      ['was never opened', bank({ loaded: false, lastSeenTimestamp: 0, items: [] })],
+      ['has no list of items', bank({ items: null })],
+      ['does not say', bank({ fromCache: undefined })],
+    ])('is not said of a bank that %s', (_label, patch) => {
+      expect(liveOf(patch).bankIsLive).toBe(false);
+    });
+
+    it('leaves the items of an older copy in the account', () => {
+      const { partial } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), ...bank({ fromCache: true, lastSeenTimestamp: AT - 1000 }) });
+      expect(partial.sections.bank).toEqual({ value: { items: [{ id: 4151, qty: 1 }] }, at: AT - 1000, source: 'exporter' });
     });
   });
 

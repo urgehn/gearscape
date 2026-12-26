@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpError } from '../../../src/main/http.js';
+import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
+import { createGearWatch } from '../../../src/main/portfolio/watch.js';
 import { createSettings } from '../../../src/main/settings.js';
 import { createSlayerWatch } from '../../../src/main/slayerWatch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
@@ -2187,21 +2189,74 @@ describe('onSnapshot', () => {
       await sync.refresh();
     }
 
-    it('is null until they answered in this run, and then what they said', async () => {
+    it('is not there while they are still to be asked, and then what they said', async () => {
       await installRunelite();
       const onSnapshot = vi.fn();
       const app = await startApp({ onSnapshot });
       await app.sync.refresh();
-      // Nothing was asked for Iron Tester, who is not the account on screen.
-      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[null], [null]]);
+      // Nothing is asked for Iron Tester, who is not the account on screen, and that is known.
+      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[undefined], [null]]);
 
       await goOn(app, 20_000);
       await goOn(app, 1000, 'Iron Tester.json', 'exporter-bank-unloaded');
-      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[null, HISCORES_XP], [null, null]]);
+      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[undefined, HISCORES_XP], [null, null]]);
       expect(app.store.get(MAIN_ID)).not.toHaveProperty('leastXp');
     });
 
-    it('is not known in a run that did not ask, as what is stored may be another provider\'s', async () => {
+    // Whoever waits for them waits for that one try and no longer.
+    it.each([['cannot be reached', unreachable], ['do not list the player', notFound]])('is null as soon as they were asked and %s', async (_label, error) => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      app.http.getJson.mockImplementation(async (url) => { throw error(url); });
+      await app.sync.refresh();
+      await goOn(app, 5000);
+      await goOn(app, 5000);
+      expect(leasts(onSnapshot)).toEqual([undefined, null, null]);
+    });
+
+    it('is null for the account that is played while the player looks at another one', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.settings.set({ selectedAccountId: IRON_ID });
+      await app.sync.refresh();
+      expect([leasts(onSnapshot), leasts(onSnapshot, IRON_ID)]).toEqual([[null], [undefined]]);
+    });
+
+    // The windows are looked for in a cycle alone, so until the next one nobody knows who the player is now.
+    it('is not there in a five-second check for an account that may be the one in use since then', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      const iron = async (at) => {
+        app.clock.time = at;
+        await writeSnapshot('Iron Tester.json', { ...fixtureJson('exporter-bank-unloaded'), timestamp: at - 1000 });
+      };
+      app.windows.rsns = ['Test Main'];
+      app.sync.start();
+      await app.tick();
+      onSnapshot.mockClear();
+
+      await iron(START + 5000);
+      await app.check();
+      expect(leasts(onSnapshot, IRON_ID)).toEqual([undefined]);
+      // Two clients are open, and Test Main stays the account on screen: nothing is asked for the other.
+      app.windows.rsns = ['Test Main', 'Iron Tester'];
+      await iron(START + 20_000);
+      await app.tick();
+      expect(app.sync.state().activeId).toBe(MAIN_ID);
+      expect(leasts(onSnapshot, IRON_ID)).toEqual([undefined, null]);
+      // The other client is closed. The cycle finds out, and asks.
+      app.windows.rsns = ['Iron Tester'];
+      await iron(START + 40_000);
+      await app.tick();
+      await iron(START + 45_000);
+      await app.check();
+      expect(leasts(onSnapshot, IRON_ID)).toEqual([undefined, null, undefined, HISCORES_XP]);
+    });
+
+    it('is not there in a run that has not asked yet, as what is stored may be another provider\'s', async () => {
       await installRunelite();
       await (await startApp()).sync.refresh();
       const onSnapshot = vi.fn();
@@ -2210,7 +2265,7 @@ describe('onSnapshot', () => {
       await goOn(app, 0);
       await goOn(app, 20_000);
       expect(app.asked()).toEqual([]);
-      expect(leasts(onSnapshot)).toEqual([null, null]);
+      expect(leasts(onSnapshot)).toEqual([undefined, undefined]);
     });
 
     it('stays while the hiscores cannot be reached, and goes when they no longer list the player', async () => {
@@ -2224,7 +2279,7 @@ describe('onSnapshot', () => {
       app.http.getJson.mockImplementation(async (url) => { throw notFound(url); });
       await goOn(app, 16 * MINUTE);
       await goOn(app, 20_000);
-      expect(leasts(onSnapshot)).toEqual([null, HISCORES_XP, HISCORES_XP, HISCORES_XP, null]);
+      expect(leasts(onSnapshot)).toEqual([undefined, HISCORES_XP, HISCORES_XP, HISCORES_XP, null]);
     });
 
     it('is known for an account that was added by its name', async () => {
@@ -2242,7 +2297,7 @@ describe('onSnapshot', () => {
       const onSnapshot = vi.fn();
       const app = await startApp({ onSnapshot });
       await app.sync.refresh();
-      expect(leasts(onSnapshot, 'rsn:test main')).toEqual([null]);
+      expect(leasts(onSnapshot, 'rsn:test main')).toEqual([undefined]);
       await writeProfile();
       await goOn(app, 20_000);
       expect(leasts(onSnapshot)).toEqual([HISCORES_XP]);
@@ -2258,8 +2313,64 @@ describe('onSnapshot', () => {
       app.http.getJson.mockImplementation(async (url) => { throw unreachable(url); });
       await app.sync.show(MAIN_ID);
       await goOn(app, 20_000);
-      expect(leasts(onSnapshot).length).toBeGreaterThan(0);
-      expect(new Set(leasts(onSnapshot))).toEqual(new Set([null]));
+      await goOn(app, 20_000);
+      expect(leasts(onSnapshot)).toEqual([undefined, null]);
+    });
+  });
+
+  // As src/main/index.js puts the two together. Test Main has 29.4M experience by the hiscores.
+  describe('with the watch of the gear behind it', () => {
+    const [WHIP, BOW] = [4151, 20997];
+    const TEST_MAIN = { id: MAIN_ID, rsn: 'Test Main' };
+    const LEAGUE = { totalXp: 3_000_000, world: 420 };
+    const box = (at, ...ids) => ({ loaded: true, fromCache: false, lastSeenTimestamp: at, items: ids.map((id, slot) => ({ slot, id, quantity: 1 })) });
+    // In a fight with that item, with one of it bought in the Grand Exchange.
+    const playing = (at, itemId, fields = {}) => mainAt(at, {
+      bank: box(at), inventory: box(at), equipment: box(at, itemId),
+      combat: { inCombat: true, target: { type: 'npc', id: 415, name: 'Abyssal demon', healthPercent: 50, healthPresent: true } },
+      grandExchange: { loaded: true, activeCount: 1, offers: [{ slot: 0, state: 'BOUGHT', itemId, listedPrice: 5000, totalQuantity: 1, completedQuantity: 1, spent: 5000 }] },
+      ...fields,
+    });
+
+    async function startWatched() {
+      await writeProfile();
+      const files = createPortfolioFiles({ dir: path.join(tmp, 'userData') });
+      const runs = [];
+      const app = await startApp({ onSnapshot: (...given) => { runs.push(watch.seen(...given)); } });
+      const watch = createGearWatch({ files, isGear: async () => () => true, isOn: () => true, isKnown: (id) => app.store.get(id) !== null });
+      return {
+        ...app,
+        async play(itemId, fields) {
+          app.clock.time += 5000;
+          await writeSnapshot('Test Main.json', playing(app.clock.time - 1000, itemId, fields));
+          await app.sync.refresh();
+          await Promise.all(runs);
+        },
+        // → the items of the offers that were written down, and those that were seen in a fight.
+        async noted() {
+          const [{ offers }, { items }] = [await files.book.get(TEST_MAIN), await files.use.get(TEST_MAIN)];
+          return [offers.map(({ itemId }) => itemId), Object.keys(items).filter((id) => items[id].fight.length > 0).map(Number)];
+        },
+      };
+    }
+
+    it('writes nothing down of a League that is the first thing it sees of the account', async () => {
+      const { play, noted } = await startWatched();
+      await play(BOW, LEAGUE);
+      expect(await noted()).toEqual([[], []]);
+      await play(BOW, LEAGUE);
+      expect(await noted()).toEqual([[], []]);
+      await play(WHIP);
+      expect(await noted()).toEqual([[WHIP], [WHIP]]);
+    });
+
+    it('does not wait for longer than one try when the hiscores cannot be reached', async () => {
+      const { play, noted, http } = await startWatched();
+      http.getJson.mockImplementation(async (url) => { throw unreachable(url); });
+      await play(WHIP);
+      expect(await noted()).toEqual([[], []]);
+      await play(WHIP);
+      expect(await noted()).toEqual([[WHIP], [WHIP]]);
     });
   });
 

@@ -108,20 +108,27 @@ describe('the alerts of the gear', () => {
     expect(notify).toHaveBeenCalledTimes(1);
   });
 
-  it('look again at the next minute while the prices of 30 days ago or the needs are not there', async () => {
-    const { notable, notify, pass, state } = await running({ cold: true });
-    state.needs = { ...NO_NEED, state: 'waiting', needs: null };
-    await pass(1);
-    await settle();
-    await pass(1);
+  it('look again at the next minute while the prices of 30 days ago are not there', async () => {
+    const { notable, notify, pass, state, release } = await running({ cold: true });
+    state.hold = true;
+    await pass(2);
     expect(notable).toHaveBeenCalledTimes(2);
     expect(notify).not.toHaveBeenCalled();
 
-    state.needs = NO_NEED;
+    await release();
     await pass(1);
     expect(notify).toHaveBeenCalledTimes(1);
     await pass(29);
     expect(notable).toHaveBeenCalledTimes(3);
+  });
+
+  it('do not wait for where the gear is needed, which may never be known', async () => {
+    const { needs, notify, pass, state } = await running();
+    state.needs = { ...NO_NEED, state: 'failed', needs: null };
+    needs.mockClear();
+    await pass(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(needs).not.toHaveBeenCalled();
   });
 
   it('do not look twice at once, and go on after a look that failed', async () => {

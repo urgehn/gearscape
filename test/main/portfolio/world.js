@@ -66,7 +66,7 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     state.meanwhile = undefined;
     await settle();
     meanwhile?.();
-    return { index, mapping, latest: state.latest };
+    return { index: state.index ?? index, mapping: state.mapping === undefined ? mapping : state.mapping, latest: state.latest };
   });
   const setupsOf = vi.fn(() => state.setups);
   const emit = vi.fn();

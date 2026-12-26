@@ -72,7 +72,8 @@ function addressOf(account) {
 
 // onSnapshot(account, snapshot, { leastXp }): told of every snapshot of a logged-in account, once, after the store took it.
 // snapshot: as parseExporterSnapshot() gives it (exporter.js). leastXp: the total experience the hiscores gave for the
-// account when they last answered in this run, null where they did not. The account has at least that much.
+// account when they last answered in this run; the account has at least that much. null where they were asked and gave
+// none, or are not asked for this account. undefined while they are still to be asked, so that who needs it can wait.
 export function createSync({
   settings,
   store,
@@ -128,6 +129,7 @@ export function createSync({
   let windowOnline = []; // ids of accounts named in a RuneLite window title
   const lookups = new Map(); // account id -> { okAt, error, retryAt, leastXp }: last hiscores lookup of this run
   const probes = new Map(); // account id -> { done, error }: last mode probe of this run
+  let untold = []; // { account, snapshot }[]: taken by the store, and not told to onSnapshot yet
   // Hidden account id -> the name RuneLite's config gives its hash, as of the last read of the
   // config: the name a hidden account was renamed to in the game, which nothing kept with it says.
   let hiddenRenames = new Map();
@@ -144,12 +146,24 @@ export function createSync({
   // Never waited for, and never rejects: what follows an account from snapshot to snapshot can write
   // files, and must neither break a cycle nor hold it up. The error of a file is logged by its code
   // alone, because its message names the path.
-  async function follow(account, snapshot) {
+  async function follow(account, snapshot, leastXp) {
     try {
-      await onSnapshot(account, snapshot, { leastXp: lookups.get(account.id)?.leastXp ?? null });
+      await onSnapshot(account, snapshot, { leastXp });
     } catch (error) {
       console.error('A snapshot was not followed:', error?.code ?? messageOf(error));
     }
+  }
+
+  // Tells of the snapshots taken since the last time, once the active account is settled: that is the one the hiscores
+  // are asked for. A check looks for no windows, so another account it finds logged in may turn out to be the active one.
+  function tellSnapshots({ isCheck }) {
+    const leastXpOf = ({ id }) => {
+      if (lookups.has(id)) return lookups.get(id).leastXp;
+      return id === current.activeId || isCheck ? undefined : null;
+    };
+    const told = untold;
+    untold = [];
+    for (const { account, snapshot } of told) follow(account, snapshot, leastXpOf(account));
   }
 
   // settings.set() keeps a change in memory even when the file cannot be written, so a failed
@@ -325,7 +339,7 @@ export function createSync({
         if (taken === null) continue;
         snapshotSeen.set(name, snapshot.timestamp);
         tally.applied += 1;
-        if (snapshot.loggedIn) follow(taken.account, snapshot);
+        if (snapshot.loggedIn) untold.push({ account: taken.account, snapshot });
       } catch (error) {
         failure ??= error;
       }
@@ -491,6 +505,7 @@ export function createSync({
     await syncWindows();
     whoIsOnline();
     await resolveActive();
+    tellSnapshots({ isCheck: false });
     current.cycles += 1;
     // The local results go out before the network is asked, which can take many seconds.
     send('sync-status', state());
@@ -548,6 +563,7 @@ export function createSync({
     await guarded('exporter', () => syncExporter(current.runelite.dir, tally));
     whoIsOnline();
     await resolveActive();
+    tellSnapshots({ isCheck: true });
     if (tally.applied > 0 || current.activeId !== shown) send('sync-status', state());
   }
 

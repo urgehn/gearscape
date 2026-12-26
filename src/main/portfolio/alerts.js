@@ -35,7 +35,7 @@ export function createPortfolioAlerts({ settings, activeId, desk, notify, now = 
     looking = true;
     lookedAt = at;
     try {
-      // The first look only asks for the prices of 30 days ago and the needs of the account, so the next minute tries again.
+      // The first look only asks for the prices of 30 days ago, so the next minute tries again.
       if (!(await tell(accountId))) lookedAt = null;
     } catch (error) {
       console.error('Could not look for news of the gear:', error?.code ?? 'unknown');

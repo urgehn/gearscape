@@ -55,6 +55,11 @@ describe('what the player is told of', () => {
     expect(found([item('a', { move: [20, 10], use: IDLE, keep: true }), item('b', { move: [20, 10], use: IDLE, blind: 'wilderness' })])).toEqual([]);
   });
 
+  // The mark may say that the player keeps it. A price that moved is true either way.
+  it('of gear whose marks could not be read its price alone', () => {
+    expect(found([item('a', { move: [20, 10], use: IDLE, keep: null })])).toEqual(['fall:a']);
+  });
+
   it('of ammunition its price alone', () => {
     expect(found([item('a', { move: [20, 10], use: IDLE, spent: true })])).toEqual(['fall:a']);
   });

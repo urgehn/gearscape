@@ -93,11 +93,13 @@ function callFor({ use, needs, saved, today }) {
 }
 
 // What is not known, or no longer sure, each as the end of a sentence.
-function gapsOf({ use, needs, unchecked, inTrade, sale, bankAgeMs }, { idleDays }) {
+function gapsOf({ use, needs, isRenewing, unchecked, isRecorded, inTrade, sale, bankAgeMs }, { idleDays }) {
   return [
     use.state === 'idle' && use.thin && `GearScape watched only ${use.windowWatched} of the last ${idleDays} days`,
     needs === null && "which bosses need it isn't known yet",
+    needs !== null && isRenewing && 'which bosses need it is being checked again',
     unchecked.length > 0 && `${listed(unchecked)} could not be checked`,
+    !isRecorded && 'your purchases and marks could not be read',
     inTrade === null && 'My Trades could not be read',
     sale === null && "what a sale brings isn't known",
     sale !== null && sale.loss === null && "what buying it back costs isn't known",
@@ -165,8 +167,9 @@ function useReason({ use, today }, { idleDays }) {
 
 const boughtWords = (daysAgo) => (daysAgo <= 0 ? 'Bought today.' : daysAgo === 1 ? 'Bought yesterday.' : `Bought ${daysAgo} days ago.`);
 
-function needReasons(needs) {
-  if (needs === null) return [];
+// That no boss needed it from a bank that has changed since says nothing: what was better may be gone.
+function needReasons({ needs, isRenewing }) {
+  if (needs === null || (needs.length === 0 && isRenewing)) return [];
   if (needs.length === 0) return [con("From your bank, GearScape wouldn't pick it for any boss it checked, or for Slayer.")];
   return [['worn', 'wear'], ['brought', 'bring']]
     .map(([how, verb]) => [verb, needs.filter((need) => need.how === how).map(({ name }) => name)])
@@ -192,7 +195,7 @@ function moveReasons({ bought, month, qty }) {
 }
 
 function reasonsOf(facts, settings) {
-  const { qty, inTrade, boughtDaysAgo, needs, saved, sale } = facts;
+  const { qty, inTrade, boughtDaysAgo, saved, sale } = facts;
   // Of gear that is used where GearScape does not look, that nothing was found says nothing against it.
   const weigh = (reason) => (reason?.good === false && cannotJudge(facts) !== null ? fact(reason.text) : reason);
   return [
@@ -200,7 +203,7 @@ function reasonsOf(facts, settings) {
     hasSpare(facts) ? con(`You have ${qty}, and only one can be worn at a time.`) : null,
     weigh(useReason(facts, settings)),
     boughtDaysAgo !== null && boughtDaysAgo <= NEW_DAYS ? pro(boughtWords(boughtDaysAgo)) : null,
-    ...needReasons(needs).map(weigh),
+    ...needReasons(facts).map(weigh),
     saved !== null && saved.length > 0 ? pro(sentence(inSetups(saved))) : null,
     ...saleReasons(sale),
     ...moveReasons(facts),
@@ -242,10 +245,11 @@ function missingOf(facts, settings) {
   ].filter((text) => text !== null);
 }
 
-// facts: { price, qty, spent, blind, mark: { keep, cost }|null, use: of useOf(), boughtDaysAgo, inTrade,
-//   needs: [{ name, how: 'worn'|'brought', wanted: 'focus'|'doing'|'planned'|'favourite'|null }]|null, one for each
-//   place, unchecked: [name of a boss the player wants], saved: [name of a RuneLite setup that has it]|null, sale:
-//   of saleOf()|null, bankAgeMs, bought: of changeOf()|null, month: of moveOf()|null, of one item, today }.
+// facts: { price, qty, spent, blind, mark: { keep, cost }|null, use: of useOf(), boughtDaysAgo, inTrade, isRecorded:
+//   whether what the player bought and marked could be read, needs: [{ name, how: 'worn'|'brought', wanted: 'focus'|
+//   'doing'|'planned'|'favourite'|null }]|null, one for each place, isRenewing: whether those are of the bank as it was
+//   and are being worked out again, unchecked: [name of a boss the player wants], saved: [name of a RuneLite setup that
+//   has it]|null, sale: of saleOf()|null, bankAgeMs, bought: of changeOf()|null, month: of moveOf()|null, of one item, today }.
 // settings: a bundle of settings.js.
 // → null for gear without a price or worth less than minValue, all copies together. Else { state: 'trade'|'keep'|
 //   'review'|'sell'|'unknown', about: how many copies it speaks of ('sell' of one alone), line, reasons:

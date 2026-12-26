@@ -5,6 +5,7 @@ import { createEngines } from '../../../src/main/engines.js';
 import { DEFAULT_SETTINGS } from '../../../src/main/settings.js';
 import { createDatasets } from '../../../src/main/wiki/index.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
+import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
 import * as fx from '../../shared/setup/data.js';
@@ -17,6 +18,10 @@ const NAMES = [
 const SHARK = 385;
 const CLAWS = 13652;
 const ROPE = 954;
+const ANTIFIRE = 22209; // Extended super antifire(4)
+const DHAROKS_SET = 12877;
+const DRAGONFIRE_SHIELD = 11284;
+const [BLOWPIPE, TWISTED_BOW, ARMADYL_CROSSBOW] = [12926, 20997, 11785];
 const CHECKED = 'portfolio-checked';
 
 const settle = async () => {
@@ -47,6 +52,8 @@ function datasetValues() {
 
 const levels = (given) => Object.fromEntries(Object.entries(given).map(([skill, level]) => [skill, { level, xp: xpForLevel(level), rank: null }]));
 const holding = (more = {}, bank = fx.bank('mid')) => fx.accountWith({ bank, inventory: [{ id: SHARK, qty: 5 }], equipment: [], skills: levels({ attack: 80, ranged: 80 }), ...more });
+// Every combat level at `level`.
+const allAt = (level) => levels(Object.fromEntries(['attack', 'strength', 'defence', 'ranged', 'magic', 'hitpoints', 'prayer', 'slayer'].map((skill) => [skill, level])));
 const again = (account, sections = {}, more = {}) => ({
   ...account, ...more, revision: account.revision + 1,
   sections: { ...account.sections, ...Object.fromEntries(Object.entries(sections).map(([name, value]) => [name, { ...account.sections[name], source: 'exporter', value, at: fx.FIXTURE_NOW }])) },
@@ -88,6 +95,13 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
 
 // Waits until the page is told that a try is over.
 const overIn = ({ emit }) => vi.waitFor(() => expect(emit).toHaveBeenCalled(), { timeout: 20_000, interval: 5 });
+
+// Waits until nothing is worked out any more.
+const quietIn = ({ yieldImpl }) => vi.waitFor(async () => {
+  const before = yieldImpl.mock.calls.length;
+  await settle();
+  expect(yieldImpl.mock.calls.length).toBe(before);
+}, { timeout: 20_000, interval: 5 });
 
 // An account whose needs are there, with nothing counted yet.
 async function made(options) {
@@ -170,17 +184,16 @@ describe('where the gear is needed', () => {
 describe('what is worked out again', () => {
   const account = () => holding({ quests: { 'Dragon Slayer II': 'IN_PROGRESS' }, activities: { Zulrah: 3 }, rlKillcount: { vorkath: 1 } });
   const inventory = (...items) => ({ inventory: { items } });
-  // Whether the needs were asked for anew once the page was. They are 'ready' all the while.
+  // Whether the needs were worked out anew once the page asked. It is told so, and once more when that is over.
   async function isMadeAgain(all) {
     all.yieldImpl.mockClear();
-    expect((await all.portfolio.view(all.id)).needs).toBe('ready');
-    await settle();
+    all.emit.mockClear();
+    const { needs } = await all.portfolio.view(all.id);
+    await quietIn(all);
     const isAgain = all.yieldImpl.mock.calls.length > 0;
-    await vi.waitFor(async () => {
-      const before = all.yieldImpl.mock.calls.length;
-      await settle();
-      expect(all.yieldImpl.mock.calls.length).toBe(before);
-    }, { timeout: 20_000, interval: 5 });
+    expect(needs).toBe(isAgain ? 'renewing' : 'ready');
+    expect(all.emit.mock.calls).toEqual(isAgain ? [[CHECKED, { accountId: all.id }]] : []);
+    expect((await all.portfolio.view(all.id)).needs).toBe('ready');
     return isAgain;
   }
 
@@ -196,17 +209,32 @@ describe('what is worked out again', () => {
     }
     await all.renew('prices');
     expect(await isMadeAgain(all)).toBe(false);
-    expect(all.emit).not.toHaveBeenCalled();
   });
 
   it('is all of it when something changes that decides it', async () => {
     const all = await made({ accounts: [account()] });
+    const slayer = { task: 'Hellhounds', amount: 50, master: 'Duradel', unlocks: [] };
+    const carried = [{ id: CLAWS, qty: 2 }, { id: ROPE, qty: 1 }, { id: ANTIFIRE, qty: 1 }];
     const changes = {
       'new gear': () => all.put(again(all.account(), inventory({ id: CLAWS, qty: 1 }))),
       'a second one': () => all.put(again(all.account(), inventory({ id: CLAWS, qty: 2 }))),
       'an item a boss asks for': () => all.put(again(all.account(), inventory({ id: CLAWS, qty: 2 }, { id: ROPE, qty: 1 }))),
+      'an item that only some setup of a boss counts on': () => all.put(again(all.account(), inventory(...carried))),
       'a level': () => all.put(again(all.account(), { skills: levels({ attack: 81, ranged: 80 }) })),
       'a quest': () => all.put(again(all.account(), { quests: { 'Dragon Slayer II': 'FINISHED' } })),
+      'the quest points': () => all.put(again(all.account(), { questPoints: 200 })),
+      'a diary': () => all.put(again(all.account(), { diaries: { Varrock: { easy: true, medium: false, hard: false, elite: false } } })),
+      'a Combat Achievement': () => all.put(again(all.account(), { ca: { tiers: [{ name: 'Easy', completed: 3, total: 33 }] } })),
+      'a Slayer task': () => all.put(again(all.account(), { slayer })),
+      'another Slayer task': () => all.put(again(all.account(), { slayer: { ...slayer, task: 'Blue dragons' } })),
+      'what was bought from a Slayer master': () => all.put(again(all.account(), { slayer: { ...slayer, task: 'Blue dragons', unlocks: ['Bigger and Badder'] } })),
+      'a mark of the player': () => all.put({ ...all.account(), manual: { ...all.account().manual, unusable: [4151] } }),
+      'an armour set, held as the set': () => all.put(again(all.account(), inventory(...carried, { id: DHAROKS_SET, qty: 1 }))),
+      'a container that is not known any more': () => {
+        const { equipment, ...others } = all.account().sections;
+        expect(equipment.value.items).toEqual([]);
+        all.put({ ...all.account(), sections: others });
+      },
       'a first kill': () => all.put(again(all.account(), { activities: { Zulrah: 4, Vorkath: 1 } })),
       'the mode': () => all.put({ ...all.account(), mode: 'unknown' }),
       'the rule for the Wilderness': () => { all.settings.more = { wildernessLimit: 1234 }; },
@@ -217,16 +245,93 @@ describe('what is worked out again', () => {
       expect(await isMadeAgain(all), what).toBe(true);
       expect(await isMadeAgain(all), `${what}, the second time`).toBe(false);
     }
-    // The page had an answer all along.
-    expect(all.emit).not.toHaveBeenCalled();
   });
 
-  it('is answered as before until the new one is there', async () => {
+  // Potions against dragonfire are no gear, and no boss asks for them by a requirement: the setup does, for the shield it can then do without.
+  it('is all of it when what the setups ask for besides gear is used up', async () => {
+    const bank = [...fx.bank('late').filter(({ id }) => id !== DRAGONFIRE_SHIELD), { id: DRAGONFIRE_SHIELD, qty: 1 }];
+    const isAntifire = ({ id }) => /antifire/i.test(fx.mapping()[id]?.name);
+    expect(bank.filter(isAntifire).length).toBeGreaterThan(0);
+    const namesOf = async ({ portfolio, id }) => (await portfolio.item(id, 'dragonfire shield')).needs.map(({ name }) => name);
+    const all = await made({ accounts: [holding({ skills: allAt(90) }, bank)] });
+    expect(await namesOf(all)).not.toContain('Vorkath');
+
+    // One dose drunk is no change: the same potion is there.
+    const [potion] = bank.filter(isAntifire);
+    const { name } = fx.mapping()[potion.id];
+    const fewer = Object.values(fx.mapping()).find((row) => row.name === name.replace('(4)', '(3)'));
+    expect([name, fewer?.name]).toEqual([expect.stringMatching(/\(4\)$/), expect.stringMatching(/\(3\)$/)]);
+    all.put(again(all.account(), { bank: { items: bank.map((item) => (item === potion ? { id: fewer.id, qty: item.qty } : item)) } }));
+    expect(await isMadeAgain(all)).toBe(false);
+
+    all.put(again(all.account(), { bank: { items: bank.filter((item) => !isAntifire(item)) } }));
+    expect(await isMadeAgain(all)).toBe(true);
+    expect(await namesOf(all)).toContain('Vorkath');
+  });
+
+  it('is shown as before until the new one is there, which the page is told once', async () => {
     const all = await made({ accounts: [account()] });
+    all.settings.more = { portfolio: { ...DEFAULT_SETTINGS.portfolio, minValue: 1 } };
+    const whip = await all.portfolio.item(all.id, 'abyssal whip');
+    expect(whip.needs.length).toBeGreaterThan(0);
     all.put(again(all.account(), inventory({ id: CLAWS, qty: 1 })));
 
-    expect((await all.portfolio.item(all.id, 'dragon claws')).needs).toEqual([]);
-    await vi.waitFor(async () => expect((await all.portfolio.item(all.id, 'dragon claws')).needs.length).toBeGreaterThan(0), { timeout: 20_000, interval: 20 });
+    const claws = await all.portfolio.item(all.id, 'dragon claws');
+    expect(claws.needs).toEqual([]);
+    expect(claws.advice.missing).toContain('Which bosses need it is being checked again.');
+    expect((await all.portfolio.item(all.id, 'abyssal whip')).needs).toEqual(whip.needs);
+    await overIn(all);
+    expect(all.emit.mock.calls).toEqual([[CHECKED, { accountId: all.id }]]);
+    expect((await all.portfolio.item(all.id, 'dragon claws')).needs.length).toBeGreaterThan(0);
+  });
+
+  describe('once the better weapon is sold', () => {
+    const today = dayOf(fx.FIXTURE_NOW);
+    const bows = [BLOWPIPE, TWISTED_BOW, ARMADYL_CROSSBOW];
+    // Watched for 60 days and seen in use on none of them, with a fight on each.
+    const since = Array.from({ length: 60 }, (_, ago) => addDays(today, ago - 59));
+    const unused = { ...emptyUse(), days: since, fights: since, bankDays: since, items: Object.fromEntries(bows.map((id) => [id, { first: since[0], gone: null, worn: [], fight: [], carried: [] }])) };
+    const bank = bows.map((id) => ({ id, qty: 1 }));
+    const watched = () => made({
+      accounts: [holding({ skills: allAt(99) }, bank)],
+      more: { portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => unused } } },
+    });
+    const sell = (all, sold) => all.put(again(all.account(), { bank: { items: bank.filter(({ id }) => id !== sold) } }));
+
+    it('says of no gear that it could go before it is known what takes its place', async () => {
+      const all = await watched();
+      const before = await all.portfolio.view(all.id);
+      expect(before.needs).toBe('ready');
+      sell(all, BLOWPIPE);
+
+      const during = await all.portfolio.view(all.id);
+      expect(during.needs).toBe('renewing');
+      expect(during.look).toEqual([]);
+      for (const { advice } of Object.values(during.items)) expect(advice?.state).not.toBe('sell');
+      await overIn(all);
+      const after = await all.portfolio.view(all.id);
+      expect(after.needs).toBe('ready');
+      expect(after.items['twisted bow'].advice).toMatchObject({ state: 'keep' });
+      expect(all.emit.mock.calls).toEqual([[CHECKED, { accountId: all.id }]]);
+    });
+
+    it('does not go on with what held before where the new one cannot be worked out', async () => {
+      const all = await watched();
+      sell(all, BLOWPIPE);
+      all.turns.held = Promise.reject(new Error('planted fault'));
+      all.turns.held.catch(() => {});
+
+      expect((await all.portfolio.view(all.id)).needs).toBe('renewing');
+      await overIn(all);
+      expect(await all.portfolio.view(all.id)).toMatchObject({ needs: 'failed', look: [] });
+      expect(await all.portfolio.item(all.id, 'twisted bow')).toMatchObject({ needs: null, advice: { state: 'review', missing: expect.arrayContaining(["Which bosses need it isn't known yet."]) } });
+      expect(all.emit).toHaveBeenCalledTimes(1);
+
+      // What held before holds again once the bank is as it was.
+      all.put(again(all.account(), { bank: { items: bank } }));
+      expect((await all.portfolio.view(all.id)).needs).toBe('ready');
+      expect(all.emit).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('is never that of another account', async () => {
@@ -293,6 +398,20 @@ describe('the engines without the parts of the portfolio', () => {
     expect(view).toMatchObject({ premium: true, month: 'failed', needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
+  });
+});
+
+describe('a purchase that is written down', () => {
+  it('is not turned away as none of gear while the item data is not there', async () => {
+    const purchase = { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null };
+    for (const name of ['mapping', 'equipment']) {
+      const all = world({ without: [name] });
+      await all.download();
+      expect(await all.portfolio.record(all.id, purchase), name).toEqual({ error: 'no-data' });
+    }
+    const all = world();
+    await all.download();
+    expect(await all.portfolio.record(all.id, { ...purchase, itemId: SHARK })).toEqual({ error: 'no-item' });
   });
 });
 

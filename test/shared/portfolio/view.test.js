@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { setCounted, setMark } from '../../../src/shared/portfolio/book.js';
 import { needsByFamily, portfolioItem, portfolioNews, portfolioView } from '../../../src/shared/portfolio/view.js';
+import { addFill } from '../../../src/shared/trading/ledger.js';
 import {
   ARROW, CLAWS, COINS, GLOVES, HOUR, M, NOW, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WEBWEAVER, WHIP,
-  ago, bookOf, givenFor, index, offerOf, prices, stretch, tradeOf, usedOf,
+  accountOf, ago, bookOf, givenFor, index, offerOf, prices, stretch, tradeOf, usedOf,
 } from './data.js';
 
 const viewOf = (held, over) => portfolioView(givenFor(held, over));
@@ -74,6 +75,20 @@ describe('what the answer holds, and for whom', () => {
   it('a trade without a purchase in it is no purchase that is hidden', () => {
     const { items } = viewOf(HELD, { access: 'free', trades: [tradeOf(CLAWS, 0)] });
     expect(items['dragon claws'].cost.inTrades).toBe(false);
+  });
+
+  // Sold and closed it says nothing of the claws that are there now, which came some other way.
+  it('a trade of which nothing is left is none either, and the price of what is there is missing', () => {
+    const { trades: [sold] } = addFill({ version: 1, trades: [tradeOf(CLAWS, 1, 38 * M, ago(30), { closed: false })] }, `t${CLAWS}`, 'sell', { quantity: 1, price: 41 * M, at: NOW }, { now: NOW, id: 's' }).ledger;
+    const kept = tradeOf(CLAWS, 1, 38 * M, ago(30));
+    const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+    const free = (trade) => viewOf(held, { access: 'free', trades: [trade] });
+
+    expect(free(sold).items['dragon claws'].cost.inTrades).toBe(false);
+    expect(free(sold).totals.missing).toBe(1);
+    expect(free(kept).items['dragon claws'].cost.inTrades).toBe(true);
+    expect(free(kept).totals.missing).toBe(0);
+    expect(free(tradeOf(CLAWS, 1, 38 * M, ago(30), { closed: false })).items['dragon claws'].cost.inTrades).toBe(true);
   });
 
   it('an ironman reads of value and use, and no word of buying, selling or prices that moved', () => {
@@ -174,6 +189,23 @@ describe('gear without a purchase price', () => {
   });
 });
 
+describe('gear that was there before an offer for more of it', () => {
+  // Claws in the bank that was read yesterday, and a purchase of today that still lies in the Grand Exchange.
+  const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+  const book = { ...bookOf(), offers: [offerOf(CLAWS, 1, 30 * M, TODAY)] };
+
+  it('was not bought by it, and has no price', () => {
+    const { items, totals } = viewOf(held, { book, use: usedOf({ [CLAWS]: {} }) });
+    expect(items['dragon claws'].cost).toMatchObject({ known: 0, missing: 1, total: null });
+    expect(items['dragon claws'].bought).toBeNull();
+    expect(totals).toMatchObject({ paid: null, missing: 1 });
+  });
+
+  it('may be what was bought where nobody saw it before', () => {
+    for (const use of [usedOf({}), null]) expect(viewOf(held, { book, use }).items['dragon claws'].cost).toMatchObject({ known: 1, missing: 0, total: 30 * M });
+  });
+});
+
 describe('gear that was not seen in use', () => {
   const held = { bank: [[CLAWS], [ARROW, 1000], [WEBWEAVER], [PICKAXE], [SCIMITAR]], inventory: [], equipment: [] };
   const use = usedOf({ [CLAWS]: {}, [ARROW]: {}, [WEBWEAVER]: {}, [PICKAXE]: {}, [SCIMITAR]: {} });
@@ -247,6 +279,21 @@ describe('worth a look', () => {
     for (const needs of ['waiting', 'failed', 'off']) expect(viewOf(held, { use, needs: null, states: { month: 'ready', needs } }).look).toEqual([]);
   });
 
+  // They are of a bank that was another one: the better weapon may just have been sold.
+  it('with premium waits also while the needs are worked out again, and shows them meanwhile', () => {
+    const over = { use, needs: new Map([['ghrazi rapier', [need]]]), states: { month: 'ready', needs: 'renewing' } };
+    const view = viewOf(held, over);
+
+    expect(view).toMatchObject({ needs: 'renewing', look: [] });
+    expect(view.items['dragon claws'].advice).toMatchObject({ state: 'review', line: 'Not seen in use lately, but which bosses need it is being checked again.' });
+    expect(portfolioItem(givenFor(held, over), 'ghrazi rapier')).toMatchObject({ needs: [need], advice: { missing: expect.arrayContaining(['Which bosses need it is being checked again.']) } });
+  });
+
+  // One of them may be marked "Keep this".
+  it('is empty while the marks of the player cannot be read', () => {
+    for (const access of ['free', 'premium']) expect(viewOf(held, { use, access, book: null, unread: ['book'] }).look, access).toEqual([]);
+  });
+
   it('without premium is valuable gear that was not seen in use, the dearest first, in the words of what was seen', () => {
     const noted = { ...use, items: { ...use.items, [RAPIER]: { ...use.items[RAPIER], worn: [ago(35)] }, [RING]: { ...use.items[RING], worn: [ago(38)], carried: [ago(33)] } } };
     expect(viewOf(held, { use: noted, access: 'free' }).look).toEqual([
@@ -285,6 +332,18 @@ describe('what is made of an item', () => {
   });
 });
 
+describe('a bank that was read long ago', () => {
+  const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+  const claws = (readOn) => viewOf(held, { use: usedOf({ [CLAWS]: {} }), account: accountOf(held, { readOn }) });
+
+  it('is no ground to advise a sale by', () => {
+    expect(claws(ago(7)).items['dragon claws'].advice.state).toBe('sell');
+    expect(claws(ago(10))).toMatchObject({
+      bankAgeMs: 10 * DAY_MS, items: { 'dragon claws': { advice: { state: 'review', line: 'Not seen in use lately, but your bank was last read 10 days ago.' } } },
+    });
+  });
+});
+
 describe('what the player said of an item', () => {
   it('is found under any id of its family, and that of two ids is one', () => {
     const { book } = setMark(setMark(bookOf(), SCYTHE_EMPTY, { keep: true }).book, SCYTHE, { cost: 'drop' });
@@ -297,6 +356,8 @@ describe('a file that could not be read', () => {
     const withoutBook = viewOf(HELD, { ...everything, book: null, unread: ['book'] });
     expect(withoutBook).toMatchObject({ unread: ['book'], past: [], totals: { value: 588_560_000, paid: null, paidItems: null, realized: null, idle: 2 } });
     expect(withoutBook.items['abyssal whip']).toMatchObject({ value: 1_500_000, cost: null, bought: null, mark: null, use: { state: 'worn' } });
+    // The ring may be marked "Keep this", or bought yesterday.
+    expect(withoutBook.items['berserker ring'].advice).toMatchObject({ state: 'review', line: 'Not seen in use lately, but your purchases and marks could not be read.' });
 
     const withoutUse = viewOf(HELD, { ...everything, use: null, unread: ['use'] });
     expect(withoutUse).toMatchObject({ unread: ['use'], watch: null, look: [], totals: { idle: null, paid: 501_200_000, missing: 1 } });
@@ -450,6 +511,11 @@ describe('what an alert may tell of', () => {
     expect(news['webweaver bow']).toMatchObject({ use: { state: 'idle' }, month: { gp: 0 }, monthGp: 0, blind: 'wilderness', keep: false });
     expect(news['barrows gloves']).toMatchObject({ value: null, month: null, monthGp: null });
     expect(news['dragon arrow'].spent).toBe(true);
+  });
+
+  it('does not say that nothing is kept while the marks cannot be read', () => {
+    const given = givenFor({ bank: [[WHIP]], inventory: [], equipment: [] }, { book: null, unread: ['book'] });
+    expect(portfolioNews(given)).toMatchObject([{ key: 'abyssal whip', monthGp: -500_000, keep: null }]);
   });
 });
 

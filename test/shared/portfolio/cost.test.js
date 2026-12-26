@@ -40,7 +40,8 @@ function trade(fills, { closed = false } = {}) {
   return closed ? closeTrade(ledger, id, { now: NOW }).trade : made;
 }
 
-const position = ({ entries = [], offers = [], trades = [], owned = 0, bankAt = null }) => positionOf({ entries, offers, trades, owned, bankAt });
+const position = ({ entries = [], offers = [], trades = [], owned = 0, bankAt = null, heldSince = null }) =>
+  positionOf({ entries, offers, trades, owned, bankAt, heldSince });
 const rowOf = ({ history }, record) => history.find(({ id }) => id === record.id);
 
 describe('positionOf: what the owned ones cost', () => {
@@ -249,6 +250,66 @@ describe('positionOf: a purchase that is on its way', () => {
     const sale = typed('sell', 1, 160 * M, '2026-12-20');
     const result = position({ entries: [typed('buy', 2, 100 * M, '2026-06-10'), sale], offers: [buys({ inSlot: true })], owned: 1 });
     expect(result).toMatchObject({ known: 1, cost: 100 * M, onTheWay: 1, unaccounted: 0 });
+  });
+});
+
+// One that lay in the bank before the offer for another began is not the one that was bought.
+describe('positionOf: a purchase on its way, beside what was there before it', () => {
+  const LONG_AGO = '2026-11-09';
+  const second = (fields) => seen('buy', 1, 30 * M, '2026-12-19', fields);
+  // One is owned that no record tells of, unless told otherwise.
+  const beside = (offer, given = {}) => position({ offers: [offer], owned: 1, heldSince: LONG_AGO, ...given });
+
+  it('is not the one that is owned, whose price stays unknown', () => {
+    expect(beside(second({ inSlot: true }))).toMatchObject({
+      known: 0, missing: 1, cost: null, average: null, onTheWay: 1, unaccounted: 0, firstBought: null, lastBought: null, undated: false, sources: [],
+    });
+    // The same once it is out of its slot, until the bank is read.
+    expect(beside(second(), { bankAt: at('2026-12-18') })).toMatchObject({ known: 0, missing: 1, cost: null, onTheWay: 1 });
+    expect(beside(second(), { bankAt: at('2026-12-19', 13), owned: 2 })).toMatchObject({ known: 1, missing: 1, cost: 30 * M, onTheWay: 0, sources: ['offer'] });
+  });
+
+  it('may be the one that is owned where that was not there on an earlier day, or nobody knows since when', () => {
+    const knownSince = (heldSince) => beside(second({ inSlot: true }), { heldSince }).known;
+    expect(['2026-12-18', '2026-12-19', '2026-12-20', null].map(knownSince)).toEqual([0, 1, 1, 1]);
+  });
+
+  it('may be so for two weeks longer when nobody saw the offer begin', () => {
+    const knownSince = (heldSince) => beside(second({ inSlot: true, begun: false }), { heldSince }).known;
+    expect(['2026-12-04', '2026-12-05'].map(knownSince)).toEqual([0, 1]);
+  });
+
+  it('leaves the price of the others as it is', () => {
+    const held = typed('buy', 1, 100 * M, '2026-06-10');
+    const given = { entries: [held], heldSince: '2026-06-10' };
+    // Two are owned, and of one nobody knows the price.
+    expect(beside(second({ inSlot: true }), { ...given, owned: 2 })).toMatchObject({ known: 1, missing: 1, cost: 100 * M, onTheWay: 1, lastBought: '2026-06-10' });
+    // What was collected of an offer that goes on is not known, so all of it waits.
+    const running = seen('buy', 4, 600 * M, '2026-12-19', { inSlot: true });
+    expect(beside(running, { ...given, owned: 3 })).toMatchObject({ known: 1, missing: 2, cost: 100 * M, onTheWay: 4, unaccounted: 0 });
+  });
+
+  it('is not owned under the record that was made of it either', () => {
+    const offer = second({ inSlot: true });
+    const three = typed('buy', 3, 30 * M, '2026-12-19');
+    expect(beside(offer, { entries: [typed('buy', 1, 30 * M, '2026-12-19')] })).toMatchObject({ known: 0, cost: null, onTheWay: 1, sources: [] });
+    expect(beside(offer, { trades: [trade([['buy', 1, 30 * M, '2026-12-19']])] })).toMatchObject({ known: 0, cost: null, onTheWay: 1, sources: [] });
+    // Of three that were written down one is in the slot.
+    expect(beside(offer, { entries: [three], owned: 3 })).toMatchObject({ known: 2, missing: 1, cost: 60 * M, onTheWay: 1, unaccounted: 0 });
+  });
+
+  it('goes after one whose offer began before', () => {
+    const earlier = seen('buy', 1, 28 * M, '2026-12-01', { inSlot: true });
+    expect(position({ offers: [earlier, second({ inSlot: true })], owned: 1, heldSince: '2026-12-05' })).toMatchObject({ known: 1, cost: 28 * M, onTheWay: 1, unaccounted: 0 });
+  });
+
+  it('stays a whole number after a sale', () => {
+    // Four for 330M, of which one goes at the average. Of the three left one is in the slot; the others cost 100M each.
+    const entries = [typed('buy', 3, 100 * M, '2026-06-10'), typed('sell', 1, 160 * M, '2026-12-20')];
+    expect(beside(second({ inSlot: true }), { entries, owned: 3, heldSince: '2026-06-10' })).toMatchObject({ known: 2, missing: 1, cost: 200 * M, onTheWay: 1, unaccounted: 0 });
+    // More was sold than was there by the records.
+    const sold = typed('sell', 1, 160 * M, '2026-12-20');
+    expect(beside(second({ inSlot: true }), { entries: [sold] })).toMatchObject({ known: 0, missing: 1, cost: null, onTheWay: 0, unaccounted: 0 });
   });
 });
 
@@ -546,6 +607,10 @@ describe('positionOf: an offer that was written down too', () => {
     const late = seen('buy', 1, 100 * M, '2026-12-05');
     const result = position({ entries: [typed('buy', 1, 100 * M, '2026-12-04')], offers: [early, late], owned: 2 });
     expect([rowOf(result, early).counts, rowOf(result, late).counts]).toEqual([1, 0]);
+    // Written down for the day before the nearer of the two, and three days before the other.
+    const [far, near] = [seen('buy', 1, 100 * M, '2026-12-13', { id: 'a' }), seen('buy', 1, 100 * M, '2026-12-11', { id: 'b' })];
+    const before = position({ entries: [typed('buy', 1, 100 * M, '2026-12-10')], offers: [far, near], owned: 2 });
+    expect([rowOf(before, far).counts, rowOf(before, near).counts]).toEqual([1, 0]);
   });
 
   it('shares out the gp and the tax of a sale of which a part was written down', () => {

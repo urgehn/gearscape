@@ -311,16 +311,18 @@ export function accountDataKey(account) {
 
 // → what decides where the gear of an account is needed, as a text: which gear and item sets it holds and whether it has more
 // than one, which bosses are open to it (levels, quests, diaries, tiers, unlocks, marks, and whether it ever killed one), its
-// Slayer task, its mode, the rule for the Wilderness, and the data. How many kills, how much experience and what else lies in the
-// bank decide nothing, and change all the time. Nor do the prices, but for what is risked on the way through the Wilderness: they
-// are new every few minutes, and are left out.
-// counts(id): whether an item is of those that decide.
-function needsKeyOf(account, { counts, current, data }) {
+// Slayer task, its mode, the rule for the Wilderness, and the data. How many kills, how much experience and what food and stacks
+// lie in the bank decide nothing, and change all the time. Nor do the prices, but for what is risked on the way through the
+// Wilderness: they are new every few minutes, and are left out.
+// isWearable(id): whether an item is gear, or a set of it. asked: [[item id]], what the setups ask for besides: a potion against dragonfire
+// decides which shield is worn. Of each of those it counts whether one of the items is there, so that a dose drunk changes nothing.
+function needsKeyOf(account, { isWearable, asked, current, data }) {
   const read = (name) => sectionValue(account, name);
   const { focus, ...marks } = dataManual(account) ?? {};
+  const held = ownedCounts(account);
   const killed = (name) => Object.entries(read(name) ?? {}).filter(([, count]) => count > 0).map(([boss]) => boss).sort();
   return JSON.stringify([
-    [...ownedCounts(account)].filter(([id]) => counts(id)).map(([id, qty]) => [id, qty > 1]).sort(([a], [b]) => a - b),
+    [...held].filter(([id]) => isWearable(id)).map(([id, qty]) => [id, qty > 1]).sort(([a], [b]) => a - b), asked.map((ids) => ids.some((id) => held.has(id))),
     poolComplete(account), levelsOf(read('skills')), read('quests'), read('questPoints'), read('diaries'), read('ca'), taskOf(read('slayer')), read('slayer')?.unlocks ?? null,
     killed('activities'), killed('rlKillcount'), marks, account.mode ?? null,
     current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff),
@@ -328,8 +330,36 @@ function needsKeyOf(account, { counts, current, data }) {
   ], sortedKeys);
 }
 
-// The items a requirement names, whether or not they are gear: → [item id]
-const itemsAskedBy = (req) => (Array.isArray(req?.of) ? req.of.flatMap(itemsAskedBy) : req?.t === 'item' ? listOf(req.anyOf) : []);
+// The items a requirement names, whether or not they are gear: → [[item id]], of each of which one is enough.
+const itemsAskedBy = (req) => (Array.isArray(req?.of) ? req.of.flatMap(itemsAskedBy) : req?.t === 'item' ? [listOf(req.anyOf)] : []);
+
+// ownership: of createOwnership(). → the same, which hands the items of every question it is asked to note([item id]), held or not.
+// inSlot() and weapons() name none: they answer with gear.
+function overheard(ownership, note) {
+  const { qty, total, find } = ownership;
+  class Counts extends Map {
+    get(id) {
+      note([id]);
+      return super.get(id);
+    }
+  }
+  return {
+    ...ownership,
+    counts: new Counts(ownership.counts),
+    qty(id) {
+      note([id]);
+      return qty(id);
+    },
+    total(ids) {
+      note([...ids]);
+      return total(ids);
+    },
+    find(ref) {
+      note(listOf(ref?.itemIds));
+      return find(ref);
+    },
+  };
+}
 
 // The skilling tools of the skilling table by name, in lower case: what is held in the hand for a skill and not for a
 // fight. Worn pieces are left out, as many of them (an amulet of glory, a Max cape) are worn in fights too.
@@ -2119,30 +2149,52 @@ export function createEngines({
   }
 
   // Where the gear of each account is needed, as it was last worked out: account id → { made: { key, places: needsByFamily(),
-  // covered: Set of the activities of all places, asked: Set of the items the bosses ask for } | null, trying: the promise of the
+  // covered: Set of the activities of all places, isWearable, asked: as needsKeyOf() reads them } | null, trying: the promise of the
   // build that runs | null, failed: { key, at } | null }
   const needsKept = new Map();
 
-  // Every setup of the bank at every place, in the way of upgradesView(). It takes a while, and yields after every place.
+  // Every setup of the bank at every place, in the way of upgradesView(). It takes a while, and yields after every boss and place.
+  // What the setups ask of the bank is written down as they ask it, for the key: a list of it kept by hand would miss something. So
+  // the tables of every place are summed up here anew: those of the boss list are, as a rule, there already, and ask nothing more.
+  // The rows are those of the list. They ask for food too, which decides no place.
   async function buildNeeds(account, data, current) {
-    const built = await accountFor(account, data);
+    const listed = await accountFor(account, data);
+    await rowsOf(listed);
+    const { shared } = listed;
+    const { index, sets } = shared;
+    const isWearable = (id) => sets.has(id) || (index.equipmentFor(id) ?? null) !== null;
+    const asked = new Map();
+    const note = (ids) => {
+      const others = ids.filter((id) => !isWearable(id));
+      if (others.length > 0) asked.set(others.join(), others);
+    };
+    for (const { hard } of shared.bosses.values()) listOf(hard).flatMap(itemsAskedBy).forEach(note);
+
+    const built = {
+      ...listed, ctx: { ...listed.ctx, ownership: overheard(listed.ctx.ownership, note) }, bosses: new Map(), stages: new Map(), setups: { pricesAt: null, built: new Map(), ctx: null },
+    };
+    for (const key of shared.bosses.keys()) {
+      stageOfBoss(built, key);
+      await yieldImpl();
+    }
     const kept = setupsOf(built, data.prices);
     const ctx = contextOf(built, data.prices);
     const places = await placesFor(built, ctx, kept, current);
     const needed = await neededAt(ctx, places, yieldImpl);
-    const index = indexFor(data.equipment, data.aliases);
+    const families = indexFor(data.equipment, data.aliases);
     return {
-      places: needsByFamily(needed, places, (id) => index.familyOf(id)?.key ?? null),
+      places: needsByFamily(needed, places, (id) => families.familyOf(id)?.key ?? null),
       covered: new Set(places.flatMap(({ members }) => members.map(({ activityId }) => activityId))),
-      asked: new Set([...built.shared.bosses.values()].flatMap(({ hard }) => listOf(hard).flatMap(itemsAskedBy))),
+      isWearable,
+      asked: [...asked.values()],
     };
   }
 
-  // Starts a build for `kept`. → a promise of true, once it is over: it never rejects. keyWith(asked): needsKeyOf() of the account as
+  // Starts a build for `kept`. → a promise of true, once it is over: it never rejects. keyWith(made): needsKeyOf() of the account as
   // it is built for.
   function tryNeeds(kept, key, keyWith, build) {
     const trying = build().then((made) => {
-      kept.made = { ...made, key: keyWith(made.asked) };
+      kept.made = { ...made, key: keyWith(made) };
       kept.failed = null;
     }, (error) => {
       console.error('Could not work out where the gear is needed:', messageOf(error));
@@ -2169,9 +2221,10 @@ export function createEngines({
     return wanted;
   }
 
-  // → { state: 'ready'|'waiting'|'failed'|'off', needs: Map(family key → [{ activityId, name, slayer, how, wanted }])|null, unchecked: [name], done }
-  // Never waits for a build or a download. While the needs are worked out again those from before are the answer, 'ready' as they are;
-  // done is the promise of the build that runs where there are none yet, and true once that is over. 'off': the bank is not known.
+  // → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs: Map(family key → [{ activityId, name, slayer, how, wanted }])|null, unchecked: [name], done }
+  // Never waits for a build or a download. While the needs are worked out again those from before are the answer, 'renewing': they are of
+  // a bank that was another one. Where that fails they are none any more. done: the promise of the build the answer lacks, true once that
+  // is over, else null. 'off': the bank is not known.
   // wanted: why the player wants to do a boss of the place, null for none. unchecked: the bosses the player wants to do that no place
   // covers: locked ones, those in the Wilderness and those without a setup.
   async function gearNeeds(accountId) {
@@ -2187,23 +2240,25 @@ export function createEngines({
     const kept = needsKept.get(accountId);
     const current = settings.get();
     const index = indexFor(data.equipment, data.aliases);
-    const setNames = new Set(listOf(curated.itemSets?.sets).map(({ set }) => set));
-    const keyWith = (asked) => needsKeyOf(account, { counts: (id) => index.familyOf(id) !== null || asked.has(id) || setNames.has(data.mapping.value[id]?.name), current, data });
-    const key = keyWith(kept.made?.asked ?? new Set());
+    // Before the first build it is not known what the setups ask for. Then the key only tells whether what failed is tried again.
+    const keyWith = (made) => needsKeyOf(account, { isWearable: (id) => index.familyOf(id) !== null || made?.isWearable(id) === true, asked: made?.asked ?? [], current, data });
+    const key = keyWith(kept.made);
     const since = now() - (kept.failed?.at ?? 0);
     const failedNow = kept.failed?.key === key && since >= 0 && since < NEEDS_RETRY_MS;
     if (kept.made?.key !== key && kept.trying === null && !failedNow) tryNeeds(kept, key, keyWith, () => buildNeeds(account, data, current));
-    if (kept.made === null) return { ...nothing, state: kept.trying === null ? 'failed' : 'waiting', done: kept.trying };
+    const isNow = kept.made?.key === key;
+    if (!isNow && kept.trying === null) return { ...nothing, state: 'failed' };
+    if (kept.made === null) return { ...nothing, state: 'waiting', done: kept.trying };
 
     const { places, covered } = kept.made;
     const wanted = wantedBosses(account, current);
     const order = new Map([...wanted].map(([boss, why]) => [bossActivityId(boss), why]));
     const wishFor = (members) => [...order].find(([activityId]) => members.includes(activityId))?.[1] ?? null;
     return {
-      state: 'ready',
+      state: isNow ? 'ready' : 'renewing',
       needs: new Map([...places].map(([family, needs]) => [family, needs.map(({ members, ...need }) => ({ ...need, wanted: wishFor(members) }))])),
       unchecked: listOf(curated.bossKeys?.rows).filter((row) => wanted.has(row.key) && !covered.has(bossActivityId(row.key))).map(({ name }) => name),
-      done: null,
+      done: isNow ? null : kept.trying,
     };
   }
 

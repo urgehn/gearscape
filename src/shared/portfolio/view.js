@@ -13,7 +13,8 @@
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
 //   past: { [id]: { high, low } } of 30 days ago | null,
 //   needs: Map(family key → [{ activityId, name, slayer, how, wanted }]) | null, unchecked: [boss name],
-//   states: { month, needs }: how far those two are, unread: [name of a file that could not be read] }
+//   states: { month, needs }: how far those two are. Needs that are 'renewing' are of the bank as it was,
+//   unread: [name of a file that could not be read] }
 
 import { dayWords } from '../format.js';
 import { midPrice } from '../prices.js';
@@ -59,6 +60,12 @@ export function needsByFamily(needed, places, keyOf) {
 
 // --- by family ----------------------------------------------------------------------------------
 
+// Whether a trade still accounts for a copy: one that is to be sold, or one that was kept when it was finished.
+const isHeldBy = (trade) => {
+  const { held, kept } = tradeFigures(trade);
+  return held + kept > 0;
+};
+
 // Everything that is told by item id, by the family the id is of. Records of what is no gear any more go under null.
 function sortOut({ access, bank, index, use, book, trades, setups }) {
   const keyOf = (id) => index.familyOf(id)?.key ?? null;
@@ -77,7 +84,8 @@ function sortOut({ access, bank, index, use, book, trades, setups }) {
   Object.assign(found, {
     marks: byFamily(Object.entries(book?.marks ?? {}), ([id]) => Number(id)), entries: byFamily(book?.entries ?? [], itemOf), offers: byFamily(book?.offers ?? [], itemOf),
   });
-  if (access !== 'premium') return { ...found, hidden: new Set(traded.keys()) };
+  // One of which all was sold says nothing of what is there now.
+  if (access !== 'premium') return { ...found, hidden: new Set([...traded].filter(([, list]) => list.some(isHeldBy)).map(([key]) => key)) };
 
   const saved = setups === null ? null : Map.groupBy(
     setups.flatMap(({ name, ids }) => [...new Set(ids.map(keyOf))].map((key) => ({ key, name }))),
@@ -144,7 +152,9 @@ function describe(given, found, owned) {
   item.mark = joinMarks((found.marks.get(key) ?? []).map(([, mark]) => mark));
   const trades = found.trades.get(key) ?? [];
   if (given.book !== null) {
-    const position = positionOf({ entries: found.entries.get(key) ?? [], offers: found.offers.get(key) ?? [], trades, owned: qty, bankAt: found.bankAt });
+    const position = positionOf({
+      entries: found.entries.get(key) ?? [], offers: found.offers.get(key) ?? [], trades, owned: qty, bankAt: found.bankAt, heldSince: seen?.first ?? null,
+    });
     item.position = position;
     item.cost = costOf(position, { complete: bank.complete, inTrades: found.hidden.has(key) });
     item.bought = position.cost === null || price === null ? null : changeOf(position.cost, price * position.known);
@@ -161,7 +171,7 @@ function describe(given, found, owned) {
     price, qty, spent, blind, mark: item.mark, use: seen,
     boughtDaysAgo: lastBought === null ? null : daysBetween(lastBought, today),
     inTrade: given.trades === null ? null : trades.some((trade) => tradeFigures(trade).held > 0),
-    needs: item.needs, unchecked: given.unchecked, saved: item.saved, sale: item.sale,
+    isRecorded: given.book !== null, needs: item.needs, isRenewing: given.states.needs === 'renewing', unchecked: given.unchecked, saved: item.saved, sale: item.sale,
     bankAgeMs: ageOf(given, found), bought: item.bought, month: item.month, today,
   }, settings);
   return item;
@@ -223,13 +233,15 @@ function lastSeen({ first, lastWorn, lastFight, watchedDays }) {
   return `Last seen ${wasWorn ? 'worn' : 'with you in a fight'} on ${dayWords(wasWorn ? lastWorn : lastFight)}.`;
 }
 
-function looksOf({ access, states }, owned) {
-  if (access === 'ironman') return [];
+function looksOf({ access, states, book }, owned) {
+  // Without the marks any of it may be what the player keeps.
+  if (access === 'ironman' || book === null) return [];
   if (access === 'free') {
     return owned.filter(({ high, use, mark }) => high && use?.state === 'idle' && !mark?.keep).sort(byValue)
       .slice(0, LOOKS).map(({ key, use }) => ({ key, why: lastSeen(use) }));
   }
-  // Until it is known which bosses need what, all of it would be up for a look.
+  // Until it is known which bosses need what, all of it would be up for a look; and after a sale those from before are
+  // no ground to advise the next one by.
   if (states.needs !== 'ready') return [];
   const rankOf = ({ advice }) => TO_LOOK_AT.indexOf(advice?.state);
   return owned.filter((item) => rankOf(item) !== -1).sort((a, b) => rankOf(a) - rankOf(b) || byValue(a, b))
@@ -248,10 +260,10 @@ function isPast({ position }, { complete }) {
 //   accountId, today, bank: the BankView itself, ironman, premium: whether what costs premium is in it, settings,
 //   watch: of watchOf() with leftOut, null where the days of use could not be read, hasWorn: whether worn gear was ever read,
 //   items: { [family key]: { itemId: the id to record it by, value, high, spent, use: of judgeable(), mark, cost: { known, missing,
-//     unaccounted, total, average, sources, inTrades: whether a purchase in My Trades does not count without premium }, bought,
+//     unaccounted, total, average, sources, inTrades: whether a copy bought in My Trades does not count without premium }, bought,
 //     month: of one, advice: { state, about, line } } },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
-//   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'waiting'|'failed'|'off', bankAgeMs, unread }
+//   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', bankAgeMs, unread }
 // null stands for what is not known, or not for this account.
 export function portfolioView(given) {
   const { accountId, access, today, settings, bank, use, states, unread } = given;
@@ -303,10 +315,10 @@ export function portfolioItem(given, key) {
   };
 }
 
-// → the gear the account has, as worthTelling() of alerts.js asks for it.
+// → the gear the account has, as worthTelling() of alerts.js asks for it. It reads nothing of the needs.
 export function portfolioNews(given) {
   const found = sortOut(given);
   return familiesOf(given).map((family) => describe(given, found, family)).map(({ key, name, qty, value, seen, month, blind, spent, mark }) => ({
-    key, name, value, use: seen, month, monthGp: month === null ? null : month.gp * qty, blind, spent, keep: mark?.keep === true,
+    key, name, value, use: seen, month, monthGp: month === null ? null : month.gp * qty, blind, spent, keep: given.book === null ? null : mark?.keep === true,
   }));
 }

@@ -22,7 +22,7 @@ const need = (name, over) => ({ name, how: 'worn', wanted: null, ...over });
 // Gear that was not seen in use, with everything known and nothing that speaks for it.
 const idle = (over) => ({
   price: 10_000_000, qty: 1, spent: false, blind: null, mark: null, use: use('idle'), boughtDaysAgo: null,
-  inTrade: false, needs: [], unchecked: [], saved: [], sale: SALE, bankAgeMs: DAY_MS, bought: null, month: null, today: TODAY, ...over,
+  inTrade: false, isRecorded: true, needs: [], isRenewing: false, unchecked: [], saved: [], sale: SALE, bankAgeMs: DAY_MS, bought: null, month: null, today: TODAY, ...over,
 });
 const advise = (over, settings) => adviseOn(idle(over), { ...SETTINGS, ...settings });
 const texts = ({ reasons }) => reasons.map(({ text }) => text);
@@ -195,6 +195,8 @@ describe('the assessment, by the first rule that fits', () => {
   it.each([
     ['few days were watched', { use: use('idle', { thin: true, windowWatched: 9 }) }, 'GearScape watched only 9 of the last 30 days'],
     ['the needs are unknown', { needs: null }, "which bosses need it isn't known yet"],
+    ['the needs are those of a bank that changed', { isRenewing: true }, 'which bosses need it is being checked again'],
+    ['the records of the player were not read', { isRecorded: false }, 'your purchases and marks could not be read'],
     ['a boss the player wants was not checked', { unchecked: ['Zulrah', 'Vorkath'] }, 'Zulrah and Vorkath could not be checked'],
     ['My Trades was not read', { inTrade: null }, 'My Trades could not be read'],
     ['the last sale is old', { sale: { ...SALE, ageMs: 7 * DAY_MS + 1 } }, 'the last one sold 7 days ago'],
@@ -327,6 +329,15 @@ describe('what is missing', () => {
     expect(missing).toEqual(['You were seen fighting on 3 of the last 30 days. It takes at least 5.', "Which bosses need it isn't known yet.", 'My Trades could not be read.', NO_SETUP, SCOPE]);
   });
 
+  it('goes on with the places from before while they are checked again, but holds nothing against gear that had none', () => {
+    const again = (needs) => advise({ needs, isRenewing: true });
+    expect(texts(again([])).join()).not.toMatch(/wouldn't pick/);
+    expect(again([need('Vorkath')])).toMatchObject({
+      state: 'review', line: "Not seen in use lately, but you'd wear it for Vorkath.", reasons: expect.arrayContaining([{ good: true, text: 'From your bank, GearScape would wear it for Vorkath.' }]),
+      missing: ['Which bosses need it is being checked again.', NO_SETUP, SCOPE],
+    });
+  });
+
   it('does not take unknown needs, trades or setups for none', () => {
     const { reasons, missing } = advise({ needs: null, inTrade: null, saved: null });
     expect(reasons.map(({ text }) => text).join()).not.toMatch(/wouldn't pick/);
@@ -352,7 +363,7 @@ describe('what is said of the days that were noted', () => {
     let noted = emptyUse();
     for (let n = 0; n < 60; n += 1) {
       const day = addDays(first, n);
-      noted = observe(noted, { day, worn: [WHIP], carried: [], fighting: false, held: [WHIP, BOW], bankDay: day, ...play(n) }, { isGear: () => true });
+      noted = observe(noted, { day, worn: [WHIP], carried: [], fighting: false, held: [WHIP, BOW], bankDay: day, bankIsLive: true, ...play(n) }, { isGear: () => true });
     }
     return adviseOn(idle({ use: useOf(noted, [id], { today: TODAY, idleDays: settings.idleDays, watching: true, wornOn: null }) }), settings);
   };

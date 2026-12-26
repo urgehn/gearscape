@@ -17,15 +17,16 @@ const movedFar = ({ month, monthGp }, { moveShare, moveGp }) => month !== null &
   && Math.abs(month.share) >= moveShare && Math.abs(monthGp) >= moveGp;
 
 // → what there is to tell of one item. Nothing of gear the player keeps, nor of gear that is used where
-// GearScape does not look. Of ammunition, whose use it cannot see, the price alone.
+// GearScape does not look. Of ammunition, whose use it cannot see, the price alone; so too where it is not known
+// whether the player keeps it.
 function newsOf({ key, name, value, use, month, monthGp, blind, spent, keep }, settings) {
-  if (keep || blind !== null) return [];
+  if (keep === true || blind !== null) return [];
   const news = [];
   if (movedFar({ month, monthGp }, settings) && month.gp !== 0) {
     const kind = month.gp < 0 ? 'fall' : 'rise';
     if (kind === 'fall' ? settings.alertDrop : settings.alertRise) news.push({ key, name, kind, gp: monthGp, share: month.share, value });
   }
-  const turnedIdle = use.state === 'idle' && use.seenBefore && !spent;
+  const turnedIdle = use.state === 'idle' && use.seenBefore && !spent && keep === false;
   if (settings.alertUnused && turnedIdle && value !== null && value >= settings.minValue) news.push({ key, name, kind: 'idle', gp: null, share: null, value });
   return news;
 }
@@ -34,7 +35,7 @@ function newsOf({ key, name, value, use, month, monthGp, blind, spent, keep }, s
 const sizeOf = ({ gp, value }) => (gp === null ? value : Math.abs(gp));
 
 // items: [{ key, name, value, use: of useOf(), month: of moveOf()|null, monthGp: of all copies|null, blind,
-// spent, keep }]. settings: a bundle of settings.js. told: { [toldKey]: day }, what was told of before.
+// spent, keep: null where the marks could not be read }]. settings: a bundle of settings.js. told: { [toldKey]: day }, what was told of before.
 // → [{ key, name, kind: 'fall'|'rise'|'idle', gp, share, value }], the largest first; gp and share are null
 // for 'idle'. Empty once anything was told today: all of a day goes into one notification.
 export function worthTelling(items, settings, told, today) {
