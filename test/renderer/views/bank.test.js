@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
-import bank, { filterSlots } from '../../../src/renderer/views/bank.js';
+import { filterSlots } from '../../../src/renderer/components/portfolio/list.js';
+import bank from '../../../src/renderer/views/bank.js';
 import { HOSTILE, HOSTILE_ESCAPED, HOUR, NOW, bankView, bankViewWithoutPrices, count, fakeContext, family, slots } from './samples.js';
+import { portfolioOf } from './portfolioSamples.js';
 
 const DASH = '\u2014';
 const WORN_NOTICE = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
@@ -13,9 +15,11 @@ const NO_PRICES_NOTICE =
 const TOTAL = 'Total value';
 const PARTIAL = 'Value of known items';
 
-const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
+// The page of a Bank view of which nothing else is known: what it cost, how it moved and whether it is used have tests of
+// their own (bankPortfolio.test.js).
+const render = (view, state = {}) => toString(bank.render(view === null ? null : portfolioOf(view), { now: NOW, ...state }));
 // The item cards of a piece of markup, each as its own string.
-const cards = (markup) => markup.split('<div class="gear-slot item-card">').slice(1);
+const cards = (markup) => markup.split('<div class="gear-slot item-card"').slice(1);
 // The name of a section stands after the picture of the game's empty slot (components/slotIcon.js).
 const SLOT_ICON = String.raw`<img class="slot-icon" src="https://oldschool\.runescape\.wiki/images/[A-Z][a-z]+_slot\.png" alt="" width="36" height="36" loading="lazy">`;
 const slotTitles = (markup) =>
@@ -30,20 +34,21 @@ describe('bank view', () => {
     expect(bank.id).toBe('bank');
     expect(bank.title).toBe('Bank');
     expect(bank.render).toBeTypeOf('function');
-    expect(Object.keys(bank.actions)).toEqual(['bank-sort']);
-    expect(Object.keys(bank.inputs)).toEqual(['filter']);
+    expect(Object.keys(bank.actions)[0]).toBe('bank-sort');
+    expect(Object.keys(bank.inputs)[0]).toBe('filter');
   });
 
-  it('is rendered again when the wiki datasets change', () => {
-    expect(bank.reloadOn).toEqual(['data-status']);
+  it('is rendered again when the wiki datasets change, and when more of the portfolio is there', () => {
+    expect(bank.reloadOn).toEqual(['data-status', 'portfolio-checked']);
   });
 
-  it('loads the bank view of the active account', async () => {
-    const view = bankView();
-    const api = { bank: { get: vi.fn(async () => view) } };
+  it('loads the portfolio of the active account, which holds its bank view', async () => {
+    const view = portfolioOf(bankView());
+    const api = { portfolio: { get: vi.fn(async () => view), item: vi.fn() } };
 
-    expect(await bank.load(api)).toBe(view);
-    expect(api.bank.get).toHaveBeenCalledWith();
+    expect(await bank.load(api, {})).toBe(view);
+    expect(api.portfolio.get).toHaveBeenCalledWith();
+    expect(api.portfolio.item).not.toHaveBeenCalled();
   });
 });
 
@@ -190,14 +195,14 @@ describe('render', () => {
     const [scythe] = cards(render(bankView()));
 
     expect(scythe).toContain('src="https://oldschool.runescape.wiki/images/Scythe_of_Vitur_(uncharged).png" alt="Scythe of Vitur"');
-    expect(scythe).toContain('<div class="gs-item">Scythe of Vitur</div>');
-    expect(scythe).toContain('<span class="gs-price" title="1,100,000,000 gp each">1.1B</span>');
+    expect(scythe).toMatch(/<div class="gs-item"><button [^>]*data-action="gear-open" data-key="scythe of vitur"[^>]*>Scythe of Vitur<\/button><\/div>/);
+    expect(scythe).toContain('<span class="gs-price" title="1,100,000,000 gp">1.1B</span>');
   });
 
   it('shows the quantity only when there is more than one', () => {
     const [scythe, whip] = cards(render(bankView()));
 
-    expect(whip).toContain('<div class="gs-item">Abyssal whip <span class="gs-qty">\u00d7 2</span></div>');
+    expect(whip).toContain('>Abyssal whip</button> <span class="gs-qty">\u00d7 2</span></div>');
     expect(scythe).not.toContain('gs-qty');
   });
 
@@ -225,7 +230,7 @@ describe('render', () => {
   it('draws no value bar for an item priced at 0', () => {
     const free = family({ key: 'free', name: 'Free item', price: 0 });
     const dear = family({ key: 'dear', name: 'Dear item', price: 1000 });
-    const [freeCard, dearCard] = cards(render(bankView({ slots: slots({ weapon: [free, dear] }) })));
+    const [dearCard, freeCard] = cards(render(bankView({ slots: slots({ weapon: [free, dear] }) })));
 
     expect(freeCard).not.toContain('value-bar');
     expect(dearCard).toContain('value-w-10');
@@ -405,28 +410,29 @@ describe('render when something is unknown', () => {
     expect(scimitar).not.toMatch(/gs-price[^>]*>0</);
   });
 
-  it('says that the price of a stack is the price of one', () => {
-    const [, whip] = cards(render(bankView()));
+  it('gives the value of all copies, and under it that of one where there are more', () => {
+    const [scythe, whip] = cards(render(bankView()));
 
-    expect(whip).toMatch(/<span class="gs-price" title="[\d,]+ gp each">[^<]+ ea<\/span>/);
-    expect(cards(render(bankView()))[0]).not.toContain(' ea<');
+    expect(whip).toContain('<span class="gs-price" title="3,024,690 gp">3.02M</span> <span class="gs-each" title="1,512,345 gp each">1.51M each</span>');
+    expect(scythe).not.toContain('gs-each');
   });
 
-  it('orders the gear by value as it comes, or A to Z, with the switch beside the search', () => {
-    const names = (markup) => [...markup.matchAll(/<div class="gs-item">([^<]*?)(?: <span|<\/div>)/g)].map((match) => match[1]);
+  it('orders the gear by value, or A to Z in one list, with the switch beside the search', () => {
+    const names = (markup) => cards(markup).map((card) => card.match(/data-action="gear-open"[^>]*>([^<]*)<\/button>/)[1]);
     const view = bankView();
 
     const byValue = render(view);
     expect(names(byValue)).toEqual(view.slots.flatMap((slot) => slot.items.map((item) => item.name)));
     expect(byValue).toContain('<button type="button" class="setup-seg filter-btn" id="bank-sort-value" data-action="bank-sort" data-sort="value" aria-pressed="true">Value</button>');
-    // The search and the order stand first, on one line.
-    expect(byValue.indexOf('<div class="bank-bar">')).toBeLessThan(byValue.indexOf('<div class="bank-summary">'));
+    // The search and the order stand on one line, over the list they are for.
+    expect(byValue.indexOf('<div class="bank-summary">')).toBeLessThan(byValue.indexOf('<div class="bank-bar">'));
+    expect(byValue.indexOf('<div class="bank-bar">')).toBeLessThan(byValue.indexOf('id="bank-slots"'));
     const byName = render(view, { sort: 'name' });
-    const weapons = view.slots[0].items.map((item) => item.name).toSorted((a, b) => a.localeCompare(b, 'en'));
-    expect(names(byName).slice(0, weapons.length)).toEqual(weapons);
+    expect(names(byName)).toEqual(['Abyssal whip', 'Dragon scimitar', 'Scythe of Vitur', 'Serpentine helm']);
+    expect(slotTitles(byName)).toEqual([]);
     expect(byName).toContain('data-sort="name" aria-pressed="true">A-Z</button>');
 
-    const ctx = fakeContext(vi, { data: view, state: { filter: 'whip' } });
+    const ctx = fakeContext(vi, { data: portfolioOf(view), state: { filter: 'whip' } });
     bank.actions['bank-sort'](ctx, { sort: 'name' });
     expect(ctx.state.sort).toBe('name');
     expect(ctx.reload).toHaveBeenCalledTimes(1);
@@ -436,7 +442,7 @@ describe('render when something is unknown', () => {
     expect(ctx.reload).toHaveBeenCalledTimes(1);
     // A search keeps the order.
     bank.inputs.filter(ctx, 'a');
-    expect(toString(ctx.patch.mock.calls[0][1])).toBe(toString(bank.render(view, { now: NOW, filter: 'a', sort: 'name' })).match(/<div class="stack" id="bank-slots">([\s\S]*)<\/div>\n    <\/div>$/)[1]);
+    expect(render(view, { filter: 'a', sort: 'name' })).toContain(`<div class="stack" id="bank-slots">${toString(ctx.patch.mock.calls[0][1])}</div>`);
   });
 
   it('shows an empty box instead of an icon for an item without an image', () => {
@@ -461,10 +467,10 @@ describe('render with hostile data', () => {
     // The one image is the item icon; its file name is URL-encoded, not just escaped.
     expect(count(markup, '<img')).toBe(1);
     expect(markup).toContain('src="https://oldschool.runescape.wiki/images/%22%3E%3Cimg_src%3Dx_onerror%3Dalert(1)%3E"');
-    // Slot title, icon alt, item name, best name, location tag; the chip of a section is shown
-    // once its data is older than a day, with its label and its source.
-    expect(count(markup, HOSTILE_ESCAPED)).toBe(5);
-    expect(count(render(view, { now: NOW + 2 * 24 * HOUR }), HOSTILE_ESCAPED)).toBe(7);
+    // Slot title, icon alt, item name and its whole name under the pointer, best name, location tag; the chip of a
+    // section is shown once its data is older than a day, with its label and its source.
+    expect(count(markup, HOSTILE_ESCAPED)).toBe(6);
+    expect(count(render(view, { now: NOW + 2 * 24 * HOUR }), HOSTILE_ESCAPED)).toBe(8);
   });
 });
 
@@ -518,7 +524,7 @@ describe('filterSlots', () => {
 
 describe('the filter input', () => {
   it('keeps the query in the view state and replaces only the list', () => {
-    const ctx = fakeContext(vi, { data: bankView() });
+    const ctx = fakeContext(vi, { data: portfolioOf(bankView()) });
 
     bank.inputs.filter(ctx, 'serp');
 
@@ -536,7 +542,7 @@ describe('the filter input', () => {
   });
 
   it('shows the same list as a full render with that filter', () => {
-    const ctx = fakeContext(vi, { data: bankView() });
+    const ctx = fakeContext(vi, { data: portfolioOf(bankView()) });
 
     bank.inputs.filter(ctx, 'whip');
     const patched = toString(ctx.patch.mock.calls[0][1]);
@@ -545,7 +551,7 @@ describe('the filter input', () => {
   });
 
   it('says so when nothing matches', () => {
-    const ctx = fakeContext(vi, { data: bankView() });
+    const ctx = fakeContext(vi, { data: portfolioOf(bankView()) });
 
     bank.inputs.filter(ctx, 'godsword');
 

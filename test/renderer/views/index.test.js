@@ -56,6 +56,7 @@ import {
 } from './samples.js';
 import { ASSISTANT_SAMPLES, ASSISTANT_STATES } from './geTradingAssistantSamples.js';
 import { ITEMS, tradingAnswer } from './geTradingSamples.js';
+import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, portfolioOf } from './portfolioSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
@@ -91,6 +92,7 @@ const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checke
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
   'fold', 'setup-mode', 'setup-details', 'setup-variant', 'setup-inventory', 'setup-on-task', 'setup-risk', 'slayer-choose', 'slayer-monster', 'skilling-choose', 'boss-sort', 'boss-state', 'bank-sort',
+  'gear-filter', 'gear-side',
   'travel-place', 'travel-have', 'quests-tab', 'quests-order', 'quests-filter',
 ];
 
@@ -142,13 +144,17 @@ const SAMPLES = {
   ],
   bank: [
     FRESH_INSTALL().bank,
-    bankView(),
-    bankView({ unpricedCount: 0 }),
-    bankView({ complete: false, sources: [], slots: slots() }),
-    bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null, pricesAt: null }),
-    bankViewWithoutPrices(),
-    // A bank older than a day, which says its age (a younger one leaves it to the Sources panel).
-    bankView({ sources: [{ section: 'bank', source: 'exporter', at: NOW - 2 * DAY }] }),
+    ...[
+      bankView(),
+      bankView({ unpricedCount: 0 }),
+      bankView({ complete: false, sources: [], slots: slots() }),
+      bankView({ totalValue: null, notGearCount: null, unpricedCount: null, slots: slots(), dataAt: null, pricesAt: null }),
+      bankViewWithoutPrices(),
+      // A bank older than a day, which says its age (a younger one leaves it to the Sources panel).
+      bankView({ sources: [{ section: 'bank', source: 'exporter', at: NOW - 2 * DAY }] }),
+    ].map((view) => portfolioOf(view)),
+    // What gear cost, how its price moved and whether it is used, and the page of one item.
+    ...PORTFOLIO_SAMPLES(),
   ],
   // The list is on screen while no boss is open; the states below open Vorkath and Zulrah.
   bosses: [
@@ -235,6 +241,8 @@ const STATES = [
   // GE Trading: a row whose chart is open.
   { chart: { id: 4151, lookback: '24h', series: { points: [] } } },
   ...ASSISTANT_STATES,
+  // The Bank view: an item that is open, what is typed into its forms, and a filter.
+  ...PORTFOLIO_STATES,
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },
@@ -283,7 +291,7 @@ const STATES = [
   { opened: { 11840: true, 25975: true, 7462: true }, places: { 25975: true } },
   { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true } } },
+  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
   // Playstyle: the "Not for me" reasons of a suggestion opened.
   { rejecting: 'zulrah' },
 ];

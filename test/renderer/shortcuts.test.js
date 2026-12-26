@@ -4,6 +4,7 @@ import { SEARCH_BOX_SELECTOR, isSearchKey } from '../../src/renderer/shortcuts.j
 import { toString } from '../../src/renderer/html.js';
 import bank from '../../src/renderer/views/bank.js';
 import bosses from '../../src/renderer/views/bosses.js';
+import { gearPage, portfolioOf } from './views/portfolioSamples.js';
 import { NOW, bankView, bossList } from './views/samples.js';
 
 // A keydown event as far as the page reads it.
@@ -64,8 +65,10 @@ describe('SEARCH_BOX_SELECTOR', () => {
     const list = toString(bosses.render({ list: bossList(), setup: null }, { now: NOW }));
     expect(fields(list)).toHaveLength(1);
     expect(fields(list)[0]).toContain('data-input="boss-search"');
-    expect(fields(toString(bank.render(bankView(), { now: NOW })))).toHaveLength(1);
+    expect(fields(toString(bank.render(portfolioOf(bankView()), { now: NOW })))).toHaveLength(1);
     // A boss that is open has none: the keys do nothing there.
     expect(fields(toString(bosses.render({ list: bossList(), setup: null }, { now: NOW, open: 'vorkath' })))).toHaveLength(0);
+    // Nor has an item of the bank.
+    expect(fields(toString(bank.render(gearPage('abyssal whip'), { now: NOW, gear: 'abyssal whip' })))).toHaveLength(0);
   });
 });

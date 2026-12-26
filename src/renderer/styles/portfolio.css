@@ -1,0 +1,503 @@
+/* The portfolio of the Bank view: the top of the page, what may be worth a look, the filters, the figures on a card, and the
+   page of one item. The cards, the stat boxes, the badges, the fields and the switches are the shared ones (blocks.css,
+   theme.css), the grid of the gear is that of bank.css, and the chart with its legend that of ge-trading.css. */
+
+/* === A CHANGE === */
+/* The color is on the change alone, and its arrow and its sign say the same without it. */
+.gear-change {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.gear-change.is-up,
+.gear-figure-val.is-up { color: var(--state-ready); }
+.gear-change.is-down,
+.gear-figure-val.is-down { color: var(--state-locked); }
+.gear-change.is-flat { color: var(--text-secondary); }
+
+.gear-change.is-unknown,
+.is-unknown {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.gear-icon { display: block; }
+
+.gear-arrow {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
+/* === THE TOP OF THE PAGE === */
+.gear-top {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.gear-top > .bank-summary { width: 100%; }
+
+/* What it is all worth is the one large figure of the page. */
+.gear-top .bank-facts > .bank-fact:first-child {
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gear-top .bank-facts > .bank-fact:first-child > .bank-fact-val { font-size: 32px; line-height: 1.15; }
+
+.gear-age {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gear-age.is-old { color: var(--state-caution); }
+
+.gear-paid {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.gear-paid > strong { color: var(--text-white); font-variant-numeric: tabular-nums; }
+.gear-paid + .btn { margin-top: -4px; }
+
+/* The figures stand in columns parted by a line, not in boxes. */
+.gear-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px 0;
+  width: 100%;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.gear-figure {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+  padding: 2px 16px;
+  border: none;
+  border-left: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+}
+
+.gear-figure:first-child { padding-left: 0; border-left-color: transparent; }
+
+.gear-figure-label {
+  font-size: var(--text-min);
+  font-weight: 600;
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gear-figure-val {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-white);
+  font-variant-numeric: tabular-nums;
+}
+
+.gear-figure-sub { font-size: 12px; color: var(--text-secondary); }
+
+button.gear-figure { cursor: pointer; }
+
+/* It leads somewhere: to the gear it counts. */
+button.gear-figure > .gear-figure-label::after {
+  content: '\203a';
+  margin-left: 5px;
+  color: var(--accent);
+}
+
+button.gear-figure:hover .gear-figure-label,
+button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
+
+.gear-status,
+.gear-watch-line {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.gear-watch-line.note-box { color: var(--text-primary); }
+
+/* === WORTH A LOOK === */
+.gear-look-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.gear-look-list,
+.gear-past,
+.gear-records {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gear-look-row,
+.gear-past-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line-faint);
+}
+
+.gear-look-row:first-child,
+.gear-past-row:first-child { border-top: none; }
+.gear-look-row:last-child { padding-bottom: 0; }
+.gear-look-body { flex: 1; min-width: 0; }
+
+.gear-look-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+}
+
+.gear-look-why { margin-top: 1px; font-size: 12.5px; line-height: 1.45; color: var(--text-secondary); }
+
+.gear-look-value {
+  font-weight: 600;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.gear-past { margin: 0; }
+.gear-fold > .fold-body { align-items: stretch; width: 100%; }
+.gear-past-sold { margin-left: auto; font-size: 12.5px; color: var(--text-secondary); }
+
+/* A name that opens the page of its item. */
+.gear-name {
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-white);
+  cursor: pointer;
+}
+
+.gear-name:hover { color: var(--accent-bright); }
+
+/* === THE SEARCH, THE ORDER AND THE FILTERS === */
+.gear-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gear-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gear-filters > .filter-btn { border-radius: var(--radius-pill); }
+.gear-count { margin-left: 3px; font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* === A CARD === */
+.bank-slot > .gear-layout { grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); }
+
+.bank-slot .gear-slot.item-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: 9px 12px;
+  cursor: pointer;
+}
+
+/* An ironman's card has no figures between the item and its use. */
+.bank-slot .gear-slot.item-card:not(:has(.gear-lines)) { grid-template-rows: auto 1fr; }
+
+.bank-slot .gear-slot.item-card:hover { border-color: var(--line-strong); }
+
+.item-card:hover .gear-name { color: var(--accent-bright); }
+
+/* The name is clipped to its line, and so would its outline be: the card shows it. */
+.item-card .gear-name:focus-visible { outline: none; }
+.item-card:has(.gear-name:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.item-card .gs-item { display: flex; align-items: baseline; gap: 6px; }
+.item-card .gs-qty { flex: none; }
+.item-card .gs-meta { gap: 4px 7px; min-height: 21px; margin-top: 1px; }
+.item-card .gs-price { font-size: 15px; font-variant-numeric: tabular-nums; }
+.gs-each { font-size: 12px; color: var(--text-secondary); }
+
+.gear-lines,
+.gear-use { grid-column: 1 / -1; }
+
+.gear-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12.5px;
+}
+
+.gear-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.gear-line-label { color: var(--text-muted); }
+.gear-line-val { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.gear-line-val.is-unknown { color: var(--text-muted); }
+
+/* The percentages stand under each other, and so do the amounts before them. */
+.gear-line .gear-change-share { display: inline-block; min-width: 52px; text-align: right; }
+
+.gear-use {
+  display: flex;
+  align-self: end;
+  align-items: center;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-faint);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gear-use-icon { flex: none; color: var(--text-muted); }
+
+/* === FORMS === */
+.gear-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 14px;
+}
+
+/* The buttons and the switch stand in line with the fields, whose names stand above them. */
+.gear-form > .btn,
+.gear-form > .gear-side { margin-top: 21px; }
+.gear-form > .btn { min-height: var(--control-h); }
+
+.gear-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 260px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gear-field > .input-full { flex: none; box-sizing: border-box; width: 170px; height: var(--control-h); padding: 0 12px; }
+.gear-field > #gear-quantity { width: 110px; }
+.gear-field > #gear-day { color-scheme: dark; }
+
+.gear-form-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 18px;
+  min-height: 20px;
+  margin-top: 8px;
+}
+
+.gear-page .form-error,
+.gear-add .form-error,
+.gear-limits .form-error { font-size: 12px; line-height: 1.4; }
+
+.gear-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.gear-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+.gear-sub { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.gear-use-card > .gear-sub { margin-top: 8px; }
+
+.gear-add { border-color: var(--accent-line); }
+.gear-add-rest { font-size: 12px; color: var(--text-muted); }
+.gear-add-item { display: flex; align-items: center; gap: 12px; margin: 10px 0 12px; }
+
+/* === LIMITS AND ALERTS === */
+.gear-limits {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.gear-limit-group { display: flex; flex-direction: column; gap: 10px; }
+.gear-checks { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+
+/* === THE PAGE OF ONE ITEM === */
+.gear-head { display: flex; align-items: flex-start; gap: 16px; }
+.gear-head > .item-icon,
+.gear-head > .item-initials {
+  flex: none;
+  box-sizing: content-box;
+  margin-top: 3px;
+  padding: 6px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface-item);
+}
+.gear-head-body { flex: 1; min-width: 0; }
+
+.gear-page-name {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  color: var(--text-white);
+  outline: none;
+}
+
+.gear-head-line,
+.gear-use-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.gear-head-places { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; font-size: 11px; }
+.gear-keep { flex: none; }
+
+.gear-keep[aria-pressed="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-bright);
+}
+
+.gear-stats .gear-change { font-size: 17px; }
+.gear-page .stat-val { font-variant-numeric: tabular-nums; }
+
+/* The chart and what a sale brings, side by side where there is room for both. */
+.gear-split { display: flex; flex-wrap: wrap; gap: 16px; }
+.gear-chart-card { flex: 2 1 560px; min-width: 0; }
+.gear-sale { flex: 1 1 260px; min-width: 0; }
+.gear-sale > .gear-lines { gap: 7px; max-width: 420px; font-size: 13px; }
+.gear-sale > .gear-hint { margin-top: 12px; }
+
+.gear-use-card p,
+.gear-short p { margin: 0; max-width: 90ch; font-size: 13px; line-height: 1.55; }
+.gear-page .gear-hint { font-size: 12px; }
+
+.gear-sale .card-title,
+.gear-chart-card .card-title { margin-bottom: 10px; }
+
+.gear-use-card,
+.gear-records-card,
+.gear-short {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gear-records-card > .card-title { outline: none; }
+
+.gear-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.gear-fact > dt { font-size: 12px; color: var(--text-muted); }
+.gear-fact > dd { margin: 0; font-size: 13px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+
+.gear-needs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+.gear-need {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.gear-need-note { color: var(--text-muted); }
+
+.gear-records { margin: 0; }
+
+.gear-record {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line-faint);
+  font-size: 13px;
+  color: var(--text-primary);
+}
+
+.gear-record:first-child { border-top: none; }
+.gear-record-day { flex: 0 0 92px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.gear-record-body { flex: 1 1 260px; min-width: 0; }
+.gear-record-all,
+.gear-record-from,
+.gear-record-note { color: var(--text-muted); }
+.gear-record-from,
+.gear-record-note { font-size: 12px; line-height: 1.5; }
+.gear-record-note.is-question { color: var(--state-caution); }
+.gear-record-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* What does not count as its own. */
+.gear-record.is-aside > .gear-record-body > div:first-child { color: var(--text-secondary); }
+
+.gear-marks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.gear-add-record {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.gear-add-record > .gear-form-note { margin-top: 0; }
+
+.gear-verdict { display: flex; align-items: center; gap: 8px; }
+
+.gear-missing {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

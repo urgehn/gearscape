@@ -36,6 +36,8 @@ export const FOLDS = Object.freeze([
   'diaryArea', // an area of the Achievement Diaries with its four tiers, each area by its own key (diaryList.js)
   'skillPlaces', // the places of a skill the account cannot go to yet, and those without a setup (views/skilling.js)
   'caGroup', // the Combat Achievement tasks of one boss, each boss by its own key (caList.js)
+  'gearPast', // the gear with records that is no longer in the bank (portfolio/past.js)
+  'gearLimits', // from what value gear counts, whether its use is noted, and the alerts (portfolio/limits.js)
 ]);
 
 // The folds a view draws once per key whose keys open and close each on its own: twelve areas of the

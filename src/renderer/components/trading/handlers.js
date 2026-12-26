@@ -41,7 +41,7 @@ export function openTradeOf(data, state) {
 
 // Whether a button is pressed again by a key that is held down: such a click counts none (detail 0), like
 // any other from the keyboard, and does not say that it is a repeated one.
-function isHeld(state, event) {
+export function isHeld(state, event) {
   if (event?.type !== 'click' || event.detail !== 0 || !Number.isFinite(event.timeStamp)) return false;
   const since = event.timeStamp - state.pressedAt;
   state.pressedAt = event.timeStamp;
