@@ -8,8 +8,9 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { blockMapFits, readUpdateFile, updateFileName } from '../src/main/releases.js';
+import { isEntryPoint } from './release-contract.mjs';
 
 // → what an app would refuse the files in `folder` for, as sentences; [] when it would take them.
 export function releaseProblems(folder, version) {
@@ -27,7 +28,7 @@ export function releaseProblems(folder, version) {
   });
 }
 
-if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint(import.meta.url)) {
   const folder = process.argv[2] ?? 'out';
   const { version } = JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'));
   const problems = releaseProblems(folder, version);

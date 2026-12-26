@@ -20,9 +20,9 @@ Local `npm run publish` is blocked for a beta version: it exits before building 
 
 The workflow creates the release as a draft, uploads the installer, its blockmap and the update file, and only then makes it public. If the job stops half-way, "Re-run failed jobs" picks up the same release.
 
-The feed that the apps on the beta channel read lists a tag from the moment it is pushed, with or without a release. The files come about ten minutes later. What an app does in between depends on its version:
+GitHub's feed of the releases, which the apps read, lists a tag from the moment it is pushed, with or without a release. The files come about ten minutes later. What an app does in between depends on its version:
 
-- From 2.4.2-beta.14 on, an app offers a version only when its update file, installer and blockmap are there and fit each other (`src/main/releases.js`). Until then it says that an update is being prepared, and looks again by itself. It says so for six hours after the tag was made. After that it passes over a tag without its files and offers the newest complete version below it.
+- From 2.4.2-beta.14 on, an app offers a version only when its update file, installer and blockmap are there and fit each other (`src/main/releases.js`). Until then it says that an update is being prepared, and looks again by itself. It says so for six hours after the tag was made. After that it passes over a tag without its files. The newest complete version below it is offered all the time. On the stable channel that is only ever the release `releases/latest` names, so a stable release is offered once it is public.
 - Up to 2.4.2-beta.13, whoever presses "Check for updates" gets an error until the files are up.
 
 So make the tag right before it is pushed, as an annotated tag: its own date is what the feed shows. Before anything is published, `scripts/check-release-files.mjs` holds the built files against the rules of the app, so a release that no app would take never goes out.

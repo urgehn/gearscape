@@ -43,7 +43,7 @@ Not part of this: code signing, the order of steps in the release workflow, the 
 Which versions are looked at:
 
 - `beta`: the entries of `https://github.com/<repo>/releases.atom`, betas and stable ones, as today.
-- `latest`: the one release `https://github.com/<repo>/releases/latest` names, as today, and never a beta.
+- `latest`: the one release `https://github.com/<repo>/releases/latest` names, as today, and never a beta. A release is a draft until its files are up, and until then that address names the one before it. So when it leads to no update, the feed is asked too, and a stable tag in it that is newer than both the running version and that release is one being published, for as long as any other (below). It is never offered on the word of the feed.
 - Only tags of the form `vX.Y.Z` and `vX.Y.Z-beta.N` (docs/RELEASING.md) that are newer than the running version. The highest version first. In the feed the newest is also the first, so this is today's order.
 
 A version is complete when all of this holds. The first complete one is the answer.
@@ -61,7 +61,7 @@ A 404, or a part that does not fit, means "not complete". What happens then depe
 
 **Doubt about the installer or the block map.** Any answer to those two requests that is neither a file nor a 404 (a timeout, 403, 405, 416, 429, 5xx) makes that one check of the version reject. At the next check the version is handed over all the same. Some networks do not let a request for one byte of an `.exe` through, or scan the whole file first. Today they get their updates, and they must go on getting them. A real failure then shows as a failed download.
 
-Requests of a check: one when nothing is new (today two); three more for a new version; one more for each version without a release above it. All with `cache: 'no-store'`, no cookies, one at a time, 15 seconds each, through a client of their own.
+Requests of a check: when nothing is new one on the beta channel and two on the stable one (today two on both); three more for a new version; one more for each version without a release above it. All with `cache: 'no-store'`, no cookies, one at a time, 15 seconds each, through a client of their own.
 
 ### `src/main/updateProvider.js`: handing it over
 
@@ -78,7 +78,7 @@ A check is: find; then `up-to-date`, `preparing`, or hand over. From electron-up
 - **One check at a time.** While one runs, another request does nothing, and its result answers both. From the offer on, a request only says again where things are, with version, address and percent.
 - **The channel** is read again when the finder has answered. If the player has changed it meanwhile, the answer is dropped and the finder asked again within the same check.
 - **A check that takes two minutes is given up** (as today). What it still finds is ignored.
-- **A download that shows no progress for ten minutes is given up.** electron-updater's own time limit does not work inside Electron. The connections of the updater's own session are closed, the download is cancelled, and it counts as a failed download.
+- **A download on which nothing arrives for ten minutes is given up.** electron-updater's own time limit does not work inside Electron. It counts as a failed download, and its requests are ended (`updateRequests.js`), because electron-updater starts no other download before the one it began has ended.
 - **Retries.** After `preparing` or a failed check in 2, 5, 10, 20, 30 and 60 minutes, then only with the regular check every six hours. The count starts anew when a check ends in up-to-date or in an offer, and when `preparing` names another version than before. After a failed download in 5 and 30 minutes, counted per version, then with the regular check. None after a failed installation.
 - Only a retry that ran by itself moves the count on. Every check, however it was started, first clears the waiting retry, so there is never more than one, and pressing the button does not use them up.
 - Only a check somebody asked for says `checking`. The app's own (at the start, every six hours, and the retries) say what they end in and nothing before, so nothing flashes on the page.
@@ -88,6 +88,13 @@ A check is: find; then `up-to-date`, `preparing`, or hand over. From electron-up
 
 - `install()` first looks whether the downloaded installer is still there (an antivirus may have taken it). If not: `error` with reason `install`, and the app stays open.
 - Before the app quits, the version is written to the settings (`updateInstalling`, which only the main process writes). When a later start still runs an older version, that installation failed. The next time this version is ready, the `downloaded` status carries `failedBefore: true` and the page says so. The note goes away once that version or a newer one runs.
+
+### `src/main/updateRequests.js`: the requests of electron-updater
+
+electron-updater looks at a cancelled download only when the next bytes come in, and closing the connections of its session ends requests over HTTP/2 but not over HTTP/1.1 (which a proxy or an antivirus may bring about). Then every later attempt would end in "already in progress" until the app is started again. So `autoUpdater.httpExecutor.createRequest` is wrapped:
+
+- every part of an answer that arrives counts as a sign of life. electron-updater's `download-progress` is not enough: it says nothing where an answer does not tell its length;
+- `end(error)` ends every open request, and whoever waits for one is given the error.
 
 ### What the user sees
 
@@ -106,13 +113,14 @@ A check is: find; then `up-to-date`, `preparing`, or hand over. From electron-up
 
 What an update status does to the page becomes one pure function, tested with sequences and not only single states:
 
-- A notice of an update check is marked as one. It goes away as soon as a new check is asked for or a later status says something else. Other notices are left alone.
+- A notice of an update check is marked as one. It goes away as soon as a new check is asked for. While it is on screen it follows what the app finds out by itself: another answer takes its place, and an offer takes it away. Only that a check of the app's own could not reach GitHub changes nothing. Other notices are left alone.
+- An answer that comes in before `checking` belongs to a check that ended in the moment the button was pressed. The player's own check still gets its answer.
 - `up-to-date`, `preparing` and `error` with reason `check` take an earlier offer off the page. Only a failed download or installation stays while a retry in the background cannot reach GitHub.
 
 ### Proving it
 
 - Unit tests for the finder against an invented GitHub, for the state machine with fakes, and for the texts.
-- The same flow with the real electron-updater (its Windows updater) against a web server on the same machine: missing files, a broken installer, a broken block map, a server error and recovery, many checks at once.
+- The same flow with the real electron-updater (its Windows updater) against a web server on the same machine: missing files, a broken installer, a broken block map, a server error and recovery, a server that goes silent, many checks at once, and the way versions up to beta.13 look for updates.
 - A second workflow beside `update-check`: a push to `update-check-build/<anything>` builds the installer of that commit under an old version number, on GitHub's Windows machine, and lets that app update itself to the newest public release. This shows that the new updater works before anybody depends on it. Otherwise a fault in it would only show one release later, when people can no longer be reached. The run must see in the app's log that the new finder handed the version over, that the block map was used (no fallback to a full download), and that the installed app is the build of that commit.
 - After the release, `update-check` as always: the version before it updates itself to it.
 - During the real release, from the tag until the files are public, the finder is asked against github.com itself: first `preparing`, then `ready`.

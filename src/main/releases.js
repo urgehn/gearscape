@@ -143,9 +143,9 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
   // → { state: 'none' } | { state: 'preparing', version } | { state: 'ready', info }: the whole update file of
   // the newest version that is complete, with its tag. Rejects when GitHub gave no usable answer.
   async function newest({ current, channel }) {
-    const isNewer = (version) => compareVersions(version, current) > 0;
+    const newerThan = (than, versions) => versions.filter((version) => compareVersions(version, than) > 0).sort((a, b) => compareVersions(b, a));
     let feed = channel === 'beta' ? await askFeed() : null;
-    const versions = (feed === null ? [await askLatest()] : [...feed.times.keys()]).filter(isNewer).sort((a, b) => compareVersions(b, a));
+    const latest = feed === null ? await askLatest() : null;
 
     // Held against GitHub's own clock, so one that is wrong on this computer does no harm. A time that
     // cannot be read counts as new. A version the feed has no more room for is old.
@@ -156,7 +156,7 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
 
     let preparing = null;
     let unfit = null;
-    for (const version of versions) {
+    for (const version of newerThan(current, latest === null ? [...feed.times.keys()] : [latest])) {
       const { info, lacks, why } = await look(version);
       if (lacks === null) return { state: 'ready', info };
       logger.info(`Update check: ${version} is not complete, ${why}.`);
@@ -165,6 +165,14 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
       else if (lacks === 'block map') return { state: 'ready', info };
       // An old tag without a release counts for nothing. Anything else is no reason to say that this is the newest version.
       else if (lacks === 'files') unfit ??= new Error(`GearScape ${version} cannot be installed: ${why}`);
+    }
+    // A release is a draft until its files are up. Until then GitHub calls the one before it the latest, and
+    // only the feed knows of the new one, by its tag.
+    if (preparing === null && latest !== null) {
+      feed ??= await askFeed();
+      for (const version of newerThan(current, newerThan(latest, [...feed.times.keys()]))) {
+        if (!isBeta(version) && (await isBeingPublished(version))) preparing ??= version;
+      }
     }
     if (preparing !== null) return { state: 'preparing', version: preparing };
     if (unfit !== null) throw unfit;

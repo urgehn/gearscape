@@ -68,7 +68,13 @@ describe('nothing newer', () => {
   it('is said on the stable line too, where the latest release is older and has no update file', async () => {
     const hub = gitHub({ versions: { 'v2.4.2-beta.13': {}, 'v2.4.1': {} }, latest: 'v2.4.1' });
     expect(await stable(hub, '2.4.2-beta.13')).toEqual({ state: 'none' });
-    expect(hub.paths()).toEqual(['/latest']);
+    expect(hub.paths()).toEqual(['/latest', '.atom']);
+  });
+
+  it('is said when the only newer tag is none of a release', async () => {
+    const hub = gitHub({ versions: { 'v2.5.0-test': {}, 'v2.5.0-rc.1': {}, website: {}, 'v2.4.2-beta.13': {} } });
+    expect(await beta(hub)).toEqual({ state: 'none' });
+    expect(hub.paths()).toEqual(['.atom']);
   });
 
   it('never leads back to an older version', async () => {
@@ -197,8 +203,35 @@ describe('a version that is being published', () => {
     expect(await beta(gitHub({ versions: { 'v2.4.2-beta.14': { at } }, date: null }))).toEqual({ state: 'none' });
   });
 
+  it('is one for six hours', async () => {
+    expect(await beta(hubWith({}, NOW - 6 * HOUR + 60 * 1000))).toEqual(preparing);
+    expect(await beta(hubWith({}, NOW - 6 * HOUR - 60 * 1000))).toEqual({ state: 'none' });
+  });
+
   it('is one whose time cannot be read', async () => {
     expect(await beta(hubWith({}, 'soon'))).toEqual(preparing);
+  });
+
+  // A release is a draft until its files are up, and until then GitHub calls the one before it the latest.
+  it('on the stable line is one that only the feed knows of, and it is not offered', async () => {
+    const versions = { 'v2.4.3': { at: NOW - 5 * 60 * 1000, files: complete('2.4.3') }, 'v2.4.2': { at: NOW - 48 * HOUR, files: complete('2.4.2') } };
+    const hub = gitHub({ versions, latest: 'v2.4.2' });
+    expect(await stable(hub, '2.4.2')).toEqual({ state: 'preparing', version: '2.4.3' });
+    expect(hub.paths()).toEqual(['/latest', '.atom']);
+    // The one before it can be had meanwhile.
+    expect((await stable(gitHub({ versions, latest: 'v2.4.2' }))).info.version).toBe('2.4.2');
+    expect((await stable(gitHub({ versions, latest: 'v2.4.3' }), '2.4.2')).info.version).toBe('2.4.3');
+  });
+
+  it.each([
+    ['a beta', 'v2.4.3-beta.1', NOW, '2.4.2'],
+    ['too old', 'v2.4.3', NOW - 7 * HOUR, '2.4.2'],
+    ['older than the latest release', 'v2.4.1', NOW, '2.4.0'],
+    ['the version that runs', 'v2.4.3', NOW, '2.4.3'],
+  ])('on the stable line is none that is %s', async (what, tag, at, current) => {
+    const old = { at: NOW - 48 * HOUR };
+    const latest = what.startsWith('older') ? { files: {}, ...old } : { files: complete('2.4.2'), ...old };
+    expect(await stable(gitHub({ versions: { [tag]: { at }, 'v2.4.2': latest }, latest: 'v2.4.2' }), current)).toEqual({ state: 'none' });
   });
 
   it('on the stable line gets its age from the feed, which is asked only then', async () => {
@@ -274,6 +307,14 @@ describe('GitHub not answering as it should', () => {
     },
   );
 
+  it('when asked for the feed is no answer on the stable line either: only the feed knows of a release under way', async () => {
+    const hub = gitHub({ versions, latest: 'v2.4.1' });
+    hub.breaks('.atom', status(503));
+    await expect(stable(hub)).rejects.toThrow();
+    hub.up();
+    expect(await stable(hub)).toEqual({ state: 'none' });
+  });
+
   // A network may refuse a request for one byte of a program, or look through the whole of it first.
   // Its users get their updates today, and must go on getting them.
   it.each([
@@ -315,6 +356,7 @@ describe('the parts, as the release workflow uses them too', () => {
     expect(readUpdateFile(yml('2.4.2'), '2.4.2')).toMatchObject({ info: { version: '2.4.2' }, installers: [{ name: EXE, size: SIZE }] });
     expect(readUpdateFile(yml('2.4.2'), '2.4.3')).toBeNull();
     expect(readUpdateFile('', '2.4.2')).toBeNull();
+    for (const file of ['https://example.test/Setup.exe', '../v9.9.9/Setup.exe']) expect(readUpdateFile(yml('2.4.2', { file }), '2.4.2')).toBeNull();
   });
 
   it('a block map fits an installer when its blocks end where the installer does', () => {

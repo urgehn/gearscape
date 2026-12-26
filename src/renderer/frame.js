@@ -382,7 +382,8 @@ export function askForUpdate(shown) {
 }
 
 // An 'update-status' of main/updater.js came in: the patch for what is shown. GearScape also checks by
-// itself, in the background and again after a failure, and that never brings up a notice.
+// itself, in the background and again after a failure. That never brings up a notice, but an answer that is
+// still on screen follows what it finds.
 //   shown: the store. payload: { state, version?, percent?, url?, reason?, failedBefore? }.
 export function afterUpdateStatus(shown, payload) {
   if (!isRecord(payload) || typeof payload.state !== 'string') return {};
@@ -402,12 +403,17 @@ export function afterUpdateStatus(shown, payload) {
   else if (state === 'up-to-date' || state === 'preparing' || (state === 'error' && reason === 'check')) patch.update = null;
 
   const about = reason === null ? state : `${state} ${reason}`;
-  // An answer that is no longer true goes, also when nobody asked again.
-  if (shown.notice?.about !== undefined && shown.notice.about !== about) patch.notice = null;
-  if (shown.checkRequested === true && state !== 'checking') {
-    patch.checkRequested = false;
+  const asked = shown.checkRequested === true;
+  const answered = shown.notice?.about !== undefined;
+  // The answer to the player, or a newer one in its place. That GearScape's own check could not reach GitHub
+  // is none: what it found before still holds.
+  if (asked || (answered && shown.notice.about !== about && about !== 'error check')) {
     if (Object.hasOwn(CHECK_ANSWERS, about)) patch.notice = { ...CHECK_ANSWERS[about], about };
+    else if (answered) patch.notice = null;
   }
+  // Only a check somebody asked for says 'checking'. So whatever came before it was the answer to another
+  // one, which ended in the moment the button was pressed.
+  patch.checkRequested = state === 'checking';
   return patch;
 }
 

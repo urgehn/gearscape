@@ -829,11 +829,36 @@ describe('the page and the updater', () => {
     expect(app.banner()).toBe('Update 2.4.2 is ready. Restart to update Dismiss');
   });
 
-  it('GitHub answering again takes "Couldn\'t check" away, and says nothing in its place', () => {
+  it.each([
+    [failedCheck, { state: 'up-to-date' }, UP_TO_DATE, 'ok'],
+    [failedCheck, { state: 'preparing', version: '2.4.2' }, PREPARING, 'ok'],
+    [{ state: 'preparing', version: '2.4.2' }, { state: 'up-to-date' }, UP_TO_DATE, 'ok'],
+  ])('an answer on screen follows what GearScape finds out by itself (%j, then %j)', (first, then, words, tone) => {
     const app = page();
     app.ask();
-    app.hears({ state: 'checking' }, failedCheck, { state: 'up-to-date' });
-    expect([app.notice(), app.banner()]).toEqual([null, '']);
+    app.hears({ state: 'checking' }, first, then);
+    expect([app.notice(), app.tone(), app.banner()]).toEqual([words, tone, '']);
+    // Once it has been put away, it stays away.
+    app.set({ notice: null });
+    app.hears(first);
+    expect(app.notice()).toBeNull();
+  });
+
+  it.each([[{ state: 'preparing', version: '2.4.2' }, PREPARING], [{ state: 'up-to-date' }, UP_TO_DATE]])('an answer on screen outlives a check of its own that fails (%j)', (first, words) => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'checking' }, first, failedCheck);
+    expect([app.notice(), app.tone()]).toEqual([words, 'ok']);
+  });
+
+  // The button is pressed in the moment a check of GearScape's own ends.
+  it('an answer that crosses the question is not the answer to it', () => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'up-to-date' }, { state: 'checking' });
+    expect([app.notice(), app.banner()]).toEqual([null, 'Checking…']);
+    app.hears({ state: 'preparing', version: '2.4.2' });
+    expect(app.notice()).toBe(PREPARING);
   });
 
   it('asking again takes the answer before away at once, and leaves other messages alone', () => {
