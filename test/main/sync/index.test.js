@@ -1817,6 +1817,36 @@ describe('the five-second exporter check', () => {
     expect(sync.state()).toMatchObject({ runelite: { hasExporter: true }, providers: { exporter: { error: null } }, online: [MAIN_ID] });
   });
 
+  // The plugin writes to its new folder, and what it wrote before the move still lies in the old one. latest.json is no way out
+  // where a second client is open: then it is that player's.
+  it('sync: a file of long ago is not taken for news while the newer one cannot be read', async () => {
+    const { sync, store, clock, check } = await running();
+    const moved = path.join(runeliteDir(), 'plugin-data');
+    const write = async (at, amountRemaining) => {
+      await writeMain(at, { amountRemaining }, moved);
+      await rm(path.join(moved, 'account-data-exporter', 'latest.json'));
+    };
+    await rm(path.join(runeliteDir(), 'account-data-exporter', 'latest.json'));
+    clock.time = START + 5000;
+    await write(START + 4000, 80);
+    await check();
+    expect(amountLeft(store)).toBe(80);
+    const applied = vi.spyOn(store, 'apply');
+    const unreadable = path.join(moved, 'account-data-exporter', 'Test Main.json');
+    await writeFile(unreadable, '{');
+    for (const seconds of [10, 15]) {
+      clock.time = START + seconds * 1000;
+      await check();
+    }
+    expect(applied).not.toHaveBeenCalled();
+    clock.time = START + 20_000;
+    await write(START + 19_000, 79);
+    await check();
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(amountLeft(store)).toBe(79);
+    expect(sync.state().providers.exporter.error).toBeNull();
+  });
+
   it('sync: a second check does not start while one is in flight', async () => {
     const { store, clock, check } = await running();
     clock.time = START + 5000;

@@ -7,6 +7,7 @@
 
 import { normaliseRsn } from '../../shared/account.js';
 import { readExporterSnapshots } from '../sync/exporter.js';
+import { createSnapshotOrder } from '../sync/snapshotOrder.js';
 
 export const LOOK_MS = 2_000;
 
@@ -17,25 +18,13 @@ export function createExchangeWatch({ dir, accountOf, notes, setIntervalImpl = s
     if (typeof given !== 'function') throw new TypeError(`createExchangeWatch: ${name} must be a function`);
   }
   const files = new Map(); // what readExporterSnapshots() remembers of the files
-  // normalised name → { at: the time of the snapshot handed over last, earlier: that of one from before it that was passed over }
-  const seen = new Map();
+  const order = createSnapshotOrder();
   let looking = null;
   let timer = null;
   let isStopped = false;
 
   // The messages of file errors name the account.
   const report = (error) => console.error('A look at the Grand Exchange offers failed:', error?.code ?? error?.message);
-
-  // Whether a snapshot is the next one of its account. One that is older than the last is what an older file still says while
-  // the newer is being replaced. Only where such ones go on is it the clock that was set back.
-  function isNext(name, at) {
-    const last = seen.get(name);
-    if (last === undefined || at > last.at) return true;
-    if (at === last.at) return false;
-    if (last.earlier !== null && at > last.earlier) return true;
-    last.earlier = at;
-    return false;
-  }
 
   async function lookOnce() {
     const { snapshots } = await readExporterSnapshots(dir(), { cache: files });
@@ -44,8 +33,8 @@ export function createExchangeWatch({ dir, accountOf, notes, setIntervalImpl = s
       const name = normaliseRsn(snapshot.rsn);
       // An account that is not there yet is made by the sync within seconds, and its snapshot waits for that.
       const account = accountOf(snapshot.rsn);
-      if (account === null || !isNext(name, snapshot.timestamp)) continue;
-      seen.set(name, { at: snapshot.timestamp, earlier: null });
+      if (account === null || !order.isNext(name, snapshot.timestamp)) continue;
+      order.took(name, snapshot.timestamp);
       // Not waited for: a slow disk must not keep it from looking. The notes keep the order themselves.
       notes.seen(account, snapshot).catch(report);
     }
