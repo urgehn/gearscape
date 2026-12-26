@@ -1,0 +1,210 @@
+// The portfolio of the main process: what the gear of an account cost, how its price moved, whether it is used and what
+// may be worth a look, and the records the player keeps of it. It works out none of that itself: how it is put together
+// is settled in shared/portfolio/view.js, the bookkeeping in book.js; what is here is when to read what, and for whom.
+//
+// Who sees what: an ironman reads of value and use alone, everybody else of the own records too, and only with premium
+// of what the prices did and what to make of it. What an account may not see is not read for it either. That is asked
+// again after every wait, as a licence can end and a mode turn out to be another one meanwhile.
+//
+// The page never waits for the prices of 30 days ago, nor for the needs of the account: it is answered "waiting", and
+// 'portfolio-checked' tells it once when that try is over.
+
+import { IRON_MODES } from '../../shared/account.js';
+import { worthTelling } from '../../shared/portfolio/alerts.js';
+import { BookError, addEntry, removeEntry, setCounted, setMark } from '../../shared/portfolio/book.js';
+import { dayOf } from '../../shared/portfolio/days.js';
+import { readPortfolioSettings } from '../../shared/portfolio/settings.js';
+import { emptyUse, markTold } from '../../shared/portfolio/use.js';
+import { ACCESS, joinMarks, portfolioItem, portfolioNews, portfolioView } from '../../shared/portfolio/view.js';
+
+const CHECKED_EVENT = 'portfolio-checked';
+const IRONMAN = Object.freeze({ ironman: true });
+const UNREAD = Object.freeze({
+  book: 'Could not read what was bought and sold:', use: 'Could not read the days gear was used:', trades: 'Could not read the recorded trades:',
+});
+const NO_NEEDS = Object.freeze({ state: 'off', needs: null, unchecked: [], done: null });
+
+const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
+
+// bank(accountId): the Bank view of the engines. itemData(): → { index, mapping, latest }, read as bank() reads it.
+// skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'waiting'|'failed'|'off', needs, unchecked, done },
+//   answered from what is held; done: a promise of the try that runs, true once that is over, or null.
+// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut: of the watch.
+// emit(event, payload): to the page.
+export function createPortfolioDesk({ store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, emit = () => {}, now = Date.now }) {
+  const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
+  const said = new Set(); // the files of which it was said that they cannot be read
+  const toldUnsaved = new Map(); // account id → what was told of and could not be written down
+
+  // → one of ACCESS, null for an account the store does not hold.
+  function accessOf(accountId) {
+    const account = store.get(accountId);
+    if (!account) return null;
+    if (IRON_MODES.includes(account.mode)) return 'ironman';
+    return isUnlocked() ? 'premium' : 'free';
+  }
+
+  // → the content of a file, null where it cannot be read: the page says so and shows the rest.
+  async function readFile(name, file, account) {
+    try {
+      return await file.get(account);
+    } catch (error) {
+      // The page is loaded again on every sync.
+      if (!said.has(name)) console.error(UNREAD[name], error?.code ?? 'unknown');
+      said.add(name);
+      return null;
+    }
+  }
+
+  async function readAll(accountId, access) {
+    const account = store.get(accountId);
+    const mayTrade = access !== 'ironman';
+    const [bankView, items, use, book, ledger, needed] = await Promise.all([
+      bank(accountId),
+      itemData(),
+      readFile('use', files.use, account),
+      mayTrade ? readFile('book', files.book, account) : null,
+      mayTrade ? readFile('trades', trades, account) : null,
+      access === 'premium' ? needs(accountId) : NO_NEEDS,
+    ]);
+    const unread = Object.entries({ book: mayTrade && book === null, use: use === null, trades: mayTrade && ledger === null });
+    return { bankView, items, use, book, trades: ledger?.trades ?? null, needed, unread: unread.filter(([, failed]) => failed).map(([name]) => name) };
+  }
+
+  // → { given: what view.js is made from, tries: the promises of what the answer does not hold yet }, or null.
+  async function gather(accountId) {
+    let access = accessOf(accountId);
+    while (access !== null) {
+      const read = await readAll(accountId, access);
+      const allowed = accessOf(accountId);
+      if (allowed === null || read.bankView === null) return null;
+      // What was not read for the account as it was then is missing, so it is read again.
+      if (seesMore(allowed, access)) {
+        access = allowed;
+        continue;
+      }
+      return assemble(accountId, allowed, read);
+    }
+    return null;
+  }
+
+  function assemble(accountId, access, { bankView, items, use, book, trades: recorded, needed, unread }) {
+    const premium = access === 'premium';
+    const asking = premium ? past.ask() : null;
+    const month = premium ? past.state() : 'off';
+    const at = now();
+    const given = {
+      accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
+      use, leftOut: leftOut(accountId), book, trades: recorded, setups: premium ? setupsOf(accountId) : null,
+      past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
+      states: { month, needs: premium ? needed.state : 'off' }, unread,
+    };
+    const tries = [month === 'waiting' ? asking : null, given.states.needs === 'waiting' ? needed.done : null].filter((attempt) => attempt !== null);
+    return { given, tries };
+  }
+
+  // One word for each try and account, however many pages wait. A promise of false is no try: a page that was told of it would
+  // ask again at once, and so on.
+  function tellWhenOver(attempt, accountId) {
+    const waiting = waitedFor.get(attempt) ?? new Set();
+    waitedFor.set(attempt, waiting);
+    if (waiting.has(accountId)) return;
+    waiting.add(accountId);
+    attempt.then((wasTried) => {
+      if (wasTried === true) emit(CHECKED_EVENT, { accountId });
+    });
+  }
+
+  async function answer(accountId, make) {
+    const found = await gather(accountId);
+    if (found === null) return null;
+    for (const attempt of found.tries) tellWhenOver(attempt, accountId);
+    return make(found.given);
+  }
+
+  // → the PortfolioView of view.js, null for an account the store does not hold. Never { locked: true }: there is a part of it for
+  // everybody, and `ironman` and `premium` say which one this is.
+  const view = (accountId) => answer(accountId, portfolioView);
+
+  // key: of a family. → portfolioItem() of view.js, null where the account neither has it nor has records of it.
+  const item = (accountId, key) => answer(accountId, (given) => portfolioItem(given, key));
+
+  // --- what the player changes ------------------------------------------------------------------
+
+  // What stands in the way of a change, or undefined.
+  function refusal(accountId) {
+    const access = accessOf(accountId);
+    if (access === null) return null;
+    return access === 'ironman' ? IRONMAN : undefined;
+  }
+
+  // One change of the records. → null (no such account) | { ironman: true } | { ok: true } | { error: code }: a code of the book, 'newer-file', or
+  // 'not-saved' where the file could not be written. Nothing was stored where there is an error.
+  async function change(accountId, work) {
+    const refused = refusal(accountId);
+    if (refused !== undefined) return refused;
+    try {
+      await files.book.change(store.get(accountId), work);
+      return { ok: true };
+    } catch (error) {
+      if (error instanceof BookError || error?.code === 'newer-file') return { error: error.code };
+      console.error('Could not store a change of the portfolio:', error?.code ?? 'unknown');
+      return { error: 'not-saved' };
+    }
+  }
+
+  // As change(), for one item: { error: 'no-item' } for what is no gear or is not traded. work(book, index, help)
+  async function changeItem(accountId, itemId, work) {
+    const refused = refusal(accountId);
+    if (refused !== undefined) return refused;
+    const { index, mapping } = await itemData();
+    if (index.familyOf(itemId) === null || !Object.hasOwn(mapping ?? {}, itemId)) return refusal(accountId) ?? { error: 'no-item' };
+    return change(accountId, (book, help) => work(book, index, help));
+  }
+
+  const record = (accountId, { side, itemId, quantity, price, day }) =>
+    changeItem(accountId, itemId, (book, index, { now: at, newId }) => addEntry(book, { side, itemId, quantity, price, day }, { now: at, id: newId() }));
+  const remove = (accountId, { id }) => change(accountId, (book) => removeEntry(book, id));
+  const count = (accountId, { id, counted }) => change(accountId, (book) => setCounted(book, id, counted));
+
+  // A mark is of the whole family and stands under one id of it. The page may name another one than the last time, so what
+  // stands under any of them is joined first.
+  const mark = (accountId, { itemId, keep, cost }) => changeItem(accountId, itemId, (book, index) => {
+    const { key } = index.familyOf(itemId);
+    const marked = Object.keys(book.marks).map(Number).filter((id) => index.familyOf(id)?.key === key);
+    const before = joinMarks(marked.map((id) => book.marks[id])) ?? {};
+    const cleared = marked.reduce((next, id) => setMark(next, id, { keep: false, cost: null }).book, book);
+    return setMark(cleared, marked[0] ?? itemId, { keep: keep ?? before.keep, cost: cost === undefined ? before.cost : cost });
+  });
+
+  // --- what the alerts tell ---------------------------------------------------------------------
+
+  // → what there is to tell of the gear, of worthTelling(): empty also for an account that may not have alerts, or has them off;
+  // null while the prices of now or then or the needs are not there, so that all of a day goes into one notification.
+  async function notable(accountId) {
+    const wantsNone = () => accessOf(accountId) !== 'premium' || !readPortfolioSettings(settings.get()).alerts;
+    if (wantsNone()) return [];
+    const found = await gather(accountId);
+    if (found === null || wantsNone()) return [];
+    const { given } = found;
+    if (given.latest === null || given.states.month !== 'ready' || given.states.needs !== 'ready') return null;
+    // Without the days of use there are still the prices.
+    const use = given.use ?? emptyUse();
+    return worthTelling(portfolioNews({ ...given, use }), given.settings, { ...use.told, ...toldUnsaved.get(accountId) }, given.today);
+  }
+
+  // keys: toldKey() of what the player was told of. Where that cannot be written down it is known until GearScape closes. Never rejects.
+  async function told(accountId, keys) {
+    const account = store.get(accountId);
+    if (!account) return;
+    const today = dayOf(now());
+    try {
+      await files.use.change(account, (use) => ({ use: markTold(use, keys, today) }));
+    } catch (error) {
+      console.error('Could not store what was told of the gear:', error?.code ?? 'unknown');
+      toldUnsaved.set(accountId, { ...toldUnsaved.get(accountId), ...Object.fromEntries(keys.map((key) => [key, today])) });
+    }
+  }
+
+  return { view, item, record, remove, count, mark, notable, told };
+}

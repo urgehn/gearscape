@@ -5,8 +5,9 @@
 // the strategy page of a special monster, a skill or a skilling place, where a boss or a Slayer task is
 // with the ways there the account can use (Getting there), and the account's progress: Next steps,
 // the page of one goal, and the quests, diaries and Combat Achievements of Quests & Diaries. The
-// GE Trading Assistant comes with them, from a module of its own (trading/desk.js). The
-// pure modules under src/shared do the work; this file decides when it has to be done again.
+// GE Trading Assistant and the portfolio of the gear come with them, from modules of their own
+// (trading/desk.js, portfolio/desk.js). The pure modules under src/shared do the work; this file
+// decides when it has to be done again.
 //
 // Results are cached, because a view asks again on every account or data event:
 //  - what hangs on the datasets alone (item index, catalogue of bosses, Slayer catalogue, …) by
@@ -18,6 +19,8 @@
 // setup reads, and nothing is built before it is asked for: the rows of the list when the list
 // is, the summaries of a boss when its row or its setup is, a setup when it is on screen, the
 // list of Upgrades when its page is.
+// Where the gear is needed (the portfolio) is kept for each account under a coarser digest, and no
+// view waits for it (gearNeeds()).
 // A build of the list or of the datasets yields to the event loop between bosses, and calls
 // that need the same build while it runs wait for that one.
 
@@ -32,13 +35,17 @@ import { magicUsageOf } from '../shared/bosses/magicUsage.js';
 import { prayerAnswer, prayerLevelOf, prayerRowOf } from '../shared/bosses/prayers.js';
 import { buildReadiness, killCount, sortReadiness } from '../shared/bosses/readiness.js';
 import { buildItemIndex } from '../shared/items/index.js';
-import { buildOwnedPool, liveIds } from '../shared/items/owned.js';
+import { buildOwnedPool, liveIds, ownedCounts, poolComplete } from '../shared/items/owned.js';
 import { resolveItemSets } from '../shared/items/ownership.js';
 import { buildWikiItemIndex, listIdsOfName, resolveGroups } from '../shared/items/wikiIndex.js';
 import { isTasteBoss } from '../shared/licensing/freeTier.js';
 import { effectiveFavourites } from '../shared/playstyle/favourites.js';
-import { emptyPlaystyle } from '../shared/playstyle/model.js';
+import { emptyPlaystyle, foldDecisions } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
+import { emptyBook } from '../shared/portfolio/book.js';
+import { neededAt } from '../shared/portfolio/needs.js';
+import { emptyUse } from '../shared/portfolio/use.js';
+import { needsByFamily } from '../shared/portfolio/view.js';
 import { familiarAnchors } from '../shared/profile/familiarity.js';
 import { buildProgressCatalogue } from '../shared/progress/catalogue.js';
 import { combatView } from '../shared/progress/combatView.js';
@@ -69,6 +76,7 @@ import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '..
 import { emptyLedger } from '../shared/trading/ledger.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
+import { createPortfolioDesk } from './portfolio/desk.js';
 import { createTradingDesk } from './trading/desk.js';
 
 // The slot names of equipment.json, in the order the gear grid shows them.
@@ -100,6 +108,17 @@ const PROGRESS_READ = [...LIST_DATASETS, ...PROGRESS_DATASETS];
 const GOAL_READ = [...PROGRESS_READ, 'prices'];
 // The recorded trades of a build of the engines without a store for them, as the tests make.
 const NO_TRADES = Object.freeze({ get: async () => emptyLedger(), change: () => Promise.reject(new Error('no store for trades')) });
+// The same of a build without what the portfolio is kept in and without the past prices.
+const NO_PORTFOLIO_FILES = Object.freeze({
+  book: Object.freeze({ get: async () => emptyBook(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
+  use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
+});
+const NO_PAST_PRICES = Object.freeze({ ask: async () => false, held: () => null, state: () => 'failed' });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null });
+// Without one of these there is no telling where the gear of a bank is needed.
+const NEEDS_DATASETS = ['equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages'];
+// A build of the needs that failed fails again, so the next one waits this long.
+const NEEDS_RETRY_MS = 10 * 60 * 1000;
 // The groups of Next steps that hold steps to do; the fourth holds the goals of unknown state.
 const STEP_GROUPS = GROUPS.filter((group) => group !== 'unknown');
 
@@ -288,6 +307,39 @@ export function accountDataKey(account) {
   const key = createHash('sha256').update(JSON.stringify(parts, sortedKeys)).digest('hex');
   if (isAccount) dataKeys.set(account, key);
   return key;
+}
+
+// → what decides where the gear of an account is needed, as a text: which gear and item sets it holds and whether it has more
+// than one, which bosses are open to it (levels, quests, diaries, tiers, unlocks, marks, and whether it ever killed one), its
+// Slayer task, its mode, the rule for the Wilderness, and the data. How many kills, how much experience and what else lies in the
+// bank decide nothing, and change all the time. Nor do the prices, but for what is risked on the way through the Wilderness: they
+// are new every few minutes, and are left out.
+// counts(id): whether an item is of those that decide.
+function needsKeyOf(account, { counts, current, data }) {
+  const read = (name) => sectionValue(account, name);
+  const { focus, ...marks } = dataManual(account) ?? {};
+  const killed = (name) => Object.entries(read(name) ?? {}).filter(([, count]) => count > 0).map(([boss]) => boss).sort();
+  return JSON.stringify([
+    [...ownedCounts(account)].filter(([id]) => counts(id)).map(([id, qty]) => [id, qty > 1]).sort(([a], [b]) => a - b),
+    poolComplete(account), levelsOf(read('skills')), read('quests'), read('questPoints'), read('diaries'), read('ca'), taskOf(read('slayer')), read('slayer')?.unlocks ?? null,
+    killed('activities'), killed('rlKillcount'), marks, account.mode ?? null,
+    current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff),
+    LIST_DATASETS.map((name) => fetchedAt(data[name])),
+  ], sortedKeys);
+}
+
+// The items a requirement names, whether or not they are gear: → [item id]
+const itemsAskedBy = (req) => (Array.isArray(req?.of) ? req.of.flatMap(itemsAskedBy) : req?.t === 'item' ? listOf(req.anyOf) : []);
+
+// The skilling tools of the skilling table by name, in lower case: what is held in the hand for a skill and not for a
+// fight. Worn pieces are left out, as many of them (an amulet of glory, a Max cape) are worn in fights too.
+function skillingTools(table) {
+  const rows = [...Object.values(table?.tools ?? {}), ...Object.values(table?.handTools ?? {})].flatMap((kind) => listOf(kind.rows));
+  const held = listOf(table?.skills).flatMap(({ items }) => listOf(items)).filter(({ slot }) => slot === 'weapon' || slot === 'shield');
+  const names = [
+    ...rows.flatMap(({ name, looks }) => [name, ...listOf(looks)]), ...listOf(table?.swaps).flatMap(({ name, offHand }) => [name, offHand]), ...held.flatMap((item) => item.names),
+  ];
+  return new Set(names.map((name) => name.toLowerCase()));
 }
 
 const progressKeys = new WeakMap();
@@ -522,11 +574,16 @@ function taskOfSetup(task, { activity, entry }) {
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
 // existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
 // history of one item; trades: createTrades(), what the player recorded; emit: sends an event to the
-// page. Only the trading desk uses those three.
+// page. Only the two desks use those three.
+// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut } of createGearWatch(),
+// which asks these engines for isGear() in turn. now: the clock of the portfolio.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
-//     trading: the whole desk }
-export function createEngines({ datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries, trades = NO_TRADES, emit }) {
+//     trading: the whole desk, portfolio: the whole desk, isGear }
+export function createEngines({
+  datasets, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, timeseries, trades = NO_TRADES, emit,
+  portfolioFiles = NO_PORTFOLIO_FILES, pastPrices = NO_PAST_PRICES, gearWatch = NO_WATCH, now = Date.now,
+}) {
   const curated = tables ?? {};
   let indexCache = null; // { equipmentAt, aliasesAt, index }
   let viewCache = null; // { key, view }: the last bank view, which is the active account's
@@ -2045,5 +2102,115 @@ export function createEngines({ datasets, store, settings, tables, yieldImpl = n
   // rest here does.
   const desk = createTradingDesk({ read, status: () => datasets.status(), store, settings, timeseries, trades, isUnlocked, emit });
 
-  return { geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
+  // --- The portfolio (portfolio/desk.js) -------------------------------------------------------
+
+  // The gear and the prices as the Bank view reads them.
+  async function itemData() {
+    const { equipment, aliases, mapping, prices } = await read(DATASET_NAMES);
+    return { index: equipment ? indexFor(equipment, aliases) : NO_ITEMS, mapping: mapping?.value ?? null, latest: prices?.value ?? null };
+  }
+
+  // → (item id) → whether it is gear, answered from what is held at once; null while the item data is not there.
+  async function isGear() {
+    const { equipment, aliases } = await read(['equipment', 'aliases'], { wait: false });
+    if (!equipment) return null;
+    const index = indexFor(equipment, aliases);
+    return (id) => index.familyOf(id) !== null;
+  }
+
+  // Where the gear of each account is needed, as it was last worked out: account id → { made: { key, places: needsByFamily(),
+  // covered: Set of the activities of all places, asked: Set of the items the bosses ask for } | null, trying: the promise of the
+  // build that runs | null, failed: { key, at } | null }
+  const needsKept = new Map();
+
+  // Every setup of the bank at every place, in the way of upgradesView(). It takes a while, and yields after every place.
+  async function buildNeeds(account, data, current) {
+    const built = await accountFor(account, data);
+    const kept = setupsOf(built, data.prices);
+    const ctx = contextOf(built, data.prices);
+    const places = await placesFor(built, ctx, kept, current);
+    const needed = await neededAt(ctx, places, yieldImpl);
+    const index = indexFor(data.equipment, data.aliases);
+    return {
+      places: needsByFamily(needed, places, (id) => index.familyOf(id)?.key ?? null),
+      covered: new Set(places.flatMap(({ members }) => members.map(({ activityId }) => activityId))),
+      asked: new Set([...built.shared.bosses.values()].flatMap(({ hard }) => listOf(hard).flatMap(itemsAskedBy))),
+    };
+  }
+
+  // Starts a build for `kept`. → a promise of true, once it is over: it never rejects. keyWith(asked): needsKeyOf() of the account as
+  // it is built for.
+  function tryNeeds(kept, key, keyWith, build) {
+    const trying = build().then((made) => {
+      kept.made = { ...made, key: keyWith(made.asked) };
+      kept.failed = null;
+    }, (error) => {
+      console.error('Could not work out where the gear is needed:', messageOf(error));
+      kept.failed = { key, at: now() };
+    }).then(() => {
+      kept.trying = null;
+      return true;
+    });
+    kept.trying = trying;
+  }
+
+  // The bosses the player wants to do → Map(boss key → 'focus'|'doing'|'planned'|'favourite'), by the first that holds.
+  function wantedBosses(account, current) {
+    const target = account.manual?.focus?.target;
+    const stored = account.manual?.playstyle ?? emptyPlaystyle();
+    const wishes = {
+      focus: target?.kind === 'boss' ? [target.key] : [],
+      doing: listOf(stored.doing),
+      planned: [...foldDecisions(stored.decisions).accepted],
+      favourite: effectiveFavourites(stored.favourites, current.favoriteBosses, stored.favouritesSeeded === true),
+    };
+    const wanted = new Map();
+    for (const [why, keys] of Object.entries(wishes)) for (const key of keys) if (!wanted.has(key)) wanted.set(key, why);
+    return wanted;
+  }
+
+  // → { state: 'ready'|'waiting'|'failed'|'off', needs: Map(family key → [{ activityId, name, slayer, how, wanted }])|null, unchecked: [name], done }
+  // Never waits for a build or a download. While the needs are worked out again those from before are the answer, 'ready' as they are;
+  // done is the promise of the build that runs where there are none yet, and true once that is over. 'off': the bank is not known.
+  // wanted: why the player wants to do a boss of the place, null for none. unchecked: the bosses the player wants to do that no place
+  // covers: locked ones, those in the Wilderness and those without a setup.
+  async function gearNeeds(accountId) {
+    const data = await read(SETUP_DATASETS, { wait: false });
+    const account = store.get(accountId);
+    const nothing = { needs: null, unchecked: [], done: null };
+    if (!Array.isArray(sectionValue(account, 'bank')?.items)) return { state: 'off', ...nothing };
+    const missing = NEEDS_DATASETS.filter((name) => !data[name]);
+    // The page asks again by itself when a download is over.
+    if (missing.length > 0) return { state: datasets.status().some(({ name, error }) => missing.includes(name) && error) ? 'failed' : 'waiting', ...nothing };
+
+    if (!needsKept.has(accountId)) needsKept.set(accountId, { made: null, trying: null, failed: null });
+    const kept = needsKept.get(accountId);
+    const current = settings.get();
+    const index = indexFor(data.equipment, data.aliases);
+    const setNames = new Set(listOf(curated.itemSets?.sets).map(({ set }) => set));
+    const keyWith = (asked) => needsKeyOf(account, { counts: (id) => index.familyOf(id) !== null || asked.has(id) || setNames.has(data.mapping.value[id]?.name), current, data });
+    const key = keyWith(kept.made?.asked ?? new Set());
+    const since = now() - (kept.failed?.at ?? 0);
+    const failedNow = kept.failed?.key === key && since >= 0 && since < NEEDS_RETRY_MS;
+    if (kept.made?.key !== key && kept.trying === null && !failedNow) tryNeeds(kept, key, keyWith, () => buildNeeds(account, data, current));
+    if (kept.made === null) return { ...nothing, state: kept.trying === null ? 'failed' : 'waiting', done: kept.trying };
+
+    const { places, covered } = kept.made;
+    const wanted = wantedBosses(account, current);
+    const order = new Map([...wanted].map(([boss, why]) => [bossActivityId(boss), why]));
+    const wishFor = (members) => [...order].find(([activityId]) => members.includes(activityId))?.[1] ?? null;
+    return {
+      state: 'ready',
+      needs: new Map([...places].map(([family, needs]) => [family, needs.map(({ members, ...need }) => ({ ...need, wanted: wishFor(members) }))])),
+      unchecked: listOf(curated.bossKeys?.rows).filter((row) => wanted.has(row.key) && !covered.has(bossActivityId(row.key))).map(({ name }) => name),
+      done: null,
+    };
+  }
+
+  const portfolio = createPortfolioDesk({
+    store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades, past: pastPrices,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, emit, now,
+  });
+
+  return { portfolio, isGear, geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };
 }

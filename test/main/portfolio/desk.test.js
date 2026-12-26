@@ -1,0 +1,427 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toldKey } from '../../../src/shared/portfolio/alerts.js';
+import {
+  CLAWS, GLOVES, M, NOW, RAPIER, RING, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WHIP, ago, bookOf, tradeOf, usedOf,
+} from '../../shared/portfolio/data.js';
+import { ID, MINUTE, NO_NEED, settle, world } from './world.js';
+
+const DAY = 24 * 60 * MINUTE;
+const HELD = { bank: [[SCYTHE], [CLAWS]], inventory: [], equipment: [[WHIP]] };
+const full = (over) => world({
+  held: HELD, book: bookOf(['buy', WHIP, 1, 1_200_000, ago(60)]), trades: [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))],
+  use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [SCYTHE]: {} }), ...over,
+});
+const CHECKED = ['portfolio-checked', { accountId: ID }];
+
+let said;
+beforeEach(() => {
+  said = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+// The page of an account that has loaded: the past prices are there.
+async function ready(over) {
+  const made = full(over);
+  await made.desk.view(ID);
+  await settle();
+  made.emit.mockClear();
+  return made;
+}
+
+describe('who sees what', () => {
+  it('an account with premium sees all of it', async () => {
+    const { desk } = await ready();
+    const view = await desk.view(ID);
+
+    expect(view).toMatchObject({ accountId: ID, today: TODAY, ironman: false, premium: true, month: 'ready', needs: 'ready', unread: [] });
+    expect(view.items['scythe of vitur']).toMatchObject({ cost: { total: 450 * M }, month: { gp: 100 * M } });
+    expect(view.look.map(({ key }) => key)).toEqual(['scythe of vitur', 'dragon claws']);
+  });
+
+  it.each(['ironman', 'hardcore', 'ultimate', 'group'])('for an %s account nothing about buying or selling is so much as read, unlocked or not', async (mode) => {
+    for (const unlocked of [true, false]) {
+      const { desk, files, ledger, needs, setupsOf, http } = full({ mode, unlocked });
+
+      expect(await desk.view(ID)).toMatchObject({ ironman: true, premium: false, month: 'off', needs: 'off', look: [], past: [], totals: { value: 541_500_000, paid: null } });
+      for (const read of [files.book.get, ledger.get, needs, setupsOf, http.getJson]) expect(read).not.toHaveBeenCalled();
+    }
+  });
+
+  it('without premium neither the needs nor the past prices are asked for', async () => {
+    const { desk, needs, setupsOf, http } = full({ unlocked: false });
+
+    expect(await desk.view(ID)).toMatchObject({
+      ironman: false, premium: false, month: 'off', needs: 'off', items: { 'abyssal whip': { cost: { total: 1_200_000 } }, 'scythe of vitur': { cost: { total: null, inTrades: true } } },
+    });
+    for (const read of [needs, setupsOf, http.getJson]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it('an account whose mode is not known may trade', async () => {
+    expect(await full({ mode: 'unknown' }).desk.view(ID)).toMatchObject({ ironman: false, premium: true, items: { 'abyssal whip': { cost: { total: 1_200_000 } } } });
+  });
+
+  it('an account there is none of gets null', async () => {
+    const { desk } = full();
+    expect(await desk.view('hash:2')).toBeNull();
+    expect(await desk.item('hash:2', 'abyssal whip')).toBeNull();
+    expect(await desk.notable('hash:2')).toEqual([]);
+    expect(await desk.record('hash:2', { side: 'buy', itemId: WHIP, quantity: 1, price: 5, day: null })).toBeNull();
+  });
+});
+
+describe('what changes while the answer is put together', () => {
+  // → the view of an account to which `change` happens while its data is read.
+  async function changedBy(change, over) {
+    const made = full(over);
+    made.state.meanwhile = () => change(made);
+    return { ...made, view: await made.desk.view(ID) };
+  }
+
+  it('a licence that ends takes with it what costs premium', async () => {
+    const { view, http } = await changedBy(({ state }) => { state.unlocked = false; });
+
+    expect(view).toMatchObject({ premium: false, month: 'off', needs: 'off', look: [{ key: 'scythe of vitur', why: expect.stringMatching(/^Not seen in use on any/) }, { key: 'dragon claws' }] });
+    expect(view.items['scythe of vitur']).toMatchObject({ advice: null, cost: { total: null, inTrades: true } });
+    expect(http.getJson).not.toHaveBeenCalled();
+  });
+
+  it('an account that turns out to be an ironman sees nothing of trading', async () => {
+    const { view } = await changedBy(({ change }) => change({ mode: 'ironman' }));
+    expect(view).toMatchObject({ ironman: true, totals: { paid: null, realized: null }, items: { 'abyssal whip': { cost: null } } });
+  });
+
+  it('one that may see more by then gets it, read anew', async () => {
+    const bought = await changedBy(({ state }) => { state.unlocked = true; }, { unlocked: false });
+    expect(bought.view).toMatchObject({ premium: true, needs: 'ready', items: { 'scythe of vitur': { cost: { total: 450 * M } } } });
+
+    const trading = await changedBy(({ change }) => change({ mode: 'main' }), { mode: 'ironman' });
+    expect(trading.view).toMatchObject({ ironman: false, premium: true, items: { 'abyssal whip': { cost: { total: 1_200_000 } } } });
+  });
+
+  it('an account that is gone, as when it was folded into another, gets null', async () => {
+    expect((await changedBy(({ accounts }) => accounts.delete(ID))).view).toBeNull();
+  });
+});
+
+describe('the prices of 30 days ago', () => {
+  it('are not waited for: the page is told once when they are in', async () => {
+    const { desk, state, emit, release } = full();
+    state.hold = true;
+
+    expect(await desk.view(ID)).toMatchObject({ month: 'waiting', items: { 'abyssal whip': { month: null, value: 1_500_000 } } });
+    expect(await desk.view(ID)).toMatchObject({ month: 'waiting' });
+    expect(emit).not.toHaveBeenCalled();
+    await release();
+    expect(emit.mock.calls).toEqual([CHECKED]);
+    expect(await desk.view(ID)).toMatchObject({ month: 'ready', items: { 'abyssal whip': { month: { gp: -500_000 } } } });
+    await settle();
+    expect(emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('are renewed without a word while those from before serve', async () => {
+    const { desk, state, emit, http, release } = await ready();
+    http.getJson.mockClear();
+    state.now += 13 * 60 * MINUTE;
+    state.hold = true;
+
+    expect(await desk.view(ID)).toMatchObject({ month: 'ready' });
+    await release();
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  // The page asks again whenever it is told that a try is over.
+  it('that do not come are not asked for in a circle', async () => {
+    const { desk, state, emit, http } = full();
+    state.offline = true;
+    const seen = [];
+    emit.mockImplementation(() => desk.view(ID).then((view) => seen.push(view.month)));
+
+    expect((await desk.view(ID)).month).toBe('waiting');
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(seen).toEqual(['failed']);
+    expect(http.getJson).toHaveBeenCalledTimes(3);
+
+    state.now += 11 * MINUTE;
+    expect((await desk.view(ID)).month).toBe('waiting');
+    for (let i = 0; i < 5; i += 1) await settle();
+    expect(seen).toEqual(['failed', 'failed']);
+  });
+});
+
+describe('the needs of the account', () => {
+  it('are not waited for either: the page is told once when that try is over', async () => {
+    const { desk, state, emit } = await ready();
+    let finish;
+    state.needs = { state: 'waiting', needs: null, unchecked: [], done: new Promise((resolve) => { finish = () => resolve(true); }) };
+
+    const view = await desk.view(ID);
+    expect(view).toMatchObject({ needs: 'waiting', look: [], items: { 'dragon claws': { advice: { state: 'review', line: "Not seen in use lately, but which bosses need it isn't known yet." } } } });
+    await desk.item(ID, 'dragon claws');
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+
+    state.needs = NO_NEED;
+    finish();
+    await settle();
+    expect(emit.mock.calls).toEqual([CHECKED]);
+    expect((await desk.view(ID)).look).toHaveLength(2);
+  });
+
+  it('say nothing to a page while there is no try to be over', async () => {
+    const { desk, state, emit } = await ready();
+    for (const needs of [{ ...NO_NEED, state: 'waiting', needs: null }, { ...NO_NEED, state: 'waiting', needs: null, done: Promise.resolve(false) }]) {
+      state.needs = needs;
+      expect((await desk.view(ID)).needs).toBe('waiting');
+      await settle();
+    }
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('come with the bosses that could not be checked', async () => {
+    const { desk, state } = await ready();
+    state.needs = { ...NO_NEED, needs: new Map([['dragon claws', [{ activityId: 'boss:zulrah', name: 'Zulrah', slayer: false, how: 'brought', wanted: 'favourite' }]]]), unchecked: ['Callisto'] };
+
+    const { items } = await desk.view(ID);
+    expect(items['dragon claws'].advice).toMatchObject({ state: 'keep', line: "You'd bring it for Zulrah, one of your favourites." });
+    expect(items['scythe of vitur'].advice).toMatchObject({ state: 'review', line: 'Not seen in use lately, but Callisto could not be checked.' });
+  });
+});
+
+describe('a file that cannot be read', () => {
+  it.each(['book', 'use'])('takes the %s out of the answer, and is said once, without a path or a name', async (name) => {
+    const { desk, state } = await ready();
+    state.broken[name] = 'EACCES';
+
+    expect(await desk.view(ID)).toMatchObject({ unread: [name], totals: { value: 541_500_000 } });
+    await desk.view(ID);
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls[0].join(' ')).toMatch(/^Could not read [^/\\]+: EACCES$/);
+    expect(said.mock.calls[0].join(' ')).not.toContain(ID);
+  });
+
+  it('where it is that of My Trades, leaves what the player typed', async () => {
+    const { desk, state } = await ready();
+    state.broken.ledger = 'newer-file';
+    expect(await desk.view(ID)).toMatchObject({ unread: ['trades'], totals: { paid: 1_200_000, missing: null } });
+  });
+});
+
+describe('one item', () => {
+  it('comes with everything there is to say of it, the setups of RuneLite included', async () => {
+    const { desk, state } = await ready();
+    state.setups = [{ name: 'Zulrah', ids: [WHIP] }];
+
+    expect(await desk.item(ID, 'abyssal whip')).toMatchObject({ accountId: ID, qty: 1, saved: ['Zulrah'], sale: { sell: 1_450_000 }, history: [{ id: 'e1' }], chart: { itemId: WHIP } });
+    expect(await desk.item(ID, 'ghrazi rapier')).toBeNull();
+  });
+
+  it('has what the page may see and no more', async () => {
+    expect(await full({ unlocked: false }).desk.item(ID, 'abyssal whip')).toMatchObject({ cost: { known: 1 }, advice: null, sale: null, chart: null });
+    expect(await full({ mode: 'ironman' }).desk.item(ID, 'abyssal whip')).toMatchObject({ cost: null, history: [], use: { state: 'worn' } });
+  });
+
+  it('says what the plugin leaves out of its snapshots', async () => {
+    const { desk, state } = full();
+    state.leftOut = ['combat'];
+    expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', leftOut: ['combat'] });
+  });
+});
+
+describe('writing down what was bought and sold', () => {
+  const purchase = { side: 'buy', itemId: CLAWS, quantity: 1, price: 38 * M, day: ago(2) };
+
+  it('keeps it, and it counts', async () => {
+    const { desk, files } = full({ unlocked: false });
+
+    expect(await desk.record(ID, purchase)).toEqual({ ok: true });
+    expect(files.book.content.entries.at(-1)).toEqual({ ...purchase, id: 'n1', tax: 0, recordedAt: NOW, counted: 'auto' });
+    expect((await desk.view(ID)).items['dragon claws'].cost).toMatchObject({ known: 1, total: 38 * M });
+  });
+
+  it('takes the tax of a sale off by the rule of the item itself', async () => {
+    const { desk, files } = full();
+    await desk.record(ID, { ...purchase, side: 'sell', price: 40 * M });
+    expect(files.book.content.entries.at(-1).tax).toBe(800_000);
+  });
+
+  it('refuses what is no gear, and gear that cannot be traded', async () => {
+    const { desk, files } = full();
+
+    for (const itemId of [SHARK, SCYTHE, GLOVES, 999_999, -1]) expect(await desk.record(ID, { ...purchase, itemId }), String(itemId)).toEqual({ error: 'no-item' });
+    expect(files.book.change).not.toHaveBeenCalled();
+    expect(await desk.record(ID, { ...purchase, itemId: SCYTHE_EMPTY })).toEqual({ ok: true });
+  });
+
+  it('says by a code why it was not kept', async () => {
+    const { desk, state } = full();
+
+    expect(await desk.record(ID, { ...purchase, quantity: 0 })).toEqual({ error: 'bad-quantity' });
+    expect(await desk.record(ID, { ...purchase, price: 0 })).toEqual({ error: 'bad-price' });
+    expect(await desk.record(ID, { ...purchase, day: '2027-01-01' })).toEqual({ error: 'bad-day' });
+    expect(said).not.toHaveBeenCalled();
+
+    state.full.book = 'newer-file';
+    expect(await desk.record(ID, purchase)).toEqual({ error: 'newer-file' });
+    state.full.book = 'ENOSPC';
+    expect(await desk.record(ID, purchase)).toEqual({ error: 'not-saved' });
+    expect(said.mock.calls).toEqual([['Could not store a change of the portfolio:', 'ENOSPC']]);
+  });
+
+  it('is refused to an ironman, also to one that turns out to be one during the wait', async () => {
+    const iron = full({ mode: 'ironman' });
+    expect(await iron.desk.record(ID, purchase)).toEqual({ ironman: true });
+    expect(await iron.desk.remove(ID, { id: 'e1' })).toEqual({ ironman: true });
+    expect(await iron.desk.count(ID, { id: 'e1', counted: 'no' })).toEqual({ ironman: true });
+    expect(await iron.desk.mark(ID, { itemId: WHIP, keep: true })).toEqual({ ironman: true });
+    expect(iron.itemData).not.toHaveBeenCalled();
+
+    const turned = full();
+    turned.state.meanwhile = () => turned.change({ mode: 'group' });
+    expect(await turned.desk.record(ID, purchase)).toEqual({ ironman: true });
+    // Also where it would have been refused for the item.
+    turned.change({ mode: 'main' });
+    turned.state.meanwhile = () => turned.change({ mode: 'group' });
+    expect(await turned.desk.record(ID, { ...purchase, itemId: SHARK })).toEqual({ ironman: true });
+    const gone = full();
+    gone.state.meanwhile = () => gone.accounts.delete(ID);
+    expect(await gone.desk.record(ID, purchase)).toBeNull();
+    for (const { files } of [iron, turned, gone]) expect(files.book.change).not.toHaveBeenCalled();
+  });
+
+  it('can be taken back, and left out of the count', async () => {
+    const { desk, files } = full();
+
+    expect(await desk.count(ID, { id: 'e1', counted: 'no' })).toEqual({ ok: true });
+    expect((await desk.view(ID)).items['abyssal whip'].cost.known).toBe(0);
+    expect(await desk.remove(ID, { id: 'e1' })).toEqual({ ok: true });
+    expect(files.book.content.entries).toEqual([]);
+    expect(await desk.remove(ID, { id: 'e1' })).toEqual({ error: 'no-entry' });
+    expect(await desk.count(ID, { id: 'e1', counted: 'no' })).toEqual({ error: 'no-entry' });
+  });
+});
+
+describe('what the player says of an item', () => {
+  const markOf = async (desk) => (await desk.view(ID)).items['scythe of vitur'].mark;
+
+  it('holds for its whole family, under one id of it', async () => {
+    const { desk, files } = full({ book: { ...bookOf(), marks: { [SCYTHE]: { keep: true, cost: null } } } });
+
+    expect(await desk.mark(ID, { itemId: SCYTHE_EMPTY, cost: 'drop' })).toEqual({ ok: true });
+    expect(files.book.content.marks).toEqual({ [SCYTHE]: { keep: true, cost: 'drop' } });
+    expect(await markOf(desk)).toEqual({ keep: true, cost: 'drop' });
+  });
+
+  // Two books of a renamed account can hold a mark under an id each.
+  it('is gone from every id once it is taken back', async () => {
+    const { desk, files } = full({ book: { ...bookOf(), marks: { [SCYTHE]: { keep: true, cost: null }, [SCYTHE_EMPTY]: { keep: true, cost: 'forgotten' } } } });
+
+    await desk.mark(ID, { itemId: SCYTHE_EMPTY, keep: false });
+    expect(await markOf(desk)).toEqual({ keep: false, cost: 'forgotten' });
+    await desk.mark(ID, { itemId: SCYTHE_EMPTY, cost: null });
+    expect(files.book.content.marks).toEqual({});
+  });
+
+  it('is refused for what is no gear or cannot be traded', async () => {
+    const { desk } = full();
+    for (const itemId of [SHARK, GLOVES]) expect(await desk.mark(ID, { itemId, keep: true })).toEqual({ error: 'no-item' });
+  });
+});
+
+describe('what the alerts may tell', () => {
+  // Claws that were worn once and not since.
+  const over = { settings: { alerts: true, moveGp: M }, use: usedOf({ [CLAWS]: { worn: [ago(38)] }, [SCYTHE]: {} }) };
+  // → the kinds of what there is to tell a day later, once the prices of the day 30 days before that one are in.
+  async function kindsNextDay({ desk, state }) {
+    state.now += DAY;
+    expect(await desk.notable(ID)).toBeNull();
+    await settle();
+    return (await desk.notable(ID)).map(({ kind }) => kind);
+  }
+
+  it('is not known before the prices of then and now and the needs are there', async () => {
+    const { desk, state, release } = full(over);
+    state.hold = true;
+    expect(await desk.notable(ID)).toBeNull();
+    await release();
+    state.needs = { ...NO_NEED, state: 'waiting', needs: null };
+    expect(await desk.notable(ID)).toBeNull();
+    state.needs = NO_NEED;
+    state.latest = null;
+    expect(await desk.notable(ID)).toBeNull();
+    state.latest = (await import('../../shared/portfolio/data.js')).prices;
+    expect(await desk.notable(ID)).toEqual([
+      { key: 'scythe of vitur', name: 'Scythe of Vitur', kind: 'rise', gp: 100 * M, share: 0.25, value: 500 * M },
+      { key: 'dragon claws', name: 'Dragon claws', kind: 'idle', gp: null, share: null, value: 40 * M },
+    ]);
+  });
+
+  it('sends no word to the page of its own', async () => {
+    const { desk, emit } = full(over);
+    await desk.notable(ID);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('is nothing for who may not have alerts, or has them off, and nothing is asked for then', async () => {
+    for (const changed of [{ unlocked: false }, { mode: 'ironman' }, { settings: { alerts: false } }]) {
+      const { desk, itemData, needs, http } = full({ ...over, ...changed });
+      expect(await desk.notable(ID)).toEqual([]);
+      for (const read of [itemData, needs, http.getJson]) expect(read).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is nothing for an account that lost premium during the wait', async () => {
+    const { desk, state } = await ready(over);
+    state.meanwhile = () => { state.unlocked = false; };
+    expect(await desk.notable(ID)).toEqual([]);
+  });
+
+  it('is told once in 30 days, and nothing more on the same day', async () => {
+    const made = await ready(over);
+    const { desk, files } = made;
+    const [rise] = await desk.notable(ID);
+
+    await desk.told(ID, [toldKey(rise)]);
+    expect(files.use.content.told).toEqual({ 'rise:scythe of vitur': TODAY });
+    expect(await desk.notable(ID)).toEqual([]);
+    expect(await kindsNextDay(made)).toEqual(['idle']);
+  });
+
+  it('is kept in memory where the file cannot be written', async () => {
+    const made = await ready(over);
+    const { desk, state, files } = made;
+    state.full.use = 'EACCES';
+
+    await expect(desk.told(ID, ['rise:scythe of vitur'])).resolves.toBeUndefined();
+    expect(files.use.content.told).toEqual({});
+    expect(await desk.notable(ID)).toEqual([]);
+    expect(await kindsNextDay(made)).toEqual(['idle']);
+  });
+
+  it('is noted for no account that is gone', async () => {
+    const { desk, files } = full(over);
+    await expect(desk.told('hash:2', ['rise:x'])).resolves.toBeUndefined();
+    expect(files.use.change).not.toHaveBeenCalled();
+  });
+
+  it('of the prices is told also where the days of use cannot be read', async () => {
+    const { desk, state } = await ready(over);
+    state.broken.use = 'newer-file';
+    expect((await desk.notable(ID)).map(({ kind }) => kind)).toEqual(['rise']);
+    await desk.told(ID, ['rise:scythe of vitur']);
+    expect(await desk.notable(ID)).toEqual([]);
+  });
+});
+
+describe('gear an item page may ask for', () => {
+  it('is also what was sold', async () => {
+    const { desk } = full({ book: bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)]) });
+    expect((await desk.view(ID)).past).toMatchObject([{ key: 'ghrazi rapier', realized: 8 * M }]);
+    expect(await desk.item(ID, 'ghrazi rapier')).toMatchObject({ qty: 0, history: [{ side: 'sell' }, { side: 'buy' }] });
+    expect(await desk.item(ID, 'berserker ring')).toBeNull();
+    expect(RING).not.toBe(RAPIER);
+  });
+});
