@@ -43,7 +43,7 @@ The player plays and trades as usual. GearScape keeps the books. It says what it
 - Premium is enforced in the main process. Ironman limits stay. Account ids from the renderer are not trusted.
 - `/5m` and `/1h` in memory only. `/timeseries` in a memory cache of at most 50. `/latest` and `/mapping` keep one overwritten copy on disk, later one per market.
 - The files in `trades/` and `portfolio/` stay at version 1 and readable by the version before.
-- The commercial licence risk for the price data is accepted by the owner. It is not cleared, and no text may say it is.
+- Commercial use of the price data is not confirmed by those who run the service. No text may say that it is cleared.
 
 ## 3. What was found
 
@@ -125,7 +125,7 @@ The item prices that the exporter writes are a further one-way sign of a Hardcor
 
 - A time is a span: after the last sight of the old, by the first sight of the new. It is never a point.
 - `life` counts the lives of a Hardcore character.
-- **No fact stands in two files.** The notes hold what was seen, this file what follows from it. Period and life are worked out on reading and never stored with an offer. A crash between two files therefore loses at most the newest sight, which the next snapshot gives again.
+- **No fact stands in two files.** The notes (6.1) hold what was seen, this file what follows from it. Period and life are worked out on reading and never stored with an offer. A crash between two files therefore loses at most the newest sight, which the next snapshot gives again.
 - The market of records in `portfolio/` and `trades/` is kept here by their id, because the version before drops fields it does not know. A record that is not listed belongs to the period its whole time lies in; in an account that never had more than one market, to that one; else its market is not known.
 - An answer of the player that strong signs later contradict makes the market `unknown` and asks again. It is never overruled in silence.
 - A Hardcore world seen after a recorded transfer, by the rule of 5.2, puts the transfer in doubt and asks. It withdraws nothing.
@@ -166,7 +166,7 @@ Notes become offers with running totals, and a fill is the difference between tw
 1. An offer is never followed from one market period or life into another. One whose readings lie on both sides is cut there.
 2. What was filled when last seen counts, in the period it was seen in. The rest is "outcome not seen", neither traded nor cancelled.
 3. More filled after a crossing than before it: the extra is unsettled until the player says which market it was.
-4. A finished or cancelled offer that comes back with the same numbers is the same offer within 30 seconds, or at the first readings after a login or a change of world. Later it is a new one. Where GearScape was closed in between, it is counted once and marked.
+4. A finished or cancelled offer that comes back with the same numbers is the same offer when the whole Grand Exchange looked empty for at most 30 seconds, as it does after a login. Where another slot stayed filled, or later, it is a new one. Where GearScape was closed in between, it is counted once and marked.
 5. A changed price or total in a running offer is marked as doubtful until it is known what "Modify offer" does to the running totals.
 6. An entry of RuneLite's history is first held against every offer of the same side and item that was not seen to end, across a crossing too. If it can contain what was counted, it is that offer, and only the difference is new. If it may be one of several, nothing is added and the player is asked.
 7. An entry from before 4 November 2026 is main. A later one is main when the account is. For the rest there is one question for all of them together.
@@ -310,7 +310,7 @@ Recording comes first, because what is not noted now can never be made up later.
 | Figures in Bank change when positions take over | Old and new worked out side by side in tests on made-up books; differences explained in the release text |
 | The notes grow | About 100 bytes a change, at most one line a snapshot, files by month |
 | Where the world numbers come from | Read by hand at each release from the public world list, written down as facts, source and date documented |
-| The price service's terms | Accepted by the owner as a risk, sources documented |
+| The price service's terms | Not confirmed for commercial use; the sources and their terms are written down |
 
 ## 13. Not tested, and said so
 
@@ -323,7 +323,7 @@ Recording comes first, because what is not noted now can never be made up later.
 
 **Recording (release 1)**
 1. With the plugin's files in the old folder, in the new one, or in both with either newer, the newest snapshot of each player is used, and an unchanged file is not read again.
-2. A finished offer whose slot looked empty for up to 30 seconds is one purchase. The same order given again later, or seen to begin anew, is two.
+2. A finished offer that stands there again after the whole Grand Exchange looked empty for up to 30 seconds is one purchase. The same order given again later, beside another filled slot, or seen to begin anew, is two.
 3. From the notes alone the state of every slot at every snapshot can be worked out again, exactly: with restarts, changes of world, gaps, a full disk and a torn last line.
 4. A snapshot without news writes nothing. A failed write loses no quantity and no gp.
 
