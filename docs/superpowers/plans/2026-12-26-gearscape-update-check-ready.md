@@ -57,16 +57,16 @@
 
 ### 7. The page
 
-- `frame.js`: `updateBanner(shown)` texts, `checkFeedback(state, requested)` texts, `afterUpdateStatus(shown, payload)` → patch of the store.
-- `index.js`: `update-status` goes through it; `check-update` removes the notice of an earlier check.
+- `frame.js`: `updateBanner(shown)`, `askForUpdate(shown)` and `afterUpdateStatus(shown, payload)` → patches of the store.
+- `index.js`: the button and `update-status` go through the two.
 
 ### 8. `update-check`, build mode
 
-Branches `update-check/build-<anything>`: build this commit under an old number, package, install that, let it update itself to the newest public version. Checks: the installed app is that build, the finder handed the version over, no fallback to a full download. The path the release calls keeps every step it has and gets no condition that could skip it.
+A workflow of its own, `update-check-build`, for branches `update-check-build/<anything>`: build this commit under an old number, package, install that, let it update itself to the newest public version. Checks: the installed app is that build, the finder handed the version over, no fallback to a full download. The path the release calls keeps every step it has and gets no condition that could skip it.
 
 ### 9. Release side
 
-`scripts/check-release-files.mjs <folder> <channel>` holds `out/` against the rules of the finder; a step of `release.yml` before publishing. `docs/RELEASING.md` and the comment in `release.yml` put right.
+`scripts/check-release-files.mjs <folder>` holds `out/` against the rules of the finder; a step of `release.yml` before publishing. `docs/RELEASING.md` and the comment in `release.yml` put right.
 
 ### 10. Verification
 

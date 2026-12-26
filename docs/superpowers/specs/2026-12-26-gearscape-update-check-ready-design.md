@@ -81,7 +81,7 @@ A check is: find; then `up-to-date`, `preparing`, or hand over. From electron-up
 - **A download that shows no progress for ten minutes is given up.** electron-updater's own time limit does not work inside Electron. The connections of the updater's own session are closed, the download is cancelled, and it counts as a failed download.
 - **Retries.** After `preparing` or a failed check in 2, 5, 10, 20, 30 and 60 minutes, then only with the regular check every six hours. The count starts anew when a check ends in up-to-date or in an offer, and when `preparing` names another version than before. After a failed download in 5 and 30 minutes, counted per version, then with the regular check. None after a failed installation.
 - Only a retry that ran by itself moves the count on. Every check, however it was started, first clears the waiting retry, so there is never more than one, and pressing the button does not use them up.
-- A retry does not say `checking`, so nothing flashes on the page.
+- Only a check somebody asked for says `checking`. The app's own (at the start, every six hours, and the retries) say what they end in and nothing before, so nothing flashes on the page.
 - Both promises electron-updater gives back (of the check and of the download) are followed and their rejections swallowed; the `error` event has told it already.
 
 **An installation that fails.** electron-updater starts the installer and quits the app without looking whether it started. So:
@@ -113,7 +113,7 @@ What an update status does to the page becomes one pure function, tested with se
 
 - Unit tests for the finder against an invented GitHub, for the state machine with fakes, and for the texts.
 - The same flow with the real electron-updater (its Windows updater) against a web server on the same machine: missing files, a broken installer, a broken block map, a server error and recovery, many checks at once.
-- `update-check` gets a second way to start: a push to `update-check/build-<anything>` builds the installer of that commit under an old version number, on GitHub's Windows machine, and lets that app update itself to the newest public release. This shows that the new updater works before anybody depends on it. Otherwise a fault in it would only show one release later, when people can no longer be reached. The run must see in the app's log that the new finder handed the version over, that the block map was used (no fallback to a full download), and that the installed app is the build of that commit.
+- A second workflow beside `update-check`: a push to `update-check-build/<anything>` builds the installer of that commit under an old version number, on GitHub's Windows machine, and lets that app update itself to the newest public release. This shows that the new updater works before anybody depends on it. Otherwise a fault in it would only show one release later, when people can no longer be reached. The run must see in the app's log that the new finder handed the version over, that the block map was used (no fallback to a full download), and that the installed app is the build of that commit.
 - After the release, `update-check` as always: the version before it updates itself to it.
 - During the real release, from the tag until the files are public, the finder is asked against github.com itself: first `preparing`, then `ready`.
 
