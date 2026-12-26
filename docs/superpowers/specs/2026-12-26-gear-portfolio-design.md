@@ -120,8 +120,12 @@ Use) settles whose the next offers are. What was noted from the other save befor
 that was closed meanwhile is noted once more: the player leaves out what is wrong on the page of the item.
 
 A book holds 5,000 typed records and 5,000 offers. One more typed record is refused. For one more offer, the oldest gear that was
-bought and sold again goes, purchase and sale together, as no price of today hangs on it; what it earned goes with it. Where that is
-not enough, it is the oldest offer of the item there are most of, which is something like arrows and not the one Scythe.
+bought and sold again goes, purchase and sale together, also of an item of which a copy is kept, and what the player left out. How
+many are owned with a known price stays as it was, and what the sale earned goes with it. Where that is not enough, it is the oldest
+offer of the item there are most of, which is something like arrows and not the one Scythe. Two small limits: where a copy is kept or
+its price was typed, the average moves a little towards the price of that copy; and once a flip that also stands in My Trades has
+gone, its record there can be taken for the purchase of a copy kept within days of it at the same price. The purchase is still there
+then, and "Count separately" on the page of the item brings the price back.
 
 **If sold now.** Net = the last instant-sell price, less tax (2%, at most 5M per item, none on exempt
 items). Buying back = the last instant-buy price. The difference is the cost of changing one's mind. Never

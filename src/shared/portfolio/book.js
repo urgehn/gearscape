@@ -192,22 +192,28 @@ const timeOf = ({ side, at, lastAt }) => (side === 'sell' ? lastAt : at);
 const inTime = (a, b) => timeOf(a) - timeOf(b) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.lastAt - b.lastAt;
 const byItem = (offers) => [...Map.groupBy(offers, ({ itemId }) => itemId).values()].map((own) => own.sort(inTime));
 
-// The offers no price of today hangs on: all those of an item up to the moment its sales had used up what was bought.
-// → a list of them for each such moment, the earliest first.
-function usedUp(offers) {
-  const rounds = byItem(offers).flatMap((own) => {
+// The offers that can go and leave what is still there its price: runs of one item after which there are as many as before
+// and never fewer in between, as what was bought and sold again is. One that the player left out is a run of its own.
+// → a list of them for each run, the one that ended first in front.
+function endedRuns(offers) {
+  const runs = byItem(offers).flatMap((own) => {
     const ended = [];
-    let [round, left] = [[], 0];
+    const open = []; // the offers of no run yet, each with how many there were before it
+    let left = 0;
     for (const offer of own) {
-      round.push(offer);
-      left = Math.max(0, left + (offer.side === 'buy' ? offer.done : -offer.done));
-      if (left > 0) continue;
-      ended.push(round);
-      round = [];
+      if (offer.counted === 'no') {
+        ended.push([offer]);
+        continue;
+      }
+      const before = left;
+      left = offer.side === 'buy' ? left + offer.done : Math.max(0, left - offer.done);
+      const start = left === 0 ? 0 : open.findLastIndex((other) => other.before <= left);
+      if (offer.side === 'sell' && (left === 0 || open[start].before === left)) ended.push([...open.splice(start).map((other) => other.offer), offer]);
+      else open.push({ offer, before });
     }
     return ended;
   });
-  return rounds.filter((round) => round.every(({ inSlot }) => !inSlot)).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
+  return runs.filter((run) => run.every(({ inSlot }) => !inSlot)).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
 }
 
 // Makes room for the new ones that no longer fit, out of those that left their slots. What was bought and sold again goes
@@ -216,9 +222,9 @@ function withRoomFor(count, offers) {
   const tooMany = Math.min(count, offers.length + count - BOOK_LIMITS.offers);
   if (tooMany <= 0) return offers;
   const gone = new Set();
-  for (const round of usedUp(offers)) {
+  for (const run of endedRuns(offers)) {
     if (gone.size >= tooMany) break;
-    for (const offer of round) gone.add(offer);
+    for (const offer of run) gone.add(offer);
   }
   while (gone.size < tooMany) {
     const most = byItem(offers.filter((offer) => !offer.inSlot && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];

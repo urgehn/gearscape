@@ -499,6 +499,22 @@ describe('seeOffers', () => {
       expect(goneFrom(filled([['buy', BOW, 1], ['sell', WHIP, 3]], flips))).toEqual(['n1']);
     });
 
+    it('one that is kept of what is bought and sold again and again keeps its price', () => {
+      expect(goneFrom(filled([['buy', WHIP, 1]], flips))).toEqual(['n1', 'n2']);
+      // Two more bought, sold one by one, with another bought and sold in between.
+      const steps = [['buy', WHIP, 1], ['buy', WHIP, 2], ['sell', WHIP, 1], ['buy', WHIP, 1], ['sell', WHIP, 1], ['sell', WHIP, 1]];
+      expect(goneFrom(filled(steps, flips))).toEqual(['n3', 'n4']);
+      expect(goneFrom(filled([...steps.slice(0, 3), ...steps.slice(5)], flips))).toEqual(['n1', 'n2', 'n3']);
+      // Sold down to fewer than there were before: what is left of the first three hangs on all of these.
+      expect(goneFrom(filled([['buy', WHIP, 3], ['buy', WHIP, 1], ['sell', WHIP, 2]], flips))).toEqual(['n3', 'n4']);
+    });
+
+    it('what the player left out says nothing of what is there, and goes in its turn', () => {
+      const leftOut = { counted: 'no' };
+      expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, leftOut]], flips))).toEqual(['n1']);
+      expect(goneFrom(filled([['buy', BOW, 1], ['buy', WHIP, 1], ['sell', WHIP, 1], ['buy', WHIP, 1, leftOut]], flips))).toEqual(['n1', 'n2']);
+    });
+
     it('nothing goes with a sale that still stands in its slot', () => {
       expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, { slot: 5, inSlot: true, closedAt: null }]], flips))).toEqual(['n2', 'n3']);
     });
