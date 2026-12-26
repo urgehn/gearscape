@@ -51,6 +51,8 @@ async function writeNotes(profile, { id, rsn, sections }) {
     await notes.seen({ id, rsn }, { timestamp: at, live: { world: WORLD, region: null, xp: totalXpOf(sections), skills: null, offers } });
   }
   notes.close();
+  // The app goes on without a file it cannot write. Here the check would then find nothing of the notes changed.
+  if (lastNoted(profile, id) === null) throw new Error('The notes of the Grand Exchange offers could not be put into the profile');
 }
 
 const totalXpOf = (sections) => Object.values(sections.skills.value).reduce((sum, { xp }) => sum + xp, 0);

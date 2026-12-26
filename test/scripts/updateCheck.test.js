@@ -365,6 +365,14 @@ describe('the profile of the update check', () => {
       expect(lastNoted(profile, seeded.accountIds[0])).toBeNull();
     });
 
+    // Without them the check would find that nothing of them had changed.
+    it('are not put there in silence without the notes of the offers', async () => {
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      writeFileSync(path.join(profile, 'ge-notes'), 'no folder');
+      await expect(plant()).rejects.toThrow('The notes of the Grand Exchange offers could not be put into the profile');
+      said.mockRestore();
+    });
+
     it('are the same only byte for byte', async () => {
       const planted = await plant();
       expect(changedFiles(planted, gearFiles(profile))).toEqual([]);
