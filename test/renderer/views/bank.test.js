@@ -73,7 +73,7 @@ describe('render', () => {
     expect(stat(markup, 'GP')).toBe('12.4M');
     expect(stat(markup, TOTAL)).toBe('1.25B');
     expect(stat(markup, 'Gear items')).toBe('4');
-    expect(noteOf(markup)).toBe('GP plus gear at wiki prices · 412 items are not gear');
+    expect(noteOf(markup)).toBe('An estimate: GP plus gear at wiki prices · 412 items are not gear');
     expect(markup).toContain('title="12,400,000 gp in coins and platinum tokens"');
     expect(markup).toContain('title="1,250,000,000 gp"');
     // No stat boxes: one line of facts that cannot be clicked does not look as if it could.
@@ -83,9 +83,9 @@ describe('render', () => {
   it('says how many items the sum leaves out because they have no price', () => {
     const note = (unpricedCount) => noteOf(render(bankView({ unpricedCount }))).split(' · ')[0];
 
-    expect(note(0)).toBe('GP plus gear at wiki prices');
-    expect(note(1)).toBe('GP plus gear at wiki prices. 1 item without a price not included');
-    expect(note(1234)).toBe('GP plus gear at wiki prices. 1,234 items without a price not included');
+    expect(note(0)).toBe('An estimate: GP plus gear at wiki prices');
+    expect(note(1)).toBe('An estimate: GP plus gear at wiki prices. 1 item without a price not included');
+    expect(note(1234)).toBe('An estimate: GP plus gear at wiki prices. 1,234 items without a price not included');
   });
 
   // A sum that leaves something out is not what the account is worth. Under "Total value" it
@@ -109,10 +109,10 @@ describe('render', () => {
     });
 
     it.each([
-      ['an item has no price', { unpricedCount: 1 }, 'GP plus gear at wiki prices. 1 item without a price not included', null],
-      ['worn and carried items are unknown', { ...bankOnly, unpricedCount: 0 }, 'GP plus gear at wiki prices', WORN_NOTICE],
-      ['the bank is unknown', { ...noBank, unpricedCount: 0 }, 'GP plus gear at wiki prices', `<strong>Bank unknown.</strong> ${BANK_UNKNOWN}`],
-      ['a container is unknown and an item has no price', { ...bankOnly, unpricedCount: 2 }, 'GP plus gear at wiki prices. 2 items without a price not included', WORN_NOTICE],
+      ['an item has no price', { unpricedCount: 1 }, 'An estimate: GP plus gear at wiki prices. 1 item without a price not included', null],
+      ['worn and carried items are unknown', { ...bankOnly, unpricedCount: 0 }, 'An estimate: GP plus gear at wiki prices', WORN_NOTICE],
+      ['the bank is unknown', { ...noBank, unpricedCount: 0 }, 'An estimate: GP plus gear at wiki prices', `<strong>Bank unknown.</strong> ${BANK_UNKNOWN}`],
+      ['a container is unknown and an item has no price', { ...bankOnly, unpricedCount: 2 }, 'An estimate: GP plus gear at wiki prices. 2 items without a price not included', WORN_NOTICE],
     ])('is "Value of known items" when %s, and the view says what is missing', (_case, overrides, note, notice) => {
       const markup = render(bankView(overrides));
 

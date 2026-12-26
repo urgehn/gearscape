@@ -22,7 +22,7 @@ export const stretch = (from) => Array.from({ length: from + 1 }, (_, i) => ago(
 
 const NEW_USE = Object.freeze({
   state: 'unknown', lacks: 'new', first: null, lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0, watchedDays: 0, foughtDays: 0,
-  windowWatched: 0, windowFights: 0, thin: true, seenBefore: false, bankReads: 0, watchedSince: ago(40),
+  windowWatched: 0, windowFights: 0, thin: true, bankedSince: null, bankReads: 0, watchedSince: ago(40),
 });
 const NO_COST = Object.freeze({ known: 0, unaccounted: 0, onTheWay: 0, total: null, average: null, realized: null, soldUnknown: 0, sources: [], inTrades: false });
 const NO_TOTALS = Object.freeze({ paid: null, paidItems: 0, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
@@ -64,12 +64,15 @@ const latestOf = (rows) => Object.fromEntries(Object.entries(rows).map(([id, row
 
 export const useOf = (items, over = {}) => ({
   ...emptyUse(), days: EVERY_DAY, fights: EVERY_DAY, bankDays: EVERY_DAY,
-  items: Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { first: ago(40), gone: null, worn: [], fight: [], carried: [], ...item }])),
+  items: Object.fromEntries(Object.entries(items).map(([id, item]) => [id, { first: ago(40), gone: null, banked: null, worn: [], fight: [], carried: [], ...item }])),
   ...over,
 });
+// The whip is worn and the rapier carried, so neither was in the bank when that was last read.
+const inBank = { banked: ago(40) };
 const USE = useOf({
-  [WHIP]: { worn: stretch(20), fight: stretch(20) }, [RAPIER]: { carried: some(30, 24, 22, 18, 15, 12, 11, 9, 8, 6, 4, 2, 1) }, [SCYTHE]: { worn: some(3, 9) },
-  [CLAWS]: { carried: some(36) }, [RING]: { first: ago(37) }, [SCIMITAR]: {}, [GLOVES]: {}, [WEBWEAVER]: {}, [PICKAXE]: {}, [ARROW]: { first: ago(5) },
+  [WHIP]: { worn: stretch(20), fight: stretch(20) }, [RAPIER]: { carried: some(30, 24, 22, 18, 15, 12, 11, 9, 8, 6, 4, 2, 1) }, [SCYTHE]: { worn: some(3, 9), banked: ago(2) },
+  [CLAWS]: { carried: some(36), banked: ago(35) }, [RING]: { first: ago(37), banked: ago(37) }, [SCIMITAR]: inBank, [GLOVES]: inBank, [WEBWEAVER]: inBank, [PICKAXE]: inBank,
+  [ARROW]: { first: ago(5), banked: ago(5) },
 });
 
 // Paid: the whip 1.2M, one of the claws 50M, the scythe 450M and the rapier 98M in My Trades, the arrows in an offer GearScape saw,
@@ -119,6 +122,8 @@ export const seriesOf = (from, first, last) => ({
 
 const firstDay = { days: [TODAY], fights: [], bankDays: [TODAY] };
 export const OLD_BANK = 5 * DAY;
+// Neither RuneLite nor GearScape was open for days, and there is no connection.
+const LEFT_ALONE = { readAgo: OLD_BANK, bank: { pricesAt: NOW - 2 * DAY } };
 
 // The arrows as the player wrote them down later, at a price of which GearScape cannot be sure that it is the same.
 const NEAR = Object.freeze({ ...BOOK, entries: [...BOOK.entries, { ...BOOK.entries[0], id: 'e9', itemId: ARROW, quantity: 2000, price: 2_000, day: ago(6) }] });
@@ -130,11 +135,16 @@ export const PORTFOLIO_SAMPLES = () => [
   gearView({ access: 'ironman' }),
   gearView({ use: { ...emptyUse(), ...firstDay }, book: bookOf(), trades: [], states: { month: 'waiting', needs: 'waiting' }, needs: null, past: null }),
   gearView({ settings: { ...PORTFOLIO_DEFAULTS, watch: false } }),
+  gearView({ ...LEFT_ALONE, otherSave: 'guessed' }),
+  gearView({ access: 'free', otherSave: 'told' }),
+  gearView({ access: 'free', latest: null, past: null }),
   gearPage('ghrazi rapier'),
   gearPage('dragon arrow', { book: NEAR }),
   gearPage('berserker ring'),
   gearPage('dragon claws', { access: 'free', book: bookOf() }),
   gearPage('abyssal whip', { access: 'ironman' }),
+  gearPage('dragon scimitar', LEFT_ALONE),
+  gearPage('armadyl crossbow', { access: 'free' }),
 ];
 
 // What of it is open or typed. The keys are those of the samples.
@@ -144,6 +154,9 @@ export const PORTFOLIO_STATES = [
   { gear: 'dragon claws' },
   { gear: 'dragon arrow' },
   { gear: 'abyssal whip' },
+  { gear: 'dragon scimitar' },
+  { gear: 'armadyl crossbow' },
+  { gearProblem: { key: null, field: 'save', code: 'not-now' }, gearFilter: 'look' },
   { gearFilter: 'missing', sort: 'fall' },
   { shared: { folds: { gearPast: true, gearLimits: true } }, limitDraft: { minValue: 'much' }, limitProblems: ['minValue'] },
 ];

@@ -49,11 +49,14 @@
 
 .gear-top .bank-facts > .bank-fact:first-child > .bank-fact-val { font-size: 32px; line-height: 1.15; }
 
-.gear-age {
+.gear-ages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
   margin-left: auto;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
+
+.gear-age { font-size: 12px; white-space: nowrap; color: var(--text-secondary); }
 
 .gear-age.is-old { color: var(--state-caution); }
 
@@ -133,7 +136,17 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
   color: var(--text-secondary);
 }
 
-.gear-watch-line.note-box { color: var(--text-primary); }
+/* A button in the notice stands beside its text while there is room for both. */
+.gear-watch-line.note-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--text-primary);
+}
+
+.gear-watch-line > span:first-child { flex: 1 1 400px; }
+.gear-watch-line > .form-error { flex-basis: 100%; }
 
 /* === WORTH A LOOK === */
 .gear-look-top {
@@ -427,12 +440,15 @@ button.gear-figure:hover .gear-figure-val { color: var(--accent-bright); }
 
 .gear-records-card > .card-title { outline: none; }
 
+/* Each as wide as its words, so that all six stand in one row in the smallest window too. */
 .gear-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 28px;
   margin: 0;
 }
+
+.gear-fact { flex: 1 1 auto; }
 
 .gear-fact > dt { font-size: 12px; color: var(--text-muted); }
 .gear-fact > dd { margin: 0; font-size: 13px; color: var(--text-primary); font-variant-numeric: tabular-nums; }

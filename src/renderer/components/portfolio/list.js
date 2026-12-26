@@ -37,15 +37,15 @@ const matcher = (view, filter) => ({
 const allGear = ({ bank }) => bank.slots.flatMap(({ items }) => items);
 const gearMatching = (view, filter) => allGear(view).filter(({ key }) => matcher(view, filter)(view.items[key]));
 
-const pricesOfThen = ({ premium, month }) => !premium || month === 'ready';
-
 // → { [filter]: how many it shows, null where that is not known }, for the filters the account has.
 export function filterCounts(view) {
-  const { totals } = view;
-  const known = {
-    all: true, look: canLook(view), high: totals.high !== null, idle: totals.idle !== null, missing: totals.missing !== null, down: pricesOfThen(view), up: pricesOfThen(view),
-  };
-  return Object.fromEntries(filtersOf(view).map((filter) => [filter, known[filter] ? gearMatching(view, filter).length : null]));
+  const { totals, premium, month } = view;
+  const moved = totals.high !== null && (!premium || month === 'ready');
+  const known = { all: true, look: canLook(view), high: totals.high !== null, idle: totals.idle !== null, missing: totals.missing !== null, down: moved, up: moved };
+  const counts = Object.fromEntries(filtersOf(view).map((filter) => [filter, known[filter] ? gearMatching(view, filter).length : null]));
+  // A spare copy is worth a look whether or not its use is known. That there is nothing can only be said once it is.
+  if (counts.look === 0 && totals.idle === null) counts.look = null;
+  return counts;
 }
 
 // --- the order ------------------------------------------------------------------------------------
@@ -124,21 +124,30 @@ export function whyNoMissing(view) {
 }
 
 const worthWords = ({ settings }) => `${formatGp(settings.minValue)} or more`;
-const cannotTell = (reason) => `GearScape can't tell: ${reason[0].toLowerCase()}${reason.slice(1)}.`;
+const cannotTell = (reason, isEarly = false) => `GearScape can't tell${isEarly ? ' yet' : ''}: ${reason[0].toLowerCase()}${reason.slice(1)}.`;
 const none = (view) => `None of your gear is worth ${worthWords(view)}.`;
 
 function noChangeText(view, filter) {
-  const items = allGear(view);
+  const why = whyNoValues(view);
+  if (why !== null) return cannotTell(why);
   if (view.premium && view.month === 'waiting') return 'The prices of 30 days ago are still loading.';
   if (view.premium && view.month !== 'ready') return 'The prices of 30 days ago could not be loaded.';
+  const items = allGear(view);
   const known = items.filter(({ key }) => priceChange(view)(view.items[key]) !== null).length;
-  const what = view.premium ? 'The change over 30 days' : 'What you paid';
+  const what = `The change ${view.premium ? 'over 30 days' : 'since bought'}`;
+  if (known === 0) return `${what} isn't known for any of your gear.`;
   return `${what} is known for ${formatNumber(known)} of ${formatNumber(items.length)} ${items.length === 1 ? 'item' : 'items'}. None of them ${filter === 'down' ? 'fell' : 'rose'} by 1% or more.`;
 }
 
-function noIdleText(view) {
+// Why nobody can say which gear was not seen in use, as a sentence; null where that is known.
+function idleUnknownText(view) {
   const why = whyNoIdle(view);
-  if (why !== null) return view.watch?.state === 'started' ? `GearScape can't tell yet: ${why[0].toLowerCase()}${why.slice(1)}.` : cannotTell(why);
+  return why === null ? null : cannotTell(why, view.watch?.state === 'started');
+}
+
+function noIdleText(view) {
+  const unknown = idleUnknownText(view);
+  if (unknown !== null) return unknown;
   const high = gearMatching(view, 'high');
   if (high.length === 0) return none(view);
   const seen = high.filter(({ key }) => view.items[key].use.state !== 'unknown').length;
@@ -153,7 +162,7 @@ function noLookText(view) {
   if (view.unread.includes('book')) return cannotTell('What you marked could not be read');
   if (view.premium && view.needs === 'failed') return cannotTell('Which bosses need your gear could not be worked out');
   if (view.premium && view.needs !== 'ready') return 'GearScape is still working out which bosses need your gear.';
-  return 'Nothing stands out right now.';
+  return idleUnknownText(view) ?? 'Nothing stands out right now.';
 }
 
 // What a filter that leaves nothing says, without a search.

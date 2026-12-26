@@ -2341,6 +2341,39 @@ describe('onSnapshot', () => {
       expect(handedOn(onSnapshot)).toEqual([null, null, null, null, null]);
     });
 
+    // Another plugin writes the title of the window, or RuneLite was told to leave the name out: nobody counts as logged in.
+    it.each([['while another one is picked', IRON_ID], ['while none is picked', null]])('is asked for once for an account that is played in a window that does not name it, %s', async (_label, selectedAccountId) => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.settings.set({ selectedAccountId });
+      app.windows.running = true;
+      await app.sync.refresh();
+      expect(app.sync.state()).toMatchObject({ activeId: selectedAccountId, online: [] });
+      const askedForMain = () => app.asked().filter((url) => url === hiscoresUrl('Test Main')).length;
+      expect(askedForMain()).toBe(1);
+      expect(told(onSnapshot)).toContainEqual([MAIN_ID, MAIN_SNAPSHOT_AT]);
+      expect(handedOn(onSnapshot)).toEqual([answer(START)]);
+
+      await goOn(app, 20 * MINUTE);
+      expect(askedForMain()).toBe(1);
+      expect(handedOn(onSnapshot)).toEqual([answer(START), answer(START)]);
+      expect(app.sync.state()).toMatchObject({ activeId: selectedAccountId, online: [] });
+    });
+
+    it('is not asked for one that was hidden in an earlier run and is still stored', async () => {
+      await installRunelite();
+      const before = await startApp();
+      await before.sync.refresh();
+      await before.sync.select(IRON_ID);
+      await before.sync.hide(MAIN_ID);
+
+      const app = await startApp({ time: START + HOUR });
+      for (let cycles = 0; cycles < 3; cycles += 1) await goOn(app, 20_000);
+      expect(app.store.get(MAIN_ID)).not.toBeNull();
+      expect(app.asked()).toEqual([hiscoresUrl('Iron Tester')]);
+    });
+
     it('is not asked for a hidden account that is played', async () => {
       await installRunelite();
       const app = await startApp();
@@ -2543,7 +2576,7 @@ describe('onSnapshot', () => {
       await me.open();
       await me.league(7000, { attack: 3 * M, cooking: 0 });
       expect(await me.purchases()).toEqual([]);
-      expect(me.watch.isOther(MAIN_ID)).toBe(true);
+      expect(me.watch.isOther(MAIN_ID)).toBe('told');
       await me.evenings([1]);
       expect(await me.purchases()).toEqual([1]);
       expect(me.watch.isOther(MAIN_ID)).toBe(false);
@@ -2702,6 +2735,84 @@ describe('onSnapshot', () => {
       expect(await me.purchases()).toEqual([7000]); // nothing said that it was one
       await me.evenings(LATER_DAYS);
       expect(await me.purchases()).toEqual([7000, ...LATER_DAYS.slice(1)]);
+    });
+
+    // Its title does not name the player, and the page shows another account or none.
+    it.each([[IRON_ID], [null]])('records an account that is played in a window without its name while %s is picked', async (picked) => {
+      const me = await player();
+      me.xp[IRON] = { attack: 300 * M, cooking: 0 };
+      me.logout(IRON);
+      await me.write(1000, { name: IRON });
+      me.windows.splice(0, 1);
+      await me.open();
+      me.app.windows.running = true;
+      await me.app.sync.select(picked);
+      await me.evenings(LATER_DAYS);
+      expect(await me.purchases()).toEqual(LATER_DAYS);
+      expect(me.app.sync.state().online).toEqual([]);
+    });
+
+    // Nobody the hiscores list, or a player who is offline for months: only what GearScape remembers is there.
+    describe('of a player the hiscores do not list', () => {
+      const unlisted = async () => {
+        const me = await player();
+        me.logout = () => {};
+        me.hiscores[TESTER] = undefined;
+        return me;
+      };
+      // It trained Attack above all, and has more in all than the account.
+      const LEAGUE = { attack: 160 * M, cooking: 20 * M };
+
+      // One evening of a League has cost it two months of purchases.
+      it.each([[false], [true]])('refuses the evenings of a League and loses nothing of the account (GearScape started anew each time: %s)', async (restart) => {
+        const me = await unlisted();
+        await me.open();
+        await me.evenings([1, 2, 3], { restart });
+        const bought = [1, 2, 3];
+        for (const [more, days] of [[0, [1, 2]], [30 * M, [1, 5, 20]], [90 * M, [1, 40]]]) {
+          if (restart) await me.open();
+          me.pass(HOUR);
+          await me.league(7000, { attack: LEAGUE.attack + more, cooking: LEAGUE.cooking });
+          expect(me.watch.isOther(MAIN_ID)).toBe('guessed');
+          await me.evenings(days, { restart });
+          expect(me.watch.isOther(MAIN_ID)).toBe(false);
+          bought.push(...days);
+        }
+        expect(await me.purchases()).toEqual(bought);
+      });
+
+      // It gains more elsewhere than the League had: by the totals alone it would be the League from then on.
+      it('records the account that passed the League between two evenings', async () => {
+        const me = await unlisted();
+        await me.open();
+        await me.evening(1000);
+        await me.league(7000, { attack: 104 * M, cooking: 48 * M });
+        me.gain(20 * M);
+        await me.evenings(LATER_DAYS, { restart: true });
+        expect(await me.purchases()).toEqual([1000, ...LATER_DAYS]);
+      });
+
+      it('goes by the save the player claims where the League was the first one it saw', async () => {
+        const me = await unlisted();
+        await me.write(7000, { world: 420, xp: LEAGUE });
+        await me.open();
+        await me.league(7000, LEAGUE);
+        expect(await me.purchases()).toEqual([7000]); // nothing said that it was one
+        me.pass(DAY);
+        await me.write(1000);
+        await me.cycle();
+        expect(me.watch.isOther(MAIN_ID)).toBe('guessed');
+        expect(await me.purchases()).toEqual([7000]);
+
+        expect(await me.watch.claim(MAIN_ID)).toBe(true);
+        expect(await me.purchases()).toEqual([7000, 1000]);
+        await me.evenings([1, 2], { restart: true });
+        me.pass(HOUR);
+        await me.league(8000, { attack: LEAGUE.attack + 10 * M, cooking: LEAGUE.cooking });
+        expect(me.watch.isOther(MAIN_ID)).toBe('guessed');
+        await me.evenings(LATER_DAYS, { restart: true });
+        expect(await me.purchases()).toEqual([7000, 1000, 1, 2, ...LATER_DAYS]);
+      });
     });
 
     // The hiscores may still list whoever had the name before.

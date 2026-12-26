@@ -138,9 +138,13 @@ const setHtml = (element, safe, force = false) => writer.write(element, safe, fo
 const loader = createLoader({
   api,
   // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
-  // title of the top bar follows what the view shows (a boss that is open).
+  // title of the top bar follows what the view shows (a boss that is open). A view whose open part
+  // closed by itself says with `fromTop` in its state that the place on the page was of that part.
   show(safe, force) {
     if (!force && renewal.defers()) return;
+    const state = loader.shown().state;
+    if (state.fromTop === true) page.content.scrollTop = 0;
+    delete state.fromTop;
     motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
     renewal.drawn();

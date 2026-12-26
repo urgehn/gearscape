@@ -36,7 +36,7 @@ export function missingPrices(view, state) {
   const problem = gearProblem?.field === 'missing' && gearProblem.key === key ? html`<span class="form-error" role="alert">${problemText(gearProblem.code)}</span>` : '';
   const on = { small: true, data: { key } };
   return html`<section class="card gear-add"><div class="gear-look-top"><h2 class="card-title">Add purchase prices</h2><span class="gear-add-rest">${rest.length === 0 ? 'This is the last one' : `${formatNumber(rest.length)} more after this one`}</span></div>
-      <div class="gear-add-item">${itemIcon(item)}<div class="gear-look-body"><div class="gear-look-head">${gearName(key, name, 'add')}${quantityOf(qty)}</div><div class="gear-look-why">Worth ${formatGp(view.items[key].value)} now${qty > 1 ? `, ${formatGp(item.price)} each` : ''}</div></div></div>
+      <div class="gear-add-item">${itemIcon(item)}<div class="gear-look-body"><div class="gear-look-head">${gearName(key, name, 'add')}${quantityOf(qty)}</div><div class="gear-look-why">Worth about ${formatGp(view.items[key].value)} now${qty > 1 ? `, ${formatGp(item.price)} each` : ''}</div></div></div>
       <div class="gear-form"><label class="gear-field">Paid each (gp)<input type="text" inputmode="decimal" class="input-full" id="gear-price" data-input="gear-price" data-enter="gear-price-save" data-key="${key}" autocomplete="off" spellcheck="false" value="${typed}"></label>${[
         button('gear-price-save', 'Save', { ...on, primary: true }),
         button('gear-price-mark', "I didn't buy this", { ...on, id: 'gear-price-drop', data: { key, cost: 'drop' } }),

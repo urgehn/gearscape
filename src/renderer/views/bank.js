@@ -59,7 +59,7 @@ function page(view, state) {
   return html`<div class="stack">
       ${pageProblem(state)}${summary(view, state.now)}
       ${chips.length === 0 ? '' : html`<div class="chip-row">${chips}</div>`}
-      ${notices(view, state.now)}${statusLine(view)}${recording(view)}
+      ${notices(view, state.now)}${statusLine(view)}${recording(view, state)}
       ${worthALook(view)}
       <div class="gear-controls">${controls(view, state)}</div>
       ${missingPrices(view, state)}
@@ -85,12 +85,16 @@ export default {
     return item === null ? null : { label: item.name, back: 'gear-back' };
   },
 
-  // Resolves to the PortfolioView, with `item` while one is open, or to null while no account is active.
+  // Resolves to the PortfolioView, with `item` while one is open, or to null while no account is active. An item that closes here, and
+  // not by the way back, leaves the list to be read from its top (fromTop, which renderer/index.js takes).
   async load(api, state) {
     const view = await api.portfolio.get();
     const accountId = view?.accountId ?? null;
     // The first load has no account to compare with, and may come with something to open.
-    if (state.accountId !== undefined && state.accountId !== accountId) for (const field of ACCOUNT_FIELDS) delete state[field];
+    if (state.accountId !== undefined && state.accountId !== accountId) {
+      if (state.gear !== undefined) state.fromTop = true;
+      for (const field of ACCOUNT_FIELDS) delete state[field];
+    }
     state.accountId = accountId;
     const { gear } = state;
     if (!isRecord(view) || gear === undefined) return view;
@@ -101,12 +105,15 @@ export default {
       return { ...view, item };
     }
     // Neither there nor in the records any more. One that was opened meanwhile was not asked for.
-    if (state.gear === gear) delete state.gear;
+    if (state.gear === gear) {
+      delete state.gear;
+      state.fromTop = true;
+    }
     return view;
   },
 
   // state: { now, accountId?, filter?, sort?, gearFilter?, gear?: key of the open item, gearFrom?, gearChart?, gearDrafts?, gearProblem?,
-  //          priceDraft?, priceSkipped?, limitDraft?, limitProblems? }, as handlers.js of components/portfolio keeps it
+  //          priceDraft?, priceSkipped?, limitDraft?, limitProblems? }, as handlers.js of components/portfolio keeps it, and fromTop? of load()
   render(view, state) {
     if (!view) return connectPointer(NO_ACCOUNT_TEXT);
     const item = openItem(view, state);

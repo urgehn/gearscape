@@ -8,7 +8,7 @@
 
 import { seeOffers } from '../../shared/portfolio/book.js';
 import { dayOf, isDay } from '../../shared/portfolio/days.js';
-import { sameSave } from '../../shared/portfolio/save.js';
+import { ownSaveFrom, lacksSkill, sameSave } from '../../shared/portfolio/save.js';
 import { observe, setSave } from '../../shared/portfolio/use.js';
 import { AccountFileError } from '../accountFiles.js';
 
@@ -16,12 +16,13 @@ import { AccountFileError } from '../accountFiles.js';
 // plugin writes the file of one who stands still only every two minutes, a few seconds late.
 const GAP_MS = 150_000;
 
-// The total experience moves with every snapshot while the player trains. What the file says of it may be this
-// far behind: another save is told by much more.
+// The experience moves with every snapshot while the player trains. What the file says of it may be this far behind:
+// it is a little less than the account has, and what lacks some of that is of another save all the same.
 const BEHIND_XP = 100_000;
 
 // The sections of an account that hold items.
 const CONTAINERS = ['bank', 'inventory', 'equipment', 'storage'];
+const idsIn = ({ value }) => value.items.map(({ id }) => id);
 
 // The day a time falls on, null for one that no file could hold.
 function dayAt(ms) {
@@ -30,8 +31,11 @@ function dayAt(ms) {
 }
 
 const isFar = (a, b) => a !== b && (a === null || b === null || Math.abs(a - b) >= BEHIND_XP);
+// The file says more than the account has: that was of another save, and the account would be refused by it after a restart.
+const isTooHigh = (stored, save) => stored.xp > save.xp || lacksSkill(stored.skills, save.skills);
 const isBehind = (stored, save) => stored === null || stored.day !== save.day || stored.otherDay !== save.otherDay
-  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other);
+  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other) || isTooHigh(stored, save)
+  || (stored.skills === null) !== (save.skills === null);
 
 // Whether the snapshot of that world and time follows on `last`, { world, at } or null. An unknown world is never the
 // same one.
@@ -54,7 +58,8 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   // account id → what this run knows of it:
   //   turn: settles when the snapshot before is done with.
   //   save: what is known of the account's own save (save.js), undefined until its file was read.
-  //   last: { world, at, own }, whose save the newest snapshot was of that could be told, or null.
+  //   last: { world, at, own, isTold, seen }, whose save the newest snapshot was of that could be told, whether the hiscores
+  //     told it, and what it was judged by, for claim(). Or null.
   //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
   //     they answered.
   //   strangeAt: the time of the newest thing seen of another save.
@@ -119,7 +124,8 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     }
   }
 
-  async function take(account, held, { timestamp: at, live }, hiscores) {
+  async function take(account, held, snapshot, hiscores) {
+    const { timestamp: at, live } = snapshot;
     const day = Number.isSafeInteger(at) ? dayAt(at) : null;
     if (day === null) return;
 
@@ -128,9 +134,9 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     heedHiscores(held, hiscores);
     // The save stays the same as long as the player stays in the world. After a break it may be another one there.
     const before = goesOn(held.last, live.world, at) ? held.last.own : null;
-    const { own, known } = sameSave(held.save, { xp: live.xp, skills: live.skills, day, at, hiscores }, before);
+    const { own, isTold, known } = sameSave(held.save, { xp: live.xp, skills: live.skills, day, at, hiscores }, before);
     held.save = known;
-    if (live.xp !== null && own !== null) held.last = { world: live.world, at, own };
+    if (live.xp !== null && own !== null) held.last = { world: live.world, at, own, isTold, seen: { account, snapshot, day, hiscores } };
     // What may be of another save is treated as if it were.
     if (own !== true) {
       held.exchange = null;
@@ -157,7 +163,8 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
       worn: live.worn,
       carried: live.carried,
       fighting: live.fighting,
-      held: Object.values(containers).flatMap(({ value }) => value.items.map(({ id }) => id)),
+      held: Object.values(containers).flatMap(idsIn),
+      inBank: containers.bank === undefined ? null : idsIn(containers.bank),
       bankDay: dayAt(containers.bank?.at),
       bankIsLive: live.bankIsLive,
     };
@@ -184,8 +191,32 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   // are turned off in the plugin: without all three no day of use is noted. null where no snapshot was seen.
   const leftOut = (accountId) => accounts.get(accountId)?.leftOut ?? null;
 
-  // → whether the newest snapshot of this run was taken for another save than the account's own: nothing of it is recorded.
-  const isOther = (accountId) => accounts.get(accountId)?.last?.own === false;
+  // → whether the newest snapshot of this run was taken for another save than the account's own, so that nothing of it is
+  // recorded: 'told' where the hiscores decided it, 'guessed' where it is only not like what is remembered, else false.
+  function isOther(accountId) {
+    const last = accounts.get(accountId)?.last;
+    if (last?.own !== false) return false;
+    return last.isTold ? 'told' : 'guessed';
+  }
 
-  return { seen, setupsOf, leftOut, isOther };
+  // The player says that the newest snapshot of this run is of the account's own save. What was taken for that until now is
+  // the other one from here on, and the snapshot is gone through once more: what it shows was left out.
+  // → Promise<boolean>: false where there is nothing to correct, or where the hiscores know better.
+  function claim(accountId) {
+    const held = accounts.get(accountId);
+    if (held === undefined) return Promise.resolve(false);
+    const run = held.turn.then(async () => {
+      if (isOther(accountId) !== 'guessed') return false;
+      const { account, snapshot, day, hiscores } = held.last.seen;
+      const save = ownSaveFrom(held.save, { xp: snapshot.live.xp, skills: snapshot.live.skills, day });
+      // Should the hiscores answer later, they judge from here.
+      Object.assign(held, { save, unsure: held.unsure === null ? null : { save }, last: null, strangeAt: 0 });
+      await take(account, held, snapshot, hiscores);
+      return true;
+    });
+    held.turn = run.catch(() => {});
+    return run;
+  }
+
+  return { seen, setupsOf, leftOut, isOther, claim };
 }

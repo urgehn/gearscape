@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { addEntry, emptyBook, setCounted } from '../../../src/shared/portfolio/book.js';
-import { bookOf, offerOf, tradeOf } from '../../shared/portfolio/data.js';
-import { NOW, count } from './samples.js';
-import { ARROW, BOOK, CLAWS, GLOVES, M, RAPIER, RING, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf } from './portfolioSamples.js';
+import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
+import { DAY, NOW, count } from './samples.js';
+import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf } from './portfolioSamples.js';
 
 const draw = (page, state = {}) => toString(bank.render(page, { now: NOW, gear: page.item.key, ...state }));
 const render = (key, over, state = {}) => draw(gearPage(key, over), state);
@@ -15,6 +15,10 @@ const with_ = (key, { cost = {}, sale = {} }, over) => {
   const page = gearPage(key, over);
   const { item } = page;
   return { ...page, item: { ...item, cost: { ...item.cost, ...cost }, sale: item.sale === null ? null : { ...item.sale, ...sale } } };
+};
+const withUse = (key, use) => {
+  const page = gearPage(key);
+  return { ...page, item: { ...page.item, use: { ...page.item.use, ...use } } };
 };
 const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
 const card = (markup, className) => markup.match(new RegExp(`<section class="card ${className}">([\\s\\S]*?)</section>`))?.[1] ?? null;
@@ -56,14 +60,34 @@ describe('the page of an item', () => {
 
   it('has the figures, each saying what it is of', () => {
     expect(figures(render('ghrazi rapier'))).toEqual({
-      'Worth now': ['100M', "At today's market price"], 'You paid': ['98M', 'My Trades'], 'Since bought': ['+2M +2%', 'Before tax'], '30 days': ['0 0%', 'Market price'],
+      'Worth now': ['100M', 'Estimate, prices from 2 min ago'], 'You paid': ['98M', 'My Trades'], 'Since bought': ['+2M +2%', 'Estimate, before tax'], '30 days': ['0 0%', 'Market price'],
     });
     expect(figures(render('dragon claws'))).toEqual({
-      'Worth now': ['80M', '40M each'], 'You paid': ['50M', 'Known for 1 of 2'], 'Since bought': ['-10M -20%', 'For 1 of 2, before tax'], '30 days': ['0 0%', 'Market price, for all 2'],
+      'Worth now': ['80M', '40M each. Estimate, prices from 2 min ago'], 'You paid': ['50M', 'Known for 1 of 2'], 'Since bought': ['-10M -20%', 'Estimate for 1 of 2, before tax'], '30 days': ['0 0%', 'Market price, for all 2'],
     });
     expect(figures(render('dragon claws', { access: 'free' }))).not.toHaveProperty('30 days');
-    expect(figures(render('dragon scimitar'))).toMatchObject({ 'You paid': ['Not bought', 'You said so'], 'Since bought': ['Unknown', 'Needs a purchase price'] });
     expect(figures(render('ghrazi rapier', { access: 'free' }))).toMatchObject({ 'You paid': ['Unknown', 'Recorded in My Trades'] });
+  });
+
+  it('say of the change since bought why it is not known, and ask for no price that was refused or cannot be given', () => {
+    const bought = (key, over) => figures(render(key, over))['Since bought'];
+    expect(figures(render('dragon scimitar'))['You paid']).toEqual(['Not bought', 'You said so']);
+    expect(bought('dragon scimitar')).toEqual(['Unknown', "You didn't buy it"]);
+    // Nobody trades the gloves, so no purchase of them can be written down.
+    expect(bought('barrows gloves')).toEqual(['Unknown', 'Needs a market price']);
+    expect(bought('abyssal whip', { latest: null, past: null })).toEqual(['Unknown', 'Needs a market price']);
+    expect(bought('dragon pickaxe')).toEqual(['Unknown', 'Needs a purchase price']);
+  });
+
+  it('have the age of the prices under what it is worth, for everyone, marked as old from a day on', () => {
+    const nine = { bank: { pricesAt: NOW - 9 * DAY } };
+    for (const access of ['premium', 'free', 'ironman']) {
+      expect(figures(render('abyssal whip', { access }))['Worth now'], access).toEqual(['1.5M', 'Estimate, prices from 2 min ago']);
+      expect(render('abyssal whip', { access, ...nine }), access).toContain('<div class="stat-sub">Estimate, <span class="gear-age is-old">prices from 9 d ago</span></div>');
+    }
+    const priced = { ...prices, 11785: { low: 34 * M, high: 34 * M, lowTime: NOW / 1000, highTime: NOW / 1000 } };
+    expect(figures(render('armadyl crossbow', { latest: priced }))['Price now']).toEqual(['34M', 'Prices from 2 min ago']);
+    expect(figures(render('barrows gloves'))['Worth now']).toEqual(['Unknown', 'No market price is known']);
   });
 
   it('say of the prices of 30 days ago that they are on their way, or could not be had', () => {
@@ -85,6 +109,18 @@ describe('the page of an item', () => {
     expect(figures(render('dragon arrow', { ...sold, access: 'ironman' }))).not.toHaveProperty('Earned by selling');
   });
 
+  // Two bought at 40M and 80M, one of them sold for 42M, and the other gone without a word: 42M less 840K of tax, against 60M.
+  it('say beside what selling earned that the missing ones count in what it cost', () => {
+    const earned = (...entries) => figures(render('dragon claws', { held: { bank: [[WHIP]], inventory: [], equipment: [] }, book: bookOf(...entries) }))['Earned by selling'];
+    const both = [['buy', CLAWS, 1, 80 * M, ago(30)], ['buy', CLAWS, 1, 40 * M, ago(20)]];
+    const MISSING = 'The cost is the average of all you bought, missing ones too';
+    expect(earned(...both, ['sell', CLAWS, 1, 42 * M, ago(5)])).toEqual(['-18.8M', `After tax. ${MISSING}`]);
+    expect(earned(...both, ['sell', CLAWS, 1, 42 * M, ago(5)], ['sell', CLAWS, 1, 42 * M, ago(4)])).toEqual(['-37.7M', 'After tax']);
+    // Nothing was sold, so nothing was earned that could be put right.
+    expect(earned(...both)).toBeUndefined();
+    expect(figures(draw(with_('dragon arrow', { cost: { realized: 1_250_000, soldUnknown: 500, unaccounted: 3 } })))['Earned by selling']).toEqual(['+1.25M', `After tax. 500 more sold, cost unknown. ${MISSING}`]);
+  });
+
   it('says what selling one brings, what buying it back costs and what that loses, and promises nothing', () => {
     expect(textOf(render('ghrazi rapier'), 'gear-sale')).toBe(
       'If you sell it now You get about 97M GE tax 1.98M Against what you paid -980K -1% Buying it back 101M Changing your mind costs 3.98M (3.9%) The last one sold 2 h ago. An estimate after tax, not a promise.',
@@ -104,10 +140,27 @@ describe('the page of an item', () => {
     expect(textOf(render('dragon pickaxe'), 'gear-sale')).not.toContain('Against');
   });
 
+  it('warns on every account when the bank is old, as the list does', () => {
+    const OLD = '<div class="note-box">Your bank was last read 5 d ago. What you see may be out of date: open your bank in RuneLite.</div>';
+    for (const access of ['premium', 'free', 'ironman']) {
+      for (const key of ['dragon claws', 'dragon scimitar']) {
+        expect(count(render(key, { access, readAgo: OLD_BANK }), OLD), `${access} ${key}`).toBe(1);
+        expect(render(key, { access }), `${access} ${key}`).not.toContain('What you see may be out of date');
+      }
+    }
+  });
+
+  it('says of an old bank once that it is, in the notice and not in the assessment again', () => {
+    const over = { readAgo: 9 * DAY };
+    expect(gearPage('dragon claws', over).item.advice.missing).toContain('Your bank was last read 9 days ago.');
+    expect(count(plain(render('dragon claws', over)), 'Your bank was last read')).toBe(1);
+    expect(textOf(render('dragon claws', over), 'gear-short')).toContain('What GearScape does not know GearScape knows of no RuneLite setup with it.');
+  });
+
   it('of an ironman has its value and its use alone', () => {
     const text = plain(render('abyssal whip', { access: 'ironman' }));
     expect(text).toContain('Worn now');
-    expect(figures(render('abyssal whip', { access: 'ironman' }))).toEqual({ 'Worth now': ['1.5M', "At today's market price"] });
+    expect(figures(render('abyssal whip', { access: 'ironman' }))).toEqual({ 'Worth now': ['1.5M', 'Estimate, prices from 2 min ago'] });
     expect(text.toLowerCase()).not.toMatch(/paid|bought|purchase|sell|sold|sale|premium|keep/);
   });
 });
@@ -122,6 +175,16 @@ describe('its use', () => {
     expect(rapier).toContain('Last in a fight Yesterday');
     expect(rapier).toContain('Days in a fight 13 of 41 with a fight');
     expect(rapier).toContain('First seen 2 Sep');
+  });
+
+  it('says on how many readings of the bank in a row it lay there', () => {
+    const inBank = (use) => textOf(draw(withUse('berserker ring', use)), 'gear-use-card').match(/In your bank (.*?)(?= What needs it|$)/)?.[1] ?? null;
+    expect(inBank({ bankedSince: ago(12), bankReads: 9 })).toBe('On all 9 days it was read since 30 Sep');
+    expect(inBank({ bankedSince: ago(1), bankReads: 2 })).toBe('On both days it was read since 11 Oct');
+    expect(inBank({ bankedSince: ago(1), bankReads: 1 })).toBe('When it was read on 11 Oct');
+    // Worn or carried when the bank was last read, or never seen in it.
+    expect(inBank({ bankedSince: null, bankReads: 0 })).toBeNull();
+    expect(textOf(render('abyssal whip', { access: 'ironman' }), 'gear-use-card')).not.toContain('In your bank');
   });
 
   it('says in a whole sentence why it is not known', () => {

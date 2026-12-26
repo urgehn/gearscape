@@ -173,7 +173,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   // A desk answers for the account it is asked for, so a test sees which one that was.
   const deskOf = (names) => Object.fromEntries(names.map((name) => [name, vi.fn(async (id) => ({ accountId: id }))]));
   const trading = deskOf(['item', 'search', 'trades', 'start', 'record', 'takeBack', 'finish', 'reopen', 'remove']);
-  const portfolio = deskOf(['view', 'item', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
+  const portfolio = deskOf(['view', 'item', 'ownSave', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
   const testAlert = vi.fn(async () => true);
   let current = { ...SETTINGS, ...saved };
   const settings = {
@@ -286,12 +286,13 @@ describe('channel names', () => {
       tradingTestAlert: 'gs:trading:testAlert',
       portfolioGet: 'gs:portfolio:get',
       portfolioItem: 'gs:portfolio:item',
+      portfolioOwnSave: 'gs:portfolio:own-save',
       portfolioRecord: 'gs:portfolio:record',
       portfolioRemove: 'gs:portfolio:remove',
       portfolioCount: 'gs:portfolio:count',
       portfolioMark: 'gs:portfolio:mark',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(67);
+    expect(Object.keys(CHANNELS)).toHaveLength(68);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -2117,6 +2118,20 @@ describe('the portfolio', () => {
     const nobody = setup({ activeId: null });
     expect(await nobody.call(CHANNELS[name], { accountId: ID, ...asked })).toBeNull();
     expect(nobody.portfolio[method]).not.toHaveBeenCalled();
+  });
+
+  it('portfolio:own-save says that the newest snapshot is of the save of the account the page names, when that is the active one', async () => {
+    const { call, portfolio } = setup();
+
+    expect(await call(CHANNELS.portfolioOwnSave, { accountId: ID, more: 'stray' })).toEqual({ accountId: ID });
+    expect(portfolio.ownSave.mock.calls).toEqual([[ID]]);
+    expect(await call(CHANNELS.portfolioOwnSave, { accountId: OTHER })).toBeNull();
+    for (const none of [undefined, null, ID, {}, { accountId: 5 }]) await expect(call(CHANNELS.portfolioOwnSave, none)).rejects.toThrow(TypeError);
+    expect(portfolio.ownSave).toHaveBeenCalledTimes(1);
+
+    const nobody = setup({ activeId: null });
+    expect(await nobody.call(CHANNELS.portfolioOwnSave, { accountId: ID })).toBeNull();
+    expect(nobody.portfolio.ownSave).not.toHaveBeenCalled();
   });
 
   // Whether an amount or a day can be is for the book to say, which answers with a reason the page can show.

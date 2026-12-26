@@ -489,12 +489,14 @@ export function createSync({
     return true;
   }
 
-  // Hiscores for the active account, and for each other one the exporter shows to be played right now, until they have
-  // answered for it once in this run. Resolves to true when the hiscores were asked.
+  // Hiscores for the active account, and for each other one with a live snapshot, until they have answered for it once in
+  // this run: its snapshots wait for that (tellSnapshots()). Whether a window names it, so that it counts as logged in, does
+  // not matter: a title can lack the name. Resolves to true when the hiscores were asked.
   async function syncHiscores(onDemand) {
     const { activeId } = current;
     const hasAnswered = (id) => lookups.has(id) && [null, NOT_FOUND].includes(lookups.get(id).error);
-    const others = exporterOnline.map(({ id }) => id).filter((id) => id !== activeId && !hasAnswered(id));
+    const hidden = settings.get().hiddenAccountIds;
+    const others = exporterFresh.map(({ id }) => id).filter((id) => id !== activeId && !hidden.includes(id) && !hasAnswered(id));
     let asked = false;
     const account = store.get(activeId);
     if (account && account.rsn !== '') {

@@ -1,9 +1,9 @@
 // Tells the player what happened to the gear while GearScape runs, also when it is minimised: a price that moved far
-// within 30 days, and valuable gear that is no longer seen in use. Off until the player turns it on. What is worth
+// within 30 days, and valuable gear that is not seen in use. Off until the player turns it on. What is worth
 // telling, for whom, and what was told before is the desk's to say (desk.notable, desk.told); the words are
 // shared/portfolio/alerts.js. Nothing runs once the app is closed.
 
-import { alertText, toldKey } from '../../shared/portfolio/alerts.js';
+import { alertText, toldKeys } from '../../shared/portfolio/alerts.js';
 import { readPortfolioSettings } from '../../shared/portfolio/settings.js';
 
 const MINUTE_MS = 60 * 1000;
@@ -22,7 +22,7 @@ export function createPortfolioAlerts({ settings, activeId, desk, notify, now = 
     if (found === null) return false;
     // Another account may have come into use during the wait.
     if (found.length === 0 || activeId() !== accountId) return true;
-    if (await notify(alertText(found))) await desk.told(accountId, found.map(toldKey));
+    if (await notify(alertText(found))) await desk.told(accountId, found.flatMap(toldKeys));
     return true;
   }
 

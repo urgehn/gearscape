@@ -1,6 +1,7 @@
 // What the controls of the Bank view's portfolio do: opening an item and going back, the filters, the records, the marks,
 // the prices one after the other, the chart and the limits. Nothing is changed in the view itself: every change goes to the
 // main process, and what it refuses is said where it was asked for.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import { foldOpen } from '../../../src/renderer/components/fold.js';
@@ -18,7 +19,7 @@ const accept = () => vi.fn(async () => ({ ok: true }));
 // A handler's context over a view, with a bridge whose answers can be given.
 function on(data, state = {}, portfolio = {}, more = {}) {
   const api = {
-    portfolio: { get: vi.fn(async () => data), item: vi.fn(async () => data?.item ?? null), record: accept(), remove: accept(), count: accept(), mark: accept(), ...portfolio },
+    portfolio: { get: vi.fn(async () => data), item: vi.fn(async () => data?.item ?? null), record: accept(), remove: accept(), count: accept(), mark: accept(), ownSave: accept(), ...portfolio },
     geTrading: { series: vi.fn(async () => seriesOf(29, M, 2 * M)) },
     settings: { get: vi.fn(async () => ({ portfolio: { ...PORTFOLIO_DEFAULTS } })), set: vi.fn(async () => {}) },
     ...more,
@@ -48,10 +49,28 @@ describe('loading', () => {
     expect((await load(view, { ...item, accountId: 'hash:2' }, { accountId: ACCOUNT, gear: 'dragon claws' })).data).toBe(view);
   });
 
+  // The page would else be written anew where the page of the item was scrolled to.
+  it('has the list read from its top where an item closed by itself, and only there', async () => {
+    const fromTop = async (answer, state) => (await load(view, answer, { accountId: ACCOUNT, ...state })).state.fromTop;
+    expect(await fromTop(null, { gear: 'x' })).toBe(true);
+    expect(await fromTop(item, { gear: 'dragon claws', accountId: 'hash:2' })).toBe(true);
+    expect(await fromTop(item, { gear: 'dragon claws' })).toBeUndefined();
+    // The way back goes to the place the item was opened from, and another account's list stays where the list was.
+    expect(await fromTop(null, { gear: undefined })).toBeUndefined();
+    expect(await fromTop(null, { accountId: 'hash:2' })).toBeUndefined();
+  });
+
+  it('has that place taken by renderer/index.js, once', () => {
+    const code = readFileSync(new URL('../../../src/renderer/index.js', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, '');
+    const show = code.slice(code.indexOf('  show(safe, force) {'), code.indexOf('  showLoading(view) {'));
+    const steps = ['if (!force && renewal.defers()) return;', 'if (state.fromTop === true) page.content.scrollTop = 0;', 'delete state.fromTop;', 'writeKeepingPlace(writer, page.content'];
+    expect(steps.map((step) => show.indexOf(step)).every((place, i, places) => place > (places[i - 1] ?? 0))).toBe(true);
+  });
+
   it('leaves nothing of one account to the next: no open item, filter or typed price', async () => {
     const typed = { gear: 'dragon claws', gearFilter: 'missing', gearDrafts: { x: {} }, priceDraft: { key: 'x', text: '1' }, priceSkipped: ['x'], gearProblem: { key: 'x' }, filter: 'claws' };
     const { state, api } = await load(view, item, { accountId: 'hash:2', sort: 'name', ...typed });
-    expect(state).toEqual({ accountId: ACCOUNT, sort: 'name' });
+    expect(state).toEqual({ accountId: ACCOUNT, sort: 'name', fromTop: true });
     expect(api.portfolio.item).not.toHaveBeenCalled();
   });
 
@@ -270,6 +289,39 @@ describe('the records and marks of an item', () => {
     expect(ctx.state.gearProblem).toEqual({ key: 'dragon claws', field: 'head', code: 'not-saved' });
     const shown = toString(bank.render(ctx.data, ctx.state));
     expect(shown).toContain('It could not be saved on this computer, so nothing was changed. Try again.');
+  });
+});
+
+describe('saying that RuneLite shows the main save', () => {
+  const guessed = () => {
+    const view = gearView();
+    return { ...view, watch: { ...view.watch, otherSave: 'guessed' } };
+  };
+  const press = async (portfolio, event) => {
+    const ctx = on(guessed(), {}, portfolio);
+    await actions['gear-own-save'](ctx, {}, event);
+    return ctx;
+  };
+
+  it('is told for the account on screen, and the keyboard goes on right above where the notice was', async () => {
+    const ctx = await press();
+    expect(ctx.api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(1);
+    expect(ctx.focus.mock.calls).toEqual([['[id="gear-figure-idle"]']]);
+    expect(toString(bank.render(ctx.data, { now: NOW }))).toContain('id="gear-figure-idle"');
+    expect(ctx.state.gearProblem).toBeUndefined();
+  });
+
+  it('says beside the button when that cannot be done now, and on the page when another account is open', async () => {
+    const refused = await press({ ownSave: refuse('not-now') });
+    expect(refused.state.gearProblem).toEqual({ key: null, field: 'save', code: 'not-now' });
+    expect(toString(bank.render(guessed(), { now: NOW, ...refused.state }))).toContain('That can&#39;t be changed right now.');
+    const elsewhere = await press({ ownSave: vi.fn(async () => null) });
+    expect(elsewhere.state.gearProblem).toEqual({ key: null, field: 'page', code: 'other-account' });
+  });
+
+  it('is told once for a double click', async () => {
+    expect((await press({}, { type: 'click', detail: 2, timeStamp: 1 })).api.portfolio.ownSave).not.toHaveBeenCalled();
   });
 });
 

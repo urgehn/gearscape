@@ -131,9 +131,9 @@ const BOOK = {
   version: 1,
   accountId: ACCOUNT_ID,
   entries: [
-    { id: 'e1', side: 'buy', itemId: 4151, quantity: 2, price: 1_650_000, day: '2026-11-02', tax: 0, recordedAt: 1_700_000_500_000, ofOwned: 1, counted: 'auto' },
-    { id: 'e2', side: 'buy', itemId: 6585, quantity: 1, price: 2_400_000, day: null, tax: 0, recordedAt: 1_700_000_600_000, ofOwned: 0, counted: 'yes' },
-    { id: 'e3', side: 'sell', itemId: 11804, quantity: 1, price: 18_400_000, day: '2026-11-20', tax: 368_000, recordedAt: 1_700_000_700_000, ofOwned: 0, counted: 'auto' },
+    { id: 'e1', side: 'buy', itemId: 4151, quantity: 2, price: 1_650_000, day: '2026-11-02', tax: 0, recordedAt: 1_700_000_500_000, ofOwned: 1, ownedThen: 3, counted: 'auto' },
+    { id: 'e2', side: 'buy', itemId: 6585, quantity: 1, price: 2_400_000, day: null, tax: 0, recordedAt: 1_700_000_600_000, ofOwned: 0, ownedThen: 1, counted: 'yes' },
+    { id: 'e3', side: 'sell', itemId: 11804, quantity: 1, price: 18_400_000, day: '2026-11-20', tax: 368_000, recordedAt: 1_700_000_700_000, ofOwned: 0, ownedThen: 0, counted: 'auto' },
   ],
   offers: [{
     id: 'o1', slot: 2, side: 'buy', itemId: 4712, listed: 1_300_000, total: 1, done: 1, spent: 1_284_500, tax: 0, state: 'finished',
@@ -148,11 +148,12 @@ const USE = {
   fights: ['2026-11-17'],
   bankDays: ['2026-11-16'],
   items: {
-    4151: { first: '2026-11-16', gone: null, worn: ['2026-11-16', '2026-11-17'], fight: ['2026-11-17'], carried: [] },
-    12926: { first: '2026-11-16', gone: '2026-11-19', worn: [], fight: [], carried: ['2026-11-17'] },
+    4151: { first: '2026-11-16', gone: null, banked: null, worn: ['2026-11-16', '2026-11-17'], fight: ['2026-11-17'], carried: [] },
+    11804: { first: '2026-11-16', gone: null, banked: '2026-11-16', worn: [], fight: [], carried: [] },
+    12926: { first: '2026-11-16', gone: '2026-11-19', banked: null, worn: [], fight: [], carried: ['2026-11-17'] },
   },
   told: { 'fall:abyssal whip': '2026-11-19' },
-  save: { xp: 27_714_661, day: '2026-11-19', other: null, otherDay: null },
+  save: { xp: 27_714_661, day: '2026-11-19', skills: { attack: 13_034_431, hitpoints: 14_680_230 }, other: null, otherDay: null },
 };
 
 describe('the purchases and the days of use of a previous build', () => {
@@ -183,5 +184,29 @@ describe('the purchases and the days of use of a previous build', () => {
     const read = (folder) => JSON.parse(readFileSync(path.join(dir, folder, `${ACCOUNT_ID}.json`), 'utf8'));
     expect(read('portfolio')).toEqual({ ...BOOK, marks: { ...BOOK.marks, 4151: { keep: true, cost: null } } });
     expect(read('gear-use')).toEqual(USE);
+  });
+
+  // How many were owned when a purchase was typed, since when gear is in the bank and the skills of the save were not noted at first.
+  it('lose nothing where they do not say yet what was noted later', async () => {
+    const early = mkdtempSync(path.join(os.tmpdir(), 'gs-preserve-early-'));
+    const without = (each, name) => Object.fromEntries(Object.entries(each).filter(([field]) => field !== name));
+    const written = {
+      portfolio: { ...BOOK, entries: BOOK.entries.map((entry) => without(entry, 'ownedThen')) },
+      'gear-use': { ...USE, items: Object.fromEntries(Object.entries(USE.items).map(([id, item]) => [id, without(item, 'banked')])), save: without(USE.save, 'skills') },
+    };
+    for (const [folder, content] of Object.entries(written)) {
+      mkdirSync(path.join(early, folder));
+      writeFileSync(path.join(early, folder, `${ACCOUNT_ID}.json`), JSON.stringify(content));
+    }
+    const files = createPortfolioFiles({ dir: early });
+    const { offers, marks } = BOOK;
+    expect(await files.book.get(account)).toEqual({ entries: BOOK.entries.map((entry) => ({ ...entry, ownedThen: 0 })), offers, marks });
+    const { version, accountId, ...use } = USE;
+    expect(await files.use.get(account)).toEqual({
+      ...use, items: Object.fromEntries(Object.entries(USE.items).map(([id, item]) => [id, { ...item, banked: null }])), save: { ...USE.save, skills: null },
+    });
+    // Nor was any of it taken for damage, of which a copy is kept.
+    for (const folder of Object.keys(written)) expect(readdirSync(path.join(early, folder))).toEqual([`${ACCOUNT_ID}.json`]);
+    rmSync(early, { recursive: true, force: true });
   });
 });

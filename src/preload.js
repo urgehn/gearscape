@@ -165,6 +165,8 @@ contextBridge.exposeInMainWorld('gearscape', {
     get: call(CHANNELS.portfolioGet),
     // One item of it, or one that was sold. payload: { key }, as in the view. → portfolioItem() of the same file | null.
     item: callWith(CHANNELS.portfolioItem),
+    // What RuneLite shows now is the main save of that account. payload: { accountId } → { ok: true } | { error: 'not-now' } | null.
+    ownSave: callWith(CHANNELS.portfolioOwnSave),
     // Each change names the account it is for: { accountId, … }. → { ok: true } | { error: code } | { ironman: true } |
     // null when another account is in use. record: { side: 'buy' | 'sell', itemId, quantity, price, day }, day
     // 'YYYY-MM-DD' or null; remove: { id }; count: { id, counted: 'auto' | 'yes' | 'no' };

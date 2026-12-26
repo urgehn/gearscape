@@ -37,7 +37,7 @@ async function refuse(ctx, problem) {
   if (Object.hasOwn(FIELDS, problem.field)) ctx.focus(FIELDS[problem.field]);
 }
 
-// One change of the records or the marks of item `key`, and the page as it is after it. field: where a refusal is said.
+// One change of the records or the marks of item `key`, null for one of the account, and the page as it is after it. field: where a refusal is said.
 // done(state): what follows from the change. focus: selectors, of which the first that is there gets the keyboard.
 async function change(ctx, event, method, asked, { key, field, done = () => {}, focus = [] }) {
   const { state } = ctx;
@@ -231,6 +231,10 @@ export const GEAR_ACTIONS = Object.freeze({
   },
 
   'gear-watch-on': (ctx) => saveSettings(ctx, { watch: true }),
+
+  // GearScape took what RuneLite shows for another save, and the player knows better. The notice goes with its button, so the
+  // keyboard goes on at the figure right above it.
+  'gear-own-save': (ctx, dataset, event) => change(ctx, event, 'ownSave', {}, { key: null, field: 'save', focus: [byId('gear-figure-idle')] }),
 
   // Stores what can be read. What cannot stays as it was typed, and says why.
   async 'gear-limits-apply'(ctx) {

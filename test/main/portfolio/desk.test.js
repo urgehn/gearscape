@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { toldKey } from '../../../src/shared/portfolio/alerts.js';
+import { toldKeys } from '../../../src/shared/portfolio/alerts.js';
 import { addDays } from '../../../src/shared/portfolio/days.js';
 import {
   CLAWS, GLOVES, M, NOW, RAPIER, RING, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WHIP, ago, bookOf, tradeOf, usedOf,
@@ -320,10 +320,22 @@ describe('one item', () => {
     expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave: false });
   });
 
-  it('says that RuneLite shows another save of the account', async () => {
+  it('says that RuneLite shows another save of the account, and whether that was told or guessed', async () => {
     const { desk, state } = full();
-    state.isOther = true;
-    expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', otherSave: true });
+    for (const isOther of ['told', 'guessed']) {
+      state.isOther = isOther;
+      expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', otherSave: isOther });
+    }
+  });
+
+  it('takes the word of the player for whose save it is, of an ironman too, and says where there is none to take it for', async () => {
+    for (const mode of ['main', 'ironman']) {
+      const { desk, state, claimSave } = full({ mode, unlocked: false });
+      expect(await desk.ownSave(ID)).toEqual({ ok: true });
+      expect(claimSave).toHaveBeenCalledExactlyOnceWith(ID);
+      state.canClaim = false;
+      expect(await desk.ownSave(ID)).toEqual({ error: 'not-now' });
+    }
   });
 });
 
@@ -334,7 +346,7 @@ describe('writing down what was bought and sold', () => {
     const { desk, files } = full({ unlocked: false });
 
     expect(await desk.record(ID, purchase)).toEqual({ ok: true });
-    expect(files.book.content.entries.at(-1)).toEqual({ ...purchase, id: 'n1', tax: 0, recordedAt: NOW, ofOwned: 1, counted: 'auto' });
+    expect(files.book.content.entries.at(-1)).toEqual({ ...purchase, id: 'n1', tax: 0, recordedAt: NOW, ofOwned: 1, ownedThen: 1, counted: 'auto' });
     expect((await desk.view(ID)).items['dragon claws'].cost).toMatchObject({ known: 1, total: 38 * M });
   });
 
@@ -353,6 +365,24 @@ describe('writing down what was bought and sold', () => {
     expect(await ofOwned({ itemId: RAPIER })).toBe(0);
     // The charged scythe is the same gear, and its price is known from My Trades.
     expect(await ofOwned({ itemId: SCYTHE_EMPTY })).toBe(0);
+  });
+
+  it('keeps how many were there when a purchase was typed, those on their way with them', async () => {
+    const book = bookOf(['buy', CLAWS, 1, 40 * M, ago(9)]);
+    // Another one lies bought in the Grand Exchange.
+    book.offers = [{ id: 'o1', slot: 0, side: 'buy', itemId: CLAWS, listed: 41 * M, total: 1, done: 1, spent: 41 * M, tax: 0, state: 'finished', at: NOW - MINUTE, lastAt: NOW - MINUTE, begun: true, inSlot: true, closedAt: null, counted: 'auto' }];
+    const { desk, files } = full({ held: { bank: [[SCYTHE], [CLAWS, 3]], inventory: [], equipment: [[WHIP]] }, book });
+    const kept = async (over) => {
+      expect(await desk.record(ID, { ...purchase, ...over })).toEqual({ ok: true });
+      const { ofOwned, ownedThen } = files.book.content.entries.at(-1);
+      return { ofOwned, ownedThen };
+    };
+    expect((await desk.view(ID)).items['dragon claws'].cost).toMatchObject({ known: 1, missing: 2, onTheWay: 1 });
+
+    expect(await kept()).toEqual({ ofOwned: 1, ownedThen: 4 });
+    expect(await kept({ quantity: 2 })).toEqual({ ofOwned: 1, ownedThen: 4 });
+    expect(await kept({ side: 'sell' })).toEqual({ ofOwned: 0, ownedThen: 0 });
+    expect(await kept({ itemId: RAPIER })).toEqual({ ofOwned: 0, ownedThen: 0 });
   });
 
   it('gives it to gear that only My Trades knows of where the account does not see that', async () => {
@@ -375,6 +405,17 @@ describe('writing down what was bought and sold', () => {
       accounts.get(ID).sections.bank.value.items = [{ id: CLAWS, qty: 1 }];
       expect(await cost(), String(day)).toMatchObject({ known: 1, missing: 0, total: 38 * M, realized: 11 * M, soldUnknown: 1 });
     }
+  });
+
+  // One of the two is lost, stands unsold in the Grand Exchange, or was sold on a phone.
+  it('keeps what was earned when one of them is out of sight', async () => {
+    const { desk, accounts } = full({ held: { bank: [[CLAWS, 2]], inventory: [], equipment: [] }, book: bookOf(['sell', CLAWS, 1, 40 * M, ago(5)]), trades: [] });
+    await desk.record(ID, { ...purchase, quantity: 2, price: 50 * M, day: null });
+    accounts.get(ID).sections.bank.value.items = [{ id: CLAWS, qty: 1 }];
+
+    const { items, totals } = await desk.view(ID);
+    expect(items['dragon claws'].cost).toMatchObject({ known: 1, total: 50 * M, unaccounted: 1, realized: null, soldUnknown: 1 });
+    expect(totals.realized).toBeNull();
   });
 
   it('is kept also where the days of use or My Trades cannot be read', async () => {
@@ -500,14 +541,15 @@ describe('what the player says of an item', () => {
 });
 
 describe('what the alerts may tell', () => {
-  // Claws that were worn once and not since.
-  const over = { settings: { alerts: true, moveGp: M }, use: usedOf({ [CLAWS]: { worn: [ago(38)] }, [SCYTHE]: {} }) };
+  // Claws that were worn once and not since, and a Scythe that is in use.
+  const over = { settings: { alerts: true, moveGp: M }, use: usedOf({ [CLAWS]: { worn: [ago(38)] }, [SCYTHE]: { worn: [ago(1)] } }) };
+  const kindsOf = (found) => found.flatMap(({ kinds }) => kinds);
   // → the kinds of what there is to tell a day later, once the prices of the day 30 days before that one are in.
   async function kindsNextDay({ desk, state }) {
     state.now += DAY;
     expect(await desk.notable(ID)).toBeNull();
     await settle();
-    return (await desk.notable(ID)).map(({ kind }) => kind);
+    return kindsOf(await desk.notable(ID));
   }
 
   it('is not known before the prices of then and now are there', async () => {
@@ -519,8 +561,8 @@ describe('what the alerts may tell', () => {
     expect(await desk.notable(ID)).toBeNull();
     state.latest = (await import('../../shared/portfolio/data.js')).prices;
     expect(await desk.notable(ID)).toEqual([
-      { key: 'scythe of vitur', name: 'Scythe of Vitur', kind: 'rise', gp: 100 * M, share: 0.25, value: 500 * M },
-      { key: 'dragon claws', name: 'Dragon claws', kind: 'idle', gp: null, share: null, value: 40 * M },
+      { key: 'scythe of vitur', name: 'Scythe of Vitur', kinds: ['rise'], gp: 100 * M, share: 0.25, value: 500 * M },
+      { key: 'dragon claws', name: 'Dragon claws', kinds: ['idle'], gp: null, share: null, value: 40 * M },
     ]);
   });
 
@@ -529,7 +571,7 @@ describe('what the alerts may tell', () => {
     needs.mockClear();
     for (const how of ['waiting', 'renewing', 'failed', 'off']) {
       state.needs = { ...NO_NEED, state: how, needs: null };
-      expect((await desk.notable(ID)).map(({ kind }) => kind), how).toEqual(['rise', 'idle']);
+      expect(kindsOf(await desk.notable(ID)), how).toEqual(['rise', 'idle']);
     }
     expect(needs).not.toHaveBeenCalled();
   });
@@ -560,7 +602,7 @@ describe('what the alerts may tell', () => {
     const { desk, files } = made;
     const [rise] = await desk.notable(ID);
 
-    await desk.told(ID, [toldKey(rise)]);
+    await desk.told(ID, toldKeys(rise));
     expect(files.use.content.told).toEqual({ 'rise:scythe of vitur': TODAY });
     expect(await desk.notable(ID)).toEqual([]);
     expect(await kindsNextDay(made)).toEqual(['idle']);
@@ -584,7 +626,7 @@ describe('what the alerts may tell', () => {
       state.now += days * DAY;
       await desk.notable(ID);
       await settle();
-      return (await desk.notable(ID)).map(({ kind }) => kind);
+      return kindsOf(await desk.notable(ID));
     };
     // So that the price is all there is to tell.
     state.settings = { ...state.settings, alertUnused: false };
@@ -616,15 +658,15 @@ describe('what the alerts may tell', () => {
 
   it('of the prices is told also where the records cannot be read, but not of gear the player may keep', async () => {
     const { desk, state } = await ready({ ...over, book: { ...bookOf(), marks: { [CLAWS]: { keep: true, cost: null } } } });
-    expect((await desk.notable(ID)).map(({ kind }) => kind)).toEqual(['rise']);
+    expect(kindsOf(await desk.notable(ID))).toEqual(['rise']);
     state.broken.book = 'EACCES';
-    expect((await desk.notable(ID)).map(({ kind }) => kind)).toEqual(['rise']);
+    expect(kindsOf(await desk.notable(ID))).toEqual(['rise']);
   });
 
   it('of the prices is told also where the days of use cannot be read', async () => {
     const { desk, state } = await ready(over);
     state.broken.use = 'newer-file';
-    expect((await desk.notable(ID)).map(({ kind }) => kind)).toEqual(['rise']);
+    expect(kindsOf(await desk.notable(ID))).toEqual(['rise']);
     await desk.told(ID, ['rise:scythe of vitur']);
     expect(await desk.notable(ID)).toEqual([]);
   });

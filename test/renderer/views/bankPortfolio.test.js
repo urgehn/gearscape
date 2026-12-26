@@ -114,7 +114,14 @@ describe('a card', () => {
 describe('the top of the page', () => {
   // Paid: 1.2M, 50M, 450M, 98M, 1.9M and 3.7M. Worth: 1.5M, 40M, 500M, 100M, 2M and 4M.
   it('keeps what was paid, what it is worth and the change together, with the number of items they are of', () => {
-    expect(paidLine(render(gearView()))).toBe('You paid 605M for 6 items. They are worth 648M now. +42.7M +7.1%, before tax.');
+    expect(paidLine(render(gearView()))).toBe('You paid 605M for 6 items. They are worth about 648M now. +42.7M +7.1%, an estimate before tax.');
+  });
+
+  // What was paid and what a sale earned are facts, and stand there as they are.
+  it('calls an estimate what comes from the market prices, and nothing else', () => {
+    for (const access of ['premium', 'free', 'ironman']) expect(plain(render(gearView({ access })))).toContain('An estimate: GP plus gear at wiki prices.');
+    expect(figure(render(gearView()), 'Earned by selling')).toEqual(['+3.32M', 'After tax']);
+    expect(plain(render(gearView(), { gearFilter: 'missing' }))).toContain('Webweaver bow Worth about 30M now');
   });
 
   it('says so where there are no prices, or nothing was written down yet', () => {
@@ -169,6 +176,18 @@ describe('the top of the page', () => {
     expect(render({ ...view, bank: { ...view.bank, sources } })).toContain('<div class="chip-row"><span class="chip chip-old"><span class="chip-label">Storage</span>');
   });
 
+  it('has the age of the prices beside that of the bank, for everyone, marked as old from a day on', () => {
+    const ages = (over) => [...render(gearView(over)).matchAll(/<span class="gear-age( is-old)?">([^<]*)<\/span>/g)].map(([, old, text]) => [text, old !== undefined]);
+    for (const access of ['premium', 'free', 'ironman']) expect(ages({ access }), access).toEqual([['Bank read 3 h ago', false], ['Prices from 2 min ago', false]]);
+    expect(ages({ bank: { pricesAt: NOW - DAY } })[1]).toEqual(['Prices from 1 d ago', false]);
+    expect(ages({ bank: { pricesAt: NOW - 9 * DAY } })[1]).toEqual(['Prices from 9 d ago', true]);
+    // Without any there is no age, and a notice says so.
+    expect(ages({ latest: null, past: null })).toEqual([['Bank read 3 h ago', false]]);
+    // Prices are there without a bank too, for what is worn.
+    const worn = gearView({ held: { equipment: [[WHIP]] } });
+    expect(render(worn)).toContain('<span class="gear-age">Prices from 2 min ago</span>');
+  });
+
   it('dates a bank of Quest Helper by when it changed, as that is all there is to know', () => {
     const view = gearView({ readAgo: OLD_BANK });
     const bankOf = { ...view.bank, sources: view.bank.sources.map((source) => (source.section === 'bank' ? { ...source, source: 'questhelper' } : source)) };
@@ -190,12 +209,31 @@ describe('the top of the page', () => {
     expect(status('ready', 'failed')).toBe("It could not be worked out which bosses need your gear, so there is nothing under Worth a look.");
   });
 
-  it('says once, and in a box, that RuneLite shows another save of this name', () => {
+  // The page while RuneLite shows another save of this name, or none that GearScape takes for one.
+  const elsewhere = (otherSave, state) => {
     const view = gearView(nothingNoted);
-    const markup = render({ ...view, watch: { ...view.watch, otherSave: true } });
-    expect(markup).toContain('<div class="gear-watch-line note-box">What RuneLite shows now looks like another save of this name, such as a League.');
+    return render({ ...view, watch: { ...view.watch, otherSave } }, state);
+  };
+
+  it('says once, and in a box, that RuneLite shows another save of this name', () => {
+    const markup = elsewhere('told');
+    expect(markup).toMatch(/<div class="gear-watch-line note-box"><span>What RuneLite shows now looks like another save of this name, such as a League\./);
     expect(plain(markup)).not.toContain('GearScape started noting');
-    expect(render({ ...view, watch: { ...view.watch, otherSave: false } })).not.toContain('League');
+    expect(elsewhere(false)).not.toContain('League');
+  });
+
+  it('lets the player say that it is the main save, but not where the hiscores said that it is not', () => {
+    const button = '<button type="button" class="btn btn-sm" id="gear-own-save" data-action="gear-own-save">This is my main save</button>';
+    expect(elsewhere('guessed')).toContain(button);
+    for (const otherSave of ['told', false]) expect(elsewhere(otherSave)).not.toContain('gear-own-save');
+  });
+
+  it('says beside that button that it could not be done, and still says it when the notice is gone', () => {
+    const state = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
+    const REFUSED = '<span class="form-error" role="alert">That can&#39;t be changed right now. Log in with RuneLite open, then try again.</span>';
+    expect(elsewhere('guessed', state)).toContain(`This is my main save</button>${REFUSED}</div>`);
+    expect(elsewhere(false, state)).toContain(REFUSED);
+    expect(count(elsewhere('guessed', state), 'role="alert"')).toBe(1);
   });
 
   it('has the line on the recording, with the way to turn it on', () => {
@@ -243,6 +281,8 @@ describe('the filters over the list', () => {
     expect(pill(markup, 'idle')).toBe('Not seen in use 2');
     expect(pill(markup, 'down')).toBe('Price down, 30 days 1');
     expect(pill(render(gearView(nothingNoted)), 'idle')).toBe('Not seen in use');
+    expect(pill(render(gearView({ access: 'free', ...nothingNoted })), 'look')).toBe('Worth a look');
+    expect(pill(render(gearView({ access: 'free', latest: null, past: null })), 'down')).toBe('Price down since bought');
     expect(pressed(markup)).toEqual(['all']);
   });
 
@@ -325,6 +365,11 @@ describe('gear that is no longer there', () => {
     const markup = render(gearView(), open);
     expect(markup).toContain('id="gear-past-armadyl-crossbow" data-action="gear-open" data-key="armadyl crossbow" data-from="past"');
     expect(plain(markup)).toContain('Armadyl crossbow Earned +3.32M after tax');
+  });
+
+  it('has a loss on it without the sign of a gain', () => {
+    const past = [{ key: 'x', itemId: 1, name: 'Bandos chestplate', image: null, realized: -900_000, soldUnknown: 0 }];
+    expect(plain(render({ ...gearView(), past }, open))).toContain('Bandos chestplate Earned -900K after tax');
   });
 
   it('says that it is not known what a sale without a purchase earned', () => {

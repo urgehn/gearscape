@@ -32,10 +32,11 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // bank(accountId): the Bank view of the engines. itemData(): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
-// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut, isOther: of the watch.
+// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut, isOther: of the watch, and
+// claimSave: its claim().
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, isOther, emit = () => {}, now = Date.now, wait = pause,
+  store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
 }) {
   const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
   const said = new Set(); // the files of which it was said that they cannot be read
@@ -140,6 +141,10 @@ export function createPortfolioDesk({
   // key: of a family. → portfolioItem() of view.js, null where the account neither has it nor has records of it.
   const item = (accountId, key) => answer(accountId, (given) => portfolioItem(given, key));
 
+  // The player says that the save RuneLite shows is that of the account. → { ok: true }, or { error: 'not-now' } where it shows none that
+  // this could be said of.
+  const ownSave = async (accountId) => ((await claimSave(accountId)) ? { ok: true } : { error: 'not-now' });
+
   // --- what the player changes ------------------------------------------------------------------
 
   // What stands in the way of a change, or undefined.
@@ -176,13 +181,15 @@ export function createPortfolioDesk({
     return change(accountId, (book, help) => work(book, index, help));
   }
 
-  // A purchase is stored with how many of the gear had no known price when it was typed: it is the price of those, as far as it goes.
+  // A purchase is stored with how many of the gear were there when it was typed, those on their way with them, and of how many of
+  // these no price was known: it is the price of those, as far as it goes.
   async function record(accountId, { side, itemId, quantity, price, day }) {
     const found = side === 'buy' && refusal(accountId) === undefined ? await gather(accountId, { withNeeds: false }) : null;
     return changeItem(accountId, itemId, { isTraded: true }, (book, index, { now: at, newId }) => {
       // By the records as they are by now.
-      const ofOwned = found === null ? 0 : portfolioItem({ ...found.given, book }, index.familyOf(itemId).key)?.cost?.missing ?? 0;
-      return addEntry(book, { side, itemId, quantity, price, day, ofOwned }, { now: at, id: newId() });
+      const owned = found === null ? null : portfolioItem({ ...found.given, book }, index.familyOf(itemId).key);
+      const { missing, onTheWay } = owned?.cost ?? { missing: 0, onTheWay: 0 };
+      return addEntry(book, { side, itemId, quantity, price, day, ofOwned: missing, ownedThen: (owned?.qty ?? 0) + onTheWay }, { now: at, id: newId() });
     });
   }
   const remove = (accountId, { id }) => change(accountId, (book) => removeEntry(book, id));
@@ -222,7 +229,7 @@ export function createPortfolioDesk({
     return worthTelling(portfolioNews({ ...given, use }), given.settings, toldBefore(use, accountId), given.today);
   }
 
-  // keys: toldKey() of what the player was told of. Where that cannot be written down it is known until GearScape closes. Never rejects.
+  // keys: toldKeys() of what the player was told of. Where that cannot be written down it is known until GearScape closes. Never rejects.
   async function told(accountId, keys) {
     const account = store.get(accountId);
     if (!account) return;
@@ -235,5 +242,5 @@ export function createPortfolioDesk({
     }
   }
 
-  return { view, item, record, remove, count, mark, notable, told };
+  return { view, item, ownSave, record, remove, count, mark, notable, told };
 }

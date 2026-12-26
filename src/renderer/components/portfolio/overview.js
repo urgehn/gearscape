@@ -2,10 +2,12 @@
 // lead to a filter, what is not known, how far the noting of use has come, and what may be worth a look.
 import { formatAge, formatGp, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
-import { ageText } from '../freshnessChip.js';
+import { ageText, isStale } from '../freshnessChip.js';
 import { itemIcon } from '../itemIcon.js';
+import { button } from '../trading/parts.js';
 import { adviceBadge, gearName, quantityOf } from './card.js';
 import { changeValue } from './change.js';
+import { problemAt } from './history.js';
 import { filterCounts, whyNoIdle, whyNoMissing } from './list.js';
 import { watchLine } from './words.js';
 
@@ -42,11 +44,11 @@ function totalValueLabel(bank) {
   return bank.complete === true && !(bank.unpricedCount > 0) ? 'Total value' : 'Value of known items';
 }
 
-// What stands under the sum: why there is none, or what it is made of and what it leaves out.
+// What stands under the sum: why there is none, or that it is an estimate, what it is made of and what it leaves out.
 function totalValueText(bank) {
   if (bank.dataAt === null) return 'Item data not available yet';
   if (bank.pricesAt === null) return 'Prices not available yet';
-  const text = 'GP plus gear at wiki prices';
+  const text = 'An estimate: GP plus gear at wiki prices';
   if (!(bank.unpricedCount > 0)) return text;
   return bank.unpricedCount === 1
     ? `${text}. 1 item without a price not included`
@@ -60,12 +62,17 @@ function fact(label, value, title = '') {
 
 export const isOldBank = (bank, now) => now - bank.at > OLD_BANK_DAYS * DAY_MS;
 
+const age = (text, isOld) => html`<span class="gear-age${isOld ? ' is-old' : ''}">${text}</span>`;
+
 // How old the bank is, by when it was read, or by when it changed where the source tells no more than that.
 function bankAge(bank, now) {
   if (bank === null) return '';
-  const age = ageText(bank.source, bank.at, now);
-  return html`<span class="gear-age${isOldBank(bank, now) ? ' is-old' : ''}">Bank ${age.startsWith('changed') ? age : `read ${age}`}</span>`;
+  const ago = ageText(bank.source, bank.at, now);
+  return age(`Bank ${ago.startsWith('changed') ? ago : `read ${ago}`}`, isOldBank(bank, now));
 }
+
+// How old the market prices are, wherever a figure comes from them. Without a connection those of days ago are still used.
+export const pricesAge = ({ pricesAt }, now, word = 'Prices') => (pricesAt === null ? '' : age(`${word} from ${formatAge(pricesAt, now)}`, isStale(pricesAt, now)));
 
 function worthOf({ bank }, now) {
   // Without item data nothing can be told apart as gear, so there is no count.
@@ -74,7 +81,7 @@ function worthOf({ bank }, now) {
     fact(totalValueLabel(bank), formatGp(bank.totalValue), bank.totalValue === null ? '' : `${formatNumber(bank.totalValue)} gp`)
   }${fact('GP', formatGp(bank.gp), bank.gp === null ? '' : `${formatNumber(bank.gp)} gp in coins and platinum tokens`)}${
     fact('Gear items', formatNumber(gearCount))
-  }${bankAge(sourceOf(bank, 'bank'), now)}</div><div class="bank-summary-note">${totalValueText(bank)} \u00b7 ${notGearText(bank.notGearCount)}</div></div>`;
+  }<span class="gear-ages">${bankAge(sourceOf(bank, 'bank'), now)} ${pricesAge(bank, now)}</span></div><div class="bank-summary-note">${totalValueText(bank)} \u00b7 ${notGearText(bank.notGearCount)}</div></div>`;
 }
 
 // --- what was paid --------------------------------------------------------------------------------
@@ -92,7 +99,7 @@ function paidText({ totals, ironman }) {
   }
   const begin = html`You paid ${amount(paid)} for ${itemsText(paidItems)}.`;
   if (worth === null) return html`<p class="gear-paid">${begin} What ${paidItems === 1 ? 'it is' : 'they are'} worth now isn't known without prices.</p>`;
-  return html`<p class="gear-paid">${begin} ${paidItems === 1 ? 'It is' : 'They are'} worth ${amount(worth)} now. ${changeValue(change)}, before tax.</p>`;
+  return html`<p class="gear-paid">${begin} ${paidItems === 1 ? 'It is' : 'They are'} worth about ${amount(worth)} now. ${changeValue(change)}, an estimate before tax.</p>`;
 }
 
 // --- the figures ----------------------------------------------------------------------------------
@@ -132,10 +139,13 @@ export function summary(view, now) {
 
 const box = (text) => html`<div class="note-box">${text}</div>`;
 
-function oldBankText(source, now) {
-  const age = formatAge(source.at, now);
-  const what = ageText(source.source, source.at, now) === age ? `Your bank was last read ${age}` : `Your bank last changed ${age}, as far as GearScape can tell`;
-  return `${what}. What you see may be out of date: open your bank in RuneLite.`;
+// The list and the page of an item both show what may have left the bank since.
+export function oldBank({ bank }, now) {
+  const source = sourceOf(bank, 'bank');
+  if (source === null || !isOldBank(source, now)) return '';
+  const ago = formatAge(source.at, now);
+  const what = ageText(source.source, source.at, now) === ago ? `Your bank was last read ${ago}` : `Your bank last changed ${ago}, as far as GearScape can tell`;
+  return box(`${what}. What you see may be out of date: open your bank in RuneLite.`);
 }
 
 // Worn and carried gear is unknown, and so is how it is used: the same plugin is missing for both, so one box asks for it.
@@ -144,14 +154,13 @@ const asksOnce = (view) => wornUnknown(view) && watchLine(view)?.needsPlugin ===
 
 export function notices(view, now) {
   const { bank, unread } = view;
-  const source = sourceOf(bank, 'bank');
   return [
-    source !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${BANK_UNKNOWN_TEXT}`),
+    sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${BANK_UNKNOWN_TEXT}`),
     wornUnknown(view) ? box(`${WORN_UNKNOWN_TEXT}${asksOnce(view) ? PLUGIN_USE_TEXT : ''}`) : '',
     bank.dataAt === null ? box(NO_ITEM_DATA_TEXT) : '',
     // Without item data there is nothing to price, and the notice above covers it.
     bank.dataAt !== null && bank.pricesAt === null ? box(NO_PRICE_DATA_TEXT) : '',
-    source !== null && isOldBank(source, now) ? box(oldBankText(source, now)) : '',
+    oldBank(view, now),
     ...unread.map((name) => box(UNREAD_TEXTS[name])),
   ];
 }
@@ -169,11 +178,14 @@ export function statusLine({ month, needs }) {
 }
 
 // How far the noting of use has come. Something the player can do about it stands in a box, the rest is said quietly.
-export function recording(view) {
+export function recording(view, state) {
   const line = watchLine(view);
-  if (line === null || asksOnce(view)) return '';
+  // That the save could not be made the main one. RuneLite may show another by now, or none, and the box be gone.
+  const refused = problemAt(state, null, 'save');
+  if (line === null || asksOnce(view)) return refused;
   const turnOn = line.canTurnOn ? html` <button type="button" class="link" id="gear-watch-on" data-action="gear-watch-on">Turn it on</button>` : '';
-  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}">${line.text}${turnOn}</div>`;
+  const claim = line.canClaim ? button('gear-own-save', 'This is my main save', { small: true }) : '';
+  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${claim}${refused}</div>`;
 }
 
 // --- worth a look ---------------------------------------------------------------------------------

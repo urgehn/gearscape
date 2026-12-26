@@ -14,7 +14,7 @@ const NO_SETUP = 'GearScape knows of no RuneLite setup with it.';
 // What useOf() answers. Without more: there since October, watched on 48 days since, seen in use on none.
 const use = (state, over) => ({
   state, lacks: state === 'unknown' ? 'stopped' : null, first: '2026-10-01', lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0,
-  watchedDays: 48, foughtDays: 31, windowWatched: 20, windowFights: 12, thin: false, seenBefore: false, bankReads: 40, ...over,
+  watchedDays: 48, foughtDays: 31, windowWatched: 20, windowFights: 12, thin: false, bankReads: 40, ...over,
 });
 const SALE = { sell: 10_000_000, tax: 200_000, net: 9_800_000, buyBack: 10_200_000, loss: 0.04, ageMs: DAY_MS / 24 };
 const need = (name, over) => ({ name, how: 'worn', wanted: null, ...over });
@@ -191,11 +191,11 @@ describe('the assessment, by the first rule that fits', () => {
   });
 
   it('asks about idle gear that was in a fight within 90 days', () => {
-    const fought = (lastFight) => advise({ use: use('idle', { lastFight, fightDays: 3, seenBefore: true }) });
+    const fought = (lastFight) => advise({ use: use('idle', { lastFight, fightDays: 3 }) });
     expect(fought('2026-09-27')).toMatchObject({ state: 'review', line: 'Not seen in use lately, but you had it in a fight on 27 Sep.' }); // 90 days
     expect(fought('2026-09-26').state).toBe('sell');
     // Worn is not fought with.
-    expect(advise({ use: use('idle', { lastWorn: '2026-11-01', wornDays: 1, seenBefore: true }) }).state).toBe('sell');
+    expect(advise({ use: use('idle', { lastWorn: '2026-11-01', wornDays: 1 }) }).state).toBe('sell');
   });
 
   it.each([
@@ -255,17 +255,17 @@ describe('the reasons', () => {
 
   it('count no day before it came back: then the last one is said', () => {
     // Brought to 6 fights until 20 Dec, sold, and there again since the 24th.
-    const back = use('often', { first: '2026-12-24', lastWorn: '2026-12-10', lastFight: '2026-12-20', seenBefore: true });
+    const back = use('often', { first: '2026-12-24', lastWorn: '2026-12-10', lastFight: '2026-12-20' });
     expect(advise({ use: back }).reasons[0]).toEqual({ good: true, text: 'Last seen with you in a fight on 20 Dec.' });
   });
 
   it('say when idle gear was last seen in use', () => {
-    const seen = use('idle', { lastWorn: '2025-11-20', lastFight: '2025-08-01', wornDays: 6, fightDays: 2, seenBefore: true });
+    const seen = use('idle', { lastWorn: '2025-11-20', lastFight: '2025-08-01', wornDays: 6, fightDays: 2 });
     expect(advise({ use: seen }).reasons[0]).toEqual({ good: false, text: 'Last seen worn on 20 Nov 2025. GearScape watched 20 of the last 30 days.' });
   });
 
   it('say so too while it is too early to judge', () => {
-    const early = use('unknown', { lacks: 'fights', windowFights: 1, lastWorn: '2026-11-01', wornDays: 3, seenBefore: true });
+    const early = use('unknown', { lacks: 'fights', windowFights: 1, lastWorn: '2026-11-01', wornDays: 3 });
     expect(advise({ use: early }).reasons[0]).toEqual({ good: null, text: 'Last seen worn on 1 Nov.' });
   });
 
@@ -414,7 +414,7 @@ describe('what is said of the days that were noted', () => {
 function* everyItem() {
   const uses = [
     use('worn', { lastWorn: TODAY, wornDays: 3 }), use('often', { lastFight: '2026-12-20', fightDays: 9 }), use('recent', { lastWorn: '2026-12-12', wornDays: 1 }), use('unknown', { lacks: 'new', first: '2026-12-20' }),
-    use('idle'), use('idle', { thin: true, windowWatched: 9 }), use('idle', { lastFight: '2026-10-20', fightDays: 2, seenBefore: true }),
+    use('idle'), use('idle', { thin: true, windowWatched: 9 }), use('idle', { lastFight: '2026-10-20', fightDays: 2 }),
   ];
   const lists = [null, [], [need('Vorkath')], [need('Vorkath', { wanted: 'planned' })], [need('Vorkath'), need('Zulrah'), need('Slayer')]];
   for (const inTrade of [true, false, null]) for (const mark of [null, { keep: true, cost: null }]) for (const qty of [1, 3]) for (const spent of [true, false])

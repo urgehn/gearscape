@@ -47,6 +47,9 @@ const DAY_SECONDS = 24 * 60 * 60;
 const CHARTED = [WHIP, FURY, BERSERKER_RING, ARCHERS_RING, GREATAXE, ROBETOP, ROBESKIRT, TRIDENT, GUTHANS_HELM, BANDOS_GODSWORD, 12924];
 
 const idsOf = (items) => items.map(({ id }) => id);
+const totalOf = (skills) => Object.values(skills).reduce((sum, xp) => sum + xp, 0);
+// → [{ id, qty }] of `bank` that are left there while one of each of `out` is worn or carried.
+const leftIn = (bank, out) => bank.map(({ id, qty }) => ({ id, qty: qty - out.filter((other) => other === id).length })).filter(({ qty }) => qty > 0);
 
 // today: the day of the run. → the content of the book (shared/portfolio/book.js)
 function recorded(book, { now, newId, today, isGear }) {
@@ -72,16 +75,17 @@ function recorded(book, { now, newId, today, isGear }) {
   return setMark(next, TRIDENT, { cost: 'drop' }).book;
 }
 
-// held: every id the account has. xp: its total experience. → the days of use (shared/portfolio/use.js)
-function used(use, { held, xp, today, isGear }) {
+// bank: [{ id, qty }], all the account has. skills: { [skill]: experience }. → the days of use (shared/portfolio/use.js)
+function used(use, { bank, skills, today, isGear }) {
   let next = use;
   for (let ago = WATCHED_DAYS; ago >= 1; ago -= 1) {
     const day = addDays(today, -ago);
     const worn = ago > GREATAXE_DAYS ? [GREATAXE, ...WORN.filter((id) => id !== WHIP)] : WORN;
-    next = observe(next, { day, worn, carried: CARRIED, fighting: ago % 2 === 0, held, bankDay: day }, { isGear });
+    const inBank = idsOf(leftIn(bank, [...worn, ...CARRIED]));
+    next = observe(next, { day, worn, carried: CARRIED, fighting: ago % 2 === 0, held: idsOf(bank), inBank, bankDay: day }, { isGear });
   }
   // Whose save it is, as the app would have noted it on the day before.
-  return setSave(next, { xp, day: addDays(today, -1), other: null, otherDay: null });
+  return setSave(next, { xp: totalOf(skills), day: addDays(today, -1), skills, other: null, otherDay: null });
 }
 
 // A trade of My Trades whose item was kept.
@@ -95,10 +99,8 @@ function traded(ledger, { newId, today }) {
 // What the plugin writes of the account at `now`: the items of `bank`, those worn and carried taken out of it, an offer
 // that is through, and a saved setup. Skills, quests, tasks and achievements are left out, so those of the account stay.
 function snapshotOf({ rsn, bank, xp, now }) {
-  const out = [...WORN, ...CARRIED];
   const container = (items) => ({ loaded: true, fromCache: false, lastSeenTimestamp: now, items: items.map((item, slot) => ({ slot, ...item })) });
   const single = (id) => ({ id, quantity: 1 });
-  const left = bank.map(({ id, qty }) => ({ id, quantity: qty - out.filter((other) => other === id).length })).filter(({ quantity }) => quantity > 0);
   return {
     schemaVersion: '1.3.0',
     rsn,
@@ -107,7 +109,7 @@ function snapshotOf({ rsn, bank, xp, now }) {
     accountTypeName: 'normal',
     world: 302,
     totalXp: xp,
-    bank: container(left),
+    bank: container(leftIn(bank, [...WORN, ...CARRIED]).map(({ id, qty }) => ({ id, quantity: qty }))),
     inventory: container(CARRIED.map(single)),
     equipment: container(WORN.map(single)),
     grandExchange: {
@@ -142,7 +144,7 @@ function yearOf(id, { high, low }, seconds) {
   };
 }
 
-const xpOf = ({ sections }) => Object.values(sections.skills.value).reduce((sum, { xp }) => sum + xp, 0);
+const skillsOf = ({ sections }) => Object.fromEntries(Object.entries(sections.skills.value).map(([name, { xp }]) => [name, xp]));
 
 // Writes what was paid for the gear of `account` and the days it was used into the profile `dir`: a file in portfolio/ and one
 // in gear-use/. account: as the account store has it. equipment, aliases: the values of those datasets.
@@ -152,7 +154,7 @@ export async function writeRecords(dir, { account, equipment, aliases, now }) {
   const today = dayOf(now);
   const files = createPortfolioFiles({ dir });
   await files.book.change(account, (book, { newId }) => ({ book: recorded(book, { now, newId, today, isGear }) }));
-  await files.use.change(account, (use) => ({ use: used(use, { held: idsOf(account.sections.bank.value.items), xp: xpOf(account), today, isGear }) }));
+  await files.use.change(account, (use) => ({ use: used(use, { bank: account.sections.bank.value.items, skills: skillsOf(account), today, isGear }) }));
 }
 
 // Writes the gear of `account` into the profile `dir`: those records, its trades in trades/, the snapshot under .runelite/, where a smoke run looks for RuneLite, and
@@ -165,7 +167,7 @@ export async function writeGear(dir, { account, equipment, aliases, prices, now 
 
   const runelite = exporterDir(defaultRuneliteDir(dir));
   await mkdir(runelite, { recursive: true });
-  await writeFile(path.join(runelite, `${account.rsn}.json`), JSON.stringify(snapshotOf({ rsn: account.rsn, bank: account.sections.bank.value.items, xp: xpOf(account), now })));
+  await writeFile(path.join(runelite, `${account.rsn}.json`), JSON.stringify(snapshotOf({ rsn: account.rsn, bank: account.sections.bank.value.items, xp: totalOf(skillsOf(account)), now })));
 
   await mkdir(path.join(dir, 'answers'), { recursive: true });
   await writeFile(path.join(dir, 'answers', '1h-past.json'), JSON.stringify(pastHour(prices)));

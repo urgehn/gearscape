@@ -4,7 +4,7 @@ import { CLAWS, M, SCYTHE, TODAY, ago, usedOf } from '../../shared/portfolio/dat
 import { ID, MINUTE, NO_NEED, settle, world } from './world.js';
 
 const OTHER = 'hash:2';
-// A Scythe that rose by 100M within 30 days, and claws that were worn once and not since.
+// A Scythe that rose by 100M within 30 days, and claws, neither of them seen in use lately: the claws were worn once.
 const HELD = { bank: [[SCYTHE], [CLAWS]], inventory: [], equipment: [] };
 const USE = usedOf({ [CLAWS]: { worn: [ago(38)] }, [SCYTHE]: {} });
 
@@ -53,9 +53,9 @@ describe('the alerts of the gear', () => {
     expect(notable).toHaveBeenCalledExactlyOnceWith(ID);
     expect(notify).toHaveBeenCalledExactlyOnceWith({
       title: '2 things about your gear',
-      body: 'Scythe of Vitur: up 25% in 30 days (+100M)\nDragon claws: not seen in use lately (40M)',
+      body: 'Scythe of Vitur: up 25% in 30 days, not seen in use lately (+100M)\nDragon claws: not seen in use lately (40M)',
     });
-    expect(files.use.content.told).toEqual({ 'rise:scythe of vitur': TODAY, 'idle:dragon claws': TODAY });
+    expect(files.use.content.told).toEqual({ 'rise:scythe of vitur': TODAY, 'idle:scythe of vitur': TODAY, 'idle:dragon claws': TODAY });
 
     await pass(29);
     expect(notable).toHaveBeenCalledTimes(1);
@@ -164,7 +164,7 @@ describe('the alerts of the gear', () => {
     expect(files.use.content.told).toEqual({});
     await pass(30);
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(Object.keys(files.use.content.told)).toHaveLength(2);
+    expect(Object.keys(files.use.content.told)).toHaveLength(3);
   });
 
   it('do not repeat themselves where the file cannot be written', async () => {

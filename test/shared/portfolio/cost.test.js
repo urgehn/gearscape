@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addEntry, emptyBook, seeOffers } from '../../../src/shared/portfolio/book.js';
 import { positionOf } from '../../../src/shared/portfolio/cost.js';
-import { timeOfDay } from '../../../src/shared/portfolio/days.js';
+import { addDays, timeOfDay } from '../../../src/shared/portfolio/days.js';
 import { addFill, closeTrade, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
 
 const M = 1_000_000;
@@ -12,13 +12,13 @@ const HOUR = 60 * 60 * 1000;
 // A moment of a day here: the hour of it, noon when left out.
 const at = (day, hour = 12) => timeOfDay(day, 'start') + hour * HOUR;
 
-// A typed record. more: what the player answered (counted), the day or time it was typed (typedOn), and of how many owned ones the
-// price was not known then (ofOwned).
+// A typed record. more: what the player answered (counted), the day or time it was typed (typedOn), of how many owned ones the
+// price was not known then (ofOwned), and how many there were (ownedThen), no more than these when left out.
 let lastId = 0;
 const nextId = () => `x${(lastId += 1)}`;
-function typed(side, quantity, price, day, { counted = 'auto', typedOn = TODAY, ofOwned = 0, id = nextId() } = {}) {
+function typed(side, quantity, price, day, { counted = 'auto', typedOn = TODAY, ofOwned = 0, ownedThen, id = nextId() } = {}) {
   const now = typeof typedOn === 'number' ? typedOn : at(typedOn);
-  const { entry } = addEntry(emptyBook(), { side, itemId: WHIP, quantity, price, day, ofOwned }, { now, id });
+  const { entry } = addEntry(emptyBook(), { side, itemId: WHIP, quantity, price, day, ofOwned, ownedThen }, { now, id });
   return { ...entry, counted };
 }
 
@@ -204,8 +204,13 @@ describe('positionOf: a price that is typed for the ones the player has', () => 
   it('counts what is on its way among those that are there', () => {
     // One is owned and priced, one was sold before, and another one stands in the slot: 1 + 1 + 1 against the 2 that were bought.
     const coming = seen('buy', 1, 110 * M, '2026-12-19', { inSlot: true });
-    expect(position({ entries: [priced(null, 1)], offers: [soldBefore, coming], owned: 1, heldSince: '2026-06-10' })).toMatchObject({
+    const given = { entries: [typed('buy', 1, 100 * M, null, { ofOwned: 1, ownedThen: 2 })], heldSince: '2026-06-10' };
+    expect(position({ ...given, offers: [soldBefore, coming], owned: 1 })).toMatchObject({
       known: 1, missing: 0, cost: 100 * M, onTheWay: 1, unaccounted: 0, realized: null, soldUnknown: 1,
+    });
+    // It is in the bank now.
+    expect(position({ ...given, offers: [soldBefore, { ...coming, inSlot: false }], owned: 2 })).toMatchObject({
+      known: 2, missing: 0, cost: 210 * M, onTheWay: 0, unaccounted: 0, realized: null, soldUnknown: 1,
     });
   });
 
@@ -229,6 +234,82 @@ describe('positionOf: a price that is typed for the ones the player has', () => 
     expect(position({ entries: [{ ...priced(null), counted: 'no' }], offers: [soldBefore], owned: 2 })).toMatchObject({ known: 0, missing: 2, realized: null, soldUnknown: 1 });
     const trades = [trade([['buy', 2, 100 * M, '2026-06-10']])];
     expect(position({ entries: [priced('2026-06-10')], trades, offers: [soldBefore], owned: 2 })).toMatchObject({ known: 1, missing: 1, realized: 17_600_000, sources: ['trade'] });
+  });
+});
+
+// One that is lost, stands unsold in the Grand Exchange or was sold on mobile is not among the owned ones any more. No record says so.
+describe('positionOf: what was earned, however many are left', () => {
+  const soldBefore = seen('sell', 1, 40 * M, '2026-12-01');
+  const two = typed('buy', 2, 50 * M, null, { typedOn: '2026-12-03', ofOwned: 2 });
+
+  it('stays unknown when one of those whose price was typed is out of sight', () => {
+    expect(position({ entries: [two], offers: [soldBefore], owned: 2 })).toMatchObject({ known: 2, cost: 100 * M, realized: null, soldUnknown: 1, unaccounted: 0 });
+    expect(position({ entries: [two], offers: [soldBefore], owned: 1 })).toMatchObject({ known: 1, cost: 50 * M, realized: null, soldUnknown: 1, unaccounted: 1 });
+    // It is sold for 60M, less 1.2M of tax and the 50M it cost.
+    const offers = [soldBefore, seen('sell', 1, 60 * M, '2026-12-10')];
+    expect(position({ entries: [two], offers, owned: 1 })).toMatchObject({ known: 1, cost: 50 * M, realized: 8_800_000, soldUnknown: 1, unaccounted: 0 });
+    expect(position({ entries: [two], offers, owned: 0 })).toMatchObject({ known: 0, cost: null, realized: 8_800_000, soldUnknown: 1, unaccounted: 1 });
+  });
+
+  // One was bought on the 1st and sold on the 5th, another one bought on the 10th. The page asks for one price.
+  describe('where the price of the one that was sold is typed first', () => {
+    const sold = seen('sell', 1, 120 * M, '2026-12-05');
+    const first = typed('buy', 1, 100 * M, '2026-12-01', { typedOn: '2026-12-12', ofOwned: 1 });
+    const second = typed('buy', 1, 80 * M, '2026-12-10', { typedOn: '2026-12-13', ofOwned: 0, ownedThen: 1 });
+
+    it('takes it for the one that is there until the other price is typed too', () => {
+      expect(position({ entries: [first], offers: [sold], owned: 1 })).toMatchObject({ known: 1, cost: 100 * M, realized: null, soldUnknown: 1 });
+      // 120M less 2.4M of tax less 100M.
+      for (const owned of [1, 0]) expect(position({ entries: [first, second], offers: [sold], owned })).toMatchObject({ known: owned, realized: 17_600_000, soldUnknown: 0, unaccounted: 1 - owned });
+      expect(position({ entries: [first, second], offers: [sold], owned: 1 }).cost).toBe(80 * M);
+    });
+
+    it('does not take that back when a trade beside it sells what it holds', () => {
+      // Two more were bought in My Trades on the 8th, at 90M: three were there when the prices were typed.
+      const entries = [{ ...first, ownedThen: 3 }, { ...second, ownedThen: 3 }];
+      const bought = ['buy', 2, 90 * M, '2026-12-08'];
+      expect(position({ entries, offers: [sold], trades: [trade([bought])], owned: 3 })).toMatchObject({ known: 3, cost: 260 * M, realized: 17_600_000, soldUnknown: 0 });
+      // They bring 100M each on the 18th, less 2M of tax: 16M more.
+      const after = trade([bought, ['sell', 2, 100 * M, '2026-12-18']]);
+      expect(position({ entries, offers: [sold], trades: [after], owned: 1 })).toMatchObject({ known: 1, cost: 80 * M, realized: 33_600_000, soldUnknown: 0 });
+    });
+  });
+
+  it('is known once the purchase of what was sold is typed, however many are left by then', () => {
+    const old = typed('buy', 1, 30 * M, '2024-12-10', { typedOn: '2026-12-08', ownedThen: 2 });
+    // 130M were paid for three, and one of them, for 43.3M on average, brought 39.2M after tax.
+    for (const owned of [2, 1, 0]) expect(position({ entries: [two, old], offers: [soldBefore], owned })).toMatchObject({ known: owned, soldUnknown: 0, unaccounted: 2 - owned, realized: 39_200_000 - 43_333_333 });
+  });
+
+  // Nobody saw it come, and the player does not remember the day: three are there now, and one was sold before.
+  it('is not changed by the price of one that came later', () => {
+    const later = (day) => typed('buy', 1, 70 * M, day, { typedOn: '2026-12-15', ofOwned: 1, ownedThen: 3 });
+    for (const day of [null, '2026-11-20', '2026-12-14']) {
+      expect(position({ entries: [two, later(day)], offers: [soldBefore], owned: 3 }), String(day)).toMatchObject({ known: 3, cost: 170 * M, realized: null, soldUnknown: 1 });
+    }
+  });
+
+  it('is known once every price is typed, whichever of them was typed first', () => {
+    // Bought at 100M and sold on the 5th; two more bought at 80M and at 70M. Of the two that are there none has a price.
+    const sold = seen('sell', 1, 120 * M, '2026-12-05');
+    const entries = [
+      typed('buy', 1, 100 * M, '2026-12-01', { typedOn: '2026-12-12', ofOwned: 1, ownedThen: 2 }),
+      typed('buy', 1, 80 * M, '2026-12-10', { typedOn: '2026-12-13', ofOwned: 1, ownedThen: 2 }),
+      typed('buy', 1, 70 * M, '2026-12-11', { typedOn: '2026-12-14', ofOwned: 0, ownedThen: 2 }),
+    ];
+    expect(position({ entries: entries.slice(0, 2), offers: [sold], owned: 2 })).toMatchObject({ known: 2, cost: 180 * M, realized: null, soldUnknown: 1 });
+    expect(position({ entries, offers: [sold], owned: 2 })).toMatchObject({ known: 2, cost: 150 * M, realized: 17_600_000, soldUnknown: 0 });
+  });
+
+  it('is not changed by a price without a day for one that is on its way', () => {
+    // One of unknown price is in the bank, one was sold before, and the price that is typed is that of the one in the slot.
+    const coming = seen('buy', 1, 50 * M, '2026-12-19', { inSlot: true });
+    const entries = [typed('buy', 1, 50 * M, null, { ofOwned: 1, ownedThen: 2 })];
+    const given = { entries, offers: [soldBefore, coming], heldSince: '2026-06-10' };
+    expect(position({ ...given, owned: 1 })).toMatchObject({ known: 0, missing: 1, onTheWay: 1, realized: null, soldUnknown: 1 });
+    // It was collected, and the bank was read.
+    const collected = { ...given, offers: [soldBefore, { ...coming, inSlot: false }], bankAt: at('2026-12-20') };
+    expect(position({ ...collected, owned: 2 })).toMatchObject({ known: 1, missing: 1, cost: 50 * M, onTheWay: 0, realized: null, soldUnknown: 1 });
   });
 });
 
@@ -778,6 +859,84 @@ describe('positionOf: typed, traded and seen together', () => {
   it('gives a sale the day it last grew', () => {
     const sold = seen('sell', 2, 400, '2026-12-05', { to: '2026-12-18' });
     expect(rowOf(position({ offers: [sold] }), sold)).toMatchObject({ day: '2026-12-18', at: at('2026-12-18'), tax: 8 });
+  });
+});
+
+// Histories nobody would think of, the same ones at every run. Each is of a hundred days, with records of all three kinds, some
+// with a price typed for ones that were owned, and prices so close together that some records are the same purchase.
+describe('positionOf: whatever is recorded', () => {
+  // mulberry32, a small generator that starts from a seed. → a number from 0 up to 1.
+  function numbersFrom(seed) {
+    let state = seed;
+    return () => {
+      state = (state + 0x6d2b79f5) | 0;
+      let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+      mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+      return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const START = '2026-09-01';
+
+  function historyFrom(random) {
+    const int = (low, high) => low + Math.floor(random() * (high - low + 1));
+    const chance = (part) => random() < part;
+    const side = () => (chance(0.6) ? 'buy' : 'sell');
+    const price = () => int(80, 130) * 1000 + int(0, 9);
+    const records = { entries: [], offers: [], trades: [] };
+    for (let count = int(3, 10); count > 0; count -= 1) {
+      const [day, quantity] = [int(0, 90), int(1, 3)];
+      const later = day + int(0, 10);
+      const kind = chance(0.5) ? 'typed' : ['seen', 'trade'][int(0, 1)];
+      if (kind === 'typed') {
+        const ofOwned = int(0, quantity);
+        const more = { typedOn: at(addDays(START, later), int(1, 23)), ofOwned, ownedThen: ofOwned + int(0, 3) };
+        records.entries.push(typed(side(), quantity, price(), chance(0.4) ? null : addDays(START, day), more));
+      } else if (kind === 'seen') {
+        const more = { to: addDays(START, later), begun: chance(0.7), inSlot: chance(0.3) };
+        records.offers.push(seen(side(), quantity, quantity * price() + int(0, quantity - 1), addDays(START, day), more));
+      } else {
+        const sale = ['sell', int(1, quantity), price(), addDays(START, later)];
+        records.trades.push(trade([['buy', quantity, price(), addDays(START, day)], ...(chance(0.5) ? [sale] : [])], { closed: chance(0.5) }));
+      }
+    }
+    return records;
+  }
+  const random = numbersFrom(20261226);
+  const histories = Array.from({ length: 400 }, () => historyFrom(random));
+
+  it('earned the same however many are owned, whenever the bank was read and whenever the first one was seen', () => {
+    const met = { earned: 0, unknown: 0, onTheWay: 0, theirs: 0 };
+    for (const records of histories) {
+      const { realized, soldUnknown } = position(records);
+      for (const owned of [0, 1, 2, 5, 30]) {
+        for (const bankAt of [null, at(addDays(START, 40))]) {
+          for (const heldSince of [null, addDays(START, 20), addDays(START, 70)]) {
+            const result = position({ ...records, owned, bankAt, heldSince });
+            expect({ realized: result.realized, soldUnknown: result.soldUnknown }).toEqual({ realized, soldUnknown });
+            if (result.onTheWay > 0) met.onTheWay += 1;
+          }
+        }
+      }
+      if (realized !== null) met.earned += 1;
+      if (soldUnknown > 0) met.unknown += 1;
+      const ofNone = records.entries.map((entry) => ({ ...entry, ofOwned: 0 }));
+      if (position({ ...records, entries: ofNone }).realized !== realized) met.theirs += 1;
+    }
+    // Or it would say nothing.
+    for (const [what, times] of Object.entries(met)) expect(times, what).toBeGreaterThan(40);
+  });
+
+  it('loses no gp: what was paid is in what is there, or in what was sold', () => {
+    let checked = 0;
+    for (const { entries, offers } of histories) {
+      const all = position({ entries, offers, owned: 1000 });
+      // A part of a record is a rounded part of its gp.
+      if (all.soldUnknown > 0 || all.history.some(({ counts, quantity }) => counts > 0 && counts < quantity)) continue;
+      const gpOf = (side) => all.history.filter((row) => row.side === side && row.counts > 0).reduce((sum, { total, tax }) => sum + total - tax, 0);
+      expect(gpOf('buy')).toBe((all.cost ?? 0) + gpOf('sell') - (all.realized ?? 0));
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThan(40);
   });
 });
 

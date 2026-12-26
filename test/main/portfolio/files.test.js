@@ -34,7 +34,7 @@ const newFiles = () => createPortfolioFiles({ dir, now: () => T0, newId: () => `
 
 // Books and uses made without the store.
 const bought = (book, id, itemId = WHIP) =>
-  addEntry(book, { side: 'buy', itemId, quantity: 1, price: 2_000_000, day: '2026-12-01' }, { now: T0, id }).book;
+  addEntry(book, { side: 'buy', itemId, quantity: 1, price: 2_000_000, day: '2026-12-01', ofOwned: 1, ownedThen: 3 }, { now: T0, id }).book;
 const seen = (day, fields = {}) => ({ day, worn: [WHIP], carried: [], fighting: true, held: [WHIP], bankDay: null, ...fields });
 const used = (use, day, fields) => observe(use, seen(day, fields), { isGear });
 
@@ -48,8 +48,8 @@ const FULL_BOOK = setMark(
   { keep: true },
 ).book;
 const FULL_USE = setSave(
-  markTold(used(emptyUse(), '2026-12-19', { held: [WHIP, BOW], bankDay: '2026-12-18' }), ['fall:whip'], '2026-12-19'),
-  { xp: 200_000_000, day: '2026-12-19', other: 5_000_000, otherDay: '2026-12-18' },
+  markTold(used(emptyUse(), '2026-12-19', { held: [WHIP, BOW], inBank: [BOW], bankDay: '2026-12-18' }), ['fall:whip'], '2026-12-19'),
+  { xp: 200_000_000, day: '2026-12-19', skills: { attack: 150_000_000, hitpoints: 50_000_000 }, other: 5_000_000, otherDay: '2026-12-18' },
 );
 
 // Everything the two stores have in common is asked of both.
@@ -86,7 +86,7 @@ const STORES = [
       fights: ['2026-12-10', '2026-12-19'],
       items: {
         ...FULL_USE.items,
-        [WHIP]: { first: '2026-12-10', gone: null, worn: ['2026-12-10', '2026-12-19'], fight: ['2026-12-10', '2026-12-19'], carried: [] },
+        [WHIP]: { first: '2026-12-10', gone: null, banked: null, worn: ['2026-12-10', '2026-12-19'], fight: ['2026-12-10', '2026-12-19'], carried: [] },
       },
     },
     damaged: [

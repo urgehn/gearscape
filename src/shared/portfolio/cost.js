@@ -29,7 +29,7 @@ const isSale = ({ side }) => side === 'sell';
 //   seenOn: the day that stands for it when it is matched, null for none.
 //   onTheWay: how many of those it stands for are on their way: in the Grand Exchange still, as far as is known.
 //   notYet: how many of these are surely not among the owned ones yet.
-//   ofOwned: of how many that were owned when it was typed it gives the price.
+//   ownedThen, ofOwned: how many were owned when it was typed, and of how many of these it gives the price.
 
 const dayAt = (ms) => {
   const day = dayOf(ms);
@@ -39,7 +39,7 @@ const dayAt = (ms) => {
 function rowOf(kind, { id, side, itemId, quantity, price, tax, counted }, { tradeId = null, total, day, at, ...rest }) {
   return {
     kind, id, tradeId, side, itemId, quantity, price, total, tax, day, at,
-    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0, ofOwned: 0,
+    counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0, ownedThen: 0, ofOwned: 0,
     key: [kind, tradeId, id].join(' '), ...rest,
   };
 }
@@ -53,7 +53,7 @@ function typedTime({ side, day, recordedAt }) {
 
 const typedRow = (entry) => rowOf('typed', entry, {
   total: entry.price * entry.quantity, day: entry.day, at: null,
-  time: typedTime(entry), order: entry.recordedAt, seenOn: entry.day ?? dayAt(entry.recordedAt), ofOwned: entry.ofOwned,
+  time: typedTime(entry), order: entry.recordedAt, seenOn: entry.day ?? dayAt(entry.recordedAt), ownedThen: entry.ownedThen, ofOwned: entry.ofOwned,
 });
 
 // A purchase counts when it was first seen, a sale when it last grew: so what it sold was there by then. What was
@@ -216,7 +216,7 @@ function heldParts({ held, kept, heldCost, keptCost }, buys) {
 // Where the units of a part are: not on their way, on their way, or that and surely not among the owned ones yet.
 const [HERE, ON_THE_WAY, NOT_YET] = [0, 1, 2];
 
-// A part as one for each place some of its units are at.
+// A part as one for each place some of its units are at, those that are here first.
 function splitPart({ row, units, gp }) {
   const parts = [];
   let [left, rest] = [units, gp];
@@ -231,19 +231,40 @@ function splitPart({ row, units, gp }) {
   return parts;
 }
 
-// A price that was typed for ones that were owned is theirs: they count from when it was typed, so that no sale from before
-// uses it up. What else the record holds counts as it does.
-function splitOwned(part) {
-  const { row, units, gp, place } = part;
-  const count = place === HERE ? Math.min(row.ofOwned, units) : 0;
-  if (count === 0) return [part];
-  const share = shareOf(gp, count, units);
-  const owned = { ...part, units: count, gp: share, enters: { ...row, time: row.order } };
-  return count === units ? [owned] : [owned, { ...part, units: units - count, gp: gp - share }];
-}
+// A typed row in the order of when it was typed.
+const onceTyped = (row) => ({ ...row, time: row.order });
 
 // The order parts go into the pool in.
-const byEntry = (a, b) => inOrder(a.enters ?? a.row, b.enters ?? b.row);
+const entryOf = (part) => part.enters ?? part.row;
+const byEntry = (a, b) => inOrder(entryOf(a), entryOf(b));
+
+// The parts, with those that a row prices for owned ones counting from when it was typed. What else the row holds counts
+// as it does.
+function splitOwned(parts, row) {
+  let left = row.ofOwned;
+  return parts.flatMap((part) => {
+    const units = part.row === row ? Math.min(left, part.units) : 0;
+    if (units === 0) return [part];
+    left -= units;
+    const owned = { ...part, units, gp: shareOf(part.gp, units, part.units), enters: onceTyped(row) };
+    return units === part.units ? [owned] : [owned, { ...part, units: part.units - units, gp: part.gp - owned.gp }];
+  });
+}
+
+// A price that was typed for owned ones is theirs where the records were short at that moment: more were there, or had been
+// sold, than had been bought by what is recorded now. They count from then on, so that no sale from before uses the price up.
+// parts: of the typed and the seen rows. fills: the rows of the trades.
+function pricedLater(parts, fills) {
+  const others = fills.map(ownPart);
+  const prices = [...new Set(parts.map(({ row }) => row))].filter(({ ofOwned }) => ofOwned > 0);
+  // From the newest to the oldest: ones that count from later on do not make up for what was short before.
+  return prices.sort((a, b) => b.order - a.order).reduce((all, row) => {
+    const then = onceTyped(row);
+    const until = [...all, ...others].filter((part) => inOrder(entryOf(part), then) <= 0);
+    const short = until.reduce((sum, part) => sum + (isSale(part.row) ? part.units : -part.units), row.ownedThen);
+    return short > 0 ? splitOwned(all, row) : all;
+  }, parts);
+}
 
 // Buys go into a pool, and a sale takes its share of the gp out at the average of that moment. What the pool
 // does not hold was bought without a record: its cost is not known, and it earns nothing here.
@@ -299,7 +320,8 @@ const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [fi
 //     many more were bought than are owned or were sold: those that are not in the bank yet, and those that are gone.
 //   cost, average: of the known ones; null where there is none. average is not rounded.
 //   realized: earned by selling, after tax, the sales inside a trade included; null while nothing was sold whose cost
-//     is known. soldUnknown: how many were sold without a known cost.
+//     is known. soldUnknown: how many were sold without a known cost. Both follow from the records alone: a copy that is
+//     lost, or stands unsold in the Grand Exchange, changes nothing of them.
 //   firstBought, lastBought, undated, sources: of the purchases that make up the known ones.
 //   history: every record, the newest first and the undated last. counts: how many of it count as its own, as the
 //     others stand in the record named in `same`. near: there is a record that may be the same one.
@@ -312,16 +334,11 @@ export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }
   const fills = traded.flatMap(({ buys, sells }) => [buys, sells]);
   matchAll(typed, fills, seen);
 
-  const parts = [
-    ...[...typed, ...seen].filter(({ counts }) => counts > 0).map(ownPart),
-    ...traded.flatMap(({ figures, buys }) => heldParts(figures, buys)),
-  ].flatMap(splitPart);
-  const unitsOf = (picks) => parts.reduce((sum, part) => sum + (picks(part) ? part.units : 0), 0);
-  const unitsFrom = (first) => unitsOf(({ place }) => place >= first);
-  // Whether some that are there or were sold have no record of their purchase. A price that was typed for the owned ones
-  // is then none of those that were sold before. Else a sale takes its share of all that was bought until then.
-  const isShort = owned + unitsFrom(ON_THE_WAY) + unitsOf(({ row }) => isSale(row)) > unitsOf(({ row }) => !isSale(row));
-  const all = pool((isShort ? parts.flatMap(splitOwned) : parts).toSorted(byEntry));
+  const own = [...typed, ...seen].filter(({ counts }) => counts > 0).map(ownPart).flatMap(splitPart);
+  const held = traded.flatMap(({ figures, buys }) => heldParts(figures, buys)).flatMap(splitPart);
+  const parts = [...pricedLater(own, fills.flat()), ...held];
+  const unitsFrom = (first) => parts.reduce((sum, { units, place }) => sum + (place >= first ? units : 0), 0);
+  const all = pool(parts.toSorted(byEntry));
 
   // Also where fewer are recorded than are owned: the owned ones may have no record at all, and what is surely not
   // among them yet says nothing of their price.

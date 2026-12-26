@@ -84,7 +84,7 @@ export const stretch = (from) => Array.from({ length: from + 1 }, (_, i) => ago(
 // the first of them unless told otherwise.
 export function usedOf(items, over = {}) {
   const days = stretch(40);
-  const noted = Object.entries(items).map(([id, item]) => [id, { first: ago(40), gone: null, worn: [], fight: [], carried: [], ...item }]);
+  const noted = Object.entries(items).map(([id, item]) => [id, { first: ago(40), gone: null, banked: null, worn: [], fight: [], carried: [], ...item }]);
   return { ...emptyUse(), days, fights: days, bankDays: days, items: Object.fromEntries(noted), ...over };
 }
 

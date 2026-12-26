@@ -114,7 +114,7 @@ const NO_PORTFOLIO_FILES = Object.freeze({
   use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
 });
 const NO_PAST_PRICES = Object.freeze({ ask: async () => false, held: () => null, state: () => 'failed' });
-const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, isOther: () => false });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, isOther: () => false, claim: async () => false });
 // Without one of these there is no telling where the gear of a bank is needed.
 const NEEDS_DATASETS = ['equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages'];
 // A build of the needs that failed fails again, so the next one waits this long.
@@ -596,7 +596,7 @@ function taskOfSetup(task, { activity, entry }) {
 // existing tests and the packaged smoke run build them. timeseries: createTimeseriesCache(), the price
 // history of one item; trades: createTrades(), what the player recorded; emit: sends an event to the
 // page. Only the two desks use those three.
-// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut, isOther } of
+// portfolioFiles: createPortfolioFiles(). pastPrices: createPastPrices(). gearWatch: { setupsOf, leftOut, isOther, claim } of
 // createGearWatch(), which asks these engines for isGear() in turn. now, waitImpl: the clock of the portfolio, and its (ms) → a
 // promise that resolves after that time.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
@@ -2256,7 +2256,7 @@ export function createEngines({
 
   const portfolio = createPortfolioDesk({
     store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades, past: pastPrices,
-    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, emit, now, wait: waitImpl,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, claimSave: gearWatch.claim, emit, now, wait: waitImpl,
   });
 
   return { portfolio, isGear, geTrading: desk.view, geTradingSeries: desk.series, geTradingRefusal: desk.refusal, trading: desk, bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel, progress, goal, quests, diaries, combat, questKnown, focusTargetKnown, focus, playstyle };

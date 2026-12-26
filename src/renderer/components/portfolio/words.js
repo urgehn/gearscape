@@ -124,12 +124,13 @@ const PROMISE = 'It stays on this computer.';
 const OTHER_SAVE = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
 
 // How far the noting has come: null when all is well, and where the file could not be read, which a notice says.
-// → { text, isQuiet: whether there is nothing to do about it, canTurnOn }
+// → { text, isQuiet: whether there is nothing to do about it, canTurnOn, needsPlugin, canClaim: whether the player can say that the
+//     save is the main one, where only GearScape took it for another and not the hiscores }
 export function watchLine({ watch, today, hasWorn }) {
   if (watch === null) return null;
   const { state, since, last, readyOn, leftOut } = watch;
-  const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin });
-  if (watch.otherSave) return line(OTHER_SAVE);
+  const line = (text, { isQuiet = false, canTurnOn = false, needsPlugin = false, canClaim = false } = {}) => ({ text, isQuiet, canTurnOn, needsPlugin, canClaim });
+  if (watch.otherSave !== false) return line(OTHER_SAVE, { canClaim: watch.otherSave === 'guessed' });
   if (state === 'off') return line('Noting which gear you use is turned off.', { isQuiet: true, canTurnOn: true });
   const blocks = (leftOut ?? []).map((block) => labelOf(BLOCKS, block));
   if (blocks.length > 0) {
@@ -160,6 +161,7 @@ const PROBLEMS = Object.freeze({
   full: 'There is no room for more records. Remove old ones first.',
   'newer-file': 'Your purchases were saved by a newer version of GearScape. Update GearScape to change them.',
   'not-saved': 'It could not be saved on this computer, so nothing was changed. Try again.',
+  'not-now': "That can't be changed right now. Log in with RuneLite open, then try again.",
   ironman: 'This is an ironman account now, so there is nothing to record.',
   'other-account': 'Another account is open now, so nothing was changed.',
 });

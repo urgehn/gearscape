@@ -110,7 +110,8 @@ The paid version is a one-time **$7** and unlocks:
 - **GE Trading**: what to flip on the Grand Exchange, your trades and their profit, and alerts. It isn't
   shown for ironmen.
 - The rest of Bank: how prices moved over 30 days, price charts, your purchases from My Trades, which
-  bosses need your gear, what may be worth selling, and alerts.
+  bosses need your gear, what may be worth selling, and alerts when a price moves or valuable gear
+  isn't seen in use.
 - Five more themes.
 
 Buy a key on [Gumroad](https://urge.gumroad.com/l/gearscape), paste it into Settings, and
@@ -133,16 +134,19 @@ Gumroad, to check a license key. It doesn't talk to the game, it never logs in a
 apart from that name your account data never leaves your computer.
 
 From the exporter's file, Bank reads your bank, inventory, worn gear and storage, your Grand Exchange
-offers, whether you're in a fight, your experience and world, and your saved setups. The experience,
-held against your hiscores, tells a League or a beta world apart from your own save.
+offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved
+setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a
+beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank.
 
 What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with a file for each account:
 
 - `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked.
-- `gear-use`: the days it saw your gear in use, only the days, never times or places. You can turn that off
-  under Limits at the bottom of Bank. The file also has the account's total experience and the day it was
-  last seen, and the same for a League or beta world, so the two aren't mixed up. Those are kept even with
-  the days turned off.
+- `gear-use`: the days you wore a piece or had it in a fight, only the days, never times or places. It also
+  has when GearScape first saw each piece, when it was gone, since when it's been in your bank, the days
+  GearScape could look, and what an alert told you and when. To keep a League or beta world apart from your
+  own save, it has your total experience, your experience in each skill and the day it was last seen, and
+  that other save's total and day. You can turn the days off under Limits at the bottom of Bank. With the
+  days turned off, only the experience and what alerts told you are still noted. What's there already stays.
 - `trades`: what you wrote down in GE Trading.
 
 To delete any of it, close GearScape, then delete the folder, or an account's file in it and the `.bak`

@@ -45,7 +45,7 @@ describe('what the answer holds, and for whom', () => {
     expect(view.bank).toBe(given.bank);
     expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, bankAgeMs: DAY_MS, unread: [] });
     expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [], otherSave: false });
-    expect(portfolioView({ ...given, leftOut: ['combat'], otherSave: true }).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave: true });
+    for (const otherSave of ['told', 'guessed']) expect(portfolioView({ ...given, leftOut: ['combat'], otherSave }).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave });
   });
 
   it('with premium an item has its cost, its price movement and what to make of it', () => {
@@ -217,6 +217,14 @@ describe('gear of which some was sold', () => {
     expect(costOf({ book })).toMatchObject({ known: 1, missing: 0, total: 40 * M, realized: 9 * M, soldUnknown: 0, onTheWay: 0 });
   });
 
+  // Three were bought at 40M and one of them was sold for 50M, 49M after tax. Then another one is lost.
+  it('is the same where one more is gone, which is said beside it', () => {
+    const book = bookOf(['buy', CLAWS, 3, 40 * M, ago(30)], ['sell', CLAWS, 1, 50 * M, ago(10)]);
+    const costWith = (qty) => viewOf({ bank: [[CLAWS, qty]], inventory: [], equipment: [] }, { book }).items['dragon claws'].cost;
+    expect(costWith(2)).toMatchObject({ known: 2, unaccounted: 0, realized: 9 * M, soldUnknown: 0 });
+    expect(costWith(1)).toMatchObject({ known: 1, unaccounted: 1, realized: 9 * M, soldUnknown: 0 });
+  });
+
   it('says of how many it is not known', () => {
     expect(costOf({ book: bookOf(['sell', CLAWS, 2, 50 * M, ago(20)]) })).toMatchObject({ known: 0, missing: 1, realized: null, soldUnknown: 2 });
   });
@@ -270,6 +278,13 @@ describe('gear that was not seen in use', () => {
     expect(Object.fromEntries(Object.entries(items).map(([key, item]) => [key, item.use.lacks]))).toMatchObject({
       'dragon arrow': 'spent', 'webweaver bow': 'wilderness', 'dragon pickaxe': 'skilling', 'dragon claws': 'new',
     });
+  });
+
+  it('says since when it lies in the bank, by the days that was read', () => {
+    const use = usedOf({ [CLAWS]: { banked: ago(12) }, [RING]: {} }, { bankDays: [ago(20), ago(12), ago(3), TODAY] });
+    const { items } = viewOf({ bank: [[CLAWS]], inventory: [[RING]] }, { use });
+    expect(items['dragon claws'].use).toMatchObject({ state: 'idle', bankedSince: ago(12), bankReads: 3 });
+    expect(items['berserker ring'].use).toMatchObject({ bankedSince: null, bankReads: 0 });
   });
 
   it('keeps for such gear what was seen of it', () => {

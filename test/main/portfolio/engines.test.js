@@ -431,10 +431,20 @@ describe('the engines without the parts of the portfolio', () => {
 describe('what the watch says of the newest snapshot', () => {
   it('reaches the page, for the account it is of', async () => {
     const other = { ...holding(), id: 'hash:2' };
-    const all = world({ accounts: [holding(), other], more: { gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []), isOther: (id) => id === 'hash:2' } } });
+    const all = world({ accounts: [holding(), other], more: { gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []), isOther: (id) => id === 'hash:2' && 'guessed' } } });
     await all.download();
     expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false });
-    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: true });
+    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: 'guessed' });
+  });
+
+  it('is corrected by the player there', async () => {
+    const claim = vi.fn(async (id) => id === 'hash:1');
+    const all = world({ more: { gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => 'guessed', claim } } });
+    expect(await all.portfolio.ownSave('hash:1')).toEqual({ ok: true });
+    expect(await all.portfolio.ownSave('hash:2')).toEqual({ error: 'not-now' });
+    expect(claim.mock.calls).toEqual([['hash:1'], ['hash:2']]);
+    // Without a watch there is nothing to correct.
+    expect(await world({ more: { gearWatch: undefined } }).portfolio.ownSave('hash:1')).toEqual({ error: 'not-now' });
   });
 });
 

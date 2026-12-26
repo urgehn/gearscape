@@ -10,6 +10,7 @@ import { adviseOn } from '../../../src/shared/portfolio/advice.js';
 import { BOOK_ERRORS, emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { changeOf } from '../../../src/shared/portfolio/trend.js';
+import { bookOf } from '../../shared/portfolio/data.js';
 import { HOUR, NOW, bankView, bankViewWithoutPrices, family, slots } from '../views/samples.js';
 import { TODAY, ago, gearView, portfolioOf, useOf as usedOn } from '../views/portfolioSamples.js';
 
@@ -94,7 +95,7 @@ describe('a day that is typed', () => {
 
 const USE = Object.freeze({
   state: 'unknown', lacks: null, first: ago(40), lastWorn: null, lastFight: null, wornDays: 0, fightDays: 0, watchedDays: 41, foughtDays: 41,
-  windowWatched: 30, windowFights: 30, thin: false, seenBefore: false, bankReads: 41, watchedSince: ago(40),
+  windowWatched: 30, windowFights: 30, thin: false, bankedSince: ago(40), bankReads: 41, watchedSince: ago(40),
 });
 const about = { today: TODAY, idleDays: 30, locations: ['bank'], wornOn: TODAY };
 const textOf = (use, more = {}) => useLine(use === null ? null : { ...USE, ...use }, { ...about, ...more }).text;
@@ -208,9 +209,10 @@ describe('the answer made by hand', () => {
 
 // --- the recording --------------------------------------------------------------------------------
 
+const off = { ...PORTFOLIO_DEFAULTS, watch: false };
+
 describe('the line on the recording', () => {
   const line = (use, over = {}) => watchLine(gearView({ ...(use === undefined ? {} : { use }), ...over }))?.text ?? null;
-  const off = { ...PORTFOLIO_DEFAULTS, watch: false };
 
   it('is left out when all is well', () => {
     expect(watchLine(gearView())).toBeNull();
@@ -247,11 +249,14 @@ describe('the line on the recording', () => {
 
   it('says in place of all else that RuneLite shows another save of this name', () => {
     const OTHER = 'What RuneLite shows now looks like another save of this name, such as a League. Nothing you buy or use there is noted, and the bank shown here may be from it.';
-    const elsewhere = (over) => {
+    const elsewhere = (over, otherSave = 'told') => {
       const view = gearView(over);
-      return watchLine({ ...view, watch: { ...view.watch, otherSave: true } });
+      return watchLine({ ...view, watch: { ...view.watch, otherSave } });
     };
     expect(elsewhere()).toMatchObject({ text: OTHER, isQuiet: false, canTurnOn: false, needsPlugin: false });
+    // Where the hiscores said so there is nothing to put right. Where GearScape only takes it to be another one the player knows better.
+    expect(elsewhere().canClaim).toBe(false);
+    expect(elsewhere({}, 'guessed')).toMatchObject({ text: OTHER, canClaim: true });
     // Purchases are noted there no more than use is, so it stands where the noting of use is off, or has stopped.
     expect(elsewhere({ settings: off }).text).toBe(OTHER);
     expect(elsewhere({ use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }).text).toBe(OTHER);
@@ -303,7 +308,25 @@ describe('the filters', () => {
     expect(filterCounts(gearView({ book: null, unread: ['book'] }))).toMatchObject({ look: null, missing: null });
     expect(filterCounts(gearView({ needs: null, states: { month: 'waiting', needs: 'waiting' }, past: null }))).toMatchObject({ look: null, down: null, up: null });
     // Without a price nothing can be judged, whoever asks.
-    for (const access of ['premium', 'free']) expect(filterCounts(gearView({ access, latest: null, past: null })), access).toMatchObject({ look: null, high: null });
+    for (const access of ['premium', 'free']) expect(filterCounts(gearView({ access, latest: null, past: null })), access).toMatchObject({ look: null, high: null, down: null, up: null });
+  });
+
+  // What nobody can say yet of the use of the gear, and why.
+  const UNSEEN = [
+    ['turned off', { settings: off }, "GearScape can't tell: noting is turned off."],
+    ['on its first day', { use: usedOn({}, { days: [TODAY], fights: [], bankDays: [TODAY] }) }, "GearScape can't tell yet: from 11 Nov."],
+    ['stopped for over a week', { use: usedOn({}, { days: [ago(40), ago(12)], fights: [ago(12)] }) }, "GearScape can't tell: nothing seen since 30 Sep."],
+  ];
+
+  it.each(UNSEEN)('have no number for what is worth a look while nothing is found and the noting is %s', (_, over, why) => {
+    const one = { held: { bank: [[13652]], inventory: [], equipment: [] }, ...over };
+    for (const view of [gearView({ access: 'free', ...over }), gearView({ access: 'free', ...one }), gearView(one)]) {
+      expect(filterCounts(view)).toMatchObject({ look: null, idle: null });
+      expect(noMatchText(view, { gearFilter: 'look' })).toBe(why);
+    }
+    // With premium a spare copy is found whether or not the use is known.
+    expect(filterCounts(gearView(over))).toMatchObject({ look: 1, idle: null });
+    expect(keysOf(gearView(over), { gearFilter: 'look' })).toEqual(['dragon claws']);
   });
 
   it('never call it nothing to look at while that is not known', () => {
@@ -329,7 +352,13 @@ describe('the filters', () => {
     // Claws alone, whose price is what it was.
     const claws = { held: { bank: [[13652]], inventory: [], equipment: [] }, book: emptyBook(), trades: [] };
     expect(noMatchText(gearView(claws), { gearFilter: 'down' })).toBe('The change over 30 days is known for 1 of 1 item. None of them fell by 1% or more.');
-    expect(noMatchText(gearView({ ...claws, access: 'free' }), { gearFilter: 'up' })).toBe('What you paid is known for 0 of 1 item. None of them rose by 1% or more.');
+    expect(noMatchText(gearView({ ...claws, access: 'free' }), { gearFilter: 'up' })).toBe("The change since bought isn't known for any of your gear.");
+    // Bought for 40M, which they are still worth.
+    expect(noMatchText(gearView({ ...claws, book: bookOf(['buy', 13652, 1, 40 * M, ago(9)]), access: 'free' }), { gearFilter: 'up' })).toBe('The change since bought is known for 1 of 1 item. None of them rose by 1% or more.');
+    // What was paid is known then all the same, so it is the price that is missing.
+    for (const access of ['premium', 'free']) {
+      for (const gearFilter of ['up', 'down']) expect(noMatchText(gearView({ access, latest: null, past: null }), { gearFilter }), access).toBe("GearScape can't tell: there are no prices yet.");
+    }
     expect(noMatchText(gearView({ ...claws, past: null, states: { month: 'waiting', needs: 'ready' } }), { gearFilter: 'up' })).toBe('The prices of 30 days ago are still loading.');
     const none = usedOn({}, { days: [TODAY], fights: [] });
     expect(noMatchText(gearView({ ...claws, use: none }), { gearFilter: 'idle' })).toBe("GearScape can't tell yet: from 11 Nov.");
@@ -384,7 +413,7 @@ describe('the order', () => {
 
 describe('a refused change', () => {
   it('has a sentence of its own for every code', () => {
-    const codes = [...BOOK_ERRORS, 'no-data', 'newer-file', 'not-saved', 'ironman', 'other-account', 'no-day'];
+    const codes = [...BOOK_ERRORS, 'no-data', 'newer-file', 'not-saved', 'not-now', 'ironman', 'other-account', 'no-day'];
     const texts = codes.map(problemText);
     expect(new Set(texts).size).toBe(codes.length);
     for (const text of texts) expect(text).toMatch(/^[A-Z].*\.$/);

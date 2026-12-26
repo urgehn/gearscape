@@ -11,6 +11,7 @@ import { adviceBadge, quantityOf } from './card.js';
 import { changeValue, earnedChange, gearLine } from './change.js';
 import { chartCard } from './chart.js';
 import { problemAt, recordsCard, sourceText } from './history.js';
+import { oldBank, pricesAge } from './overview.js';
 import { LOCATION_LABELS, SCOPE_TEXT, labelOf, shortDay, sinceText, useLine, useWhy, wornDay } from './words.js';
 
 const capital = (text) => `${text[0].toUpperCase()}${text.slice(1)}`;
@@ -39,13 +40,16 @@ function head(view, item, state) {
 }
 
 // --- the figures ----------------------------------------------------------------------------------
+//
+// What comes from a market price is called an estimate. What was paid and what a sale earned are facts.
 
 const unknown = html`<span class="is-unknown">Unknown</span>`;
 
-function worthStat({ qty, price, value }) {
+function worthStat({ bank }, { qty, price, value }, now) {
   const label = qty === 0 ? 'Price now' : 'Worth now';
   if (price === null) return stat(label, unknown, 'No market price is known');
-  return stat(label, exact(qty === 0 ? price : value), qty > 1 ? html`${exact(price)} each` : "At today's market price");
+  if (qty === 0) return stat(label, exact(price), pricesAge(bank, now));
+  return stat(label, exact(value), html`${qty > 1 ? html`${exact(price)} each. ` : ''}Estimate, ${pricesAge(bank, now, 'prices')}`);
 }
 
 const partOf = ({ cost, qty }) => (cost.known < qty ? `${formatNumber(cost.known)} of ${formatNumber(qty)}` : null);
@@ -60,9 +64,10 @@ function paidStat(item) {
 }
 
 function boughtStat(item) {
-  const { bought, cost, price } = item;
-  if (bought !== null) return stat('Since bought', changeValue(bought), partOf(item) === null ? 'Before tax' : `For ${partOf(item)}, before tax`);
-  return stat('Since bought', changeValue(null), cost?.known > 0 && price === null ? 'Needs a market price' : 'Needs a purchase price');
+  const { bought, mark, price } = item;
+  if (bought !== null) return stat('Since bought', changeValue(bought), `Estimate${partOf(item) === null ? '' : ` for ${partOf(item)}`}, before tax`);
+  // Without a market price no purchase can help, and gear nobody trades has none to write down.
+  return stat('Since bought', changeValue(null), price === null ? 'Needs a market price' : mark?.cost === 'drop' ? "You didn't buy it" : 'Needs a purchase price');
 }
 
 function monthStat({ month, price, qty }, state) {
@@ -71,20 +76,22 @@ function monthStat({ month, price, qty }, state) {
   return stat('30 days', changeValue(null), state === 'failed' ? 'The old prices could not be loaded' : price === null ? 'Needs a market price' : 'It was not traded 30 days ago');
 }
 
-// What selling it earned, or some of it; nothing where none was sold.
+// What selling it earned, or some of it; nothing where none was sold. A sale goes at the average of all that was bought until then:
+// where some of that is missing by now, "You paid" beside it is of the rest alone, and the two do not add up.
 function earnedStat({ cost }) {
-  const { realized, soldUnknown } = cost ?? { realized: null, soldUnknown: 0 };
+  const { realized, soldUnknown, unaccounted } = cost ?? { realized: null, soldUnknown: 0 };
   const label = 'Earned by selling';
   if (realized === null) return soldUnknown > 0 ? stat(label, unknown, `${formatNumber(soldUnknown)} sold, cost unknown`) : '';
   const tone = realized > 0 ? ' is-up' : realized < 0 ? ' is-down' : '';
-  return stat(label, html`<span class="gear-change${tone}" title="${formatNumber(realized)} gp">${realized > 0 ? '+' : ''}${formatGp(realized)}</span>`, soldUnknown > 0 ? `After tax. ${formatNumber(soldUnknown)} more sold, cost unknown` : 'After tax');
+  const notes = ['After tax', soldUnknown > 0 && `${formatNumber(soldUnknown)} more sold, cost unknown`, unaccounted > 0 && 'The cost is the average of all you bought, missing ones too'];
+  return stat(label, html`<span class="gear-change${tone}" title="${formatNumber(realized)} gp">${realized > 0 ? '+' : ''}${formatGp(realized)}</span>`, notes.filter((note) => note !== false).join('. '));
 }
 
-function figures(view, item) {
+function figures(view, item, now) {
   const rest = isGone(item)
     ? [earnedStat(item)]
     : [paidStat(item), boughtStat(item), view.premium ? monthStat(item, view.month) : '', earnedStat(item)];
-  return html`<div class="stats-grid gear-stats">${worthStat(item)}${view.ironman ? '' : rest}</div>`;
+  return html`<div class="stats-grid gear-stats">${worthStat(view, item, now)}${view.ironman ? '' : rest}</div>`;
 }
 
 // What one brings at once and what changing one's mind costs. A price is what the last one was sold for, not an offer.
@@ -116,12 +123,19 @@ function priceParts(view, item, state) {
 const factRow = (label, value, title = null) => html`<div class="gear-fact"><dt>${label}</dt> <dd${title === null ? '' : html` title="${title}"`}>${value}</dd></div> `;
 const dayFact = (label, day, today) => factRow(label, day === null ? 'Not seen yet' : capital(sinceText(day, today)), day === null ? null : dayWords(day));
 
+// How long it has lain in the bank without a break. Nothing for what was worn or carried when the bank was last read.
+function bankedFact({ bankedSince, bankReads }, today) {
+  if (bankedSince === null) return '';
+  const since = shortDay(bankedSince, today);
+  return factRow('In your bank', bankReads === 1 ? `When it was read on ${since}` : `On ${bankReads === 2 ? 'both' : `all ${bankReads}`} days it was read since ${since}`, dayWords(bankedSince));
+}
+
 function useFacts({ use }, today) {
   if (use === null || use.first === null) return '';
   return html`<dl class="gear-facts">${[
     dayFact('Last worn', use.lastWorn, today), dayFact('Last in a fight', use.lastFight, today),
     factRow('Days worn', `${use.wornDays} of ${use.watchedDays} watched`), factRow('Days in a fight', `${use.fightDays} of ${use.foughtDays} with a fight`),
-    factRow('First seen', shortDay(use.first, today), dayWords(use.first)),
+    factRow('First seen', shortDay(use.first, today), dayWords(use.first)), bankedFact(use, today),
   ]}</dl>`;
 }
 
@@ -160,6 +174,9 @@ function useCard(view, item) {
 
 // --- the assessment ------------------------------------------------------------------------------
 
+// Said on the page already: where GearScape did not look, with what needs the item, and that the bank is old, in the notice over the figures.
+const isOnPage = (text) => text === SCOPE_TEXT || text.startsWith('Your bank was last read');
+
 const VERDICTS = Object.freeze({ trade: 'In a trade', keep: 'Keep', unknown: "Can't tell" });
 const MARKS = new Map([[true, [' is-good', 'For keeping it', '\u2713']], [false, [' is-bad', 'Against keeping it', '!']]]);
 
@@ -180,10 +197,9 @@ function inShort(view, item) {
   if (use === null) return short(html`<p>Without the days you used it GearScape makes no assessment.</p>`);
   if (advice === null) return short(html`<p>GearScape assesses gear worth ${formatGp(view.settings.minValue)} or more.</p>`);
   const verdict = Object.hasOwn(VERDICTS, advice.state) ? html`<span class="badge badge-muted">${VERDICTS[advice.state]}</span>` : adviceBadge(view, advice);
-  // What speaks neither for nor against it stands right above, among the figures. Where GearScape did not look stands with what
-  // needs the item.
+  // What speaks neither for nor against it stands right above, among the figures.
   const reasons = advice.reasons.filter(({ good }) => good !== null);
-  const missing = advice.missing.filter((text) => text !== SCOPE_TEXT);
+  const missing = advice.missing.filter((text) => !isOnPage(text));
   return short(html`<p class="gear-verdict">${verdict} ${advice.line}</p>${reasons.length === 0 ? '' : html`<ul class="getrade-points">${reasons.map(reason)}</ul>`}${
     missing.length === 0 ? '' : html`<h3 class="gear-sub">What GearScape does not know</h3><ul class="gear-missing">${missing.map((text) => html`<li>${text}</li>`)}</ul>`
   }`);
@@ -194,5 +210,5 @@ export function itemPage(view, item, state) {
   const facts = [useCard(view, item), recordsCard(view, item, state)];
   // The assessment is what the page was opened for. Without premium it is a line on what premium adds, and that comes last.
   const below = view.premium ? [inShort(view, item), ...facts] : [...facts, inShort(view, item)];
-  return html`<div class="stack gear-page">${head(view, item, state)}${figures(view, item)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
+  return html`<div class="stack gear-page">${head(view, item, state)}${oldBank(view, state.now)}${figures(view, item, state.now)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
 }

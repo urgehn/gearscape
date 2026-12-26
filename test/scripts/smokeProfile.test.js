@@ -581,11 +581,13 @@ describe('smoke profile', () => {
     const { trades } = await createTrades({ dir: path.join(dir, 'trades') }).get(account);
     expect(trades).toMatchObject([{ itemId: 6737, name: 'Berserker ring', status: 'done', buys: [{ quantity: 1, price: 3_400_000 }], sells: [] }]);
 
-    // Forty days up to yesterday, with a fight on every second one. The archers ring was in use on none of them.
+    // Forty days up to yesterday, with a fight on every second one. The archers ring was in use on none of them and lay in the bank on
+    // each, as Dharok's greataxe did once the whip was worn in its place.
     const use = await files.use.get(account);
     expect([use.days.length, use.days[0], use.days.at(-1)]).toEqual([40, addDays(today, -40), addDays(today, -1)]);
     expect(use.fights).toHaveLength(20);
-    expect(use.items[6733]).toEqual({ first: addDays(today, -40), gone: null, worn: [], fight: [], carried: [] });
+    expect(use.items[6733]).toEqual({ first: addDays(today, -40), gone: null, banked: addDays(today, -40), worn: [], fight: [], carried: [] });
+    expect([4718, 4151].map((id) => use.items[id].banked)).toEqual([addDays(today, -35), null]);
     expect(use.items[4151].worn).toHaveLength(35);
 
     // The snapshot as the plugin writes it: the same gear, some of it worn and carried, and an offer for more. It
@@ -600,8 +602,10 @@ describe('smoke profile', () => {
     expect(snapshot.live.worn).toContain(4151);
     expect(snapshot.live.setups.map(({ name }) => name)).toEqual([SMOKE_SAVED_SETUP]);
     // It is the save the days are of.
-    const xp = Object.values(sectionValue(account, 'skills')).reduce((sum, skill) => sum + skill.xp, 0);
-    expect([snapshot.live.xp, use.save.xp]).toEqual([xp, xp]);
+    const skills = Object.fromEntries(Object.entries(sectionValue(account, 'skills')).map(([name, { xp }]) => [name, xp]));
+    const xp = Object.values(skills).reduce((sum, each) => sum + each, 0);
+    expect(snapshot.live.xp).toBe(xp);
+    expect(use.save).toEqual({ xp, day: addDays(today, -1), skills, other: null, otherDay: null });
   });
 
   it('smoke profile: brings invented prices of 30 days ago, and a year of them for the gear with a page of its own', async () => {
@@ -635,6 +639,9 @@ describe('smoke profile', () => {
     expect(view.totals).toMatchObject({ high: 7, missing: 3 });
     expect(['toxic blowpipe', "dharok's greataxe", "ahrim's robeskirt"].map((key) => view.items[key].cost.known)).toEqual([0, 0, 0]);
     expect(view.look.map(({ key }) => key)).toEqual(["dharok's greataxe"]);
+    // The snapshot is one more reading of the bank, and of the save the days are of.
+    expect(view.items[SMOKE_GEAR.idle].use).toMatchObject({ bankedSince: addDays(view.today, -40), bankReads: 41 });
+    expect(view.watch.otherSave).toBe(false);
     // Sold for 18,400,000 less 2 % tax, 368,000, after it was bought for 17,200,000.
     expect(view.past).toMatchObject([{ key: 'bandos godsword', realized: 832_000 }]);
     // Opening it asks for its price history, which the profile has: the steps of the page miss one that does not come.

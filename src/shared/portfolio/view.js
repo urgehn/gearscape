@@ -11,7 +11,8 @@
 //   skilling: Set of the names of skilling tools, in lower case,
 //   use: of use.js, book: of book.js, trades: [trade] of My Trades, each null where its file could not be read,
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
-//   otherSave: whether what RuneLite shows now is another save than the one of the account,
+//   otherSave: whether what RuneLite shows now is another save than the one of the account: false, 'told' where the hiscores said so,
+//     'guessed' where that is only what is remembered of the account, and the player may know better,
 //   past: { [id]: { high, low } } of 30 days ago | null,
 //   needs: Map(family key → [{ activityId, name, slayer, how, wanted }]) | null, unchecked: [boss name],
 //   states: { month, needs }: how far those two are. Needs that are 'renewing' are of the bank as it was,
@@ -20,18 +21,23 @@
 // What goes to the page, where null stands for what is not known, or not for this account:
 //
 // portfolioView(): {
-//   accountId, today, bank: the BankView itself, ironman, premium: whether what costs premium is in it, settings,
-//   watch: { state: 'off'|'never'|'started'|'ready'|'stopped', since, last, days, fights, readyOn: of watchOf(), leftOut: [block]|null, otherSave: boolean },
-//     null where the days of use could not be read,
+//   accountId, today, ironman, premium: whether what costs premium is in it, settings,
+//   bank: the BankView itself, with pricesAt: ms, when the prices behind every figure of now were fetched, also where they are a copy
+//     that an earlier run left; null while there are none,
+//   watch: { state: 'off'|'never'|'started'|'ready'|'stopped', since, last, days, fights, readyOn: of watchOf(), leftOut: [block]|null,
+//     otherSave: false|'told'|'guessed' }, null where the days of use could not be read,
 //   hasWorn: whether worn gear was ever read, items: { [family key]: an item, as below },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
 //   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', bankAgeMs, unread }
 // an item: { itemId: the id to record it by, value, high, spent, use, mark: { keep, cost }|null, cost, bought, month, advice: { state, about, line } }
 //   use: of useOf(), with more reasons in `lacks`: see judgeable(). judgedFrom() of use.js tells from which day on one that lacks 'new' can be judged.
+//     In it bankedSince: day, since when every reading of the bank had it there, null where the newest did not or none is noted,
+//     and bankReads: on how many days the bank was read since then, 0 with that null,
 //   cost: null for an ironman and where the records could not be read, else {
 //     known, missing: of how many owned ones it is known what they cost, and of how many not,
 //     onTheWay: how many more were bought in the Grand Exchange and lie there still, or were not in the bank yet when that was last read,
-//     unaccounted: how many more were bought and are gone without a sale, null while a container is unread,
+//     unaccounted: how many more were bought and are gone without a sale, null while a container is unread. A sale took the average of
+//       all that was bought until then, these included,
 //     total, average: paid for the known ones, null where there is none; average is not rounded,
 //     realized: earned by selling others, after tax, null while nothing was sold whose cost is known, soldUnknown: how many were sold without one,
 //     sources: ['typed'|'trade'|'offer'], inTrades: whether a copy bought in My Trades does not count, as that takes premium }

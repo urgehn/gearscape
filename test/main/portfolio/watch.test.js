@@ -124,12 +124,12 @@ describe('one snapshot', () => {
       // The bank was read when its section says, not when the snapshot was taken.
       bankDays: [YESTERDAY],
       items: {
-        [WHIP]: { first: TODAY, gone: null, worn: [TODAY], fight: [TODAY], carried: [] },
-        [TORSO]: { first: YESTERDAY, gone: null, worn: [], fight: [], carried: [TODAY] },
-        [BOW]: { first: TODAY, gone: null, worn: [], fight: [], carried: [] },
+        [WHIP]: { first: TODAY, gone: null, banked: null, worn: [TODAY], fight: [TODAY], carried: [] },
+        [TORSO]: { first: YESTERDAY, gone: null, banked: null, worn: [], fight: [], carried: [TODAY] },
+        [BOW]: { first: TODAY, gone: null, banked: YESTERDAY, worn: [], fight: [], carried: [] },
       },
       told: {},
-      save: { xp: XP, day: TODAY, other: null, otherDay: null },
+      save: { xp: XP, day: TODAY, skills: null, other: null, otherDay: null },
     });
   });
 
@@ -306,7 +306,7 @@ describe('recording turned off', () => {
     await see(T0, { offers: [buying(3)], fighting: true }, { sections: { bank: container(T0, BOW) } });
     expect(await offers()).toHaveLength(1);
     // Whose save it is has to be known for the offers too.
-    expect(await useOf()).toEqual({ ...emptyUse(), save: { xp: XP, day: TODAY, other: null, otherDay: null } });
+    expect(await useOf()).toEqual({ ...emptyUse(), save: { xp: XP, day: TODAY, skills: null, other: null, otherDay: null } });
   });
 
   it('keeps what was noted before, and notes again once it is turned on', async () => {
@@ -448,7 +448,154 @@ describe('another save under the same name', () => {
     // What its file under the name knew is kept when the two become one.
     await see(T0 + 5 * SECOND, {}, { account: NAMED });
     await see(T0 + 10 * SECOND, { xp: null });
-    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, other: null, otherDay: null });
+    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, skills: null, other: null, otherDay: null });
+  });
+});
+
+// Nobody is asked, or nobody answers. A League gives other skills than the ones the account had.
+describe('another save, by the skills the account had', () => {
+  const M = 1_000_000;
+  const MAGE = { attack: 40 * M, magic: 20 * M };
+  const own = (attack, magic, live) => ({ xp: attack + magic, skills: { attack, magic }, fighting: true, ...live });
+
+  it('is told by them after a restart, when it has more in all', async () => {
+    await see(T0, own(40 * M, 20 * M, { fighting: false }));
+    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, skills: MAGE, other: null, otherDay: null });
+    restart();
+    await see(T0 + 24 * HOUR, own(90 * M, 19 * M, { world: LEAGUE, offers: [buying(7)] }));
+    expect([await offers(), (await useOf()).fights, watch.isOther(HASH)]).toEqual([[], [], 'guessed']);
+    // On the evening after, the account passed what the League had then.
+    restart();
+    await see(T0 + 48 * HOUR, own(41 * M, 70 * M, { offers: [buying(3)] }));
+    expect(await offers()).toMatchObject([{ done: 3 }]);
+    expect(await useOf()).toMatchObject({ fights: ['2026-12-22'], save: { xp: 111 * M, skills: { attack: 41 * M, magic: 70 * M }, other: 109 * M } });
+  });
+
+  it('writes the skills with whatever else is written, and by themselves only once they are far behind or one of them fell', async () => {
+    const skillsAfter = async (seconds, attack, magic, hiscores = null) => {
+      forgetWrites();
+      await watch.seen({ ...MAIN, sections: {} }, snapshot(T0 + seconds * SECOND, own(attack, magic)), { hiscores });
+      return [written().length > 0, (await useOf()).save.skills];
+    };
+    await see(T0, own(40 * M, 20 * M));
+    for (let gained = 1; gained < 50; gained += 1) expect(await skillsAfter(gained, 40 * M + gained * 2000, 20 * M)).toEqual([false, MAGE]);
+    expect(await skillsAfter(60, 40 * M + 99_999, 20 * M)).toEqual([false, MAGE]);
+    expect(await skillsAfter(61, 40 * M + 100_000, 20 * M)).toEqual([true, { attack: 40_100_000, magic: 20 * M }]);
+    // The hiscores say that what was known is of another save, which has as much in all. Else it would be known again by
+    // that after a restart.
+    expect(await skillsAfter(62, 30_100_000, 30 * M, { xp: 60 * M, skills: { attack: 30 * M, magic: 30 * M }, at: T0 }))
+      .toEqual([true, { attack: 30_100_000, magic: 30 * M }]);
+  });
+
+  it('is written at once when the skills come or go', async () => {
+    await see(T0, own(40 * M, 20 * M));
+    await see(T0 + 5 * SECOND, own(40 * M, 20 * M, { skills: null }));
+    expect((await useOf()).save.skills).toBeNull();
+    await see(T0 + 10 * SECOND, own(40 * M, 20 * M));
+    expect((await useOf()).save.skills).toEqual(MAGE);
+  });
+});
+
+// The League was the first save GearScape ever saw, and the hiscores say nothing.
+describe('claim', () => {
+  const M = 1_000_000;
+  const league = (live) => ({ xp: 80 * M, skills: { attack: 79 * M, magic: M }, world: LEAGUE, worn: [BOW], fighting: true, ...live });
+  const main = (live) => ({ xp: 60 * M, skills: { attack: 40 * M, magic: 20 * M }, fighting: true, ...live });
+  const NEXT = T0 + 24 * HOUR;
+  const NEXT_DAY = '2026-12-21';
+
+  beforeEach(async () => {
+    await see(T0, league());
+    restart();
+  });
+
+  it('takes the newest snapshot for the account, with all it shows', async () => {
+    const sections = { bank: container(NEXT, TORSO), equipment: container(NEXT, WHIP) };
+    await see(NEXT, main({ offers: [buying(3)] }), { sections });
+    expect([watch.isOther(HASH), await offers()]).toEqual(['guessed', []]);
+
+    expect(await watch.claim(HASH)).toBe(true);
+    expect(watch.isOther(HASH)).toBe(false);
+    expect(await offers()).toMatchObject([{ slot: 0, itemId: WHIP, done: 3 }]);
+    expect(await useOf()).toMatchObject({
+      fights: [TODAY, NEXT_DAY], bankDays: [NEXT_DAY],
+      items: { [WHIP]: { first: NEXT_DAY, fight: [NEXT_DAY] }, [TORSO]: { first: NEXT_DAY, banked: NEXT_DAY } },
+      save: { xp: 60 * M, day: NEXT_DAY, skills: { attack: 40 * M, magic: 20 * M }, other: 80 * M, otherDay: TODAY },
+    });
+  });
+
+  it('holds from then on, also after a restart, and keeps the League out', async () => {
+    await see(NEXT, main());
+    await watch.claim(HASH);
+    await see(NEXT + 5 * SECOND, main({ offers: [buying(1)] }));
+    expect(await offers()).toMatchObject([{ done: 1, begun: false }]);
+    restart();
+    await see(NEXT + 24 * HOUR, main({ offers: [buying(2)] }));
+    expect(await offers()).toMatchObject([{ done: 2 }]);
+    await see(NEXT + 26 * HOUR, league({ xp: 90 * M, skills: { attack: 85 * M, magic: 5 * M }, offers: [buying(9, { slot: 5 })] }));
+    expect(watch.isOther(HASH)).toBe('guessed');
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it('works where the snapshots name no skills, and is written at once when both saves have about as much', async () => {
+    const total = (xp, live) => ({ xp, fighting: true, ...live });
+    await see(T0 + HOUR, total(80 * M + 50_000, { world: LEAGUE }));
+    await see(T0 + 2 * HOUR, total(80 * M));
+    expect(await watch.claim(HASH)).toBe(true);
+    restart();
+    await see(T0 + 3 * HOUR, total(80 * M + 10));
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+
+  it('does nothing where the hiscores told, where the snapshot is the account already, or where none was seen', async () => {
+    expect(await watch.claim(HASH)).toBe(false);
+    await see(NEXT, main(), said(NEXT - MINUTE, 60 * M, { attack: 40 * M, magic: 20 * M }));
+    expect(await watch.claim(HASH)).toBe(false);
+    await see(NEXT + HOUR, league(), said(NEXT - MINUTE, 60 * M, { attack: 40 * M, magic: 20 * M }));
+    const before = await useOf();
+    expect(watch.isOther(HASH)).toBe('told');
+    expect(await watch.claim(HASH)).toBe(false);
+    expect(await useOf()).toBe(before);
+    expect(watch.isOther(HASH)).toBe('told');
+  });
+
+  it('is taken back by the hiscores when they answer later', async () => {
+    // The player was wrong: it is the League that is on screen.
+    await see(NEXT, main());
+    await watch.claim(HASH);
+    await see(NEXT + HOUR, league());
+    expect(await watch.claim(HASH)).toBe(true);
+    const hiscores = said(NEXT + HOUR, 60 * M, { attack: 40 * M, magic: 20 * M });
+    await see(NEXT + 2 * HOUR, league(), hiscores);
+    expect(watch.isOther(HASH)).toBe('told');
+    await see(NEXT + 3 * HOUR, main(), hiscores);
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+
+  // The skills are turned off in the plugin, so the total of the hiscores alone does not decide.
+  it('is not undone by hiscores that leave it open', async () => {
+    const hiscores = said(NEXT + HOUR, 62 * M);
+    await see(NEXT, { xp: 62 * M });
+    expect(await watch.claim(HASH)).toBe(true);
+    await see(NEXT + 2 * HOUR, league({ xp: 81 * M, skills: null, offers: [buying(9)] }), hiscores);
+    expect(watch.isOther(HASH)).toBe('guessed');
+    expect(await offers()).toEqual([]);
+  });
+
+  it('waits for the snapshot that is being gone through, and goes by that one', async () => {
+    const seen = see(NEXT, main({ offers: [buying(3)] }));
+    const claimed = watch.claim(HASH);
+    await seen;
+    expect(await claimed).toBe(true);
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it('is of the last snapshot that says its experience', async () => {
+    await see(NEXT, main({ offers: [buying(3)] }));
+    await see(NEXT + 5 * SECOND, main({ xp: null, skills: null, offers: null }));
+    expect(await watch.claim(HASH)).toBe(true);
+    expect((await useOf()).save).toMatchObject({ xp: 60 * M });
+    expect(await offers()).toHaveLength(1);
   });
 });
 
@@ -521,7 +668,7 @@ describe('another save, by the hiscores', () => {
     await see(T0 + 5 * SECOND, { xp: 60 * M }, hiscores);
     await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE }, hiscores);
     await see(T0 + 2 * HOUR, { xp: 60 * M }, hiscores);
-    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, other: 5 * M, otherDay: TODAY });
+    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, skills: null, other: 5 * M, otherDay: TODAY });
   });
 
   // Without them and without the skills the League is told from the account by its last total alone, and may be mistaken.
@@ -535,7 +682,7 @@ describe('another save, by the hiscores', () => {
     // On mobile the account passed the League, which it is nearer to now. It stays in one world.
     await at(60, 151_100_000);
     await at(61, 151_200_000);
-    expect(watch.isOther(HASH)).toBe(true);
+    expect(watch.isOther(HASH)).toBe('guessed');
     // It logged out, and they know it. A moment later it is back in the same world.
     await at(80, 151_300_000, said(T0 + 75 * MINUTE, 151_200_000));
     expect(watch.isOther(HASH)).toBe(false);
@@ -543,16 +690,24 @@ describe('another save, by the hiscores', () => {
 });
 
 describe('isOther', () => {
-  it('says whether the newest snapshot was taken for another save', async () => {
+  it('says whether the newest snapshot was taken for another save, by what is remembered', async () => {
     expect(watch.isOther(HASH)).toBe(false);
     await see(T0);
     expect(watch.isOther(HASH)).toBe(false);
     await see(T0 + HOUR, { xp: 5, world: LEAGUE });
-    expect([watch.isOther(HASH), watch.isOther(IRON.id)]).toEqual([true, false]);
+    expect([watch.isOther(HASH), watch.isOther(IRON.id)]).toEqual(['guessed', false]);
     // One without experience says nothing of it.
     await see(T0 + HOUR + SECOND, { xp: null, world: LEAGUE });
-    expect(watch.isOther(HASH)).toBe(true);
+    expect(watch.isOther(HASH)).toBe('guessed');
     await see(T0 + 2 * HOUR);
+    expect(watch.isOther(HASH)).toBe(false);
+  });
+
+  it('says so where the hiscores told', async () => {
+    const hiscores = said(T0 - HOUR, XP);
+    await see(T0, { xp: 5, world: LEAGUE }, hiscores);
+    expect(watch.isOther(HASH)).toBe('told');
+    await see(T0 + HOUR, {}, hiscores);
     expect(watch.isOther(HASH)).toBe(false);
   });
 
@@ -599,7 +754,7 @@ describe('what it costs', () => {
     expect((await useOf()).save.xp).toBe(XP + 100_002);
     // The day either save was last read counts for as much.
     await see(T0 + 24 * HOUR, { xp: XP + 100_003, worn: null });
-    expect((await useOf()).save).toEqual({ xp: XP + 100_003, day: '2026-12-21', other: null, otherDay: null });
+    expect((await useOf()).save).toEqual({ xp: XP + 100_003, day: '2026-12-21', skills: null, other: null, otherDay: null });
     await see(T0 + 25 * HOUR, { xp: 5, world: LEAGUE });
     forgetWrites();
     await see(T0 + 26 * HOUR, { xp: 6, world: LEAGUE });
@@ -847,11 +1002,11 @@ describe('a file as the plugin writes it', () => {
       fights: [day],
       bankDays: [dayOf(json.bank.lastSeenTimestamp)],
       items: {
-        [DEFENDER]: { first: day, gone: null, worn: [day], fight: [day], carried: [] },
-        [WHIP]: { first: day, gone: null, worn: [], fight: [], carried: [] }, // in the bank
+        [DEFENDER]: { first: day, gone: null, banked: null, worn: [day], fight: [day], carried: [] },
+        [WHIP]: { first: day, gone: null, banked: dayOf(json.bank.lastSeenTimestamp), worn: [], fight: [], carried: [] }, // in the bank
       },
       told: {},
-      save: { xp: 29432116, day, other: null, otherDay: null },
+      save: { xp: 29432116, day, skills: parsed.live.skills, other: null, otherDay: null },
     });
   });
 });

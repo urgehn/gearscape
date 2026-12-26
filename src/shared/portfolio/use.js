@@ -2,15 +2,17 @@
 // `today` and every day are arguments, and nothing given is changed in place.
 //
 //   { days, fights, bankDays: [day],     with a complete reading, with a fight in one, with the bank read
-//     items: { [id]: { first: day, gone: day|null, worn: [day], fight: [day], carried: [day] } },
-//     told: { [key]: day },                        what an alert told, and when last
-//     save: { xp, day, other, otherDay } | null }  see save.js
+//     items: { [id]: { first: day, gone: day|null, banked: day|null, worn: [day], fight: [day], carried: [day] } },
+//     told: { [key]: day },                                what an alert told, and when last
+//     save: { xp, day, skills, other, otherDay } | null }  see save.js
 //
 // first: since when the item is there: the day GearScape first saw it anywhere, or saw it again after it was gone.
-// gone: the first day it was missed, null while it is there. fight: worn in a fight. carried: in the inventory in
-// a fight. Every list of days is sorted, holds a day once, and keeps the newest KEPT_DAYS.
+// gone: the first day it was missed, null while it is there. banked: the first of the bank readings in a row that had
+// it in the bank, null while the newest did not. fight: worn in a fight. carried: in the inventory in a fight. Every
+// list of days is sorted, holds a day once, and keeps the newest KEPT_DAYS.
 
 import { addDays, daysBetween, isDay } from './days.js';
+import { sameSkills } from './save.js';
 
 export const USE_VERSION = 1;
 export const KEPT_DAYS = 400;
@@ -72,12 +74,13 @@ const withDay = (days, day) => (days.includes(day) ? days : mergeDays(days, [day
 // --- noting ---------------------------------------------------------------------------------------
 
 // One reading of the account. worn, carried: the ids in worn gear and in the inventory, null unless read
-// live. fighting: null where the reading does not say. held: every id in any container. bankDay: the day the
-// bank was read, or null. bankIsLive: false where this reading has not the bank as it is now, but an older copy or none.
+// live. fighting: null where the reading does not say. held: every id in any container. inBank: those in the bank, null
+// where the reading has none. bankDay: the day the bank was read, or null. bankIsLive: false where this reading has not
+// the bank as it is now, but an older copy or none.
 // A part of a reading still shows the use of what is in it. Yet only a complete one makes the day a
 // watched one, and a fight one that counts: a fight whose gear was not seen says nothing about the rest. And only
 // a complete one with the bank as it is can tell that gear is gone: an older copy may be the bank of another save.
-export function observe(use, { day, worn, carried, fighting, held, bankDay, bankIsLive = true }, { isGear }) {
+export function observe(use, { day, worn, carried, fighting, held, inBank = null, bankDay, bankIsLive = true }, { isGear }) {
   const complete = worn !== null && carried !== null && fighting !== null;
   const [onBody, inBag] = [new Set(worn ?? []), new Set(carried ?? [])];
   const seen = new Set([...held, ...onBody, ...inBag]);
@@ -85,17 +88,18 @@ export function observe(use, { day, worn, carried, fighting, held, bankDay, bank
   for (const id of seen) {
     const known = items[id];
     if (known === undefined && !isGear(id)) continue;
-    const item = known ?? { first: day, gone: null, worn: [], fight: [], carried: [] };
+    const item = known ?? { first: day, gone: null, banked: null, worn: [], fight: [], carried: [] };
     // Back after some days, it is not judged by those it was away. Gone for a part of a day, it was not away.
     const first = item.gone === null || item.gone === day ? earlier(item.first, day) : day;
     // What first shows up in the inventory during a fight is loot, and no gear that was brought along.
     const inUse = { worn: onBody.has(id), fight: fighting && onBody.has(id), carried: fighting && inBag.has(id) && first < day };
     const lists = ITEM_LISTS.map((list) => [list, inUse[list] ? withDay(item[list], day) : item[list]]);
-    items[id] = orSame(item, { first, gone: null, ...Object.fromEntries(lists) });
+    items[id] = orSame(item, { ...item, first, gone: null, ...Object.fromEntries(lists) });
   }
   if (complete && bankIsLive && bankDay === day) {
     for (const [id, item] of Object.entries(items)) if (item.gone === null && !seen.has(Number(id))) items[id] = { ...item, gone: day };
   }
+  if (inBank !== null && bankDay !== null) noteBanked(items, new Set(inBank), bankDay, upTo(use.bankDays, day).at(-1) ?? bankDay);
   return orSame(use, {
     ...use,
     days: complete ? withDay(use.days, day) : use.days,
@@ -105,6 +109,17 @@ export function observe(use, { day, worn, carried, fighting, held, bankDay, bank
   });
 }
 
+// An older copy counts like any other reading of the bank, for the day it was read, as that day is among the bankDays too. Only
+// one older than the newest cannot tell what is in the bank now.
+function noteBanked(items, inBank, bankDay, newestDay) {
+  if (bankDay < newestDay) return;
+  for (const [id, item] of Object.entries(items)) {
+    const since = item.banked !== null && item.banked <= bankDay ? item.banked : bankDay;
+    const banked = inBank.has(Number(id)) ? since : null;
+    if (banked !== item.banked) items[id] = { ...item, banked };
+  }
+}
+
 // keys: of shared/portfolio/alerts.js, told of on `day`.
 export function markTold(use, keys, day) {
   return orSame(use, { ...use, told: orSame(use.told, { ...use.told, ...Object.fromEntries(keys.map((key) => [key, day])) }) });
@@ -112,7 +127,7 @@ export function markTold(use, keys, day) {
 
 // known: what sameSave() (save.js) knows of the account's own save, or null.
 export function setSave(use, known) {
-  const same = use.save !== null && known !== null ? orSame(use.save, known) : known;
+  const same = use.save !== null && known !== null ? orSame(use.save, { ...known, skills: sameSkills(use.save.skills, known.skills) }) : known;
   return orSame(use, { ...use, save: same });
 }
 
@@ -148,8 +163,11 @@ const thereSince = (items) => (items.length > 0 ? items.toSorted((a, b) => (a.fi
 //     never noted, or idleDays have not passed yet (judgedFrom()). 'stopped': no complete reading for over a week, or
 //     none ever. 'fights': too few days with a fight. 'spread': those lie too close together.
 //   first: since when it is there. watchedSince: the first day the account itself was watched, or null.
-//   lastWorn, lastFight, seenBefore: of all days noted, also before `first`. lastFight: worn or carried in a fight.
-//   wornDays, fightDays, and of the account watchedDays, foughtDays, bankReads: how many since `first`.
+//   lastWorn, lastFight: of all days noted, also before `first`. lastFight: worn or carried in a fight.
+//   wornDays, fightDays, and of the account watchedDays, foughtDays: how many since `first`.
+//   bankedSince: since when every reading of the bank had one of the versions that are in it now, null where none is, and
+//     while use is not being noted: what the bank held later is not known then.
+//   bankReads: on how many days it was read since then.
 //   windowWatched, windowFights: of the account, those within the last idleDays days. thin: under half of them
 //     were watched.
 export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
@@ -164,6 +182,7 @@ export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
   const lastWorn = worn.at(-1) ?? null;
   const lastFight = inFight.at(-1) ?? null;
   const sinceFirst = (list) => (first === null ? 0 : countFrom(list, first));
+  const [bankedSince = null] = items.map(({ banked }) => banked).filter((day) => watching && day !== null && day <= today).sort();
   const inWindow = (list) => (first === null ? 0 : countFrom(list, later(first, from)));
   const [windowWatched, windowFights] = [days, fights].map(inWindow);
 
@@ -203,8 +222,8 @@ export function useOf(use, ids, { today, idleDays, watching, wornOn }) {
     windowWatched,
     windowFights,
     thin: windowWatched * 2 < idleDays,
-    seenBefore: worn.length > 0 || inFight.length > 0,
-    bankReads: sinceFirst(bankDays),
+    bankedSince,
+    bankReads: bankedSince === null ? 0 : countFrom(bankDays, bankedSince),
   };
 }
 
@@ -232,16 +251,28 @@ export function watchOf(use, { today, idleDays, watching }) {
 // --- two accounts that are one, and reading what a file holds ---------------------------------------
 
 function mergeItem(own, other) {
-  if (own === undefined) return other;
+  if (own === undefined || other === undefined) return own ?? other;
   const lists = ITEM_LISTS.map((list) => [list, mergeDays(own[list], other[list])]);
-  return orSame(own, { ...joined(own, other), ...Object.fromEntries(lists) });
+  return orSame(own, { ...own, ...joined(own, other), ...Object.fromEntries(lists) });
+}
+
+// Since when gear is in the bank by what two files say of it: from the later of their days on every reading of both had it.
+// Where the one was read without it on that day or after, nothing is known until the bank is read again.
+function mergeBanked(id, files) {
+  const since = files.map(({ items }) => items[id]?.banked ?? null);
+  const last = since.reduce((a, b) => (a === null || (b !== null && b > a) ? b : a));
+  const isMissed = files.some(({ bankDays }, index) => since[index] === null && bankDays.length > 0 && bankDays.at(-1) >= last);
+  return last === null || isMissed ? null : last;
 }
 
 // All that either of them knows, `own` itself where `other` has nothing to add. Days are sets, so doing it
 // twice changes nothing. The save is the one `own` is known by: the other may be of another world.
 export function mergeUse(own, other) {
   const items = { ...own.items };
-  for (const [id, item] of Object.entries(other.items)) items[id] = mergeItem(items[id], item);
+  for (const id of new Set([...Object.keys(own.items), ...Object.keys(other.items)])) {
+    const item = mergeItem(own.items[id], other.items[id]);
+    items[id] = orSame(item, { ...item, banked: mergeBanked(id, [own, other]) });
+  }
   const told = { ...own.told };
   for (const [key, day] of Object.entries(other.told)) if (told[key] === undefined || day > told[key]) told[key] = day;
   return orSame(own, {
@@ -257,6 +288,7 @@ export function mergeUse(own, other) {
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const isItemId = (key) => /^[1-9]\d*$/.test(key) && Number.isSafeInteger(Number(key));
 const isXp = (value) => Number.isSafeInteger(value) && value >= 0;
+const isSkills = (value) => isObject(value) && Object.values(value).every(isXp);
 const isSave = (value) => isObject(value) && isXp(value.xp) && isDay(value.day)
   && (value.other === null || (isXp(value.other) && isDay(value.otherDay)));
 // The other save has a day exactly where there is one. A file from before it had one of its own is taken to have
@@ -289,17 +321,22 @@ export function cleanUse(raw) {
     }
     const [worn, fight, carried] = ITEM_LISTS.map((list) => listOf(item[list]));
     if (!isDay(item.first)) drop();
-    if ((item.gone ?? null) !== null && !isDay(item.gone)) drop();
+    const [gone, banked] = [item.gone, item.banked].map((day) => {
+      if ((day ?? null) !== null && !isDay(day)) drop();
+      return isDay(day) ? day : null;
+    });
     // Where its first day is lost the item is known since the earliest day of use that is left. Those can be earlier
     // than the first day itself, when it was gone for a while.
     const [first] = isDay(item.first) ? [item.first] : [worn[0], fight[0], carried[0]].filter(isDay).sort();
-    if (first !== undefined) items[id] = { first, gone: isDay(item.gone) ? item.gone : null, worn, fight, carried };
+    if (first !== undefined) items[id] = { first, gone, banked, worn, fight, carried };
   }
   const told = entriesOf(held.told).filter(([, day]) => isDay(day));
   drop(entriesOf(held.told).length - told.length);
   const written = withOtherDay(held.save ?? null);
-  const save = isSave(written) ? { xp: written.xp, day: written.day, other: written.other, otherDay: written.otherDay } : null;
-  if (save === null && written !== null) drop();
+  const skills = isSkills(written?.skills) ? written.skills : null;
+  const save = isSave(written) ? { xp: written.xp, day: written.day, skills, other: written.other, otherDay: written.otherDay } : null;
+  // Without its skills the save is still known by its total.
+  if ((save === null && written !== null) || (save !== null && skills === null && (written.skills ?? null) !== null)) drop();
   const use = { days: listOf(held.days), fights: listOf(held.fights), bankDays: listOf(held.bankDays), items, told: Object.fromEntries(told), save };
   return { use, dropped };
 }

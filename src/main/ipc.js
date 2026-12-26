@@ -71,6 +71,7 @@ export const CHANNELS = Object.freeze({
   tradingTestAlert: 'gs:trading:testAlert',
   portfolioGet: 'gs:portfolio:get',
   portfolioItem: 'gs:portfolio:item',
+  portfolioOwnSave: 'gs:portfolio:own-save',
   portfolioRecord: 'gs:portfolio:record',
   portfolioRemove: 'gs:portfolio:remove',
   portfolioCount: 'gs:portfolio:count',
@@ -723,6 +724,12 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isFamilyKey(asked.key), channel, 'the key of a family of items');
       const id = activeId();
       return id === null ? null : engines.portfolio.item(id, asked.key);
+    },
+
+    // The player says that what RuneLite shows now is the main save of that account, and no League or the like.
+    // → { ok: true }, { error: 'not-now' } or null.
+    [CHANNELS.portfolioOwnSave](asked) {
+      return forActive(changeAsked(CHANNELS.portfolioOwnSave, asked), (id) => engines.portfolio.ownSave(id));
     },
 
     // The changes of its records, in the way of those of a recorded trade. → null, or as the desk answers

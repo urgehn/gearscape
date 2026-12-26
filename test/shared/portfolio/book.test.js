@@ -85,7 +85,7 @@ describe('addEntry', () => {
     const before = emptyBook();
     const { book, entry } = add(before);
     expect(entry).toEqual({
-      id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01', tax: 0, recordedAt: NOW, ofOwned: 0, counted: 'auto',
+      id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01', tax: 0, recordedAt: NOW, ofOwned: 0, ownedThen: 0, counted: 'auto',
     });
     expect(book).toEqual({ entries: [entry], offers: [], marks: {} });
     expect(before).toEqual(emptyBook());
@@ -129,6 +129,15 @@ describe('addEntry', () => {
     // A sale is of none that are there.
     expect(kept({ side: 'sell', quantity: 2, ofOwned: 2 })).toBe(0);
     for (const ofOwned of [-1, 1.5, null, '1']) expect(() => kept({ ofOwned }), String(ofOwned)).toThrow(TypeError);
+  });
+
+  it('keeps how many were there when a purchase was typed, however many it is of', () => {
+    const kept = (fields) => add(emptyBook(), fields).entry.ownedThen;
+    expect([0, 1, 5].map((ownedThen) => kept({ quantity: 2, ownedThen }))).toEqual([0, 1, 5]);
+    // At least those that it gives the price of.
+    expect(kept({ quantity: 2, ofOwned: 3 })).toBe(3);
+    expect(kept({ side: 'sell', ofOwned: 2, ownedThen: 5 })).toBe(0);
+    for (const ownedThen of [-1, 1.5, null, '1']) expect(() => kept({ ownedThen }), String(ownedThen)).toThrow(TypeError);
   });
 
   it('is a mistake in the code without a side, a time or an id', () => {
@@ -466,7 +475,7 @@ describe('seeOffers', () => {
 
 describe('cleanBook', () => {
   const GOOD = (() => {
-    let book = add(emptyBook(), { ofOwned: 1 }).book;
+    let book = add(emptyBook(), { ofOwned: 1, ownedThen: 4 }).book;
     book = add(book, { side: 'sell', price: 3_000_000, day: null }, 'e2').book;
     book = setCounted(book, 'e2', 'no').book;
     book = watch([[buying(3), buying(2, { slot: 1, side: 'sell' })]], { book });
@@ -551,6 +560,17 @@ describe('cleanBook', () => {
     for (const ofOwned of [undefined, null, 'x', -1, 1.5]) expect(read({ ofOwned }), String(ofOwned)).toBe(0);
     expect(read({ ofOwned: 7 })).toBe(2);
     expect(read({ ...SALE, quantity: 2, ofOwned: 1 })).toBe(0);
+  });
+
+  it('knows of none that were there where that is not said, or cannot be', () => {
+    const read = (fields) => {
+      const { book, dropped } = cleanBook({ ...GOOD, entries: [{ ...BUY, ...fields }] });
+      expect(dropped).toBe(0);
+      return book.entries[0].ownedThen;
+    };
+    expect([0, 1, 9].map((ownedThen) => read({ ownedThen }))).toEqual([0, 1, 9]);
+    for (const ownedThen of [undefined, null, 'x', -1, 1.5]) expect(read({ ownedThen }), String(ownedThen)).toBe(0);
+    expect(read({ ...SALE, ownedThen: 1 })).toBe(0);
   });
 
   it('keeps more records than may be added, so that a fold loses nothing', () => {

@@ -52,7 +52,7 @@ export function limits(view, state) {
     ? html`<div class="gear-limit-group"><h3 class="gear-sub">Alerts</h3><p class="gear-hint">A Windows notification while GearScape runs, at most once a day. Prices are compared with those of 30 days ago.</p><div class="gear-checks">${check('gear-alerts', 'Tell me about my gear', settings.alerts)}</div><div class="gear-checks">${[
       check('gear-alert-drop', 'When a price fell', settings.alertDrop),
       check('gear-alert-rise', 'When a price rose', settings.alertRise),
-      check('gear-alert-unused', "When valuable gear isn't seen in use any more", settings.alertUnused),
+      check('gear-alert-unused', "When valuable gear isn't seen in use", settings.alertUnused),
     ]}</div><div class="gear-form">${moves}</div></div>`
     : '';
   const body = html`<div class="gear-limit-group"><div class="gear-checks">${check('gear-watch', 'Note which days I use my gear', settings.watch)}</div><p class="gear-hint">GearScape looks at what you wear, and at what you carry in a fight. Of your gear it notes the days only, on this computer.</p><div class="gear-form">${minValue}${days}</div></div>${alerts}<div>${button('gear-limits-apply', 'Apply', { small: true, primary: true })}</div>`;
