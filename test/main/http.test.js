@@ -493,6 +493,54 @@ describe('getText', () => {
   });
 });
 
+describe('ask', () => {
+  const FILE = 'https://github.com/o/r/releases/download/v1.0.0/Setup.exe';
+
+  it('hands the answer to the reader, and gives back what the reader makes of it', async () => {
+    const { fetchImpl, response } = answering({ status: 206, body: 'x' });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    expect(await http.ask(FILE, {}, async (given) => [given === response, await given.text()])).toEqual([true, 'x']);
+  });
+
+  it('sends the headers it is given beside the User-Agent, and keeps the answer off the disk when asked to', async () => {
+    const { fetchImpl } = answering();
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    await http.ask(FILE, { headers: { Range: 'bytes=0-0' }, noStore: true }, () => null);
+    await http.ask(FILE, {}, () => null);
+
+    expect(fetchImpl.mock.calls[0][1]).toMatchObject({ headers: { 'User-Agent': UA, Range: 'bytes=0-0' }, cache: 'no-store' });
+    expect(fetchImpl.mock.calls[1][1].headers).toEqual({ 'User-Agent': UA });
+    expect(Object.hasOwn(fetchImpl.mock.calls[1][1], 'cache')).toBe(false);
+  });
+
+  it('lets go of a body the reader left unread', async () => {
+    const { fetchImpl } = answering({ body: 'a very large file' });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    await http.ask(FILE, {}, () => null);
+
+    expect(fetchImpl.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it('reports a status that is no success without calling the reader', async () => {
+    const { fetchImpl } = answering({ status: 404 });
+    const http = createHttp({ fetchImpl, userAgent: UA });
+    const read = vi.fn();
+
+    expect(await failure(http.ask(FILE, {}, read))).toMatchObject({ kind: 'status', status: 404 });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('reports a connection that drops while the reader reads as kind network', async () => {
+    const { fetchImpl } = answering();
+    const http = createHttp({ fetchImpl, userAgent: UA });
+
+    expect(await failure(http.ask(FILE, {}, async () => { throw new TypeError('terminated'); }))).toMatchObject({ kind: 'network', status: null });
+  });
+});
+
 describe('postJson', () => {
   const VERIFY = 'https://api.gumroad.com/v2/licenses/verify';
   const FORM = { product_id: 'p', license_key: 'k' };

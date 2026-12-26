@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   accountChip,
   accountMenuPanel,
+  afterUpdateStatus,
+  askForUpdate,
   bannerAfter,
-  checkFeedback,
   errorState,
   findHandler,
   focusSelector,
@@ -725,82 +726,177 @@ describe('taskBanner', () => {
 });
 
 describe('updateBanner', () => {
-  const draw = (update, state) => toString(updateBanner(update, state));
-  const offer = { version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases/tag/v2.4.0' };
+  const offer = { version: '2.4.0', url: 'https://github.com/urgehn/gearscape/releases' };
+  const draw = (updateState, more = {}) => toString(updateBanner({ update: offer, updateState, ...more }));
+  const actions = (markup) => [...markup.matchAll(/data-action="([^"]+)"/g)].map(([, name]) => name);
 
-  it('notifies with only a Dismiss while idle (the download runs on its own)', () => {
-    const markup = draw(offer);
-    expect(markup).toContain('Update available: 2.4.0');
-    expect(markup).toContain('data-action="dismiss-update"');
-    // Notify-only: no install or restart button — electron-updater downloads on its own.
-    expect(markup).not.toContain('data-action="install-update"');
-    expect(markup).not.toContain('data-action="restart-update"');
-    // Idle names no url: the download is the error fallback, not the primary path.
-    expect(markup).not.toContain('data-url');
+  it.each([
+    // The download runs on its own, so there is nothing to do but to put the banner away.
+    ['idle', {}, 'Update available: 2.4.0', ['dismiss-update']],
+    ['update-available', {}, 'Update available: 2.4.0', ['dismiss-update']],
+    ['downloading', { updatePercent: 42 }, 'Downloading update 2.4.0.', []],
+    ['downloaded', {}, 'Update 2.4.0 is ready.', ['restart-update', 'dismiss-update']],
+    ['downloaded', { updateFailedBefore: true }, "Update 2.4.0 couldn't be installed last time.", ['restart-update', 'open-external', 'dismiss-update']],
+    ['error', { updateReason: 'download' }, "Couldn't download update 2.4.0. GearScape will try again by itself.", ['open-external', 'dismiss-update']],
+    ['error', { updateReason: 'install' }, "Couldn't install update 2.4.0.", ['open-external', 'dismiss-update']],
+  ])('an offer while %s %j', (state, more, words, buttons) => {
+    const markup = draw(state, more);
+    expect(markup).toContain(`<span class="update-banner-text">${words}</span>`);
+    expect(actions(markup)).toEqual(buttons);
   });
 
-  it('says it is updating, with no actions, while the download runs', () => {
-    const markup = draw(offer, 'downloading');
-    expect(markup).toContain('Updating to 2.4.0. GearScape will restart.');
-    expect(markup).not.toContain('data-action');
-  });
-
-  it('falls back to the Download link on an error, escaping the url', () => {
-    const markup = draw(offer, 'error');
-    expect(markup).toContain("Couldn't update to 2.4.0.");
-    expect(markup).toContain('data-action="open-external" data-url="https://github.com/urgehn/gearscape/releases/tag/v2.4.0"');
-    expect(markup).toContain('data-action="dismiss-update"');
+  it('shows the percent while downloading, and leads to the releases page where a Download is offered', () => {
+    expect(draw('downloading', { updatePercent: 42 })).toContain('42%');
+    expect(draw('error', { updateReason: 'install' })).toContain('data-action="open-external" data-url="https://github.com/urgehn/gearscape/releases"');
   });
 
   it('escapes a hostile version and url rather than writing them raw', () => {
-    const markup = draw({ version: '<b>x</b>', url: 'https://github.com/a?b="c"&d=<e>' }, 'error');
+    const markup = draw('error', { updateReason: 'install', update: { version: '<b>x</b>', url: 'https://github.com/a?b="c"&d=<e>' } });
     expect(markup).not.toContain('<b>x</b>');
     expect(markup).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(markup).toContain('&amp;d=&lt;e&gt;');
   });
 
-  it('shows the percent while downloading', () => {
-    expect(toString(updateBanner(offer, 'downloading', 42))).toContain('42%');
+  it.each([['checking', 'Checking…'], ['installing', 'Installing…']])('%s is a subtle line, with or without an offer', (state, words) => {
+    expect(draw(state)).toContain(words);
+    expect(draw(state, { update: null })).toContain(words);
   });
 
-  it('offers "Restart to update" once downloaded', () => {
-    const markup = draw(offer, 'downloaded');
-    expect(markup).toContain('data-action="restart-update"');
-    expect(markup).toContain('Restart to update');
-  });
-
-  it('shows a subtle Checking... line, even with no offer yet', () => {
-    expect(draw(null, 'checking')).toContain('Checking…');
-    expect(draw(offer, 'checking')).toContain('Checking…');
-  });
-
-  it('shows a subtle Installing... line, even with no offer', () => {
-    expect(draw(null, 'installing')).toContain('Installing…');
-    expect(draw(offer, 'installing')).toContain('Installing…');
-  });
-
-  it.each([['idle'], ['up-to-date']])('is empty for %s with no offer', (state) => {
-    expect(draw(null, state)).toBe('');
-  });
-
-  it('is empty for up-to-date even with a stale offer', () => {
-    expect(draw(offer, 'up-to-date')).toBe('');
-  });
-
-  it('treats update-available like the offer: a notify-only banner with just Dismiss', () => {
-    const markup = draw(offer, 'update-available');
-    expect(markup).toContain('Update available: 2.4.0');
-    expect(markup).toContain('data-action="dismiss-update"');
-    expect(markup).not.toContain('data-action="install-update"');
-    expect(markup).not.toContain('data-action="restart-update"');
+  it.each([['idle'], ['up-to-date'], ['preparing'], ['error']])('is empty for %s without an offer', (state) => {
+    expect(draw(state, { update: null, updateReason: 'check' })).toBe('');
   });
 
   it.each([[null], [undefined], [{}], [{ version: '2.4.0' }], [{ url: 'https://github.com/x' }], [{ version: 2, url: 'https://github.com/x' }]])(
     'is empty for %j, which is not an offer',
     (update) => {
-      expect(draw(update)).toBe('');
+      expect(draw('downloaded', { update })).toBe('');
     },
   );
+});
+
+// What the page shows of the updates while the statuses of updater.js come in, one after another.
+describe('the page and the updater', () => {
+  const url = 'https://github.com/urgehn/gearscape/releases';
+  const UP_TO_DATE = "You're up to date.";
+  const PREPARING = 'A new update is being prepared. Please check again shortly.';
+  const UNREACHABLE = "Couldn't check GitHub for updates right now. GearScape will try again by itself.";
+  const failedCheck = { state: 'error', reason: 'check', url };
+  const failedDownload = { state: 'error', reason: 'download', url };
+
+  function page() {
+    let shown = { notice: null, checkRequested: false, update: null, updateState: 'idle', updateReason: null, updatePercent: 0, updateFailedBefore: false };
+    const set = (patch) => { shown = { ...shown, ...patch }; };
+    return {
+      // "Check for updates" was pressed.
+      ask: () => set(askForUpdate(shown)),
+      // updater.js says this. A new offer comes with an event of its own, as there.
+      hears: (...statuses) => statuses.forEach((status) => {
+        set(afterUpdateStatus(shown, status));
+        if (status.state === 'update-available' && status.url === undefined) set({ update: { version: status.version, url } });
+      }),
+      set,
+      notice: () => shown.notice?.text ?? null,
+      tone: () => shown.notice?.tone ?? null,
+      banner: () => toString(updateBanner(shown)).replace(/<[^>]+>/g, ' ').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim(),
+    };
+  }
+
+  it.each([
+    [{ state: 'up-to-date' }, UP_TO_DATE, 'ok'],
+    [{ state: 'preparing', version: '2.4.2' }, PREPARING, 'ok'],
+    [failedCheck, UNREACHABLE, 'error'],
+  ])('a check that was asked for is answered (%j), one of the background is not', (status, words, tone) => {
+    const asked = page();
+    asked.ask();
+    expect(asked.banner()).toBe('Checking…');
+    asked.hears({ state: 'checking' }, status);
+    expect([asked.notice(), asked.tone(), asked.banner()]).toEqual([words, tone, '']);
+    const quiet = page();
+    quiet.hears(status);
+    expect([quiet.notice(), quiet.banner()]).toEqual([null, '']);
+  });
+
+  it('a version that gets its files after the player asked: the message goes when the offer comes', () => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'checking' }, { state: 'preparing', version: '2.4.2' }, { state: 'preparing', version: '2.4.2' });
+    expect(app.notice()).toBe(PREPARING);
+    app.hears({ state: 'update-available', version: '2.4.2' });
+    expect([app.notice(), app.banner()]).toEqual([null, 'Update available: 2.4.2 Dismiss']);
+    app.hears({ state: 'downloading', percent: 7 });
+    expect(app.banner()).toBe('Downloading update 2.4.2. 7%');
+    app.hears({ state: 'downloaded', version: '2.4.2' });
+    expect(app.banner()).toBe('Update 2.4.2 is ready. Restart to update Dismiss');
+  });
+
+  it('GitHub answering again takes "Couldn\'t check" away, and says nothing in its place', () => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'checking' }, failedCheck, { state: 'up-to-date' });
+    expect([app.notice(), app.banner()]).toEqual([null, '']);
+  });
+
+  it('asking again takes the answer before away at once, and leaves other messages alone', () => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'checking' }, { state: 'up-to-date' });
+    app.ask();
+    expect(app.notice()).toBeNull();
+    app.set({ notice: { text: 'Something went wrong. Please try again.', tone: 'error' } });
+    app.ask();
+    app.hears({ state: 'checking' });
+    expect(app.notice()).toBe('Something went wrong. Please try again.');
+    const other = page();
+    other.set({ notice: { text: 'Something went wrong. Please try again.', tone: 'error' } });
+    other.hears({ state: 'up-to-date' });
+    expect(other.notice()).toBe('Something went wrong. Please try again.');
+  });
+
+  it('a download that failed stays told while GitHub cannot be reached, until there is something else to say', () => {
+    const failed = "Couldn't download update 2.4.2. GearScape will try again by itself. Download Dismiss";
+    const app = page();
+    app.hears({ state: 'update-available', version: '2.4.2' }, failedDownload, failedCheck, failedCheck);
+    expect([app.notice(), app.banner()]).toEqual([null, failed]);
+    app.hears({ state: 'update-available', version: '2.4.2' });
+    expect(app.banner()).toBe('Update available: 2.4.2 Dismiss');
+    app.hears(failedDownload);
+    app.ask();
+    app.hears({ state: 'checking' }, failedCheck);
+    expect([app.notice(), app.banner()]).toEqual([UNREACHABLE, '']);
+  });
+
+  it.each([[{ state: 'up-to-date' }], [{ state: 'preparing', version: '2.4.3' }]])('an offer that is no longer there goes (%j)', (status) => {
+    const app = page();
+    app.hears({ state: 'update-available', version: '2.4.2' }, failedDownload, status);
+    expect(app.banner()).toBe('');
+  });
+
+  it('an offer the player has dismissed stays away while it downloads, and comes back when they ask', () => {
+    const app = page();
+    app.hears({ state: 'update-available', version: '2.4.2' });
+    app.set({ update: null, updateState: 'idle' });
+    app.hears({ state: 'downloading', percent: 50 }, { state: 'downloaded', version: '2.4.2' });
+    expect(app.banner()).toBe('');
+    app.ask();
+    app.hears({ state: 'downloaded', version: '2.4.2', url });
+    expect([app.notice(), app.banner()]).toEqual([null, 'Update 2.4.2 is ready. Restart to update Dismiss']);
+  });
+
+  it('tells an installation that did not go through, now or the last time', () => {
+    const app = page();
+    app.hears({ state: 'update-available', version: '2.4.2' }, { state: 'downloaded', version: '2.4.2', failedBefore: true });
+    expect(app.banner()).toBe("Update 2.4.2 couldn't be installed last time. Restart to update Download Dismiss");
+    app.hears({ state: 'installing', version: '2.4.2' });
+    expect(app.banner()).toBe('Installing…');
+    app.hears({ state: 'error', reason: 'install', url });
+    expect(app.banner()).toBe("Couldn't install update 2.4.2. Download Dismiss");
+    app.hears({ state: 'update-available', version: '2.4.2' }, { state: 'downloaded', version: '2.4.2' });
+    expect(app.banner()).toBe('Update 2.4.2 is ready. Restart to update Dismiss');
+  });
+
+  it.each([[null], [{}], [{ state: 3 }], ['checking']])('ignores %j, which is no status', (status) => {
+    expect(afterUpdateStatus({ update: null, updateState: 'idle', notice: null }, status)).toEqual({});
+  });
 });
 
 describe('noticeBanner', () => {
@@ -843,26 +939,5 @@ describe('noticeBanner', () => {
     expect(markup).toContain('task-banner');
     // The broken form — the regression this test exists to prevent.
     expect(String(noticeBanner({ text: 'x', tone: 'error' }) + taskBanner(newTask(), NOW))).toContain('[object Object]');
-  });
-});
-
-describe('checkFeedback', () => {
-  it('says nothing when no manual check is awaiting a result', () => {
-    for (const state of ['up-to-date', 'error', 'checking', 'downloading']) {
-      expect(checkFeedback(state, false)).toBeNull();
-    }
-  });
-
-  it('says nothing while a manual check is still checking', () => {
-    expect(checkFeedback('checking', true)).toBeNull();
-  });
-
-  it('reports up to date and a failure, but leaves an offer to the banner', () => {
-    expect(checkFeedback('up-to-date', true)).toEqual({ text: "You're up to date.", tone: 'ok' });
-    expect(checkFeedback('error', true)).toEqual({ text: "Couldn't check for updates. Try again in a minute.", tone: 'error' });
-    // An offer or a download speaks for itself through the update banner — no notice.
-    for (const state of ['update-available', 'downloading', 'downloaded']) {
-      expect(checkFeedback(state, true)).toBeNull();
-    }
   });
 });

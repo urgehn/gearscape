@@ -13,8 +13,9 @@ import {
   CHIP_ID,
   accountChip,
   accountMenuPanel,
+  afterUpdateStatus,
+  askForUpdate,
   bannerAfter,
-  checkFeedback,
   errorState,
   findHandler,
   loadingState,
@@ -91,7 +92,7 @@ const page = {
 // `sources`: whether the Sources panel of the top bar is open. `menu`: the account menu the chip
 // opens, { data, failed, removing? } while it is open (data null until it has loaded; removing: the
 // account whose removal it asks about), null while it is closed.
-const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, notice: null, checkRequested: false, update: null, updateState: 'idle', updatePercent: 0, sources: false, menu: null, installed: null });
+const store = createStore({ view: null, sync: null, account: null, busy: false, banner: null, notice: null, checkRequested: false, update: null, updateState: 'idle', updateReason: null, updatePercent: 0, updateFailedBefore: false, sources: false, menu: null, installed: null });
 
 // The view that shows the current Slayer task. Opening it, by any means, takes the banner away:
 // the view shows the task itself (plan D24).
@@ -206,7 +207,7 @@ function renderFrame(state) {
   setHtml(page.sources, state.sources ? sourcesPanel(state.account, Date.now()) : '');
   page.refresh.disabled = state.busy;
   // Outside the content area, so it is no business of the motion machine.
-  setHtml(page.update, updateBanner(state.update, state.updateState, state.updatePercent));
+  setHtml(page.update, updateBanner(state));
   // The notice (silent-failure feedback) shares the banner slot with the task banner, so no new
   // element is needed in the page. It is outside the content area, so a view reload never wipes it.
   // Composed as an array (render joins it): a SafeHtml has no toString, so `a + b` would coerce to
@@ -425,11 +426,10 @@ const GLOBAL = {
     'dismiss-notice': () => {
       store.set({ notice: null });
     },
-    // "Check for updates": asks the main process; 'checking' is set at once and is idempotent.
-    // checkRequested marks that this was a manual check, so its result (up to date, or a failure)
-    // is reported back to the player — a background check sets no such flag and stays quiet.
+    // "Check for updates": asks the main process. Its answer is told to the player, which that of a
+    // check of the background is not (frame.js).
     'check-update': (ctx) => {
-      store.set({ updateState: 'checking', checkRequested: true });
+      store.set(askForUpdate(store.get()));
       ctx.api.update.check();
     },
     // "Restart to update": the downloaded release is installed and the app relaunches.
@@ -749,26 +749,11 @@ async function start() {
   // An alert of the gear was clicked. It can speak of several items, so Bank opens at its start.
   api.on('portfolio-open', () => navigate('bank', homeOf('bank'))
     .catch((error) => console.error('Bank could not be shown for an alert:', error)));
-  // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
-  // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
+  // A newer version can be had and is being downloaded (packaged builds only). The whole payload is
+  // kept, so Dismiss can clear it and a later offer bring it back.
   api.on('update-available', (update) => store.set({ update }));
-  // How a one-click update is going (updater.js): a failure drops the banner back to the download
-  // link; a successful install relaunches the app, so there is nothing to show for 'ready'/'none'.
-  api.on('update-status', (payload) => {
-    const next = payload?.state;
-    if (typeof next !== 'string') return;
-    const patch = { updateState: next, updatePercent: Number.isFinite(payload.percent) ? payload.percent : 0 };
-    if (typeof payload.version === 'string' && typeof payload.url === 'string') patch.update = { version: payload.version, url: payload.url };
-    // A manual "Check for updates" gets told how it went. The check has settled once the state is
-    // anything but 'checking'; an offer speaks for itself through the banner, so a notice is left
-    // only for "up to date" or a failure (checkFeedback decides). The flag is cleared either way.
-    if (store.get().checkRequested === true && next !== 'checking') {
-      patch.checkRequested = false;
-      const feedback = checkFeedback(next, true);
-      if (feedback !== null) patch.notice = feedback;
-    }
-    store.set(patch);
-  });
+  // How that and the checks go (main/updater.js). A successful install starts the app anew.
+  api.on('update-status', (payload) => store.set(afterUpdateStatus(store.get(), payload)));
 
   await Promise.all([
     // Stored the moment it arrives, so a sync-status event that follows it is never overwritten.

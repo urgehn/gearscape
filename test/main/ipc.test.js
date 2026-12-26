@@ -64,6 +64,7 @@ const SETTINGS = {
   unlock: null,
   ownerUnlock: false,
   updateChannel: 'beta',
+  updateInstalling: null,
   tradingPrefs: { budget: 10000000, minProfit: 0, minRoi: 0, minVolume: 0, maxPerItem: 0, style: 'balanced', riskTolerance: 'medium' },
   tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
   tradingIntroSeen: false,
@@ -1482,6 +1483,14 @@ describe('settings', () => {
     const { call, settings } = setup();
 
     await call(CHANNELS.settingsSet, { installed: { version: '9.9.9', builtAt: 1, since: 1, previous: null }, newsSeen: '2.1.0' });
+
+    expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
+  });
+
+  it('set does not take from the page which update is being installed', async () => {
+    const { call, settings } = setup();
+
+    await call(CHANNELS.settingsSet, { updateInstalling: '9.9.9', newsSeen: '2.1.0' });
 
     expect(settings.set.mock.calls).toEqual([[{ newsSeen: '2.1.0' }]]);
   });

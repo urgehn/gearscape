@@ -331,32 +331,84 @@ export function taskBanner(banner, now) {
 }
 
 // The banner for a newer release. electron-updater downloads an available update on its own, so the
-// banner only reflects where that download is: it notifies on 'update-available' (the download has
-// just begun — no action but Dismiss), shows progress while 'downloading', offers "Restart to update"
-// once 'downloaded', and on 'error' falls back to the releases-page download link. The player can
-// always dismiss it.
-//   update: { version, url } or null for no offer or a dismissed one.
-//   updateState: one of the eight updater states. 'idle' with an offer behaves like 'update-available'
-//     (the offer arrived but no status followed); 'up-to-date' and an offer-less 'idle' draw nothing;
-//     'checking' and 'installing' are subtle lines that need no offer; every other state needs one.
-//   percent: download progress, 0-100.
-export function updateBanner(update, updateState = 'idle', percent = 0) {
-  const open = (actions) => html`<div class="note-box update-banner" role="status">${actions}</div>`;
-  if (updateState === 'checking') return open(html`<span class="update-banner-text">Checking…</span>`);
-  if (updateState === 'installing') return open(html`<span class="update-banner-text">Installing…</span>`);
-  if (updateState === 'up-to-date') return '';
+// banner only reflects where that is: it notifies when the download begins, shows its progress, offers
+// "Restart to update" once it is ready, and leads to the releases page when the download or the
+// installation did not go through. The player can put it away, except while there is nothing to choose.
+//   update: { version, url }, or null for no offer or a dismissed one.
+//   updateState: a state of main/updater.js, or 'idle' before the first of them. 'checking' and
+//     'installing' are subtle lines that need no offer; every other state without one draws nothing.
+//   updateReason: what went wrong at 'error': 'check', 'download' or 'install'.
+//   updatePercent: download progress, 0-100.
+//   updateFailedBefore: the version that is ready was installed before, and did not come to run.
+export function updateBanner({ update, updateState = 'idle', updateReason = null, updatePercent = 0, updateFailedBefore = false }) {
+  const open = (...parts) => html`<div class="note-box update-banner" role="status">${parts}</div>`;
+  const line = (words) => html`<span class="update-banner-text">${words}</span>`;
+  if (updateState === 'checking') return open(line('Checking…'));
+  if (updateState === 'installing') return open(line('Installing…'));
   if (!isRecord(update) || typeof update.version !== 'string' || typeof update.url !== 'string') return '';
+
+  const restart = html`<button type="button" class="btn btn-sm btn-primary" data-action="restart-update">Restart to update</button>`;
+  const download = (look) => html`<button type="button" class="${look}" data-action="open-external" data-url="${update.url}">Download</button>`;
+  const actions = (...buttons) => html`<div class="update-banner-actions">${buttons}<button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`;
   if (updateState === 'downloading') {
-    const shown = Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : 0;
-    return open(html`<span class="update-banner-text">Updating to ${update.version}. GearScape will restart.</span> <span class="update-banner-percent">${shown}%</span>`);
+    const shown = Number.isFinite(updatePercent) ? Math.max(0, Math.min(100, Math.round(updatePercent))) : 0;
+    return open(html`<span class="update-banner-text">Downloading update ${update.version}.</span> <span class="update-banner-percent">${shown}%</span>`);
   }
-  if (updateState === 'downloaded') {
-    return open(html`<span class="update-banner-text">Update ${update.version} is ready.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="restart-update">Restart to update</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+  if (updateState === 'downloaded' && updateFailedBefore) {
+    return open(html`<span class="update-banner-text">Update ${update.version} couldn't be installed last time.</span>`, actions(restart, download('btn btn-sm')));
+  }
+  if (updateState === 'downloaded') return open(html`<span class="update-banner-text">Update ${update.version} is ready.</span>`, actions(restart));
+  if (updateState === 'error' && updateReason === 'install') {
+    return open(html`<span class="update-banner-text">Couldn't install update ${update.version}.</span>`, actions(download('btn btn-sm btn-primary')));
   }
   if (updateState === 'error') {
-    return open(html`<span class="update-banner-text">Couldn't update to ${update.version}.</span><div class="update-banner-actions"><button type="button" class="btn btn-sm btn-primary" data-action="open-external" data-url="${update.url}">Download</button><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+    return open(html`<span class="update-banner-text">Couldn't download update ${update.version}. GearScape will try again by itself.</span>`, actions(download('btn btn-sm btn-primary')));
   }
-  return open(html`<span class="update-banner-text">Update available: ${update.version}</span><div class="update-banner-actions"><button type="button" class="btn btn-sm" data-action="dismiss-update">Dismiss</button></div>`);
+  return open(html`<span class="update-banner-text">Update available: ${update.version}</span>`, actions());
+}
+
+// What a check somebody asked for ended in, where no banner says it, by state and reason. An offer
+// speaks for itself through the update banner.
+const CHECK_ANSWERS = {
+  'up-to-date': { text: "You're up to date.", tone: 'ok' },
+  preparing: { text: 'A new update is being prepared. Please check again shortly.', tone: 'ok' },
+  'error check': { text: "Couldn't check GitHub for updates right now. GearScape will try again by itself.", tone: 'error' },
+};
+
+// "Check for updates" was pressed: the patch for what is shown. 'checking' is set at once, and the answer
+// to the check before goes. A notice of anything else is left alone; `about` marks those of a check.
+export function askForUpdate(shown) {
+  return { updateState: 'checking', updateReason: null, checkRequested: true, ...(shown.notice?.about === undefined ? {} : { notice: null }) };
+}
+
+// An 'update-status' of main/updater.js came in: the patch for what is shown. GearScape also checks by
+// itself, in the background and again after a failure, and that never brings up a notice.
+//   shown: the store. payload: { state, version?, percent?, url?, reason?, failedBefore? }.
+export function afterUpdateStatus(shown, payload) {
+  if (!isRecord(payload) || typeof payload.state !== 'string') return {};
+  const { state, reason = null } = payload;
+  // A download or an installation that failed stays told while the retries cannot reach GitHub.
+  const failed = shown.updateState === 'error' && (shown.updateReason === 'download' || shown.updateReason === 'install');
+  if (failed && state === 'error' && reason === 'check') return {};
+
+  const patch = {
+    updateState: state,
+    updateReason: reason,
+    updatePercent: Number.isFinite(payload.percent) ? payload.percent : 0,
+    updateFailedBefore: payload.failedBefore === true,
+  };
+  // The offer: there again with its address, or no longer to be had.
+  if (typeof payload.version === 'string' && typeof payload.url === 'string') patch.update = { version: payload.version, url: payload.url };
+  else if (state === 'up-to-date' || state === 'preparing' || (state === 'error' && reason === 'check')) patch.update = null;
+
+  const about = reason === null ? state : `${state} ${reason}`;
+  // An answer that is no longer true goes, also when nobody asked again.
+  if (shown.notice?.about !== undefined && shown.notice.about !== about) patch.notice = null;
+  if (shown.checkRequested === true && state !== 'checking') {
+    patch.checkRequested = false;
+    if (Object.hasOwn(CHECK_ANSWERS, about)) patch.notice = { ...CHECK_ANSWERS[about], about };
+  }
+  return patch;
 }
 
 // A transient notice for things that would otherwise fail silently: an action whose handler threw,
@@ -369,15 +421,4 @@ export function noticeBanner(notice) {
   if (!isRecord(notice) || typeof notice.text !== 'string' || notice.text === '') return '';
   const ok = notice.tone === 'ok';
   return html`<div class="note-box app-notice" role="${ok ? 'status' : 'alert'}"><span class="app-notice-text ${ok ? 'status-ok' : 'form-error'}">${notice.text}</span><div class="app-notice-actions"><button type="button" class="btn btn-sm" data-action="dismiss-notice">Dismiss</button></div></div>`;
-}
-
-// What a manual "Check for updates" leaves as a notice, or null for none. A background check never
-// sets `requested`, so it never shows a notice; only a manual check does, and only once it settles
-// without an offer (an offer speaks for itself through the update banner).
-//   state: the updater state from an update-status event. requested: a manual check awaits its result.
-export function checkFeedback(state, requested) {
-  if (requested !== true || state === 'checking') return null;
-  if (state === 'up-to-date') return { text: "You're up to date.", tone: 'ok' };
-  if (state === 'error') return { text: "Couldn't check for updates. Try again in a minute.", tone: 'error' };
-  return null;
 }

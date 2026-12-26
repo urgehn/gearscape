@@ -177,5 +177,18 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     return request(url, { headers: { 'User-Agent': agent } }, (response) => bodyText(url, response));
   }
 
-  return { getJson, getText, postJson };
+  // An answer that is more than its text: read(response) gets the answer itself, and what it gives back
+  // is the result. A body it leaves unread is not downloaded.
+  function ask(url, { headers = {}, noStore = false } = {}, read) {
+    const init = { headers: { 'User-Agent': agent, ...headers } };
+    return request(url, noStore ? { ...init, cache: 'no-store' } : init, async (response) => {
+      try {
+        return await read(response);
+      } catch (cause) {
+        throw unreachable(url, cause);
+      }
+    });
+  }
+
+  return { ask, getJson, getText, postJson };
 }
