@@ -285,6 +285,19 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/createEngines\(\{[^}]*\n {4}portfolioFiles,\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}gearWatch,/);
   });
 
+  it('notes the Grand Exchange offers in the profile, with a watch of their own and what the gear watch settles', () => {
+    const code = main();
+
+    expect(code).toMatch(/const exchangeNotes = createExchangeNotes\(\{ dir: userData, app: app\.getVersion\(\), isKnown: \(id\) => store\.get\(id\) !== null \}\);/);
+    expect(code).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}onSettled: exchangeNotes\.answered,\n/);
+    expect(code).toMatch(/createExchangeWatch\(\{\s*dir: \(\) => settings\.get\(\)\.runeliteDir \|\| defaultRuneliteDir\(homedir\),[\s\S]*?\n {4}notes: exchangeNotes,\n/);
+    // An account the player hid is not noted either.
+    expect(code).toMatch(/accountOf: \(rsn\) => \{\s*const account = store\.findByRsn\(rsn\);\s*return account === null \|\| settings\.get\(\)\.hiddenAccountIds\.includes\(account\.id\) \? null : account;/);
+    expect(code).toMatch(/services\.sync\.start\(\);\s*services\.exchangeWatch\.start\(\);/);
+    // The last word is the notes', once nothing can come after it.
+    expect(code).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*services\.exchangeWatch\.stop\(\);[^}]*services\.exchangeNotes\.close\(\);\s*\}/);
+  });
+
   it('notes days of use only as long as the player leaves that on', () => {
     expect(main()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isOn: \(\) => readPortfolioSettings\(settings\.get\(\)\)\.watch,\n/);
   });

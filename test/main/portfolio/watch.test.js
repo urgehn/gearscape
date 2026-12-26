@@ -744,6 +744,48 @@ describe('another save, by the hiscores', () => {
   });
 });
 
+// The notes of the Grand Exchange offers keep it beside what was seen (main/exchange/notes.js).
+describe('onSettled', () => {
+  const M = 1_000_000;
+  let settled;
+  beforeEach(() => {
+    settled = [];
+    watch = createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: (id) => known.has(id), onSettled: (...given) => settled.push(given) });
+  });
+
+  it('is told whose save each snapshot is of, and who said so', async () => {
+    const hiscores = said(T0, XP, { attack: XP });
+    await see(T0);
+    await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE, skills: { attack: 5 * M } }, hiscores);
+    await see(T0 + 2 * HOUR, { skills: { attack: XP } }, hiscores);
+    expect(settled).toEqual([
+      [HASH, { at: T0, own: true, by: 'guess' }],
+      [HASH, { at: T0 + HOUR, own: false, by: 'hiscores' }],
+      [HASH, { at: T0 + 2 * HOUR, own: true, by: 'hiscores' }],
+    ]);
+  });
+
+  it('is told that the player said so', async () => {
+    await see(T0, { xp: 80 * M });
+    await see(T0 + HOUR, { xp: 60 * M });
+    await watch.claim(HASH);
+    expect(settled.slice(1)).toEqual([[HASH, { at: T0 + HOUR, own: false, by: 'guess' }], [HASH, { at: T0 + HOUR, own: true, by: 'player' }]]);
+  });
+
+  it('is told nothing where nobody can tell, and all the same while the item data is not there', async () => {
+    await see(T0, { xp: null });
+    await see(T0 + SECOND, { xp: 3 * M }, said(T0 + HOUR, XP));
+    expect(settled).toEqual([]);
+    gear = null;
+    await see(T0 + 2 * SECOND);
+    expect(settled).toEqual([[HASH, { at: T0 + 2 * SECOND, own: true, by: 'guess' }]]);
+  });
+
+  it('has to be a function', () => {
+    expect(() => createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: () => true, onSettled: 5 })).toThrow(TypeError);
+  });
+});
+
 describe('isOther', () => {
   it('says whether the newest snapshot was taken for another save, by what is remembered', async () => {
     expect(watch.isOther(HASH)).toBe(false);
