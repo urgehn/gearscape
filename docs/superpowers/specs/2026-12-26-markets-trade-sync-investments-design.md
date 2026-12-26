@@ -112,6 +112,20 @@ The world list ships with the app and says for each world its flags and since wh
 
 The item prices that the exporter writes are a further one-way sign of a Hardcore world. They need the Hardcore price set and come with it (release 5).
 
+**Jagex' hiscores support, and never prove** (looked into on 27 December 2026). The app already asks the address Jagex documents, `index_lite.json`, and Hardcore Worlds has a table of its own there. But a character that leaves keeps its entry with the values it had, and an answer carries no time of its last update. The only time in it is that of a death.
+
+| Seen | Used for |
+|---|---|
+| No entry | nothing: a low or new character is not listed |
+| Entry without a death, its experience fits the local snapshot in every skill, and the main table lacks the character or shows starting values | a reason shown beside the question: "you are listed on the Hardcore Worlds hiscores" |
+| Entry with a death, and the main table is at least as high in every skill | a reason beside the question about a move |
+| Entry with a death, main not as high | "died, choice not known" is asked about |
+| An entry alone | nothing |
+
+Whether an entry is current is judged by the local snapshot, skill by skill: equal or a little behind is current, far behind is old or of another life. A small sample agrees with this (10 characters); what a reset does to an entry is not known. Without the hiscores everything works as before: the market comes from the world and the player.
+
+With release 2 the request also names the public repository in its User-Agent, heeds `Retry-After`, waits longer after repeated failures, and asks the table that fits the account's market. The documentation asks for a cache and for respect of limits, and names no numbers.
+
 ### 5.3 The market file
 
 `market/<account>.json`, version 1. It alone holds what is concluded and answered:
@@ -213,7 +227,7 @@ What each event does. The confusion tests check every row and every pair of rows
 - The player can always record a death, a reset or a move without being asked. GearScape then lists the trades around that time and asks which was the first one afterwards. "I do not know" leaves those between unsettled.
 - **A reset is an accounting event of its own**, never a sale, not even at 0 gp. Realised profit from before does not change. The sum lost stands on its own line.
 - **A transfer** moves holdings to a new period with their cost and the market they were bought in. That is no gain and no loss. When such an item is sold in the main game, both amounts are shown, each with its market, on the line "moved from Hardcore Worlds". The sale is in no realised profit, win rate or average.
-- **The death and the choice are two things.** What was carried is lost at the death, the market changes at the choice. "Died, choice not known" is a state of its own.
+- **The death and the choice are two things.** What was carried is lost at the death, the market changes at the choice. "Died, choice not known" is a state of its own. Where the hiscores give a time of the death, the question names it, and the answer is still the player's.
 - After a recorded crossing, and from the first sign of a reset, nothing read before it counts as owned. Only a container that was read live afterwards does. The bank of Quest Helper does not count until the exporter has read the bank live after it.
 - **Unsettled values.** An offer that stood in its slot at the last sight before a crossing is unsettled as a whole: its trade stays in the history, its goods and coins stand only on the unsettled line, as "up to". They count neither as capital, holdings nor profit. No unit stands on two lines.
 
