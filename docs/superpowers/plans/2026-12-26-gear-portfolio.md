@@ -27,7 +27,7 @@
 
 1. A purchase recorded in My Trades and seen as an offer a few days later counts once.
 2. An account RuneLite first gives by name only and later by hash keeps its purchases and its use.
-3. A first run after the update, with no use recorded: nothing says "not used", nothing is offered for sale.
+3. A first run after the update, with no use recorded: nothing says "not used", nothing is offered for sale, nothing is up for review because of use.
 4. The licence lapses while the page is open: no premium field is sent any more, typed purchases stay.
 5. The exporter's `grandExchange`, `combat` or `inventorySetups` is switched off or malformed: the rest works.
 
@@ -35,166 +35,213 @@
 
 ## Interfaces
 
-### `src/shared/portfolio/days.js`
+### `src/shared/portfolio/days.js` (done)
 ```js
-isDay(value) → boolean                       // 'YYYY-MM-DD', a day that exists
-dayOf(ms) → 'YYYY-MM-DD'                     // on the clock of this computer
-timeOfDay(day, 'start'|'noon'|'end') → ms
-addDays(day, n) → day
-daysBetween(from, to) → whole days, negative when `to` is earlier
+isDay(value) → boolean     dayOf(ms) → day|null     timeOfDay(day, 'start'|'noon'|'end') → ms|null
+addDays(day, n) → day      daysBetween(from, to) → whole days, negative when `to` is earlier
+// Days sort as text. In loops over many days compare text with one cutoff day; daysBetween is for single answers.
 ```
 
 ### `src/shared/portfolio/book.js`: what was bought and sold
 ```js
-BOOK_VERSION = 1
-BOOK_ERRORS = ['no-entry','bad-quantity','bad-price','bad-day','full']     class BookError { code }
-Book  { entries: [Entry], offers: [Offer] }
-Entry { id, side: 'buy'|'sell', itemId, quantity, price, day: 'YYYY-MM-DD'|null, tax: whole-sale tax (0 for a buy), recordedAt: ms }
-Offer { id, slot, side, itemId, listed, total, done, spent, tax, at: ms first seen, lastAt: ms last grown, open: boolean, counted: 'auto'|'yes'|'no' }
+BOOK_VERSION = 1     BOOK_LIMITS     BOOK_ERRORS = ['no-entry','no-item','bad-quantity','bad-price','bad-day','full']     class BookError { code }
+Book  { entries: [Entry], offers: [Offer], marks: { [itemId]: { keep: boolean, cost: 'drop'|'forgotten'|null } } }
+Entry { id, side: 'buy'|'sell', itemId, quantity, price, day: day|null, tax: of the whole sale (0 for a buy), recordedAt: ms, counted }
+Offer { id, slot, side, itemId, listed, total, done, spent, tax, state: 'running'|'finished'|'cancelled',
+        at: ms first seen, lastAt: ms last grown, begun: boolean, inSlot: boolean, counted }        // counted: 'auto'|'yes'|'no'
 emptyBook()
-addEntry(book, { side, itemId, quantity, price, day }, { now, id }) → { book, entry }   // day after today or before 2013-02-22 → 'bad-day'
-removeEntry(book, entryId) → { book }
-countOffer(book, offerId, counted) → { book }
-seeOffers(book, sighting, { gone, isGear, newId }) → { book, gone }
-  // sighting { at, loggedIn, offers: [{ slot, side, itemId, listed, total, done, spent }] }; gone: Map(offer id → ms first seen missing)
-  // the same book object when nothing changed
-cleanBook(raw) → { book, dropped }           mergeBooks(own, other) → own itself when nothing is added
+addEntry(book, { side, itemId, quantity, price, day }, { now, id }) → { book, entry }   // a day after today or before 2013-02-22 is 'bad-day'; null is allowed
+removeEntry(book, id) → { book }
+setCounted(book, id, counted) → { book }         // of an entry or an offer; unknown id: 'no-entry'
+setMark(book, itemId, { keep, cost }) → { book } // only the fields given change; a mark with nothing in it goes
+seeOffers(book, { at, offers }, { settled, isGear, newId }) → book     // the same object when nothing changed
+  // offers: [{ slot, side, itemId, listed, total, done, spent, state }], all filled slots of one snapshot
+cleanBook(raw) → { book, dropped }     mergeBooks(own, other) → own itself when nothing is added; safe to do twice
 ```
+
+### `src/shared/portfolio/save.js`: whose save a snapshot shows
+```js
+sameSave(known, { xp, world, day }, last) → { own: boolean, known }
+// known: { xp, day, other: xp|null }|null, kept in the use file; the same object when nothing changed.
+// last: { world, own }|null, the answer for the snapshot before in this run.
+```
+Rules, in order: `xp` null → own, nothing learned. No `known` → own. `xp` under `known.xp` → another save, and
+`other` = xp; but where `known.day` is 60 days ago or more the lower one is taken over as own. Same world as
+`last` → as `last`. `other` known, over `known.xp` and at most `xp` → another save (the nearer of the two lines).
+A rise over 50M x (days since `known.day` + 1) → another save. Else own.
 
 ### `src/shared/portfolio/cost.js`
 ```js
 positionOf({ entries, offers, trades, owned }) → {
-  known, cost, average: number|null, missing,        // of what is owned now
-  realized: gp|null, soldUnknown,                     // null when nothing was sold at a known cost
-  firstBought: 'YYYY-MM-DD'|null, lastBought: day|null, undated: boolean,
-  sources: ['typed'|'trade'|'offer'],                 // those that count
-  history: [{ kind: 'typed'|'trade'|'offer', id, tradeId, side, itemId, quantity, price, total, tax, day: day|null, at: ms|null,
-              counts: quantity that counts as its own, same: 'typed'|'trade'|null, counted: 'auto'|'yes'|'no'|null }] }   // newest first, undated last
-// every argument holds the records of one family alone; trades: ledger trades, [] where they may not be used
+  known, cost: gp|null, average: number|null, missing, unaccounted,   // known + missing = owned; unaccounted = pool - owned, at least 0
+  realized: gp|null, soldUnknown,                                      // null when nothing was sold at a known cost; units sold at an unknown one
+  firstBought: day|null, lastBought: day|null, undated: boolean,       // of the buys that count
+  sources: ['typed'|'trade'|'offer'],
+  history: [{ kind: 'typed'|'trade'|'offer', id, tradeId: id|null, side, itemId, quantity, price: number, total, tax,
+              day: day|null, at: ms|null, counts: how many of it count as its own, same: 'typed'|'trade'|null,
+              near: boolean, counted: 'auto'|'yes'|'no'|null }] }      // newest first, undated last
+// Every argument holds the records of one family alone. trades: ledger trades (shared/trading/ledger.js), [] where they may not be used.
 ```
 
 ### `src/shared/portfolio/use.js`
 ```js
 USE_VERSION = 1     KEPT_DAYS = 400
-Use { days: [day], bankDays: [day], items: { [id]: { first: day, worn: [day], fight: [day], carried: [day] } }, told: { [key]: day } }
+Use { days: [day], fights: [day], bankDays: [day], items: { [id]: { first: day, worn: [day], fight: [day], carried: [day] } },
+      told: { [key]: day }, save: known of save.js|null }
 emptyUse()
-observe(use, { day, loggedIn, worn: [id]|null, carried: [id]|null, fighting, stored: [id]|null, bankDay: day|null }, { isGear }) → use   // same object when nothing is new
-useOf(use, ids, { today, idleDays, wornNow }) → { state: 'worn'|'often'|'recent'|'idle'|'unknown', lastWorn: day|null, lastFight: day|null,
-  wornDays, fightDays, watchedDays, windowWatched, first: day|null, sinceStart: boolean, bankReads }
-watchOf(use, { today, idleDays }) → { since: day|null, days, windowWatched, enough: boolean }
-cleanUse(raw) → { use, dropped }     mergeUse(own, other)     markTold(use, keys, day) → use
+observe(use, { day, worn: [id]|null, carried: [id]|null, fighting: boolean|null, held: [id], bankDay: day|null }, { isGear }) → use
+  // worn and carried: null unless read live. Complete with all three. held: every id in any container, for `first`.
+  // The same object when nothing is new: it is called every few seconds.
+useOf(use, ids, { today, idleDays, watching, wornOn: day|null }) → { state: 'worn'|'often'|'recent'|'idle'|'unknown', first: day|null,
+  lastWorn: day|null, lastFight: day|null, wornDays, fightDays, watchedDays, foughtDays, windowWatched, thin: boolean, seenBefore: boolean, bankReads }
+  // wornOn: the day of the last worn reading where it holds one of the ids. fightDays, lastFight: worn or carried in a fight.
+  // watchedDays, foughtDays, bankReads: of the account since the item's `first`. windowWatched: within idleDays.
+  // thin: windowWatched under half of idleDays. seenBefore: some day worn or in a fight is recorded.
+watchOf(use, { today, idleDays, watching }) → { state: 'off'|'never'|'started'|'stopped'|'ready', since: day|null, last: day|null, days, fights, readyOn: day|null }
+  // stopped: nothing for over 7 days. started: under idleDays since `since`.
+cleanUse(raw) → { use, dropped }     mergeUse(own, other) → own itself when nothing is added
+markTold(use, keys, day) → use       setSave(use, known) → use, the same object when nothing changed
 ```
 
 ### `src/shared/portfolio/trend.js`
 ```js
 FLAT = 0.01
-changeOf(before, after) → { gp, share, tone: 'up'|'down'|'flat' } | null
-combineHours([{ [id]: averaged }]) → { [id]: { high, low } }        // volume-weighted
-priceNear(points, day, { within = 2 }) → gp|null                    // from a /timeseries answer
-lookbackFor(day|null, today) → '30d'|'6m'|'1y'
+changeOf(before, after) → { gp, share, tone: 'up'|'down'|'flat' }|null        // null unless both are known and before > 0
+combineHours([{ [id]: averaged }]) → { [id]: { high, low } }                  // volume-weighted per side; averaged as parse1h gives it
+priceNear(points, day, { within = 2 } = {}) → gp|null                         // the middle price of the points nearest that day
+lookbackFor(day|null, today) → '30d'|'6m'|'1y'                                // names of shared/trading/series.js or its like: read them there
+saleOf(price, { itemId, now }) → { net, tax, sell, buyBack, loss: share, ageMs }|null    // of ONE item; price: { high, low, highTime, lowTime } of /latest
 ```
 
 ### `src/shared/portfolio/settings.js`
 ```js
-PORTFOLIO_DEFAULTS, IDLE_DAYS = [14,30,60,90], isPortfolioSettings, keepPortfolioSettings, readPortfolioSettings(settings)
+PORTFOLIO_DEFAULTS, IDLE_DAYS = [14,30,60,90], isPortfolioSettings(value), keepPortfolioSettings(value), readPortfolioSettings(settings)   // like shared/trading/alerts.js
+```
+
+### `src/shared/portfolio/scope.js`
+```js
+isSpent(row) → boolean                                   // ammunition, thrown weapons, chinchompas; not a blowpipe
+blindTo(row, { wilderness: Set(lower-case name), skilling: Set }) → 'wilderness'|'skilling'|'collectible'|'plain'|null
 ```
 
 ### `src/shared/portfolio/advice.js`
 ```js
-adviseOn({ value, price, qty, stack, use, boughtDaysAgo, inTrade, needs: [{ name, wanted: 'focus'|'doing'|'planned'|'favourite'|null }]|null,
-           saved: [setup name], sale: { net, buyBack, loss }|null, sellAgeMs, bankAgeMs, change, monthChange }, settings)
-  → null | { state: 'trade'|'keep'|'review'|'sell'|'unknown', line, reasons: [{ good: true|false|null, text }], missing: [text] }
+adviseOn({ name, price, qty, spent: boolean, blind, mark: { keep, cost }|null, use: of useOf, boughtDaysAgo: number|null, inTrade: boolean|null,
+           needs: [{ name, how: 'worn'|'brought', wanted: 'focus'|'doing'|'planned'|'favourite'|null }]|null, unchecked: [boss name],
+           saved: [setup name]|null, sale: of saleOf|null, bankAgeMs: number|null, bought: change|null, month: change|null, today }, settings)
+  → null | { state: 'trade'|'keep'|'review'|'sell'|'unknown', about: how many copies it speaks of, line, reasons: [{ good: true|false|null, text }], missing: [text] }
 ```
 
 ### `src/shared/portfolio/alerts.js`
 ```js
-worthTelling(items, settings, told, today) → [{ key, name, kind: 'fall'|'rise'|'idle', gp, share, value }]
-alertText(found) → { title, body }           toldKey({ kind, key })
+worthTelling([{ key, name, value, use, month: change|null, monthGp: of all copies|null, blind, spent, keep }], settings, told, today)
+  → [{ key, name, kind: 'fall'|'rise'|'idle', gp, share, value }]             toldKey({ kind, key })
+alertText(found) → { title, body }
 ```
 
 ### `src/shared/portfolio/needs.js`
 ```js
-wornAt(ctx, places, yieldImpl) → Promise<Map(owned id → [{ activityId, name }])>
+neededAt(ctx, places, yieldImpl) → Promise<Map(owned id → [{ activityId, name, members: [activityId], slayer: boolean, how: 'worn'|'brought' }])>
+// The tables of a place are those of buildUpgrades (tablesOf); worn slots' pick.ownedId and special[].ownedId; each place once per id.
 ```
+`buildOwnedPool` families gain `priceId: id|null` (the id whose price stands) and `counts: { [location]: quantity }`.
 
-### `src/main/accountFiles.js`
+### `src/main/accountFiles.js` (done), `src/main/portfolio/files.js`
 ```js
-class AccountFileError { code }
-createAccountFiles({ dir, what, version, empty, clean, merge, pack, isWhole, now, newId }) → { get(account), change(account, fn) }
-// change: fn(value, { now, newId }) → { value, ...rest }
+createPortfolioFiles({ dir: userData, now, newId }) → { book: { get, change }, use: { get, change } }
+// book.change(account, fn): fn(book, { now, newId }) → { book, ...rest }. use.change: fn(use, …) → { use, ...rest }.
+// A fn that gives no content back is a TypeError and nothing is written.
 ```
-`createTrades` keeps its present signature, answers and tests.
 
 ### `src/main/portfolio/`
 ```js
-files.js  createPortfolioFiles({ dir: userData, now, newId }) → { book: { get, change }, use: { get, change } }
-watch.js  createGearWatch({ files, isGear: async () => ((id) => boolean) | null, isOn: () => boolean }) → { seen(account, snapshot) → Promise, setupsOf(accountId) → [{ name, ids }] }
-past.js   createPastPrices({ http, now, days = 30 }) → { get() → Promise<{ at, prices }>, held() }
-desk.js   createPortfolioDesk({...}) → { view, item, record, remove, count, notable, told }
-alerts.js createPortfolioAlerts({ settings, activeId, look, told, notify, now, … }) → { start, stop }
+watch.js  createGearWatch({ files, isGear: async () => ((id) => boolean)|null, isOn: () => boolean, now }) → { seen(account, snapshot, sections) → Promise, setupsOf(accountId) → [{ name, ids }]|null }
+past.js   createPastPrices({ http, now, days = 30 }) → { ask() → Promise, held() → { at, prices }|null, state() → 'ready'|'waiting'|'failed' }
+          // ask(): fetches unless held for under 12 hours or in the pause after a failure (10 minutes, doubling up to 2 hours). One fetch for all callers.
+desk.js   createPortfolioDesk({...}) → { view, item, record, remove, count, mark, notable(accountId) → [item of worthTelling]|null, told(accountId, keys) → Promise }
+alerts.js createPortfolioAlerts({ settings, activeId, desk, notify, now, setIntervalImpl, clearIntervalImpl }) → { start, stop }
 ```
+Engines export `isGear()` for the watch. Past hours in a smoke run are answered from `answers/1h-past.json`.
 
 ### Exporter snapshot
-`parseExporterSnapshot` adds `live: { offers: [...]|null, fighting: boolean|null, setups: [{ name, ids }]|null }`, each null where the block is absent, not loaded or malformed. `createSync` takes `onSnapshot(account, snapshot)`, called after the store took the snapshot; what it throws or rejects with never reaches the cycle.
+`parseExporterSnapshot` adds `live: { xp: total or null, world: number|null, offers: [...]|null, fighting: boolean|null, worn: [id]|null,
+carried: [id]|null, setups: [{ name, ids }]|null }`. Each is null where the block is absent, not loaded or malformed; `worn` and `carried` also where the container is
+the plugin's older copy (its own time over a minute before the snapshot's). `fighting`: in combat with a target that is a player or has `healthPresent`.
+`createSync` takes `onSnapshot(account, snapshot)`, called after the store took a logged-in snapshot; what it throws or rejects with never reaches the cycle.
 
 ### Channels
-`portfolio.get()`, `portfolio.item({ key })`, `portfolio.record({ accountId, side, itemId, quantity, price, day })`, `portfolio.remove({ accountId, entryId })`, `portfolio.count({ accountId, offerId, counted })`. Events `portfolio-checked` `{ accountId }`, `portfolio-open` `{}`.
+`portfolio.get()`, `item({ key })`, `record({ accountId, side, itemId, quantity, price, day })`, `remove({ accountId, id })`,
+`count({ accountId, id, counted })`, `mark({ accountId, itemId, keep, cost })`. A change answers `null` (another account is open), `{ ironman: true }`,
+`{ error: code }` or `{ ok: true }`. Events: `portfolio-checked` `{ accountId }` when past prices or needs arrived or failed, once a try;
+`portfolio-open` `{}`.
 
 ### PortfolioView
 ```js
-null | { accountId, today, bank: BankView, ironman, premium, watching, settings,
-  items: { [family key]: { itemId, value, high: boolean, cost: { known, missing, total, average, sources }|null, bought: change|null, month: change|null,
-                           shown: { basis: 'bought'|'month', ...change }|null, use, advice: { state, line }|null } },
-  totals: { cost, costItems, boughtGp, boughtShare, realized, worn, idle: number|null, unpricedCost, high },
-  look: [key], watch: watchOf(), month: 'ready'|'waiting'|'failed'|'off', bankAgeMs, unread: ['book'|'use'|'trades'] }
+null | { accountId, today, bank: BankView, ironman, premium, settings, watch: of watchOf, hasWorn: boolean,
+  items: { [family key]: { itemId, value: gp|null, high: boolean|null, spent, use, mark,
+                           cost: { known, missing, unaccounted, total, average, sources, inTrades: boolean }|null, bought: change|null,
+                           month: change|null, advice: { state, about, line }|null } },
+  totals: { value, paid: gp|null, paidItems, worth: today's value of what has a known cost, change|null, realized: gp|null,
+            worn: number|null, idle: number|null, missing: number|null, high: number|null },
+  look: [{ key, why }], past: [{ key, itemId, name, image, realized, soldUnknown }],
+  month: 'ready'|'waiting'|'failed'|'off', needs: 'ready'|'waiting'|'failed'|'off', bankAgeMs, unread: ['book'|'use'|'trades'] }
 ```
-`item` answers `{ accountId, key, …the item above, name, qty, image, locations, pricedAs, sale, history, advice with reasons, needs, saved, chart: { itemId, lookback, bought: [{ price, day }], average } }`.
+`item` answers `{ accountId, key, name, slot, image, qty, locations, counts, price, …the fields above, advice with reasons and missing, needs, saved, sale, history,
+chart: { itemId, lookback }|null }`, also for the keys of `past` with `qty: 0`.
 
 ---
 
 ## Tasks
 
-Wave 1 holds tasks with no file in common. Each ends with its own tests green.
+Agents work side by side in one folder: touch only the files of your task, commit nothing.
 
 ### Task 1: Money
-**Files:** create `src/shared/portfolio/{days,book,cost}.js`, tests under `test/shared/portfolio/`; modify `src/shared/trading/ledger.js` (export `shareOf`).
-**Must be tested:** hand-worked averages over several buys; partial sale; sale beyond the pool; last item takes the rounding; undated first; same-day buy and sale; known 1 of 2; owned fewer than bought; ammunition; a trade with `kept`, one still open, one with a partial sale; every matching rule at both edges of its window; two offers against one fill and one offer against two fills; `counted` yes and no; offer growing, relisted, replaced, emptied for a moment, emptied for good, logged out, not gear; damaged and foreign records; merging twice.
+**Files:** create `src/shared/portfolio/{book,cost,save}.js`, tests under `test/shared/portfolio/`; modify `src/shared/trading/ledger.js` (export `shareOf`).
+**Must be tested:** hand-worked averages over several buys; partial sale; sale beyond the pool; last item takes the rounding; undated first; same-day buy and
+sale; known 1 of 2; more bought than owned (the darts: 1,000 at 3,000, then 1,000 at 1,500, 1,000 owned → cost 1.5M); a trade with `kept`, one open, one bought in
+steps, and the January/June case of a trade beside a typed buy and sale (realized 7.4M); every matching rule at both edges of its window and price; typed beside
+My Trades; two offers against one fill and one offer against two fills; `counted` yes and no; `near`; tax of a seen sale with the 5M cap and an exempt item; an offer
+growing, modified, relisted, repeated, emptied unsettled, emptied settled, standing there again after it was closed; not gear; a rename folded twice; damaged
+records; each rule of `sameSave`, and a League that grows past the account and back.
 
 ### Task 2: Use
-**Files:** create `src/shared/portfolio/use.js`; test. Consumes `days.js` (written first by this wave's Task 1; agree on the signatures above).
-**Must be tested:** each state at both sides of each limit; few watched days give `unknown`; watching began yesterday; a snapshot of yesterday read today; family of ids; 400 days; union on merge; same object when nothing is new.
+**Files:** create `src/shared/portfolio/{use,settings}.js`; tests.
+**Must be tested:** each clause of each state at both sides of its limit; an item that came yesterday; days without fights; fight days all in one week; watching stopped; recording off; a
+family of ids; 400 days; union on merge; the same object when nothing is new; 800 items with full lists in under 50 ms.
 
 ### Task 3: Judging
-**Files:** create `src/shared/portfolio/{trend,settings,advice,alerts}.js`; tests.
-**Must be tested:** one case for each row of the spec's table and each clause in it; a fall alone never gives `sell`, over a sweep of falls; no answer without a price or under `minValue`; texts name what was not checked; alerts off, thresholds both needed, not repeated within 30 days, one text for several.
+**Files:** create `src/shared/portfolio/{trend,scope,advice,alerts}.js`; tests.
+**Must be tested:** one case for each row of the spec's table and each clause in it, in its order; no fall and no loss changes a state; `null` for needs, trades and setups;
+no answer without a price or under `minValue`; day one with 40 items gives no review from use; alerts off, both thresholds needed, not repeated within 30 days, `idle` only with an earlier use, one text for several.
 
-### Task 4: Files
-**Files:** create `src/main/accountFiles.js`, `src/main/portfolio/files.js`; modify `src/main/trades.js`; tests.
-**Must be tested:** `test/main/trades.test.js` unchanged and green; the same safeguards for both new files; the folders do not share a name with a trades or accounts file.
+### Task 4: Files and snapshots (after 1 and 2)
+**Files:** create `src/main/portfolio/{files,watch}.js`; modify `src/main/accountFiles.js` (the TypeError), `src/main/sync/{exporter,index}.js`; tests.
+**Must be tested:** `test/main/trades.test.js` unchanged and green; the safeguards for both files; each block present, absent, malformed, an older copy; a hidden account; a listener that
+throws; an account absorbed into another; recording off (offers still seen); equipment data not there yet; another save; settling.
 
-### Task 5: Snapshots
-**Files:** modify `src/main/sync/exporter.js`, `src/main/sync/index.js`; create `src/main/portfolio/watch.js`; tests.
-**Must be tested:** each block present, absent, switched off, malformed; hidden account; a listener that throws; an account absorbed into another; recording turned off; equipment data not there yet.
-
-### Task 6: Past prices
+### Task 5: Past prices
 **Files:** create `src/main/portfolio/past.js`; modify `src/main/smoke.js` (`smokeAnswerFile`); tests.
-**Must be tested:** three aligned hours, `noStore`, one failed hour, all failed, kept 12 hours, two callers share one fetch, nothing asked by `held()`.
+**Must be tested:** three aligned hours, `noStore`, one failed hour, all failed, failed and asked again at once (no request), the growing pause, kept 12 hours, callers sharing one fetch.
 
-### Task 7: Needs
-**Files:** create `src/shared/portfolio/needs.js`; modify `src/shared/upgrades/upgrades.js` (export `tablesOf`), `src/shared/items/owned.js` (families gain `priceId` and `counts`); tests.
+### Task 6: Needs
+**Files:** create `src/shared/portfolio/needs.js`; modify `src/shared/upgrades/upgrades.js` (export `tablesOf`), `src/shared/items/owned.js`, the exact pins in
+`test/main/engines.test.js` and the owned tests; tests. **Must be tested:** a warhammer only a special list names; three Kings, one place with three members.
 
-### Task 8: Chart
-**Files:** modify `src/renderer/components/priceChart.js`, `src/renderer/styles/ge-trading.css`; tests. `priceChart(series, now, { average, bought } = {})`; without the third argument the output is byte for byte what it was.
+### Task 7: Chart
+**Files:** modify `src/renderer/components/priceChart.js`, `src/renderer/styles/ge-trading.css`; tests. `priceChart(series, now, { average, bought: [{ price, day }] } = {})`;
+without the third argument the output is byte for byte what it was.
 
-### Task 9: Desk (after wave 1)
-**Files:** create `src/main/portfolio/desk.js`; modify `src/main/engines.js`, `src/main/settings.js`; tests in the style of `test/main/trading/desk.test.js`.
-**Must be tested:** free, premium, ironman, unknown mode; refused before and after a wait; no premium field sent while locked; account switched during a wait; unreadable file said and the rest shown; totals by hand.
+### Task 8: Desk (after 1 to 6)
+**Files:** create `src/shared/portfolio/view.js` (pure: puts items, totals, look and past together), `src/main/portfolio/desk.js`; modify `src/main/engines.js`, `src/main/settings.js`; tests in
+the style of `test/main/trading/desk.test.js`.
+**Must be tested:** the full list of keys and what is empty for free, ironman and an unknown mode; refused before and after a wait; account switched during a wait;
+unreadable file said and the rest shown; totals by hand; needs worked out in the background and kept by the owned ids and levels, the page never waiting for them.
 
-### Task 10: Wiring (after 9)
+### Task 9: Wiring (after 8)
 **Files:** `src/main/ipc.js`, `src/preload.js`, `src/main/index.js`, `src/main/portfolio/alerts.js`, `src/renderer/index.js`; tests and pins.
 
-### Task 11: Page (after 10)
+### Task 10: Page (after 9)
 **Files:** `src/renderer/views/bank.js`, `src/renderer/components/portfolio/*`, `src/renderer/styles/portfolio.css`; tests, samples and states.
 
-### Task 12: Whole app (after 11)
+### Task 11: Whole app (after 10)
 **Files:** `scripts/smoke-profile.mjs`, `src/main/smoke.js`, `scripts/update-check.mjs`, `scripts/update-check/profile.mjs`, `test/main/data-preservation.test.js`, README, help, `releases.json`, version.

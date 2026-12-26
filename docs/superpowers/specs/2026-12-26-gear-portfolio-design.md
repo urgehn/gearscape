@@ -16,7 +16,7 @@ miss it.
    unknown use is "Usage unknown", never "not used".
 2. **Three kinds of money stay apart:** what the market says it is worth, what it cost, and what was
    earned by a sale that took place.
-3. **In the bank, worn, and used are three different statements.** Only being seen in a fight counts as use.
+3. **In the bank, worn, and seen in a fight are three different statements,** and the page keeps them apart.
 4. **A fall in price alone never leads to "consider selling".**
 5. **No market prices on disk** beyond the one overwritten copy of `/latest` and `/mapping` that exists
    today. No recorder, no snapshots, no history of value.
@@ -57,30 +57,55 @@ realizes proceeds after tax less that cost. A sale of more than the pool holds h
 rest, and that part realizes nothing.
 
 - A typed record knows only its day. A typed buy counts from the start of its day and a typed sale at the
-  end of it. A typed buy without a date counts first of all.
-- A trade contributes what it still holds (`held` + `kept`) at its cost, at the time of its first buy. Its
-  own `realized` is added to the item's.
-- **Known quantity** = min(pool, owned). Its cost is its share of the pool. "Cost known for 1 of 2" is said
-  where owned is more. Where owned is less, the difference is neither profit nor loss.
+  end of it. A typed buy without a date counts first of all. A seen buy counts when it was first seen, a
+  seen sale when it last grew.
+- A trade contributes what it still holds (`held` + `kept`) at its cost, placed at the times of its newest
+  buys that add up to that quantity. Its own `realized` is added to the item's.
+- Pool and owned the same, or fewer in the pool: the pool's cost is the known cost, and "cost known for 1 of
+  2" is said where more is owned.
+- More in the pool than owned: something left without a record (ammunition fired, a sale on mobile). What
+  left is taken to be the oldest, so the known cost is that of the newest buys that add up to what is owned.
+  The page says "records show 2,000 bought, you have 1,000". What is missing is neither profit nor loss.
 - Change since bought = market price x known quantity - cost. It is before tax, and said to be an estimate.
+- Earned by selling covers every family in the records, also those no longer owned.
 
-**The same purchase counts once.** A seen offer is matched with recorded fills (typed or My Trades) of the
-same family and side:
+**The same purchase counts once.** Every match needs the same family and side, and prices within 2% of each
+other or the offer's asked price. Each unit is matched once; the nearest price goes first, then the nearest
+time.
 
-- a dated fill matches from 3 days before the offer was first seen until 7 days after it last grew;
-- an undated typed one matches when it was typed within 7 days after the offer was seen and its price is
-  within 1% of the offer's average;
-- the nearest price is taken first, then the nearest time, and each item is matched once;
-- the recorded fill counts; only what is left of the offer counts beside it.
+1. A typed record is matched with a fill of My Trades of the same quantity, at most 3 days apart; an undated
+   one with any. The fill of My Trades counts.
+2. A seen offer is matched with what is recorded (typed or My Trades), from 3 days before it was first seen to
+   7 days after it last grew. Where GearScape did not see the offer begin, there is no lower bound: it may have
+   stood there for long. An undated typed record matches when typed within that time. The record counts, and
+   what is left of the offer counts beside it.
 
-The page shows a matched offer as the same purchase, and the player can say "count separately" or "leave
-out" for any seen offer.
+A matched record is shown as the same purchase. The player can say "count separately" or "leave out" for any
+typed record and any seen offer. A record in the right time at a price up to 25% away is not matched but
+asked about: "Is this the one you added?".
 
-**Seeing offers.** An offer is recorded once something of it was bought or sold, for gear only. It is the
-same offer while slot, side, item, asked price and total quantity are the same and neither the finished
-quantity nor the gp spent has fallen. An empty slot closes it after 60 seconds of snapshots: at login the
-slots are empty for a moment. A snapshot of a logged-out client may add but never closes. Known limit: an
-offer made and collected while GearScape was closed is not seen.
+**A licence that lapsed.** Purchases in My Trades are not used without premium. An item that has some says "You
+recorded this in My Trades. It counts here with premium.", not "no purchase price".
+
+**Marks.** The player can say of an item "I didn't buy this" or "I don't remember", which takes it out of the
+count of missing prices, and "Keep this", which ends all advice to sell it and its alerts.
+
+**Seeing offers.** For gear only, once something of it was bought or sold. With the state the plugin gives:
+
+- An offer that is still running and shows up again in its slot, same side and item, with neither the finished
+  quantity nor the gp fallen, is the same one, also when its price or total was modified.
+- A finished or cancelled one is the same as long as it shows the same numbers. Anything running in its slot
+  after it is a new offer.
+- An empty slot closes an offer only once the session has settled: 60 seconds of snapshots from the same
+  world without a gap. At login and while hopping the slots are empty for a moment.
+- A running offer cannot leave its slot by itself. Where one was closed and stands there again, it is opened
+  again and not counted a second time.
+- `spent` of a sale is before tax. The tax is worked out per item, as the game does.
+- When a renamed account is folded together, two offers with the same slot, side, item, price and total whose
+  times touch are one.
+
+Known limits, said in Help: an offer made and collected while GearScape was closed is not seen, and an
+identical order repeated over a restart is taken for the first one.
 
 **If sold now.** Net = the last instant-sell price, less tax (2%, at most 5M per item, none on exempt
 items). Buying back = the last instant-buy price. The difference is the cost of changing one's mind. Never
@@ -90,31 +115,43 @@ called a guaranteed price; the age of the last trade is shown.
 
 Stored per account as local calendar days, never times or places:
 
-- `days`: days on which a snapshot of the logged-in account held worn gear data
+- `days`: days with a complete reading: worn gear, inventory and combat all in the snapshot, both containers
+  read live (not the plugin's older copy)
+- `fights`: days on which the account was seen fighting: in combat, against a monster with a health bar or
+  a player. A cold wave at Wintertodt or a failed pickpocket is no fight.
 - `bankDays`: days on which the bank was read
-- per item: `first` (first day seen anywhere), `worn` (days seen worn), `fight` (days worn while in
-  combat), `carried` (days in the inventory while in combat: switches and special weapons)
+- per item: `first` (first day seen anywhere), `worn`, `fight` (worn in a fight), `carried` (in the inventory
+  in a fight: switches and special weapons)
 
 Each list keeps its newest 400 days. An item's days are read over its whole family.
 
+**Another save under the same name** (Leagues, Deadman, a beta world) is written to the same file. Total
+experience never falls within a save, so a snapshot below what the account had is another save, and neither
+its offers nor its gear is recorded. The rule is a pure function with its cases in the plan.
+
 | State | Rule |
 |---|---|
-| `worn` | worn at the last reading |
-| `often` | in a fight (worn or carried) on at least 5 days, and on at least a third of the watched days, of the last 30 |
-| `recent` | worn, or in a fight, within `idleDays` |
-| `idle` | none of that, though watching began at least `idleDays` ago and at least 5 days in that time were watched |
+| `worn` | worn at the last reading, and that reading is within `idleDays` |
+| `often` | in a fight (worn or carried) on at least 5 days, and on at least a third of the account's fight days, of the last 30 |
+| `recent` | worn or in a fight within `idleDays` |
+| `idle` | none of that, and all of: recording is on; the item itself was first seen at least `idleDays` ago; the account was seen fighting on at least 5 days in that time, the first and last of them at least half of `idleDays` apart; the newest watched day is at most 7 days old |
 | `unknown` | anything else |
 
-"Not seen worn on any of the 9 days GearScape watched" is what the page says; it does not say "not used".
-Quick switches between two readings (5 seconds apart) can be missed, and nothing is seen while GearScape is
-closed. The player can turn the recording off.
+Every count in a sentence is the item's own: "Not seen in use on any of the 19 days GearScape watched since 12
+Dec". The page never says "not used". Quick switches between two readings (a few seconds apart) can be missed,
+and nothing is seen on mobile or while GearScape is closed. The player can turn the recording off.
+
+**What cannot be judged.** Ammunition and thrown weapons are never `idle`: darts in a blowpipe and arrows in a
+quiver are in no container. Wilderness weapons, skilling tools, gear without combat stats and collectors'
+items (3rd Age, Gilded) are used where GearScape does not look; they get no hint to sell and no alert.
 
 ## Price movement
 
 - **Since bought**, free: needs a known cost.
 - **30 days**, premium: today's middle price against that of 30 days ago, from three hourly answers (8 hours
   apart) of `/1h?timestamp=`, weighted by volume. Fetched when Bank is opened by an account that may see
-  it, or by the alerts, and at most every 12 hours. `noStore`, memory only, gone when the app closes.
+  it, or by the alerts, and at most every 12 hours; after a failure not again for 10 minutes, then longer.
+  `noStore`, memory only, gone when the app closes.
 - An item that did not trade in those hours has no 30-day figure: "unknown", not "stable".
 - Up and down from 1% either way; in between is stable. Each has a sign, a word and a colour.
 - **Chart**, premium: `/timeseries`, at most a year back. A dashed line at the average price paid and a mark at
@@ -124,48 +161,57 @@ closed. The player can turn the recording off.
 
 ## Assessment (premium)
 
-Asked only of gear with a price, worth at least `minValue`.
+Asked only of gear with a price, worth at least `minValue`. The first rule that fits decides:
 
 | State | When |
 |---|---|
 | `trade` | an open trade in My Trades holds it; My Trades follows it |
-| `keep` | worn now, seen used within `idleDays`, bought within 14 days, best at a boss the player has as focus, does, plans or marked as favourite, or best at 3 places or more |
-| `review` | not seen used but best at 1-2 places or in a saved RuneLite setup; more copies than can be worn, the rest worth `minValue`; use unknown while the price moved past the thresholds; or everything points to a sale but selling and buying back would cost more than 10%, the last sale is over 7 days old, or the bank was read over 7 days ago |
-| `sell` | `idle`, and nothing GearScape knows of uses it |
-| `unknown` | use unknown and nothing else to go by |
+| `keep` | the player marked it "Keep this" |
+| `review` | more copies than can be worn, the spare ones worth `minValue`: "You can wear one. The other is worth 22.5M." It speaks of the spare alone. Not for ammunition and thrown weapons |
+| `keep` | `worn`, `often` or `recent`; bought within 14 days; worn or brought at a boss the player has as focus, does, plans or marked as favourite; or at 3 places or more |
+| `unknown` | use is not `idle`: "Too early to say", with what is missing. A price that moved is named, and changes nothing |
+| `unknown` | gear that cannot be judged, with the reason |
+| `review` | `idle`, but worn or brought at 1-2 places, in a saved RuneLite setup, or seen in a fight within 90 days |
+| `review` | `idle`, and one of: fewer than half of the days of `idleDays` were watched; the needs, My Trades or a boss the player wants could not be checked; selling and buying back would cost more than 10%; the last sale is over 7 days old; the bank was read over 7 days ago |
+| `sell` | `idle`, and none of the above |
 
-Every answer has its reasons for and against, and what is missing. "Best at" is asked of the engine's own
-picks from the bank, one table for each combat style of a boss. It covers bosses and general Slayer, not
-the Wilderness, skilling, clues or quests, and says so.
+A fall in price changes no state: a test sweeps over falls. Every answer has its reasons for and against, and
+what is missing; RuneLite setups that were not read are always named there. Needs are asked of the engine's
+own picks from the bank, worn slots and special weapons, one table for each combat style of a boss. They
+cover bosses and general Slayer, not the Wilderness, skilling, clues or quests, and the page says so.
 
 ## Free, premium, ironman
 
-| | Free | Premium | Ironman |
+| Field | Free | Premium | Ironman |
 |---|---|---|---|
 | Everything Bank shows today | yes | yes | yes |
-| Use | yes | yes | yes |
-| Typed purchases, offers seen, change since bought | yes | yes | no |
-| Purchases from My Trades | no | yes | no |
-| 30-day change, chart, assessment, alerts | no | yes | no |
+| Use, "Not seen in use", worn, high value | yes | yes | yes |
+| Typed purchases, offers seen, marks, cost, change since bought, earned by selling, past gear | yes | yes | no |
+| "Worth a look" | gear not seen in use | from the assessment | no |
+| Purchases from My Trades | only that there are some | yes | no |
+| 30-day change, chart, assessment, needs, saved setups, "if sold now" | no | yes | no |
+| Alerts and their settings | no | yes | no |
+| Limits (`minValue`, `idleDays`) and recording on or off | yes | yes | yes |
 
-The main process decides, before anything is worked out, and again after each wait. An account whose mode
-is unknown can trade, as in GE Trading. Without premium the page shows one quiet nudge on the item page.
+The main process decides, before anything is worked out, and again after each wait. The answer starts with every
+field of this table empty and is filled with what the account may see. An account whose mode is unknown can
+trade, as in GE Trading.
 
 ## Alerts
 
 Off until turned on. Every 30 minutes while the app runs, for the account in use. Told of: a fall or a rise
-of at least `moveShare` and `moveGp` over 30 days, and valuable gear that turned `idle`. One notification a
-day at most, all in one; the same thing again after 30 days at the earliest. What was told is kept with the
-use file, so a restart does not repeat it. A click opens Bank.
+of at least `moveShare` and `moveGp` over 30 days, and valuable gear that turned `idle` after GearScape had
+seen it used. One notification a day at most, all in one; the same thing again after 30 days at the earliest.
+What was told is kept with the use file, and in memory where that cannot be written. A click opens Bank.
 
 Settings `portfolio` (whole bundle, like the trade alerts): `watch: true`, `minValue: 1000000`,
 `idleDays: 30` (14, 30, 60, 90), `moveShare: 0.15`, `moveGp: 1000000`, `alerts: false`, `alertRise: true`,
-`alertDrop: true`, `alertUnused: true`.
+`alertDrop: true`, `alertUnused: true`. `watch` governs use alone; offers are recorded either way.
 
 ## Files on disk
 
-`portfolio/<account>.json` `{ version: 1, accountId, entries, offers }` and
-`gear-use/<account>.json` `{ version: 1, accountId, days, bankDays, items, told }`.
+`portfolio/<account>.json` `{ version: 1, accountId, entries, offers, marks }` and
+`gear-use/<account>.json` `{ version: 1, accountId, days, fights, bankDays, items, told, save }`.
 
 Two files, so that the often-written one never touches the purchases. Both have the safeguards of the
 trades file, which move into one module that all three use: a backup before each write, damaged files set
@@ -174,16 +220,51 @@ it, errors that carry no path.
 
 ## The page
 
-List: figures (total value, known cost, change since bought, worn now, not used, no purchase price), a
-warning where the bank was read over 3 days ago, "Worth a look", filters, search, order, then the cards.
-"High value", "not used" and "no purchase price" count gear worth `minValue` or more, and say so.
+**Top.** Total value today (coins included, as now). The three figures that belong together stand together, so
+that nobody subtracts the wrong ones: "You paid 50M for 3 items. Worth 62M now. +12M (+24%), before tax."
+Then: earned by selling (once there is a sale), worn at last sync, not seen in use, no purchase price. The last
+two count gear worth `minValue` or more and say so. A count that is not known reads "Unknown" with the reason,
+never 0. A figure that has a filter is a button to it. The age of the bank stands beside; over 3 days is a
+warning.
 
-Item page: the assessment with its reasons, figures, chart, use, purchases and sales with their source, and
-a form to add one. The assessment comes first: it is what the page is opened for.
+**One line on the recording**, by its state: started ("GearScape started noting which days you use your gear
+today. From 25 Jan it can say what you don't seem to use. It stays on this computer."), no plugin, turned off, nothing
+seen since a day. None when all is well.
 
-A change of a figure is always sign, amount and percent. Red and green never stand alone.
+**Worth a look:** at most 5, each with its reason in one line. Left out when empty.
+
+**Filters:** All, Worth a look, High value, Not seen in use, Price down, Price up, No purchase price. The price
+filters go by 30 days with premium and by the price paid without, and are named so. An empty filter says for
+how many items the figure is known. **Order:** value, name, change, price fall, price rise. The sections by slot stand
+in the plain view; with a filter or another order it is one flat list.
+
+**A card:** picture, name, quantity; the value of all and "each" under it for more than one; what was paid ("Paid 1.2M
+each", "Paid known for 1 of 2", "No purchase price", "Not bought"); two fixed lines, "Since bought" and with
+premium "30 days", each with arrow, sign, amount and percent; one line on use. A badge only for review and
+consider selling.
+
+**Add purchase prices:** a list of the gear without a price paid, the dearest first, one line at a time with "Paid
+each", Enter for the next, "I didn't buy this" and "I don't remember".
+
+**Item page:** name with badge and one line; figures; chart; use; purchases and sales with their source, a form to
+add one and "Keep this"; last "In short": the assessment with its reasons and what is missing. Without premium the
+last block is one line on what premium adds.
+
+**No longer in your bank:** a closed fold with gear that has records and no copy now, each with its page.
+
+**Limits and alerts:** a closed fold at the foot. A field that cannot be read stays as typed and says why.
+
+A change is always sign, amount and percent. Red and green never stand alone. The way back from an item returns to
+the same filter and place.
 
 ## Not in this work
 
 Buying or selling; a price database; advice for untradeable gear; components of assembled items (a purchase
 of the parts can be typed on the finished item); changes to GE Trading.
+
+## Argued and settled
+
+Four critics argued this design on 2026-12-26 before it was built. Taken in: nearly all of their 40 points,
+above all that an item is judged by its own days, that days without fights prove nothing, that missing data is
+never evidence, and that a typed purchase and My Trades can be the same one. Not taken: colour on the list only from
+5% (the owner asked for green and red on each item).
