@@ -263,6 +263,22 @@ describe('from one snapshot to the next', () => {
     expect(await offers()).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true, begun: true }]);
   });
 
+  // The same order, given again and filled at once, looks like the one that was collected.
+  it.each([
+    ['one that ran beside it ended and was collected with it', [[0, 'bought', 9], [5], [10], [20, 'bought']]],
+    ['one that ran beside it was collected with it, and the player went to another world', [[0, 'bought', 9], [5], [10], [15], [25, 'bought']]],
+    ['it was collected beside another, and ordered again before a change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, 'bought', 4, 302]]],
+    ['the same, with a look at empty slots after the change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, null, null, 302], [27, 'bought', 4, 302]]],
+    ['it was collected alone, and ordered again before a change of world', [[0, 'bought'], [5], [10], [15, 'ordered'], [22, 'bought', null, 302]]],
+  ])('counts it twice when %s', async (_label, looks) => {
+    const whips = { bought: buying(10, { state: 'finished' }), ordered: buying(0) };
+    for (const [seconds, whip = null, bows = null, world = WORLD] of looks) {
+      const slots = [...(whip === null ? [] : [whips[whip]]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW })])];
+      await see(T0 + seconds * SECOND, { offers: slots, world });
+    }
+    expect((await offers()).filter(({ itemId }) => itemId === WHIP)).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true }]);
+  });
+
   // The slots can look empty for more than one snapshot after a login.
   describe('counts a finished offer once that comes back after the slots looked empty', () => {
     const bought = buying(10, { state: 'finished' });
@@ -309,6 +325,16 @@ describe('from one snapshot to the next', () => {
         await see(T0 + 26 * SECOND, { offers: [bought], world: index === 0 ? 302 : WORLD });
         expect(await offers(), String(index)).toMatchObject(ONCE);
       }
+    });
+
+    // The book did not get to see the look that would have brought it back.
+    it('also when the first look at it could not be written down', async () => {
+      await closed({ world: 302 });
+      vi.mocked(writeJsonAtomic).mockRejectedValueOnce(fsError('EBUSY'));
+      await see(T0 + 26 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject([{ inSlot: false }]);
+      await see(T0 + 29 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
     });
 
     it('but not once it was gone for more than thirty seconds', async () => {

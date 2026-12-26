@@ -6,6 +6,7 @@
 // memory holds what the snapshot before showed and whose save it was, the setups saved in RuneLite, and which blocks
 // the snapshots lack: a restart starts them again.
 
+import { NO_LOOK_YET, afterLook, onlyLookedEmpty } from '../../shared/portfolio/blank.js';
 import { seeOffers } from '../../shared/portfolio/book.js';
 import { dayOf, isDay } from '../../shared/portfolio/days.js';
 import { ownSaveFrom, lacksSkill, sameSave } from '../../shared/portfolio/save.js';
@@ -42,15 +43,6 @@ const isBehind = (stored, save) => stored === null || stored.day !== save.day ||
 const goesOn = (last, world, at) =>
   last !== null && world !== null && world === last.world && at >= last.at && at - last.at <= GAP_MS;
 
-// When the Grand Exchange last looked empty and may not have been, as after a login: `at` where this snapshot is such a one,
-// else what `last`, the exchange it follows on, had. An offer that runs cannot be collected, so where one went with the rest
-// it was none of the player's doing. null where there was none.
-function blankOf(last, offers, at) {
-  if (offers.length > 0) return last?.blankAt ?? null;
-  const isBlank = last === null || last.blankAt === last.at || last.offers.some(({ state }) => state === 'running');
-  return isBlank ? at : last.blankAt;
-}
-
 // files: from createPortfolioFiles().
 // isGear() → Promise of what is gear, (id) => boolean, or of null while the item data is not there.
 // isOn(): whether the player lets GearScape note the days of use. The offers are seen either way.
@@ -74,15 +66,16 @@ export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () =
   //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
   //     they answered.
   //   strangeAt: the time of the newest thing seen of another save.
-  //   exchange: { world, at, offers, isFirst, blankAt } of the newest snapshot whose offers were written down, or null.
-  //     isFirst: it followed on none itself. blankAt: see blankOf().
+  //   exchange: { world, at, offers, isFirst } of the newest snapshot whose offers were written down, or null.
+  //     isFirst: it followed on none itself.
+  //   blank: when the Grand Exchange last looked empty (blank.js). Another save in between changes nothing of it.
   //   setups: the ones saved in RuneLite, null when the snapshot does not say. leftOut: see leftOut().
   const accounts = new Map();
 
   function heldOf(id) {
     if (!accounts.has(id)) {
       accounts.set(id, {
-        turn: Promise.resolve(), save: undefined, last: null, unsure: null, strangeAt: 0, exchange: null, setups: null, leftOut: null,
+        turn: Promise.resolve(), save: undefined, last: null, unsure: null, strangeAt: 0, exchange: null, blank: NO_LOOK_YET, setups: null, leftOut: null,
       });
     }
     return accounts.get(id);
@@ -175,11 +168,11 @@ export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () =
     if (live.offers !== null) {
       const { world, offers } = live;
       const last = goesOn(held.exchange, world, at) ? held.exchange : null;
-      const blankAt = blankOf(last, offers, at);
-      const follows = { before: last?.offers ?? null, loginBefore: last?.isFirst ?? false, blankAt };
+      const look = { at, offers, before: last?.offers ?? null };
+      const follows = { before: look.before, loginBefore: last?.isFirst ?? false, mayStillStand: (offer) => onlyLookedEmpty(held.blank, offer, look) };
       const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { ...follows, isGear: isGearId, newId }));
       // A snapshot the book does not know of is not the one before the next.
-      if (seen) held.exchange = { world, at, offers, isFirst: last === null, blankAt };
+      if (seen) Object.assign(held, { exchange: { world, at, offers, isFirst: last === null }, blank: afterLook(held.blank, look) });
     }
 
     const containers = containersOf(account.sections, held.strangeAt);
