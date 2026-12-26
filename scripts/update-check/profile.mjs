@@ -30,7 +30,7 @@ const isPlainObject = (value) => value !== null && typeof value === 'object' && 
 
 // Writes the profile into `profile`: two accounts, the first selected, with a watchlist and trades,
 // the settings, and the wiki data of the smoke profile as the app keeps it on the disk. It has no purchases and no days
-// of use, as the versions before 2.4.2-beta.12 left it (gear.mjs). smokeProfile:
+// of use, as the versions before 2.4.2-beta.13 left it (gear.mjs). smokeProfile:
 // where the smoke profile itself is written, whole, for the packaged smoke run; the answers it
 // holds for a network stub have no place in the profile of an app that is online.
 // → { accountIds, watchlist, trades }
