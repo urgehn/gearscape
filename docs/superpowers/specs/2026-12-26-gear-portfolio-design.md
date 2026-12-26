@@ -59,6 +59,8 @@ rest, and that part realizes nothing.
 - A typed record knows only its day. A typed buy counts from the start of its day and a typed sale at the
   end of it. A typed buy without a date counts first of all. A seen buy counts when it was first seen, a
   seen sale when it last grew.
+- A price typed for the copies the player holds is theirs. While the records hold fewer than were owned and sold, a sale
+  from before the price was typed does not use it up: what that sale cost is unknown, and is not made up.
 - A trade contributes what it still holds (`held` + `kept`) at its cost, placed at the times of its newest
   buys that add up to that quantity. Its own `realized` is added to the item's.
 - Pool and owned the same, or fewer in the pool: the pool's cost is the known cost, and "cost known for 1 of
@@ -111,7 +113,7 @@ count of missing prices, and "Keep this", which ends all advice to sell it and i
   times touch are one.
 
 Known limits, said in Help: an offer made and collected while GearScape was closed is not seen, and an
-identical order repeated over a restart is taken for the first one.
+identical order placed again within 5 minutes or over a restart is taken for the first one.
 
 **If sold now.** Net = the last instant-sell price, less tax (2%, at most 5M per item, none on exempt
 items). Buying back = the last instant-buy price. The difference is the cost of changing one's mind. Never
@@ -134,8 +136,11 @@ Each list keeps its newest 400 days. An item's days are read over its whole fami
 **Another save under the same name** (Leagues, Deadman, a beta world) is written to the same file. Total
 experience never falls within a save, and the hiscores GearScape already fetches are those of the main game. So a
 snapshot below either is another save, and neither its offers nor its gear is recorded. So is one far above the
-hiscores, and one from a world where the other save was seen lately. Until it is known whose save the first
-snapshot shows, nothing is written. The rule is a pure function with its cases in the plan.
+hiscores, and one from a world where the hiscores told the other save apart lately. Until it is known whose save the first
+snapshot shows, nothing is written. A wrong answer must heal by itself: no refusal may be the reason for the next one.
+The hiscores bind only as far as they reach: a snapshot from before they were asked may be below them, and an answer
+older than 20 minutes says nothing of how much more the account may have by now. While the newest snapshot is taken for
+another save, Bank says so. The rule is a pure function with its cases in the plan.
 
 An item that is gone over a live bank reading and comes back later is judged from the day it came back. What first
 shows up in the inventory during a fight is loot, and is not noted as carried until the next day.
@@ -145,7 +150,7 @@ shows up in the inventory during a fight is loot, and is not noted as carried un
 | `worn` | worn at the last reading, and that reading is within `idleDays` |
 | `often` | in a fight (worn or carried) on at least 5 days, and on at least a third of the account's fight days, of the last 30 |
 | `recent` | worn or in a fight within `idleDays` |
-| `idle` | none of that, and all of: recording is on; the item itself was first seen at least `idleDays` ago; the account was seen fighting on at least 5 days in that time, the first and last of them at least half of `idleDays` apart; the newest watched day is at most 7 days old |
+| `idle` | none of that, and all of: recording is on; the item itself was first seen, and the account first watched, at least `idleDays` ago; the account was seen fighting on at least 5 days in that time, the first and last of them at least half of `idleDays` apart; the newest watched day is at most 7 days old |
 | `unknown` | anything else |
 
 Every count in a sentence is the item's own: "Not seen in use on any of the 19 days GearScape watched since 12
@@ -259,9 +264,10 @@ consider selling.
 **Add purchase prices:** a list of the gear without a price paid, the dearest first, one line at a time with "Paid
 each", Enter for the next, "I didn't buy this" and "I don't remember".
 
-**Item page:** name with badge and one line; figures; chart; use; purchases and sales with their source, a form to
-add one and "Keep this"; last "In short": the assessment with its reasons and what is missing. Without premium the
-last block is one line on what premium adds.
+**Item page:** name with badge, one line and "Keep this"; figures, with what was earned by selling where some were sold;
+chart, and beside it what a sale would bring, also against what was paid; "In short": the assessment with its reasons and
+what is missing; use; purchases and sales with their source and a form to add one. Without premium the assessment is one
+line on what premium adds.
 
 **No longer in your bank:** a closed fold with gear that has records and no copy now, each with its page.
 

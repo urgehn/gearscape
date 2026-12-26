@@ -246,6 +246,32 @@ a later day are not among the known ones, also when the pool is not larger than 
 do not ask for needs. `told`: the newer day of file and memory. `inTrades` only for trades that still hold something. `record` answers `no-data` while the
 list of traded items is not there; a mark needs only gear that is known.
 
+## Changed after the third review (these win over all of the above)
+
+**Whose save.** `onSnapshot(account, snapshot, { hiscores })` and `seen(account, snapshot, { hiscores })` instead of `leastXp`: `{ xp, at }`, `at` the
+time the answer came; `null` when they were asked and gave nothing (not listed, failed); `undefined` while this run has not asked them for that account.
+- The lower limit (`least`) holds only for a snapshot with `timestamp >= at`. An older one may be the account just before its logout.
+- The upper limit (20M above) holds only while the answer is at most 20 minutes older than the snapshot.
+- With nothing known of the save yet: while `hiscores` is `undefined`, or the snapshot is from before `at` and below `xp`, nothing is remembered or written.
+- The worlds rule is skipped when the total is at least 50 times nearer to the own line than to `other`. A refusal by the worlds rule alone
+  changes nothing of `known`, so it can neither renew the 14 days nor move `other`.
+- `worlds` is noted only where the hiscores rule the account out (as built; the plan's "every world" locked 6% of players out).
+- The first answer comes at once: when the save of an account is not known in this run, stored hiscores that are under 15 minutes old do not hold the
+  question back. Accounts that play right now (a live snapshot) and are not the one shown are asked too, once, until they answered.
+- `createGearWatch` also has `isOther(accountId) → boolean`: the newest snapshot of this run was taken for another save.
+
+**Cost.** A typed buy is stored with `ofOwned`: how many owned copies without a known price there were when it was typed, at most its quantity (the desk
+works it out; `cleanBook` heals a record without it to 0). While `owned + onTheWay + sold > bought` over the records that count, the `ofOwned` units enter
+the pool at `recordedAt`, else like the rest of the record. Which purchases are the newest still goes by their own day.
+
+**Use.** `idle` needs `watchOf()` to be `ready`; until then the item is `unknown`, `lacks: 'new'`.
+
+**Desk.** While the needs are being renewed, `get` and `item` wait for them up to 2 seconds before they answer `renewing`, and `portfolio-checked` follows only where
+an answer lacked something. The view gains `watch.otherSave`, and for every item with a cost: `cost.onTheWay`, `cost.realized`, `cost.soldUnknown`. `sale` gains `gain`:
+`{ gp, share }` of its `net` against the average paid, null where no price is known.
+
+**Removing an account** keeps its purchases, trades and days of use on disk, and says so.
+
 ---
 
 ## Tasks
