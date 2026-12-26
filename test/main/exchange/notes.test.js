@@ -122,6 +122,32 @@ describe('what is written', () => {
   });
 });
 
+describe('a look that comes while another is being written', () => {
+  it('is written after it', async () => {
+    await see(0, [offer(0, 1)]);
+    const real = fs.open;
+    let release;
+    const appended = new Promise((resolve) => { release = resolve; });
+    let isWriting = false;
+    vi.spyOn(fs, 'open').mockImplementationOnce(async (...given) => {
+      const handle = await real(...given);
+      const { appendFile } = handle;
+      vi.spyOn(handle, 'appendFile').mockImplementation(async (text) => {
+        await appendFile.call(handle, text);
+        isWriting = true;
+        await appended;
+      });
+      return handle;
+    });
+    const first = see(3, [offer(0, 2)]);
+    await vi.waitFor(() => expect(isWriting).toBe(true));
+    const second = see(6, [offer(0, 3)]);
+    release();
+    await Promise.all([first, second]);
+    expect([doneIn(), read().broken]).toEqual([['1', '2', '3'], 0]);
+  });
+});
+
 describe('whose save it was', () => {
   it('goes into the file, for the whole stay', async () => {
     await see(0, [offer(0, 1)]);
