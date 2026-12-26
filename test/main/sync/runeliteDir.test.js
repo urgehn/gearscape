@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from '../../../src/main/sync/runeliteDir.js';
+import { defaultRuneliteDir, exporterDirs, findRsProfileFile, runeliteStatus } from '../../../src/main/sync/runeliteDir.js';
 
 const MAIN_FILE = '$rsprofile--1.properties';
 
@@ -28,6 +28,12 @@ async function makeProfiles(...names) {
 describe('defaultRuneliteDir', () => {
   it('is the .runelite folder in the home directory', () => {
     expect(defaultRuneliteDir(tmp)).toBe(path.join(tmp, '.runelite'));
+  });
+});
+
+describe('exporterDirs', () => {
+  it('is the folder of the plugin inside the RuneLite directory, then the one RuneLite moves it to', () => {
+    expect(exporterDirs(dir)).toEqual([path.join(dir, 'account-data-exporter'), path.join(dir, 'plugin-data', 'account-data-exporter')]);
   });
 });
 
@@ -77,14 +83,21 @@ describe('runeliteStatus', () => {
     expect(await runeliteStatus(dir)).toEqual({ dir, exists: true, hasProfiles: true, hasExporter: false });
   });
 
-  it('reports the exporter when its folder exists', async () => {
-    await fs.mkdir(path.join(dir, 'account-data-exporter'), { recursive: true });
-    expect(await runeliteStatus(dir)).toEqual({ dir, exists: true, hasProfiles: false, hasExporter: true });
+  it('reports the exporter when its folder exists, in the old place, the new one or both', async () => {
+    const [old, moved] = exporterDirs(dir);
+    for (const folders of [[old], [moved], [old, moved]]) {
+      for (const folder of folders) await fs.mkdir(folder, { recursive: true });
+      expect(await runeliteStatus(dir)).toEqual({ dir, exists: true, hasProfiles: false, hasExporter: true });
+      await fs.rm(dir, { recursive: true });
+    }
   });
 
-  it('does not take a file named like the exporter folder for the exporter', async () => {
-    await fs.mkdir(dir);
-    await fs.writeFile(path.join(dir, 'account-data-exporter'), '');
+  it('does not take a file named like the exporter folder for the exporter, nor the folder of another plugin', async () => {
+    for (const folder of exporterDirs(dir)) {
+      await fs.mkdir(path.dirname(folder), { recursive: true });
+      await fs.writeFile(folder, '');
+    }
+    await fs.mkdir(path.join(dir, 'plugin-data', 'ge-bridge'));
     expect((await runeliteStatus(dir)).hasExporter).toBe(false);
   });
 

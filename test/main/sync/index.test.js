@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1649,10 +1649,10 @@ describe('the five-second exporter check', () => {
     return snapshot;
   }
 
-  async function writeMain(at, task) {
+  async function writeMain(at, task, dir) {
     const snapshot = mainSnapshot(at, task);
-    await writeSnapshot('Test Main.json', snapshot);
-    await writeSnapshot('latest.json', snapshot);
+    await writeSnapshot('Test Main.json', snapshot, dir);
+    await writeSnapshot('latest.json', snapshot, dir);
   }
 
   // The amount left of the task: 87 in the fixture. A test lowers it by a kill and looks for it
@@ -1802,6 +1802,19 @@ describe('the five-second exporter check', () => {
     await check();
     expect(amountLeft(store)).toBe(left);
     expect(left).toBe(81);
+  });
+
+  // The plugin is updated in the running client: its folder is in another place from one write to the next.
+  it('sync: a check goes on reading when RuneLite has moved the folder of the plugin', async () => {
+    const { sync, store, clock, check } = await running();
+    await mkdir(path.join(runeliteDir(), 'plugin-data'));
+    await rename(path.join(runeliteDir(), 'account-data-exporter'), path.join(runeliteDir(), 'plugin-data', 'account-data-exporter'));
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 }, path.join(runeliteDir(), 'plugin-data'));
+    await check();
+    expect(amountLeft(store)).toBe(86);
+    await sync.refresh();
+    expect(sync.state()).toMatchObject({ runelite: { hasExporter: true }, providers: { exporter: { error: null } }, online: [MAIN_ID] });
   });
 
   it('sync: a second check does not start while one is in flight', async () => {

@@ -1,13 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import {
-  exporterDir,
-  parseExporterSnapshot,
-  readExporterSnapshots,
-} from '../../../src/main/sync/exporter.js';
+import { parseExporterSnapshot, readExporterSnapshots } from '../../../src/main/sync/exporter.js';
+import { exporterDirs } from '../../../src/main/sync/runeliteDir.js';
 
 // A fresh copy per call, so a test can change one field without touching the other tests.
 function fixture(name) {
@@ -15,13 +12,6 @@ function fixture(name) {
 }
 
 const INVALID = { ok: false, error: 'invalid' };
-
-describe('exporterDir', () => {
-  it('is the account-data-exporter folder inside the RuneLite directory', () => {
-    const runeliteDir = path.join('C:', 'Users', 'tester', '.runelite');
-    expect(exporterDir(runeliteDir)).toBe(path.join(runeliteDir, 'account-data-exporter'));
-  });
-});
 
 describe('parseExporterSnapshot: envelope', () => {
   it('accepts a semver schema with major 1', () => {
@@ -928,13 +918,14 @@ describe('parseExporterSnapshot: live', () => {
 describe('readExporterSnapshots', () => {
   let runeliteDir;
   let dir;
+  let movedDir; // where RuneLite moves the folder of the plugin
 
   // The plugin writes minified JSON, so the files in the temp folder are minified too.
   const put = (name, json) => writeFile(path.join(dir, name), JSON.stringify(json));
 
   beforeEach(async () => {
     runeliteDir = await mkdtemp(path.join(os.tmpdir(), 'gearscape-exporter-'));
-    dir = exporterDir(runeliteDir);
+    [dir, movedDir] = exporterDirs(runeliteDir);
     await mkdir(dir);
   });
 
@@ -1069,6 +1060,53 @@ describe('readExporterSnapshots', () => {
     expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
   });
 
+  // RuneLite asks its plugins to keep their files in plugin-data, and moves the whole folder of one that does. What an older
+  // version of the plugin left behind stays in the old place.
+  describe('in the two places the plugin may have its folder', () => {
+    const putMoved = async (name, json) => {
+      await mkdir(movedDir, { recursive: true });
+      await writeFile(path.join(movedDir, name), JSON.stringify(json));
+    };
+    const read = async () => (await readExporterSnapshots(runeliteDir)).snapshots.map(({ rsn, timestamp }) => [rsn, timestamp]);
+    const main = (timestamp) => ({ ...fixture('exporter-logged-in'), timestamp });
+
+    it('reads the new one where there is no old one', async () => {
+      await rm(dir, { recursive: true });
+      await putMoved('Test Main.json', main(1791828000000));
+      expect(await read()).toEqual([['Test Main', 1791828000000]]);
+    });
+
+    it.each([['old', 1791828003000, 1791828000000], ['new', 1791828000000, 1791828003000]])('takes the newest snapshot of an account, here from the %s one', async (_label, old, moved) => {
+      await put('Test Main.json', main(old));
+      await putMoved('Test Main.json', main(moved));
+      expect(await read()).toEqual([['Test Main', 1791828003000]]);
+    });
+
+    it('still gives an account that was last played before the move', async () => {
+      await put('Iron Tester.json', fixture('exporter-bank-unloaded'));
+      await putMoved('Test Main.json', main(1791828000000));
+      expect(await read()).toEqual([['Test Main', 1791828000000], ['Iron Tester', 1791824400000]]);
+    });
+
+    it('remembers files of one name in both, each by itself, and reads one that was moved again', async () => {
+      const cache = new Map();
+      await put('Test Main.json', main(1791828000000));
+      await putMoved('Test Main.json', main(1791828003000));
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toMatchObject({ read: 2, snapshots: [{ timestamp: 1791828003000 }] });
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toMatchObject({ read: 0, snapshots: [{ timestamp: 1791828003000 }] });
+
+      await rm(movedDir, { recursive: true });
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toMatchObject({ read: 0, snapshots: [{ timestamp: 1791828000000 }] });
+      await rename(dir, movedDir);
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toMatchObject({ read: 1, snapshots: [{ timestamp: 1791828000000 }] });
+      expect([...cache.keys()]).toEqual([path.join(movedDir, 'Test Main.json')]);
+
+      await rm(movedDir, { recursive: true });
+      expect(await readExporterSnapshots(runeliteDir, { cache })).toEqual({ snapshots: [], schemaError: null, read: 0 });
+      expect(cache.size).toBe(0);
+    });
+  });
+
   // The five-second check looks at the folder far more often than the plugin writes to it. With
   // a cache the caller keeps, a file is read only when it changed.
   describe('with a cache', () => {
@@ -1089,7 +1127,7 @@ describe('readExporterSnapshots', () => {
       const first = await readExporterSnapshots(runeliteDir, { cache });
       expect(first).toEqual({ snapshots: [parseExporterSnapshot(logged())], schemaError: null, read: 1 });
       const stamp = await stat(fileOf('Test Main.json'));
-      expect([...cache]).toEqual([['Test Main.json', { mtimeMs: stamp.mtimeMs, size: stamp.size, parsed: parseExporterSnapshot(logged()) }]]);
+      expect([...cache]).toEqual([[fileOf('Test Main.json'), { mtimeMs: stamp.mtimeMs, size: stamp.size, parsed: parseExporterSnapshot(logged()) }]]);
 
       // Nothing changed: the snapshot is the one of the call before, and the file is left alone.
       const second = await readExporterSnapshots(runeliteDir, { cache });
@@ -1132,7 +1170,7 @@ describe('readExporterSnapshots', () => {
         ['Iron Tester', 1791828009000],
         ['Test Main', 1791828000000],
       ]);
-      expect([...cache.keys()].sort()).toEqual(['Iron Tester.json', 'Test Main.json', 'latest.json']);
+      expect([...cache.keys()].sort()).toEqual(['Iron Tester.json', 'Test Main.json', 'latest.json'].map(fileOf));
     });
 
     // The plugin replaces its files every few seconds. One that is read half written must not
@@ -1204,7 +1242,7 @@ describe('readExporterSnapshots', () => {
       const { snapshots, read } = await readExporterSnapshots(runeliteDir, { cache });
       expect(snapshots.map((snapshot) => snapshot.rsn)).toEqual(['Iron Tester']);
       expect(read).toBe(0);
-      expect([...cache.keys()]).toEqual(['Iron Tester.json']);
+      expect([...cache.keys()]).toEqual([fileOf('Iron Tester.json')]);
 
       // Written again with the time and the size it had: a new file, read as one.
       await putAt('Test Main.json', logged(), FIRST);

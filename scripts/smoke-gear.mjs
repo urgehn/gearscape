@@ -10,8 +10,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createPortfolioFiles } from '../src/main/portfolio/files.js';
 import { SMOKE_SAVED_SETUP } from '../src/main/smoke.js';
-import { exporterDir } from '../src/main/sync/exporter.js';
-import { defaultRuneliteDir } from '../src/main/sync/runeliteDir.js';
+import { defaultRuneliteDir, exporterDirs } from '../src/main/sync/runeliteDir.js';
 import { createTrades } from '../src/main/trades.js';
 import { buildItemIndex } from '../src/shared/items/index.js';
 import { addEntry, seeOffers, setMark } from '../src/shared/portfolio/book.js';
@@ -165,7 +164,7 @@ export async function writeGear(dir, { account, equipment, aliases, prices, now 
   await writeRecords(dir, { account, equipment, aliases, now });
   await createTrades({ dir: path.join(dir, 'trades') }).change(account, (ledger, { newId }) => ({ ledger: traded(ledger, { newId, today: dayOf(now) }).ledger }));
 
-  const runelite = exporterDir(defaultRuneliteDir(dir));
+  const [runelite] = exporterDirs(defaultRuneliteDir(dir));
   await mkdir(runelite, { recursive: true });
   await writeFile(path.join(runelite, `${account.rsn}.json`), JSON.stringify(snapshotOf({ rsn: account.rsn, bank: account.sections.bank.value.items, xp: totalOf(skillsOf(account)), now })));
 

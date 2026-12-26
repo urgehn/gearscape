@@ -3,8 +3,7 @@
 // to come through it byte for byte, and what the new version makes there it makes when it has something to write down.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { exporterDir } from '../../src/main/sync/exporter.js';
-import { defaultRuneliteDir } from '../../src/main/sync/runeliteDir.js';
+import { defaultRuneliteDir, exporterDirs } from '../../src/main/sync/runeliteDir.js';
 import { writeRecords } from '../smoke-gear.mjs';
 
 export const GEAR_FOLDERS = Object.freeze(['portfolio', 'gear-use']);
@@ -47,13 +46,14 @@ const SHARK = 385;
 // folder is somebody's, so this throws there. → { worn: [id], write }
 export function playedOn(home, { rsn, sections }) {
   const runelite = defaultRuneliteDir(home);
+  const [folder] = exporterDirs(runelite);
   mkdirSync(runelite);
-  mkdirSync(exporterDir(runelite));
+  mkdirSync(folder);
   const totalXp = Object.values(sections.skills.value).reduce((sum, { xp }) => sum + xp, 0);
   const write = () => {
     const now = Date.now();
     const holding = (slot, id) => ({ loaded: true, fromCache: false, lastSeenTimestamp: now, items: [{ slot, id, quantity: 1 }] });
-    writeFileSync(path.join(exporterDir(runelite), `${rsn}.json`), JSON.stringify({
+    writeFileSync(path.join(folder, `${rsn}.json`), JSON.stringify({
       schemaVersion: '1.3.0', rsn, timestamp: now, gameState: 'LOGGED_IN', accountTypeName: 'normal', world: 302, totalXp,
       inventory: holding(0, SHARK),
       equipment: holding(3, WHIP),
