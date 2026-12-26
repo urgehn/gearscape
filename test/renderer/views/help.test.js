@@ -13,6 +13,13 @@ const IN_THE_FILE = [
   'your total experience, your experience in each skill and the day it was last seen', "that other save's total and day",
 ];
 const STILL_NOTED = ['With the days turned off, only the experience and what alerts told you are still noted', "What's there already stays"];
+// What a line of the notes holds about the player (shared/exchange/notes.js), when one is written, and what they are good for so far.
+const IN_THE_NOTES = [
+  'every offer GearScape saw in your Grand Exchange slots, for any item, and when', 'your world, the part of the map you were in, your experience in total and in each skill, your name and the number RuneLite gives your account',
+  'Every ten minutes it also notes that it was looking, with or without an offer, in a League too, and with the days turned off',
+  'Nothing in GearScape uses these notes yet. A later version may use them for your trades', 'a file for each month, and no .bak file',
+];
+const THE_MAP = "For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in";
 const TO_DELETE = ['close GearScape', '.bak', 'Removing an account in GearScape leaves these files'];
 const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
 // The answer to a question, as it is read.
@@ -76,20 +83,21 @@ describe('the Help view', () => {
     // What tells a League from the account, and what the player can do where that went wrong, by the words of the page.
     for (const text of APART) expect(read).toContain(text);
     // The button corrects what comes. A purchase already noted from the other save is put aside by hand (components/portfolio/history.js).
+    expect(read).toContain(THE_MAP);
     expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
     expect(markup).toContain('%APPDATA%\\GearScape');
-    for (const folder of ['portfolio', 'gear-use', 'trades']) expect(markup).toContain(`<strong>${folder}</strong>`);
+    for (const folder of ['portfolio', 'gear-use', 'trades', 'ge-notes']) expect(markup).toContain(`<strong>${folder}</strong>`);
   });
 
   // All that the file of the days holds (shared/portfolio/use.js). What tells another save from the account's own, and what an alert told,
   // is noted whether or not the days are.
   it('says all that is kept, what the switch leaves on, and how to delete it', () => {
-    const kept = answerTo(markup, 'What does GearScape keep about my gear, and can I delete it?');
-    for (const text of [...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(kept).toContain(text);
+    const kept = answerTo(markup, 'What does GearScape keep about my gear and my offers, and can I delete it?');
+    for (const text of ['four folders', ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(kept).toContain(text);
   });
 
   it('says in the README what it says here of the files, and which hosts are asked for what', () => {
-    for (const text of ['portfolio', 'gear-use', 'trades', '%APPDATA%\\GearScape', ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(readme).toContain(text);
+    for (const text of ['portfolio', 'gear-use', 'trades', 'ge-notes', '%APPDATA%\\GearScape', THE_MAP, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(readme).toContain(text);
     for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
     // Nobody's own folder.
     for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);

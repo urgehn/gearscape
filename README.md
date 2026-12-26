@@ -139,8 +139,10 @@ From the exporter's file, Bank reads your bank, inventory, worn gear and storage
 offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved
 setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a
 beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank.
+For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in.
 
-What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with a file for each account:
+What it keeps about your gear and your offers is in `%APPDATA%\GearScape` on your computer, with a file for
+each account:
 
 - `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked. It holds
   5,000 offers for each account. When it's full, the oldest gear you bought and sold again goes first, and
@@ -152,6 +154,11 @@ What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with
   that other save's total and day. You can turn the days off under Limits at the bottom of Bank. With the
   days turned off, only the experience and what alerts told you are still noted. What's there already stays.
 - `trades`: what you wrote down in GE Trading.
+- `ge-notes`: every offer GearScape saw in your Grand Exchange slots, for any item, and when. With each are
+  your world, the part of the map you were in, your experience in total and in each skill, your name and the
+  number RuneLite gives your account. Every ten minutes it also notes that it was looking, with or without an
+  offer, in a League too, and with the days turned off. Nothing in GearScape uses these notes yet. A later
+  version may use them for your trades. An account has a file for each month, and no `.bak` file.
 
 To delete any of it, close GearScape, then delete the folder, or an account's file in it and the `.bak`
 file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.

@@ -529,7 +529,7 @@ describe('accountMenuPanel', () => {
   it('asks in the menu whether to remove an account while the question is open', () => {
     const asking = toString(accountMenuPanel({ data, failed: false, removing: 'a' }));
 
-    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, and the days you used your gear, stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>');
+    expect(asking).toContain('<div class="account-confirm-text" id="menu-confirm-text">Remove <strong>Test Main</strong>? It stays hidden until you show it again in Settings. What you entered in Bank and My Trades, the days you used your gear and the Grand Exchange offers GearScape saw stay on this computer and come back with it. Everything else you entered for it, such as owned items and setup choices, is deleted.</div>');
     expect(asking).toContain('id="menu-confirm-cancel" data-action="account-remove-cancel" data-id="a"');
     expect(asking).not.toContain('id="menu-use-a"');
     expect(toString(accountMenuPanel({ data, failed: false, removing: null }))).toContain('id="menu-remove-a" data-action="account-remove-ask" data-id="a"');
