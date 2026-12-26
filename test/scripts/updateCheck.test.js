@@ -2,17 +2,21 @@
 // which two versions it takes, what counts as the user's data having survived, and what the result
 // says. The check itself installs GearScape and drives it, which no test may do on the computer of
 // a developer; it runs in the workflow update-check.
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHECKS as ALL_CHECKS, main } from '../../scripts/update-check.mjs';
+import { CHECKS as ALL_CHECKS, hasEnded, main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
+import { KEPT, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut } from '../../scripts/update-check/built.mjs';
 import { changedFiles, gearFiles, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
+import { main as giveNumber, numbered } from '../../scripts/update-check/old-version.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
 import { createReport, markdown, trail } from '../../scripts/update-check/report.mjs';
-import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersion, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
+import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersions, isOffered, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
 import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.mjs';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
@@ -25,6 +29,9 @@ import { addEntry, emptyBook, setMark } from '../../src/shared/portfolio/book.js
 import { dayOf } from '../../src/shared/portfolio/days.js';
 
 const RUNNER = Object.freeze({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
+// A commit, and the first of it, by which the texts name it.
+const SHA = '0123456789abcdef0123456789abcdef01234567';
+const SHORT = '0123456';
 
 describe('where the update check may run', () => {
   it('is a GitHub-hosted Windows runner', () => {
@@ -159,11 +166,21 @@ describe('what the public feed offers', () => {
   const entry = (tag) => `<entry><id>x/${tag}</id><link rel="alternate" type="text/html" href="https://github.com/o/r/releases/tag/${tag}"/><title>t</title></entry>`;
   const feed = (...tags) => `<feed><link type="text/html" rel="alternate" href="https://github.com/o/r/releases"/>${tags.map(entry).join('')}</feed>`;
 
-  it('is its first release, as the updater reads it', () => {
-    expect(feedVersion(feed('v2.4.2-beta.10', 'v2.4.2-beta.9'))).toBe('2.4.2-beta.10');
-    expect(feedVersion(feed('website', 'v2.4.2'))).toBe('2.4.2');
-    expect(feedVersion(feed())).toBeNull();
-    expect(feedVersion('')).toBeNull();
+  it('are the versions in it, in its own order', () => {
+    expect(feedVersions(feed('v2.4.2-beta.12', 'website', 'v2.4.2-beta.11'))).toEqual(['2.4.2-beta.12', '2.4.2-beta.11']);
+    expect(feedVersions(feed())).toEqual([]);
+    expect(feedVersions('')).toEqual([]);
+  });
+
+  it('is the first of them to a public version, and any of them to the build of a commit', () => {
+    const listed = ['2.4.2-beta.12', '2.4.2-beta.11'];
+    expect(isOffered(listed, '2.4.2-beta.12', { anywhere: false })).toBe(true);
+    expect(isOffered(listed, '2.4.2-beta.11', { anywhere: false })).toBe(false);
+    expect(isOffered(listed, '2.4.2-beta.11', { anywhere: true })).toBe(true);
+    for (const anywhere of [false, true]) {
+      expect(isOffered(listed, '2.4.2-beta.1', { anywhere })).toBe(false);
+      expect(isOffered([], '2.4.2-beta.12', { anywhere })).toBe(false);
+    }
   });
 });
 
@@ -194,11 +211,15 @@ describe('the version of the installed app', () => {
   // An archive as Electron packs one: two lengths in front of a header in JSON, then the files.
   function asar(files) {
     let offset = 0;
-    const header = JSON.stringify({ files: Object.fromEntries(Object.entries(files).map(([name, text]) => {
-      const item = { size: Buffer.byteLength(text), offset: String(offset) };
-      offset += item.size;
-      return [name, item];
-    })) });
+    const tree = { files: {} };
+    for (const [name, text] of Object.entries(files)) {
+      const folders = name.split('/');
+      const last = folders.pop();
+      const at = folders.reduce((folder, part) => (folder.files[part] ??= { files: {} }), tree);
+      at.files[last] = { size: Buffer.byteLength(text), offset: String(offset) };
+      offset += at.files[last].size;
+    }
+    const header = JSON.stringify(tree);
     const json = Buffer.from(header);
     const padded = Buffer.alloc(Math.ceil(json.length / 4) * 4);
     json.copy(padded);
@@ -218,6 +239,14 @@ describe('the version of the installed app', () => {
     writeFileSync(file, asar({ 'a.txt': 'æøå', 'package.json': '{"version":"2.4.2-beta.10"}' }));
     expect(readAsarFile(file, 'a.txt').toString()).toBe('æøå');
     expect(versionInAsar(file)).toBe('2.4.2-beta.10');
+  });
+
+  it('stands beside the files in its folders', () => {
+    const file = path.join(dir, 'app.asar');
+    writeFileSync(file, asar({ 'package.json': '{"version":"2.4.2"}', 'dist/main/index.js': 'the main process', 'dist/preload/index.js': 'the bridge' }));
+    expect(readAsarFile(file, 'dist/main/index.js').toString()).toBe('the main process');
+    expect(readAsarFile(file, 'dist/preload/index.js').toString()).toBe('the bridge');
+    expect(() => readAsarFile(file, 'dist/renderer/index.html')).toThrow();
   });
 
   it('is not known while the installer replaces the archive', () => {
@@ -550,6 +579,24 @@ describe('the result of a run', () => {
     expect(trail([])).toBe('none');
   });
 
+  it('tells which version is being published and what an error was of', () => {
+    expect(trail([
+      { state: 'checking' }, { state: 'preparing', version: '2.4.2-beta.14' }, { state: 'preparing', version: '2.4.2-beta.14' }, { state: 'preparing', version: '2.4.2-beta.15' },
+      { state: 'error', reason: 'check', url: 'https://example.test' }, { state: 'error', reason: 'check', url: 'https://example.test' }, { state: 'error', reason: 'download', url: 'https://example.test' },
+    ])).toBe('checking, preparing 2.4.2-beta.14, preparing 2.4.2-beta.15, error (check), error (download)');
+    // An app that says its version only the second time says the same twice.
+    expect(trail([{ state: 'downloading', percent: 5 }, { state: 'downloading', version: '2.4.2', percent: 9 }])).toBe('downloading 5% to 9%');
+  });
+
+  it('knows when a check of the updater has ended', () => {
+    const after = (...states) => hasEnded(states.map((state) => ({ state })));
+    for (const state of ['error', 'up-to-date', 'preparing']) expect(after('checking', state), state).toBe(true);
+    for (const state of ['checking', 'update-available', 'downloading', 'downloaded', 'installing']) expect(after('checking', state), state).toBe(false);
+    // One that began again after it has not.
+    expect(after('preparing', 'checking')).toBe(false);
+    expect(after()).toBe(false);
+  });
+
   it('names the steps of the check in the order they are taken, each once', () => {
     const source = readFileSync(new URL('../../scripts/update-check.mjs', import.meta.url), 'utf8');
     const ids = [...source.matchAll(/\{ id: '([a-z-]+)', what: /g)].map(([, id]) => id);
@@ -557,6 +604,225 @@ describe('the result of a run', () => {
     expect(new Set(ids).size).toBe(ids.length);
     // Each is come to, by its name.
     const steps = source.slice(source.indexOf('async function steps('));
-    for (const { id } of ALL_CHECKS) expect(steps, id).toMatch(new RegExp(`(?:check|need|kept)\\('${id}'`));
+    for (const { id } of checksOfBuild(ALL_CHECKS, SHA)) expect(steps, id).toMatch(new RegExp(`(?:check|need|kept)\\('${id}'`));
+  });
+});
+
+// It is started on a machine where no package is installed.
+it('the update check needs nothing but Node', () => {
+  const seen = new Set();
+  const outside = [];
+  const look = (file) => {
+    if (seen.has(file)) return;
+    seen.add(file);
+    for (const [, name] of readFileSync(file, 'utf8').matchAll(/^(?:import|export)\s(?:[^'"`;()]*?\sfrom\s)?['"]([^'"\n]+)['"]/gm)) {
+      if (/^\.\.?\//.test(name) && /\.m?js$/.test(name)) look(path.resolve(path.dirname(file), name));
+      else if (!name.startsWith('node:')) outside.push(`${path.basename(file)}: ${name}`);
+    }
+  };
+  look(path.resolve(import.meta.dirname, '../../scripts/update-check.mjs'));
+  look(path.resolve(import.meta.dirname, '../../scripts/update-check/old-version.mjs'));
+  expect([...seen].map((file) => path.basename(file))).toEqual(expect.arrayContaining(['built.mjs', 'versions.mjs', 'settings.js', 'accountStore.js']));
+  expect(outside).toEqual([]);
+});
+
+// The other way to run it (UPDATE_BUILT): the old version is no public one, but a build of the pushed commit.
+describe('a version that was built here', () => {
+  let dir;
+  beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'gearscape-built-test-')); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('is there only where its folder is named', () => {
+    expect(builtHere({ GITHUB_SHA: SHA })).toBeNull();
+    expect(builtHere({ GITHUB_SHA: SHA, UPDATE_BUILT: '' })).toBeNull();
+    expect(builtHere({ GITHUB_SHA: SHA, UPDATE_BUILT: 'D:/a/out' })).toEqual({ folder: 'D:/a/out', commit: SHA });
+  });
+
+  it('carries the number of the public version before the newest one', () => {
+    const pkg = { name: 'gearscape', version: '2.4.2-beta.11', main: 'x' };
+    const news = ['2.4.2-beta.11', '2.4.2-beta.10', '2.4.2-beta.9', '2.4.1'].map((version) => ({ version, date: '2026-12-20', changes: [`Of ${version}.`] }));
+    const given = numbered({ releases: PUBLIC, pkg, news, today: '2026-12-26' });
+    expect(given.pkg).toEqual({ ...pkg, version: '2.4.2-beta.9' });
+    expect(given.news).toEqual(news.slice(2));
+    expect(given.outputs).toEqual({ version: '2.4.2-beta.9', releaseType: 'prerelease', publishChannel: 'beta' });
+
+    // A number the list does not have gets an entry like the others.
+    const without = numbered({ releases: PUBLIC, pkg, news: news.filter(({ version }) => version !== '2.4.2-beta.9'), today: '2026-12-26' });
+    expect(without.news.map(({ version }) => version)).toEqual(['2.4.2-beta.9', '2.4.1']);
+    expect(without.news[0]).toEqual({ version: '2.4.2-beta.9', date: '2026-12-26', changes: [expect.any(String)] });
+
+    // Where the version before is a stable one, so is the build.
+    const stable = numbered({ releases: [...PUBLIC, release('2.4.2'), release('2.4.3')], pkg, news, today: '2026-12-26' });
+    expect(stable.outputs).toEqual({ version: '2.4.2', releaseType: 'release', publishChannel: 'latest' });
+    expect(() => numbered({ releases: [release('2.4.2')], pkg, news, today: '2026-12-26' })).toThrow(/no public release older/);
+  });
+
+  describe('gets its number in the sources', () => {
+    const files = () => [path.join(dir, 'package.json'), path.join(dir, 'src', 'shared', 'releases.json')];
+    let env;
+    beforeEach(() => {
+      mkdirSync(path.join(dir, 'src', 'shared'), { recursive: true });
+      // The files of the app themselves, whatever version they are of.
+      for (const [i, name] of ['package.json', 'src/shared/releases.json'].entries()) writeFileSync(files()[i], readFileSync(new URL(`../../${name}`, import.meta.url)));
+      writeFileSync(path.join(dir, 'public.json'), JSON.stringify(PUBLIC));
+      env = { ...RUNNER, RELEASES_FILE: path.join(dir, 'public.json'), GITHUB_OUTPUT: path.join(dir, 'output') };
+    });
+
+    it('on the machine of GitHub, where both files then say the same', () => {
+      const say = vi.fn();
+      expect(giveNumber({ env, platform: 'win32', root: dir, say })).toBe(0);
+      const [pkg, news] = files().map((file) => JSON.parse(readFileSync(file, 'utf8')));
+      expect(pkg).toMatchObject({ name: 'gearscape', version: '2.4.2-beta.9' });
+      expect(news[0]).toMatchObject({ version: '2.4.2-beta.9', changes: [expect.any(String)] });
+      expect(news.length).toBeGreaterThan(5);
+      expect(news.map(({ version }) => version)).toEqual(news.map(({ version }) => version).sort((a, b) => compareVersions(b, a)));
+      expect(readFileSync(env.GITHUB_OUTPUT, 'utf8')).toBe('version=2.4.2-beta.9\nreleaseType=prerelease\npublishChannel=beta\n');
+      expect(say.mock.calls.flat().join('\n')).toContain('2.4.2-beta.9');
+    });
+
+    it('and nowhere else, where the sources are somebody\'s own', () => {
+      const before = files().map((file) => readFileSync(file, 'utf8'));
+      for (const [other, platform] of [[{ RELEASES_FILE: env.RELEASES_FILE }, 'win32'], [{ ...env, RUNNER_ENVIRONMENT: 'self-hosted' }, 'win32']]) {
+        const say = vi.fn();
+        expect(giveNumber({ env: other, platform, root: dir, say })).toBe(2);
+        expect(say.mock.calls.flat().join('\n')).toMatch(/refuses/);
+      }
+      expect(files().map((file) => readFileSync(file, 'utf8'))).toEqual(before);
+    });
+  });
+
+  it('is told by the commit in its main bundle', () => {
+    // As webpack leaves the stamp, and as it would without a minimizer.
+    expect(commitOfBuild('x=1,g={at:1798293637950,commit:"0123456"},k=2')).toBe('0123456');
+    expect(commitOfBuild('const stamp = {"at":1798293637950,"commit":"0123456789"};')).toBe('0123456789');
+    expect(commitOfBuild('g={at:1798293637950,commit:null}')).toBeNull();
+    expect(commitOfBuild('')).toBeNull();
+    // The data of the app names a commit as well, that of its source.
+    const data = '{"source":{"commit":"e98399f931c60bfa8e42f924da850f508ec8e00d"}}';
+    expect(commitOfBuild(data)).toBeNull();
+    expect(commitOfBuild(`${data};g={at:17982936e5,commit:"0123456"}`)).toBe('0123456');
+  });
+
+  describe('and the files its updater keeps', () => {
+    const require = createRequire(import.meta.url);
+    const updater = require.resolve('electron-updater');
+    const near = createRequire(updater);
+    const source = (name) => readFileSync(path.join(path.dirname(updater), name), 'utf8');
+
+    it('lie where the installer and electron-updater have them', () => {
+      const { AppInfo } = require('app-builder-lib/out/appInfo.js');
+      const metadata = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+      expect(KEPT.folder).toBe(new AppInfo({ metadata, config: {} }, null).updaterCacheDirName);
+      expect(KEPT.installer).toBe(near('builder-util-runtime').CURRENT_APP_INSTALLER_FILE_NAME);
+      expect(source('AppUpdater.js')).toContain(`path.join(cacheDir, "${KEPT.blockMap}")`);
+    });
+
+    it('are the installer that was built and its block map', () => {
+      const built = path.join(dir, 'out');
+      const kept = path.join(dir, 'local', KEPT.folder);
+      for (const folder of [built, kept]) mkdirSync(folder, { recursive: true });
+      const installer = Buffer.from('the installer');
+      writeFileSync(path.join(built, 'GearScape-Setup.exe.blockmap'), 'its block map');
+      const keep = () => keepBlockMap({ local: path.join(dir, 'local'), folder: built, installer });
+      expect(keep).toThrow(/installer\.exe/);
+      writeFileSync(path.join(kept, 'installer.exe'), 'another one');
+      expect(keep).toThrow(/not the one/);
+      expect(readdirSync(kept)).toEqual(['installer.exe']);
+      writeFileSync(path.join(kept, 'installer.exe'), installer);
+      keep();
+      expect(readFileSync(path.join(kept, 'current.blockmap'), 'utf8')).toBe('its block map');
+    });
+
+    // The words are electron-updater's own, so its own code has to say them here.
+    it('show in its output whether they were used', async () => {
+      const { GenericDifferentialDownloader } = near('./differentialDownloader/GenericDifferentialDownloader.js');
+      const [oldFile, newFile] = ['old', 'new'].map((name) => path.join(dir, name));
+      const bytes = Buffer.alloc(4096, 7);
+      writeFileSync(oldFile, bytes);
+      const lines = [];
+      const say = (text) => lines.push(text);
+      const map = { version: '2', files: [{ name: 'file', offset: 0, sizes: [bytes.length], checksums: ['a'] }] };
+      const info = { size: bytes.length, sha512: createHash('sha512').update(bytes).digest('base64') };
+      const options = { oldFile, newFile, newUrl: new URL('https://example.test/GearScape-Setup.exe'), requestHeaders: {}, isUseMultipleRangeRequest: false, logger: { info: say, warn: say, error: say } };
+      // Every block is in the old file, so nothing is asked of a server.
+      await new GenericDifferentialDownloader(info, null, options).download(map, map);
+      expect(readFileSync(newFile).equals(bytes)).toBe(true);
+      expect(downloadByBlockMap(lines.join('\r\n'))).toBe('Full: 4 KB, To download: 0 KB (0%)');
+
+      const fallback = 'Cannot download differentially, fallback to full download: Error: sha512 checksum mismatch';
+      expect(source('AppUpdater.js')).toContain('Cannot download differentially, fallback to full download: ${');
+      expect(() => downloadByBlockMap([...lines, fallback, '    at x'].join('\n'))).toThrow(/as a whole.*sha512 checksum mismatch$/);
+      expect(() => downloadByBlockMap('Checking for update\nFound version 2.4.2')).toThrow(/does not say/);
+      // A block map none of whose blocks fit leads to the whole installer too, and electron-updater does not mind.
+      expect(() => downloadByBlockMap('Full: 121,073.98 KB, To download: 121,073.98 KB (100%)')).toThrow(/as a whole/);
+      expect(downloadByBlockMap('Full: 121,073.98 KB, To download: 9,000.1 KB (7%)')).toMatch(/\(7%\)$/);
+    });
+  });
+
+  it('says that its own finder handed the new version over', () => {
+    const log = 'Checking for update\r\nUpdate check: 2.4.2-beta.10 is complete and is handed to the updater.\r\nFound version 2.4.2-beta.10\r\n';
+    expect(handOver(log, '2.4.2-beta.10')).toBe('Update check: 2.4.2-beta.10 is complete and is handed to the updater.');
+    expect(handOver(log, '2.4.2-beta.1')).toBeNull();
+    expect(handOver('Found version 2.4.2-beta.10', '2.4.2-beta.10')).toBeNull();
+    // A newer tag without its release is passed over, and is no fault.
+    expect(handOver(`Update check: 2.4.2-beta.11 is not complete, it has no beta.yml.\n${log}`, '2.4.2-beta.10')).not.toBeNull();
+  });
+
+  // The finder takes a version at its second look also where it could not see all of its files. So a first
+  // look that failed is a failure here: it may be one that fails for everybody.
+  it('is not taken to have found it where a look at GitHub failed before', () => {
+    const over = 'Update check: 2.4.2-beta.10 is complete and is handed to the updater.';
+    expect(() => handOver(`The update check failed: HttpError: github.com answered HTTP 403\n    at x\n${over}`, '2.4.2-beta.10')).toThrow(/HTTP 403/);
+    expect(handOver(`${over}\nThe update check failed: x`, '2.4.2-beta.10')).toBe(over);
+  });
+
+  it('says both in the words the check looks for', () => {
+    const updater = readFileSync(new URL('../../src/main/updater.js', import.meta.url), 'utf8');
+    expect(updater).toContain('`Update check: ${info.version} is complete and is handed to the updater.`');
+    expect(updater).toContain("logger.error('The update check failed:', error)");
+  });
+
+  it('may know settings that the public version, which is older code, leaves out', () => {
+    expect(leftOut({ theme: 'a', updateInstalling: null }, { theme: 'b', installed: null })).toEqual(['updateInstalling']);
+    expect(leftOut({ theme: 'a' }, { theme: 'a' })).toEqual([]);
+    // A file that cannot be read has left nothing out: that is a loss, and the comparison tells it.
+    expect(leftOut({ theme: 'a' }, null)).toEqual([]);
+  });
+
+  describe('is never called a public one', () => {
+    const checks = checksOfBuild(ALL_CHECKS, SHA);
+
+    it('in the names of the checks, which are those of a public one and three more', () => {
+      const ids = checks.map(({ id }) => id);
+      expect(ids.filter((id) => !ALL_CHECKS.some((check) => check.id === id))).toEqual(['commit', 'handed', 'block-map']);
+      expect(ids.filter((id) => ALL_CHECKS.some((check) => check.id === id))).toEqual(ALL_CHECKS.map(({ id }) => id));
+      expect(new Set(ids).size).toBe(ids.length);
+      const before = (first, second) => expect(ids.indexOf(first), `${first} before ${second}`).toBeLessThan(ids.indexOf(second));
+      before('install', 'commit');
+      before('commit', 'old-version');
+      before('found', 'handed');
+      before('downloaded', 'block-map');
+      before('block-map', 'clicked');
+
+      for (const { id, what } of checks) {
+        expect(what, id).not.toMatch(/old version|both versions|its release/i);
+        // Whatever is said of the version that is updated names the commit.
+        if (['versions', 'installer', 'install', 'commit', 'old-version', 'old-writes', 'handed'].includes(id)) expect(what, id).toContain(SHORT);
+      }
+      expect(checks.find(({ id }) => id === 'versions').what).toMatch(/only carries an old number/);
+    });
+
+    it('in the summary, which says what it is', () => {
+      const text = markdown({ sound: true, facts: { from: '2.4.2-beta.9', expect: '2.4.2-beta.10', commit: SHA }, notes: [], checks: [] });
+      expect(text.split('\n')[0]).toBe(`## Update check of the build of ${SHORT}, numbered 2.4.2-beta.9, to 2.4.2-beta.10: passed`);
+      expect(text).toContain(`was built from the commit ${SHA} and only carries the number 2.4.2-beta.9`);
+    });
+
+    it('while the summary of a public one says nothing of a build', () => {
+      const facts = { from: '2.4.2-beta.9', expect: '2.4.2-beta.10' };
+      const text = markdown({ sound: true, facts, notes: [], checks: ALL_CHECKS.map(({ what }) => ({ what, status: 'passed', detail: '' })) });
+      expect(text.split('\n').slice(0, 3)).toEqual(['## Update check 2.4.2-beta.9 to 2.4.2-beta.10: passed', '', '| Check | Result | What was seen |']);
+      expect(text).not.toMatch(/built from|build of|commit/);
+    });
   });
 });

@@ -10,13 +10,14 @@ function read(fd, length, position) {
 
 // An archive starts with four numbers of four bytes: the second is the length of the header with
 // its own two lengths in front, the fourth the length of the header's JSON, which follows at 16.
-// The files stand behind the header, each at the offset the JSON names.
+// The files stand behind the header, each at the offset the JSON names. name: with its folders, as
+// in 'dist/main/index.js'.
 export function readAsarFile(archive, name) {
   const fd = openSync(archive, 'r');
   try {
     const sizes = read(fd, 16, 0);
-    const { files } = JSON.parse(read(fd, sizes.readUInt32LE(12), 16).toString('utf8'));
-    const { size, offset } = files[name];
+    const header = JSON.parse(read(fd, sizes.readUInt32LE(12), 16).toString('utf8'));
+    const { size, offset } = name.split('/').reduce(({ files }, part) => files[part], header);
     return read(fd, size, 8 + sizes.readUInt32LE(4) + Number(offset));
   } finally {
     closeSync(fd);

@@ -73,6 +73,14 @@ describe('update-check workflow', () => {
     expect(upload.with.path).toBe(check.env.UPDATE_CHECK_OUT);
   });
 
+  // The release calls this workflow. A condition on the way could leave the check out and the run still green.
+  it('has no condition on the job or on a step but the one on the upload, and always takes a public version', () => {
+    expect(job).not.toHaveProperty('if');
+    const upload = steps.find((s) => uses(s).startsWith('actions/upload-artifact@'));
+    expect(steps.filter((s) => Object.hasOwn(s, 'if'))).toEqual([upload]);
+    expect(JSON.stringify(wf)).not.toContain('UPDATE_BUILT');
+  });
+
   it('builds nothing, publishes nothing and installs no packages', () => {
     for (const s of steps) expect(run(s)).not.toMatch(/npm|electron-builder|gh release|git (tag|push)/);
     expect(steps.map(uses).filter(Boolean)).toEqual(['actions/checkout@v4', 'actions/setup-node@v4', 'actions/upload-artifact@v4']);
