@@ -21,6 +21,9 @@ const isRecord = (value) => value !== null && typeof value === 'object' && !Arra
 const isBeta = (version) => version.includes('-');
 const isFile = (file) => isRecord(file) && typeof file.url === 'string' && PLAIN_NAME.test(file.url) && SHA512.test(file.sha512) && Number.isInteger(file.size) && file.size > 0;
 
+// The update file of a version, by the names electron-builder gives them.
+export const updateFileName = (version) => (isBeta(version) ? 'beta.yml' : 'latest.yml');
+
 // text: a beta.yml or latest.yml. → { info, installers }: the whole file, and the name and size of each
 // installer in it; null when it is not the update file of `version`, or lacks what an update needs.
 export function readUpdateFile(text, version) {
@@ -117,7 +120,7 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
   // → { info, lacks }. lacks: null when the version is complete, 'release' when it has no update file at
   // all, 'files' when something in it is missing or does not fit, 'block map' when only that does not.
   async function look(version) {
-    const name = isBeta(version) ? 'beta.yml' : 'latest.yml';
+    const name = updateFileName(version);
     const text = await askFile(version, name, {}, (response) => response.text());
     if (text === null) return { info: null, lacks: 'release', why: `it has no ${name}` };
     const file = readUpdateFile(text, version);

@@ -115,9 +115,16 @@ jobs:
             console.log("update file matches installer: size=" + size);
           '
 
+      # The app offers a release only when its files are all there and fit each other
+      # (src/main/releases.js). The same rules decide here, so a release it would refuse never goes out.
+      - name: Check that the app would take these files as a complete release
+        run: node scripts/check-release-files.mjs out
+
       # Single writer: one step creates the release for the tag (only when none exists yet), uploads
-      # all three assets and then makes it public. It is a draft until the files are up: an app that
-      # looked in between would find a release without its update file and show an error. Idempotent —
+      # all three assets and then makes it public. It is a draft until the files are up, so the release
+      # page never shows a release without them. The feed the apps read lists the tag from the moment it
+      # is pushed, draft or not: until this step is done an app says that an update is being prepared,
+      # and versions up to 2.4.2-beta.13 show an error to whoever checks by hand. Idempotent —
       # a re-run never makes a second release for the tag, and --clobber replaces a partially uploaded
       # asset. If a prior run already created the release, public or draft, the create is skipped and
       # the rest runs, so a mid-publish failure is fixed by re-running this job, never by making a
