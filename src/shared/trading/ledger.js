@@ -196,7 +196,7 @@ export function deleteTrade(ledger, tradeId) {
 // What `sold` of the `held` items cost when all of them cost `pool`: Math.round(pool x sold / held),
 // worked out in whole numbers, because the product can pass 2^53 where pool and result do not. The whole
 // pool when everything goes.
-function shareOf(pool, sold, held) {
+export function shareOf(pool, sold, held) {
   const product = pool * sold;
   if (!Number.isSafeInteger(product)) {
     const [p, s, h] = [BigInt(pool), BigInt(sold), BigInt(held)];

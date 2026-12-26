@@ -423,6 +423,13 @@ describe('smokeAnswerFile', () => {
     expect(smokeAnswerFile(`${base}/1h`)).toBe('answers/1h.json');
     for (const url of [`${base}/latest`, `${base}/mapping`, `${base}/timeseries?id=5m`, `${base}/5m?timestamp=1`, 'https://example.com/5m', 'no address']) expect(smokeAnswerFile(url), url).toBeNull();
   });
+
+  // Not the file of the hour now: today's prices would then be those of a month ago too, and nothing would have moved.
+  it('names one file of its own for every past hour', () => {
+    const base = 'https://prices.runescape.wiki/api/v2/osrs/1h';
+    for (const seconds of [1795629600, 1795658400]) expect(smokeAnswerFile(`${base}?timestamp=${seconds}`)).toBe('answers/1h-past.json');
+    for (const query of ['?timestamp=', '?timestamp=../x', '?timestamp=1&id=2', '?id=1']) expect(smokeAnswerFile(`${base}${query}`), query).toBeNull();
+  });
 });
 
 describe('smokeRequestRule', () => {

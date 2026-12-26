@@ -79,20 +79,19 @@ export function liveIds(account, sets) {
   return ids;
 }
 
-function firstPrice(prices, ids) {
+// The first of the ids that has a price, or null.
+function firstPriced(prices, ids) {
   if (!prices) return null;
-  for (const id of ids) {
-    const price = midPrice(prices[id]);
-    if (price !== null) return price;
-  }
-  return null;
+  return ids.find((id) => midPrice(prices[id]) !== null) ?? null;
 }
 
 // index: from buildItemIndex(). prices: { [id]: { high, low } } or null when
 // the dataset is unavailable. `mapping` is part of the agreed call shape and is
 // accepted, but valuing needs only the prices.
+// Of each family `counts` is { [location]: quantity } for every one of its locations, adding up to
+// `qty`, and `priceId` the id whose price stands in `price`: not always one that is owned.
 export function buildOwnedPool(account, index, { prices = null } = {}) {
-  const owned = new Map(); // family key → { family, qty, ids, locations }
+  const owned = new Map(); // family key → { family, qty, ids, counts }
   const notGear = new Set();
   let gp = null;
 
@@ -104,14 +103,15 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
     }
     let entry = owned.get(family.key);
     if (!entry) {
-      entry = { family, qty: 0, ids: new Set(), locations: new Set() };
+      entry = { family, qty: 0, ids: new Set(), counts: new Map() };
       owned.set(family.key, entry);
     }
     // A manual entry says "I own this", not how many. It counts as one only
     // while no container holds the family; otherwise the value would double.
-    if (location !== 'manual' || entry.qty === 0) entry.qty += qty;
+    const added = location !== 'manual' || entry.qty === 0 ? qty : 0;
+    entry.qty += added;
     entry.ids.add(id);
-    entry.locations.add(location);
+    entry.counts.set(location, (entry.counts.get(location) ?? 0) + added);
   }
 
   for (const name of ITEM_SECTIONS) {
@@ -135,14 +135,18 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
   }
 
   const families = [...owned.values()]
-    .map(({ family, qty, ids, locations }) => {
+    .map(({ family, qty, ids, counts }) => {
       const ownedIds = [...ids].sort((a, b) => a - b);
+      const locations = LOCATIONS.filter((location) => counts.has(location));
       // An alias with no row of its own is taken to be as good as the family's
       // best: there is no row that says otherwise.
       const bestOwned = ownedIds
         .map((id) => index.byId.get(id) ?? family.best)
         .reduce((best, row) => (statScore(row) > statScore(best) ? row : best));
       const weaker = statScore(bestOwned) < statScore(family.best);
+      // Many gear ids are not tradeable as such (a charged scythe is sold
+      // uncharged), so the price of another id in the family stands in.
+      const priceId = firstPriced(prices, [...ownedIds, family.best.id, ...family.rows.map((row) => row.id)]);
       return {
         key: family.key,
         name: family.name,
@@ -153,10 +157,10 @@ export function buildOwnedPool(account, index, { prices = null } = {}) {
         weaker,
         // Names the version worth having ("Scythe of Vitur (Charged)") only when it is not the one owned.
         bestName: weaker && family.best.version ? `${family.best.name} (${family.best.version})` : family.best.name,
-        locations: LOCATIONS.filter((location) => locations.has(location)),
-        // Many gear ids are not tradeable as such (a charged scythe is sold
-        // uncharged), so the price of another id in the family stands in.
-        price: firstPrice(prices, [...ownedIds, family.best.id, ...family.rows.map((row) => row.id)]),
+        locations,
+        counts: Object.fromEntries(locations.map((location) => [location, counts.get(location)])),
+        price: priceId === null ? null : midPrice(prices[priceId]),
+        priceId,
       };
     })
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
