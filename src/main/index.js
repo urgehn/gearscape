@@ -436,6 +436,16 @@ async function createServices() {
   return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts, exchangeNotes, exchangeWatch };
 }
 
+// The end of the app: nothing is looked at any more, and the notes that wait go to the disk at once.
+function endServices() {
+  if (!services) return;
+  services.sync.stop();
+  services.tradeAlerts.stop();
+  services.portfolioAlerts.stop();
+  services.exchangeWatch.stop();
+  services.exchangeNotes.close();
+}
+
 function createWindow() {
   // A file that is not there gives an empty image and no error, so the window
   // would go without its icon and nobody would be told. A smoke run reports it.
@@ -471,6 +481,8 @@ function createWindow() {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   if (smokeCheck) smokeCheck.watch(webContents);
 
+  // Windows shuts down or signs the player out: the app is ended without 'will-quit'.
+  mainWindow.on('session-end', endServices);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -555,15 +567,7 @@ function start() {
     if (process.platform !== 'darwin') app.quit();
   });
 
-  app.on('will-quit', () => {
-    if (services) {
-      services.sync.stop();
-      services.tradeAlerts.stop();
-      services.portfolioAlerts.stop();
-      services.exchangeWatch.stop();
-      services.exchangeNotes.close();
-    }
-  });
+  app.on('will-quit', endServices);
 }
 
 // Only one running copy at a time: a second quits at once and leaves the first

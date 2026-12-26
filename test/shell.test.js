@@ -266,7 +266,8 @@ describe('the portfolio in src/main/index.js', () => {
 
     expect(code.match(/\b\w*[aA]lerts\.start\(/g)).toEqual(['tradeAlerts.start(', 'portfolioAlerts.start(']);
     expect(code).toMatch(/if \(!smokeCheck\) \{\s*services\.tradeAlerts\.start\(\);\s*services\.portfolioAlerts\.start\(\);\s*\}/);
-    expect(code).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*services\.tradeAlerts\.stop\(\);\s*services\.portfolioAlerts\.stop\(\);/);
+    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.tradeAlerts\.stop\(\);\s*services\.portfolioAlerts\.stop\(\);/);
+    expect(code).toMatch(/app\.on\('will-quit', endServices\);/);
     // One place makes the notifications of both, and a smoke run makes none.
     expect(code.match(/\bcreateNotifier\(/g)).toHaveLength(1);
     expect(code).toMatch(/smokeCheck\s*\? async \(\) => false\s*: createNotifier\(/);
@@ -295,7 +296,14 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/accountOf: \(rsn\) => \{\s*const account = store\.findByRsn\(rsn\);\s*return account === null \|\| settings\.get\(\)\.hiddenAccountIds\.includes\(account\.id\) \? null : account;/);
     expect(code).toMatch(/services\.sync\.start\(\);\s*services\.exchangeWatch\.start\(\);/);
     // The last word is the notes', once nothing can come after it.
-    expect(code).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*services\.exchangeWatch\.stop\(\);[^}]*services\.exchangeNotes\.close\(\);\s*\}/);
+    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.exchangeWatch\.stop\(\);[^}]*services\.exchangeNotes\.close\(\);\s*\}/);
+  });
+
+  // Windows ends the app without 'will-quit' when it shuts down or the player signs out. Before 'session-end' that can be cancelled.
+  it('ends its services too when Windows shuts down with the app open', () => {
+    const code = main();
+    expect(code).toMatch(/mainWindow\.on\('session-end', endServices\);/);
+    expect(code).not.toMatch(/on\('query-session-end'/);
   });
 
   it('notes days of use only as long as the player leaves that on', () => {
