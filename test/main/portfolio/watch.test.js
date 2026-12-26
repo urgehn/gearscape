@@ -1,0 +1,721 @@
+import { readFileSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { writeJsonAtomic } from '../../../src/main/jsonFile.js';
+import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
+import { createGearWatch } from '../../../src/main/portfolio/watch.js';
+import { createAccountStore } from '../../../src/main/sync/accountStore.js';
+import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
+import { emptyBook } from '../../../src/shared/portfolio/book.js';
+import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
+import { emptyUse, useOf as judgeUse } from '../../../src/shared/portfolio/use.js';
+
+// The one function that writes is wrapped, so that a test can count its calls and make it fail. Unless a test
+// says so it is the real one, working in a temp folder.
+vi.mock('../../../src/main/jsonFile.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, writeJsonAtomic: vi.fn(real.writeJsonAtomic) };
+});
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const T0 = new Date(2026, 11, 20, 12).getTime();
+const TODAY = '2026-12-20';
+const YESTERDAY = '2026-12-19';
+
+const HASH = '4821973650127784531';
+const MAIN = { id: HASH, rsn: 'Test Main' };
+const IRON = { id: '-7719305526684410289', rsn: 'Iron Tester' };
+const NAMED = { id: 'rsn:test main', rsn: 'Test Main' };
+
+const WORLD = 301;
+const LEAGUE = 420;
+const XP = 200_000_000;
+
+const WHIP = 4151;
+const TORSO = 10551;
+const BOW = 20997;
+const LOBSTER = 379;
+const isGearId = (id) => [WHIP, TORSO, BOW].includes(id);
+
+let dir;
+let files;
+let watch;
+let gear; // what the engines answer: null while the item data is not there
+let on; // whether the player lets GearScape note the use
+let known; // the ids the account store knows
+const consoles = ['log', 'info', 'warn', 'error', 'debug'];
+
+const newWatch = () => createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: (id) => known.has(id) });
+// GearScape closed and opened again: nothing is known but what the files hold.
+const restart = () => {
+  files = createPortfolioFiles({ dir });
+  watch = newWatch();
+};
+
+// What the exporter says at `at`: worn gear and an empty inventory, no fight, no offer, unless told otherwise.
+const snapshot = (at, live = {}) => ({
+  ok: true, rsn: 'Test Main', loggedIn: true, timestamp: at, partial: {},
+  live: { xp: XP, world: WORLD, offers: [], fighting: false, worn: [WHIP], carried: [], setups: null, leftOut: [], ...live },
+});
+const container = (at, ...ids) => ({ value: { items: ids.map((id) => ({ id, qty: 1 })) }, at, source: 'exporter' });
+// leastXp: what the hiscores said, null while they have not answered.
+const see = (at, live, { account = MAIN, sections = {}, leastXp = null } = {}) => watch.seen({ ...account, sections }, snapshot(at, live), { leastXp });
+
+// 10 whips asked for at 2M each, `done` of them bought.
+const buying = (done, fields = {}) => ({
+  slot: 0, side: 'buy', itemId: WHIP, listed: 2_000_000, total: 10, done, spent: done * 2_000_000, state: 'running', ...fields,
+});
+
+const offers = async (account = MAIN) => (await files.book.get(account)).offers;
+const useOf = (account = MAIN) => files.use.get(account);
+const written = () => vi.mocked(writeJsonAtomic).mock.calls.map(([file]) => path.relative(dir, file).replaceAll('\\', '/'));
+const forgetWrites = () => vi.mocked(writeJsonAtomic).mockClear();
+const fsError = (code) => Object.assign(new Error(`${code}: simulated`), { code });
+
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-watch-'));
+  gear = isGearId;
+  on = true;
+  known = new Set([MAIN.id, IRON.id, NAMED.id]);
+  restart();
+  for (const name of consoles) vi.spyOn(console, name);
+});
+
+afterEach(async () => {
+  // Nothing about a player's gear goes to a log, whatever went wrong.
+  for (const name of consoles) expect(console[name]).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+  vi.mocked(writeJsonAtomic).mockReset(); // back to the pass-through given to vi.fn above
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+describe('createGearWatch', () => {
+  it('refuses to be built without what it needs', () => {
+    const parts = { files, isGear: async () => null, isOn: () => true, isKnown: () => true };
+    for (const name of ['files', 'isGear', 'isOn', 'isKnown']) {
+      expect(() => createGearWatch({ ...parts, [name]: undefined }), name).toThrow(TypeError);
+    }
+    expect(() => createGearWatch(parts)).not.toThrow();
+  });
+});
+
+describe('one snapshot', () => {
+  it('notes the day, what was worn and carried, and what is held anywhere', async () => {
+    const sections = {
+      bank: container(T0 - 25 * HOUR, BOW, LOBSTER),
+      inventory: container(T0, TORSO),
+      equipment: container(T0, WHIP),
+      storage: container(T0 - HOUR, LOBSTER),
+      skills: { value: { attack: { level: 99 } }, at: T0, source: 'exporter' },
+    };
+    // Known since yesterday, so it is no loot of this fight.
+    await see(T0 - 24 * HOUR, { worn: null, carried: [TORSO] });
+    await see(T0, { worn: [WHIP], carried: [TORSO, LOBSTER], fighting: true }, { sections });
+    expect(await useOf()).toEqual({
+      days: [TODAY],
+      fights: [TODAY],
+      // The bank was read when its section says, not when the snapshot was taken.
+      bankDays: [YESTERDAY],
+      items: {
+        [WHIP]: { first: TODAY, gone: null, worn: [TODAY], fight: [TODAY], carried: [] },
+        [TORSO]: { first: YESTERDAY, gone: null, worn: [], fight: [], carried: [TODAY] },
+        [BOW]: { first: TODAY, gone: null, worn: [], fight: [], carried: [] },
+      },
+      told: {},
+      save: { xp: XP, day: TODAY, other: null, otherDay: null },
+    });
+  });
+
+  it('writes an offer down with the time of the snapshot', async () => {
+    await see(T0, { offers: [buying(3), buying(5, { slot: 1, itemId: LOBSTER })] });
+    expect(await offers()).toEqual([expect.objectContaining({ slot: 0, itemId: WHIP, done: 3, spent: 6_000_000, at: T0, begun: false, inSlot: true })]);
+  });
+
+  it('says nothing of a bank that was never read', async () => {
+    await see(T0, {}, { sections: { equipment: container(T0, WHIP) } });
+    expect((await useOf()).bankDays).toEqual([]);
+  });
+
+  it('takes what it holds when a block is missing, and leaves the rest', async () => {
+    await see(T0, { offers: null, fighting: null, carried: null });
+    expect(await offers()).toEqual([]);
+    expect(await useOf()).toMatchObject({ days: [], fights: [], items: { [WHIP]: { first: TODAY, worn: [TODAY] } } });
+    await see(T0 + MINUTE, { offers: [buying(2)], fighting: true, worn: null, carried: null });
+    expect(await offers()).toHaveLength(1);
+    expect(await useOf()).toMatchObject({ days: [], fights: [] });
+  });
+
+  // Turned off in the plugin, or not loaded: a day like that says nothing about gear that was not seen in use.
+  it.each([['the inventory', 'carried'], ['the worn gear', 'worn'], ['the combat', 'fighting']])('is no day of use without %s, also in the middle of a fight', async (_label, missing) => {
+    await see(T0, { worn: [WHIP], carried: [TORSO], fighting: true, [missing]: null });
+    expect(await useOf()).toMatchObject({ days: [], fights: [] });
+    await see(T0 + 5 * SECOND, { worn: [WHIP], carried: [TORSO], fighting: true });
+    expect(await useOf()).toMatchObject({ days: [TODAY], fights: [TODAY] });
+  });
+
+  it('is passed over when its time falls on no day', async () => {
+    for (const at of [NaN, 8.64e15, T0 + 0.5]) await see(at, { offers: [buying(3)] });
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+
+  it('keeps the accounts apart', async () => {
+    await see(T0, { offers: [buying(3)] });
+    await see(T0, { offers: [], worn: [TORSO] }, { account: IRON });
+    expect(await offers(IRON)).toEqual([]);
+    expect(Object.keys((await useOf(IRON)).items)).toEqual([String(TORSO)]);
+    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
+  });
+});
+
+describe('from one snapshot to the next', () => {
+  // An empty Grand Exchange, and `seconds` later an offer with one bought. → was it seen to begin?
+  const begunAfter = async (seconds, live = {}) => {
+    await see(T0);
+    await see(T0 + seconds * SECOND, { offers: [buying(1)], ...live });
+    return (await offers()).at(-1).begun;
+  };
+
+  it('knows that an offer began when it was not there a moment before', async () => {
+    expect(await begunAfter(3)).toBe(true);
+  });
+
+  // The plugin writes only every two minutes while nothing changes.
+  it('goes on over a gap of two and a half minutes', async () => {
+    expect(await begunAfter(150)).toBe(true);
+  });
+
+  it('starts again after a longer gap', async () => {
+    expect(await begunAfter(150.001)).toBe(false);
+  });
+
+  it('starts again on another world, and on the way back', async () => {
+    expect(await begunAfter(5, { world: 302 })).toBe(false);
+    await see(T0 + 10 * SECOND, { offers: [buying(1), buying(1, { slot: 1 })] });
+    expect((await offers()).at(-1)).toMatchObject({ slot: 1, begun: false });
+  });
+
+  it('starts again when the clock was set back', async () => {
+    expect(await begunAfter(-5)).toBe(false);
+  });
+
+  it('never goes on while the world is not known', async () => {
+    await see(T0, { world: null });
+    await see(T0 + 5 * SECOND, { world: null, offers: [buying(1)] });
+    expect(await offers()).toMatchObject([{ begun: false }]);
+  });
+
+  it('goes on for each account by itself', async () => {
+    await see(T0);
+    await see(T0 + 5 * SECOND, { offers: [buying(1)] }, { account: IRON });
+    expect(await offers(IRON)).toMatchObject([{ begun: false }]);
+  });
+
+  it('counts only snapshots that showed the Grand Exchange', async () => {
+    await see(T0);
+    await see(T0 + 100 * SECOND, { offers: null });
+    await see(T0 + 140 * SECOND, { offers: [buying(1)] });
+    expect(await offers()).toMatchObject([{ slot: 0, begun: true }]);
+    await see(T0 + 200 * SECOND, { offers: null });
+    await see(T0 + 291 * SECOND, { offers: [buying(1), buying(1, { slot: 1 })] });
+    expect(await offers()).toMatchObject([{ slot: 0 }, { slot: 1, begun: false }]);
+  });
+
+  it('sees an offer of a player who stands still from its beginning to its end', async () => {
+    // Put in and left alone: the next files come after 75 and 125 seconds, and the last one shows it bought.
+    await see(T0);
+    await see(T0 + 5 * SECOND, { offers: [buying(0)] });
+    await see(T0 + 80 * SECOND, { offers: [buying(0)] });
+    await see(T0 + 205 * SECOND, { offers: [buying(10, { state: 'finished' })] });
+    expect(await offers()).toMatchObject([{ done: 10, begun: true, at: T0 + 205 * SECOND }]);
+  });
+
+  it('counts the same order given again after the first was collected', async () => {
+    const bought = [buying(10, { state: 'finished' })];
+    await see(T0, { offers: bought });
+    await see(T0 + 75 * SECOND, { offers: bought });
+    await see(T0 + 80 * SECOND);
+    await see(T0 + 85 * SECOND);
+    await see(T0 + 90 * SECOND, { offers: bought });
+    expect(await offers()).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true, begun: true }]);
+  });
+
+  // RuneLite fills the slots a moment after the login.
+  it('does not take the empty slots of a login for the end of an offer, be the player away for long or not', async () => {
+    await see(T0, { offers: [buying(4)] });
+    let time = T0;
+    for (const away of [30 * SECOND, 10 * MINUTE]) {
+      time += away;
+      await see(time, { offers: [] });
+      time += 3 * SECOND;
+      await see(time, { offers: [buying(5)] });
+      expect(await offers()).toMatchObject([{ done: 5, inSlot: true }]);
+    }
+    await see(time + 5 * SECOND, { offers: [] });
+    await see(time + 10 * SECOND, { offers: [] });
+    expect(await offers()).toMatchObject([{ done: 5, inSlot: false }]);
+  });
+});
+
+describe('while the item data is not there', () => {
+  it('nothing is recorded, and the next snapshot brings what this one did not', async () => {
+    gear = null;
+    await see(T0, { offers: [buying(3)] });
+    expect(await fs.readdir(dir)).toEqual([]);
+    gear = isGearId;
+    await see(T0 + 5 * SECOND, { offers: [buying(3)] });
+    expect(await offers()).toMatchObject([{ done: 3, at: T0 + 5 * SECOND }]);
+    expect((await useOf()).days).toEqual([TODAY]);
+  });
+
+  it('it is not said that an offer was seen to begin', async () => {
+    gear = null;
+    for (const seconds of [0, 30, 60, 90]) await see(T0 + seconds * SECOND, { offers: [buying(3)] });
+    gear = isGearId;
+    await see(T0 + 95 * SECOND, { offers: [buying(3)] });
+    expect(await offers()).toMatchObject([{ begun: false }]);
+  });
+});
+
+describe('recording turned off', () => {
+  it('still sees the offers, and notes nothing of the use', async () => {
+    on = false;
+    await see(T0, { offers: [buying(3)], fighting: true }, { sections: { bank: container(T0, BOW) } });
+    expect(await offers()).toHaveLength(1);
+    // Whose save it is has to be known for the offers too.
+    expect(await useOf()).toEqual({ ...emptyUse(), save: { xp: XP, day: TODAY, other: null, otherDay: null } });
+  });
+
+  it('keeps what was noted before, and notes again once it is turned on', async () => {
+    await see(T0 - 48 * HOUR);
+    on = false;
+    await see(T0 - 24 * HOUR);
+    expect((await useOf()).days).toEqual(['2026-12-18']);
+    on = true;
+    await see(T0);
+    expect((await useOf()).days).toEqual(['2026-12-18', TODAY]);
+  });
+});
+
+// A League has the same name and writes to the same file.
+describe('another save under the same name', () => {
+  const league = (xp) => ({ world: LEAGUE, xp, worn: [BOW], offers: [buying(7, { slot: 3, itemId: BOW })], fighting: true });
+
+  it('is not recorded, only that it is there', async () => {
+    await see(T0, { offers: [buying(3)] });
+    const before = await files.book.get(MAIN);
+    await see(T0 + HOUR, league(5_000_000), { sections: { bank: container(T0 + HOUR, TORSO) } });
+
+    expect(await files.book.get(MAIN)).toBe(before);
+    expect(await useOf()).toMatchObject({ days: [TODAY], fights: [], bankDays: [], save: { xp: XP, day: TODAY, other: 5_000_000, otherDay: TODAY } });
+    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
+
+    await see(T0 + 2 * HOUR, { offers: [buying(4)] });
+    expect(await offers()).toMatchObject([{ done: 4 }]);
+  });
+
+  it('is known by its world while it grows past the account', async () => {
+    await see(T0);
+    await see(T0 + HOUR, league(XP - 1));
+    await see(T0 + HOUR + 5 * SECOND, league(XP + 1000));
+    expect(await offers()).toEqual([]);
+    expect((await useOf()).fights).toEqual([]);
+  });
+
+  it('is told apart after a restart too', async () => {
+    await see(T0);
+    restart();
+    await see(T0 + HOUR, league(150_000_000));
+    // It went on past the account while GearScape was open, and goes on after the next restart.
+    await see(T0 + 2 * HOUR, league(XP + 6_000_000));
+    restart();
+    await see(T0 + 3 * HOUR, league(XP + 6_500_000));
+    expect(await offers()).toEqual([]);
+    expect((await useOf()).fights).toEqual([]);
+    await see(T0 + 4 * HOUR, { xp: XP + 100_000, fighting: true });
+    expect((await useOf()).fights).toEqual([TODAY]);
+  });
+
+  it('is told by the experience seen last, also where the file does not say it yet', async () => {
+    await see(T0);
+    await see(T0 + 5 * SECOND, { xp: XP + 90_000 });
+    expect((await useOf()).save.xp).toBe(XP);
+    await see(T0 + HOUR, league(XP + 50_000));
+    expect(await offers()).toEqual([]);
+  });
+
+  // The plugin goes on giving the bank it saw last, whichever save it was of.
+  it('leaves nothing of its bank on the account once the player is back', async () => {
+    const strange = { bank: container(T0 + HOUR + 5, TORSO), equipment: container(T0 + HOUR + 5, BOW) };
+    await see(T0);
+    await see(T0 + HOUR, league(5_000_000), { sections: strange });
+    await see(T0 + 2 * HOUR, {}, { sections: { ...strange, equipment: container(T0 + 2 * HOUR, WHIP) } });
+    expect(await useOf()).toMatchObject({ bankDays: [], items: { [WHIP]: { first: TODAY } } });
+    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
+
+    await see(T0 + 3 * HOUR, {}, { sections: { bank: container(T0 + 3 * HOUR, TORSO) } });
+    expect(await useOf()).toMatchObject({ bankDays: [TODAY], items: { [TORSO]: { first: TODAY } } });
+  });
+
+  it('is no snapshot before the next one of the account', async () => {
+    await see(T0);
+    await see(T0 + 5 * SECOND, league(5_000_000));
+    await see(T0 + 10 * SECOND, { offers: [buying(1)] });
+    expect(await offers()).toMatchObject([{ begun: false }]);
+  });
+
+  it('is not looked for in a snapshot without experience', async () => {
+    await see(T0);
+    await see(T0 + HOUR, league(5_000_000));
+    await see(T0 + HOUR + 5 * SECOND, { ...league(null), offers: null });
+    // That answer says nothing of the world: the next one is of the League still.
+    await see(T0 + HOUR + 10 * SECOND, league(XP + 10));
+    expect((await useOf()).save.other).toBe(XP + 10);
+  });
+
+  it('is not made of an account whose snapshots never say its experience', async () => {
+    await see(T0, { xp: null });
+    expect(await useOf()).toMatchObject({ days: [TODAY], save: null });
+    // What its file under the name knew is kept when the two become one.
+    await see(T0 + 5 * SECOND, {}, { account: NAMED });
+    await see(T0 + 10 * SECOND, { xp: null });
+    expect((await useOf()).save).toEqual({ xp: XP, day: TODAY, other: null, otherDay: null });
+  });
+});
+
+// GearScape fetches the hiscores of the main game a moment after its start, so the first snapshots come without.
+describe('another save, once the hiscores told what the account has at least', () => {
+  const [M, FIGHT] = [1_000_000, { fighting: true }];
+  const days = async () => (await useOf()).fights;
+
+  it('is known when it is the first one ever seen', async () => {
+    await see(T0, { xp: 3 * M, world: LEAGUE, ...FIGHT, offers: [buying(3)] }, { leastXp: 150 * M });
+    expect([await days(), await offers()]).toEqual([[], []]);
+    await see(T0 + HOUR, { xp: 150 * M, ...FIGHT }, { leastXp: 150 * M });
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M, day: TODAY, other: null, otherDay: null } });
+  });
+
+  it('does not keep the account out that has far more than the League seen first', async () => {
+    await see(T0 - 24 * HOUR, { xp: 3 * M, world: LEAGUE });
+    await see(T0, { xp: 150 * M, ...FIGHT });
+    expect(await days()).toEqual([]);
+    // The player stays on the same world all the time.
+    await see(T0 + 5 * SECOND, { xp: 150 * M + 100, ...FIGHT }, { leastXp: 149_900_000 });
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 150 * M + 100, day: TODAY } });
+  });
+
+  it('does not keep the account out that has less than the League seen first', async () => {
+    await see(T0 - 24 * HOUR, { xp: 100 * M, world: LEAGUE });
+    restart();
+    await see(T0, { xp: 60 * M, ...FIGHT });
+    expect((await useOf()).save).toEqual({ xp: 100 * M, day: YESTERDAY, other: 60 * M, otherDay: TODAY });
+    // What was made of that snapshot is judged anew with the next one, and the League is the other save from then on.
+    await see(T0 + 5 * SECOND, { xp: 60 * M + 1000, ...FIGHT }, { leastXp: 59_900_000 });
+    expect(await useOf()).toMatchObject({ fights: [TODAY], save: { xp: 60 * M + 1000, day: TODAY, other: 100 * M, otherDay: YESTERDAY } });
+    await see(T0 + HOUR, { xp: 101 * M, world: LEAGUE, worn: [BOW] }, { leastXp: 59_900_000 });
+    expect(Object.keys((await useOf()).items)).toEqual([String(WHIP)]);
+  });
+
+  it('is not judged anew again and again', async () => {
+    await see(T0, { xp: 60 * M });
+    await see(T0 + 5 * SECOND, { xp: 60 * M }, { leastXp: 60 * M });
+    await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE }, { leastXp: 60 * M });
+    await see(T0 + 2 * HOUR, { xp: 60 * M }, { leastXp: 60 * M });
+    expect((await useOf()).save).toEqual({ xp: 60 * M, day: TODAY, other: 5 * M, otherDay: TODAY });
+  });
+});
+
+describe('what it costs', () => {
+  const sections = { bank: container(T0, BOW, LOBSTER), equipment: container(T0, WHIP) };
+
+  it('writes and reads no file while nothing is new', async () => {
+    await see(T0, { offers: [buying(3)], fighting: true }, { sections });
+    forgetWrites();
+    const read = vi.spyOn(fs, 'readFile');
+    for (let i = 1; i <= 50; i += 1) await see(T0 + i * 5 * SECOND, { offers: [buying(3)], fighting: true, xp: XP + i * 1000 }, { sections });
+    expect(written()).toEqual([]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('writes the one file that changed', async () => {
+    await see(T0, { offers: [buying(3)] }, { sections });
+    forgetWrites();
+    await see(T0 + 5 * SECOND, { offers: [buying(4)] }, { sections });
+    expect(written()).toEqual([`portfolio/${HASH}.json.bak`, `portfolio/${HASH}.json`]);
+    forgetWrites();
+    await see(T0 + 10 * SECOND, { offers: [buying(4)], fighting: true }, { sections });
+    expect(written()).toEqual([`gear-use/${HASH}.json.bak`, `gear-use/${HASH}.json`]);
+  });
+
+  it('writes the experience now and then alone, and with whatever else is written', async () => {
+    await see(T0);
+    forgetWrites();
+    await see(T0 + 5 * SECOND, { xp: XP + 99_999 });
+    expect(written()).toEqual([]);
+    await see(T0 + 10 * SECOND, { xp: XP + 100_000 });
+    expect((await useOf()).save.xp).toBe(XP + 100_000);
+    await see(T0 + 15 * SECOND, { xp: XP + 100_001 });
+    expect((await useOf()).save.xp).toBe(XP + 100_000);
+    await see(T0 + 20 * SECOND, { xp: XP + 100_002, fighting: true });
+    expect((await useOf()).save.xp).toBe(XP + 100_002);
+    // The day either save was last read counts for as much.
+    await see(T0 + 24 * HOUR, { xp: XP + 100_003, worn: null });
+    expect((await useOf()).save).toEqual({ xp: XP + 100_003, day: '2026-12-21', other: null, otherDay: null });
+    await see(T0 + 25 * HOUR, { xp: 5, world: LEAGUE });
+    forgetWrites();
+    await see(T0 + 26 * HOUR, { xp: 6, world: LEAGUE });
+    expect(written()).toEqual([]);
+    await see(T0 + 48 * HOUR, { xp: 7, world: LEAGUE });
+    expect((await useOf()).save).toMatchObject({ other: 7, otherDay: '2026-12-22' });
+  });
+
+  it('asks nothing of the item data for another save', async () => {
+    const isGear = vi.fn(async () => gear);
+    watch = createGearWatch({ files, isGear, isOn: () => on, isKnown: () => true });
+    await see(T0);
+    await see(T0 + HOUR, { xp: 5, world: LEAGUE });
+    expect(isGear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a file that cannot be used', () => {
+  it('is forgotten quietly, does not stop the other one, and is written by the next snapshot', async () => {
+    const { writeJsonAtomic: real } = await vi.importActual('../../../src/main/jsonFile.js');
+    await see(T0);
+    await see(T0 + 60 * SECOND);
+    vi.mocked(writeJsonAtomic).mockImplementation(async (file, value) => {
+      if (file.includes('portfolio')) throw fsError('ENOSPC');
+      return real(file, value);
+    });
+    await see(T0 + 65 * SECOND, { offers: [buying(3)], fighting: true });
+    expect(await offers()).toEqual([]);
+    expect((await useOf()).fights).toEqual([TODAY]);
+
+    vi.mocked(writeJsonAtomic).mockImplementation(real);
+    await see(T0 + 70 * SECOND, { offers: [buying(3)], fighting: true });
+    // It was watched without a gap all the same.
+    expect(await offers()).toMatchObject([{ done: 3, begun: true }]);
+  });
+
+  it('does not make an offer one that was seen to begin, when no write went through before', async () => {
+    const { writeJsonAtomic: real } = await vi.importActual('../../../src/main/jsonFile.js');
+    vi.mocked(writeJsonAtomic).mockRejectedValue(fsError('EPERM'));
+    for (const seconds of [0, 30, 60]) await see(T0 + seconds * SECOND, { offers: [buying(3)] });
+    vi.mocked(writeJsonAtomic).mockImplementation(real);
+    await see(T0 + 65 * SECOND, { offers: [buying(3)] });
+    expect(await offers()).toMatchObject([{ begun: false }]);
+  });
+
+  it('is left alone when it is of a newer version', async () => {
+    const text = JSON.stringify({ version: 2, accountId: HASH, ...emptyBook() });
+    await fs.mkdir(path.join(dir, 'portfolio'));
+    await fs.writeFile(path.join(dir, 'portfolio', `${HASH}.json`), text);
+    await see(T0, { offers: [buying(3)] });
+    expect(await fs.readFile(path.join(dir, 'portfolio', `${HASH}.json`), 'utf8')).toBe(text);
+    expect((await useOf()).days).toEqual([TODAY]);
+  });
+
+  it('keeps the offers waiting while it cannot be told whose save it is', async () => {
+    await see(T0);
+    restart();
+    const read = vi.spyOn(fs, 'readFile').mockRejectedValue(fsError('EBUSY'));
+    await see(T0 + HOUR, { xp: 5, world: LEAGUE, offers: [buying(3)] });
+    read.mockRestore();
+    expect(await offers()).toEqual([]);
+    await see(T0 + HOUR + 5 * SECOND, { offers: [buying(4)] });
+    expect(await offers()).toMatchObject([{ done: 4 }]);
+  });
+});
+
+describe('several snapshots at a time', () => {
+  // Item data that is a while in coming, for the first who asks.
+  function slowGear() {
+    let release;
+    const held = new Promise((resolve) => { release = () => resolve(isGearId); });
+    const isGear = vi.fn(async () => gear).mockImplementationOnce(() => held);
+    watch = createGearWatch({ files, isGear, isOn: () => on, isKnown: (id) => known.has(id) });
+    return { release, isGear };
+  }
+
+  it('are taken one after the other for one account', async () => {
+    const { release, isGear } = slowGear();
+    const all = [see(T0, { offers: [buying(3)] }), see(T0 + 5 * SECOND, { offers: [buying(5)] }), see(T0 + 10 * SECOND, { offers: [buying(6)] })];
+    await vi.waitFor(() => expect(isGear).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(isGear).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all(all);
+    expect(await offers()).toMatchObject([{ done: 6, at: T0, lastAt: T0 + 10 * SECOND }]);
+  });
+
+  it('do not wait for those of another account', async () => {
+    const { release, isGear } = slowGear();
+    const main = see(T0, { offers: [buying(3)] });
+    await vi.waitFor(() => expect(isGear).toHaveBeenCalled()); // it is the first who asks
+    await see(T0, { offers: [buying(4)] }, { account: IRON });
+    expect(await offers(IRON)).toHaveLength(1);
+    release();
+    await main;
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it('go on after a mistake in the code, which whoever called is told of', async () => {
+    const isGear = vi.fn(async () => gear).mockRejectedValueOnce(new Error('a mistake'));
+    watch = createGearWatch({ files, isGear, isOn: () => on, isKnown: (id) => known.has(id) });
+    const failed = see(T0, { offers: [buying(3)] });
+    const next = see(T0 + 5 * SECOND, { offers: [buying(3)] });
+    await expect(failed).rejects.toThrow('a mistake');
+    await next;
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it('do not hide a mistake that is made while a file is changed', async () => {
+    gear = () => { throw new RangeError('a mistake'); };
+    await expect(see(T0, { offers: [buying(3)] })).rejects.toThrow(RangeError);
+    gear = isGearId;
+    await see(T0 + 5 * SECOND, { offers: [buying(3)] });
+    expect(await offers()).toHaveLength(1);
+  });
+});
+
+// The plugin gives an account by name first; RuneLite's config names its number minutes later, and the store then
+// folds the one into the other.
+describe('an account that was absorbed into another', () => {
+  it('is not recorded under the old id by a snapshot that had to wait', async () => {
+    let release;
+    const isGear = vi.fn(() => new Promise((resolve) => { release = () => resolve(isGearId); }));
+    watch = createGearWatch({ files, isGear, isOn: () => on, isKnown: (id) => known.has(id) });
+    const late = see(T0, { offers: [buying(3)] }, { account: NAMED });
+    await vi.waitFor(() => expect(isGear).toHaveBeenCalled());
+    known.delete(NAMED.id);
+    release();
+    await late;
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
+
+  it('keeps what was recorded under its name, and its offer counts once', async () => {
+    const store = createAccountStore(path.join(dir, 'accounts'), { now: () => T0 });
+    await store.load();
+    watch = createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: (id) => store.get(id) !== null });
+    const partial = { rsn: 'Test Main', sections: {} };
+    const { account: named } = await store.apply(partial);
+    expect(named.id).toBe(NAMED.id);
+    await see(T0, { offers: [buying(3)] }, { account: named });
+    await see(T0 + 60 * SECOND, { offers: [buying(4)] }, { account: named });
+
+    const { account, absorbedId } = await store.apply({ ...partial, accountHash: HASH });
+    expect([account.id, absorbedId]).toEqual([HASH, NAMED.id]);
+    await see(T0 + 65 * SECOND, { offers: [buying(5)] }, { account: named }); // read before, told after
+    await see(T0 + 70 * SECOND, { offers: [buying(6)] }, { account });
+
+    expect(await offers(account)).toMatchObject([{ done: 6, at: T0, lastAt: T0 + 70 * SECOND }]);
+    expect(await useOf(account)).toMatchObject({ days: [TODAY], save: { xp: XP } });
+    for (const folder of ['portfolio', 'gear-use']) {
+      expect((await fs.readdir(path.join(dir, folder))).filter((name) => name.startsWith('rsn_'))).toEqual([]);
+    }
+  });
+});
+
+describe('setupsOf', () => {
+  const VORKATH = [{ name: 'Vorkath', ids: [WHIP, BOW] }];
+
+  it('gives the setups of the newest snapshot, from memory alone', async () => {
+    expect(watch.setupsOf(HASH)).toBeNull();
+    await see(T0, { setups: VORKATH });
+    expect(watch.setupsOf(HASH)).toEqual(VORKATH);
+    expect(watch.setupsOf(IRON.id)).toBeNull();
+    for (const folder of await fs.readdir(dir)) {
+      for (const name of await fs.readdir(path.join(dir, folder))) {
+        expect(await fs.readFile(path.join(dir, folder, name), 'utf8')).not.toContain('Vorkath');
+      }
+    }
+    await see(T0 + 5 * SECOND, { setups: [] });
+    expect(watch.setupsOf(HASH)).toEqual([]);
+    await see(T0 + 10 * SECOND, { setups: null });
+    expect(watch.setupsOf(HASH)).toBeNull();
+  });
+
+  it('has them at once, whatever else is still to come', async () => {
+    gear = null;
+    on = false;
+    const seen = see(T0, { setups: VORKATH });
+    expect(watch.setupsOf(HASH)).toEqual(VORKATH);
+    await seen;
+  });
+});
+
+describe('leftOut', () => {
+  it('gives the blocks the newest snapshot has none of, at once and from memory alone', async () => {
+    expect(watch.leftOut(HASH)).toBeNull();
+    const seen = see(T0, { fighting: null, leftOut: ['combat'] });
+    expect(watch.leftOut(HASH)).toEqual(['combat']);
+    expect(watch.leftOut(IRON.id)).toBeNull();
+    await seen;
+    await see(T0 + 5 * SECOND);
+    expect(watch.leftOut(HASH)).toEqual([]);
+  });
+});
+
+describe('a file as the plugin writes it', () => {
+  // Snapshots of ten days in five weeks, in a fight each time, with a bow that never leaves the bank.
+  async function judged(leave) {
+    const fixture = JSON.parse(readFileSync(new URL('../../fixtures/exporter-logged-in.json', import.meta.url), 'utf8'));
+    for (const days of [35, 30, 26, 22, 18, 14, 10, 7, 4, 1]) {
+      const timestamp = timeOfDay(addDays(TODAY, -days), 'noon');
+      const container = (...ids) => ({ loaded: true, fromCache: false, lastSeenTimestamp: timestamp, items: ids.map((id, slot) => ({ slot, id, quantity: 1 })) });
+      const json = {
+        ...fixture, timestamp, bank: container(BOW), inventory: container(LOBSTER), equipment: container(WHIP),
+        combat: { inCombat: true, target: { type: 'npc', id: 415, name: 'Abyssal demon', healthPercent: 50, healthPresent: true }, fightDurationMs: 4000 },
+      };
+      if (leave) delete json[leave];
+      const parsed = parseExporterSnapshot(json);
+      await watch.seen({ ...MAIN, sections: parsed.partial.sections }, parsed, { leastXp: null });
+    }
+    return judgeUse(await useOf(), [BOW], { today: TODAY, idleDays: 30, watching: true, wornOn: null }).state;
+  }
+
+  it('lets a piece of gear be called unused when everything was in the files', async () => {
+    expect(await judged(null)).toBe('idle');
+  });
+
+  it.each(['inventory', 'equipment', 'combat'])('never lets one be called unused without the block %s', async (block) => {
+    expect(await judged(block)).toBe('unknown');
+    expect(watch.leftOut(HASH)).toEqual([block]);
+  });
+
+  it('goes through the parser and the account store into both files', async () => {
+    const json = JSON.parse(readFileSync(new URL('../../fixtures/exporter-logged-in.json', import.meta.url), 'utf8'));
+    const DEFENDER = 12954;
+    gear = (id) => id === DEFENDER || id === WHIP;
+    Object.assign(json, {
+      grandExchange: {
+        loaded: true,
+        activeCount: 1,
+        offers: [{ slot: 1, state: 'BOUGHT', itemId: WHIP, itemName: 'Abyssal whip', listedPrice: 1_500_000, marketPrice: 1_450_000, totalQuantity: 1, completedQuantity: 1, remainingQuantity: 0, spent: 1_440_000 }],
+      },
+      combat: { inCombat: true, target: { type: 'npc', id: 415, name: 'Abyssal demon', healthPercent: 50, healthPresent: true }, fightDurationMs: 4000 },
+    });
+    const parsed = parseExporterSnapshot(json);
+    const store = createAccountStore(path.join(dir, 'accounts'), { now: () => parsed.timestamp });
+    await store.load();
+    const { account } = await store.apply({ ...parsed.partial, accountHash: HASH });
+    await watch.seen(account, parsed, { leastXp: null });
+
+    expect(await offers(account)).toMatchObject([{ slot: 1, side: 'buy', itemId: WHIP, done: 1, spent: 1_440_000, state: 'finished' }]);
+    const day = dayOf(json.timestamp);
+    expect(await useOf(account)).toEqual({
+      days: [day],
+      fights: [day],
+      bankDays: [dayOf(json.bank.lastSeenTimestamp)],
+      items: {
+        [DEFENDER]: { first: day, gone: null, worn: [day], fight: [day], carried: [] },
+        [WHIP]: { first: day, gone: null, worn: [], fight: [], carried: [] }, // in the bank
+      },
+      told: {},
+      save: { xp: 29432116, day, other: null, otherDay: null },
+    });
+  });
+});

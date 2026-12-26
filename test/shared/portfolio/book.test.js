@@ -1,0 +1,605 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BOOK_ERRORS,
+  BOOK_LIMITS,
+  BOOK_VERSION,
+  BookError,
+  addEntry,
+  cleanBook,
+  emptyBook,
+  mergeBooks,
+  removeEntry,
+  seeOffers,
+  setCounted,
+  setMark,
+} from '../../../src/shared/portfolio/book.js';
+
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const NOW = new Date(2026, 11, 20, 12).getTime();
+const WHIP = 4151;
+const BOW = 20997;
+const BRONZE_ARROW = 882; // gear the Grand Exchange takes no tax for
+const LOBSTER = 379;
+const isGear = (id) => [WHIP, BOW, BRONZE_ARROW].includes(id);
+
+// Ids in the order they are asked for, so that a run is the same every time.
+function counter(prefix) {
+  let last = 0;
+  return () => `${prefix}${(last += 1)}`;
+}
+
+const PAID = { side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01' };
+const add = (book, fields = {}, id = 'e1') => addEntry(book, { ...PAID, ...fields }, { now: NOW, id });
+
+// The code of the BookError that `work` throws; anything else it throws, or nothing, is a failure.
+function codeOf(work) {
+  try {
+    work();
+  } catch (error) {
+    if (error instanceof BookError) return error.code;
+    throw error;
+  }
+  return 'nothing thrown';
+}
+
+// One filled slot of a snapshot: 10 whips asked for at 2M each, `done` of them bought.
+const buying = (done, fields = {}) => ({
+  slot: 0, side: 'buy', itemId: WHIP, listed: 2_000_000, total: 10, done, spent: done * 2_000_000, state: 'running', ...fields,
+});
+
+// GearScape looking at the Grand Exchange, minute after minute. looks: the filled slots of each snapshot, LOGIN
+// standing between two that do not follow on each other. → the book.
+const LOGIN = Symbol('login');
+// A slot is empty for sure once two snapshots in a row show it so.
+const EMPTIED = [[], []];
+function watch(looks, { book = emptyBook(), newId = counter('o'), from = NOW } = {}) {
+  return looks.reduce((seen, offers, index) => {
+    if (offers === LOGIN) return seen;
+    const last = looks[index - 1];
+    const before = index === 0 || last === LOGIN ? null : last;
+    return seeOffers(seen, { at: from + index * MINUTE, offers }, { before, isGear, newId });
+  }, book);
+}
+
+describe('BookError', () => {
+  it('carries a code of the list, and says no more than that', () => {
+    expect(BOOK_ERRORS).toEqual(['no-entry', 'no-item', 'bad-quantity', 'bad-price', 'bad-day', 'full']);
+    const error = new BookError('full');
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('BookError');
+    expect(error.code).toBe('full');
+  });
+});
+
+describe('emptyBook', () => {
+  it('holds nothing', () => {
+    expect(BOOK_VERSION).toBe(1);
+    expect(emptyBook()).toEqual({ entries: [], offers: [], marks: {} });
+  });
+});
+
+describe('addEntry', () => {
+  it('writes down a purchase and leaves the book it was given alone', () => {
+    const before = emptyBook();
+    const { book, entry } = add(before);
+    expect(entry).toEqual({
+      id: 'e1', side: 'buy', itemId: WHIP, quantity: 1, price: 2_000_000, day: '2026-12-01', tax: 0, recordedAt: NOW, counted: 'auto',
+    });
+    expect(book).toEqual({ entries: [entry], offers: [], marks: {} });
+    expect(before).toEqual(emptyBook());
+  });
+
+  it('fixes the tax of a sale for the whole sale, by the rule of the game', () => {
+    const taxOf = (fields) => add(emptyBook(), { side: 'sell', ...fields }).entry.tax;
+    expect(taxOf({ quantity: 3, price: 2_000_000 })).toBe(120_000); // 3 x 40,000
+    expect(taxOf({ itemId: BOW, quantity: 2, price: 1_500_000_000 })).toBe(10_000_000); // 5M is the most for one
+    expect(taxOf({ itemId: BRONZE_ARROW, quantity: 1000, price: 100 })).toBe(0);
+  });
+
+  it('takes a purchase and a sale without a day', () => {
+    expect(add(emptyBook(), { day: null }).entry.day).toBeNull();
+    expect(add(emptyBook(), { day: undefined, side: 'sell' }).entry.day).toBeNull();
+  });
+
+  it('takes every day from the first of the game to today', () => {
+    for (const day of ['2013-02-22', '2026-12-20']) expect(add(emptyBook(), { day }).entry.day).toBe(day);
+    for (const day of ['2013-02-21', '2026-12-21', '2026-02-30', '20.12.2026', '', 20261220]) {
+      expect(codeOf(() => add(emptyBook(), { day })), String(day)).toBe('bad-day');
+    }
+  });
+
+  it('refuses what is no item, no quantity and no price', () => {
+    for (const itemId of [0, -1, 1.5, '4151', null, undefined]) expect(codeOf(() => add(emptyBook(), { itemId }))).toBe('no-item');
+    for (const quantity of [0, -1, 1.5, '1', null, BOOK_LIMITS.quantity + 1]) {
+      expect(codeOf(() => add(emptyBook(), { quantity })), String(quantity)).toBe('bad-quantity');
+    }
+    for (const price of [0, -1, 1.5, '1', null, BOOK_LIMITS.price + 1]) {
+      expect(codeOf(() => add(emptyBook(), { price })), String(price)).toBe('bad-price');
+    }
+    expect(codeOf(() => add(emptyBook(), { quantity: 2, price: BOOK_LIMITS.worth }))).toBe('bad-price');
+    expect(add(emptyBook(), { quantity: BOOK_LIMITS.quantity, price: 1 }).entry.quantity).toBe(BOOK_LIMITS.quantity);
+    expect(add(emptyBook(), { price: BOOK_LIMITS.price }).entry.price).toBe(BOOK_LIMITS.price);
+  });
+
+  it('is a mistake in the code without a side, a time or an id', () => {
+    expect(() => add(emptyBook(), { side: 'gift' })).toThrow(TypeError);
+    for (const stamp of [{ now: NOW, id: '' }, { now: NOW }, { now: 1.5, id: 'e1' }, { id: 'e1' }]) {
+      expect(() => addEntry(emptyBook(), PAID, stamp)).toThrow(TypeError);
+    }
+  });
+
+  it('refuses one record more than a book may hold', () => {
+    const { entry } = add(emptyBook());
+    const entries = Array.from({ length: BOOK_LIMITS.entries }, (_, index) => ({ ...entry, id: `n${index}` }));
+    expect(codeOf(() => add({ ...emptyBook(), entries }))).toBe('full');
+    expect(add({ ...emptyBook(), entries: entries.slice(1) }).book.entries).toHaveLength(BOOK_LIMITS.entries);
+  });
+});
+
+describe('removeEntry', () => {
+  it('takes one typed record out', () => {
+    const both = add(add(emptyBook()).book, { price: 5 }, 'e2').book;
+    expect(removeEntry(both, 'e1').book.entries.map(({ id }) => id)).toEqual(['e2']);
+    expect(both.entries).toHaveLength(2);
+  });
+
+  it('refuses a record that is not there, and an offer, which can only be left out', () => {
+    const book = watch([[buying(1)]]);
+    expect(codeOf(() => removeEntry(book, 'e9'))).toBe('no-entry');
+    expect(codeOf(() => removeEntry(book, 'o1'))).toBe('no-entry');
+  });
+});
+
+describe('setCounted', () => {
+  it('keeps what the player said of a typed record and of a seen offer', () => {
+    const book = watch([[buying(1)]], { book: add(emptyBook()).book });
+    expect(setCounted(book, 'e1', 'no').book.entries[0].counted).toBe('no');
+    expect(setCounted(book, 'o1', 'yes').book.offers[0].counted).toBe('yes');
+    expect(book.entries[0].counted).toBe('auto');
+    expect(book.offers[0].counted).toBe('auto');
+  });
+
+  it('is the book itself when it is so already', () => {
+    const { book } = add(emptyBook());
+    expect(setCounted(book, 'e1', 'auto').book).toBe(book);
+  });
+
+  it('refuses a record that is not there, and an answer that is none', () => {
+    expect(codeOf(() => setCounted(emptyBook(), 'e1', 'yes'))).toBe('no-entry');
+    expect(() => setCounted(add(emptyBook()).book, 'e1', 'maybe')).toThrow(TypeError);
+  });
+});
+
+describe('setMark', () => {
+  it('changes only what is given', () => {
+    const kept = setMark(emptyBook(), WHIP, { keep: true }).book;
+    expect(kept.marks).toEqual({ [WHIP]: { keep: true, cost: null } });
+    const both = setMark(kept, WHIP, { cost: 'drop' }).book;
+    expect(both.marks).toEqual({ [WHIP]: { keep: true, cost: 'drop' } });
+    expect(setMark(both, WHIP, { keep: false }).book.marks).toEqual({ [WHIP]: { keep: false, cost: 'drop' } });
+    expect(setMark(both, BOW, { cost: 'forgotten' }).book.marks).toEqual({
+      [WHIP]: { keep: true, cost: 'drop' }, [BOW]: { keep: false, cost: 'forgotten' },
+    });
+  });
+
+  it('takes a mark away once nothing is in it', () => {
+    const kept = setMark(emptyBook(), WHIP, { keep: true }).book;
+    expect(setMark(kept, WHIP, { keep: false }).book.marks).toEqual({});
+    expect(kept.marks).toEqual({ [WHIP]: { keep: true, cost: null } });
+  });
+
+  it('is the book itself when nothing changes', () => {
+    const book = emptyBook();
+    expect(setMark(book, WHIP, { keep: false }).book).toBe(book);
+    const kept = setMark(book, WHIP, { keep: true }).book;
+    expect(setMark(kept, WHIP, { keep: true, cost: null }).book).toBe(kept);
+  });
+
+  it('refuses what is no item, and a mark that is none', () => {
+    expect(codeOf(() => setMark(emptyBook(), 0, { keep: true }))).toBe('no-item');
+    expect(() => setMark(emptyBook(), WHIP, { keep: 'yes' })).toThrow(TypeError);
+    expect(() => setMark(emptyBook(), WHIP, { cost: 'gift' })).toThrow(TypeError);
+  });
+});
+
+describe('seeOffers', () => {
+  it('writes an offer down once something of it was bought', () => {
+    const before = emptyBook();
+    expect(watch([[buying(0)]], { book: before })).toBe(before);
+    const book = watch([[buying(0)], [buying(3, { spent: 5_900_000 })]]);
+    expect(book.offers).toEqual([{
+      id: 'o1', slot: 0, side: 'buy', itemId: WHIP, listed: 2_000_000, total: 10, done: 3, spent: 5_900_000, tax: 0, state: 'running',
+      at: NOW + MINUTE, lastAt: NOW + MINUTE, begun: true, inSlot: true, counted: 'auto',
+    }]);
+    expect(before).toEqual(emptyBook());
+  });
+
+  it('is the same book as long as the offers show the same', () => {
+    const book = watch([[buying(3)]]);
+    expect(watch([[buying(3)], [buying(3)]], { book, from: NOW + DAY })).toBe(book);
+    const done = watch([[buying(10, { state: 'finished' })]]);
+    expect(watch([[buying(10, { state: 'finished' })]], { book: done, from: NOW + DAY })).toBe(done);
+  });
+
+  it('follows an offer as it grows, and keeps when it was first seen', () => {
+    const { offers } = watch([[buying(3)], [buying(3)], [buying(7)], [buying(10, { state: 'finished' })]]);
+    expect(offers).toHaveLength(1);
+    expect(offers[0]).toMatchObject({ id: 'o1', done: 10, spent: 20_000_000, state: 'finished', at: NOW, lastAt: NOW + 3 * MINUTE });
+  });
+
+  it('does not take the end of an offer for growth', () => {
+    const { offers } = watch([[buying(3)], [buying(3, { state: 'cancelled' })]]);
+    expect(offers).toEqual([expect.objectContaining({ done: 3, state: 'cancelled', at: NOW, lastAt: NOW, inSlot: true })]);
+  });
+
+  it('knows that an offer began when the snapshot before shows its slot empty, or nothing done of it', () => {
+    const begun = (looks) => watch(looks).offers.at(-1).begun;
+    expect(begun([[], [buying(3)]])).toBe(true);
+    expect(begun([[buying(1, { slot: 5 })], [buying(1, { slot: 5 }), buying(3)]])).toBe(true);
+    expect(begun([[buying(0)], [buying(3)]])).toBe(true);
+    // The price can be modified while nothing was bought yet.
+    expect(begun([[buying(0, { listed: 1_900_000 })], [buying(3)]])).toBe(true);
+    // It stays so as the offer grows.
+    expect(begun([[], [buying(3)], LOGIN, [buying(4)]])).toBe(true);
+  });
+
+  // It may have stood there for months.
+  it('says that it did not see an offer begin which is there in the first snapshot of a session', () => {
+    expect(watch([[buying(3)], [buying(4)]]).offers).toEqual([expect.objectContaining({ done: 4, begun: false })]);
+    expect(watch([[], LOGIN, [buying(3)]]).offers).toMatchObject([{ begun: false }]);
+    expect(watch([[buying(0)], LOGIN, [buying(3)]]).offers).toMatchObject([{ begun: false }]);
+  });
+
+  it('does not know that an offer began where the snapshot before shows something else in the slot, or nothing readable', () => {
+    for (const other of [buying(0, { side: 'sell' }), buying(0, { itemId: LOBSTER }), buying(2, { itemId: BOW }), buying(0, { total: 0 })]) {
+      expect(watch([[other], [buying(3)]]).offers.at(-1)).toMatchObject({ itemId: WHIP, side: 'buy', begun: false });
+    }
+  });
+
+  it('knows an offer again whose price or total was modified', () => {
+    const { offers } = watch([[buying(4)], [buying(4, { listed: 2_100_000, total: 12 })], [buying(5, { listed: 2_100_000, total: 12, spent: 10_100_000 })]]);
+    expect(offers).toEqual([expect.objectContaining({ id: 'o1', listed: 2_100_000, total: 12, done: 5, spent: 10_100_000 })]);
+  });
+
+  it('takes an offer that shows less than before for a new one', () => {
+    const fewer = watch([[buying(4)], [buying(3)]]).offers;
+    expect(fewer).toMatchObject([{ id: 'o1', done: 4, inSlot: false }, { id: 'o2', done: 3, inSlot: true, begun: false }]);
+    const cheaper = watch([[buying(4)], [buying(4, { spent: 7_000_000 })]]).offers;
+    expect(cheaper).toMatchObject([{ id: 'o1', spent: 8_000_000, inSlot: false }, { id: 'o2', spent: 7_000_000, inSlot: true }]);
+  });
+
+  it('takes the other side and another item in the slot for a new one', () => {
+    for (const other of [{ side: 'sell' }, { itemId: BOW }]) {
+      expect(watch([[buying(4)], [buying(5, other)]]).offers).toMatchObject([{ id: 'o1', done: 4, inSlot: false }, { id: 'o2', done: 5 }]);
+    }
+  });
+
+  it('takes a finished offer with other numbers for a new one', () => {
+    const { offers } = watch([[buying(10, { state: 'finished' })], [buying(10, { state: 'finished', spent: 19_000_000 })]]);
+    expect(offers).toMatchObject([{ id: 'o1', spent: 20_000_000, inSlot: false }, { id: 'o2', spent: 19_000_000, inSlot: true }]);
+  });
+
+  it('counts an order that is given again after the first was taken out of its slot', () => {
+    const bought = [buying(10, { state: 'finished' })];
+    const { offers } = watch([bought, ...EMPTIED, bought]);
+    expect(offers).toMatchObject([{ id: 'o1', done: 10, inSlot: false }, { id: 'o2', done: 10, inSlot: true, begun: true }]);
+  });
+
+  it('counts an order that is given again and seen running, also where the slot was never seen empty', () => {
+    const { offers } = watch([[buying(10, { state: 'finished' })], [buying(0)], [buying(10, { state: 'finished' })]]);
+    expect(offers).toMatchObject([{ id: 'o1', inSlot: false }, { id: 'o2', inSlot: true }]);
+    // Seen again only when more was bought than before.
+    const cancelled = watch([[buying(4, { state: 'cancelled' })], [buying(5)]]).offers;
+    expect(cancelled).toMatchObject([{ id: 'o1', done: 4, inSlot: false }, { id: 'o2', done: 5, inSlot: true }]);
+  });
+
+  // A known limit: nothing in the snapshots tells the two apart.
+  it('takes the same order given again while GearScape was closed for the first one', () => {
+    const bought = [buying(10, { state: 'finished' })];
+    const book = watch([bought]);
+    expect(watch([[], LOGIN, bought, bought], { book, from: NOW + 7 * DAY })).toBe(book);
+  });
+
+  // RuneLite fills the slots a moment after the login, and one snapshot can fall in between.
+  it('does not take a single empty Grand Exchange for the end of an offer', () => {
+    for (const looks of [[[buying(4)], [], [buying(5)]], [[buying(4)], LOGIN, [], [buying(5)]], [[buying(4)], LOGIN, [], LOGIN, [], LOGIN, [buying(5)]]]) {
+      expect(watch([[], ...looks]).offers).toEqual([expect.objectContaining({ id: 'o1', done: 5, inSlot: true, begun: true })]);
+    }
+    const finished = [buying(10, { state: 'finished' })];
+    expect(watch([finished, [], finished]).offers).toEqual([expect.objectContaining({ id: 'o1', inSlot: true })]);
+  });
+
+  it('closes an offer when its slot is empty twice in a row', () => {
+    const { offers } = watch([[buying(4)], ...EMPTIED]);
+    expect(offers).toEqual([expect.objectContaining({ id: 'o1', done: 4, state: 'running', inSlot: false })]);
+  });
+
+  it('closes an offer at once when its slot is empty while another one is filled as before', () => {
+    const beside = buying(1, { slot: 5 });
+    expect(watch([[buying(4), beside], [beside]]).offers).toMatchObject([{ slot: 0, inSlot: false }, { slot: 5, inSlot: true }]);
+    // The other one was not there before: the slots may be about to be filled again.
+    expect(watch([[buying(4)], [beside]]).offers).toMatchObject([{ slot: 0, inSlot: true }, { slot: 5, inSlot: true }]);
+    // What stands in the other slot does not matter, be it no gear or not readable.
+    const lobster = buying(0, { slot: 5, itemId: LOBSTER });
+    expect(watch([[buying(4), lobster], [lobster]]).offers).toMatchObject([{ slot: 0, inSlot: false }]);
+  });
+
+  it('opens a running offer again that stands there after it was closed, and does not count it twice', () => {
+    expect(watch([[buying(4)], ...EMPTIED, [buying(4)]]).offers).toEqual([expect.objectContaining({ id: 'o1', done: 4, inSlot: true })]);
+    expect(watch([[buying(4)], ...EMPTIED, [buying(10, { state: 'finished' })]]).offers).toEqual([
+      expect.objectContaining({ id: 'o1', done: 10, state: 'finished', inSlot: true, at: NOW, lastAt: NOW + 3 * MINUTE }),
+    ]);
+  });
+
+  it('takes an order at another price for a new one once the first was closed', () => {
+    const { offers } = watch([[buying(4)], ...EMPTIED, [buying(6, { listed: 2_100_000 })]]);
+    expect(offers).toMatchObject([{ id: 'o1', done: 4 }, { id: 'o2', done: 6 }]);
+  });
+
+  it('does not open an offer again once something else stood in its slot', () => {
+    const lobsters = { ...buying(0), itemId: LOBSTER };
+    for (const between of [lobsters, buying(0)]) {
+      const { offers } = watch([[buying(3)], ...EMPTIED, [between], ...EMPTIED, [buying(4)]]);
+      expect(offers).toMatchObject([{ id: 'o1', done: 3, inSlot: false }, { id: 'o2', done: 4, inSlot: true }]);
+    }
+  });
+
+  it('keeps the slots apart', () => {
+    const { offers } = watch([[buying(3), buying(2, { slot: 5 })], [buying(3), buying(6, { slot: 5 })], [buying(6, { slot: 5 })]]);
+    expect(offers).toMatchObject([{ slot: 0, done: 3, inSlot: false }, { slot: 5, done: 6, inSlot: true }]);
+  });
+
+  it('writes down gear alone', () => {
+    const before = emptyBook();
+    expect(watch([[{ ...buying(5), itemId: LOBSTER }]], { book: before })).toBe(before);
+  });
+
+  it('works out the tax of a sale per item, from the gp before tax', () => {
+    const taxOf = (fields) => watch([[buying(1, { side: 'sell', ...fields })]]).offers[0].tax;
+    expect(taxOf({ done: 3, spent: 300_000_000 })).toBe(6_000_000);
+    expect(taxOf({ itemId: BOW, done: 2, spent: 3_000_000_000 })).toBe(10_000_000); // 5M is the most for one
+    expect(taxOf({ done: 2, spent: 199 })).toBe(2); // 99.5 each, 1 gp of tax each
+    expect(taxOf({ itemId: BRONZE_ARROW, done: 1000, spent: 100_000 })).toBe(0);
+    const grown = watch([[buying(1, { side: 'sell' })], [buying(4, { side: 'sell' })]]).offers;
+    expect(grown).toMatchObject([{ done: 4, spent: 8_000_000, tax: 160_000 }]);
+  });
+
+  it('works out the tax of each step by the price of that step', () => {
+    // One for 300M is taxed with 5M, the most for one; the next one goes for 200M and is taxed with 4M.
+    const bow = (done, spent) => [buying(done, { side: 'sell', itemId: BOW, total: 2, spent, listed: 200_000_000 })];
+    expect(watch([[], bow(1, 300_000_000), bow(2, 500_000_000)]).offers).toMatchObject([{ done: 2, spent: 500_000_000, tax: 9_000_000 }]);
+    // Seen in one step, nothing but the average is known.
+    expect(watch([[], bow(2, 500_000_000)]).offers).toMatchObject([{ tax: 10_000_000 }]);
+    // More gp for as many: the whole anew.
+    expect(watch([[], bow(1, 100_000_000), bow(1, 200_000_000)]).offers).toMatchObject([{ done: 1, tax: 4_000_000 }]);
+  });
+
+  it('leaves the tax of a sale as it was worked out while nothing more is sold', () => {
+    const book = watch([[buying(2, { side: 'sell' })]]);
+    const older = { ...book, offers: [{ ...book.offers[0], tax: 7 }] };
+    expect(watch([[buying(2, { side: 'sell', state: 'cancelled' })]], { book: older }).offers).toMatchObject([{ state: 'cancelled', tax: 7 }]);
+  });
+
+  it('learns nothing from a slot it cannot read', () => {
+    const book = watch([[buying(3)]]);
+    const unreadable = [
+      { done: 4, spent: 0 }, { done: 4.5 }, { done: -1 }, { listed: 0 }, { total: 0 }, { state: 'EMPTY' }, { side: null }, { itemId: 0 },
+      { spent: BOOK_LIMITS.worth + 1 },
+    ];
+    for (const fields of unreadable) expect(watch([[buying(4, fields)]], { book })).toBe(book);
+    expect(watch([[buying(4, { slot: -1 })]], { book })).toBe(book);
+  });
+
+  it('does not let an offer end before it began when the clock was set back', () => {
+    const book = watch([[buying(3)]]);
+    expect(watch([[buying(4)]], { book, from: NOW - DAY }).offers).toMatchObject([{ done: 4, at: NOW, lastAt: NOW }]);
+  });
+
+  it('writes down nothing that would not be read back as it is', () => {
+    const book = watch([[buying(3), buying(1, { slot: 7, side: 'sell' })], ...EMPTIED]);
+    expect(cleanBook(JSON.parse(JSON.stringify(book)))).toEqual({ book, dropped: 0 });
+    expect(() => watch([[buying(3)]], { newId: () => '' })).toThrow(TypeError);
+    expect(() => watch([[buying(3)]], { from: Number.NaN })).toThrow(TypeError);
+  });
+
+  it('lets the oldest offer go when the book is full, but none that stands in its slot', () => {
+    const [offer] = watch([[buying(10, { state: 'finished' })], ...EMPTIED]).offers;
+    const full = Array.from({ length: BOOK_LIMITS.offers }, (_, index) => ({ ...offer, id: `n${index}`, slot: 7, lastAt: NOW - index }));
+    const oldest = full.length - 1;
+    full[oldest] = { ...full[oldest], inSlot: true };
+    const { offers } = watch([[buying(1), buying(10, { slot: 7, state: 'finished' })]], { book: { ...emptyBook(), offers: full } });
+    expect(offers).toHaveLength(BOOK_LIMITS.offers);
+    expect(offers.some(({ id }) => id === `n${oldest}`)).toBe(true);
+    expect(offers.some(({ id }) => id === `n${oldest - 1}`)).toBe(false);
+    expect(offers.at(-1)).toMatchObject({ id: 'o1', slot: 0 });
+  });
+});
+
+describe('cleanBook', () => {
+  const GOOD = (() => {
+    let book = add(emptyBook()).book;
+    book = add(book, { side: 'sell', price: 3_000_000, day: null }, 'e2').book;
+    book = setCounted(book, 'e2', 'no').book;
+    book = watch([[buying(3), buying(2, { slot: 1, side: 'sell' })]], { book });
+    return setMark(setMark(book, WHIP, { keep: true }).book, BOW, { cost: 'forgotten' }).book;
+  })();
+  const [BUY, SALE] = GOOD.entries;
+  const [BOUGHT, SOLD] = GOOD.offers;
+
+  it('keeps what the book itself wrote, unchanged, also after a trip through a file', () => {
+    expect(cleanBook(JSON.parse(JSON.stringify(GOOD)))).toEqual({ book: GOOD, dropped: 0 });
+    // The first day there is, and a sale without tax.
+    const { book } = add(emptyBook(), { side: 'sell', itemId: BRONZE_ARROW, day: '2013-02-22' });
+    expect(cleanBook(book)).toEqual({ book, dropped: 0 });
+  });
+
+  it('reads anything that is no book as an empty one', () => {
+    for (const raw of [undefined, null, 7, 'x', [], {}, { entries: {}, offers: null, marks: [] }]) {
+      expect(cleanBook(raw)).toEqual({ book: emptyBook(), dropped: 0 });
+    }
+  });
+
+  it('drops a typed record that is not well formed and keeps the others', () => {
+    const bad = [
+      null, 7, [], {},
+      { ...BUY, id: '' }, { ...BUY, id: 5 }, { ...BUY, id: 'n1', side: 'gift' }, { ...BUY, id: 'n2', itemId: 0 }, { ...BUY, id: 'n3', quantity: 0 },
+      { ...BUY, id: 'n13', quantity: 1.5 },
+      { ...BUY, id: 'n4', price: 1.5 }, { ...BUY, id: 'n5', quantity: 2, price: BOOK_LIMITS.worth }, { ...BUY, id: 'n6', day: '2026-02-30' },
+      { ...BUY, id: 'n7', day: undefined }, { ...BUY, id: 'n8', day: '2012-01-01' }, { ...BUY, id: 'n9', recordedAt: -1 },
+      { ...BUY, id: 'n10', recordedAt: 9e15 }, { ...SALE, id: 'n11', tax: undefined }, { ...SALE, id: 'n12', tax: 3_000_001 },
+    ];
+    expect(cleanBook({ ...GOOD, entries: [...bad, ...GOOD.entries] })).toEqual({ book: GOOD, dropped: bad.length });
+  });
+
+  it('drops a seen offer that is not well formed and keeps the others', () => {
+    const bad = [
+      null, 'x', { ...BOUGHT, id: '' }, { ...BOUGHT, id: 'n1', slot: -1 }, { ...BOUGHT, id: 'n2', side: null }, { ...BOUGHT, id: 'n3', itemId: '4151' },
+      { ...BOUGHT, id: 'n4', listed: 0 }, { ...BOUGHT, id: 'n5', total: 0 }, { ...BOUGHT, id: 'n6', done: 0 }, { ...BOUGHT, id: 'n7', spent: 0 },
+      { ...BOUGHT, id: 'n8', state: 'lost' }, { ...BOUGHT, id: 'n9', at: null }, { ...BOUGHT, id: 'n10', lastAt: BOUGHT.at - 1 },
+      { ...SOLD, id: 'n11', tax: -1 }, { ...SOLD, id: 'n12', tax: SOLD.spent + 1 },
+    ];
+    expect(cleanBook({ ...GOOD, offers: [...GOOD.offers, ...bad] })).toEqual({ book: GOOD, dropped: bad.length });
+  });
+
+  it('drops a mark that is not well formed and keeps the others', () => {
+    const bad = { 0: { keep: true, cost: null }, x: { keep: true, cost: null }, '01': { keep: true, cost: null }, 5: null, 6: { keep: 'yes', cost: null }, 7: { keep: true, cost: 'gift' }, 8: { keep: false, cost: null } };
+    expect(cleanBook({ ...GOOD, marks: { ...bad, ...GOOD.marks } })).toEqual({ book: GOOD, dropped: Object.keys(bad).length });
+  });
+
+  it('keeps the first of two records with the same id, also of a typed one and an offer', () => {
+    const { book, dropped } = cleanBook({ ...GOOD, entries: [BUY, { ...BUY, price: 9 }, SALE], offers: [{ ...BOUGHT, id: BUY.id }, SOLD] });
+    expect(book.entries).toEqual([BUY, SALE]);
+    expect(book.offers).toEqual([SOLD]);
+    expect(dropped).toBe(2);
+  });
+
+  it('keeps a record whose small print is damaged, without that part', () => {
+    const { book, dropped } = cleanBook({
+      ...GOOD,
+      entries: [{ ...BUY, counted: 'perhaps', tax: 7, note: 'x' }, SALE],
+      offers: [{ ...BOUGHT, counted: undefined, begun: 'yes', inSlot: 1, tax: null }, SOLD],
+    });
+    expect(book.entries[0]).toEqual({ ...BUY, counted: 'auto', tax: 0 });
+    expect(book.offers[0]).toEqual({ ...BOUGHT, counted: 'auto', begun: false, inSlot: false, tax: 0 });
+    expect(dropped).toBe(0);
+  });
+
+  it('keeps more records than may be added, so that a fold loses nothing', () => {
+    const entries = Array.from({ length: BOOK_LIMITS.entries + 1 }, (_, index) => ({ ...BUY, id: `n${index}` }));
+    expect(cleanBook({ ...GOOD, entries }).book.entries).toHaveLength(BOOK_LIMITS.entries + 1);
+  });
+});
+
+describe('mergeBooks', () => {
+  const twice = (own, other) => {
+    const once = mergeBooks(own, other);
+    expect(mergeBooks(once, other)).toBe(once);
+    return once;
+  };
+
+  it('takes every record and mark of both', () => {
+    const own = setMark(add(emptyBook()).book, WHIP, { keep: true }).book;
+    const other = setMark(setMark(add(emptyBook(), { price: 7 }, 'e2').book, WHIP, { cost: 'drop' }).book, BOW, { keep: true }).book;
+    const merged = twice(own, other);
+    expect(merged.entries).toEqual([...own.entries, ...other.entries]);
+    expect(merged.marks).toEqual({ [WHIP]: { keep: true, cost: 'drop' }, [BOW]: { keep: true, cost: null } });
+    expect(own.entries).toHaveLength(1);
+  });
+
+  it('is its own book itself when the other adds nothing', () => {
+    const own = setMark(watch([[buying(3)]], { book: add(emptyBook()).book }), WHIP, { cost: 'drop' }).book;
+    expect(mergeBooks(own, emptyBook())).toBe(own);
+    expect(mergeBooks(own, structuredClone(own))).toBe(own);
+    // What the player said last stands in its own book.
+    expect(mergeBooks(setCounted(own, 'e1', 'no').book, own).entries[0].counted).toBe('no');
+    expect(mergeBooks(own, setMark(emptyBook(), WHIP, { cost: 'forgotten' }).book)).toBe(own);
+  });
+
+  // The player takes another name with 3 of 10 bought. The plugin writes a file under the new name at once,
+  // and the offer is seen there as well until RuneLite says that both names are one account.
+  it('takes an offer that was seen under the old and the new name for one', () => {
+    const own = watch([[], [buying(2)], [buying(3)]]);
+    const renamed = watch([[buying(3)], [buying(8)]], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    const merged = twice(own, renamed);
+    expect(merged.offers).toEqual([{
+      ...own.offers[0], done: 8, spent: 16_000_000, at: NOW + MINUTE, lastAt: NOW + 11 * MINUTE, begun: true, inSlot: true,
+    }]);
+    // Folded the other way round it is the same purchase under the other id.
+    expect(twice(renamed, own).offers).toEqual([{ ...merged.offers[0], id: 'r1' }]);
+  });
+
+  it('keeps the tax and the end of the offer that got further, and what the player said', () => {
+    const own = watch([[buying(1, { side: 'sell' })]]);
+    const renamed = watch([[buying(10, { side: 'sell', state: 'finished' })], ...EMPTIED], { newId: counter('r'), from: NOW + MINUTE });
+    const merged = twice(own, setCounted(renamed, 'r1', 'no').book);
+    expect(merged.offers).toEqual([expect.objectContaining({ id: 'o1', done: 10, tax: 400_000, state: 'finished', inSlot: false, counted: 'no' })]);
+  });
+
+  it('takes a finished offer that still stands in its slot for one', () => {
+    const own = watch([[buying(10, { state: 'finished' })]]);
+    const renamed = watch([[buying(10, { state: 'finished' })]], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    expect(twice(own, renamed).offers).toHaveLength(1);
+  });
+
+  it('keeps an order apart that was given anew under the new name', () => {
+    const finished = [buying(10, { state: 'finished' })];
+    const own = watch([finished]);
+    // Seen from its beginning, so it is not the one that stood there.
+    const begun = watch([[], finished], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    expect(twice(own, begun).offers).toHaveLength(2);
+    // The old one is seen again, taken out, and the order given again: two in all.
+    const both = watch([finished, ...EMPTIED, finished], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    expect(twice(own, both).offers.map(({ id }) => id)).toEqual(['o1', 'r2']);
+    // The first one was taken out of its slot before the name was changed.
+    const closed = watch([finished, ...EMPTIED]);
+    expect(twice(closed, watch([finished], { newId: counter('r'), from: NOW + 10 * MINUTE })).offers).toHaveLength(2);
+  });
+
+  it('keeps offers apart that differ in slot, side or item', () => {
+    const own = watch([[buying(3)]]);
+    for (const fields of [{ slot: 1 }, { side: 'sell' }, { itemId: BOW }]) {
+      for (const from of [NOW, NOW + MINUTE]) {
+        const other = watch([[buying(3, fields)]], { newId: counter('r'), from });
+        expect(twice(own, other).offers, JSON.stringify(fields)).toHaveLength(2);
+      }
+    }
+  });
+
+  it('takes the first of two for the one that stood there, in whatever order they are listed', () => {
+    const finished = [buying(10, { state: 'finished' })];
+    const own = watch([finished]);
+    const both = watch([finished, ...EMPTIED, LOGIN, finished], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    const turned = { ...both, offers: both.offers.toReversed() };
+    for (const other of [both, turned]) expect(twice(own, other).offers.map(({ id }) => id)).toEqual(['o1', 'r2']);
+  });
+
+  it('follows the newer one when both books say that something stands in a slot', () => {
+    const own = watch([[buying(3)]]);
+    const anew = watch([[], [buying(2)]], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    for (const merged of [mergeBooks(own, anew), mergeBooks(anew, own)]) {
+      const { offers } = watch([[buying(4)]], { book: merged, from: NOW + 20 * MINUTE });
+      expect(offers.find(({ id }) => id === 'r1')).toMatchObject({ done: 4, inSlot: true });
+      expect(offers.find(({ id }) => id === 'o1')).toMatchObject({ done: 3, inSlot: false });
+    }
+  });
+
+  // As it would be in one book: a running offer is the same one with another price, one that ended is not.
+  it('takes a running offer for one that was modified after the name was changed', () => {
+    const own = watch([[buying(3)]]);
+    const modified = { listed: 2_100_000, total: 12 };
+    const renamed = watch([[buying(3)], [buying(5, { ...modified, spent: 10_200_000 })]], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    expect(twice(own, renamed).offers).toEqual([expect.objectContaining({ id: 'o1', ...modified, done: 5, spent: 10_200_000 })]);
+    expect(twice(renamed, own).offers).toEqual([expect.objectContaining({ id: 'r1', ...modified, done: 5, spent: 10_200_000 })]);
+
+    const finished = watch([[buying(10, { state: 'finished' })]]);
+    const dearer = watch([[buying(10, { state: 'finished', listed: 2_100_000 })]], { newId: counter('r'), from: NOW + 10 * MINUTE });
+    expect(twice(finished, dearer).offers).toHaveLength(2);
+  });
+
+  it('keeps an offer apart that shows less than the one before it', () => {
+    const own = watch([[buying(3)]]);
+    const other = watch([[buying(2)]], { newId: counter('r'), from: NOW + MINUTE });
+    expect(twice(own, other).offers).toHaveLength(2);
+  });
+});

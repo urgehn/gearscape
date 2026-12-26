@@ -1,0 +1,482 @@
+// The portfolio as it reaches the page: what is in the answer for whom, and what the figures add up to.
+import { describe, expect, it } from 'vitest';
+import { setCounted, setMark } from '../../../src/shared/portfolio/book.js';
+import { needsByFamily, portfolioItem, portfolioNews, portfolioView } from '../../../src/shared/portfolio/view.js';
+import {
+  ARROW, CLAWS, COINS, GLOVES, HOUR, M, NOW, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WEBWEAVER, WHIP,
+  ago, bookOf, givenFor, index, offerOf, prices, stretch, tradeOf, usedOf,
+} from './data.js';
+
+const viewOf = (held, over) => portfolioView(givenFor(held, over));
+const DAY_MS = 24 * HOUR;
+
+// An account with something of everything. Paid: the whip 1.2M, one of two claws 50M, and by My Trades the scythe 450M.
+// The rapier was sold for 10M more than it cost, less 2M tax.
+const HELD = { bank: [[SCYTHE], [CLAWS, 2], [RING], [SCIMITAR], [GLOVES], [SHARK, 10], [COINS, 5 * M]], inventory: [], equipment: [[WHIP]] };
+const BOOK = bookOf(
+  ['buy', WHIP, 1, 1_200_000, ago(60)], ['buy', CLAWS, 1, 50 * M, ago(50)],
+  ['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)],
+);
+const TRADES = [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))];
+const everything = { book: BOOK, trades: TRADES, use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [RING]: {} }) };
+
+const VIEW_KEYS = [
+  'accountId', 'today', 'bank', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'bankAgeMs', 'unread',
+];
+const ITEM_KEYS = ['itemId', 'value', 'high', 'spent', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
+const COST_KEYS = ['known', 'missing', 'unaccounted', 'total', 'average', 'sources', 'inTrades'];
+const TOTAL_KEYS = ['value', 'paid', 'paidItems', 'worth', 'change', 'realized', 'worn', 'idle', 'missing', 'high'];
+
+describe('what the answer holds, and for whom', () => {
+  it.each(['premium', 'free', 'ironman'])('every key is there for %s, whatever is in it', (access) => {
+    const view = viewOf(HELD, { ...everything, access });
+
+    expect(Object.keys(view)).toEqual(VIEW_KEYS);
+    expect(Object.keys(view.totals)).toEqual(TOTAL_KEYS);
+    expect(Object.keys(view.items)).toEqual(['abyssal whip', 'barrows gloves', 'berserker ring', 'dragon claws', 'dragon scimitar', 'scythe of vitur']);
+    for (const item of Object.values(view.items)) expect(Object.keys(item)).toEqual(ITEM_KEYS);
+  });
+
+  it('is the Bank view as it is, with the portfolio beside it', () => {
+    const given = givenFor(HELD, everything);
+    const view = portfolioView(given);
+
+    expect(view.bank).toBe(given.bank);
+    expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, bankAgeMs: DAY_MS, unread: [] });
+    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, fights: 41, readyOn: ago(10), leftOut: [] });
+  });
+
+  it('with premium an item has its cost, its price movement and what to make of it', () => {
+    const { items } = viewOf(HELD, everything);
+
+    expect(items['scythe of vitur']).toMatchObject({
+      itemId: SCYTHE_EMPTY, value: 500 * M, high: true, spent: false, mark: null,
+      cost: { known: 1, missing: 0, unaccounted: 0, total: 450 * M, average: 450 * M, sources: ['trade'], inTrades: false },
+      bought: { gp: 50 * M, share: 50 / 450, tone: 'up' }, month: { gp: 100 * M, share: 0.25, tone: 'up' },
+    });
+    expect(Object.keys(items['abyssal whip'].cost)).toEqual(COST_KEYS);
+    expect(items['abyssal whip'].month).toEqual({ gp: -500_000, share: -0.25, tone: 'down' });
+    expect(items['abyssal whip'].advice).toEqual({ state: 'keep', about: 1, line: 'You had it on when GearScape last looked.' });
+    expect(items['barrows gloves']).toMatchObject({ itemId: GLOVES, value: null, high: null, bought: null, month: null, advice: null });
+  });
+
+  it('without premium there is nothing that costs premium in it, only that My Trades knows of a purchase', () => {
+    const view = viewOf(HELD, { ...everything, access: 'free' });
+
+    expect(view).toMatchObject({ ironman: false, premium: false, month: 'off', needs: 'off' });
+    for (const item of Object.values(view.items)) expect(item).toMatchObject({ month: null, advice: null });
+    expect(view.items['scythe of vitur']).toMatchObject({ bought: null, cost: { known: 0, missing: 1, total: null, average: null, sources: [], inTrades: true } });
+    expect(view.items['abyssal whip'].cost).toMatchObject({ known: 1, total: 1_200_000, inTrades: false });
+    expect(view.items['abyssal whip'].bought).toEqual({ gp: 300_000, share: 0.25, tone: 'up' });
+    expect(JSON.stringify(view)).not.toContain(String(450 * M));
+  });
+
+  it('a trade without a purchase in it is no purchase that is hidden', () => {
+    const { items } = viewOf(HELD, { access: 'free', trades: [tradeOf(CLAWS, 0)] });
+    expect(items['dragon claws'].cost.inTrades).toBe(false);
+  });
+
+  it('an ironman reads of value and use, and no word of buying, selling or prices that moved', () => {
+    const view = viewOf(HELD, { ...everything, access: 'ironman' });
+
+    expect(view).toMatchObject({ ironman: true, premium: false, look: [], past: [], month: 'off', needs: 'off' });
+    expect(view.totals).toEqual({ value: 588_560_000, paid: null, paidItems: null, worth: null, change: null, realized: null, worn: 1, idle: 2, missing: null, high: 4 });
+    for (const item of Object.values(view.items)) expect(item).toMatchObject({ mark: null, cost: null, bought: null, month: null, advice: null });
+    expect(view.items['dragon claws']).toMatchObject({ value: 80 * M, high: true, use: { state: 'idle' } });
+  });
+});
+
+describe('the totals', () => {
+  // Worth: the whip 1.5M, the scythe 500M, two claws 80M, the ring 2M, the scimitar 60K, and 5M coins.
+  it('add up', () => {
+    expect(viewOf(HELD, everything).totals).toEqual({
+      value: 588_560_000,
+      paid: 501_200_000, // 1.2M + 450M + 50M
+      paidItems: 3,
+      worth: 541_500_000, // 1.5M + 500M + one of the claws
+      change: { gp: 40_300_000, share: 40_300_000 / 501_200_000, tone: 'up' },
+      realized: 8 * M,
+      worn: 1,
+      idle: 2, // the claws and the ring
+      missing: 1, // the ring: of the claws one is known
+      high: 4,
+    });
+  });
+
+  it('leave out without premium what My Trades knows, and do not call it a missing price', () => {
+    expect(viewOf(HELD, { ...everything, access: 'free' }).totals).toMatchObject({ paid: 51_200_000, paidItems: 2, worth: 41_500_000, change: { gp: -9_700_000 }, realized: 8 * M, missing: 1 });
+  });
+
+  it('keep the three figures together: what has no price now is not in what was paid', () => {
+    const { [CLAWS]: none, ...latest } = prices;
+    expect(viewOf(HELD, { ...everything, latest }).totals).toMatchObject({ paid: 451_200_000, paidItems: 2, worth: 501_500_000 });
+  });
+
+  it('take each copy of which the price is known, and no other', () => {
+    const { items, totals } = viewOf({ bank: [[CLAWS, 3], [WHIP, 2]], inventory: [], equipment: [] }, { book: bookOf(['buy', CLAWS, 2, 50 * M, ago(50)], ['buy', WHIP, 2, 1 * M, ago(50)]) });
+
+    expect(items['dragon claws'].bought).toMatchObject({ gp: -20 * M, tone: 'down' });
+    expect(items['abyssal whip'].bought).toMatchObject({ gp: 1 * M, tone: 'up' });
+    expect(totals).toMatchObject({ paid: 102 * M, worth: 83 * M, change: { gp: -19 * M } });
+  });
+
+  it('tell what was paid where there are no prices at all, and nothing of what it is worth', () => {
+    expect(viewOf(HELD, { ...everything, latest: null, past: null }).totals).toEqual({
+      value: null, paid: 501_200_000, paidItems: 3, worth: null, change: null, realized: 8 * M, worn: 1, idle: null, missing: null, high: null,
+    });
+  });
+
+  it('do not call what was never written down 0', () => {
+    expect(viewOf(HELD, { use: everything.use }).totals).toMatchObject({ paid: null, paidItems: 0, worth: null, change: null, realized: null, missing: 4 });
+  });
+
+  it('count from the value the player set', () => {
+    const settings = { ...givenFor(HELD).settings, minValue: 2 * M };
+    expect(viewOf(HELD, { ...everything, settings }).totals.high).toBe(3);
+    expect(viewOf(HELD, { ...everything, settings: { ...settings, minValue: 2 * M + 1 } }).totals.high).toBe(2);
+  });
+
+  it('do not count while the bank was never read: what is worn is not all there is', () => {
+    const view = viewOf({ inventory: [], equipment: [[WHIP]] }, everything);
+
+    expect(view.bankAgeMs).toBeNull();
+    expect(view.totals).toMatchObject({ worn: 1, idle: null, missing: null, high: null, paid: 1_200_000 });
+  });
+
+  it('do not know what is worn where that was never read', () => {
+    const view = viewOf({ bank: [[WHIP]] }, everything);
+    expect(view.hasWorn).toBe(false);
+    expect(view.totals.worn).toBeNull();
+  });
+
+  it('say nothing of gear while the item data is not there', () => {
+    const given = givenFor(HELD, everything);
+    const view = portfolioView({ ...given, bank: { ...given.bank, totalValue: null, dataAt: null, slots: [] }, index: { families: new Map(), familyOf: () => null } });
+
+    expect(view.items).toEqual({});
+    expect(view.past).toEqual([]);
+    expect(view.totals).toEqual({ value: null, paid: null, paidItems: null, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
+  });
+});
+
+describe('gear without a purchase price', () => {
+  const missing = (over) => viewOf({ bank: [[CLAWS], [RING]], inventory: [], equipment: [] }, over).totals.missing;
+
+  it('is counted until the player says that there is none to know', () => {
+    expect(missing()).toBe(2);
+    for (const cost of ['drop', 'forgotten']) expect(missing({ book: setMark(bookOf(), CLAWS, { cost }).book })).toBe(1);
+    expect(missing({ book: setMark(bookOf(), CLAWS, { keep: true }).book })).toBe(2);
+  });
+
+  it('is not known where a file could not be read that may name it', () => {
+    expect(missing({ trades: null, unread: ['trades'] })).toBeNull();
+    expect(missing({ book: null, unread: ['book'] })).toBeNull();
+  });
+});
+
+describe('gear that was not seen in use', () => {
+  const held = { bank: [[CLAWS], [ARROW, 1000], [WEBWEAVER], [PICKAXE], [SCIMITAR]], inventory: [], equipment: [] };
+  const use = usedOf({ [CLAWS]: {}, [ARROW]: {}, [WEBWEAVER]: {}, [PICKAXE]: {}, [SCIMITAR]: {} });
+
+  it('is neither ammunition nor gear that is used where GearScape does not look, and that says why', () => {
+    const { items, totals } = viewOf(held, { use });
+
+    expect(items['dragon claws'].use).toMatchObject({ state: 'idle', lacks: null });
+    expect(items['dragon arrow']).toMatchObject({ value: 2 * M, high: true, spent: true, use: { state: 'unknown', lacks: 'spent' } });
+    expect(items['webweaver bow'].use).toMatchObject({ state: 'unknown', lacks: 'wilderness' });
+    expect(items['dragon pickaxe'].use).toMatchObject({ state: 'unknown', lacks: 'skilling' });
+    expect(totals).toMatchObject({ high: 4, idle: 1 });
+  });
+
+  it('says so too where the watching has only begun: more days would not tell', () => {
+    const { items } = viewOf(held, { use: usedOf({}, { days: [TODAY], fights: [TODAY] }) });
+    expect(Object.fromEntries(Object.entries(items).map(([key, item]) => [key, item.use.lacks]))).toMatchObject({
+      'dragon arrow': 'spent', 'webweaver bow': 'wilderness', 'dragon pickaxe': 'skilling', 'dragon claws': 'new',
+    });
+  });
+
+  it('keeps for such gear what was seen of it', () => {
+    const { items } = viewOf(held, { use: usedOf({ [WEBWEAVER]: { worn: [ago(3)] }, [PICKAXE]: { worn: [ago(35)] } }) });
+
+    expect(items['webweaver bow'].use).toMatchObject({ state: 'recent', lacks: null, lastWorn: ago(3) });
+    expect(items['dragon pickaxe'].use).toMatchObject({ state: 'unknown', lacks: 'skilling', lastWorn: ago(35) });
+  });
+
+  it('is said of a family by the days of all its ids, also of those that are not held', () => {
+    const { items } = viewOf({ bank: [[SCYTHE]], inventory: [], equipment: [] }, { use: usedOf({ [SCYTHE]: {}, [SCYTHE_EMPTY]: { worn: [ago(2)] } }) });
+    expect(items['scythe of vitur'].use).toMatchObject({ state: 'recent', lastWorn: ago(2) });
+  });
+
+  it('is not counted before the watching can tell: that none was found would say that all of it is used', () => {
+    const idleBy = (over, settings) => viewOf(held, { use: usedOf({ [CLAWS]: {} }, over), settings: { ...givenFor(held).settings, ...settings } }).totals.idle;
+
+    expect(idleBy({})).toBe(1);
+    expect(idleBy({ days: [], fights: [] })).toBeNull();
+    expect(idleBy({ days: stretch(29), fights: stretch(29) })).toBeNull(); // started a day too late
+    expect(idleBy({ days: stretch(40).slice(0, -8) })).toBeNull(); // stopped
+    expect(idleBy({}, { watch: false })).toBeNull();
+    expect(idleBy({ fights: [ago(20), ago(1)] })).toBeNull(); // too few fights
+    expect(idleBy({ fights: stretch(5) })).toBeNull(); // all in one week
+  });
+
+  it('is none where all of it was seen in use, or came lately', () => {
+    const two = { bank: [[CLAWS], [RING]], inventory: [], equipment: [] };
+    expect(viewOf(two, { use: usedOf({ [CLAWS]: { carried: [ago(2)] }, [RING]: { first: ago(3) } }) }).totals.idle).toBe(0);
+  });
+});
+
+describe('worth a look', () => {
+  const held = { bank: [[CLAWS], [RAPIER], [RING], [SCYTHE, 2], [SCIMITAR], [WHIP]], inventory: [], equipment: [] };
+  const use = usedOf({ [CLAWS]: {}, [RAPIER]: {}, [RING]: {}, [SCYTHE]: {}, [SCIMITAR]: {}, [WHIP]: { worn: [ago(2)] } });
+  const need = { activityId: 'boss:zulrah', name: 'Zulrah', slayer: false, how: 'worn', wanted: null };
+  const keysOf = ({ look }) => look.map(({ key }) => key);
+
+  it('with premium is what may be sold, then what to look at again, the dearest of each first', () => {
+    const view = viewOf(held, { use, needs: new Map([['ghrazi rapier', [need]]]) });
+
+    expect(view.look).toEqual([
+      { key: 'dragon claws', why: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked." },
+      { key: 'berserker ring', why: "Not seen in use lately, and GearScape wouldn't pick it for any boss it checked." },
+      { key: 'scythe of vitur', why: 'You can wear one. The other is worth 500M.' },
+      { key: 'ghrazi rapier', why: "Not seen in use lately, but you'd wear it for Zulrah." },
+    ]);
+    expect(view.items['ghrazi rapier'].advice).toEqual({ state: 'review', about: 1, line: "Not seen in use lately, but you'd wear it for Zulrah." });
+  });
+
+  it('with premium waits for the needs', () => {
+    for (const needs of ['waiting', 'failed', 'off']) expect(viewOf(held, { use, needs: null, states: { month: 'ready', needs } }).look).toEqual([]);
+  });
+
+  it('without premium is valuable gear that was not seen in use, the dearest first, in the words of what was seen', () => {
+    const noted = { ...use, items: { ...use.items, [RAPIER]: { ...use.items[RAPIER], worn: [ago(35)] }, [RING]: { ...use.items[RING], worn: [ago(38)], carried: [ago(33)] } } };
+    expect(viewOf(held, { use: noted, access: 'free' }).look).toEqual([
+      { key: 'scythe of vitur', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' },
+      { key: 'ghrazi rapier', why: 'Last seen worn on 21 Nov 2026.' },
+      { key: 'dragon claws', why: 'Not seen in use on any of the 41 days GearScape watched since 16 Nov 2026.' },
+      { key: 'berserker ring', why: 'Last seen with you in a fight on 23 Nov 2026.' },
+    ]);
+  });
+
+  it('leaves out without premium too what the player keeps', () => {
+    const book = setMark(bookOf(), SCYTHE_EMPTY, { keep: true }).book;
+    expect(keysOf(viewOf(held, { use, book, access: 'free' }))).toEqual(['ghrazi rapier', 'dragon claws', 'berserker ring']);
+  });
+
+  it('is five at the most', () => {
+    const ids = [4708, 4710, 4712, 4714, 4716, 4718];
+    const latest = Object.fromEntries(ids.map((id, i) => [id, { low: (i + 2) * M, high: (i + 2) * M, lowTime: NOW / 1000, highTime: NOW / 1000 }]));
+    const many = { bank: ids.map((id) => [id]), inventory: [], equipment: [] };
+    for (const access of ['free', 'premium']) {
+      const view = viewOf(many, { access, latest, use: usedOf(Object.fromEntries(ids.map((id) => [id, {}]))) });
+      expect(view.look.map(({ key }) => view.items[key].itemId), access).toEqual(ids.slice(1).reverse());
+    }
+  });
+});
+
+describe('what is made of an item', () => {
+  const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+  const claws = (over) => viewOf(held, { use: usedOf({ [CLAWS]: {} }), ...over }).items['dragon claws'].advice;
+
+  it('takes in what My Trades and the records say of it', () => {
+    expect(claws()).toMatchObject({ state: 'sell' });
+    expect(claws({ trades: [tradeOf(CLAWS, 1, 40 * M, ago(5), { closed: false })] })).toMatchObject({ state: 'trade' });
+    // Another copy was here before.
+    expect(claws({ book: bookOf(['buy', CLAWS, 1, 40 * M, ago(5)]) })).toMatchObject({ state: 'keep', line: 'You only just bought it.' });
+  });
+});
+
+describe('what the player said of an item', () => {
+  it('is found under any id of its family, and that of two ids is one', () => {
+    const { book } = setMark(setMark(bookOf(), SCYTHE_EMPTY, { keep: true }).book, SCYTHE, { cost: 'drop' });
+    expect(viewOf(HELD, { book }).items['scythe of vitur'].mark).toEqual({ keep: true, cost: 'drop' });
+  });
+});
+
+describe('a file that could not be read', () => {
+  it('takes its own part out of the answer and leaves the rest', () => {
+    const withoutBook = viewOf(HELD, { ...everything, book: null, unread: ['book'] });
+    expect(withoutBook).toMatchObject({ unread: ['book'], past: [], totals: { value: 588_560_000, paid: null, paidItems: null, realized: null, idle: 2 } });
+    expect(withoutBook.items['abyssal whip']).toMatchObject({ value: 1_500_000, cost: null, bought: null, mark: null, use: { state: 'worn' } });
+
+    const withoutUse = viewOf(HELD, { ...everything, use: null, unread: ['use'] });
+    expect(withoutUse).toMatchObject({ unread: ['use'], watch: null, look: [], totals: { idle: null, paid: 501_200_000, missing: 1 } });
+    expect(withoutUse.items['abyssal whip']).toMatchObject({ use: null, advice: null, cost: { known: 1 } });
+  });
+
+  it('where it is that of My Trades, what was sold is not known in full, and gear may stand in a trade', () => {
+    const view = viewOf(HELD, { ...everything, trades: null, unread: ['trades'] });
+
+    expect(view.totals).toMatchObject({ paid: 51_200_000, realized: null, missing: null });
+    expect(view.items['berserker ring'].advice).toMatchObject({ state: 'review', line: 'Not seen in use lately, but My Trades could not be read.' });
+    // Without premium the trades do not count anyway.
+    expect(viewOf(HELD, { ...everything, trades: null, unread: ['trades'], access: 'free' }).totals.realized).toBe(8 * M);
+  });
+});
+
+describe('what is no longer there', () => {
+  const none = { bank: [[COINS, 5]], inventory: [], equipment: [] };
+  const names = ({ past }) => past.map(({ name }) => name);
+
+  it('is listed by name with what selling it earned', () => {
+    const book = bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)], ['sell', CLAWS, 2, 40 * M, ago(9)], ['buy', RING, 1, 3 * M, ago(80)]);
+    const view = viewOf(none, { book });
+
+    expect(view.past).toEqual([
+      { key: 'berserker ring', itemId: RING, name: 'Berserker ring', image: expect.any(String), realized: null, soldUnknown: 0 },
+      { key: 'dragon claws', itemId: CLAWS, name: 'Dragon claws', image: expect.any(String), realized: null, soldUnknown: 2 },
+      { key: 'ghrazi rapier', itemId: RAPIER, name: 'Ghrazi rapier', image: expect.any(String), realized: 8 * M, soldUnknown: 0 },
+    ]);
+    expect(view.totals).toMatchObject({ realized: 8 * M, paid: null, paidItems: 0 });
+  });
+
+  it('holds what only My Trades knows with premium alone', () => {
+    expect(names(viewOf(none, { trades: TRADES }))).toEqual(['Scythe of Vitur']);
+    expect(names(viewOf(none, { trades: TRADES, access: 'free' }))).toEqual([]);
+  });
+
+  it('does not hold what was just bought and is on its way to the bank', () => {
+    const offer = offerOf(RAPIER, 1, 90 * M, TODAY);
+    expect(names(viewOf(none, { book: { ...bookOf(), offers: [offer] } }))).toEqual([]);
+    expect(names(viewOf(none, { book: { ...bookOf(['sell', RAPIER, 1, 90 * M, ago(9)]), offers: [offer] } }))).toEqual(['Ghrazi rapier']);
+  });
+
+  it('holds a record the player left out: only there it can be counted again', () => {
+    const offer = offerOf(RAPIER, 1, 90 * M, ago(9));
+    expect(names(viewOf(none, { book: setCounted({ ...bookOf(), offers: [offer] }, 'o1', 'no').book }))).toEqual(['Ghrazi rapier']);
+  });
+
+  it('is not said of gear that may lie where GearScape has not looked, unless the records say that it was sold', () => {
+    const book = bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)], ['buy', RING, 1, 3 * M, ago(80)], ['buy', CLAWS, 2, 40 * M, ago(80)]);
+    const view = viewOf({ inventory: [], equipment: [[CLAWS]] }, { book });
+
+    expect(names(view)).toEqual(['Ghrazi rapier']);
+    // Nor that a copy is gone.
+    expect(view.items['dragon claws'].cost).toMatchObject({ known: 1, unaccounted: null });
+    expect(viewOf({ bank: [[CLAWS]], inventory: [], equipment: [] }, { book }).items['dragon claws'].cost.unaccounted).toBe(1);
+  });
+});
+
+describe('one item', () => {
+  const given = givenFor(HELD, {
+    ...everything, setups: [{ name: 'Zulrah', ids: [SCYTHE, WHIP] }, { name: 'Vorkath', ids: [CLAWS] }, { name: 'Zulrah', ids: [SCYTHE_EMPTY] }],
+    needs: new Map([['scythe of vitur', [{ activityId: 'boss:zulrah', name: 'Zulrah', slayer: false, how: 'worn', wanted: 'focus' }]]]), unchecked: ['Callisto'],
+  });
+
+  it('has all of the list, and what the list leaves out', () => {
+    const item = portfolioItem(given, 'scythe of vitur');
+
+    expect(Object.keys(item)).toEqual([
+      'accountId', 'key', 'name', 'slot', 'image', 'qty', 'locations', 'counts', 'price', ...ITEM_KEYS, 'needs', 'saved', 'sale', 'history', 'chart',
+    ]);
+    const { advice, ...listed } = portfolioView(given).items['scythe of vitur'];
+    expect(item).toMatchObject(listed);
+    expect(item).toMatchObject({
+      accountId: 'hash:1', name: 'Scythe of Vitur', slot: 'weapon', qty: 1, locations: ['bank'], counts: { bank: 1 }, price: 500 * M,
+      needs: [{ activityId: 'boss:zulrah', name: 'Zulrah', how: 'worn', wanted: 'focus' }], saved: ['Zulrah'],
+      sale: { sell: 495 * M, tax: 5 * M, net: 490 * M, buyBack: 505 * M, ageMs: HOUR },
+      history: [{ kind: 'trade', side: 'buy', quantity: 1, price: 450 * M }],
+      chart: { itemId: SCYTHE_EMPTY, lookback: '6m' }, // bought 30 days ago, a day more than the last 30 days are sure to hold
+    });
+    expect(item.advice).toMatchObject({ ...advice, missing: expect.arrayContaining(['Callisto could not be checked.']) });
+    expect(item.advice.reasons).toContainEqual({ good: true, text: 'From your bank, GearScape would wear it for Zulrah.' });
+  });
+
+  it('shows the price since it was first seen where no purchase is known, by its own id', () => {
+    expect(portfolioItem(given, 'berserker ring').chart).toEqual({ itemId: RING, lookback: '6m' });
+    expect(portfolioItem({ ...given, use: usedOf({ [RING]: { first: ago(3) } }) }, 'berserker ring').chart).toEqual({ itemId: RING, lookback: '30d' });
+    expect(portfolioItem(given, 'barrows gloves').chart).toBeNull();
+  });
+
+  it('shows the price since the copy it has was bought, not one that was sold before', () => {
+    const book = bookOf(['buy', RING, 1, M, ago(200)], ['sell', RING, 1, 2 * M, ago(190)], ['buy', RING, 1, 2 * M, ago(3)]);
+    expect(portfolioItem({ ...given, book }, 'berserker ring').chart.lookback).toBe('30d');
+  });
+
+  it('without premium has what the player wrote down, and nothing of the rest', () => {
+    const free = { ...given, access: 'free' };
+    expect(portfolioItem(free, 'abyssal whip')).toMatchObject({ needs: null, saved: null, sale: null, chart: null, month: null, advice: null, cost: { known: 1 }, history: [{ kind: 'typed', id: 'e1' }] });
+    expect(portfolioItem(free, 'scythe of vitur')).toMatchObject({ cost: { inTrades: true }, history: [] });
+  });
+
+  it('for an ironman has its place, its value and its use', () => {
+    expect(portfolioItem({ ...given, access: 'ironman' }, 'abyssal whip')).toMatchObject({
+      qty: 1, price: 1_500_000, use: { state: 'worn' }, mark: null, cost: null, bought: null, needs: null, saved: null, sale: null, history: [], chart: null,
+    });
+  });
+
+  it('is found by its records alone too', () => {
+    expect(portfolioItem(given, 'ghrazi rapier')).toMatchObject({
+      name: 'Ghrazi rapier', slot: 'weapon', qty: 0, locations: [], counts: {}, itemId: RAPIER, price: 100 * M, advice: null,
+      history: [{ side: 'sell', id: 'e4' }, { side: 'buy', id: 'e3' }], chart: { itemId: RAPIER, lookback: '6m' },
+    });
+    expect(portfolioItem({ ...given, access: 'ironman' }, 'ghrazi rapier')).toBeNull();
+  });
+
+  it('is null for gear of which there is nothing', () => {
+    for (const key of ['webweaver bow', 'shark', '', null]) expect(portfolioItem(given, key)).toBeNull();
+  });
+
+  it('does not know the setups that were not read', () => {
+    expect(portfolioItem({ ...given, setups: null }, 'abyssal whip').saved).toBeNull();
+    expect(portfolioItem(given, 'berserker ring').saved).toEqual([]);
+  });
+});
+
+describe('where a family is needed', () => {
+  const zulrah = { activityId: 'boss:zulrah', name: 'Zulrah', how: 'worn' };
+  const vorkath = { activityId: 'boss:vorkath', name: 'Vorkath', how: 'worn' };
+  const brought = (need) => ({ ...need, how: 'brought' });
+  const byFamily = (needed) => needsByFamily(new Map(needed), [vorkath, zulrah], (id) => index.familyOf(id)?.key ?? null);
+
+  it('is where one of its ids is, each place once and in the order of the places', () => {
+    expect(byFamily([[SCYTHE, [zulrah]], [SCYTHE_EMPTY, [vorkath, zulrah]], [SHARK, [zulrah]]])).toEqual(new Map([['scythe of vitur', [vorkath, zulrah]]]));
+  });
+
+  it('says worn before brought, whichever comes first', () => {
+    for (const needed of [[[SCYTHE, [brought(zulrah)]], [SCYTHE_EMPTY, [zulrah]]], [[SCYTHE, [zulrah]], [SCYTHE_EMPTY, [brought(zulrah)]]]]) {
+      expect(byFamily(needed).get('scythe of vitur')).toEqual([zulrah]);
+    }
+    expect(byFamily([[SCYTHE, [brought(zulrah)]]]).get('scythe of vitur')).toEqual([brought(zulrah)]);
+  });
+});
+
+describe('what an alert may tell of', () => {
+  it('is every item with its move over all copies, and its use as it was seen', () => {
+    const held = { bank: [[WHIP, 3], [WEBWEAVER], [GLOVES], [ARROW, 100]], inventory: [], equipment: [] };
+    const given = givenFor(held, { book: setMark(bookOf(), WHIP, { keep: true }).book, use: usedOf({ [WEBWEAVER]: {} }) });
+    const news = Object.fromEntries(portfolioNews(given).map((item) => [item.key, item]));
+
+    expect(news['abyssal whip']).toMatchObject({ name: 'Abyssal whip', value: 4_500_000, month: { gp: -500_000 }, monthGp: -1_500_000, blind: null, spent: false, keep: true });
+    expect(news['webweaver bow']).toMatchObject({ use: { state: 'idle' }, month: { gp: 0 }, monthGp: 0, blind: 'wilderness', keep: false });
+    expect(news['barrows gloves']).toMatchObject({ value: null, month: null, monthGp: null });
+    expect(news['dragon arrow'].spent).toBe(true);
+  });
+});
+
+describe('putting it together', () => {
+  it('changes nothing of what it is given', () => {
+    const given = givenFor(HELD, everything);
+    const before = JSON.stringify([given.bank, given.book, given.trades, given.use]);
+    portfolioView(given);
+    expect(JSON.stringify([given.bank, given.book, given.trades, given.use])).toBe(before);
+  });
+
+  // The page is put together again on every sync. The best of a few runs: the machine may be busy with something else.
+  it('takes well under 100 ms for a bank of 800 items, each used and traded for years', () => {
+    const ids = [...index.families.values()].filter(({ key, rows }) => index.familyOf(rows[0].id).key === key).slice(0, 800).map(({ rows }) => rows[0].id);
+    const latest = Object.fromEntries(ids.map((id, i) => [id, { low: (i + 1) * M, high: (i + 1) * M, lowTime: NOW / 1000, highTime: NOW / 1000 }]));
+    const days = stretch(399);
+    const given = givenFor({ bank: ids.map((id) => [id]), inventory: [], equipment: [] }, {
+      latest, past: latest, use: usedOf(Object.fromEntries(ids.map((id) => [id, { first: days[0], worn: days, fight: days, carried: days }])), { days, fights: days, bankDays: days }),
+      book: { ...bookOf(...ids.slice(0, 500).flatMap((id) => [['buy', id, 2, M, ago(60)], ['sell', id, 1, M, ago(9)]])) },
+      setups: Array.from({ length: 30 }, (_, i) => ({ name: `Setup ${i}`, ids: ids.slice(i * 20, i * 20 + 40) })),
+    });
+
+    const times = Array.from({ length: 5 }, () => {
+      const start = performance.now();
+      expect(Object.keys(portfolioView(given).items)).toHaveLength(800);
+      return performance.now() - start;
+    });
+    expect(Math.min(...times)).toBeLessThan(100);
+  });
+});

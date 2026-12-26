@@ -1,0 +1,183 @@
+// Follows each account from one snapshot of the exporter to the next, and writes down what GearScape sees of its
+// gear: the Grand Exchange offers in the book, and while the player allows it the days the gear was used
+// (portfolio/files.js). What that means is settled in shared/portfolio: save.js, book.js, use.js.
+//
+// A snapshot comes every few seconds while the game is played, so one that says nothing new touches no file. Only
+// memory holds what the snapshot before showed and whose save it was, the setups saved in RuneLite, and which blocks
+// the snapshots lack: a restart starts them again.
+
+import { seeOffers } from '../../shared/portfolio/book.js';
+import { dayOf, isDay } from '../../shared/portfolio/days.js';
+import { sameSave } from '../../shared/portfolio/save.js';
+import { observe, setSave } from '../../shared/portfolio/use.js';
+import { AccountFileError } from '../accountFiles.js';
+
+// Two snapshots further apart than this do not follow on each other: the player may have been away in between. The
+// plugin writes the file of one who stands still only every two minutes, a few seconds late.
+const GAP_MS = 150_000;
+
+// The total experience moves with every snapshot while the player trains. What the file says of it may be this
+// far behind: another save is told by much more.
+const BEHIND_XP = 100_000;
+
+// The sections of an account that hold items.
+const CONTAINERS = ['bank', 'inventory', 'equipment', 'storage'];
+
+// The day a time falls on, null for one that no file could hold.
+function dayAt(ms) {
+  const day = dayOf(ms);
+  return isDay(day) ? day : null;
+}
+
+const isFar = (a, b) => a !== b && (a === null || b === null || Math.abs(a - b) >= BEHIND_XP);
+const isBehind = (stored, save) => stored === null || stored.day !== save.day || stored.otherDay !== save.otherDay
+  || isFar(stored.xp, save.xp) || isFar(stored.other, save.other);
+
+// The offers of `last`, { world, at, offers } or null, where the snapshot of that world and time follows on it; else null.
+// An unknown world is never the same one.
+function offersBefore(last, world, at) {
+  const goesOn = last !== null && world !== null && world === last.world && at >= last.at && at - last.at <= GAP_MS;
+  return goesOn ? last.offers : null;
+}
+
+// files: from createPortfolioFiles().
+// isGear() → Promise of what is gear, (id) => boolean, or of null while the item data is not there.
+// isOn(): whether the player lets GearScape note the days of use. The offers are seen either way.
+// isKnown(id): whether the account store has that account now. One known by name only is folded into the account
+//   RuneLite identifies, and a snapshot that had to wait must not start a file under the old id again.
+export function createGearWatch({ files, isGear, isOn, isKnown }) {
+  if (typeof files?.book?.change !== 'function' || typeof files?.use?.change !== 'function') {
+    throw new TypeError('createGearWatch: files must be the files of the portfolio');
+  }
+  for (const [name, given] of Object.entries({ isGear, isOn, isKnown })) {
+    if (typeof given !== 'function') throw new TypeError(`createGearWatch: ${name} must be a function`);
+  }
+
+  // account id → what this run knows of it:
+  //   turn: settles when the snapshot before is done with.
+  //   save: what is known of the account's own save (save.js), undefined until its file was read.
+  //   last: { world, own }, whose save the snapshot before was of, or null.
+  //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
+  //     they answered.
+  //   strangeAt: the time of the newest thing seen of another save.
+  //   exchange: { world, at, offers } of the newest snapshot whose offers were written down, or null.
+  //   setups: the ones saved in RuneLite, null when the snapshot does not say. leftOut: see leftOut().
+  const accounts = new Map();
+
+  function heldOf(id) {
+    if (!accounts.has(id)) {
+      accounts.set(id, {
+        turn: Promise.resolve(), save: undefined, last: null, unsure: null, strangeAt: 0, exchange: null, setups: null, leftOut: null,
+      });
+    }
+    return accounts.get(id);
+  }
+
+  // → whether `work` went through. A file that cannot be used now is no loss: the next snapshot says the same.
+  async function quietly(work) {
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      if (error instanceof AccountFileError) return false;
+      throw error;
+    }
+  }
+
+  const changeBook = (account, fn) =>
+    quietly(() => files.book.change(account, (book, { newId }) => ({ book: isKnown(account.id) ? fn(book, newId) : book })));
+  const changeUse = (account, fn) =>
+    quietly(() => files.use.change(account, (use) => ({ use: isKnown(account.id) ? fn(use) : use })));
+
+  // The save goes to the file with whatever else is new, and by itself only when the file is far behind.
+  function withSave(before, after, save) {
+    if (save === null || (after === before && !isBehind(before.save, save))) return after;
+    return setSave(after, save);
+  }
+
+  // The containers of the account by name. After a League the plugin goes on giving the bank it saw there, with
+  // the time it had then.
+  function containersOf(sections, since) {
+    const found = CONTAINERS.map((name) => [name, sections?.[name]]);
+    return Object.fromEntries(found.filter(([, section]) => Array.isArray(section?.value?.items) && section.at > since));
+  }
+
+  // → whether it is known what the account's own save is like. That is read once, and moves on in memory.
+  async function knowsSave(account, held) {
+    if (held.save !== undefined) return true;
+    return quietly(async () => {
+      held.save = (await files.use.get(account)).save;
+    });
+  }
+
+  // Without the hiscores a League can pass for the account, and the account for a League. So what was made of the
+  // snapshots until they answered is judged anew, from where it started. What was written down meanwhile stays.
+  function heedHiscores(held, leastXp) {
+    if (leastXp === null) {
+      held.unsure ??= { save: held.save };
+    } else if (held.unsure !== null) {
+      Object.assign(held, { save: held.unsure.save, last: null, unsure: null });
+    }
+  }
+
+  async function take(account, held, { timestamp: at, live }, leastXp) {
+    const day = Number.isSafeInteger(at) ? dayAt(at) : null;
+    if (day === null) return;
+
+    // Without its file it cannot be told whose save this is, and nothing of another one may be written down.
+    if (!(await knowsSave(account, held))) return;
+    heedHiscores(held, leastXp);
+    const { own, known } = sameSave(held.save, { xp: live.xp, world: live.world, day, least: leastXp }, held.last);
+    held.save = known;
+    if (live.xp !== null) held.last = { world: live.world, own };
+    if (!own) {
+      held.exchange = null;
+      held.strangeAt = Math.max(at, ...Object.values(containersOf(account.sections, 0)).map((container) => container.at));
+      await changeUse(account, (use) => withSave(use, use, known));
+      return;
+    }
+
+    const isGearId = await isGear();
+    if (isGearId === null) return;
+
+    if (live.offers !== null) {
+      const { world, offers } = live;
+      const before = offersBefore(held.exchange, world, at);
+      const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { before, isGear: isGearId, newId }));
+      // A snapshot the book does not know of is not the one before the next.
+      if (seen) held.exchange = { world, at, offers };
+    }
+
+    const containers = containersOf(account.sections, held.strangeAt);
+    const reading = {
+      day,
+      worn: live.worn,
+      carried: live.carried,
+      fighting: live.fighting,
+      held: Object.values(containers).flatMap(({ value }) => value.items.map(({ id }) => id)),
+      bankDay: dayAt(containers.bank?.at),
+    };
+    await changeUse(account, (use) => withSave(use, isOn() ? observe(use, reading, { isGear: isGearId }) : use, known));
+  }
+
+  // account: as the store has it with this snapshot in it. snapshot: as parseExporterSnapshot() gives it
+  // (sync/exporter.js). leastXp: the experience the account has at least by the hiscores, null while they have not said.
+  // → a promise, settled once all of it is on disk that could be. It rejects only with a mistake in the code.
+  function seen(account, snapshot, { leastXp }) {
+    const held = heldOf(account.id);
+    held.setups = snapshot.live.setups;
+    held.leftOut = snapshot.live.leftOut;
+    const run = held.turn.then(() => take(account, held, snapshot, leastXp));
+    held.turn = run.catch(() => {}); // whoever called is told; the snapshots behind it go on
+    return run;
+  }
+
+  // → [{ name, ids }] of the newest snapshot of that account, null where none has said.
+  const setupsOf = (accountId) => accounts.get(accountId)?.setups ?? null;
+
+  // → which of the blocks 'inventory', 'equipment' and 'combat' the newest snapshot of that account does not have, as they
+  // are turned off in the plugin: without all three no day of use is noted. null where no snapshot was seen.
+  const leftOut = (accountId) => accounts.get(accountId)?.leftOut ?? null;
+
+  return { seen, setupsOf, leftOut };
+}

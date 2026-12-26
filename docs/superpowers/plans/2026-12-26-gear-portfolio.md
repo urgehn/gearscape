@@ -62,13 +62,10 @@ cleanBook(raw) → { book, dropped }     mergeBooks(own, other) → own itself w
 ### `src/shared/portfolio/save.js`: whose save a snapshot shows
 ```js
 sameSave(known, { xp, world, day }, last) → { own: boolean, known }
-// known: { xp, day, other: xp|null }|null, kept in the use file; the same object when nothing changed.
+// known: { xp, day, other: xp|null, otherDay }|null, kept in the use file; the same object when nothing changed.
 // last: { world, own }|null, the answer for the snapshot before in this run.
 ```
-Rules, in order: `xp` null → own, nothing learned. No `known` → own. `xp` under `known.xp` → another save, and
-`other` = xp; but where `known.day` is 60 days ago or more the lower one is taken over as own. Same world as
-`last` → as `last`. `other` known, over `known.xp` and at most `xp` → another save (the nearer of the two lines).
-A rise over 50M x (days since `known.day` + 1) → another save. Else own.
+Superseded by "Changed after the first review" below.
 
 ### `src/shared/portfolio/cost.js`
 ```js
@@ -188,6 +185,66 @@ null | { accountId, today, bank: BankView, ironman, premium, settings, watch: of
 ```
 `item` answers `{ accountId, key, name, slot, image, qty, locations, counts, price, …the fields above, advice with reasons and missing, needs, saved, sale, history,
 chart: { itemId, lookback }|null }`, also for the keys of `past` with `qty: 0`.
+
+---
+
+## Changed after the first review (these win over the interfaces above)
+
+**`save.js`** `sameSave(known, { xp, world, day, least }, last)`; `known` is `{ xp, day, other, otherDay }`; `least`: the total of the hiscores, null when not
+known. In order:
+1. `xp` null → own, nothing learned.
+2. `xp` under `least` → another save.
+3. No `known`, or `known.day` 60 days ago or more → own.
+4. Same world as `last` → as `last`, unless `last` was own and `xp` is under `known.xp` and `least` is null.
+5. The own line: of `known.xp` and `least` those at most `xp`, the nearer one. None → another save.
+6. `other` seen within 60 days, at most `xp` and nearer than the own line → another save.
+7. A rise over 50M x (days since `known.day` + 1) from the own line → another save. Else own.
+
+Own sets `xp` and `day` (also downwards: a wrong answer heals as soon as the hiscores tell), another save sets `other` and `otherDay`.
+`createSync` calls `onSnapshot(account, snapshot, { leastXp })`, the total of the last hiscores answer of this run for that account, else null.
+The watch is `seen(account, snapshot, { leastXp })` and reads `account.sections`. It also has `leftOut(accountId) → ['inventory'|'equipment'|'combat']|null`, from the new
+`live.leftOut`: the blocks the newest snapshot has no key for.
+
+**`book.js`** `seeOffers(book, { at, offers }, { before, isGear, newId })`. `before`: the offers of the snapshot before in the same session (same world, at most 150 s
+apart), null where there is none. An offer is `begun` when `before` shows its slot empty, or with the same offer and nothing done. A slot is emptied when it is
+missing from `offers` and `before`, or when it is missing now while another slot is filled in both. Tax of a sale grows by each step seen.
+
+**`cost.js`** `positionOf({ entries, offers, trades, owned, bankAt })`, with `onTheWay` in the answer: units of buy offers that stand in their slot or grew after `bankAt`
+(null: not known, then only the first). Of a pool larger than `owned` they are left out first. Not begun: 14 days back. `counted: 'yes'` on a typed record ends its match with
+My Trades alone. Fills of one trade that add up to a typed record match it.
+
+**`use.js`** items gain `gone: day|null`: set by a complete reading on a day the bank was read, when the item is in no container; seen again → `first` anew. `carried` only
+where `first` is an earlier day. `useOf` gains `lacks: null|'off'|'new'|'stopped'|'fights'|'spread'` (why it is `unknown`, the first that applies) and `windowFights`.
+
+**`trend.js`** `moveOf(then, now) → change|null` compares two `{ high, low }` by the sides known in both; `priceNear` answers `{ high, low }|null`.
+
+**`scope.js`** `blindTo(row, { skilling })`: the few Wilderness weapons are named in the module itself.
+
+**`advice.js`** spare copies come up whenever the whole is worth `minValue`; `sell` never speaks of more than one copy.
+
+## Changed after the second review (these win over all of the above)
+
+**Whose save.** `known` gains `worlds`: at most 10 worlds where the other save was seen, forgotten 14 days after `otherDay`.
+- `leastXp` is `undefined` while the hiscores are still to be asked in this run for the account in use, `null` when they gave nothing (not listed,
+  failed) or are not asked for this account. While it is `undefined` and `known` is null the watch writes nothing at all.
+- With `least` known, a total more than 20M above the higher of `least` and `known.xp` is another save, also for the first snapshot.
+- A snapshot from one of `worlds` with at least the experience of `other` is of the other save, whatever is nearer.
+
+**Offers.** `begun` needs a snapshot before that had a filled slot or itself followed another of the same session. A closed offer is opened again
+only within 5 minutes of the moment it was closed.
+
+**Cost.** `positionOf({ ..., heldSince })`: the first day the family was seen in a container, null when not known. Units on their way of an offer that began on
+a later day are not among the known ones, also when the pool is not larger than `owned`.
+
+**Use.** `gone` only by a bank the plugin gives as live.
+
+**Needs.** The key counts every item the conditions of the setups ask about. While others are worked out the last ones are handed on with
+`state: 'renewing'`: shown, but a gap in the assessment ("which bosses need it is being checked again"), nothing under "Worth a look" from the assessment, and
+`portfolio-checked` once when it is over. After a failure they are `failed`.
+
+**Desk.** Unread records (`book` null) are a gap in the assessment, and keep gear not seen in use out of "Worth a look" and the alerts. The alerts
+do not ask for needs. `told`: the newer day of file and memory. `inTrades` only for trades that still hold something. `record` answers `no-data` while the
+list of traded items is not there; a mark needs only gear that is known.
 
 ---
 
