@@ -130,20 +130,31 @@ Stored per account as local calendar days, never times or places:
 - `fights`: days on which the account was seen fighting: in combat, against a monster with a health bar or
   a player. A cold wave at Wintertodt or a failed pickpocket is no fight.
 - `bankDays`: days on which the bank was read
-- per item: `first` (first day seen anywhere), `worn`, `fight` (worn in a fight), `carried` (in the inventory
-  in a fight: switches and special weapons)
+- per item: `first` (first day seen anywhere), `gone` (the first day it was missed), `banked` (the first day of the unbroken run of
+  bank readings that had it in the bank, none while the newest did not), `worn`, `fight` (worn in a fight), `carried` (in the
+  inventory in a fight: switches and special weapons)
 
-Each list keeps its newest 400 days. An item's days are read over its whole family.
+Each list keeps its newest 400 days. An item's days are read over its whole family. The item page says of `banked` "In your
+bank: on all 12 days it was read since 16 Nov", and nothing while the noting is off, as later readings are not known then.
 
 **Another save under the same name** (Leagues, Deadman, a beta world) is written to the same file. Experience
 never falls within a save, neither in all nor in any skill, and the hiscores GearScape already fetches are those of the
 main game. So a snapshot that lacks experience they gave is another save, and neither its offers nor its gear is
 recorded. So is one far above them. Where the hiscores and the skills are both there they decide alone, so a wrong answer
-heals by itself: no refusal is the reason for the next one. Only without them it goes by the totals remembered of the
-account and of the other save. A snapshot waits until the hiscores were asked for its account in this run. They bind only as
+heals by itself: no refusal is the reason for the next one. A snapshot waits until the hiscores were asked for its account in
+this run, and they are asked for every account with a live snapshot, whether or not a window title names it. They bind only as
 far as they reach: a snapshot from before they were asked may be below them, and an answer older than 20 minutes says
-nothing of how much more the account may have by now. While the newest snapshot is taken for another save, Bank says
-so. The rule is a pure function, `sameSave` in `src/shared/portfolio/save.js`.
+nothing of how much more the account may have by now.
+
+Only without them it goes by what is remembered: the account's experience in all and in each skill, and the total of the other
+save. After 60 days without a sign of the account whatever comes is taken for it, so that a wrong answer cannot keep it out for
+good. Before that, a snapshot with less in any skill is another save, one with as much or more in each is the account, and where
+the skills are not known the totals decide. That is a guess: the first save GearScape ever sees is taken for the account.
+
+While the newest snapshot is taken for another save, Bank says so. Where that is only a guess the notice has a button, "This is my
+main save". It has the account known by what the snapshot shows, makes what was thought before the other save, and goes through
+the snapshot once more, as what it shows was left out. Where the hiscores decided there is no button. The rule is a pure
+function, `sameSave` in `src/shared/portfolio/save.js`.
 
 An item that is gone over a live bank reading and comes back later is judged from the day it came back. What first
 shows up in the inventory during a fight is loot, and is not noted as carried until the next day.
@@ -234,6 +245,15 @@ Settings `portfolio` (whole bundle, like the trade alerts): `watch: true`, `minV
 `portfolio/<account>.json` `{ version: 1, accountId, entries, offers, marks }` and
 `gear-use/<account>.json` `{ version: 1, accountId, days, fights, bankDays, items, told, save }`.
 
+- `entries`: what the player typed, a purchase with how many of the gear were there then (`ownedThen`) and for how many of these no
+  price was known (`ofOwned`).
+- `items`: by id, `{ first, gone, banked, worn, fight, carried }`, as in "Use".
+- `told`: what an alert told of, and the day.
+- `save`: `{ xp, day, skills, other, otherDay }`: the account's experience in all, the day it was last seen and its experience in each
+  skill, and the total and the day of the other save.
+
+With `watch` off, `told` and `save` are still written, and nothing else of that file. What stands there stays. Help and README say so.
+
 Two files, so that the often-written one never touches the purchases. Both have the safeguards of the
 trades file, which move into one module that all three use: a backup before each write, damaged files set
 aside, a newer version never written over, records made while an account was known by name only folded into
@@ -254,8 +274,8 @@ days old is a warning, on the page of an item too, and prices over a day old are
 
 **One line on the recording**, by its state: started ("GearScape started noting which days you use your gear
 today. From 25 Jan it can say what you don't seem to use. It stays on this computer."), no plugin, a block that is
-switched off in the plugin ("Turn on Inventory in Account Data Exporter"), turned off, nothing seen since a day. None
-when all is well.
+switched off in the plugin ("Turn on Inventory in Account Data Exporter"), turned off, nothing seen since a day, or another save on
+screen, with its button where that is a guess. None when all is well.
 
 **Worth a look:** at most 5, each with its reason in one line. Left out when empty.
 

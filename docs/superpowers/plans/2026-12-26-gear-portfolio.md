@@ -318,6 +318,12 @@ again after 30 days at the earliest. Where the same item fell and is idle, one l
 - "Since bought" says why it is empty: "You didn't buy it", "Needs a market price" or "Needs a purchase price".
 - When an open item closes by itself (another account, or it left), the list starts at its top.
 
+**As built, where it is not as written above.**
+- Whose save: 60 days without a sign of the account come before the rule of the skills. Otherwise an account that was once taken for a League it never passes in
+  one skill would be kept out for good. A snapshot with as much or more in every remembered skill is the account's, before the totals are asked.
+- Alerts: `worthTelling` gives one entry for each item, with `kinds` (`'fall'` or `'rise'`, and `'idle'`). `toldKeys` makes of it what is written down, one for each kind.
+- `useOf` answers no `seenBefore` any more: nothing asks for it. `bankedSince` is null while the noting is off, as later readings of the bank are not noted then.
+
 ---
 
 ## Tasks
