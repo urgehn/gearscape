@@ -15,6 +15,9 @@ import { writeJsonAtomic } from './jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
 
+// What the files of an account are called, as in the account store (accountStore.js). The real id is inside them.
+export const fileNameOf = (id) => id.replace(/[^A-Za-z0-9_-]/g, '_');
+
 // A file that could not be used: 'newer-file', or the code of the file error behind it. Node's own
 // errors name the path, and with it the account, so they are not passed on, not even as a cause.
 export class AccountFileError extends Error {
@@ -71,8 +74,7 @@ export function createAccountFiles({ dir, what, version, empty, isWhole, clean, 
     }
   }
 
-  // The file names of the account store (accountStore.js). The real id is inside the file.
-  const fileFor = (id) => path.join(dir, `${id.replace(/[^A-Za-z0-9_-]/g, '_')}.json`);
+  const fileFor = (id) => path.join(dir, `${fileNameOf(id)}.json`);
 
   // Runs `task` after every job already queued for these accounts.
   function enqueue(ids, task) {
