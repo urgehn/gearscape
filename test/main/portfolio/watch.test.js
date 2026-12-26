@@ -263,6 +263,61 @@ describe('from one snapshot to the next', () => {
     expect(await offers()).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true, begun: true }]);
   });
 
+  // The slots can look empty for more than one snapshot after a login.
+  describe('counts a finished offer once that comes back after the slots looked empty', () => {
+    const bought = buying(10, { state: 'finished' });
+    const ONCE = [{ slot: 0, done: 10, inSlot: true, at: T0 }];
+    // Seen in its slot, and gone for two snapshots of the same world: closed.
+    const closed = async (live = {}) => {
+      await see(T0, { offers: [bought] });
+      await see(T0 + 20 * SECOND, { offers: [], ...live });
+      await see(T0 + 23 * SECOND, { offers: [], ...live });
+      expect(await offers()).toMatchObject([{ slot: 0, inSlot: false, closedAt: T0 + 23 * SECOND }]);
+    };
+
+    it('on another world', async () => {
+      await closed({ world: 302 });
+      await see(T0 + 26 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
+    });
+
+    it('also when the slots come back one by one', async () => {
+      await closed({ world: 302 });
+      const other = buying(1, { slot: 5, itemId: LOBSTER });
+      await see(T0 + 26 * SECOND, { offers: [other], world: 302 });
+      await see(T0 + 29 * SECOND, { offers: [other, bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
+    });
+
+    it('in the same world, when a running offer went and came with it', async () => {
+      const running = buying(4, { slot: 1, itemId: BOW });
+      for (const [seconds, slots] of [[0, [bought, running]], [20, []], [23, []], [26, [bought, running]]]) await see(T0 + seconds * SECOND, { offers: slots });
+      expect(await offers()).toMatchObject([...ONCE, { slot: 1, done: 4, inSlot: true }]);
+    });
+
+    it('when it comes back in the first snapshot of another world, of another run, or after a look into a League', async () => {
+      const between = [
+        () => {},
+        restart,
+        () => see(T0 + 24 * SECOND, { world: LEAGUE, xp: 5_000_000 }),
+      ];
+      for (const [index, work] of between.entries()) {
+        await files.book.change(MAIN, () => ({ book: emptyBook() }));
+        restart();
+        await closed();
+        await work();
+        await see(T0 + 26 * SECOND, { offers: [bought], world: index === 0 ? 302 : WORLD });
+        expect(await offers(), String(index)).toMatchObject(ONCE);
+      }
+    });
+
+    it('but not once it was gone for more than thirty seconds', async () => {
+      await closed({ world: 302 });
+      await see(T0 + 54 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject([{ inSlot: false }, { inSlot: true }]);
+    });
+  });
+
   // RuneLite fills the slots a moment after the login.
   it('does not take the empty slots of a login for the end of an offer, be the player away for long or not', async () => {
     await see(T0, { offers: [buying(4)] });

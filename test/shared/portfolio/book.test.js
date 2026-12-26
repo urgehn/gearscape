@@ -389,6 +389,51 @@ describe('seeOffers', () => {
     expect(againAfter(-DAY)).toMatchObject([{ id: 'o1', done: 300 }, { id: 'n1', done: 1000 }]);
   });
 
+  // After a login the slots can stay empty for two snapshots, and a finished offer comes back as it was.
+  describe('a finished offer that was closed and stands there again', () => {
+    const CLOSED = NOW + 2 * MINUTE;
+    const bought = buying(10, { state: 'finished' });
+    const comesBack = (offer, { after = 3000, blank = after, ...context } = {}) => {
+      const at = CLOSED + after;
+      const blankAt = blank === null ? null : at - blank;
+      return seeOffers(watch([[offer], ...EMPTIED]), { at, offers: [offer] }, { before: [], loginBefore: false, blankAt, isGear, newId: counter('n'), ...context }).offers;
+    };
+    const ONCE = [{ id: 'o1', inSlot: true, closedAt: null }];
+    const TWICE = [{ id: 'o1', inSlot: false, closedAt: CLOSED }, { id: 'n1', inSlot: true, begun: true }];
+
+    it('is the same one when the Grand Exchange only looked empty', () => {
+      expect(comesBack(bought)).toMatchObject(ONCE);
+      expect(comesBack(buying(4, { state: 'cancelled' }))).toMatchObject([{ ...ONCE[0], done: 4, state: 'cancelled' }]);
+    });
+
+    it('is a new one when nothing says so: the player collected it and gave the same order again', () => {
+      expect(comesBack(bought, { blank: null })).toMatchObject(TWICE);
+      expect(comesBack(bought, { blankAt: undefined })).toMatchObject(TWICE);
+    });
+
+    it('is the same one for thirty seconds, from when it was closed and from when the slots last looked empty', () => {
+      expect(comesBack(bought, { after: 30_000 })).toMatchObject(ONCE);
+      expect(comesBack(bought, { after: 30_001, blank: 3000 })).toMatchObject(TWICE);
+      expect(comesBack(bought, { after: 3000, blank: 30_001 })).toMatchObject(TWICE);
+      // The clock was set back since: that says nothing of a moment ago.
+      expect(comesBack(bought, { after: -DAY, blank: 3000 })).toMatchObject(TWICE);
+      expect(comesBack(bought, { after: 3000, blank: -DAY })).toMatchObject(TWICE);
+    });
+
+    it('is the same one in the first snapshot after a login', () => {
+      const first = { before: null, blank: null };
+      expect(comesBack(bought, { after: 20_000, ...first })).toMatchObject(ONCE);
+      expect(comesBack(bought, { after: 30_001, ...first })).toMatchObject([TWICE[0], { id: 'n1', inSlot: true, begun: false }]);
+    });
+
+    it('is a new one when it was seen running with nothing done, or shows other numbers', () => {
+      expect(comesBack(bought, { before: [buying(0)] })).toMatchObject(TWICE);
+      const cheaper = { ...bought, spent: 19_000_000 };
+      const { offers } = seeOffers(watch([[bought], ...EMPTIED]), { at: CLOSED + 3000, offers: [cheaper] }, { before: [], loginBefore: false, blankAt: CLOSED, isGear, newId: counter('n') });
+      expect(offers).toMatchObject(TWICE);
+    });
+  });
+
   it('takes an order at another price for a new one once the first was closed', () => {
     const { offers } = watch([[buying(4)], ...EMPTIED, [buying(6, { listed: 2_100_000 })]]);
     expect(offers).toMatchObject([{ id: 'o1', done: 4 }, { id: 'o2', done: 6 }]);
