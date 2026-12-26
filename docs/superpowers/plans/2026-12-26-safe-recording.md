@@ -41,15 +41,15 @@ Two critics argued the first version of this plan. What they found is worked in;
 - Produces: `exporterDirs(runeliteDir) → [string, string]` in `runeliteDir.js`: `<dir>/account-data-exporter`, then `<dir>/plugin-data/account-data-exporter`. `exporterDir` in `exporter.js` goes; the two scripts take the first of `exporterDirs`.
 - `readExporterSnapshots(runeliteDir, { cache })` keeps its shape. The cache key is the full path of the file.
 
-- [ ] **Step 1: failing tests**
+- [x] **Step 1: failing tests**
   - `exporterDirs` gives the two paths in that order.
   - `runeliteStatus`: `hasExporter` is true with only the old folder, only the new one, and both; false for a file of that name in either place.
   - `readExporterSnapshots`: reads a file that is only in the new folder; with both, the newest snapshot per player wins, whichever folder it is in (two tests, one each way); an account that is only in the old folder is still returned beside one of the new.
   - with a cache: two files of one name in the two folders keep an entry each, and neither is read again while unchanged (`read: 0`); a file moved from the old folder to the new is read once and the old entry is gone; with both folders gone the cache is empty.
   - `index.test.js`: a five-second check picks up a snapshot the plugin writes to the new folder after a move, without a restart.
-- [ ] **Step 2: run them, see them fail** `npx vitest run test/main/sync`
-- [ ] **Step 3: implement.** Files of both folders in one list `{ file }`, sorted by path; a folder that cannot be listed gives none; when neither can be listed, the cache is cleared and the empty answer given, as today.
-- [ ] **Step 4: tests pass, commit** `fix(sync): read the exporter's files from RuneLite's new plugin folder too`
+- [x] **Step 2: run them, see them fail** `npx vitest run test/main/sync`
+- [x] **Step 3: implement.** Files of both folders in one list `{ file }`, sorted by path; a folder that cannot be listed gives none; when neither can be listed, the cache is cleared and the empty answer given, as today.
+- [x] **Step 4: tests pass, commit** `fix(sync): read the exporter's files from RuneLite's new plugin folder too`
 
 ### Task 2: A finished offer is not counted twice after a login
 
@@ -67,14 +67,14 @@ In every other case it is a new one, as today. The rule for running offers stays
 
 **Known limits, kept on purpose:** a login to the same world within 150 seconds, with finished offers alone and an exchange that stays empty for two snapshots, still counts twice; so does a slot that comes back later than the others without a wholly empty snapshot. Nothing in the book tells these from a new order. The notes keep every look, so release 3 can do better.
 
-- [ ] **Step 1: failing tests** (times in seconds)
+- [x] **Step 1: failing tests** (times in seconds)
   - book: finished, closed, the same again 3 s later with `blankAt` 3 s ago: one offer, `inSlot: true`, `closedAt: null`. The same for a cancelled one with 4 of 10. Without `blankAt`: two.
   - book: back 30,000 ms after it was closed: one; 30,001 ms: two; the clock set back by a day: two. The same for `blankAt`.
   - book: first snapshot after a login (`before: null`) 20 s after it was closed: one.
   - book: the snapshot before shows the same order running with 0 done: two.
   - watch: finished, another world, `[]`, `[]`, the same again: one. With a running offer beside it in the same world: both once. After a restart between the empty snapshots and the return: one. After a look into a League in between: one.
   - watch: the test at lines 256 to 264 (the only offer collected and ordered again) stays as it is and green.
-- [ ] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/shared/portfolio test/main/portfolio`, commit** `fix(bank): count a finished offer once when the slots look empty after a login`
+- [x] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/shared/portfolio test/main/portfolio`, commit** `fix(bank): count a finished offer once when the slots look empty after a login`
 
 ### Task 3: What a note says
 
@@ -84,7 +84,8 @@ In every other case it is a new one, as today. The rule for running offers stays
 - `live.region`: `location.regionId` of the snapshot when it is a whole number above 0, else null.
 - `NOTES_VERSION = 1`, `FOLLOWS_MS = 150_000` (as in `portfolio/watch.js`), `STILL_MS = 600_000`, `WHOLE_MS = 3_600_000`.
 - `monthOf(at) → 'yyyy-mm'` in UTC.
-- `note(held, sight, { whole = false }) → { held, line }`. `sight`: `{ at, app, id, rsn, world, region, xp, skills, offers }`, `offers` and `skills` as in `live`. `held`: null at the start of a run, else what this module gave last. `line`: the object to write, or null. `whole`: a line that stands by itself is wanted.
+- `note(held, sight) → { held, line }`. `sight`: `{ at, app, id, rsn, world, region, xp, skills, offers }`, `offers` and `skills` as in `live`. `held`: null at the start of a run, else what this module gave last. `line`: the object to write, or null.
+- `again(held) → { held, line }`: the newest look as a line that stands by itself, for a file that is gone.
 - `answer(held, { at, own, by }) → { held, line }`: whose save the stay is, told by `by`: `'hiscores'`, `'guess'` or `'player'`.
 - `lastLook(held) → { held, line }`: the line that says until when GearScape looked, null where the last line says it already.
 - `readNotes(text) → { sights, broken }`. `text`: of one file, or of several in their order. `sights`: `[{ at, last, app, id, rsn, world, region, xp, skills, own, by, offers }]`, `offers` always the whole state, by slot, `skills` null where the line has none. `broken`: how many lines could not be used.
@@ -92,33 +93,33 @@ In every other case it is a new one, as today. The rule for running offers stays
 **Lines.** An offer is `[slot, side, itemId, listed, total, done, spent, state]`, null where the snapshot was not readable.
 
 ```
-{"v":1,"n":0,"at":…,"last":…|null,"app":"2.4.2-beta.15","id":"…","rsn":"…","world":302,"region":12598,"xp":123,"skills":{…}|null,"own":true|false|null,"by":"hiscores"|null,"offers":[[…],…]}
+{"v":1,"n":0,"at":…,"last":…|null,"from":…,"app":"2.4.2-beta.15","id":"…","rsn":"…","world":302,"region":12598,"xp":123,"skills":{…}|null,"own":true|false|null,"by":"hiscores"|null,"offers":[[…],…]}
 {"n":1,"at":…,"last":…,"region":12598,"xp":123,"slots":[[…]],"gone":[3]}
 {"n":2,"own":true,"by":"player"}
 ```
 
-- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the name, the world or the month changes, after a gap of more than 150 s, when the clock went back, when `whole` is asked for, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
+- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the name, the world or the month changes, after a gap of more than 150 s, when the clock went back, when the file is gone, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
 - **A change** goes on with it: `n` counts up by one. `slots`: every slot that is new or changed. `gone`: the slots that are empty now. Either is left out when empty. A line with neither says that GearScape was still looking; it comes when the last line with a time is `STILL_MS` old, and at the end of a run.
-- **An answer** says whose save it was. It holds for the whole stay: from when the player came to that world, over whole lines that only repeat, until they leave it. It is written when `own` changes, or when the hiscores or the player confirm a guess. The next whole line of the same stay carries it. An answer about a time before the stay is passed over, and so is `own: null`.
+- **An answer** says whose save it was. It holds for the whole stay: from when the player came to that world, over whole lines that only repeat, until they leave it. It is written when `own` changes, or when the hiscores or the player confirm a guess. The next whole line of the same stay carries it. `from` in a whole line says when the stay began, so that the reader knows how far back an answer reaches. An answer about a time before the stay is passed over, and so is `own: null`.
 - `last`: the time of the look before in this run, also when it does not follow. So what filled lies between `last` and `at`.
 - Two unknown worlds count as the same one. More experience, or another region, is no news by itself.
 - A time that is no whole number, or is outside 2013 to 9999, gives no line and changes nothing.
 - Reading: empty lines are nothing. A line seen before, letter for letter, gives no second sight; where its `n` is the next one, or it is a whole line, the reader goes on from it. A line that is no JSON, or lacks what it needs, or a whole line of a newer version, counts as broken. A line whose `n` is not the next one counts as broken, and so does every one after it until a whole line.
 
-- [ ] **Step 1: failing tests**
-  - The exact lines for: a first sight, a fill, an offer placed and one taken out in one step, no change (null), ten minutes without a change, an hour, a gap of 150,000 and of 150,001 ms, another world, world null twice, another name, a new month in UTC, the clock an hour back, `whole`, each kind of answer and each that says nothing new.
+- [x] **Step 1: failing tests**
+  - The exact lines for: a first sight, a fill, an offer placed and one taken out in one step, no change (null), ten minutes without a change, an hour, a gap of 150,000 and of 150,001 ms, another world, world null twice, another name, a new month in UTC, the clock an hour back, `again`, each kind of answer and each that says nothing new.
   - Frozen lines of each kind, read back to the exact sights: the format may not change under files that exist.
   - Reading: torn last line; torn line in the middle followed by the same lines again; a line missing in the middle, whole again after the next whole line; a whole line repeated with others in between; a newer version; garbage; Windows line ends; an answer that comes after an hour's whole line reaches back to the start of the stay and no further.
   - **The proof of criterion 3**: 300 random runs from a fixed seed. Eight slots; steps place, fill, finish, cancel, collect, change price; looks 3 to 8 s apart; restarts, changes of world, gaps up to 5 minutes, unreadable slots, month ends. For every look, the state read from the notes at that time equals what was looked at.
-- [ ] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/shared/exchange test/main/sync`, commit** `feat(exchange): notes of every look at the Grand Exchange`
+- [x] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/shared/exchange test/main/sync`, commit** `feat(exchange): notes of every look at the Grand Exchange`
 
 ### Task 4: The files of the notes
 
 **Files:** Create `src/main/exchange/notes.js`, `test/main/exchange/notes.test.js`. Modify `src/main/accountFiles.js` (export `fileNameOf(id)`, used by `fileFor`).
 
-**Interfaces:** `createExchangeNotes({ dir, app, isKnown }) → { seen, answered, close }`. `dir`: the userData folder. `app`: the version of GearScape. `isKnown(id)`: whether the account store has that id.
+**Interfaces:** `NOTES_FOLDER = 'ge-notes'`. `createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) → { seen, answered, close }`. `dir`: the userData folder. `app`: the version of GearScape. `isKnown(id)`: whether the account store has that id.
 - `seen(account, snapshot) → Promise<void>`: works the line out at once, and settles when what could be written is on disk. Never rejects for a file error. Nothing is noted when `live.offers` is null.
-- `answered(accountId, { at, own, by }) → Promise<void>`.
+- `answered(accountId, { at, own, by }) → Promise<void>`. The gear watch may answer before the look itself was handed over: the answer then waits for it.
 - `close()`: writes what waits and the last look of each account, at once and in one go, for the end of the app.
 
 **Files on disk.** `ge-notes/<fileNameOf(id)>.<yyyy-mm>.jsonl`. Lines are added with `appendFile(…, { flush: true })`. The first write to a file in a run, and the first after a failed one, starts with a line end, so that a torn line stays by itself. When a file this run has written to is gone, the next line is a whole one.
@@ -127,7 +128,7 @@ In every other case it is a new one, as today. The rule for running offers stays
 
 **An account known by name first.** At the first snapshot of an account with an id of RuneLite's, and after a change of its name, the files `rsn_<name>.<month>[.k].jsonl` are to be renamed to `<id>.<month>.<k>.jsonl`, k being the next free number. The lines that wait for a file of the name are written to it first. The id's own lines go to its own file meanwhile, which starts with a whole line. Nothing is rewritten, and each line still says under which id it was written. It is left alone while the account store still has an account of that name's id. What fails is tried again with the writes, also after another change of name.
 
-- [ ] **Step 1: failing tests**, in a temp folder with the real file system
+- [x] **Step 1: failing tests**, in a temp folder with the real file system
   - One snapshot makes one file with one line; the same again writes nothing (same bytes and same modification time); a fill adds one line and leaves the bytes before it.
   - All items are noted, not gear alone; a League; an ironman. `offers: null`: no folder.
   - Two accounts, two files. A month end: two files, each readable by itself.
@@ -138,7 +139,7 @@ In every other case it is a new one, as today. The rule for running offers stays
   - `answered`: reaches the file; for an account without notes nothing.
   - `close()`: the last look and the lines that wait are on disk when it returns, and nothing is written afterwards.
   - **Criterion 3 through the files**: 60 random runs from a fixed seed with failed writes (before, in the middle and after the bytes), kills with a torn tail, month ends and changes of id. Every look that reached the disk is read back as it was; without a kill, every look.
-- [ ] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/main`, commit** `feat(exchange): keep the notes in a file per account and month`
+- [x] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/main`, commit** `feat(exchange): keep the notes in a file per account and month`
 
 ### Task 5: Who hands the snapshots over
 
@@ -151,40 +152,40 @@ In every other case it is a new one, as today. The rule for running offers stays
 - `createGearWatch({ …, onSettled = () => {} })`: `onSettled(accountId, { at, own, by })` for each snapshot that says its experience, as soon as whose save it is was worked out, also when the item data is not there. `by`: `'hiscores'` where they told, `'player'` after `claim()`, else `'guess'`.
 - In `index.js`: `onSettled: exchangeNotes.answered`; the watch starts with the sync; on `will-quit` it stops, then `exchangeNotes.close()`.
 
-- [ ] **Step 1: failing tests**
+- [x] **Step 1: failing tests**
   - Each new snapshot once; the same file twice hands over once; the newest of both folders; not logged in: nothing; an unknown name waits for its account; a hidden account: nothing; no folder: nothing and no error.
   - A look that takes long is not started twice; `stop()` ends it.
   - Gear watch: `onSettled` for the hiscores, a guess, a claim, a League, a snapshot without experience (not called), and without item data (called).
   - `shell.test.js`: the wiring, the order at the end of the app.
-- [ ] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/main test/shell.test.js`, commit** `feat(exchange): note every snapshot of the exporter`
+- [x] **Step 2: see them fail. Step 3: implement. Step 4: `npx vitest run test/main test/shell.test.js`, commit** `feat(exchange): note every snapshot of the exporter`
 
 ### Task 6: What the player is told
 
 **Files:** Modify `README.md`, `src/renderer/views/help.js`, `src/renderer/components/accountMenu.js`. Test: `test/renderer/views/help.test.js`, `test/renderer/components/accountMenu.test.js`, `test/renderer/frame.test.js`, `test/renderer/views/account.test.js`.
 
 Both README and Help say, in the same words:
-- read: "your world and which part of the map you're in" in place of "your world";
+- read: "For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in.";
 - a fourth folder, `ge-notes`: every offer it saw in the Grand Exchange slots with the times, the world, the part of the map, the experience in total and in each skill, the name and the number RuneLite gives the account;
 - it also notes every ten minutes that it was looking, also without an offer, in a League, and with the days turned off;
-- "Nothing in GearScape uses it yet. A later version may use it for your trades.";
+- "Nothing in GearScape uses these notes yet. A later version may use them for your trades.";
 - an account has a file there for each month, without a .bak file.
 
 `REMOVE_NOTE` names the Grand Exchange offers GearScape saw among what stays on the computer.
 
-- [ ] Tests first, then the texts, then commit `docs: say what the Grand Exchange notes hold`
+- [x] Tests first, then the texts, then commit `docs: say what the Grand Exchange notes hold`
 
 ### Task 7: The real update test looks at the notes
 
 **Files:** Modify `scripts/update-check/gear.mjs`, `scripts/update-check.mjs`, `docs/RELEASING.md`. Test: `test/scripts/updateCheck.test.js`.
 
-- `NOTES_FOLDER = 'ge-notes'`. `gearFiles()` holds its files too; `GEAR_FOLDERS` stays the two that are read as JSON.
+- `gearFiles()` holds the files of `NOTES_FOLDER` too; `GEAR_FOLDERS` stays the two that are read as JSON. `keepsNotes(version)`, `lastNoted(profile, accountId) → { world, offers, broken } | null`.
 - `plantGear()` also writes two lines of notes for the second account through `createExchangeNotes`.
 - `playedOn()`: the snapshot gets `location: { regionId: 12598 }` and one running offer that is no gear (Shark, 385: 100 at 700, 40 bought for 27,600).
 - New check `offers-noted`, after `gear-made`: "The new version notes the Grand Exchange offers it sees". It waits until the notes of the first account, read with `readNotes`, hold that offer with 40 of 100 in the world of the game. Left out, with the reason, when the new version is older than 2.4.2-beta.15. It runs for the first time after the release.
 - `gear-made` counts the notes of the first account among the files it expects.
 - `gear-kept` covers the planted notes byte for byte and says so in its words.
 
-- [ ] Tests first: planted names, `changedFiles` with the notes gone, the snapshot of `playedOn` read by the app's own reader and noted. Then the scripts, then commit `test(update-check): the notes of Grand Exchange offers come through an update`
+- [x] Tests first: planted names, `changedFiles` with the notes gone, the snapshot of `playedOn` read by the app's own reader and noted. Then the scripts, then commit `test(update-check): the notes of Grand Exchange offers come through an update`
 
 ### Task 8: Whole suite, the app itself, release
 
