@@ -2747,6 +2747,7 @@ describe('onSnapshot', () => {
       await me.open();
       me.app.windows.running = true;
       await me.app.sync.select(picked);
+      await me.cycle(); // the one that select() began: the first evening would join it, and it may have read the files already
       await me.evenings(LATER_DAYS);
       expect(await me.purchases()).toEqual(LATER_DAYS);
       expect(me.app.sync.state().online).toEqual([]);
