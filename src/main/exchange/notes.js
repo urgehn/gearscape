@@ -16,13 +16,16 @@ export const NOTES_FOLDER = 'ge-notes';
 const RSN_PREFIX = 'rsn:';
 const REST_OF_NAME = /^\d{4}-\d{2}(?:\.(\d+))?\.jsonl$/;
 
-// Adds to a file, and gets it to the disk itself where the system can. → how the write went is told by throwing.
+// What a drive says that has no flush, as some shares have none. The lines are written all the same.
+const NO_FLUSH = ['EINVAL', 'ENOTSUP', 'ENOSYS', 'EPERM', 'EISDIR'];
+
+// Adds to a file, and gets it to the disk itself where the system can. A write that fails throws.
+// → the error where only the flush failed, else null: the lines may be there or not.
 async function add(file, textFor) {
   const handle = await fs.open(file, 'a');
   try {
     await handle.appendFile(textFor((await handle.stat()).size));
-    // Not every drive can. The lines are written all the same, and to write them again would add them for ever.
-    await handle.sync().catch(() => {});
+    return await handle.sync().then(() => null, (error) => (NO_FLUSH.includes(error.code) ? null : error));
   } finally {
     await handle.close().catch(() => {});
   }
@@ -38,7 +41,8 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
   //   name: the one under which files were last looked for }
   const accounts = new Map();
   // name of a file → { name, id, rows: the lines that wait, isBegun: this run has written to it, endsWhole: its last write went
-  //   through, isMoving: see moves, isTold: its error was logged, turn: settles when the write before is done }
+  //   through, isUnflushed: its last flush failed, isMoving: see moves, isTold: its error was logged, turn: settles when the
+  //   write before is done }. A line that waits is { text, held }, held as it was with that line.
   const files = new Map();
   // What is still to be renamed: [{ from, to: account ids, files: those of `files` that go with it, isTold }]. Whoever has the
   // name `from` now waits until that is done.
@@ -55,26 +59,33 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
   function fileFor(id, month) {
     const name = `${fileNameOf(id)}.${month}.jsonl`;
     if (!files.has(name)) {
-      files.set(name, { name, id, rows: [], isBegun: false, endsWhole: false, isMoving: false, isTold: false, turn: Promise.resolve() });
+      files.set(name, { name, id, rows: [], isBegun: false, endsWhole: false, isUnflushed: false, isMoving: false, isTold: false, turn: Promise.resolve() });
     }
     return files.get(name);
   }
+
+  const rowOf = ({ held, line }) => ({ text: JSON.stringify(line), held });
+  const textOf = (file) => `${file.rows.map(({ text }) => text).join('\n')}\n`;
 
   // Takes what shared/exchange/notes.js answered. → the file its line waits for, null where there is no line.
   function keep(id, { held, line }) {
     accountFor(id).held = held;
     if (line === null) return null;
     const file = fileFor(id, monthOf(held.notedAt));
-    file.rows.push(JSON.stringify(line));
+    file.rows.push(rowOf({ held, line }));
     return file;
   }
 
-  // The file was deleted while GearScape ran, so what waits for it goes on from nothing. The newest look stands for all.
+  // The file was deleted while GearScape ran, so what waits for it has nothing to go on from. Each look that waits gets a line
+  // that stands by itself, with the answer that waits behind it.
   function beginAgain(file) {
-    const { held, line } = again(accounts.get(file.id)?.held ?? null);
-    if (line === null || files.get(file.name) !== file || fileFor(file.id, monthOf(held.notedAt)) !== file) return;
-    accounts.get(file.id).held = held;
-    file.rows.splice(0, file.rows.length, JSON.stringify(line));
+    const last = file.rows.at(-1).held;
+    const looks = file.rows.map(({ held }) => held).filter(({ at }, index, all) => at !== all[index + 1]?.at);
+    file.rows.splice(0, file.rows.length, ...looks.map((held) => rowOf(again(held))));
+    // The next line of the account goes on from the last of these, unless it has begun another file since.
+    const account = accounts.get(file.id);
+    const goesOn = ['n', 'notedAt', 'from'].every((key) => account?.held?.[key] === last[key]);
+    if (goesOn) account.held = { ...account.held, n: 0, notedAt: last.at, wholeAt: last.at };
   }
 
   // The names of the files are the accounts', so only the code of an error is logged, and once until it is over.
@@ -97,15 +108,19 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     const textFor = (size) => {
       if (size === 0 && file.isBegun) beginAgain(file);
       count = file.rows.length;
-      return `${size === 0 || file.endsWhole ? '' : '\n'}${file.rows.join('\n')}\n`;
+      return `${size === 0 || file.endsWhole ? '' : '\n'}${textOf(file)}`;
     };
     const target = path.join(folder, file.name);
     try {
-      await add(target, textFor).catch(async (error) => {
+      const unflushed = await add(target, textFor).catch(async (error) => {
         if (error.code !== 'ENOENT') throw error;
         await fs.mkdir(folder, { recursive: true });
-        await add(target, textFor);
+        return add(target, textFor);
       });
+      // The lines are written once more then, and no oftener: with a drive that always says so the file would grow for ever.
+      const isFirst = !file.isUnflushed;
+      file.isUnflushed = unflushed !== null;
+      if (unflushed !== null && isFirst) throw unflushed;
     } catch (error) {
       file.endsWhole = false;
       throw error;
@@ -226,7 +241,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
       try {
         mkdirSync(folder, { recursive: true });
         if (file.isBegun && !existsSync(target)) beginAgain(file);
-        appendFileSync(target, `\n${file.rows.join('\n')}\n`);
+        appendFileSync(target, `\n${textOf(file)}`);
         file.rows.length = 0;
       } catch (error) {
         failed(file, error);

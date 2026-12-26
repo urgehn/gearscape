@@ -34,6 +34,7 @@ const folder = () => path.join(dir, 'ge-notes');
 const names = () => (existsSync(folder()) ? readdirSync(folder()).sort() : []);
 const textIn = (name) => readFileSync(path.join(folder(), name), 'utf8');
 const read = (name = MAIN_FILE) => readNotes(textIn(name));
+const ownIn = (name) => read(name).sights.map(({ world, own }) => [world, own]);
 const doneIn = (name) => read(name).sights.map(({ offers }) => offers.map(({ done }) => done).join('+') || '-');
 
 const snapshot = (at, offers, live = {}) => ({ timestamp: at, live: { xp: 1000, skills: { attack: 1000 }, world: 302, region: 12598, offers, ...live } });
@@ -42,6 +43,32 @@ const see = (seconds, offers, { account = MAIN, by = notes, ...live } = {}) => b
 // Something else stands where the folder should be, so nothing can be written.
 const block = () => fs.writeFile(folder(), 'in the way');
 const free = () => fs.rm(folder());
+
+const failure = (code) => Object.assign(new Error(`${code}: ${dir}`), { code });
+// No file can be opened, as when a virus scanner holds them. → what lets it go
+function hold() {
+  const real = fs.open;
+  vi.spyOn(fs, 'open').mockRejectedValue(failure('EBUSY'));
+  return () => vi.mocked(fs.open).mockImplementation(real);
+}
+// The next `times` flushes to the disk fail, and with `isLost` what was just written is gone.
+function failFlush(code, { times = 1, isLost = false } = {}) {
+  const real = fs.open;
+  let left = times;
+  vi.spyOn(fs, 'open').mockImplementation(async (...given) => {
+    const handle = await real(...given);
+    const { size } = await handle.stat();
+    if (left > 0) {
+      left -= 1;
+      vi.spyOn(handle, 'sync').mockImplementation(async () => {
+        if (isLost) await fs.truncate(given[0], size);
+        throw failure(code);
+      });
+    }
+    return handle;
+  });
+}
+const written = (name = MAIN_FILE) => textIn(name).split('\n').filter((row) => row !== '');
 
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-notes-'));
@@ -167,6 +194,26 @@ describe('whose save it was', () => {
     expect(read().sights).toMatchObject([{ world: 302, own: false, by: 'guess' }, { world: 303, own: true, by: 'player' }]);
   });
 
+  it('is not taken for that of the next stay, where the lines were written twice', async () => {
+    await see(0, [offer(0, 1)]);
+    const letGo = hold();
+    await notes.answered(HASH, { at: T0, own: true, by: 'hiscores' });
+    await see(3, [offer(0, 1)], { world: 555 });
+    letGo();
+    // All of it reaches the disk but for the end of the last line.
+    const real = fs.open;
+    vi.mocked(fs.open).mockImplementationOnce(async (...given) => {
+      const handle = await real(...given);
+      vi.spyOn(handle, 'appendFile').mockImplementation(async (text) => {
+        await fs.appendFile(given[0], text.slice(0, -5));
+        throw failure('ENOSPC');
+      });
+      return handle;
+    });
+    await see(6, [offer(0, 2)], { world: 555 });
+    await vi.waitFor(() => expect(ownIn()).toEqual([[302, true], [555, null], [555, null]]));
+  });
+
   it('is nothing for an account that is not known', async () => {
     await notes.answered('rsn:nobody', { at: T0, own: true, by: 'guess' });
     expect(names()).toEqual([]);
@@ -220,6 +267,33 @@ describe('when nothing can be written', () => {
     expect(read().broken).toBe(1);
   });
 
+  it('writes once more what a drive says at the flush that it lost', async () => {
+    await see(0, [offer(0, 10)]);
+    failFlush('EIO', { isLost: true });
+    await steps();
+    await vi.waitFor(() => expect(doneIn()).toEqual(['10', '1000', '-', '5']));
+    expect(read().broken).toBe(0);
+    expect(vi.mocked(console.error).mock.calls).toEqual([[expect.any(String), 'EIO']]);
+  });
+
+  // Else the file of such a drive would grow for ever.
+  it('writes nothing over and over where a drive never flushes', async () => {
+    failFlush('EINVAL', { times: Infinity });
+    await see(0, [offer(0, 10)]);
+    await steps();
+    expect([written().length, doneIn()]).toEqual([4, ['10', '1000', '-', '5']]);
+    expect(console.error).not.toHaveBeenCalled();
+    vi.mocked(fs.open).mockRestore();
+    // One that says so in words nobody foresaw gets the first lines twice, and that is all.
+    failFlush('UNKNOWN', { times: Infinity });
+    await see(12, []);
+    await vi.waitFor(() => expect(written()).toHaveLength(6));
+    await see(15, [offer(0, 1)]);
+    await new Promise((resolve) => { setTimeout(resolve, 5 * RETRY_MS); });
+    expect([written().length, doneIn(), read().broken]).toEqual([7, ['10', '1000', '-', '5', '-', '1'], 0]);
+    expect(console.error).toHaveBeenCalledTimes(1);
+  });
+
   it('writes at the end of the app what still waits', async () => {
     await see(0, [offer(0, 10)]);
     const real = fs.open;
@@ -241,6 +315,54 @@ describe('when the notes are deleted while GearScape runs', () => {
     await see(9, [offer(0, 40)]);
     expect([doneIn(), read().broken]).toEqual([['30', '40'], 0]);
     expect(read().sights[0]).toMatchObject({ at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, own: true });
+  });
+
+  // Somebody makes room on a full disk, say. What GearScape still has in memory is all there is of it.
+  it('keeps every look that still waits, and whose save it was', async () => {
+    await see(0, [offer(0, 10)]);
+    const letGo = hold();
+    await see(3, [offer(0, 1000, { state: 'finished' })]);
+    await notes.answered(HASH, { at: T0, own: true, by: 'hiscores' });
+    await see(6, [], { world: 555 });
+    await see(9, [offer(0, 5)], { world: 555 });
+    await see(12, [offer(0, 5)], { world: 555 });
+    await fs.rm(folder(), { recursive: true });
+    letGo();
+    await vi.waitFor(() => expect(doneIn()).toEqual(['1000', '-', '5']));
+    expect(ownIn()).toEqual([[302, true], [555, null], [555, null]]);
+    await see(15, [offer(0, 6)], { world: 555 });
+    expect([doneIn(), read().broken]).toEqual([['1000', '-', '5', '6'], 0]);
+    expect(read().sights.at(-1).last).toBe(T0 + 12 * SECOND);
+  });
+
+  it('keeps them at the end of the app too', async () => {
+    await see(0, [offer(0, 10)]);
+    hold();
+    await see(3, [offer(0, 20)]);
+    await see(6, [offer(0, 30)]);
+    await fs.rm(folder(), { recursive: true });
+    notes.close();
+    expect([doneIn(), read().broken]).toEqual([['20', '30'], 0]);
+  });
+
+  it('keeps those of the month before, and goes on with the new month', async () => {
+    const midnight = (Date.UTC(2027, 0, 1) - T0) / SECOND;
+    const [december, january] = [MAIN_FILE, `${HASH}.2027-01.jsonl`];
+    await see(midnight - 9, [offer(0, 1)]);
+    const real = fs.open;
+    vi.spyOn(fs, 'open').mockImplementation(async (file, ...given) => {
+      if (file.endsWith(december)) throw failure('EBUSY');
+      return real(file, ...given);
+    });
+    await see(midnight - 6, [offer(0, 2)]);
+    await see(midnight - 3, [offer(0, 3)]);
+    await see(midnight, [offer(0, 4)]);
+    await fs.rm(path.join(folder(), december));
+    vi.mocked(fs.open).mockImplementation(real);
+    await vi.waitFor(() => expect(doneIn(december)).toEqual(['2', '3']));
+    await see(midnight + 3, [offer(0, 5)]);
+    expect([doneIn(january), read(december).broken, read(january).broken]).toEqual([['4', '5'], 0, 0]);
+    expect(written(january).map((row) => JSON.parse(row).n)).toEqual([0, 1]);
   });
 });
 
@@ -321,6 +443,20 @@ describe('an account that was known by its name first', () => {
     expect([doneIn(FIRST), read(FIRST).broken, read().broken]).toEqual([['100', '1000', '-'], 0, 0]);
   });
 
+  it('keeps the lines that wait where the file of the name was deleted meanwhile', async () => {
+    await see(0, [offer(0, 100)], { account: NAMED });
+    const letGo = hold();
+    await see(3, [offer(0, 300)], { account: NAMED });
+    await see(6, [offer(0, 400)], { account: NAMED });
+    await fs.rm(folder(), { recursive: true });
+    getsNumber();
+    await see(9, [offer(0, 500)]);
+    letGo();
+    await vi.waitFor(() => expect(names()).toEqual([FIRST, MAIN_FILE]));
+    await vi.waitFor(() => expect(doneIn()).toEqual(['500']));
+    expect([doneIn(FIRST), read(FIRST).broken, read().broken]).toEqual([['300', '400'], 0, 0]);
+  });
+
   it('leaves the file of the name alone while the store has an account of that name', async () => {
     await see(0, [offer(0, 10)], { account: NAMED });
     known.add(HASH);
@@ -376,9 +512,11 @@ describe('from any run of looks', () => {
     const real = fs.open;
     vi.spyOn(fs, 'open').mockImplementation(async (...given) => {
       const what = next();
-      const fail = () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); };
+      const fail = () => { throw failure('EIO'); };
       if (what < 0.1) fail();
       const handle = await real(...given);
+      // Thousands of real flushes would only wait for the disk of the computer.
+      vi.spyOn(handle, 'sync').mockImplementation(async () => { if (what > 0.9) fail(); });
       if (what < 0.3) {
         const { appendFile } = handle;
         vi.spyOn(handle, 'appendFile').mockImplementation(async (text) => {
@@ -394,6 +532,7 @@ describe('from any run of looks', () => {
     let world = 302;
     let [at, done, lost] = [Date.UTC(2026, 11, 31, 23, 50), 0, 0];
     const looks = new Map(); // at → what stood in the slots
+    const isOwn = (number) => number % 2 === 0; // of what is seen on that world
     // None tries again by itself, so one that was killed does nothing more.
     const start = () => newNotes({ retryMs: 60 * MINUTE });
     notes = start();
@@ -412,15 +551,20 @@ describe('from any run of looks', () => {
       const offers = what > 0.9 ? [] : [offer(0, done), offer(1, step)].slice(0, 1 + Math.floor(next() * 2));
       looks.set(at, offers);
       await notes.seen(account, snapshot(at, offers, { world }));
+      if (next() < 0.3) await notes.answered(account.id, { at, own: isOwn(world), by: 'hiscores' });
     }
     notes.close();
     vi.mocked(fs.open).mockRestore();
-    return { looks, lost, sights: all().flatMap(({ sights }) => sights).sort((a, b) => a.at - b.at) };
+    const sights = all().flatMap((file) => file.sights).sort((a, b) => a.at - b.at);
+    for (const { at: time, world: seenOn, own } of sights) if (own !== null) expect(own, `${seed}: ${time}`).toBe(isOwn(seenOn));
+    return { looks, lost, sights };
   }
 
   it('loses nothing without a kill', async () => {
+    const owns = new Set();
     for (let seed = 1; seed <= 30; seed += 1) {
       const { looks, sights } = await play(seed, { kills: false });
+      for (const { own } of sights) owns.add(own);
       let index = -1;
       for (const [at, offers] of looks) {
         while (sights[index + 1]?.at <= at) index += 1;
@@ -428,6 +572,7 @@ describe('from any run of looks', () => {
       }
       await fs.rm(folder(), { recursive: true });
     }
+    expect(owns).toEqual(new Set([true, false, null]));
   });
 
   it('reads nothing that was not looked at, whatever was lost in a kill', async () => {

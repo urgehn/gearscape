@@ -7,14 +7,15 @@
 //
 //   { v, n: 0, at, last, from, app, id, rsn, world, region, xp, skills, own, by, offers }   a whole line, which stands by itself
 //   { n, at, last, region, xp, slots?, gone? }                  a change: the slots that are new or other, and those empty now
-//   { n, own, by }                                              an answer: whose save it was
+//   { n, from, own, by }                                        an answer: whose save the stay that began then was of
 //
 // n counts the lines that go on from a whole one, so a lost line is noticed and nothing is guessed after it. last: the time of
 // the look before in the same run, null at its start: what filled lies between it and `at`. A change without slots says that
-// GearScape was still looking.
+// GearScape was still looking. An answer names its stay, since lines can be there twice, and it can then stand behind another one.
 //
-// from: when the stay began. A stay is what was seen on one world without a longer hole, and so of one save. Two unknown worlds
-// count as the same one, or every look would be a stay; whose save such a stay was is not certain. own: whether it was the
+// from: when the stay began. A stay is what was seen on one world without a longer hole and without less experience than before,
+// and so of one save. Two unknown worlds count as the same one, or every look would be a stay; whose save such a stay was is not
+// certain. xp, skills: null where the snapshot did not have them, as in the first moment after a login. own: whether it was the
 // account's own save, null where nobody has told. It holds for the whole stay. by: 'hiscores', 'guess' or 'player'.
 //
 // The lines stand in files on players' computers. A change of their form needs a new version, and the old ones read as before.
@@ -54,6 +55,7 @@ const isSame = (a, b) => a !== undefined && a.every((value, index) => value === 
 
 // held: what is known of one account in this run, null at its start:
 //   app, id, rsn, world, region, xp, skills, slots: of the newest look, slots as Map of slot → packed offer
+//   known: the experience in total as last read in this stay, null where it never was
 //   at, last: when that look was, and the one before it. from, own, by: of the stay
 //   n, notedAt, wholeAt: of the newest line, the newest one with a time, and the newest whole one
 
@@ -75,11 +77,16 @@ export function note(held, sight) {
   const { at, app, id, rsn, world, region, xp, skills } = sight;
   if (!isTime(at)) return { held, line: null };
   const slots = new Map(sight.offers.map((offer) => [offer.slot, packed(offer)]));
-  const isStay = held !== null && held.id === id && held.world === world && at >= held.at && at - held.at <= FOLLOWS_MS;
-  const stay = isStay ? { from: held.from, own: held.own, by: held.by } : { from: at, own: null, by: null };
-  const looked = { ...held, ...stay, app, id, rsn, world, region, xp, skills, slots, at, last: held?.at ?? null };
+  // Experience never falls within a save. A character that was reset can be back on the same world within a minute.
+  const hasFallen = xp !== null && (held?.known ?? null) !== null && xp < held.known;
+  const isStay = held !== null && held.id === id && held.world === world && at >= held.at && at - held.at <= FOLLOWS_MS && !hasFallen;
+  const stay = isStay ? { from: held.from, own: held.own, by: held.by, known: xp ?? held.known } : { from: at, own: null, by: null, known: xp };
+  // Without a total the skills are zeros that say nothing.
+  const looked = { ...held, ...stay, app, id, rsn, world, region, xp, skills: xp === null ? null : skills, slots, at, last: held?.at ?? null };
 
-  if (!isStay || held.rsn !== rsn || monthOf(at) !== monthOf(held.notedAt) || at - held.wholeAt >= WHOLE_MS) return again(looked);
+  // The stats can come a moment after the login. A whole line is the only one that has the skills, so there is one with them.
+  const isFirstXp = isStay && held.known === null && xp !== null;
+  if (!isStay || isFirstXp || held.rsn !== rsn || monthOf(at) !== monthOf(held.notedAt) || at - held.wholeAt >= WHOLE_MS) return again(looked);
   const changed = inOrder(slots).filter((offer) => !isSame(held.slots.get(offer[0]), offer));
   const gone = [...held.slots.keys()].filter((slot) => !slots.has(slot)).sort((a, b) => a - b);
   if (changed.length === 0 && gone.length === 0 && at - held.notedAt < STILL_MS) return { held: looked, line: null };
@@ -98,7 +105,7 @@ export function answer(held, { at, own, by }) {
   const isNews = held.by === null || (own !== held.own ? !isGuess || held.by === 'guess' : !isGuess && held.by === 'guess');
   if (!isNews) return { held, line: null };
   const n = held.n + 1;
-  return { held: { ...held, own, by, n }, line: { n, own, by } };
+  return { held: { ...held, own, by, n }, line: { n, from: held.from, own, by } };
 }
 
 // For the end of a run: until when GearScape looked, where the last line does not say it.
@@ -118,7 +125,7 @@ const isWhole = (line) => line.v === NOTES_VERSION && line.n === 0 && isTime(lin
   && typeof line.id === 'string' && line.id !== '' && Array.isArray(line.offers) && line.offers.every(isOffer);
 const isChange = ({ at, slots = [], gone = [] }) =>
   isTime(at) && Array.isArray(slots) && slots.every(isOffer) && Array.isArray(gone) && gone.every(isSlot);
-const isAnswer = ({ own, by }) => typeof own === 'boolean' && TELLERS.includes(by);
+const isAnswer = ({ from, own, by }) => isTime(from) && typeof own === 'boolean' && TELLERS.includes(by);
 
 function parsed(row) {
   try {
@@ -171,7 +178,7 @@ export function readNotes(text) {
       }
     } else if (isAnswer(line)) {
       state = { ...state, n: line.n };
-      told.set(stayOf(state), { own: line.own, by: line.by });
+      told.set(stayOf({ id: state.id, from: line.from }), { own: line.own, by: line.by });
     } else if (isChange(line)) {
       const slots = new Map([...state.slots, ...slotsOf(line.slots ?? [])]);
       for (const slot of line.gone ?? []) slots.delete(slot);

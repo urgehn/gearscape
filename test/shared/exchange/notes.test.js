@@ -63,13 +63,13 @@ describe('note', () => {
     const lines = linesOf(
       sight(T0, [offer(0, 10), offer(1, 5)]),
       sight(T0 + 3 * SECOND, [offer(0, 20), offer(1, 5)], { xp: 1200, region: 12599 }),
-      sight(T0 + 6 * SECOND, [offer(1, 5), offer(2, 0, { side: 'sell' })]),
-      sight(T0 + 9 * SECOND, [offer(2, 0, { side: 'sell' })]),
+      sight(T0 + 6 * SECOND, [offer(1, 5), offer(2, 0, { side: 'sell' })], { xp: 1300 }),
+      sight(T0 + 9 * SECOND, [offer(2, 0, { side: 'sell' })], { xp: 1300 }),
     );
     expect(lines.slice(1)).toEqual([
       { n: 1, at: T0 + 3 * SECOND, last: T0, region: 12599, xp: 1200, slots: [[0, 'buy', 4151, 500, 1000, 20, 9960, 'running']] },
-      { n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, region: 12598, xp: 1000, slots: [[2, 'sell', 4151, 500, 1000, 0, 0, 'running']], gone: [0] },
-      { n: 3, at: T0 + 9 * SECOND, last: T0 + 6 * SECOND, region: 12598, xp: 1000, gone: [1] },
+      { n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, region: 12598, xp: 1300, slots: [[2, 'sell', 4151, 500, 1000, 0, 0, 'running']], gone: [0] },
+      { n: 3, at: T0 + 9 * SECOND, last: T0 + 6 * SECOND, region: 12598, xp: 1300, gone: [1] },
     ]);
   });
 
@@ -119,6 +119,44 @@ describe('note', () => {
     expect(next(-3600)).toMatchObject({ n: 0, at: T0 - HOUR, last: T0, from: T0 - HOUR });
   });
 
+  // Experience never falls within a save. A Hardcore character that was reset can be back in the same world within a minute.
+  it('begins a new stay when the experience has fallen', () => {
+    const skills = { attack: 700 };
+    const { lines } = run(
+      ['note', sight(T0, [offer(0, 10)], { xp: 5000 })],
+      ['answer', { at: T0, own: true, by: 'hiscores' }],
+      ['note', sight(T0 + 3 * SECOND, [], { xp: null })],
+      ['note', sight(T0 + 6 * SECOND, [], { xp: 1200, skills })],
+      ['answer', { at: T0 + 3 * SECOND, own: true, by: 'player' }],
+      ['answer', { at: T0 + 6 * SECOND, own: false, by: 'hiscores' }],
+      ['note', sight(T0 + 9 * SECOND, [], { xp: 1200, skills })],
+    );
+    expect(lines[3]).toEqual({ ...WHOLE, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, from: T0 + 6 * SECOND, xp: 1200, skills });
+    expect([lines[4], lines[6]]).toEqual([null, null]);
+    expect(readNotes(textOf(lines)).sights.map(({ xp, own }) => [xp, own])).toEqual([[5000, true], [null, true], [1200, false]]);
+  });
+
+  // The first file after a login can be written before the client has the stats.
+  it('says it all once more when the experience comes later than the stay', () => {
+    const skills = { attack: 600, magic: 400 };
+    const { lines } = run(
+      ['note', sight(T0, [offer(0, 10)], { xp: null, region: null, skills: { attack: 0, magic: 0 } })],
+      ['answer', { at: T0, own: true, by: 'guess' }],
+      ['note', sight(T0 + 3 * SECOND, [offer(0, 10)], { skills })],
+      ['note', sight(T0 + 6 * SECOND, [offer(0, 10)], { xp: null, skills: null })],
+      ['note', sight(T0 + 9 * SECOND, [offer(0, 10)], { xp: 1100, skills })],
+    );
+    // What was not there yet is no level of nothing.
+    expect(lines[0]).toEqual({ ...WHOLE, region: null, xp: null, skills: null, offers: [TEN] });
+    expect(lines[2]).toEqual({ ...WHOLE, at: T0 + 3 * SECOND, last: T0, skills, own: true, by: 'guess', offers: [TEN] });
+    expect(lines.slice(3)).toEqual([null, null]);
+  });
+
+  it('says it once where the experience never comes', () => {
+    const lines = linesOf(...[0, 3, 6, 9].map((seconds) => sight(T0 + seconds * SECOND, [], { xp: null, region: null, skills: null })));
+    expect(lines.map((line) => line !== null)).toEqual([true, false, false, false]);
+  });
+
   it('takes two unknown worlds for the same one', () => {
     const lines = linesOf(sight(T0, [offer(0, 10)], { world: null }), sight(T0 + 3 * SECOND, [offer(0, 10)], { world: null }), sight(T0 + 6 * SECOND, [offer(0, 11)], { world: null }));
     expect(lines).toMatchObject([{ n: 0, world: null }, null, { n: 1 }]);
@@ -156,13 +194,13 @@ describe('answer', () => {
   const START = ['note', sight(T0)];
 
   it('says whose save the stay is, and by whom', () => {
-    expect(run(START, says(true, 'guess')).lines[1]).toEqual({ n: 1, own: true, by: 'guess' });
+    expect(run(START, says(true, 'guess')).lines[1]).toEqual({ n: 1, from: T0, own: true, by: 'guess' });
   });
 
   it('says it once, and again when the answer changes or a guess is confirmed', () => {
     const { lines } = run(START, says(false, 'guess'), says(false, 'guess'), says(false, 'hiscores'), says(false, 'hiscores'), says(true, 'player'), says(true, 'hiscores'), says(false, 'hiscores'));
     expect(lines.slice(1)).toEqual([
-      { n: 1, own: false, by: 'guess' }, null, { n: 2, own: false, by: 'hiscores' }, null, { n: 3, own: true, by: 'player' }, null, { n: 4, own: false, by: 'hiscores' },
+      { n: 1, from: T0, own: false, by: 'guess' }, null, { n: 2, from: T0, own: false, by: 'hiscores' }, null, { n: 3, from: T0, own: true, by: 'player' }, null, { n: 4, from: T0, own: false, by: 'hiscores' },
     ]);
   });
 
@@ -210,7 +248,7 @@ describe('lastLook', () => {
 describe('readNotes', () => {
   // These lines stand in files on players' computers. They have to give the same sights for ever.
   const FROZEN = `{"v":1,"n":0,"at":1797768000000,"last":null,"from":1797768000000,"app":"2.4.2-beta.15","id":"4821973650127784531","rsn":"Test Main","world":302,"region":12598,"xp":1000,"skills":{"attack":600,"magic":400},"own":null,"by":null,"offers":[[0,"buy",4151,500,1000,10,4980,"running"],[3,"sell",null,null,null,null,null,null]]}
-{"n":1,"own":true,"by":"hiscores"}
+{"n":1,"from":1797768000000,"own":true,"by":"hiscores"}
 {"n":2,"at":1797768003000,"last":1797768000000,"region":12599,"xp":1200,"slots":[[1,"sell",385,700,40,40,27600,"finished"]],"gone":[3]}
 {"n":3,"at":1797768603000,"last":1797768600000,"region":null,"xp":null}
 `;
@@ -291,7 +329,7 @@ describe('readNotes', () => {
     for (const bad of [{ at: null }, { at: 'now' }, { id: '' }, { id: 5 }, { from: null }, { offers: null }, { offers: [[0, 'buy']] }, { offers: [[-1, ...TEN.slice(1)]] }, { offers: [[0, 'gift', ...TEN.slice(2)]] }, { offers: [[...TEN.slice(0, 5), 1.5, 3, 'running']] }]) {
       expect(readNotes(textOf([{ ...whole, ...bad }, { n: 1, at: T0 + SECOND, last: T0 }])), JSON.stringify(bad)).toEqual({ sights: [], broken: 2 });
     }
-    for (const bad of [{ n: 1 }, { n: 1, at: 'now' }, { n: 1, at: T0, slots: [5] }, { n: 1, at: T0, gone: ['a'] }, { n: 1, own: 'yes', by: 'guess' }, { n: 1, own: true, by: 'someone' }]) {
+    for (const bad of [{ n: 1 }, { n: 1, at: 'now' }, { n: 1, at: T0, slots: [5] }, { n: 1, at: T0, gone: ['a'] }, { n: 1, from: T0, own: 'yes', by: 'guess' }, { n: 1, from: T0, own: true, by: 'someone' }, { n: 1, own: true, by: 'guess' }]) {
       expect(readNotes(textOf([whole, bad, { n: 2, at: T0 + SECOND, last: T0 }])), JSON.stringify(bad)).toMatchObject({ sights: [{ at: T0 }], broken: 2 });
     }
   });
@@ -311,6 +349,17 @@ describe('readNotes', () => {
     expect(broken).toBe(0);
     // The whole line that repeats the first look is there twice, letter for letter.
     expect(sights.map(({ own, by }) => [own, by])).toEqual([[false, 'hiscores'], [false, 'hiscores'], [null, null], [true, 'player']]);
+  });
+
+  // A write that failed half way is made again from its first line, and the answer then follows on the next stay.
+  it('keeps an answer to its own stay where the lines are there twice', () => {
+    const { lines } = run(['note', sight(T0)], ['answer', { at: T0, own: true, by: 'hiscores' }], ['note', sight(T0 + SECOND, [], { world: 555 })], ['note', sight(T0 + 2 * SECOND, [offer(0, 1)], { world: 555 })]);
+    const [first, answered, other, more] = textOf(lines).trimEnd().split('\n');
+    for (const text of [[first, answered, other, answered, other, more], [first, answered, other, more.slice(0, 20), answered, other, more], [first, answered, other, answered]]) {
+      const { sights } = readNotes(text.join('\n'));
+      expect(sights.map(({ world, own }) => [world, own])).toEqual([[302, true], [555, null], [555, null]].slice(0, sights.length));
+      expect(sights.length).toBeGreaterThan(1);
+    }
   });
 
   it('knows the answer from a whole line where the line that gave it is lost', () => {
@@ -365,6 +414,7 @@ describe('from any run of looks', () => {
       let at = Date.UTC(2026, 11, 31, 23, 40) + Math.floor(next() * 20 * MINUTE); // a month ends on the way
       let last = null;
       let count = 0;
+      let xp = 0;
       for (let step = 0; step < 80; step += 1) {
         const what = next();
         at += 3 * SECOND + Math.floor(next() * 5 * SECOND);
@@ -375,7 +425,8 @@ describe('from any run of looks', () => {
         else if (what < 0.13) at += 11 * MINUTE;
         for (let times = Math.floor(next() * 3); times > 0; times -= 1) play(offers, next);
         const shown = [...offers.values()].map((there) => (next() < 0.02 ? { slot: there.slot, ...NOTHING_READ } : there)).sort((a, b) => a.slot - b.slot);
-        const result = note(held, sight(at, shown, { world, xp: step }));
+        xp = next() < 0.02 ? 0 : xp + 1; // another save, or more of this one
+        const result = note(held, sight(at, shown, { world, xp: next() < 0.05 ? null : xp }));
         held = result.held;
         lines.push(result.line);
         if (result.line !== null) count += 1;
