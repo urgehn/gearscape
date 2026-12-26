@@ -93,6 +93,8 @@ selling.
 
 ![Bank](docs/screenshots/bank.png)
 
+![An item in Bank](docs/screenshots/bank-item.png)
+
 ## Free and paid
 
 Most of GearScape is free, and the free part is genuinely useful on its own:

@@ -115,7 +115,9 @@ count of missing prices, and "Keep this", which ends all advice to sell it and i
   times touch are one.
 
 Known limits, said in Help: an offer made and collected while GearScape was closed is not seen, and an
-identical order placed again within 5 minutes or over a restart is taken for the first one.
+identical order placed again within 5 minutes or over a restart is taken for the first one. "This is my main save" (see
+Use) settles whose the next offers are. What was noted from the other save before that stays, and an open offer of the account
+that was closed meanwhile is noted once more: the player leaves out what is wrong on the page of the item.
 
 **If sold now.** Net = the last instant-sell price, less tax (2%, at most 5M per item, none on exempt
 items). Buying back = the last instant-buy price. The difference is the cost of changing one's mind. Never
