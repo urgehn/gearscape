@@ -9,7 +9,8 @@
 //   downloading       { percent }
 //   downloaded        it can be installed: { version }, and failedBefore: true when it was tried before
 //   installing        the app is about to quit: { version }
-//   error             { reason, url }: the check, the download or the install went wrong
+//   error             { reason, url }: the check, the download or the install went wrong. With `unfit` a
+//                     check that reached GitHub, and found a newer version that cannot be installed
 //
 // An 'update-available' event carries { version, url } when an offer begins, so the banner can lead to
 // the releases page. Nothing here throws to its caller.
@@ -94,7 +95,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
   function checkFailed(error) {
     endCheck();
     logger.error('The update check failed:', error);
-    say('error', { reason: 'check', url: releasesUrl });
+    say('error', { reason: 'check', url: releasesUrl, ...(error?.unfit === true ? { unfit: true } : {}) });
     checkAgain();
   }
 

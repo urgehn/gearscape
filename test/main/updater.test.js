@@ -143,6 +143,12 @@ describe('what a check ends in', () => {
     expect(fake.checks).toBe(0);
   });
 
+  it('a version that will not get its files any more: an error of the check that says so', async () => {
+    const app = build([Object.assign(new Error('its installer has another size'), { unfit: true })]);
+    await check(app);
+    expect(app.last()).toEqual({ state: 'error', reason: 'check', url: RELEASES, unfit: true });
+  });
+
   it('a complete version: exactly that one is handed to electron-updater, offered, downloaded and ready', async () => {
     const app = build([ready()]);
     await check(app);

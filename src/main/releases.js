@@ -141,7 +141,8 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
 
   // current: the version that runs. channel: 'beta' (betas and stable versions) or 'latest' (stable ones).
   // → { state: 'none' } | { state: 'preparing', version } | { state: 'ready', info }: the whole update file of
-  // the newest version that is complete, with its tag. Rejects when GitHub gave no usable answer.
+  // the newest version that is complete, with its tag. Rejects when GitHub gave no usable answer, and with
+  // `unfit` set when GitHub did answer, but a newer version cannot be installed and will not be.
   async function newest({ current, channel }) {
     const newerThan = (than, versions) => versions.filter((version) => compareVersions(version, than) > 0).sort((a, b) => compareVersions(b, a));
     let feed = channel === 'beta' ? await askFeed() : null;
@@ -164,7 +165,7 @@ export function createReleases({ http, repo, now = Date.now, logger = console })
       // electron-updater downloads the whole installer when it has no block map to go by.
       else if (lacks === 'block map') return { state: 'ready', info };
       // An old tag without a release counts for nothing. Anything else is no reason to say that this is the newest version.
-      else if (lacks === 'files') unfit ??= new Error(`GearScape ${version} cannot be installed: ${why}`);
+      else if (lacks === 'files') unfit ??= Object.assign(new Error(`GearScape ${version} cannot be installed: ${why}`), { unfit: true });
     }
     // A release is a draft until its files are up. Until then GitHub calls the one before it the latest, and
     // only the feed knows of the new one, by its tag.

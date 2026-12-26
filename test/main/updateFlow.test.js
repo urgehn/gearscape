@@ -315,6 +315,9 @@ describe('a connection that goes silent', () => {
     expect(minutes).toBeGreaterThan(9);
     expect(app.statuses.at(-1)).toMatchObject({ state: 'error', reason: 'download' });
     await gone;
+    // electron-updater clears its files away before it takes up another download. A user's five minutes are
+    // enough for that, the ones skipped here are not.
+    await vi.waitFor(() => expect(app.said).toContain('cancelled'), { timeout: 20_000 });
 
     hub.breaks = () => null;
     const from = app.statuses.length;

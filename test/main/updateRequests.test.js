@@ -85,6 +85,17 @@ describe('a request that is watched', () => {
     expect(redirected.failed).not.toHaveBeenCalled();
   });
 
+  // electron-updater turns away from an answer with a status of 400 or more, and leaves it open.
+  it('harms nobody when it ends or breaks off with an answer nobody reads', async () => {
+    const [ended, broken] = [new PassThrough(), new PassThrough()];
+    for (const response of [ended, broken]) executor.createRequest({}, () => {}).answer(response);
+    expect(() => broken.emit('error', new Error('broken off'))).not.toThrow();
+    const listeners = ended.listenerCount('error');
+    requests.end(new Error('silent'));
+    expect([ended.destroyed, listeners > 0]).toEqual([true, true]);
+    await turn();
+  });
+
   it('is ended once', () => {
     const one = ask();
     requests.end(new Error('silent'));

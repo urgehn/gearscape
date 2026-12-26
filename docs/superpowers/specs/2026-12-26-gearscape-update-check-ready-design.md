@@ -57,7 +57,7 @@ A 404, or a part that does not fit, means "not complete". What happens then depe
 - **Younger than six hours, or an unreadable date: being published.** The answer is `preparing`, unless a complete version stands below it.
 - **Older, and the update file answers 404:** a tag that never got its release (beta.12). It counts for nothing.
 - **Older, and only the block map is missing or does not fit:** complete. electron-updater downloads the whole installer when it cannot use the block map, and checks it by sha512.
-- **Older, and anything else does not fit:** the check rejects. "You're up to date" would be untrue, for example behind a filter that answers with its own page.
+- **Older, and anything else does not fit:** the check rejects, and the error says that GitHub was reached (`unfit`). "You're up to date" would be untrue, for example behind a filter that answers with its own page.
 
 **Doubt about the installer or the block map.** Any answer to those two requests that is neither a file nor a 404 (a timeout, 403, 405, 416, 429, 5xx) makes that one check of the version reject. At the next check the version is handed over all the same. Some networks do not let a request for one byte of an `.exe` through, or scan the whole file first. Today they get their updates, and they must go on getting them. A real failure then shows as a failed download.
 
@@ -94,7 +94,7 @@ A check is: find; then `up-to-date`, `preparing`, or hand over. From electron-up
 electron-updater looks at a cancelled download only when the next bytes come in, and closing the connections of its session ends requests over HTTP/2 but not over HTTP/1.1 (which a proxy or an antivirus may bring about). Then every later attempt would end in "already in progress" until the app is started again. So `autoUpdater.httpExecutor.createRequest` is wrapped:
 
 - every part of an answer that arrives counts as a sign of life. electron-updater's `download-progress` is not enough: it says nothing where an answer does not tell its length;
-- `end(error)` ends every open request, and whoever waits for one is given the error.
+- `end(error)` ends every open request, and whoever waits for one is given the error. electron-updater does not listen to an answer with a status of 400 or more, so the wrapper listens to the errors of every answer itself. Otherwise such an error would stop the app.
 
 ### What the user sees
 
@@ -113,7 +113,7 @@ electron-updater looks at a cancelled download only when the next bytes come in,
 
 What an update status does to the page becomes one pure function, tested with sequences and not only single states:
 
-- A notice of an update check is marked as one. It goes away as soon as a new check is asked for. While it is on screen it follows what the app finds out by itself: another answer takes its place, and an offer takes it away. Only that a check of the app's own could not reach GitHub changes nothing. Other notices are left alone.
+- A notice of an update check is marked as one. It goes away as soon as a new check is asked for. While it is on screen it follows what the app finds out by itself: another answer takes its place, and an offer takes it away. Only that a check of the app's own could not reach GitHub changes nothing. (One that did reach it and found a version that will not get its files any more is told, as "being prepared" would be untrue from then on.) Other notices are left alone.
 - An answer that comes in before `checking` belongs to a check that ended in the moment the button was pressed. The player's own check still gets its answer.
 - `up-to-date`, `preparing` and `error` with reason `check` take an earlier offer off the page. Only a failed download or installation stays while a retry in the background cannot reach GitHub.
 

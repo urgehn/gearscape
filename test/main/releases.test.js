@@ -265,6 +265,8 @@ describe('a version that has been incomplete for more than six hours', () => {
     ['its installer has another size', { ...files, [EXE]: Buffer.alloc(7) }],
   ])('makes the check fail when %s', async (what, given) => {
     await expect(beta(hubWith(given))).rejects.toThrow(/2\.4\.2-beta\.14/);
+    // Not to be taken for a GitHub that cannot be reached.
+    await expect(beta(hubWith(given))).rejects.toMatchObject({ unfit: true });
   });
 
   it('does not hide one that is being published', async () => {

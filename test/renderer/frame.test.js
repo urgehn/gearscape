@@ -851,6 +851,17 @@ describe('the page and the updater', () => {
     expect([app.notice(), app.tone()]).toEqual([words, 'ok']);
   });
 
+  // GitHub was reached, and what was being prepared never became an update.
+  it.each([[{ state: 'preparing', version: '2.4.2' }], [{ state: 'up-to-date' }]])('an answer on screen goes when GearScape finds that it does not hold (%j)', (first) => {
+    const app = page();
+    app.ask();
+    app.hears({ state: 'checking' }, first, { ...failedCheck, unfit: true });
+    expect([app.notice(), app.tone()]).toEqual([UNREACHABLE, 'error']);
+    const quiet = page();
+    quiet.hears({ ...failedCheck, unfit: true });
+    expect(quiet.notice()).toBeNull();
+  });
+
   // The button is pressed in the moment a check of GearScape's own ends.
   it('an answer that crosses the question is not the answer to it', () => {
     const app = page();

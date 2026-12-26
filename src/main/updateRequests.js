@@ -12,6 +12,9 @@ export function watchRequests(executor, onData) {
     const request = createRequest.call(this, options, (response) => {
       open.set(request, response);
       response.once('close', () => open.delete(request));
+      // electron-updater turns away from an answer with a status of 400 or more without listening to it. An
+      // error nobody listens for would stop the whole app.
+      response.on('error', () => {});
       callback(response);
       // Only now, because an answer starts to flow with its first listener.
       response.on('data', onData);
