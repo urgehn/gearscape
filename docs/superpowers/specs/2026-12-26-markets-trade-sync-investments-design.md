@@ -151,9 +151,10 @@ A trade keeps the market it was made in. Changing the account's market changes n
 
 New folder `ge-notes`, one file per account and month, `<account>.<yyyy-mm>.jsonl`. Lines are only ever added:
 
-- the first sight of a session, of a world, of a save or of a file: every filled slot, the account and its name, the world, the experience, whose save it was taken for;
+- a whole line at the first sight of a session, of a world or of a file, and every hour: every filled slot, the account and its name, the world, the part of the map, the experience in total and in each skill;
 - a change: the slots that changed and those that became empty, with the time of the snapshot before, so that a fill lies between two known times;
-- every ten minutes without a change: that GearScape was still watching.
+- every ten minutes without a change, and at the end of a session: that GearScape was still watching;
+- whose save it was taken for, once that is settled, and by whom: the hiscores, a guess, or the player.
 
 All items are noted, not gear alone. Nothing is matched, summed or concluded here. A torn line at the end costs that line. A snapshot that says nothing new writes nothing.
 
@@ -166,7 +167,7 @@ Notes become offers with running totals, and a fill is the difference between tw
 1. An offer is never followed from one market period or life into another. One whose readings lie on both sides is cut there.
 2. What was filled when last seen counts, in the period it was seen in. The rest is "outcome not seen", neither traded nor cancelled.
 3. More filled after a crossing than before it: the extra is unsettled until the player says which market it was.
-4. A finished or cancelled offer that comes back with the same numbers is the same offer when the whole Grand Exchange looked empty for at most 30 seconds, as it does after a login. Where another slot stayed filled, or later, it is a new one. Where GearScape was closed in between, it is counted once and marked.
+4. A finished or cancelled offer that comes back with the same numbers within 30 seconds is the same offer when something says that the exchange only looked empty: a login, or an offer still running that vanished with it. Without such a sign it is a new one, since collecting an offer and giving the same order again looks the same and happens more often. Where GearScape was closed in between, it is counted once and marked.
 5. A changed price or total in a running offer is marked as doubtful until it is known what "Modify offer" does to the running totals.
 6. An entry of RuneLite's history is first held against every offer of the same side and item that was not seen to end, across a crossing too. If it can contain what was counted, it is that offer, and only the difference is new. If it may be one of several, nothing is added and the player is asked.
 7. An entry from before 4 November 2026 is main. A later one is main when the account is. For the rest there is one question for all of them together.
@@ -308,7 +309,7 @@ Recording comes first, because what is not noted now can never be made up later.
 | RuneLite or the exporter changes format | Both folders, schema check as today, a status line that says so, the notes keep what they have |
 | A false reset or transfer | Never concluded, always the player's word, can be undone |
 | Figures in Bank change when positions take over | Old and new worked out side by side in tests on made-up books; differences explained in the release text |
-| The notes grow | About 100 bytes a change, at most one line a snapshot, files by month |
+| The notes grow | About 150 bytes a change and 1,100 for a whole line, at most one line a snapshot, files by month. Heavy flipping makes about 60 KB an hour, 400 KB at the very most. |
 | Where the world numbers come from | Read by hand at each release from the public world list, written down as facts, source and date documented |
 | The price service's terms | Not confirmed for commercial use; the sources and their terms are written down |
 
@@ -323,7 +324,7 @@ Recording comes first, because what is not noted now can never be made up later.
 
 **Recording (release 1)**
 1. With the plugin's files in the old folder, in the new one, or in both with either newer, the newest snapshot of each player is used, and an unchanged file is not read again.
-2. A finished offer that stands there again after the whole Grand Exchange looked empty for up to 30 seconds is one purchase. The same order given again later, beside another filled slot, or seen to begin anew, is two.
+2. A finished offer that stands there again after a login that showed the whole Grand Exchange empty for up to 30 seconds is one purchase. The same order given again after the first was collected is two.
 3. From the notes alone the state of every slot at every snapshot can be worked out again, exactly: with restarts, changes of world, gaps, a full disk and a torn last line.
 4. A snapshot without news writes nothing. A failed write loses no quantity and no gp.
 
@@ -370,6 +371,6 @@ Recording comes first, because what is not noted now can never be made up later.
 - Pools have a place. One pool per item turned a losing flip into a gain of 45,000 gp in a run.
 - A question about a reset opens a stretch of its own. Without that, a run showed a gain of 727,273 gp that never happened.
 - The market question ships with the withholding, "known before 4 November" is read from RuneLite's history, since GearScape itself keeps no such date, and Death's Office is told by the map, not by one number.
-- A finished offer that comes back is the same for 30 seconds, not for ever.
+- A finished offer that comes back is the same for 30 seconds after a login, not for ever.
 - Scenarios, alerts, results per year and holes in the history were missing or only named.
 - Recording and the folder fix moved to the front, older trades no longer wait for Hardcore accounts, and the checked list of updates comes with the outlook.
