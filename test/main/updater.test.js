@@ -1,5 +1,6 @@
 // The updates of the app (main/updater.js), with stand-ins for GitHub and electron-updater. The same
 // with the real electron-updater is in updateFlow.test.js.
+import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createUpdater } from '../../src/main/updater.js';
 
@@ -32,6 +33,7 @@ function fakeAutoUpdater() {
     closed: 0,
     finds: 'update-available', // or 'update-not-available', 'error', 'nothing' (no event), 'silence' (no answer either)
     netSession: { closeAllConnections: async () => { fake.closed += 1; } },
+    httpExecutor: { createRequest: (options, callback) => Object.assign(new EventEmitter(), { answer: callback, abort: vi.fn() }) },
     set channel(value) { this._channel = value; this.allowDowngrade = true; },
     get channel() { return this._channel; },
     setFeedURL(options) { this.feed = options; },
@@ -411,18 +413,58 @@ describe('a download that fails', () => {
     expect(app.last()).toEqual({ state: 'downloaded', version: NEW });
   });
 
-  it('is one that shows no progress for ten minutes: its connections are closed', async () => {
+  // electron-updater asks for something, and its answer is read by nobody but the watch on it.
+  function request() {
+    const asked = fake.httpExecutor.createRequest({}, () => {});
+    const failedWith = vi.fn();
+    asked.on('error', failedWith);
+    return { asked, failedWith, response: Object.assign(new EventEmitter(), { destroy: vi.fn() }) };
+  }
+
+  it('is one of which nothing arrives for ten minutes: its request is ended and its connections are closed', async () => {
     const app = build([ready()]);
     await check(app);
-    await pass(9 * MINUTE);
-    fake.fire('download-progress', { percent: 1 });
-    await pass(9 * MINUTE);
-    expect(app.last()).toEqual({ state: 'downloading', percent: 1 });
-    await pass(MINUTE);
+    const { asked, failedWith } = request();
+    await pass(10 * MINUTE - 1);
+    expect(app.last()).toEqual({ state: 'update-available', version: NEW });
+    await pass(1);
     expect(app.last()).toEqual(failed);
     expect([fake.cancelled, fake.closed]).toEqual([1, 1]);
+    expect(asked.abort).toHaveBeenCalledOnce();
+    expect(String(failedWith.mock.calls[0][0])).toContain('Nothing came in for 10 minutes');
     await pass(5 * MINUTE);
     expect(fake.checks).toBe(2);
+  });
+
+  // electron-updater tells no progress where the answer does not say how long it is.
+  it('is none as long as something arrives, also without a word on its progress', async () => {
+    const app = build([ready()]);
+    await check(app);
+    const { asked, response } = request();
+    asked.answer(response);
+    for (let i = 0; i < 5; i += 1) {
+      await pass(9 * MINUTE);
+      response.emit('data', Buffer.from('x'));
+    }
+    await pass(10 * MINUTE - 1);
+    expect(app.last()).toEqual({ state: 'update-available', version: NEW });
+    await pass(1);
+    expect(app.last()).toEqual(failed);
+    expect(response.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('gets no new time from what arrives when it is over', async () => {
+    const app = build([ready()]);
+    await check(app);
+    const { asked, response } = request();
+    asked.answer(response);
+    fake.fire('error', new Error('x'));
+    response.emit('data', Buffer.from('x'));
+    await pass(4 * MINUTE);
+    await downloaded(app);
+    response.emit('data', Buffer.from('x'));
+    await pass(60 * MINUTE);
+    expect(app.last()).toEqual({ state: 'downloaded', version: NEW });
   });
 
   it('is none once it is ready: a later error changes nothing, nor does time', async () => {

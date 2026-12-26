@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHttp } from '../../src/main/http.js';
 import { createReleases } from '../../src/main/releases.js';
 import { createUpdater } from '../../src/main/updater.js';
@@ -117,6 +117,7 @@ function installedApp() {
     whenReady: async () => {}, quit() {}, relaunch() {}, onQuit() {},
   });
   autoUpdater.httpExecutor = new NodeExecutor();
+  Object.defineProperty(autoUpdater, 'netSession', { value: { closeAllConnections: async () => {} } });
   const said = [];
   const log = (...words) => said.push(words.join(' '));
   autoUpdater.logger = { info: log, warn: log, error: log, debug: log };
@@ -151,7 +152,7 @@ function installedApp() {
   };
   const ENDS = ['up-to-date', 'preparing', 'downloaded', 'error'];
   return {
-    updater, statuses, said, started, kept, reaches,
+    autoUpdater, updater, statuses, said, started, kept, reaches,
     check: () => { const from = statuses.length; updater.checkNow(); return reaches(ENDS, from); },
     // The states in their order, each once however often it is told in a row.
     states: () => statuses.map(({ state }) => state).filter((state, i, all) => state !== all[i - 1]),
@@ -197,6 +198,24 @@ describe('a complete release', () => {
     hub.releases.unshift({ version: '2.4.2-beta.15' });
     expect(await app.check()).toEqual({ state: 'downloaded', version: NEW });
   });
+});
+
+// Versions up to 2.4.2-beta.13 look for updates with electron-updater's own provider for GitHub.
+it('a release in this form is one that the versions before this check can take', async () => {
+  const { autoUpdater, pending } = installedApp();
+  publish(filesOf(NEW, newInstaller));
+  autoUpdater.setFeedURL({ provider: 'github', owner: 'o', repo: 'r' });
+  autoUpdater.channel = 'beta';
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.allowPrerelease = true;
+  const done = new Promise((resolve, reject) => { autoUpdater.on('update-downloaded', resolve).on('error', reject); });
+  const { downloadPromise } = await autoUpdater.checkForUpdates();
+  await downloadPromise;
+  const { version, downloadedFile } = await done;
+  expect(version).toBe(NEW);
+  expect(readFileSync(downloadedFile).equals(newInstaller)).toBe(true);
+  expect(pending()).toContain(EXE);
+  expect(downloads()).toHaveLength(1);
 });
 
 it('nothing newer: up to date, with one request', async () => {
@@ -259,6 +278,49 @@ describe('GitHub in trouble', () => {
     expect(await app.check()).toMatchObject({ state: 'error', reason: 'download' });
     hub.breaks = () => null;
     expect(await app.check()).toEqual({ state: 'downloaded', version: NEW });
+    await app.updater.install();
+    expect(app.started[0].bytes.equals(newInstaller)).toBe(true);
+  });
+});
+
+// electron-updater notices no such thing itself, and starts no other download until the dead one has ended.
+describe('a connection that goes silent', () => {
+  const MINUTE = 60 * 1000;
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it.each([
+    ['before the block map', (req) => req.url.endsWith('.blockmap'), () => {}],
+    ['before the installer', (req) => req.url.endsWith('.exe'), () => {}],
+    ['in the middle of the installer', (req) => req.url.endsWith('.exe'), (res) => { res.writeHead(206, { 'content-length': BLOCK * 3 }); res.write(newInstaller.subarray(BLOCK * 5, BLOCK * 6)); }],
+  ])('%s: the download is given up, and the next one goes through', async (when, isIt, begin) => {
+    const app = installedApp();
+    publish(filesOf(NEW, newInstaller));
+    // The looks of the finder are answered, what electron-updater asks for after them is not.
+    let gone;
+    const silent = new Promise((resolve) => {
+      hub.breaks = (req, res) => {
+        if (!app.states().includes('update-available') || !isIt(req)) return null;
+        gone ??= new Promise((closed) => { res.on('close', closed); });
+        begin(res);
+        resolve();
+        return res;
+      };
+    });
+    app.updater.checkNow();
+    await silent;
+    // In small steps: the requests of the next check have 20 seconds, and time that is left over is taken from them.
+    let minutes = 0;
+    for (; app.statuses.at(-1).state !== 'error' && minutes < 30; minutes += 1 / 6) await vi.advanceTimersByTimeAsync(MINUTE / 6);
+    expect(minutes).toBeGreaterThan(9);
+    expect(app.statuses.at(-1)).toMatchObject({ state: 'error', reason: 'download' });
+    await gone;
+
+    hub.breaks = () => null;
+    const from = app.statuses.length;
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    expect(await app.reaches(['downloaded', 'error'], from)).toEqual({ state: 'downloaded', version: NEW });
+    expect(app.said.join('\n')).not.toContain('already in progress');
     await app.updater.install();
     expect(app.started[0].bytes.equals(newInstaller)).toBe(true);
   });

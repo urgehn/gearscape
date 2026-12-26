@@ -19,11 +19,12 @@
 
 import { compareVersions } from '../shared/versionOrder.js';
 import { updateProviderFor } from './updateProvider.js';
+import { watchRequests } from './updateRequests.js';
 
 const MINUTE = 60 * 1000;
 const FIRST_CHECK = 10 * 1000; // after the start, so the first view is not held up
 const REGULAR_CHECK = 6 * 60 * MINUTE;
-// How long a check may take, and how long a download may go without a sign of life. electron-updater
+// How long a check may take, and how long a download may go without a byte coming in. electron-updater
 // has a time limit of its own for requests, which does not work inside Electron.
 const CHECK_LIMIT = 2 * MINUTE;
 const STALL_LIMIT = 10 * MINUTE;
@@ -133,12 +134,20 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
     clearTimeout(stallLimit);
     stallLimit = setTimeout(() => {
       const { cancel } = offer;
-      downloadFailed(new Error(`Nothing came in for ${STALL_LIMIT / MINUTE} minutes`));
-      // The download has to end before the next one can begin, and it does not notice a dead connection.
+      const error = new Error(`Nothing came in for ${STALL_LIMIT / MINUTE} minutes`);
+      downloadFailed(error);
+      // The download has to end before the next one can begin. Cancelled first, so that electron-updater does
+      // not go on to the whole installer. The next one gets new connections, as those of this one may be dead.
       cancel();
+      requests.end(error);
       Promise.resolve(autoUpdater.netSession?.closeAllConnections()).catch((error) => logger.error('The connections of the download could not be closed:', error));
     }, STALL_LIMIT);
   }
+
+  // Every byte that comes in is a sign of life. 'download-progress' is none for some answers.
+  const requests = watchRequests(autoUpdater.httpExecutor, () => {
+    if (offer !== null && !offer.downloaded) watchForStall();
+  });
 
   // Assigning autoUpdater.channel has a side effect: it turns allowDowngrade on. So the channel is
   // set FIRST, then the safety flags are forced: never downgrade, and prereleases only on the beta
@@ -169,7 +178,6 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
       if (offer === null || offer.downloaded) return;
       const percent = Number(info?.percent);
       say('downloading', { percent: Number.isFinite(percent) ? Math.floor(percent) : 0 });
-      watchForStall();
     });
     autoUpdater.on('update-downloaded', (info) => {
       if (offer === null || offer.downloaded) return;
