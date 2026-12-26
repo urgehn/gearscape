@@ -80,20 +80,43 @@ It prices everything the wiki has a price for, groups your gear by slot, and tel
 piece is worth and where it is — worn, in your bank, in your inventory. Handy for seeing what
 you've got sitting around.
 
+It also tells you whether a piece was worth buying. Type in what you paid, or let GearScape note it
+when you buy gear on the Grand Exchange while it's running, and you see what it has gained or lost
+since, and what you made on gear you sold. It notes which days you wear your gear or bring it to a
+fight, so a valuable piece it hasn't seen in use for a month stands out. Premium adds how prices
+moved over the last 30 days, a price chart for each item, which bosses need it, and a word on
+whether to keep it or have another look.
+
+It can only note what it sees: nothing on mobile, and nothing while RuneLite or GearScape is closed. A
+purchase it missed you add by hand. Ironman accounts see value and use, and nothing about buying or
+selling.
+
 ![Bank](docs/screenshots/bank.png)
+
+![An item in Bank](docs/screenshots/bank-item.png)
 
 ## Free and paid
 
 Most of GearScape is free, and the free part is genuinely useful on its own:
 
 - Connect your account and see every boss's readiness.
-- Your account overview and your bank value.
-- The full boss helper on five bosses to try it properly: **Giant Mole, General Graardor,
-  Dagannoth Rex, Sarachnis and Zulrah**.
+- Your account overview and progress, your Slayer task with its setup, and skilling.
+- Your bank: what your gear is worth, what you paid for it, and which of it you use.
+- The full boss helper on five bosses to try it properly, with the way there: **Giant Mole, General
+  Graardor, Dagannoth Rex, Sarachnis and Zulrah**.
 
-The paid version is a one-time **$7** and unlocks the boss helper on every boss, the **Upgrades**
-view that tells you what in your bank to equip next for the biggest jump, and a handful of extra
-themes. Buy a key on [Gumroad](https://urge.gumroad.com/l/gearscape), paste it into Settings, and
+The paid version is a one-time **$7** and unlocks:
+
+- The boss helper on every boss, with the way there, and the glow on the gear you already have on you.
+- The **Upgrades** view, which tells you what in your bank to equip next for the biggest jump.
+- **GE Trading**: what to flip on the Grand Exchange, your trades and their profit, and alerts. It isn't
+  shown for ironmen.
+- The rest of Bank: how prices moved over 30 days, price charts, your purchases from My Trades, which
+  bosses need your gear, what may be worth selling, and alerts when a price moves or valuable gear
+  isn't seen in use.
+- Five more themes.
+
+Buy a key on [Gumroad](https://urge.gumroad.com/l/gearscape), paste it into Settings, and
 that's it — no account, no subscription.
 
 ## Updates
@@ -106,10 +129,32 @@ and stable updates in Settings.
 ## What it reads, and what it doesn't
 
 GearScape reads the exporter's files from your own machine and talks to only a few hosts, all
-over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki) and the hiscores, to build setups
-and read levels; GitHub, to check for a newer release; and Gumroad, to check a license key. It
-doesn't talk to the game, it never logs in anywhere as you, and your account data never leaves
-your computer.
+over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki), for setups, item data, pictures and
+Grand Exchange prices, with premium the earlier prices too; the hiscores, to look up your levels by
+your name; GitHub, to check for a newer release and as a second source for the wiki's item data; and
+Gumroad, to check a license key. It doesn't talk to the game, it never logs in anywhere as you, and
+apart from that name your account data never leaves your computer.
+
+From the exporter's file, Bank reads your bank, inventory, worn gear and storage, your Grand Exchange
+offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved
+setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a
+beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank.
+
+What it keeps about your gear is in `%APPDATA%\GearScape` on your computer, with a file for each account:
+
+- `portfolio`: what you paid and sold for, the offers it saw for gear and when, and what you marked. It holds
+  5,000 offers for each account. When it's full, the oldest gear you bought and sold again goes first, and
+  what you earned on it no longer counts in "Earned by selling".
+- `gear-use`: the days you wore a piece or had it in a fight, only the days, never times or places. It also
+  has when GearScape first saw each piece, when it was gone, since when it's been in your bank, the days
+  GearScape could look, and what an alert told you and when. To keep a League or beta world apart from your
+  own save, it has your total experience, your experience in each skill and the day it was last seen, and
+  that other save's total and day. You can turn the days off under Limits at the bottom of Bank. With the
+  days turned off, only the experience and what alerts told you are still noted. What's there already stays.
+- `trades`: what you wrote down in GE Trading.
+
+To delete any of it, close GearScape, then delete the folder, or an account's file in it and the `.bak`
+file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.
 
 ## Install
 

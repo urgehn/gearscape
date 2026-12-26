@@ -22,9 +22,10 @@ import path from 'node:path';
 import { createTrades } from '../src/main/trades.js';
 import { isEntryPoint } from './release-contract.mjs';
 import { versionInAsar } from './update-check/asar.mjs';
+import { GEAR_FOLDERS, changedFiles, gearFiles, gearShown, plantGear, playedOn } from './update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
 import { openPage } from './update-check/page.mjs';
-import { changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
+import { CHANGES, askedArguments, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
 import { createReport, markdown, trail } from './update-check/report.mjs';
 import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersion, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
 import { sleep, until } from './update-check/wait.mjs';
@@ -54,11 +55,14 @@ export const CHECKS = Object.freeze([
   { id: 'up-to-date', what: 'The built-in updater of the new version says it is up to date' },
   { id: 'views', what: 'Every view of the new version opens without an error' },
   { id: 'shown', what: 'The new version hands its page the accounts and settings of before' },
+  { id: 'gear-made', what: 'The new version makes the files of purchases and of used gear once there is something for them' },
+  { id: 'gear-read', what: 'The new version shows the purchases and the days of use it finds in the profile' },
   { id: 'check-button', what: '"Check for updates" in Settings answers "You\'re up to date."' },
   { id: 'accounts', what: 'The files of the accounts hold every value of before the update' },
   { id: 'settings', what: 'The settings hold every value of before the update' },
   { id: 'watchlist', what: 'The watchlist of GE Trading is what it was' },
   { id: 'trades', what: 'The recorded trades of GE Trading are what they were' },
+  { id: 'gear-kept', what: 'The files of purchases and of used gear that were there before the update are the same byte for byte' },
   { id: 'wiki-data', what: 'The downloaded wiki data is still there' },
   { id: 'noted', what: 'The app has noted which version it was updated from' },
   { id: 'smoke', what: 'The installed new version passes its own smoke run, with the paid views open' },
@@ -190,7 +194,7 @@ async function steps({ env, out, report, started }) {
   });
 
   const seeded = await seedProfile({ profile, smokeProfile, updateChannel: channel });
-  const [accountId] = seeded.accountIds;
+  const [accountId, otherId] = seeded.accountIds;
 
   let app;
   await report.need('install', async () => {
@@ -215,27 +219,36 @@ async function steps({ env, out, report, started }) {
     return `it shows "${shown}"`;
   });
 
-  const accountFile = Object.entries(readProfile(profile)).find(([name, value]) => name.startsWith('accounts/') && value?.id === accountId)[0];
-  const bridge = await old.page.evaluate('Object.keys(window.gearscape)');
-  const changes = changesFor(bridge);
-  const recordsTrades = await old.page.evaluate("typeof window.gearscape.geTrading?.trades === 'function'");
-  await report.check('old-writes', async () => {
+  const fileOf = (id) => Object.entries(readProfile(profile)).find(([name, value]) => name.startsWith('accounts/') && value?.id === id)[0];
+  const accountFile = fileOf(accountId);
+  // An account has a file of the same name in every folder.
+  const bookFile = accountFile.replace('accounts/', 'portfolio/');
+  const useFile = accountFile.replace('accounts/', 'gear-use/');
+
+  // Asks for `changes` as the page of the app does, and waits until all of them are on the disk.
+  async function store(page, changes) {
     for (const { in: place, calls } of changes) {
       for (const [name, args] of calls) {
-        const given = (place === 'account' ? [...args, accountId] : args).map((value) => JSON.stringify(value)).join(', ');
-        await old.page.evaluate(`window.gearscape.${name}(${given})`);
+        const given = askedArguments(place, args, accountId).map((value) => JSON.stringify(value)).join(', ');
+        const answer = await page.evaluate(`window.gearscape.${name}(${given})`);
+        if (typeof answer?.error === 'string') throw new Error(`${name} was refused: ${answer.error}`);
       }
     }
     let missing = [];
     const stored = () => {
-      const now = readProfile(profile);
-      const held = { settings: now['settings.json'], account: now[accountFile]?.manual };
-      missing = changes.flatMap(({ in: place, expected }) => differences(expected, held[place]));
+      const held = readProfile(profile);
+      const places = { settings: held['settings.json'], account: held[accountFile]?.manual, portfolio: held[bookFile] };
+      missing = changes.flatMap(({ in: place, expected }) => differences(expected, places[place]));
       return missing.length === 0;
     };
     await until('the changes to be on the disk', 20 * SECOND, stored).catch(() => insist(missing.map((what) => `not on the disk: ${what}`)));
     return `${changes.reduce((sum, { calls }) => sum + calls.length, 0)} calls of the page, read back from the disk: ${changes.map(({ id }) => id).join(', ')}`;
-  });
+  }
+
+  const bridge = await old.page.evaluate('Object.keys(window.gearscape)');
+  const changes = changesFor(bridge);
+  const recordsTrades = await old.page.evaluate("typeof window.gearscape.geTrading?.trades === 'function'");
+  await report.check('old-writes', () => store(old.page, changes));
 
   await report.need('found', async () => {
     let how = 'by its own check after the start';
@@ -263,6 +276,11 @@ async function steps({ env, out, report, started }) {
     if (done.state !== 'downloaded' || done.version !== expect) throw new Error(`the updater ended with ${done.state} ${done.version ?? ''}`.trim());
     return `${done.version}, ${Math.round((done.at - old.startedAt) / SECOND)} s after the start`;
   });
+
+  // The second account gets purchases and days of use while the old version runs. It is not on screen, so a version that
+  // knows such files leaves them alone, as one that does not.
+  const other = readProfile(profile)[fileOf(otherId)];
+  const planted = await plantGear(profile, { account: other, smokeProfile });
 
   // From here on the old version changes nothing any more: what is on the disk now is what the
   // new version has to keep.
@@ -328,6 +346,9 @@ async function steps({ env, out, report, started }) {
     await endAll(app.exe);
   }
 
+  // From now on the first account is being played, as far as the app can tell. What it wears is seen for the first time.
+  const game = playedOn(env.USERPROFILE, before[accountFile]);
+  game.write();
   let now;
   await report.need('new-version', async () => {
     now = await startApp({ exe: app.exe, env: cleanEnv, log: file('new-version.log') });
@@ -385,6 +406,30 @@ async function steps({ env, out, report, started }) {
     return `${list.length} accounts, "${active.account.rsn}" shown, with its bank, levels, quests, marks and advice, and ${Object.keys(wasSettings).length} settings`;
   });
 
+  await report.check('gear-made', async () => {
+    const isNew = changes.every(({ in: place }) => place !== 'portfolio');
+    // Every view was opened by now, Bank too. Only the days of use are written by themselves.
+    const expected = [useFile, ...(isNew ? [] : [bookFile])];
+    const early = Object.keys(gearFiles(profile)).filter((name) => !Object.hasOwn(planted, name) && !expected.some((file) => name.startsWith(file)));
+    insist(early.map((name) => `${name} was there before anything was written down`));
+    if (isNew) await store(now.page, CHANGES.filter(({ in: place }) => place === 'portfolio'));
+    // The newest snapshot of an account waits until the hiscores were asked for it. The game goes on writing meanwhile, as it
+    // does for a player, so that one of now is there once they were.
+    await until(`a day of use in ${useFile}`, 3 * MINUTE, () => {
+      if (readProfile(profile)[useFile]?.days.length > 0) return true;
+      game.write();
+      return false;
+    }, 5 * SECOND);
+    return `${isNew ? `${bookFile} with a purchase and a mark, ` : ''}${useFile} with the gear a snapshot showed`;
+  });
+
+  await report.check('gear-read', async () => {
+    const [book, use] = GEAR_FOLDERS.map((folder) => JSON.parse(planted[fileOf(otherId).replace('accounts', folder)]));
+    const wanted = { accountId: otherId, days: use.days.length, prices: book.entries.filter(({ itemId }) => itemId === 6585).map(({ price }) => price) };
+    insist(differences(wanted, await gearShown(now.page, { accountId: otherId, back: accountId, item: 'amulet of fury' })));
+    return `${wanted.days} days of use, and an Amulet of fury bought for ${wanted.prices[0]}`;
+  });
+
   await report.check('check-button', async () => {
     await openView(now.page, 'settings');
     await now.page.click('[data-action="check-update"]');
@@ -433,6 +478,11 @@ async function steps({ env, out, report, started }) {
       return `${trades.length} trades with every buy and sale`;
     });
   }
+
+  await report.check('gear-kept', () => {
+    insist([...changedFiles(planted, gearFiles(profile)), ...lost.filter((text) => GEAR_FOLDERS.some((folder) => text.startsWith(`${folder}/`)))]);
+    return Object.keys(planted).join(', ');
+  });
 
   await report.check('noted', () => {
     const { installed } = left['settings.json'];

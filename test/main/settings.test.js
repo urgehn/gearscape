@@ -43,6 +43,10 @@ const DEFAULTS = {
   },
   tradingAlerts: { enabled: false, minutes: 30, minProfit: 0, minRoi: 0, minConfidence: 'medium', minVolume: 0 },
   tradingIntroSeen: false,
+  portfolio: {
+    watch: true, minValue: 1000000, idleDays: 30, moveShare: 0.15, moveGp: 1000000,
+    alerts: false, alertRise: true, alertDrop: true, alertUnused: true,
+  },
 };
 
 let dir;
@@ -1028,5 +1032,42 @@ describe('trading alerts and the introduction', () => {
     expect(await settings.load()).toEqual({ ...older, tradingAlerts, tradingIntroSeen });
     await settings.set({ tradingIntroSeen: true });
     expect(await readFromDisk()).toEqual({ ...older, tradingAlerts, tradingIntroSeen: true });
+  });
+});
+
+describe('the settings of the portfolio', () => {
+  const PORTFOLIO = {
+    watch: false, minValue: 500000, idleDays: 60, moveShare: 0.1, moveGp: 250000,
+    alerts: true, alertRise: false, alertDrop: true, alertUnused: false,
+  };
+
+  it('saves a valid bundle, drops stray keys and reads it back', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    const result = await settings.set({ portfolio: { ...PORTFOLIO, extra: 1 } });
+    expect(result.portfolio).toEqual(PORTFOLIO);
+    expect(Object.isFrozen(result.portfolio)).toBe(true);
+    expect((await readFromDisk()).portfolio).toEqual(PORTFOLIO);
+    await expect(createSettings(file).load()).resolves.toMatchObject({ portfolio: PORTFOLIO });
+  });
+
+  it.each([
+    ['null', null],
+    ['a part of a bundle', { watch: false }],
+    ['days the page does not offer', { ...PORTFOLIO, idleDays: 31 }],
+    ['a value below nothing', { ...PORTFOLIO, minValue: -1 }],
+  ])('refuses %s and keeps the stored one', async (_label, bad) => {
+    const settings = createSettings(file);
+    await settings.load();
+    await settings.set({ portfolio: PORTFOLIO });
+    expect((await settings.set({ portfolio: bad })).portfolio).toEqual(PORTFOLIO);
+    expect((await readFromDisk()).portfolio).toEqual(PORTFOLIO);
+  });
+
+  it('leaves the settings of the version before untouched', async () => {
+    const { portfolio, ...older } = { ...DEFAULTS, tradingPrefs: { ...DEFAULTS.tradingPrefs, budget: 123 } };
+    await fs.writeFile(file, JSON.stringify(older));
+    const settings = createSettings(file);
+    expect(await settings.load()).toEqual({ ...older, portfolio });
   });
 });

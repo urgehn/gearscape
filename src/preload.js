@@ -159,6 +159,23 @@ contextBridge.exposeInMainWorld('gearscape', {
     // Shows one alert as a trade alert looks. → { shown }, or as get().
     testAlert: call(CHANNELS.tradingTestAlert),
   },
+  // What the gear of the active account cost, how its price moved and whether it is used.
+  portfolio: {
+    // → the PortfolioView of shared/portfolio/view.js | null. 'portfolio-checked' says when more of it is there.
+    get: call(CHANNELS.portfolioGet),
+    // One item of it, or one that was sold. payload: { key }, as in the view. → portfolioItem() of the same file | null.
+    item: callWith(CHANNELS.portfolioItem),
+    // What RuneLite shows now is the main save of that account. payload: { accountId } → { ok: true } | { error: 'not-now' } | null.
+    ownSave: callWith(CHANNELS.portfolioOwnSave),
+    // Each change names the account it is for: { accountId, … }. → { ok: true } | { error: code } | { ironman: true } |
+    // null when another account is in use. record: { side: 'buy' | 'sell', itemId, quantity, price, day }, day
+    // 'YYYY-MM-DD' or null; remove: { id }; count: { id, counted: 'auto' | 'yes' | 'no' };
+    // mark: { itemId, keep?, cost?: 'drop' | 'forgotten' | null }, what is left out staying as it was.
+    record: callWith(CHANNELS.portfolioRecord),
+    remove: callWith(CHANNELS.portfolioRemove),
+    count: callWith(CHANNELS.portfolioCount),
+    mark: callWith(CHANNELS.portfolioMark),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),
@@ -181,8 +198,8 @@ contextBridge.exposeInMainWorld('gearscape', {
   },
 
   // event: 'account-changed' | 'sync-status' | 'data-status' | 'slayer-task-changed' |
-  // 'progress-completed' | 'update-available' | 'update-status'. Returns a function that ends the
-  // subscription.
+  // 'progress-completed' | 'update-available' | 'update-status' | 'trading-checked' | 'trading-open' |
+  // 'portfolio-checked' | 'portfolio-open'. Returns a function that ends the subscription.
   on(event, callback) {
     const channel = eventChannel(event);
     // A misspelt event name would otherwise be a subscription that never fires.

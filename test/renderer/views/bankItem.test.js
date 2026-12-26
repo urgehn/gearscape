@@ -1,0 +1,516 @@
+// The page of one item in the Bank view: its figures, what a sale brings, its price chart, its use, the records of what was
+// bought and sold with the ones that may be the same, the form that adds one, and the assessment.
+import { describe, expect, it } from 'vitest';
+import { toString } from '../../../src/renderer/html.js';
+import bank from '../../../src/renderer/views/bank.js';
+import { addEntry, emptyBook, setCounted } from '../../../src/shared/portfolio/book.js';
+import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
+import { DAY, NOW, count } from './samples.js';
+import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf } from './portfolioSamples.js';
+
+const draw = (page, state = {}) => toString(bank.render(page, { now: NOW, gear: page.item.key, ...state }));
+const render = (key, over, state = {}) => draw(gearPage(key, over), state);
+// The page with what the main process may say of its cost, or of a sale, put in.
+const with_ = (key, { cost = {}, sale = {} }, over) => {
+  const page = gearPage(key, over);
+  const { item } = page;
+  return { ...page, item: { ...item, cost: { ...item.cost, ...cost }, sale: item.sale === null ? null : { ...item.sale, ...sale } } };
+};
+const withUse = (key, use) => {
+  const page = gearPage(key);
+  return { ...page, item: { ...page.item, use: { ...page.item.use, ...use } } };
+};
+const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
+const card = (markup, className) => markup.match(new RegExp(`<section class="card ${className}">([\\s\\S]*?)</section>`))?.[1] ?? null;
+const textOf = (markup, className) => plain(card(markup, className) ?? '');
+const figures = (markup) => Object.fromEntries([...markup.matchAll(/<div class="stat-label">([^<]*)<\/div><div class="stat-val[^"]*">([\s\S]*?)<\/div><div class="stat-sub">([\s\S]*?)<\/div><\/div>/g)].map(([, label, value, sub]) => [label, [plain(value), plain(sub)]]));
+const records = (markup) => [...markup.matchAll(/<li class="gear-record[^"]*">([\s\S]*?)<\/li>/g)].map((match) => match[1]);
+
+// The whip, bought once: written down, and seen in the Grand Exchange at 1.21M too.
+const offered = (price, over = {}) => ({ ...bookOf(['buy', WHIP, 1, 1_200_000, ago(6)]), offers: [{ ...offerOf(WHIP, 1, price, ago(6)), inSlot: false }], ...over });
+
+describe('the page of an item', () => {
+  it('stands in place of the list, with the way back in the title', () => {
+    const page = gearPage('ghrazi rapier');
+    const markup = render('ghrazi rapier');
+    expect(markup).not.toContain('id="bank-slots"');
+    expect(markup).toContain('<h2 class="gear-page-name" id="gear-page" tabindex="-1">Ghrazi rapier</h2>');
+    expect(bank.crumb(page, { gear: 'ghrazi rapier' })).toEqual({ label: 'Ghrazi rapier', back: 'gear-back' });
+    expect(bank.crumb(page, {})).toBeNull();
+    expect(toString(bank.render(page, { now: NOW }))).toContain('id="bank-slots"');
+    // An answer of the item that was open before is not shown under the new one.
+    expect(toString(bank.render(page, { now: NOW, gear: 'abyssal whip' }))).toContain('id="bank-slots"');
+  });
+
+  it('says under the name where it is and how it is used, with the badge of the assessment', () => {
+    expect(textOf(render('ghrazi rapier'), 'gear-head')).toBe('Ghrazi rapier You often bring it to a fight Inventory Keep this');
+    expect(textOf(render('berserker ring'), 'gear-head')).toBe('Berserker ring Consider selling Not seen in use for 37 days Bank Keep this');
+    expect(textOf(render('dragon claws'), 'gear-head')).toContain('Review Not seen in use for 36 days');
+  });
+
+  it('has the assessment before its use and its records, and says each thing once', () => {
+    const parts = (markup) => [...markup.matchAll(/class="(?:card |stats-grid )(gear-[a-z-]+)"/g)].map((match) => match[1]);
+    expect(parts(render('ghrazi rapier'))).toEqual(['gear-head', 'gear-stats', 'gear-chart-card', 'gear-sale', 'gear-short', 'gear-use-card', 'gear-records-card']);
+    // Without premium it is a line on what premium adds, which stays at the end.
+    expect(parts(render('ghrazi rapier', { access: 'free' }))).toEqual(['gear-head', 'gear-stats', 'gear-use-card', 'gear-records-card', 'gear-short']);
+    expect(parts(render('abyssal whip', { access: 'ironman' }))).toEqual(['gear-head', 'gear-stats', 'gear-use-card']);
+    expect(parts(render('armadyl crossbow'))).toEqual(['gear-head', 'gear-stats', 'gear-chart-card', 'gear-records-card']);
+    expect(count(render('berserker ring'), 'Not seen in use for 37 days')).toBe(1);
+  });
+
+  it('has the figures, each saying what it is of', () => {
+    expect(figures(render('ghrazi rapier'))).toEqual({
+      'Worth now': ['100M', 'Estimate, prices from 2 min ago'], 'You paid': ['98M', 'My Trades'], 'Since bought': ['+2M +2%', 'Estimate, before tax'], '30 days': ['0 0%', 'Market price'],
+    });
+    expect(figures(render('dragon claws'))).toEqual({
+      'Worth now': ['80M', '40M each. Estimate, prices from 2 min ago'], 'You paid': ['50M', 'Known for 1 of 2'], 'Since bought': ['-10M -20%', 'Estimate for 1 of 2, before tax'], '30 days': ['0 0%', 'Market price, for all 2'],
+    });
+    expect(figures(render('dragon claws', { access: 'free' }))).not.toHaveProperty('30 days');
+    expect(figures(render('ghrazi rapier', { access: 'free' }))).toMatchObject({ 'You paid': ['Unknown', 'Recorded in My Trades'] });
+  });
+
+  it('say of the change since bought why it is not known, and ask for no price that was refused or cannot be given', () => {
+    const bought = (key, over) => figures(render(key, over))['Since bought'];
+    expect(figures(render('dragon scimitar'))['You paid']).toEqual(['Not bought', 'You said so']);
+    expect(bought('dragon scimitar')).toEqual(['Unknown', "You didn't buy it"]);
+    // Nobody trades the gloves, so no purchase of them can be written down.
+    expect(bought('barrows gloves')).toEqual(['Unknown', 'Needs a market price']);
+    expect(bought('abyssal whip', { latest: null, past: null })).toEqual(['Unknown', 'Needs a market price']);
+    expect(bought('dragon pickaxe')).toEqual(['Unknown', 'Needs a purchase price']);
+  });
+
+  it('have the age of the prices under what it is worth, for everyone, marked as old from a day on', () => {
+    const nine = { bank: { pricesAt: NOW - 9 * DAY } };
+    for (const access of ['premium', 'free', 'ironman']) {
+      expect(figures(render('abyssal whip', { access }))['Worth now'], access).toEqual(['1.5M', 'Estimate, prices from 2 min ago']);
+      expect(render('abyssal whip', { access, ...nine }), access).toContain('<div class="stat-sub">Estimate, <span class="gear-age is-old">prices from 9 d ago</span></div>');
+    }
+    const priced = { ...prices, 11785: { low: 34 * M, high: 34 * M, lowTime: NOW / 1000, highTime: NOW / 1000 } };
+    expect(figures(render('armadyl crossbow', { latest: priced }))['Price now']).toEqual(['34M', 'Prices from 2 min ago']);
+    expect(figures(render('barrows gloves'))['Worth now']).toEqual(['Unknown', 'No market price is known']);
+  });
+
+  it('say of the prices of 30 days ago that they are on their way, or could not be had', () => {
+    const month = (state) => figures(render('ghrazi rapier', { past: null, states: { month: state, needs: 'ready' } }))['30 days'];
+    expect(month('waiting')).toEqual(['Loading', 'The prices of 30 days ago']);
+    expect(month('failed')).toEqual(['Unknown', 'The old prices could not be loaded']);
+  });
+
+  it('have what selling some of it earned, where some was sold', () => {
+    const earned = (cost) => figures(draw(with_('dragon arrow', { cost })))['Earned by selling'];
+    expect(figures(render('ghrazi rapier'))).not.toHaveProperty('Earned by selling');
+    expect(earned({ realized: 1_250_000, soldUnknown: 0 })).toEqual(['+1.25M', 'After tax']);
+    expect(earned({ realized: -400_000, soldUnknown: 0 })).toEqual(['-400K', 'After tax']);
+    expect(earned({ realized: 1_250_000, soldUnknown: 500 })).toEqual(['+1.25M', 'After tax. 500 more sold, cost unknown']);
+    expect(earned({ realized: null, soldUnknown: 500 })).toEqual(['Unknown', '500 sold, cost unknown']);
+    // Bought at 1,850 each: 2,000 and 500, of which 500 were sold for 2,000 each. The tax is 2%, 40 gp.
+    const sold = { book: bookOf(['buy', ARROW, 2500, 1_850, ago(20)], ['sell', ARROW, 500, 2_000, ago(5)]) };
+    expect(figures(render('dragon arrow', sold))['Earned by selling']).toEqual(['+55K', 'After tax']);
+    expect(figures(render('dragon arrow', { ...sold, access: 'ironman' }))).not.toHaveProperty('Earned by selling');
+  });
+
+  // Two bought at 40M and 80M, one of them sold for 42M, and the other gone without a word: 42M less 840K of tax, against 60M.
+  it('say beside what selling earned that the missing ones count in what it cost', () => {
+    const earned = (...entries) => figures(render('dragon claws', { held: { bank: [[WHIP]], inventory: [], equipment: [] }, book: bookOf(...entries) }))['Earned by selling'];
+    const both = [['buy', CLAWS, 1, 80 * M, ago(30)], ['buy', CLAWS, 1, 40 * M, ago(20)]];
+    const MISSING = 'The cost is the average of all you bought, missing ones too';
+    expect(earned(...both, ['sell', CLAWS, 1, 42 * M, ago(5)])).toEqual(['-18.8M', `After tax. ${MISSING}`]);
+    expect(earned(...both, ['sell', CLAWS, 1, 42 * M, ago(5)], ['sell', CLAWS, 1, 42 * M, ago(4)])).toEqual(['-37.7M', 'After tax']);
+    // Nothing was sold, so nothing was earned that could be put right.
+    expect(earned(...both)).toBeUndefined();
+    expect(figures(draw(with_('dragon arrow', { cost: { realized: 1_250_000, soldUnknown: 500, unaccounted: 3 } })))['Earned by selling']).toEqual(['+1.25M', `After tax. 500 more sold, cost unknown. ${MISSING}`]);
+  });
+
+  it('says what selling one brings, what buying it back costs and what that loses, and promises nothing', () => {
+    expect(textOf(render('ghrazi rapier'), 'gear-sale')).toBe(
+      'If you sell it now You get about 97M GE tax 1.98M Against what you paid -980K -1% Buying it back 101M Changing your mind costs 3.98M (3.9%) The last one sold 2 h ago. An estimate after tax, not a promise.',
+    );
+    expect(card(render('ghrazi rapier', { access: 'free' }), 'gear-sale')).toBeNull();
+    expect(textOf(render('barrows gloves'), 'gear-sale')).toBe('');
+  });
+
+  it('says what a sale brings against what was paid, a gain in green and a loss in red however small, and nothing where that is not known', () => {
+    const against = (sale) => card(draw(with_('ghrazi rapier', { sale })), 'gear-sale').match(/Against what you paid<\/span> <span class="gear-change ([\w-]+)"/)?.[1] ?? null;
+    expect(against({ gain: { gp: 12_000_000, share: 0.12 } })).toBe('is-up');
+    expect(against({ gain: { gp: -980_000, share: -0.01 } })).toBe('is-down');
+    expect(against({ gain: { gp: -1_000, share: -0.00001 } })).toBe('is-down');
+    expect(against({ gain: { gp: 0, share: 0 } })).toBe('is-flat');
+    expect(against({ gain: null })).toBeNull();
+    // The pickaxe has no purchase price.
+    expect(textOf(render('dragon pickaxe'), 'gear-sale')).not.toContain('Against');
+  });
+
+  it('warns on every account when the bank is old, as the list does', () => {
+    const OLD = '<div class="note-box">Your bank was last read 5 d ago. What you see may be out of date: open your bank in RuneLite.</div>';
+    for (const access of ['premium', 'free', 'ironman']) {
+      for (const key of ['dragon claws', 'dragon scimitar']) {
+        expect(count(render(key, { access, readAgo: OLD_BANK }), OLD), `${access} ${key}`).toBe(1);
+        expect(render(key, { access }), `${access} ${key}`).not.toContain('What you see may be out of date');
+      }
+    }
+  });
+
+  // Gear that is only there would else read as if GearScape were about to note its use.
+  it('says on every account that RuneLite shows another save, with the way to correct a guess, as the list does', () => {
+    const elsewhere = (access, otherSave, state) => {
+      const page = gearPage('dragon claws', { access });
+      return draw({ ...page, watch: { ...page.watch, otherSave } }, state);
+    };
+    for (const access of ['premium', 'free', 'ironman']) {
+      expect(count(elsewhere(access, 'told'), 'What RuneLite shows now looks like another save of this name'), access).toBe(1);
+      expect(elsewhere(access, 'told'), access).not.toContain('gear-own-save');
+      expect(elsewhere(access, 'guessed'), access).toContain('id="gear-own-save" data-action="gear-own-save"');
+      expect(elsewhere(access, false), access).not.toContain('another save of this name');
+    }
+    const refused = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
+    for (const otherSave of ['guessed', false]) expect(count(elsewhere('premium', otherSave, refused), 'role="alert"'), String(otherSave)).toBe(1);
+    // How far the noting has come is said on the list alone.
+    const page = gearPage('dragon claws', { settings: { ...PORTFOLIO_DEFAULTS, watch: false } });
+    expect(draw(page)).not.toContain('gear-watch-line');
+  });
+
+  it('says of an old bank once that it is, in the notice and not in the assessment again', () => {
+    const over = { readAgo: 9 * DAY };
+    expect(gearPage('dragon claws', over).item.advice.missing).toContain('Your bank was last read 9 days ago.');
+    expect(count(plain(render('dragon claws', over)), 'Your bank was last read')).toBe(1);
+    expect(textOf(render('dragon claws', over), 'gear-short')).toContain('What GearScape does not know GearScape knows of no RuneLite setup with it.');
+  });
+
+  it('of an ironman has its value and its use alone', () => {
+    const text = plain(render('abyssal whip', { access: 'ironman' }));
+    expect(text).toContain('Worn now');
+    expect(figures(render('abyssal whip', { access: 'ironman' }))).toEqual({ 'Worth now': ['1.5M', 'Estimate, prices from 2 min ago'] });
+    expect(text.toLowerCase()).not.toMatch(/paid|bought|purchase|sell|sold|sale|premium|keep/);
+  });
+});
+
+describe('its use', () => {
+  it('keeps worn, brought to a fight and lying in the bank apart, with the days GearScape watched', () => {
+    const whip = textOf(render('abyssal whip'), 'gear-use-card');
+    expect(whip).toContain('Last worn Today');
+    expect(whip).toContain('Days worn 21 of 41 watched');
+    const rapier = textOf(render('ghrazi rapier'), 'gear-use-card');
+    expect(rapier).toContain('Last worn Not seen yet');
+    expect(rapier).toContain('Last in a fight Yesterday');
+    expect(rapier).toContain('Days in a fight 13 of 41 with a fight');
+    expect(rapier).toContain('First seen 2 Sep');
+  });
+
+  it('says on how many readings of the bank in a row it lay there', () => {
+    const inBank = (use) => textOf(draw(withUse('berserker ring', use)), 'gear-use-card').match(/In your bank (.*?)(?= What needs it|$)/)?.[1] ?? null;
+    expect(inBank({ bankedSince: ago(12), bankReads: 9 })).toBe('On all 9 days it was read since 30 Sep');
+    expect(inBank({ bankedSince: ago(1), bankReads: 2 })).toBe('On both days it was read since 11 Oct');
+    expect(inBank({ bankedSince: ago(1), bankReads: 1 })).toBe('When it was read on 11 Oct');
+    // Worn or carried when the bank was last read, or never seen in it.
+    expect(inBank({ bankedSince: null, bankReads: 0 })).toBeNull();
+    expect(textOf(render('abyssal whip', { access: 'ironman' }), 'gear-use-card')).not.toContain('In your bank');
+  });
+
+  it('says in a whole sentence why it is not known', () => {
+    const MADE_FOR = "It's made for the Wilderness, and GearScape doesn't look there.";
+    expect(textOf(render('webweaver bow', { access: 'free' }), 'gear-use-card')).toContain(MADE_FOR);
+    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-use-card')).toContain('GearScape could not read the days you used your gear.');
+    // The assessment right above has it already, as its line or among what is missing; of two copies it speaks of the spare one.
+    expect(count(plain(render('webweaver bow')), MADE_FOR)).toBe(1);
+    const early = { use: useOf({ [RING]: { first: ago(3) } }) };
+    expect(count(plain(render('berserker ring', early)), "It can't say more before")).toBe(1);
+    expect(textOf(render('webweaver bow', { held: { bank: [[WEBWEAVER, 2]] } }), 'gear-use-card')).toContain(MADE_FOR);
+  });
+
+  it('names what needs it from this bank, the setups it is in and where GearScape did not look', () => {
+    const rapier = textOf(render('ghrazi rapier'), 'gear-use-card');
+    expect(rapier).toContain('Vorkath your focus');
+    expect(rapier).toContain('Zulrah brought along');
+    expect(rapier).toContain('Only bosses and Slayer are looked at, not the Wilderness, skilling, clues or quests.');
+    expect(textOf(render('berserker ring'), 'gear-use-card')).toContain('What needs it Nothing GearScape checked would use it from your bank.');
+  });
+
+  it('names the RuneLite setups it is in once, here where there is no assessment that does', () => {
+    const setups = [{ name: 'Barrows', ids: [GLOVES, RAPIER] }, { name: 'Zulrah', ids: [GLOVES] }];
+    expect(textOf(render('barrows gloves', { setups }), 'gear-use-card')).toContain('In your RuneLite setups "Barrows", "Zulrah".');
+    expect(textOf(render('ghrazi rapier', { setups }), 'gear-short')).toContain('It\'s in your RuneLite setup "Barrows".');
+    expect(textOf(render('ghrazi rapier', { setups }), 'gear-use-card')).not.toContain('Barrows');
+  });
+
+  it('says while the needs are worked out, checked again, or could not be had', () => {
+    const needs = (state, map = null) => textOf(render('berserker ring', { needs: map, states: { month: 'ready', needs: state } }), 'gear-use-card');
+    expect(needs('waiting')).toContain('Working out which bosses need it.');
+    expect(needs('renewing', new Map())).toContain('Checking again which bosses need it.');
+    expect(needs('renewing', new Map())).not.toContain('Nothing GearScape checked');
+    expect(needs('failed')).toContain('It could not be worked out which bosses need it.');
+    expect(textOf(render('berserker ring', { access: 'free' }), 'gear-use-card')).not.toMatch(/boss/);
+  });
+});
+
+describe('its purchases and sales', () => {
+  it('are listed with their day, amount and source', () => {
+    const [scythe] = records(render('scythe of vitur')).map(plain);
+    expect(scythe).toBe('12 Sep Bought 1 for 450M My Trades');
+    const [arrows] = records(render('dragon arrow')).map(plain);
+    expect(arrows).toBe('6 Oct Bought 2,000 for 1.85K each 3.7M in all Seen in the Grand Exchange Leave out');
+    const undated = records(render('abyssal whip', { book: bookOf(['buy', WHIP, 1, 1_200_000, null]) }));
+    expect(plain(undated[0])).toBe('No date Bought 1 for 1.2M You added it Remove');
+    expect(undated[0]).toMatch(/id="gear-remove-e1" data-action="gear-remove" data-id="e1"/);
+  });
+
+  it('in two places are shown as the same purchase, which can be counted separately or left out', () => {
+    const [first, second] = records(render('abyssal whip', { book: offered(1_210_000) }));
+    const offer = [first, second].find((row) => row.includes('Grand Exchange'));
+    expect(plain(offer)).toContain('The same purchase as the one you added, counted once.');
+    expect(offer).toContain('data-action="gear-count" data-id="o1" data-counted="yes"');
+    expect(offer).toContain('data-action="gear-count" data-id="o1" data-counted="no"');
+    expect(plain(offer)).toMatch(/Count separately Leave out$/);
+  });
+
+  it('that lie further apart are asked about', () => {
+    const offer = records(render('abyssal whip', { book: offered(1_400_000) })).find((row) => row.includes('Grand Exchange'));
+    expect(plain(offer)).toContain('Is this the one you added?');
+    expect(offer).toMatch(/data-counted="no"[^>]*>Yes, count it once</);
+    expect(offer).toMatch(/data-counted="yes"[^>]*>No, count both</);
+  });
+
+  it('that were counted separately or left out say so, with the way back', () => {
+    for (const [counted, text] of [['yes', 'Counted separately.'], ['no', 'Left out.']]) {
+      const book = setCounted(offered(1_210_000), 'o1', counted).book;
+      const offer = records(render('abyssal whip', { book })).find((row) => row.includes('Grand Exchange'));
+      expect(plain(offer)).toContain(text);
+      expect(offer).toMatch(/data-id="o1" data-counted="auto"[^>]*>Undo</);
+    }
+  });
+
+  it('written down here and in My Trades are one, told on the row that was typed', () => {
+    const over = { book: bookOf(['buy', RAPIER, 1, 98 * M, ago(25)]), trades: [tradeOf(RAPIER, 1, 98 * M, ago(25))] };
+    const typed = records(render('ghrazi rapier', over)).find((row) => row.includes('You added it'));
+    expect(plain(typed)).toContain('The same purchase as the one in My Trades, counted once.');
+  });
+
+  it('that do not add up to what is there say so', () => {
+    const says = (...entries) => textOf(render('dragon arrow', { book: bookOf(...entries) }), 'gear-records-card');
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)])).toContain("By your records you should have 5,000, but GearScape sees 2,000. The newest ones count. What you have up for sale isn't counted.");
+    // What was sold is not missing: 5,000 bought and 1,000 sold.
+    expect(says(['buy', ARROW, 5000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).toContain('By your records you should have 4,000, but GearScape sees 2,000. The newest ones count.');
+    expect(says(['buy', ARROW, 3000, 1_850, ago(20)], ['sell', ARROW, 1000, 2_000, ago(5)])).not.toContain('By your records');
+    // Two bought and one sold, and none left.
+    const gone = render('armadyl crossbow', { book: bookOf(['buy', 11785, 2, 30 * M, ago(80)], ['sell', 11785, 1, 34 * M, ago(12)]) });
+    expect(textOf(gone, 'gear-records-card')).toContain("By your records you should have 1, but GearScape sees none. What you have up for sale isn't counted.");
+    expect(textOf(render('dragon claws'), 'gear-records-card')).toContain('What you paid is known for 1 of 2.');
+    expect(textOf(render('scythe of vitur', { access: 'free' }), 'gear-records-card')).toContain('You recorded this in My Trades. It counts here with premium.');
+  });
+
+  it('say of what was bought and is not in the bank yet why it does not count', () => {
+    const says = (onTheWay, key = 'dragon arrow') => textOf(draw(with_(key, { cost: { onTheWay } })), 'gear-records-card');
+    expect(says(500)).toContain("You bought 500 more that weren't in your bank when GearScape last read it, so they don't count here yet.");
+    expect(says(1)).toContain("You bought 1 more that wasn't in your bank when GearScape last read it, so it doesn't count here yet.");
+    expect(says(1, 'armadyl crossbow')).toContain("You bought 1 that wasn't in your bank when GearScape last read it, so it doesn't count here yet.");
+    expect(says(0)).not.toContain('last read it');
+    // 500 more stand in the Grand Exchange, bought today.
+    const standing = { ...BOOK, offers: BOOK.offers.map((offer) => (offer.id === 'o2' ? { ...offer, id: 'o9', done: 500, spent: 900_000, at: NOW, lastAt: NOW, inSlot: true } : offer)), entries: bookOf(['buy', ARROW, 2000, 1_850, ago(6)]).entries };
+    expect(textOf(render('dragon arrow', { book: standing }), 'gear-records-card')).toContain('You bought 500 more');
+  });
+
+  // One was sold before, and nobody knows what it had cost. The price typed after that is of the two that are there.
+  it('give the price typed for what is there to that, not to what was sold before', () => {
+    const sold = bookOf(['sell', CLAWS, 1, 45 * M, ago(22)]);
+    const { book } = addEntry(sold, { side: 'buy', itemId: CLAWS, quantity: 2, price: 40 * M, day: null, ofOwned: 2 }, { now: NOW, id: 'e2' });
+    const page = render('dragon claws', { book });
+    expect(figures(page)['You paid']).toEqual(['80M', '40M each']);
+    expect(figures(page)['Earned by selling']).toEqual(['Unknown', '1 sold, cost unknown']);
+    expect(textOf(page, 'gear-records-card')).not.toMatch(/What you paid is known for|No purchase price yet|By your records/);
+  });
+
+  it('can be said not to be there: a drop, or a price nobody remembers', () => {
+    const pickaxe = card(render('dragon pickaxe'), 'gear-records-card');
+    expect(pickaxe).toContain('id="gear-mark-drop" data-action="gear-mark" data-cost="drop"');
+    expect(pickaxe).toContain('id="gear-mark-forgotten" data-action="gear-mark" data-cost="forgotten"');
+    const scimitar = card(render('dragon scimitar'), 'gear-records-card');
+    expect(plain(scimitar)).toContain("You said you didn't buy this.");
+    expect(scimitar).toContain('id="gear-mark-undo" data-action="gear-mark" data-cost=""');
+  });
+});
+
+describe('the form for a purchase or a sale', () => {
+  const field = (markup, id) => markup.match(new RegExp(`<input [^>]*id="${id}"[^>]*>`))?.[0] ?? null;
+
+  it('begins with a purchase of the copies whose price is not known', () => {
+    const markup = render('dragon claws');
+    expect(markup).toMatch(/id="gear-side-buy" data-action="gear-side" data-side="buy" aria-pressed="true"/);
+    expect(field(markup, 'gear-quantity')).toContain('value="1"');
+    expect(field(render('dragon arrow', { book: emptyBook() }), 'gear-quantity')).toContain('value="2000"');
+    expect(field(markup, 'gear-day')).toContain('placeholder="5 Sep 2026"');
+  });
+
+  it('begins with a sale of one: how many have no price says nothing of how many were sold', () => {
+    const sale = { gearDrafts: { 'dragon arrow': { side: 'sell' } } };
+    expect(field(render('dragon arrow', { book: emptyBook() }, sale), 'gear-quantity')).toContain('value="1"');
+  });
+
+  // A date field of the browser says nothing of a day that is half typed, so the page could not give it back.
+  it('has fields of text alone, which keep what is half typed when the page is drawn anew', () => {
+    const markup = render('dragon claws', {}, { gearDrafts: { 'dragon claws': { quantity: '1,', price: '41.', day: '5 Se' } } });
+    for (const [id, value] of [['gear-quantity', '1,'], ['gear-each', '41.'], ['gear-day', '5 Se']]) {
+      expect(field(markup, id)).toContain('type="text"');
+      expect(field(markup, id)).toContain(`value="${value}"`);
+    }
+  });
+
+  it('keeps what was typed through a reload, and reads it back', () => {
+    const gearDrafts = { 'dragon claws': { side: 'sell', quantity: '2', price: '41.5m', day: 'yesterday', undated: false } };
+    const markup = render('dragon claws', {}, { gearDrafts });
+    expect(field(markup, 'gear-each')).toContain('value="41.5m"');
+    expect(field(markup, 'gear-day')).toContain('value="yesterday"');
+    expect(plain(markup.match(/id="gear-read"[^>]*>([\s\S]*?)<\/span>/)[1])).toBe('Sold 2 for 41,500,000 gp each, 83M in all, on 11 Oct 2026');
+    // What is typed for one item is not shown for another.
+    expect(field(render('abyssal whip', {}, { gearDrafts }), 'gear-each')).toContain('value=""');
+  });
+
+  it('says at the field what is wrong with it', () => {
+    const state = (field_, code) => ({ gearProblem: { key: 'dragon claws', field: field_, code } });
+    const at = (markup, id) => markup.match(new RegExp(`<label class="gear-field">[^<]*<input [^>]*id="${id}"[\\s\\S]*?</label>`))[0];
+    expect(plain(at(render('dragon claws', {}, state('quantity', 'bad-quantity')), 'gear-quantity'))).toContain('Type how many as a whole number of 1 or more.');
+    const price = render('dragon claws', {}, state('price', 'bad-price'));
+    expect(at(price, 'gear-each')).toContain('role="alert"');
+    expect(count(price, '1.2m and 850k work too.')).toBe(1);
+    expect(plain(at(render('dragon claws', {}, state('day', 'no-day')), 'gear-day'))).toContain("Type the day, or tick that you don't remember it.");
+    expect(plain(at(render('dragon claws', {}, state('day', 'bad-day')), 'gear-day'))).toContain('Type the day like 5 Sep 2026.');
+    const form = plain(render('dragon claws', {}, state('form', 'no-data')));
+    expect(form).toContain('The list of traded items has not been downloaded yet.');
+    // A problem with another item is not this one's.
+    expect(render('abyssal whip', {}, state('form', 'no-data'))).not.toContain('role="alert"');
+  });
+
+  it('asks for no day that is not remembered', () => {
+    const markup = render('dragon claws', {}, { gearDrafts: { 'dragon claws': { undated: true } } });
+    expect(field(markup, 'gear-undated')).toContain(' checked');
+    expect(field(markup, 'gear-day')).toContain(' disabled');
+  });
+
+  it('is not there for gear without a market price, for records that cannot be read, or for an ironman', () => {
+    expect(field(render('barrows gloves'), 'gear-each')).toBeNull();
+    expect(plain(render('barrows gloves'))).toContain('No market price is known for it, so there is nothing to record.');
+    // What was bought and sold before was traded, whatever its price is today.
+    const sold = plain(render('armadyl crossbow'));
+    expect(sold).toContain('Sold 1 for 34M');
+    expect(sold).toContain('Add a purchase or a sale');
+    expect(sold).not.toContain('nothing to record');
+    expect(field(render('abyssal whip', { book: null, unread: ['book'] }), 'gear-each')).toBeNull();
+    expect(field(render('abyssal whip', { access: 'ironman' }), 'gear-each')).toBeNull();
+    // Without any prices that is no property of the gear.
+    expect(field(render('barrows gloves', { latest: null, past: null }), 'gear-each')).not.toBeNull();
+  });
+});
+
+describe('its price chart', () => {
+  const chart = (key, series, over) => render(key, over, { gearChart: { key, id: 1, lookback: '30d', series } });
+
+  it('has its periods, and says that it is loading', () => {
+    const markup = chart('ghrazi rapier', undefined);
+    expect(markup).toMatch(/class="btn btn-sm btn-primary" id="gear-range-30d" data-action="gear-range" data-lookback="30d" aria-pressed="true"/);
+    expect([...markup.matchAll(/data-lookback="(\w+)"/g)].map((match) => match[1])).toEqual(['30d', '6m', '1y']);
+    expect(plain(markup)).toContain('Loading the chart.');
+    expect(plain(render('ghrazi rapier'))).toContain('Choose a period to load the chart.');
+  });
+
+  it('has the purchases on it with the average paid', () => {
+    const markup = chart('ghrazi rapier', seriesOf(29, 95 * M, 100 * M));
+    expect(markup).toContain('getrade-paid-label');
+    expect(count(markup, 'class="getrade-bought"')).toBe(1);
+    expect(markup).not.toContain('The chart goes back to');
+  });
+
+  it('marks no sale, and no purchase that was left out or stands in another record', () => {
+    const marks = (book) => count(chart('abyssal whip', seriesOf(29, 1_200_000, 1_500_000), { book }), 'class="getrade-bought"');
+    // One was written down, and seen in the Grand Exchange too.
+    expect(marks(offered(1_210_000))).toBe(1);
+    expect(marks(setCounted(offered(1_210_000), 'o1', 'no').book)).toBe(1);
+    expect(marks(setCounted(offered(1_210_000), 'o1', 'yes').book)).toBe(2);
+    expect(marks(bookOf(['buy', WHIP, 1, 1_200_000, ago(6)], ['sell', WHIP, 1, 1_300_000, ago(3)]))).toBe(1);
+  });
+
+  it('says so when it does not go back to the purchase', () => {
+    const markup = chart('berserker ring', seriesOf(29, 2.1 * M, 2 * M));
+    expect(plain(markup)).toContain('The chart goes back to 13 Sep 2026; you bought it before that.');
+    expect(markup).not.toContain('class="getrade-bought"');
+    expect(markup).not.toContain('Bought before the first point');
+  });
+
+  it('of gear without a purchase price tells how the market moved since it was first seen, and calls it that', () => {
+    // The pickaxe was first seen on 2 Sep, when it stood at 2.5M. Now it is worth 3M.
+    const flat = seriesOf(41, 2_500_000, 2_500_000);
+    const series = { ...flat, points: flat.points.map((point) => ({ ...point, avgHighPrice: 2_500_000 })) };
+    expect(plain(chart('dragon pickaxe', series))).toContain('Market price since GearScape first saw it on 2 Sep: +500K +20%. Not what you gained: what you paid is unknown.');
+    expect(plain(chart('ghrazi rapier', series))).not.toContain('Market price since');
+  });
+
+  it('is part of premium', () => {
+    expect(card(render('ghrazi rapier', { access: 'free' }), 'gear-chart-card')).toBeNull();
+    expect(card(render('ghrazi rapier', { access: 'ironman' }), 'gear-chart-card')).toBeNull();
+  });
+});
+
+describe('the assessment', () => {
+  it('has its reasons for and against and what is missing', () => {
+    const markup = render('ghrazi rapier');
+    const short = card(markup, 'gear-short');
+    expect(plain(short)).toMatch(/^In short Keep You often bring it to a fight\./);
+    expect(short).toContain('role="img" aria-label="For keeping it"');
+    expect(card(render('berserker ring'), 'gear-short')).toContain('role="img" aria-label="Against keeping it"');
+    const ring = textOf(render('berserker ring'), 'gear-short');
+    expect(ring).toContain("In short Consider selling Not seen in use lately, and GearScape wouldn't pick it for any boss it checked.");
+    expect(ring).toContain('What GearScape does not know GearScape knows of no RuneLite setup with it.');
+    expect(textOf(render('dragon claws'), 'gear-short')).toContain('Review You can wear one. The other is worth 40M.');
+    // What it brings and how its price moved speak for nothing, and stand in the figures above.
+    expect(ring).not.toMatch(/after tax|before tax|30 days ago/);
+    // Where it did not look is said once, with what needs the item.
+    expect(count(plain(markup), 'Only bosses and Slayer are looked at')).toBe(1);
+  });
+
+  it('is left out for gear that is worth little, with the reason', () => {
+    expect(textOf(render('dragon scimitar'), 'gear-short')).toBe('In short GearScape assesses gear worth 1M or more.');
+    expect(textOf(render('barrows gloves'), 'gear-short')).toBe('In short Without a market price there is nothing to assess.');
+    expect(textOf(render('abyssal whip', { use: null, unread: ['use'] }), 'gear-short')).toBe('In short Without the days you used it GearScape makes no assessment.');
+  });
+
+  it('is one line on what premium adds without it', () => {
+    const markup = render('ghrazi rapier', { access: 'free' });
+    expect(textOf(markup, 'gear-short')).toBe('In short Premium adds the 30-day change, a price chart, what a sale brings, which bosses need it and whether it may be worth selling. How unlocking works');
+    expect(count(plain(markup), 'Premium adds')).toBe(1);
+  });
+});
+
+describe('keeping an item', () => {
+  it('is a switch that says what it does', () => {
+    expect(render('berserker ring')).toMatch(/id="gear-keep" data-action="gear-keep" aria-pressed="false"[^>]*>Keep this</);
+    const book = { ...BOOK, marks: { ...BOOK.marks, [RING]: { keep: true, cost: null } } };
+    const kept = render('berserker ring', { book });
+    expect(kept).toMatch(/id="gear-keep" data-action="gear-keep" aria-pressed="true"/);
+    expect(textOf(kept, 'gear-head')).not.toContain('Consider selling');
+    expect(render('berserker ring', { book: null, unread: ['book'] })).not.toContain('gear-keep');
+  });
+});
+
+describe('gear that is no longer there', () => {
+  it('has its price now, what selling it earned and its records', () => {
+    const markup = render('armadyl crossbow');
+    expect(textOf(markup, 'gear-head')).toContain('No longer in your bank');
+    expect(figures(markup)).toEqual({ 'Price now': ['Unknown', 'No market price is known'], 'Earned by selling': ['+3.32M', 'After tax'] });
+    expect(records(markup).map(plain).map((text) => text.slice(0, 40))).toEqual([expect.stringContaining('30 Sep Sold 1 for 34M'), expect.stringContaining('24 Jul Bought 1 for 30M')]);
+    expect(markup).not.toContain('gear-keep');
+    expect(card(markup, 'gear-short')).toBeNull();
+  });
+
+  it('says a loss as one, and that what a sale earned is unknown where the price paid is', () => {
+    const earned = (...entries) => figures(render('armadyl crossbow', { book: bookOf(...entries) }))['Earned by selling'];
+    // 34M less 680K of tax, against 40M.
+    expect(earned(['buy', 11785, 1, 40 * M, ago(80)], ['sell', 11785, 1, 34 * M, ago(12)])).toEqual(['-6.68M', 'After tax']);
+    expect(earned(['sell', 11785, 1, 34 * M, ago(12)])).toEqual(['Unknown', '1 sold, cost unknown']);
+    expect(earned(['buy', 11785, 1, 40 * M, ago(80)])).toBeUndefined();
+  });
+});
+
+it('takes a long name and the largest amounts', () => {
+  const page = gearPage('dragon claws', { book: bookOf(['buy', CLAWS, 2, 2_147_483_647, ago(3)]) });
+  const markup = toString(bank.render({ ...page, item: { ...page.item, name: `Dragon claws ${'of a very long name '.repeat(6)}` } }, { now: NOW, gear: 'dragon claws' }));
+  expect(figures(markup)['You paid'][0]).toBe('4.29B');
+  expect(figures(markup)['Since bought'][0]).toBe('-4.21B -98.1%');
+});

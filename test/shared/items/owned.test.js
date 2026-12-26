@@ -85,7 +85,9 @@ describe('buildOwnedPool', () => {
       weaker: false,
       bestName: 'Abyssal whip',
       locations: ['bank'],
+      counts: { bank: 1 },
       price: priceOf(4151),
+      priceId: 4151,
     });
     expect(familyOf(pool, 'dragon arrow')).toMatchObject({ slot: 'ammo', qty: 5000, price: priceOf(11212) });
   });
@@ -242,7 +244,9 @@ describe('buildOwnedPool', () => {
         weaker: false,
         bestName: 'Bandos chestplate',
         locations: ['storage'],
+        counts: { storage: 1 },
         price: priceOf(11832),
+        priceId: 11832,
       });
       expect(familyOf(pool, 'abyssal whip').locations).toEqual(['bank']);
       expect(pool.notGear).toEqual({ count: 1 }); // the sharks
@@ -286,7 +290,9 @@ describe('buildOwnedPool', () => {
         weaker: true,
         bestName: 'Scythe of Vitur (Charged)',
         locations: ['bank'],
+        counts: { bank: 1 },
         price: priceOf(22486),
+        priceId: 22486,
       });
     });
 
@@ -347,7 +353,9 @@ describe('buildOwnedPool', () => {
         weaker: false,
         bestName: 'Abyssal tentacle',
         locations: ['bank'],
+        counts: { bank: 1 },
         price: null,
+        priceId: null,
       }]);
       expect(pool.notGear.count).toBe(0);
     });
@@ -395,7 +403,9 @@ describe('buildOwnedPool', () => {
         weaker: false,
         bestName: 'Abyssal whip',
         locations: ['manual'],
+        counts: { manual: 1 },
         price: priceOf(4151),
+        priceId: 4151,
       }]);
       // No container is known, so the GP is unknown and a total would leave it out.
       expect(pool.totalValue).toBeNull();
@@ -433,6 +443,29 @@ describe('buildOwnedPool', () => {
     });
   });
 
+  describe('counts', () => {
+    it('says how many each place holds, over every version of the family', () => {
+      const pool = buildOwnedPool(account({
+        bank: [{ id: 22486, qty: 2 }, { id: 4151, qty: 3 }],
+        inventory: [{ id: 4151, qty: 1 }, { id: 4151, qty: 1 }],
+        equipment: [{ id: 22325, qty: 1 }],
+        storage: [{ id: 22325, qty: 1 }, { id: 22486, qty: 1 }],
+      }), index, data);
+
+      // Of the scythe two uncharged ones in the bank, a charged one worn, and one of each in storage.
+      expect(familyOf(pool, 'scythe of vitur')).toMatchObject({ qty: 5, counts: { bank: 2, equipment: 1, storage: 2 } });
+      expect(familyOf(pool, 'abyssal whip')).toMatchObject({ qty: 5, counts: { bank: 3, inventory: 2 } });
+    });
+
+    // "I own this" says not how many, so what the places hold adds up to the quantity.
+    it('counts a manual entry as none where a place already holds the family, and as one where none does', () => {
+      const pool = buildOwnedPool(account({ bank: [{ id: 22486, qty: 1 }], manual: [22486, 22325, 4151] }), index, data);
+
+      expect(familyOf(pool, 'scythe of vitur')).toMatchObject({ qty: 1, counts: { bank: 1, manual: 0 } });
+      expect(familyOf(pool, 'abyssal whip')).toMatchObject({ qty: 1, counts: { manual: 1 } });
+    });
+  });
+
   describe('price', () => {
     it('falls back through the family when the owned id is not tradeable', () => {
       const pool = buildOwnedPool(account({ bank: [{ id: 22325, qty: 1 }, { id: 12926, qty: 1 }, { id: 25376, qty: 1 }] }), index, data);
@@ -441,6 +474,17 @@ describe('buildOwnedPool', () => {
       expect(familyOf(pool, 'scythe of vitur').price).toBe(priceOf(22486));
       expect(familyOf(pool, 'toxic blowpipe').price).toBe(priceOf(12924));
       expect(familyOf(pool, 'dragon pickaxe').price).toBe(priceOf(11920));
+    });
+
+    // The price can be that of a version that is not held: whoever shows or sells by it has to know which.
+    it('names the id whose price stands, held or not, and none without a price', () => {
+      const bank = [{ id: 22325, qty: 1 }, { id: 22486, qty: 1 }, { id: 12926, qty: 1 }, { id: 7462, qty: 1 }];
+      const pool = buildOwnedPool(account({ bank }), index, data);
+
+      expect(familyOf(pool, 'scythe of vitur')).toMatchObject({ ownedIds: [22325, 22486], priceId: 22486 });
+      expect(familyOf(pool, 'toxic blowpipe')).toMatchObject({ ownedIds: [12926], priceId: 12924 });
+      expect(familyOf(pool, 'barrows gloves')).toMatchObject({ price: null, priceId: null });
+      expect(buildOwnedPool(account({ bank }), index, {}).families.map((family) => family.priceId)).toEqual([null, null, null]);
     });
 
     it('prefers the price of the id that is owned', () => {

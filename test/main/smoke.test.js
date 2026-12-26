@@ -6,8 +6,10 @@ import {
   SMOKE_BOSS_COUNT,
   SMOKE_CA_POINTS,
   SMOKE_DIARY_AREAS,
+  SMOKE_GEAR,
   SMOKE_OPEN_QUESTS,
   SMOKE_PIXEL_PNG,
+  SMOKE_SAVED_SETUP,
   SMOKE_SETTLE_MS,
   SMOKE_SKILL_COUNT,
   SMOKE_STEPS,
@@ -423,6 +425,13 @@ describe('smokeAnswerFile', () => {
     expect(smokeAnswerFile(`${base}/1h`)).toBe('answers/1h.json');
     for (const url of [`${base}/latest`, `${base}/mapping`, `${base}/timeseries?id=5m`, `${base}/5m?timestamp=1`, 'https://example.com/5m', 'no address']) expect(smokeAnswerFile(url), url).toBeNull();
   });
+
+  // Not the file of the hour now: today's prices would then be those of a month ago too, and nothing would have moved.
+  it('names one file of its own for every past hour', () => {
+    const base = 'https://prices.runescape.wiki/api/v2/osrs/1h';
+    for (const seconds of [1795629600, 1795658400]) expect(smokeAnswerFile(`${base}?timestamp=${seconds}`)).toBe('answers/1h-past.json');
+    for (const query of ['?timestamp=', '?timestamp=../x', '?timestamp=1&id=2', '?id=1']) expect(smokeAnswerFile(`${base}${query}`), query).toBeNull();
+  });
 });
 
 describe('smokeRequestRule', () => {
@@ -638,6 +647,26 @@ describe('seededRunProblems', () => {
     groups: [{ key: 'save', entries: [{ id: 25975, name: 'Lightbearer', at: [{ activityId: 'slayer:hellhounds', name: 'Slayer', variantId: 'Hellhounds/Strategies#g0', setup: 'Melee' }, { ...UPGRADE_AT }] }] }],
   });
 
+  // The portfolio of the seeded account, cut down to what the check reads: the view with the gear whose price is
+  // known from each of the three records, what was worn and what was not used, and the pages of the worn item and
+  // of the one that was just bought.
+  const portfolioAnswers = () => {
+    const paid = (source) => ({ cost: { sources: [source] }, use: { state: 'recent' }, month: { gp: 1 } });
+    return {
+      view: {
+        premium: true, unread: [], month: 'ready', needs: 'ready', watch: { state: 'ready' }, look: [{ key: SMOKE_GEAR.idle }],
+        items: {
+          [SMOKE_GEAR.typed]: paid('typed'), [SMOKE_GEAR.trade]: paid('trade'), [SMOKE_GEAR.offer]: paid('offer'),
+          [SMOKE_GEAR.worn]: { ...paid('typed'), use: { state: 'worn' } }, [SMOKE_GEAR.idle]: { ...paid('typed'), use: { state: 'idle' } },
+        },
+      },
+      items: {
+        [SMOKE_GEAR.worn]: { needs: [{ name: 'Boss 0' }], saved: [SMOKE_SAVED_SETUP], history: [] },
+        [SMOKE_GEAR.arriving]: { needs: [], saved: [], history: [{ kind: 'offer' }] },
+      },
+    };
+  };
+
   // Stand-ins for the sync service, the engines and the settings of the app. The engines build
   // a setup in the mode the settings hold at the moment it is asked for, as the real ones do.
   // doctor(view, mode) changes the setup of the Slayer task in one mode before it is answered,
@@ -646,6 +675,7 @@ describe('seededRunProblems', () => {
   // for a boss and the task's for the task.
   // progress(views): changes the progress views before they are answered; page(goalId): the page.
   // upgrades: what the Upgrades page answers; upgradeSetup(view): changes the setup of its boss.
+  // gear(answers): changes the answers of the portfolio before each of them is given.
   function services({
     activeId = ID,
     list = { rows: rows(SMOKE_BOSS_COUNT), errors: 0 },
@@ -661,6 +691,7 @@ describe('seededRunProblems', () => {
     page = null,
     upgrades = upgradesView(),
     upgradeSetup = (view) => view,
+    gear = (answers) => answers,
   } = {}) {
     const views = progress(progressViews());
     const goalPage = page ?? pageOf(views);
@@ -690,6 +721,10 @@ describe('seededRunProblems', () => {
         quests: vi.fn(async () => views.quests),
         diaries: vi.fn(async () => views.diaries),
         combat: vi.fn(async () => views.combat),
+        portfolio: {
+          view: vi.fn(async () => gear(portfolioAnswers()).view),
+          item: vi.fn(async (_accountId, key) => gear(portfolioAnswers()).items[key] ?? null),
+        },
       },
       settings,
       held,
@@ -1008,6 +1043,64 @@ describe('seededRunProblems', () => {
     // The boss opens on the setup the entry names.
     const other = services({ upgradeSetup: (view) => ({ ...view, chosen: { variantId: 'Zulrah/Strategies#g0', by: 'default' } }) });
     expect(await seededRunProblems(other)).toEqual(['the setup of Zulrah was asked for on "Ranged" (Zulrah/Strategies#g1) and came on Zulrah/Strategies#g0']);
+  });
+
+  it('seededRunProblems: says each problem of the portfolio', async () => {
+    const problemsWith = (change) => seededRunProblems(services({ gear: (answers) => { change(answers); return answers; } }));
+
+    const run = services();
+    expect(await seededRunProblems(run)).toEqual([]);
+    expect(run.engines.portfolio.view.mock.calls).toEqual([[ID]]);
+    expect(run.engines.portfolio.item.mock.calls).toEqual([[ID, SMOKE_GEAR.arriving], [ID, SMOKE_GEAR.worn]]);
+
+    expect(await problemsWith((answers) => { answers.view = null; })).toEqual(['the seeded run has no portfolio']);
+    expect(await problemsWith(({ view }) => { view.premium = false; })).toEqual(['the portfolio of the seeded run is not the one with premium']);
+    expect(await problemsWith(({ view }) => { view.unread = ['book', 'use']; })).toEqual(['the portfolio could not read: book, use']);
+    expect(await problemsWith(({ view }) => { view.watch = { state: 'started' }; })).toEqual(['the days of use in the portfolio are started, not ready']);
+    expect(await problemsWith(({ view }) => { view.watch = null; })).toEqual(['the days of use in the portfolio are not known, not ready']);
+    // What was paid, from each of the three records, and how the gear is used.
+    expect(await problemsWith(({ view }) => { view.items[SMOKE_GEAR.trade].cost.sources = []; delete view.items[SMOKE_GEAR.offer]; })).toEqual([
+      'the portfolio does not know what "berserker ring" cost from the trade', 'the portfolio does not know what "ahrim\'s robetop" cost from the offer',
+    ]);
+    expect(await problemsWith(({ view }) => { view.items[SMOKE_GEAR.idle].use = { state: 'unknown' }; view.items[SMOKE_GEAR.worn].use = null; })).toEqual([
+      'the portfolio says of "abyssal whip" that it is not known, not worn', 'the portfolio says of "archers ring" that it is unknown, not idle',
+    ]);
+    expect(await problemsWith(({ view }) => { view.items[SMOKE_GEAR.typed].month = null; })).toEqual(['the portfolio knows no change over 30 days']);
+    expect(await problemsWith(({ view }) => { view.look = []; })).toEqual(['nothing in the portfolio is worth a look']);
+    expect(await problemsWith(({ items }) => { items[SMOKE_GEAR.worn] = { needs: [], saved: null, history: [] }; })).toEqual([
+      'the portfolio names no boss for "abyssal whip"', 'the portfolio does not name the setup "Slayer" of "abyssal whip"',
+    ]);
+  });
+
+  it('seededRunProblems: waits for what the portfolio learns after its first answer, and says what never came', async () => {
+    vi.useFakeTimers();
+    try {
+      // The prices and the needs come in with the third answer, the offer of the snapshot with the fourth.
+      let asked = 0;
+      const slow = services();
+      slow.engines.portfolio.view.mockImplementation(async () => {
+        asked += 1;
+        return { ...portfolioAnswers().view, ...(asked < 3 ? { month: 'waiting', needs: 'renewing' } : {}) };
+      });
+      slow.engines.portfolio.item.mockImplementation(async (_accountId, key) => (key === SMOKE_GEAR.arriving && asked < 4 ? null : portfolioAnswers().items[key]));
+      const found = seededRunProblems(slow);
+      await vi.runAllTimersAsync();
+      expect(await found).toEqual([]);
+      expect(slow.engines.portfolio.view).toHaveBeenCalledTimes(4);
+
+      const never = seededRunProblems(services({ gear: (answers) => {
+        Object.assign(answers.view, { month: 'waiting', needs: 'waiting', look: [] });
+        answers.items[SMOKE_GEAR.arriving].history = [];
+        return answers;
+      } }));
+      await vi.runAllTimersAsync();
+      // Nothing is worth a look before it is known what the bosses need, so that is not said as well.
+      expect(await never).toEqual([
+        'the prices of 30 days ago are waiting, not ready', 'which bosses need the gear is waiting, not ready', 'the offer for "guthan\'s helm" in the snapshot was not seen',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says that the seeded run has no active account', async () => {

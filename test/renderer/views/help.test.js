@@ -1,6 +1,25 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
 import help from '../../../src/renderer/views/help.js';
+
+// The README as running text: without the ends of its lines and its marks for bold text and names.
+const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ').replace(/[*`]/g, '');
+
+// What both say of the files, in the same words.
+const APART = ['in total and in each skill', 'hiscores', 'League', '"This is my main save"'];
+const IN_THE_FILE = [
+  'only the days, never times or places', 'first saw each piece', 'when it was gone', "since when it's been in your bank", 'the days GearScape could look', 'what an alert told you',
+  'your total experience, your experience in each skill and the day it was last seen', "that other save's total and day",
+];
+const STILL_NOTED = ['With the days turned off, only the experience and what alerts told you are still noted', "What's there already stays"];
+const TO_DELETE = ['close GearScape', '.bak', 'Removing an account in GearScape leaves these files'];
+const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
+// The answer to a question, as it is read.
+const answerTo = (markup, question) => {
+  const [, answer] = markup.split(`<summary class="faq-q">${question}</summary><p class="faq-a">`);
+  return answer.slice(0, answer.indexOf('</p>')).replace(/<\/?strong>/g, '');
+};
 
 describe('the Help view', () => {
   const markup = toString(help.render(null, { now: 0 }));
@@ -27,6 +46,55 @@ describe('the Help view', () => {
     expect(markup).toContain('Can I get a refund?');
   });
 
+  // The same as the README says, and as the app does it (shared/licensing/freeTier.js, main/engines.js).
+  it('tells what is free from what is premium', () => {
+    const [, answer] = /what's premium\?<\/summary><p class="faq-a">(.*?)<\/p>/.exec(markup);
+    const [free, premium] = answer.split('Premium adds');
+    for (const text of ['which bosses you\'re ready for', 'skilling', 'what you paid', 'Giant Mole, General Graardor, Dagannoth Rex, Sarachnis and Zulrah']) expect(free).toContain(text);
+    for (const text of ['every other boss', 'Upgrades', 'GE Trading', 'live-gear glow', 'five more themes', '30 days', 'price charts', ALERTS]) expect(premium).toContain(text);
+    expect(readme).toContain(ALERTS);
+  });
+
+  it('says how GearScape knows what was paid and what is used, and what it cannot see', () => {
+    expect(markup).toContain('How does GearScape know what I paid?');
+    const paid = answerTo(markup, 'How does GearScape know what I paid?');
+    expect(paid).toContain('while GearScape is closed isn\'t seen');
+    // The same order again (shared/portfolio/book.js): the slots look empty for a moment after a login.
+    expect(paid).toContain('within a few minutes or after a restart');
+    expect(paid).toContain('taken for the first one');
+    expect(paid).toContain('Add what\'s missing yourself');
+    expect(markup).toContain('How does it know which gear I use?');
+    expect(markup).toContain('nothing is seen on mobile');
+    // How to turn it off, by the words of the page, and what is noted all the same.
+    expect(markup).toContain('"Note which days I use my gear"');
+    expect(markup).toContain('Grand Exchange offers are noted either way');
+  });
+
+  it('says what Bank reads from the plugin, and where the files are', () => {
+    const read = answerTo(markup, 'What does Bank read from RuneLite?');
+    for (const text of ['Account Data Exporter', 'worn gear', 'storage', 'Grand Exchange offers', 'in a fight', 'world', 'saved setups']) expect(read).toContain(text);
+    // What tells a League from the account, and what the player can do where that went wrong, by the words of the page.
+    for (const text of APART) expect(read).toContain(text);
+    // The button corrects what comes. A purchase already noted from the other save is put aside by hand (components/portfolio/history.js).
+    expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
+    expect(markup).toContain('%APPDATA%\\GearScape');
+    for (const folder of ['portfolio', 'gear-use', 'trades']) expect(markup).toContain(`<strong>${folder}</strong>`);
+  });
+
+  // All that the file of the days holds (shared/portfolio/use.js). What tells another save from the account's own, and what an alert told,
+  // is noted whether or not the days are.
+  it('says all that is kept, what the switch leaves on, and how to delete it', () => {
+    const kept = answerTo(markup, 'What does GearScape keep about my gear, and can I delete it?');
+    for (const text of [...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(kept).toContain(text);
+  });
+
+  it('says in the README what it says here of the files, and which hosts are asked for what', () => {
+    for (const text of ['portfolio', 'gear-use', 'trades', '%APPDATA%\\GearScape', ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(readme).toContain(text);
+    for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
+    // Nobody's own folder.
+    for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
+  });
+
   it('carries the Jagex disclaimer verbatim', () => {
     expect(markup).toContain('This content is not endorsed by or affiliated with Jagex.');
   });
@@ -40,8 +108,8 @@ describe('the Help view', () => {
 describe('the Help view header and FAQ', () => {
   const markup = toString(help.render(null, { now: 0 }));
 
-  it('opens with a section header and keeps all ten FAQ items', () => {
+  it('opens with a section header and keeps all fourteen FAQ items', () => {
     expect(markup).toContain('<div class="section-header"><div class="section-title">Help</div><div class="section-desc">');
-    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(10);
+    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(14);
   });
 });

@@ -1,7 +1,8 @@
 // Adapter for the Plugin Hub plugin "Account Data Exporter", which writes one JSON snapshot per
 // account into <runelite dir>/account-data-exporter/ (latest.json and <RSN>.json). This is the only
 // module that knows that format: it checks the schema version and turns a snapshot into a Partial
-// for the account store. It only ever reads; nothing is written inside the RuneLite directory.
+// for the account store, and into what it says of this very moment (`live`), which is not stored.
+// It only ever reads; nothing is written inside the RuneLite directory.
 //
 // What keeps bad data out: only schema major 1 is read; a section the file does not carry produces
 // no section; and a container the plugin has not seen yet (a bank that was never opened) produces
@@ -29,6 +30,21 @@ const STORAGE_CONTAINERS = ['seedVault', 'lootingBag', 'seedBox', 'tackleBox', '
 const AUTO_KILL_KEYS = ['desertLizards', 'gargoyles', 'rockslugs', 'zygomites'];
 const QUEST_STATES = new Set(['NOT_STARTED', 'IN_PROGRESS', 'FINISHED']);
 const DIARY_TIERS = ['easy', 'medium', 'hard', 'elite'];
+// The game's words for a Grand Exchange slot. An empty one the plugin leaves out.
+const OFFER_STATES = new Map([
+  ['BUYING', { side: 'buy', state: 'running' }],
+  ['BOUGHT', { side: 'buy', state: 'finished' }],
+  ['CANCELLED_BUY', { side: 'buy', state: 'cancelled' }],
+  ['SELLING', { side: 'sell', state: 'running' }],
+  ['SOLD', { side: 'sell', state: 'finished' }],
+  ['CANCELLED_SELL', { side: 'sell', state: 'cancelled' }],
+]);
+// The lists of items a saved setup of the plugin "Inventory Setups" is made of.
+const SETUP_LISTS = ['inventory', 'equipment', 'runePouch', 'boltPouch', 'quiver'];
+// Without all of these nothing can be said of a day of use (shared/portfolio/use.js).
+const USE_BLOCKS = ['inventory', 'equipment', 'combat'];
+// A container whose own time is further back than this was not on the player when the snapshot was taken.
+const LIVE_MS = 60_000;
 
 export function exporterDir(runeliteDir) {
   return path.join(runeliteDir, 'account-data-exporter');
@@ -44,6 +60,11 @@ function countOrNull(value) {
 
 function textOrNull(value) {
   return typeof value === 'string' && value !== '' ? value : null;
+}
+
+// For a number that is never 0: 0 stands where the plugin did not have it yet.
+function positiveOrNull(value) {
+  return Number.isInteger(value) && value > 0 ? value : null;
 }
 
 // schemaVersion is a semver string such as "1.3.0"; files from before that scheme carry the integer 1.
@@ -206,6 +227,81 @@ function parseSlayer(slayer) {
   };
 }
 
+// The filled slots of the Grand Exchange. A slot whose offer cannot be read stays in the list, with null for what
+// is not known: left out it would look empty, which ends the offer it held. For the same reason one slot
+// without a number leaves the whole list unknown.
+function parseOffers(grandExchange) {
+  if (!isRecord(grandExchange) || grandExchange.loaded !== true || !Array.isArray(grandExchange.offers)) return null;
+  const { offers } = grandExchange;
+  if (!offers.every((offer) => isRecord(offer) && countOrNull(offer.slot) !== null)) return null;
+  return offers.map((offer) => {
+    const { side, state } = OFFER_STATES.get(offer.state) ?? { side: null, state: null };
+    return {
+      slot: offer.slot,
+      side,
+      itemId: positiveOrNull(offer.itemId),
+      listed: countOrNull(offer.listedPrice),
+      total: countOrNull(offer.totalQuantity),
+      done: countOrNull(offer.completedQuantity),
+      spent: countOrNull(offer.spent),
+      state,
+    };
+  });
+}
+
+// "In combat" is a hit within the last ten seconds, also one of poison while the player talks to a banker. So the
+// target has to be one that can be fought: a player, or something that shows its health.
+function parseFighting(combat) {
+  if (!isRecord(combat) || typeof combat.inCombat !== 'boolean') return null;
+  const { inCombat, target } = combat;
+  return inCombat && isRecord(target) && (target.type === 'player' || target.healthPresent === true);
+}
+
+// The ids in a container, null when it is not known or when the plugin served an older copy of it.
+function liveIds(json, timestamp) {
+  const container = parseContainer(json);
+  if (container === null || timestamp - container.at > LIVE_MS) return null;
+  return container.value.items.map(({ id }) => id);
+}
+
+// The setups saved in RuneLite: each name with every item in it, whatever it is saved for.
+function parseSetups(inventorySetups) {
+  if (!isRecord(inventorySetups) || !Array.isArray(inventorySetups.setups)) return null;
+  return inventorySetups.setups
+    .filter((setup) => isRecord(setup) && textOrNull(setup.name) !== null)
+    .map((setup) => {
+      const listed = SETUP_LISTS.flatMap((list) => (Array.isArray(setup[list]) ? setup[list] : [])).map((item) => item?.id);
+      const more = Array.isArray(setup.additionalItemIds) ? setup.additionalItemIds : [];
+      return { name: setup.name, ids: [...new Set([...listed, ...more])].filter((id) => positiveOrNull(id) !== null) };
+    });
+}
+
+// { [skill]: experience } of the skills whose experience the file says, or null.
+function parseExperience(skills) {
+  const known = Object.entries(parseSkills(skills) ?? {}).filter(([, { xp }]) => xp !== null);
+  return known.length > 0 ? Object.fromEntries(known.map(([name, { xp }]) => [name, xp])) : null;
+}
+
+// What the snapshot says of the moment it was taken, for whoever follows the account from one to the next. It is
+// no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp, skills: the
+// experience in all and in each skill, which tells whose save this is. bankIsLive: whether the file holds the bank as
+// it is. Else there is none, or the plugin's last copy of one, which after a League is the League's. leftOut: which of
+// the blocks a day of use needs are not in the file at all, as they are turned off in the plugin.
+function parseLive(json, timestamp) {
+  return {
+    xp: positiveOrNull(json.totalXp),
+    skills: parseExperience(json.skills),
+    world: positiveOrNull(json.world),
+    offers: parseOffers(json.grandExchange),
+    fighting: parseFighting(json.combat),
+    worn: liveIds(json.equipment, timestamp),
+    carried: liveIds(json.inventory, timestamp),
+    bankIsLive: parseContainer(json.bank) !== null && json.bank.fromCache === false,
+    setups: parseSetups(json.inventorySetups),
+    leftOut: USE_BLOCKS.filter((name) => (json[name] ?? null) === null),
+  };
+}
+
 export function parseExporterSnapshot(json) {
   if (!isRecord(json)) return { ok: false, error: 'invalid' };
 
@@ -242,7 +338,7 @@ export function parseExporterSnapshot(json) {
   const mode = modeFor(json.accountTypeName);
   const partial = mode ? { rsn, mode, modeSource: SOURCE, sections } : { rsn, sections };
 
-  return { ok: true, rsn, loggedIn: json.gameState === 'LOGGED_IN', timestamp, partial };
+  return { ok: true, rsn, loggedIn: json.gameState === 'LOGGED_IN', timestamp, partial, live: parseLive(json, timestamp) };
 }
 
 // readFile opens, reads and closes in one call, so no handle stays open on a file the plugin

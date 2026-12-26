@@ -30,7 +30,7 @@ describe('parseExporterSnapshot: envelope', () => {
     expect(result.rsn).toBe('Test Main');
     expect(result.loggedIn).toBe(true);
     expect(result.timestamp).toBe(1791828000000);
-    expect(Object.keys(result).sort()).toEqual(['loggedIn', 'ok', 'partial', 'rsn', 'timestamp']);
+    expect(Object.keys(result).sort()).toEqual(['live', 'loggedIn', 'ok', 'partial', 'rsn', 'timestamp']);
   });
 
   // Review Focus 2: files written before the plugin moved to semver carry the integer 1.
@@ -690,6 +690,238 @@ describe('parseExporterSnapshot: storage', () => {
     });
     // The bank, the inventory and the worn items stay sections of their own.
     expect(sectionsOf(json).bank.value.items.some((item) => item.id === 5295)).toBe(false);
+  });
+});
+
+// What the snapshot says of this moment, which no account keeps as a section: whose save it is, the Grand
+// Exchange, the fight, and what is on the player right now. Each part is null when the file does not say.
+describe('parseExporterSnapshot: live', () => {
+  const AT = 1791828000000; // of exporter-logged-in.json
+  const liveOf = (patch = {}) => parseExporterSnapshot({ ...fixture('exporter-logged-in'), ...patch }).live;
+
+  it('reads what the fixture holds, and says null of the blocks it does not', () => {
+    expect(liveOf()).toEqual({
+      xp: 29432116,
+      skills: expect.objectContaining({ attack: 2514336, runecraft: 1012, sailing: 0 }),
+      world: 302,
+      offers: null,
+      fighting: null,
+      worn: [10828, 1712, 4587, 1127, 12954, 1079, 7462],
+      carried: [379, 772, 995],
+      bankIsLive: true,
+      setups: null,
+      leftOut: ['combat'],
+    });
+  });
+
+  it('is all null for a file that has none of it', () => {
+    const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT });
+    expect(live).toEqual({
+      xp: null, skills: null, world: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
+      leftOut: ['inventory', 'equipment', 'combat'],
+    });
+  });
+
+  // A block turned off in the plugin's settings is left out of the file. One that has nothing to say yet is there.
+  it('names the blocks a day of use needs that the file does not have', () => {
+    const combat = { inCombat: false };
+    expect(liveOf({ combat }).leftOut).toEqual([]);
+    expect(liveOf({ combat, inventory: undefined }).leftOut).toEqual(['inventory']);
+    // The plugin never writes null, and says that it would mean the same.
+    expect(liveOf({ combat: null, equipment: null }).leftOut).toEqual(['equipment', 'combat']);
+    const notLoaded = { loaded: false, fromCache: false, lastSeenTimestamp: 0, items: [] };
+    expect(liveOf({ combat: {}, inventory: notLoaded, equipment: notLoaded })).toMatchObject({ worn: null, carried: null, fighting: null, leftOut: [] });
+    expect(liveOf({ combat, grandExchange: undefined, inventorySetups: undefined, bank: undefined }).leftOut).toEqual([]);
+  });
+
+  it('gives the experience in each skill by its name in small letters, of those the file says it of', () => {
+    const skills = { Attack: { level: 82, xp: 2514336 }, Slayer: { level: 55 }, Magic: { level: 0, xp: 0 }, Overall: { level: 137, xp: 2514336 }, Sailing: { level: 1, xp: 0 } };
+    expect(liveOf({ skills }).skills).toEqual({ attack: 2514336, sailing: 0 });
+    expect(liveOf({ skills: [] }).skills).toBeNull();
+  });
+
+  // No account is without experience, so nothing at all means that the stats had not arrived yet.
+  it.each([[undefined], [null], [0], [-1], [1.5], ['29432116']])('knows no experience from %j', (totalXp) => {
+    expect(liveOf({ totalXp }).xp).toBeNull();
+  });
+
+  it.each([[undefined], [null], [0], [-1], [302.5], ['302']])('knows no world from %j', (world) => {
+    expect(liveOf({ world }).world).toBeNull();
+  });
+
+  describe('worn and carried', () => {
+    const container = (lastSeenTimestamp, ...ids) => ({
+      loaded: true, fromCache: false, lastSeenTimestamp, items: ids.map((id, slot) => ({ slot, id, quantity: 1 })),
+    });
+
+    it('are null for the older copy the plugin serves of a container', () => {
+      // The inventory of this fixture is an hour old, the worn gear is of now.
+      const { live, partial } = parseExporterSnapshot(fixture('exporter-bank-unloaded'));
+      expect(live.carried).toBeNull();
+      expect(live.worn).toEqual([1333, 1195]);
+      expect(partial.sections.inventory.value.items).toHaveLength(2);
+    });
+
+    it('may be a minute older than the snapshot and no more', () => {
+      for (const [key, field] of [['equipment', 'worn'], ['inventory', 'carried']]) {
+        expect(liveOf({ [key]: container(AT - 60_000, 4151) })[field]).toEqual([4151]);
+        expect(liveOf({ [key]: container(AT - 60_001, 4151) })[field]).toBeNull();
+      }
+    });
+
+    it('hold nothing, and that is known, for a player without gear', () => {
+      expect(liveOf({ equipment: container(AT), inventory: container(AT) })).toMatchObject({ worn: [], carried: [] });
+    });
+
+    it.each([
+      ['is missing', undefined],
+      ['is null', null],
+      ['was not loaded', { loaded: false, fromCache: false, lastSeenTimestamp: 0, items: [] }],
+      ['has no list of items', { loaded: true, lastSeenTimestamp: AT, items: {} }],
+      ['has no time', { loaded: true, items: [] }],
+    ])('are null when the container %s', (_label, value) => {
+      expect(liveOf({ equipment: value, inventory: value })).toMatchObject({ worn: null, carried: null });
+    });
+  });
+
+  // The plugin goes on giving the bank it saw last, with the time it had then, until one is opened again. After a
+  // League that is the League's.
+  describe('bankIsLive', () => {
+    const bank = (fields = {}) => ({ bank: { loaded: true, fromCache: false, lastSeenTimestamp: AT, items: [{ slot: 0, id: 4151, quantity: 1 }], ...fields } });
+
+    it('is said of a bank the plugin does not call an older copy', () => {
+      expect(liveOf(bank()).bankIsLive).toBe(true);
+      expect(liveOf(bank({ items: [] })).bankIsLive).toBe(true);
+      expect(liveOf(bank({ fromCache: true })).bankIsLive).toBe(false);
+    });
+
+    it.each([
+      ['is missing', { bank: undefined }],
+      ['is null', { bank: null }],
+      ['was never opened', bank({ loaded: false, lastSeenTimestamp: 0, items: [] })],
+      ['has no list of items', bank({ items: null })],
+      ['does not say', bank({ fromCache: undefined })],
+    ])('is not said of a bank that %s', (_label, patch) => {
+      expect(liveOf(patch).bankIsLive).toBe(false);
+    });
+
+    it('leaves the items of an older copy in the account', () => {
+      const { partial } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), ...bank({ fromCache: true, lastSeenTimestamp: AT - 1000 }) });
+      expect(partial.sections.bank).toEqual({ value: { items: [{ id: 4151, qty: 1 }] }, at: AT - 1000, source: 'exporter' });
+    });
+  });
+
+  describe('offers', () => {
+    // As the plugin's GrandExchangeBuilder writes a slot; one that is empty is not in the list.
+    const offer = (fields = {}) => ({
+      slot: 2, state: 'BUYING', itemId: 4151, itemName: 'Abyssal whip', listedPrice: 2_000_000, marketPrice: 1_950_000, totalQuantity: 10,
+      completedQuantity: 3, remainingQuantity: 7, spent: 5_900_000, offerListed: 20_000_000, offerAccountValue: 19_850_000, ...fields,
+    });
+    const exchange = (offers, fields = {}) => ({ grandExchange: { loaded: true, activeCount: 1, offers, ...fields } });
+
+    it('are the filled slots', () => {
+      expect(liveOf(exchange([offer(), offer({ slot: 7, itemId: 560, completedQuantity: 0, spent: 0 })])).offers).toEqual([
+        { slot: 2, side: 'buy', itemId: 4151, listed: 2_000_000, total: 10, done: 3, spent: 5_900_000, state: 'running' },
+        { slot: 7, side: 'buy', itemId: 560, listed: 2_000_000, total: 10, done: 0, spent: 0, state: 'running' },
+      ]);
+    });
+
+    it.each([
+      ['BUYING', 'buy', 'running'],
+      ['BOUGHT', 'buy', 'finished'],
+      ['CANCELLED_BUY', 'buy', 'cancelled'],
+      ['SELLING', 'sell', 'running'],
+      ['SOLD', 'sell', 'finished'],
+      ['CANCELLED_SELL', 'sell', 'cancelled'],
+    ])('take %s for side %s, %s', (state, side, own) => {
+      expect(liveOf(exchange([offer({ state })])).offers).toEqual([expect.objectContaining({ side, state: own })]);
+    });
+
+    it('are none, and that is known, when every slot is empty', () => {
+      expect(liveOf(exchange([], { activeCount: 0 })).offers).toEqual([]);
+    });
+
+    // The slot is taken by something: left out, it would read as an empty one and end the offer known from it.
+    it('keep a slot whose offer cannot be read, without what cannot be read', () => {
+      const [unread] = liveOf(exchange([offer({ state: 'PAUSED', listedPrice: '2m', spent: -1 })])).offers;
+      expect(unread).toEqual({ slot: 2, side: null, itemId: 4151, listed: null, total: 10, done: 3, spent: null, state: null });
+      expect(liveOf(exchange([offer({ state: 'constructor' })])).offers[0]).toMatchObject({ side: null, state: null });
+    });
+
+    it.each([
+      ['the block is missing', undefined],
+      ['the block is null', null],
+      ['the block is a list', []],
+      ['it was not loaded', { loaded: false, activeCount: 0, offers: [] }],
+      ['there is no list', { loaded: true, activeCount: 0 }],
+      ['a slot has no number', { loaded: true, offers: [offer(), offer({ slot: undefined })] }],
+      ['a slot is no object', { loaded: true, offers: [offer(), null] }],
+    ])('are null when %s', (_label, grandExchange) => {
+      expect(liveOf({ grandExchange }).offers).toBeNull();
+    });
+  });
+
+  describe('fighting', () => {
+    const combat = (inCombat, target) => ({ combat: { inCombat, target } });
+    const npc = (healthPresent) => ({ type: 'npc', id: 415, name: 'Abyssal demon', combatLevel: 124, healthPercent: healthPresent ? 80 : null, healthPresent });
+
+    it('is being in combat with something that can be hurt, or with a player', () => {
+      expect(liveOf(combat(true, npc(true))).fighting).toBe(true);
+      expect(liveOf(combat(true, { type: 'player' })).fighting).toBe(true);
+    });
+
+    // A hit within the last ten seconds is "in combat" for the plugin, also of poison while talking to a banker,
+    // who shows no health.
+    it('is not talking to someone, and not being out of combat', () => {
+      expect(liveOf(combat(true, npc(false))).fighting).toBe(false);
+      expect(liveOf(combat(true, null)).fighting).toBe(false);
+      expect(liveOf(combat(false, null)).fighting).toBe(false);
+      expect(liveOf(combat(false, npc(true))).fighting).toBe(false);
+    });
+
+    it.each([[undefined], [null], [[]], [{}], [{ inCombat: 'true' }]])('is null where the block is %j', (block) => {
+      expect(liveOf({ combat: block }).fighting).toBeNull();
+    });
+  });
+
+  describe('setups', () => {
+    const items = (...ids) => ids.map((id, slot) => ({ slot, id, name: '', quantity: 1, fuzzy: false }));
+    const setup = (name, fields = {}) => ({
+      name, notes: null, favorite: false, iconItemId: 0, spellbook: 0, inventory: [], equipment: [], runePouch: [], boltPouch: [], quiver: [],
+      additionalItemIds: [], ...fields,
+    });
+    const saved = (setups, available = true) => ({ inventorySetups: { available, setups } });
+
+    it('are the names with every item saved in them, each once', () => {
+      const vorkath = setup('Vorkath', {
+        inventory: items(379, 379, 2434), equipment: items(21012, 11832), runePouch: items(560), boltPouch: items(21944), quiver: items(11212), additionalItemIds: [772, 21012],
+      });
+      expect(liveOf(saved([vorkath, setup('Empty')])).setups).toEqual([
+        { name: 'Vorkath', ids: [379, 2434, 21012, 11832, 560, 21944, 11212, 772] },
+        { name: 'Empty', ids: [] },
+      ]);
+    });
+
+    it('are none, and that is known, when none is saved', () => {
+      expect(liveOf(saved([], false)).setups).toEqual([]);
+    });
+
+    it('leave out what is no setup and what is no item', () => {
+      const odd = setup('Odd', { inventory: [null, { slot: 1, id: -1 }, { slot: 2, id: '4151' }, { slot: 3, id: 4151 }], equipment: 'none', additionalItemIds: [0, 1.5, 11832] });
+      delete odd.quiver;
+      expect(liveOf(saved([odd, null, 'Vorkath', setup(''), setup(7)])).setups).toEqual([{ name: 'Odd', ids: [4151, 11832] }]);
+    });
+
+    it.each([[undefined], [null], [[]], [{ available: false }], [{ available: true, setups: {} }]])('are null where the block is %j', (inventorySetups) => {
+      expect(liveOf({ inventorySetups }).setups).toBeNull();
+    });
+  });
+
+  it('does not lose the rest of the file to a block that is malformed', () => {
+    const whole = parseExporterSnapshot(fixture('exporter-logged-in'));
+    const { live, ...rest } = parseExporterSnapshot({ ...fixture('exporter-logged-in'), grandExchange: 'x', combat: 7, inventorySetups: [], world: {}, totalXp: [] });
+    expect(rest).toEqual({ ok: true, rsn: 'Test Main', loggedIn: true, timestamp: AT, partial: whole.partial });
+    expect(live).toMatchObject({ xp: null, world: null, offers: null, fighting: null, setups: null, worn: whole.live.worn });
   });
 });
 

@@ -372,6 +372,14 @@
 .getrade-key.is-low::before { background: var(--blue); }
 .getrade-key.is-high::before { background: var(--gold); }
 
+/* What the player paid is told from the prices by its shape and in words; the near-white is no line's in any theme. */
+.getrade-key.is-bought::before {
+  width: 8px;
+  height: 8px;
+  background: var(--text-white);
+  transform: rotate(45deg);
+}
+
 .getrade-svg {
   display: block;
   width: 100%;
@@ -390,6 +398,28 @@
 .getrade-dot.is-low { fill: var(--blue); }
 .getrade-dot.is-high { fill: var(--gold); }
 .getrade-grid { stroke: var(--line); }
+
+.getrade-paid {
+  stroke: var(--text-white);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+/* An edge in the colour of the card, so that they read where a price line runs behind them. */
+.getrade-bought,
+.getrade-paid-label {
+  stroke: var(--surface-card);
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+.getrade-bought { fill: var(--text-white); stroke-width: 2; }
+
+.getrade-paid-label {
+  fill: var(--text-primary);
+  stroke-width: 3;
+  font-size: var(--text-min);
+}
 
 .getrade-axis {
   fill: var(--text-muted);

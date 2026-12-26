@@ -84,7 +84,7 @@ const cell = (text) => String(text).replace(/\s+/g, ' ').replace(/\|/g, '\\|').t
 const FACTS = Object.freeze({
   windows: 'Windows', states: 'States of the updater before the update', statesAfter: 'States of the updater after the update', restart: 'The restart', views: 'Views opened',
 });
-const LIMITS = 'What this check cannot show: no licence is used, so in the updated app itself the paid views are seen locked, and only the smoke run opens them; the installer is not code-signed, and what Windows says to a user who downloads it with a browser is not seen; one version of Windows is tried.';
+const LIMITS = 'What this check cannot show: no licence is used, so in the updated app itself the paid views are seen locked, and only the smoke run opens them; the installer is not code-signed, and what Windows says to a user who downloads it with a browser is not seen; no game is played, so the file of the RuneLite plugin is an invented one; one version of Windows is tried.';
 
 // result: report.result(). → the summary a person reads on the page of the run.
 export function markdown({ sound, facts, notes, checks }) {

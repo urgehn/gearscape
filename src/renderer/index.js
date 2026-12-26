@@ -138,9 +138,13 @@ const setHtml = (element, safe, force = false) => writer.write(element, safe, fo
 const loader = createLoader({
   api,
   // `force` is set for a navigation and for a reload a handler asked for: the user's doing. The
-  // title of the top bar follows what the view shows (a boss that is open).
+  // title of the top bar follows what the view shows (a boss that is open). A view whose open part
+  // closed by itself says with `fromTop` in its state that the place on the page was of that part.
   show(safe, force) {
     if (!force && renewal.defers()) return;
+    const state = loader.shown().state;
+    if (state.fromTop === true) page.content.scrollTop = 0;
+    delete state.fromTop;
     motion.arriving(() => keepSideways(page.content, () => writeKeepingPlace(writer, page.content, document, safe, force)), force);
     renderTitle();
     renewal.drawn();
@@ -737,6 +741,14 @@ async function start() {
   // A trade alert was clicked: the page of its item.
   api.on('trading-open', ({ itemId }) => navigate('ge-trading', viewById(VIEWS, 'ge-trading').opened(itemId))
     .catch((error) => console.error('The trade of an alert could not be shown:', error)));
+  // What the portfolio of an account waited for is there, or did not come (main/portfolio/desk.js).
+  api.on('portfolio-checked', ({ accountId }) => {
+    if (accountId !== store.get().account?.id) return;
+    if (reloadsOn(loader.shown().view, 'portfolio-checked') && !renewal.holds()) loader.reloadSoon();
+  });
+  // An alert of the gear was clicked. It can speak of several items, so Bank opens at its start.
+  api.on('portfolio-open', () => navigate('bank', homeOf('bank'))
+    .catch((error) => console.error('Bank could not be shown for an alert:', error)));
   // A newer release is out on GitHub (packaged builds only). The banner offers it; it is never
   // installed. The whole payload is kept, so Dismiss can clear it and a later offer bring it back.
   api.on('update-available', (update) => store.set({ update }));

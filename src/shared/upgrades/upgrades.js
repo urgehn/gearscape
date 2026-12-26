@@ -141,7 +141,9 @@ function bossOf(place, variant) {
 
 // The tables of a place that say what to wear: of each combat style the whole one that fits the bank best.
 // None written for a special purpose, for free-to-play, or for an account that has what this one lacks.
-function tablesOf(place) {
+// → [{ place, variant, call }], call the one of the place with that variant. The portfolio asks the same
+// tables where an item is needed (portfolio/needs.js).
+export function tablesOf(place) {
   const byStyle = new Map();
   for (const summary of orderVariants(place.summaries)) {
     if (summary.kind !== 'table' || summary.partial || summary.special || summary.avoid || summary.requires.some(({ status }) => status === 'unmet')) continue;

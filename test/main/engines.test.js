@@ -245,7 +245,9 @@ describe('bank view', () => {
       weaker: true,
       bestName: 'Scythe of Vitur (Charged)',
       locations: ['bank'],
+      counts: { bank: 1 },
       price: priceOf(22486),
+      priceId: 22486,
     });
   });
 

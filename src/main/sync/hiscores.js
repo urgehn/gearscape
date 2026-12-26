@@ -85,6 +85,16 @@ export async function fetchHiscores(http, rsn, now) {
   return { rsn, sections };
 }
 
+// The experience a partial of fetchHiscores() says the player has at least: { xp, skills }, that in all and { [skill]: xp } of
+// the skills that are ranked. In all it is that of "Overall", or of those skills where that is not ranked. null when it says
+// nothing of it.
+export function experienceOf({ sections }) {
+  const { overall, ...rows } = sections.skills?.value ?? {};
+  const ranked = Object.entries(rows).filter(([, { xp }]) => xp !== null).map(([name, { xp }]) => [name, xp]);
+  const xp = overall?.xp ?? (ranked.length > 0 ? ranked.reduce((sum, [, each]) => sum + each, 0) : null);
+  return xp === null ? null : { xp, skills: Object.fromEntries(ranked) };
+}
+
 // The mode tables answer 404 for an account that is not of that mode, so the first table that
 // answers is the mode. Requests run one after another to keep a single request in flight.
 export async function probeMode(http, rsn) {

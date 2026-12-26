@@ -4,6 +4,7 @@
 // the settings held in memory and would otherwise replace the stored file with
 // the defaults plus the patch.
 
+import { PORTFOLIO_DEFAULTS, isPortfolioSettings, keepPortfolioSettings } from '../shared/portfolio/settings.js';
 import { KEPT_SETTINGS, LIMIT_SETTINGS, RISK_DEFAULTS } from '../shared/setup/risk.js';
 import { DEFAULT_THEME, THEME_IDS } from '../shared/themes.js';
 import { ALERT_DEFAULTS, isAlertSettings, keepAlertSettings } from '../shared/trading/alerts.js';
@@ -47,6 +48,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // Its alerts (shared/trading/alerts.js), and whether its short introduction was put away.
   tradingAlerts: ALERT_DEFAULTS,
   tradingIntroSeen: false,
+  // The portfolio in the Bank view (shared/portfolio/settings.js): its limits, whether the days gear is used are
+  // noted, and its alerts.
+  portfolio: PORTFOLIO_DEFAULTS,
 });
 
 const KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -152,6 +156,7 @@ const KEEP = {
       riskTolerance: v.riskTolerance,
     }),
   tradingAlerts: keepAlertSettings,
+  portfolio: keepPortfolioSettings,
 };
 const keep = (key, value) => (Object.hasOwn(KEEP, key) ? KEEP[key](value) : value);
 // A list or a map counts as unchanged when it holds the same, in the same order.
@@ -205,6 +210,7 @@ function validEntries(input, validators) {
  * updateChannel is 'beta' or 'stable': the release line the updater follows.
  * tradingPrefs is a complete bundle of shared/trading/prefs.js; a part of one is not valid.
  * tradingAlerts is one of shared/trading/alerts.js, in the same way. tradingIntroSeen is a boolean.
+ * portfolio is one of shared/portfolio/settings.js, in the same way.
  * Every call returns a fresh object, so callers can never change the store by accident.
  * `platform` is for tests; it decides what counts as a local path.
  */
@@ -240,6 +246,7 @@ export function createSettings(file, { platform = process.platform, defaultUpdat
     tradingPrefs: isTradingPrefs,
     tradingAlerts: isAlertSettings,
     tradingIntroSeen: isBoolean,
+    portfolio: isPortfolioSettings,
   };
   let current = { ...defaults };
 

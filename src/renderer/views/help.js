@@ -1,6 +1,6 @@
-// Help / FAQ: a static reference page, pinned at the foot of the sidebar by Settings. Ten common
-// questions, mostly about the paywall, as native <details> so the page opens as a short list and
-// the reader expands what they need. No data and no actions — load returns null, render is pure.
+// Help / FAQ: a static reference page, pinned at the foot of the sidebar by Settings. Common
+// questions about premium, the gear in Bank and the user's data, as native <details> so the page opens as a
+// short list and the reader expands what they need. No data and no actions — load returns null, render is pure.
 //
 // The questions and answers are written as html`` values, not interpolated strings, so the
 // apostrophes in them stay literal (an interpolated value would be escaped to &#39;). The text is
@@ -8,12 +8,13 @@
 import '../styles/help.css';
 import { html } from '../html.js';
 
-// Every answer is one or two plain sentences. Keep it human and short; see the design doc
-// (docs/superpowers/specs/2026-12-15-gearscape-faq-design.md) for the agreed copy.
+// Every answer is a few plain sentences. Keep it human and short; see the design doc
+// (docs/superpowers/specs/2026-12-15-gearscape-faq-design.md) for the agreed copy. What is free and what is premium
+// is told in the README too: the two say the same.
 const FAQ = [
   {
     q: html`What's free, and what's premium?`,
-    a: html`Free: five bosses (Giant Mole, General Graardor, Dagannoth Rex, Sarachnis, Zulrah), plus progress tracking, skilling, and the dashboard. Premium unlocks every other boss, upgrade paths, getting-there routes, the live-gear glow, GE Trading, and the extra themes.`,
+    a: html`Free: which bosses you're ready for, your progress, Slayer tasks, skilling, and your bank: what your gear is worth, what you paid for it and which of it you use. Setups and routes come with five bosses: Giant Mole, General Graardor, Dagannoth Rex, Sarachnis and Zulrah. Premium adds setups and routes for every other boss, Upgrades, GE Trading, the live-gear glow and five more themes. In Bank it adds how prices moved over 30 days, price charts, your purchases from My Trades, which bosses need your gear, what may be worth selling, and alerts when a price moves or valuable gear isn't seen in use.`,
   },
   {
     q: html`How do I unlock premium?`,
@@ -48,8 +49,24 @@ const FAQ = [
     a: html`No refunds — it's a license key. The free version lets you try before you buy.`,
   },
   {
+    q: html`How does GearScape know what I paid?`,
+    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. Ironman accounts see value and use only.`,
+  },
+  {
+    q: html`How does it know which gear I use?`,
+    a: html`While RuneLite and GearScape are both open, it looks at what you wear, and at what you carry in a fight, and notes the day. Quick switches can be missed, and nothing is seen on mobile or while GearScape is closed. That's why it says "not seen in use" and never "not used". To turn it off, open Limits at the bottom of Bank and untick "Note which days I use my gear". Grand Exchange offers are noted either way.`,
+  },
+  {
+    q: html`What does Bank read from RuneLite?`,
+    a: html`The file that the plugin Account Data Exporter writes: your bank, inventory, worn gear and storage, your Grand Exchange offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank. A purchase it already noted from the other save stays until you press "Leave out" beside it. GearScape never changes that file.`,
+  },
+  {
     q: html`Where does my data go?`,
-    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress. Trades you write down in GE Trading stay there too.`,
+    a: html`It stays on your machine. GearScape reads your RuneLite export locally — it doesn't upload your bank or progress. It looks up your levels on the hiscores by your name, and gets setups and prices from the OSRS Wiki.`,
+  },
+  {
+    q: html`What does GearScape keep about my gear, and can I delete it?`,
+    a: html`It keeps three folders in %APPDATA%\\GearScape, with a file for each account. <strong>portfolio</strong> has what you paid and sold for, the offers it saw for gear and when, and what you marked. It holds 5,000 offers for each account. When it's full, the oldest gear you bought and sold again goes first, and what you earned on it no longer counts in "Earned by selling". <strong>gear-use</strong> has the days you wore a piece or had it in a fight: only the days, never times or places. It also has when GearScape first saw each piece, when it was gone, since when it's been in your bank, the days GearScape could look, and what an alert told you and when. To keep a League or beta world apart from your own save, it has your total experience, your experience in each skill and the day it was last seen, and that other save's total and day. With the days turned off, only the experience and what alerts told you are still noted. What's there already stays. <strong>trades</strong> has what you wrote down in GE Trading. To delete any of it, close GearScape, then delete the folder, or an account's file in it and the .bak file beside it. Removing an account in GearScape leaves these files, so they're back if you show it again.`,
   },
 ];
 
@@ -66,7 +83,7 @@ export default {
   // Static: no data, no state. The markup opens with a tag (no leading whitespace) so the
   // index.test.js /^</ check holds.
   render() {
-    return html`<div class="stack faq"><div class="section-header"><div class="section-title">Help</div><div class="section-desc">Quick answers about premium, keys and your data.</div></div>${FAQ.map(
+    return html`<div class="stack faq"><div class="section-header"><div class="section-title">Help</div><div class="section-desc">Quick answers about premium, keys, your gear and your data.</div></div>${FAQ.map(
       ({ q, a }) => html`<details class="faq-item"><summary class="faq-q">${q}</summary><p class="faq-a">${a}</p></details>`,
     )}</div>`;
   },

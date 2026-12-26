@@ -16,12 +16,20 @@ import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
+import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
+import { createPastPrices } from '../../src/main/portfolio/past.js';
+import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { createSettings } from '../../src/main/settings.js';
-import { SMOKE_CA_POINTS, SMOKE_OPEN_QUESTS, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
+import { SMOKE_CA_POINTS, SMOKE_GEAR, SMOKE_OPEN_QUESTS, SMOKE_SAVED_SETUP, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
+import { parseExporterSnapshot } from '../../src/main/sync/exporter.js';
+import { createSync } from '../../src/main/sync/index.js';
+import { createTrades } from '../../src/main/trades.js';
 import { DATASETS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../src/main/wiki/index.js';
 import { loadTravelPages, travelEntry, travelPageTitles } from '../../src/main/wiki/travelPages.js';
 import { applyPartial, emptyAccount, sectionValue } from '../../src/shared/account.js';
+import { addDays, dayOf } from '../../src/shared/portfolio/days.js';
+import { readPortfolioSettings } from '../../src/shared/portfolio/settings.js';
 import { checkProgress } from '../../src/shared/progress/check.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
@@ -50,12 +58,20 @@ function appDefinitions() {
 // table, and the two of Getting there.
 const appTables = () => ({ ...readTables(), ...fx.tables(), ...readTravelTables() });
 
-// The app's own stores and engines over a profile written into `dir`, with a network that is not
-// there. → { engines, store, settings, fetchImpl }
+// The answer of the profile to a request of the app, as src/main/index.js gives it in a seeded run.
+async function profileAnswer(at, url) {
+  const file = smokeAnswerFile(url);
+  if (file === null) throw new Error('the network is switched off');
+  return new Response(await readFile(path.join(at, file)), { headers: { 'content-type': 'application/json' } });
+}
+
+// The app's own stores, sync and engines over a profile written into `dir`, with a network that is not
+// there. → { engines, sync, store, settings, fetchImpl }, fetchImpl being that of the wiki alone.
 async function profileServices(at) {
-  const fetchImpl = vi.fn(async () => {
+  const offline = async () => {
     throw new Error('the network is switched off');
-  });
+  };
+  const fetchImpl = vi.fn(offline);
   const http = createHttp({ fetchImpl, userAgent: 'GearScape/test' });
   const datasets = createDatasets({
     http,
@@ -66,8 +82,23 @@ async function profileServices(at) {
   await store.load();
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
-  return { engines: createEngines({ datasets, store, settings, tables: appTables(), timeseries: createTimeseriesCache({ http }) }), store, settings, fetchImpl };
+  const portfolioFiles = createPortfolioFiles({ dir: at });
+  const gearWatch = createGearWatch({
+    files: portfolioFiles, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
+  });
+  const engines = createEngines({
+    datasets, store, settings, tables: appTables(), timeseries: createTimeseriesCache({ http }), trades: createTrades({ dir: path.join(at, 'trades') }),
+    portfolioFiles, pastPrices: createPastPrices({ http }), gearWatch,
+  });
+  const sync = createSync({
+    settings, store, http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
+    detectWindows: async () => ({ running: false, rsns: [] }), emit: () => {}, onSnapshot: gearWatch.seen,
+  });
+  return { engines, sync, store, settings, fetchImpl };
 }
+
+// What a run on the profile asks the wiki for: the hours of 30 days ago, which no dataset holds.
+const isPastHour = ([url]) => smokeAnswerFile(url) === 'answers/1h-past.json';
 
 // The places of a TravelView: those drawn with their routes (the groups, a Konar task's other
 // places), and those that need an unlock.
@@ -491,7 +522,7 @@ describe('smoke profile', () => {
     // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
     expect(made).toEqual({ accountId: 'rsn:test main', datasets: onDisk(ALL) });
-    expect((await readdir(dir)).sort()).toEqual(['accounts', 'answers', 'settings.json', 'wiki-cache']);
+    expect((await readdir(dir)).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
 
     expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(onDisk(ALL).map((name) => `${name}.json`).sort());
     for (const name of onDisk(ALL)) {
@@ -519,11 +550,7 @@ describe('smoke profile', () => {
   it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips and recommends one', async () => {
     const { accountId } = await buildSmokeProfile(dir);
     const { engines, fetchImpl } = await profileServices(dir);
-    fetchImpl.mockImplementation(async (url) => {
-      const file = smokeAnswerFile(url);
-      if (file === null) throw new Error('the network is switched off');
-      return new Response(await readFile(path.join(dir, file)), { headers: { 'content-type': 'application/json' } });
-    });
+    fetchImpl.mockImplementation((url) => profileAnswer(dir, url));
 
     const view = await engines.geTrading(accountId);
     expect(view.averages).toMatchObject({ stale: false, failed: false });
@@ -533,6 +560,95 @@ describe('smoke profile', () => {
     await vi.waitFor(async () => expect((await engines.geTrading(accountId)).best.state).toBe('ready'));
     const { best, alternatives } = (await engines.geTrading(accountId)).best;
     expect(alternatives.map(({ id }) => id)).not.toContain(best.id);
+  });
+
+  it('smoke profile: the gear of the account has records of every kind, days of use and a snapshot of right now', async () => {
+    await buildSmokeProfile(dir);
+    const store = createAccountStore(path.join(dir, 'accounts'));
+    await store.load();
+    const [account] = store.list();
+    const today = dayOf(Date.now());
+
+    // What was typed, what was seen in the Grand Exchange and what was marked.
+    const files = createPortfolioFiles({ dir });
+    const { entries, offers, marks } = await files.book.get(account);
+    expect(entries.map(({ side, itemId, quantity, price, day }) => [side, itemId, quantity, price, day])).toEqual([
+      ['buy', 6585, 1, 2_400_000, addDays(today, -60)], ['buy', 6733, 1, 3_100_000, addDays(today, -50)], ['buy', 4151, 1, 1_650_000, null],
+      ['buy', 11804, 1, 17_200_000, addDays(today, -70)], ['sell', 11804, 1, 18_400_000, addDays(today, -20)],
+    ]);
+    expect(offers).toMatchObject([{ itemId: 4712, side: 'buy', done: 1, spent: 1_284_500, state: 'finished', begun: true, inSlot: false }]);
+    expect(marks).toEqual({ 4714: { keep: true, cost: null }, 11905: { keep: false, cost: 'drop' } });
+    const { trades } = await createTrades({ dir: path.join(dir, 'trades') }).get(account);
+    expect(trades).toMatchObject([{ itemId: 6737, name: 'Berserker ring', status: 'done', buys: [{ quantity: 1, price: 3_400_000 }], sells: [] }]);
+
+    // Forty days up to yesterday, with a fight on every second one. The archers ring was in use on none of them and lay in the bank on
+    // each, as Dharok's greataxe did once the whip was worn in its place.
+    const use = await files.use.get(account);
+    expect([use.days.length, use.days[0], use.days.at(-1)]).toEqual([40, addDays(today, -40), addDays(today, -1)]);
+    expect(use.fights).toHaveLength(20);
+    expect(use.items[6733]).toEqual({ first: addDays(today, -40), gone: null, banked: addDays(today, -40), worn: [], fight: [], carried: [] });
+    expect([4718, 4151].map((id) => use.items[id].banked)).toEqual([addDays(today, -35), null]);
+    expect(use.items[4151].worn).toHaveLength(35);
+
+    // The snapshot as the plugin writes it: the same gear, some of it worn and carried, and an offer for more. It
+    // names no skill, quest or task, so those of the account stay.
+    const snapshot = parseExporterSnapshot(await readJsonFile('.runelite', 'account-data-exporter', 'Test Main.json'));
+    expect(snapshot).toMatchObject({ ok: true, rsn: 'Test Main', loggedIn: true });
+    expect(Object.keys(snapshot.partial.sections)).toEqual(['bank', 'inventory', 'equipment']);
+    const owned = new Map();
+    for (const { value } of Object.values(snapshot.partial.sections)) for (const { id, qty } of value.items) owned.set(id, (owned.get(id) ?? 0) + qty);
+    expect(owned).toEqual(new Map(fx.bank('skiller').map(({ id, qty }) => [id, qty])));
+    expect(snapshot.live).toMatchObject({ fighting: false, bankIsLive: true, leftOut: [], offers: [{ side: 'buy', itemId: 4724, done: 1 }] });
+    expect(snapshot.live.worn).toContain(4151);
+    expect(snapshot.live.setups.map(({ name }) => name)).toEqual([SMOKE_SAVED_SETUP]);
+    // It is the save the days are of.
+    const skills = Object.fromEntries(Object.entries(sectionValue(account, 'skills')).map(([name, { xp }]) => [name, xp]));
+    const xp = Object.values(skills).reduce((sum, each) => sum + each, 0);
+    expect(snapshot.live.xp).toBe(xp);
+    expect(use.save).toEqual({ xp, day: addDays(today, -1), skills, other: null, otherDay: null });
+  });
+
+  it('smoke profile: brings invented prices of 30 days ago, and a year of them for the gear with a page of its own', async () => {
+    await buildSmokeProfile(dir);
+    // Any hour that is asked for gets the same answer, so it may not say which one it is of.
+    const past = await readJsonFile('answers', '1h-past.json');
+    expect(Object.keys(past)).toEqual(['data']);
+    const now = (await readJsonFile('wiki-cache', 'prices.json')).value;
+    const ids = Object.keys(past.data);
+    expect(ids.length).toBeGreaterThan(100);
+    // Each moved by its own part, by 20 % at most: 6585 is 25 past a multiple of 41 and so was 5 % up on now, 2,860,000 x 1.05.
+    expect(6585 % 41).toBe(25);
+    expect(past.data[6585]).toEqual({ avgHighPrice: 3_003_000, avgLowPrice: 2_992_500, highPriceVolume: 20, lowPriceVolume: 20 });
+    expect(new Set(ids.map((id) => (past.data[id].avgHighPrice / now[id].high).toFixed(2))).size).toBeGreaterThan(20);
+
+    const { data } = await readJsonFile('answers', 'timeseries-4718.json');
+    expect(data).toHaveLength(365);
+    expect(data[1].timestamp - data[0].timestamp).toBe(24 * 60 * 60);
+    expect(new Set(data.map(({ avgHighPrice }) => avgHighPrice)).size).toBeGreaterThan(100);
+  });
+
+  it('smoke profile: the seeded run finds its gear on the Bank page', async () => {
+    const { accountId } = await buildSmokeProfile(dir);
+    const { engines, sync, settings, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation((url) => profileAnswer(dir, url));
+
+    expect(await seededRunProblems({ sync, engines, settings })).toEqual([]);
+    const view = await engines.portfolio.view(accountId);
+    // Of the seven worth 1M or more what three cost is not known. The page's steps give the first of them a price and
+    // take it back.
+    expect(view.totals).toMatchObject({ high: 7, missing: 3 });
+    expect(['toxic blowpipe', "dharok's greataxe", "ahrim's robeskirt"].map((key) => view.items[key].cost.known)).toEqual([0, 0, 0]);
+    expect(view.look.map(({ key }) => key)).toEqual(["dharok's greataxe"]);
+    // The snapshot is one more reading of the bank, and of the save the days are of.
+    expect(view.items[SMOKE_GEAR.idle].use).toMatchObject({ bankedSince: addDays(view.today, -40), bankReads: 41 });
+    expect(view.watch.otherSave).toBe(false);
+    // Sold for 18,400,000 less 2 % tax, 368,000, after it was bought for 17,200,000.
+    expect(view.past).toMatchObject([{ key: 'bandos godsword', realized: 832_000 }]);
+    // Opening it asks for its price history, which the profile has: the steps of the page miss one that does not come.
+    const { chart } = await engines.portfolio.item(accountId, 'toxic blowpipe');
+    expect((await engines.geTradingSeries(accountId, chart.itemId, chart.lookback)).points.length).toBeGreaterThan(50);
+    // A saved setup and the bosses speak for the whip.
+    expect((await engines.portfolio.item(accountId, SMOKE_GEAR.worn)).saved).toEqual([SMOKE_SAVED_SETUP]);
   });
 
   it('smoke profile: the seeded account has diaries, ca with tasks and two fixture quests open', async () => {
@@ -559,8 +675,8 @@ describe('smoke profile', () => {
 
     // The engines of the profile answer the progress views as the seeded run holds them, with the
     // rules of Next steps (src/shared/progress/check.js) handed in as src/main/index.js hands them.
-    const { engines, settings } = await profileServices(dir);
-    const sync = { refresh: vi.fn(async () => ({ activeId: account.id })) };
+    const { engines, sync, settings, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation((url) => profileAnswer(dir, url));
     expect(await seededRunProblems({ sync, engines, settings, checkProgress })).toEqual([]);
     const combat = await engines.combat(account.id);
     expect(combat).toMatchObject({ points: SMOKE_CA_POINTS, tasksKnown: true });
@@ -655,8 +771,9 @@ describe('smoke profile', () => {
   it('the engines find a boss with a setup in it, and the Slayer task with its setup', async () => {
     const { accountId } = await buildSmokeProfile(dir);
 
-    // The app's own stores over the written folder, and a network that is not there.
-    const { engines, store, settings, fetchImpl } = await profileServices(dir);
+    // The app's own stores over the written folder, and a network that is not there but for the answers of the profile.
+    const { engines, sync, store, settings, fetchImpl } = await profileServices(dir);
+    fetchImpl.mockImplementation((url) => profileAnswer(dir, url));
 
     const list = await engines.bosses(accountId);
     expect(list.rows).toHaveLength(71);
@@ -675,9 +792,7 @@ describe('smoke profile', () => {
     expect(view.task).toMatchObject({ name: 'Blue Dragons', amount: 87, initialAmount: 130, master: null, tier: 'T2', category: 'Blue Dragons', shown: 'slayer:blue dragons', canLag: false });
     expect(view.task.choices.map((choice) => choice.id)).toEqual(['generic', 'boss:vorkath']);
 
-    // What the main process of a seeded run asks of it finds nothing, with the sync played by
-    // a stand-in that answers with the account of the profile; and the mode is put back.
-    const sync = { refresh: vi.fn(async () => ({ activeId: accountId })) };
+    // What the main process of a seeded run asks of it finds nothing, and the mode is put back.
     expect(await seededRunProblems({ sync, engines, settings })).toEqual([]);
     expect(settings.get().setupMode).toBe('bank');
 
@@ -699,8 +814,9 @@ describe('smoke profile', () => {
       // Both have a way on the page of a place the profile holds.
       expect(checked.pages.length).toBeGreaterThan(0);
     }
-    // Every dataset was fresh in the cache: nothing was asked for.
-    expect(fetchImpl).not.toHaveBeenCalled();
+    // Every dataset was fresh in the cache: nothing was asked for but the prices of 30 days ago.
+    expect(fetchImpl.mock.calls).toHaveLength(3);
+    expect(fetchImpl.mock.calls.every(isPastHour)).toBe(true);
   });
 
   it('smoke profile: the profile holds the six Wilderness pages, and its first Wilderness boss is picked for risk', async () => {
