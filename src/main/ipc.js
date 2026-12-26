@@ -97,10 +97,10 @@ export const EVENTS = Object.freeze({
   slayerTaskChanged: 'gs:event:slayer-task-changed',
   // The active account has finished something — a quest, a diary tier or a Combat Achievement task.
   progressCompleted: 'gs:event:progress-completed',
-  // A newer release is out on GitHub (update.js); the renderer offers it, carrying { version, url }.
+  // A newer version can be had and is being downloaded (updater.js): { version, url }.
   updateAvailable: 'gs:event:update-available',
-  // How an update is going (updater.js): { state, version?, percent?, url? }, state one of idle, checking,
-  // up-to-date, update-available, downloading, downloaded, installing, error.
+  // How an update is going (updater.js): { state, version?, percent?, url?, reason?, failedBefore? }, state one
+  // of checking, up-to-date, preparing, update-available, downloading, downloaded, installing, error.
   updateStatus: 'gs:event:update-status',
   // The price histories behind the best trade have arrived, or could not be fetched: { accountId }.
   tradingChecked: 'gs:event:trading-checked',
@@ -280,9 +280,10 @@ const isAccountIds = (value) =>
 // The settings that change through accounts.hide, accounts.show and accounts.remove alone, which
 // also take a hidden account out of the accounts the user chose and settle the account shown.
 const ACCOUNT_LIST_SETTINGS = ['hiddenAccountIds', 'hiddenAccountNames'];
-// What the main process alone writes: which build runs here (main/installed.js), and the unlock
-// record and owner override (licensing.js). A page that could set the last two would unlock itself.
-const OWN_SETTINGS = ['installed', 'unlock', 'ownerUnlock'];
+// What the main process alone writes: which build runs here (main/installed.js), which update was being
+// installed (updater.js), and the unlock record and owner override (licensing.js). A page that could set the
+// last two would unlock itself.
+const OWN_SETTINGS = ['installed', 'updateInstalling', 'unlock', 'ownerUnlock'];
 // What the licence calls answer while there is no licensing service (a smoke run): the status is unlocked, as the engines are; activating and overriding do nothing.
 const NO_LICENSE_STATUS = Object.freeze({ unlocked: true, owner: false, hasLicense: false });
 const NO_LICENSE_ACTIVATE = Object.freeze({ ok: false, reason: 'unavailable', unlocked: false });

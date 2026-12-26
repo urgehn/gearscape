@@ -2,7 +2,8 @@
 // starts it on an invented user's profile, lets the app's own updater find, download and install the
 // next public version, and then looks whether that version runs and the user's data is all there.
 //
-//   node scripts/update-check.mjs        only in the workflow update-check (docs/RELEASING.md)
+//   node scripts/update-check.mjs        only in the workflows update-check and update-check-build
+//                                        (docs/RELEASING.md)
 //
 // It refuses to start anywhere else (update-check/guard.mjs). Nothing here calls the updater of the
 // app from outside: the app checks by itself ten seconds after its start, and the update is
@@ -13,6 +14,9 @@
 //                                them in a step of its own, so that no token is around while the app runs
 //   UPDATE_FROM, UPDATE_EXPECT   the two versions; left out, the two newest public ones
 //   UPDATE_CHECK_OUT             the folder for the result, the pictures and the output of the app
+//   UPDATE_BUILT                 the folder with an installer built from GITHUB_SHA under the number of the
+//                                old version, its block map and its update file. The old version is then that
+//                                build and not the public one (update-check/built.mjs)
 //
 // Exit code: 0 when every check passed or was left out for a reason the result gives, 1 when one
 // failed or was never come to, 2 when it refused to run.
@@ -21,13 +25,14 @@ import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync,
 import path from 'node:path';
 import { createTrades } from '../src/main/trades.js';
 import { isEntryPoint } from './release-contract.mjs';
-import { versionInAsar } from './update-check/asar.mjs';
+import { readAsarFile, versionInAsar } from './update-check/asar.mjs';
+import { KEPT, MAIN_BUNDLE, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut, shortCommit } from './update-check/built.mjs';
 import { GEAR_FOLDERS, changedFiles, gearFiles, gearShown, plantGear, playedOn } from './update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
 import { openPage } from './update-check/page.mjs';
 import { CHANGES, askedArguments, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
 import { createReport, markdown, trail } from './update-check/report.mjs';
-import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersion, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
+import { INSTALLER, channelFileOf, checkInstaller, chooseVersions, feedVersions, isOffered, readChannelFile, updateChannelFor } from './update-check/versions.mjs';
 import { sleep, until } from './update-check/wait.mjs';
 import { closeWindow, installedApps, mainProcesses, processes, shootScreen, smokeVerdict, windowTitle, windowsName } from './update-check/windows.mjs';
 
@@ -86,12 +91,12 @@ async function get(url, { accept, tries = 4 } = {}) {
   }
 }
 
-// What the updater of the app would be led to now. It reads the feed on the beta channel and the
-// newest release on the stable one, both without a token.
+// → the versions the updater of the app is shown now, in their order. It reads the feed on the beta
+// channel and the newest release on the stable one, both without a token.
 async function offeredNow(repo, channel) {
   const releases = `https://github.com/${repo}/releases`;
-  if (channel === 'beta') return feedVersion((await get(`${releases}.atom`, { tries: 1 })).toString('utf8'));
-  return JSON.parse((await get(`${releases}/latest`, { accept: 'application/json', tries: 1 })).toString('utf8')).tag_name.replace(/^v/, '');
+  if (channel === 'beta') return feedVersions((await get(`${releases}.atom`, { tries: 1 })).toString('utf8'));
+  return [JSON.parse((await get(`${releases}/latest`, { accept: 'application/json', tries: 1 })).toString('utf8')).tag_name.replace(/^v/, '')];
 }
 
 // Runs a program to its end. → { code, output }; code null when it was ended here after `ms`.
@@ -147,8 +152,9 @@ async function openView(page, id) {
 }
 
 const FOUND = ['update-available', 'downloading', 'downloaded'];
-// The state in which the updater waits for nobody any more: it has said how its check ended.
-const hasEnded = (heard) => ['error', 'up-to-date'].includes(heard.at(-1)?.state);
+// The state in which the updater waits for nobody any more: it has said how its check ended. While a
+// newer version is being published it says 'preparing', and asks again only minutes later.
+export const hasEnded = (heard) => ['error', 'up-to-date', 'preparing'].includes(heard.at(-1)?.state);
 
 async function steps({ env, out, report, started }) {
   const file = (name) => path.join(out, name);
@@ -156,6 +162,7 @@ async function steps({ env, out, report, started }) {
   const profile = path.join(env.APPDATA, 'GearScape');
   const smokeProfile = path.join(env.RUNNER_TEMP, 'update-check-smoke-profile');
   const setup = path.join(env.RUNNER_TEMP, 'update-check-installer', INSTALLER);
+  const built = builtHere(env);
   report.facts.windows = await windowsName();
 
   let from;
@@ -168,12 +175,14 @@ async function steps({ env, out, report, started }) {
     channel = updateChannelFor(from, expect);
     Object.assign(report.facts, { from, expect, channel });
     started.assets = chosen.from.assets;
+    if (built !== null) return `the build of ${built.commit}, which only carries the number ${from}, to the public ${expect}, on the ${channel} channel`;
     return `${from} to ${expect}, on the ${channel} channel`;
   });
 
   await report.need('installer', async () => {
-    const told = readChannelFile((await get(started.assets[channelFileOf(from)])).toString('utf8'));
-    const bytes = await get(started.assets[INSTALLER]);
+    const take = built === null ? (name) => get(started.assets[name]) : (name) => readFileSync(path.join(built.folder, name));
+    const told = readChannelFile((await take(channelFileOf(from))).toString('utf8'));
+    const bytes = await take(INSTALLER);
     insist(checkInstaller(bytes, told, from));
     mkdirSync(path.dirname(setup), { recursive: true });
     writeFileSync(setup, bytes);
@@ -181,16 +190,17 @@ async function steps({ env, out, report, started }) {
   });
 
   // Right after a release the feed can be some minutes behind. The old version is started once it
-  // is there, so that its first check has something to find.
+  // is there, so that its first check has something to find. A public version takes what stands first
+  // in the feed. The one built here passes over a tag without a release, so it may stand anywhere.
   await report.need('feed', async () => {
     const begun = Date.now();
-    let offered = null;
-    await until(`the public feed to offer ${expect}`, 15 * MINUTE, async () => {
-      offered = await offeredNow(env.GITHUB_REPOSITORY, channel);
-      if (offered !== expect) throw new Error(`it offers ${offered ?? 'nothing'}`);
+    const [offer, offers] = built === null ? ['offer', 'offers'] : ['list', 'lists'];
+    await until(`the public feed to ${offer} ${expect}`, 15 * MINUTE, async () => {
+      const listed = await offeredNow(env.GITHUB_REPOSITORY, channel);
+      if (!isOffered(listed, expect, { anywhere: built !== null })) throw new Error(`it ${offers} ${(built === null ? listed.slice(0, 1) : listed).join(', ') || 'nothing'}`);
       return true;
     }, 15 * SECOND);
-    return `it offers ${offered}, seen after ${Math.round((Date.now() - begun) / SECOND)} s`;
+    return `it ${offers} ${expect}, seen after ${Math.round((Date.now() - begun) / SECOND)} s`;
   });
 
   const seeded = await seedProfile({ profile, smokeProfile, updateChannel: channel });
@@ -207,8 +217,20 @@ async function steps({ env, out, report, started }) {
     started.exe = app.exe;
     const version = versionInAsar(app.archive);
     if (version !== from) throw new Error(`the installed app is ${version}, not ${from}`);
+    if (built !== null) {
+      keepBlockMap({ local: env.LOCALAPPDATA, folder: built.folder, installer: readFileSync(setup) });
+      return `Windows lists "${name}", in ${folder}; the block map of its installer was put beside the ${KEPT.installer} it left for its next update`;
+    }
     return `Windows lists "${name}", in ${folder}`;
   });
+
+  if (built !== null) {
+    await report.need('commit', () => {
+      const commit = commitOfBuild(readAsarFile(app.archive, MAIN_BUNDLE).toString('utf8'));
+      if (commit === null || !built.commit.startsWith(commit)) throw new Error(`the main process of the installed app is of ${commit ?? 'no commit it names'}, not of ${built.commit}`);
+      return `the main process of the installed app carries the stamp of ${commit}`;
+    });
+  }
 
   let old;
   await report.need('old-version', async () => {
@@ -267,15 +289,24 @@ async function steps({ env, out, report, started }) {
     return `${offer.version}, ${how}, ${Math.round((offer.at - old.startedAt) / SECOND)} s after the start`;
   });
 
+  const printed = () => readFileSync(file('old-version.log'), 'utf8');
+  if (built !== null) {
+    await report.check('handed', async () => {
+      const said = await until(`the app to say that ${expect} is complete`, 10 * SECOND, () => handOver(printed(), expect));
+      return `at its first look at GitHub: ${said}`;
+    });
+  }
+
   await report.need('downloaded', async () => {
     const done = await until('the download to end', 15 * MINUTE, async () => {
       const heard = await old.heard();
       return hasEnded(heard) ? heard.at(-1) : heard.find(({ state }) => state === 'downloaded');
     }, SECOND);
     report.facts.states = trail(await old.heard());
-    if (done.state !== 'downloaded' || done.version !== expect) throw new Error(`the updater ended with ${done.state} ${done.version ?? ''}`.trim());
+    if (done.state !== 'downloaded' || done.version !== expect) throw new Error(`the updater ended with ${trail([done])}`);
     return `${done.version}, ${Math.round((done.at - old.startedAt) / SECOND)} s after the start`;
   });
+  if (built !== null) await report.check('block-map', () => `electron-updater said: ${downloadByBlockMap(printed())}`);
 
   // The second account gets purchases and days of use while the old version runs. It is not on screen, so a version that
   // knows such files leaves them alone, as one that does not.
@@ -357,6 +388,15 @@ async function steps({ env, out, report, started }) {
     if (shown !== `Version ${expect}`) throw new Error(`it shows "${shown}"`);
     return `it shows "${shown}"`;
   });
+
+  // The public version can be older code than the build it replaces, which no user's update is. What
+  // only the build has among its settings cannot be asked of it.
+  if (built !== null) {
+    const settings = before['settings.json'];
+    const unknown = leftOut(settings, readProfile(profile)['settings.json']);
+    for (const key of unknown) delete settings[key];
+    if (unknown.length > 0) report.note(`The public ${expect} does not know these settings of the build and left them out: ${unknown.join(', ')}. They are not compared.`);
+  }
 
   await report.check('up-to-date', async () => {
     await until('the updater to end its first check', 3 * MINUTE, async () => {
@@ -459,7 +499,8 @@ async function steps({ env, out, report, started }) {
     return `${names.length} files; ${again} of them downloaded again since, the others unchanged`;
   });
 
-  if (!bridge.includes('geTrading')) report.skip('watchlist', `${from} has no watchlist, so there was none to keep`);
+  const replaced = built === null ? from : `the build of ${shortCommit(built.commit)}`;
+  if (!bridge.includes('geTrading')) report.skip('watchlist', `${replaced} has no watchlist, so there was none to keep`);
   else {
     await report.check('watchlist', () => {
       const lists = { 'before the update': before[accountFile], 'after it': left[accountFile] };
@@ -468,7 +509,7 @@ async function steps({ env, out, report, started }) {
     });
   }
 
-  if (!recordsTrades) report.skip('trades', `${from} records no trades, so there were none to keep`);
+  if (!recordsTrades) report.skip('trades', `${replaced} records no trades, so there were none to keep`);
   else {
     // Read once more by the code the app itself reads them with.
     await report.check('trades', async () => {
@@ -520,8 +561,9 @@ async function endAll(exe) {
 async function updateCheck({ env, say }) {
   const out = env.UPDATE_CHECK_OUT || path.join(env.RUNNER_TEMP, 'update-check');
   mkdirSync(out, { recursive: true });
-  const report = createReport(CHECKS, say);
-  Object.assign(report.facts, { from: env.UPDATE_FROM || undefined, expect: env.UPDATE_EXPECT || undefined });
+  const built = builtHere(env);
+  const report = createReport(built === null ? CHECKS : checksOfBuild(CHECKS, built.commit), say);
+  Object.assign(report.facts, { from: env.UPDATE_FROM || undefined, expect: env.UPDATE_EXPECT || undefined, commit: built?.commit });
   const started = {};
   try {
     await steps({ env, out, report, started });
@@ -554,7 +596,7 @@ export async function main({ env = process.env, platform = process.platform, loo
   let reasons = notThrowaway(env, platform);
   if (reasons.length === 0) reasons = leftovers(await look(env));
   if (reasons.length > 0) {
-    say(`The update check refuses to run: ${reasons.join('; ')}. It installs and ends GearScape, so it runs only in the workflow update-check.`);
+    say(`The update check refuses to run: ${reasons.join('; ')}. It installs and ends GearScape, so it runs only in the workflows update-check and update-check-build.`);
     return 2;
   }
   return (await run({ env, say })) ? 0 : 1;

@@ -32,6 +32,7 @@ const DEFAULTS = {
   unlock: null,
   ownerUnlock: false,
   updateChannel: 'beta',
+  updateInstalling: null,
   tradingPrefs: {
     budget: 10000000,
     minProfit: 0,
@@ -894,6 +895,15 @@ describe('the update channel and prerelease versions', () => {
     const settings = createSettings(file);
     await settings.load();
     expect((await settings.set({ updateChannel: 'nightly' })).updateChannel).toBe('beta');
+  });
+
+  it('updateInstalling is null or a version, and anything else is refused', async () => {
+    const settings = createSettings(file);
+    await settings.load();
+    expect((await settings.set({ updateInstalling: '2.4.2-beta.14' })).updateInstalling).toBe('2.4.2-beta.14');
+    for (const refused of ['soon', 14, true, {}, undefined]) expect((await settings.set({ updateInstalling: refused })).updateInstalling).toBe('2.4.2-beta.14');
+    await expect(createSettings(file).load()).resolves.toMatchObject({ updateInstalling: '2.4.2-beta.14' });
+    expect((await settings.set({ updateInstalling: null })).updateInstalling).toBeNull();
   });
 
   it('installed and newsSeen accept a prerelease version', async () => {

@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ownerUnlock: false,
   // Which release line the updater follows: 'beta' (prereleases included) or 'stable'.
   updateChannel: 'beta',
+  // The version an installation was begun of (updater.js), until it or a newer one runs.
+  updateInstalling: null,
   // The GE Trading Assistant's preferences (shared/trading/prefs.js), for every account.
   tradingPrefs: TRADING_DEFAULTS,
   // Its alerts (shared/trading/alerts.js), and whether its short introduction was put away.
@@ -207,7 +209,7 @@ function validEntries(input, validators) {
  * liveGear is a boolean: whether a setup glows the items the player is wearing or holding now.
  * installed is null or { version, builtAt, since, previous }, newsSeen null or a version.
  * unlock is null or { key, verifiedAt }: the cached license activation. ownerUnlock is a boolean: the owner override.
- * updateChannel is 'beta' or 'stable': the release line the updater follows.
+ * updateChannel is 'beta' or 'stable': the release line the updater follows. updateInstalling is null or a version.
  * tradingPrefs is a complete bundle of shared/trading/prefs.js; a part of one is not valid.
  * tradingAlerts is one of shared/trading/alerts.js, in the same way. tradingIntroSeen is a boolean.
  * portfolio is one of shared/portfolio/settings.js, in the same way.
@@ -243,6 +245,7 @@ export function createSettings(file, { platform = process.platform, defaultUpdat
     unlock: isUnlock,
     ownerUnlock: isOwnerUnlock,
     updateChannel: (value) => value === 'beta' || value === 'stable',
+    updateInstalling: isVersionOrNull,
     tradingPrefs: isTradingPrefs,
     tradingAlerts: isAlertSettings,
     tradingIntroSeen: isBoolean,

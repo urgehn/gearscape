@@ -1,5 +1,6 @@
 // The result of an update check: every check that was planned, and what became of it. A check
 // nobody came to is "not run", never "passed".
+import { shortCommit } from './built.mjs';
 
 const ENDED = 'the run ended before this check';
 
@@ -64,19 +65,21 @@ export function createReport(checks, say = () => {}) {
   return report;
 }
 
-// updates: the 'update-status' events of the app, in their order: [{ state, version?, percent? }].
-// → them in one line, a state that was told more than once in a row only once.
+// updates: the 'update-status' events of the app, in their order: [{ state, version?, percent?, reason? }].
+// → them in one line, a state that was told more than once in a row only once. The same state of
+// another version, or an error for another reason, is told as one of its own.
 export function trail(updates) {
   const steps = [];
-  for (const { state, version, percent } of updates) {
-    const same = steps.at(-1)?.state === state;
-    if (!same) steps.push({ state, version, percents: [] });
+  for (const { state, version, percent, reason } of updates) {
+    const last = steps.at(-1);
+    const same = last?.state === state && last.reason === reason && (last.version === version || last.version === undefined || version === undefined);
+    if (!same) steps.push({ state, version, reason, percents: [] });
     if (percent !== undefined) steps.at(-1).percents.push(percent);
   }
-  return steps.length === 0 ? 'none' : steps.map(({ state, version, percents }) => {
+  return steps.length === 0 ? 'none' : steps.map(({ state, version, reason, percents }) => {
     const [first, last] = [percents[0], percents.at(-1)];
     const how = first === undefined ? '' : first === last ? ` ${first}%` : ` ${first}% to ${last}%`;
-    return `${state}${version === undefined ? '' : ` ${version}`}${how}`;
+    return `${state}${reason === undefined ? '' : ` (${reason})`}${version === undefined ? '' : ` ${version}`}${how}`;
   }).join(', ');
 }
 
@@ -86,11 +89,15 @@ const FACTS = Object.freeze({
 });
 const LIMITS = 'What this check cannot show: no licence is used, so in the updated app itself the paid views are seen locked, and only the smoke run opens them; the installer is not code-signed, and what Windows says to a user who downloads it with a browser is not seen; no game is played, so the file of the RuneLite plugin is an invented one; one version of Windows is tried.';
 
-// result: report.result(). → the summary a person reads on the page of the run.
+// result: report.result(); its facts name a commit only where the old version was built from it
+// (built.mjs). → the summary a person reads on the page of the run.
 export function markdown({ sound, facts, notes, checks }) {
+  const [from, expect] = [facts.from ?? 'unknown', facts.expect ?? 'unknown'];
+  const isBuild = facts.commit !== undefined;
   const lines = [
-    `## Update check ${facts.from ?? 'unknown'} to ${facts.expect ?? 'unknown'}: ${sound ? 'passed' : 'FAILED'}`,
+    `## Update check ${isBuild ? `of the build of ${shortCommit(facts.commit)}, numbered ${from},` : from} to ${expect}: ${sound ? 'passed' : 'FAILED'}`,
     '',
+    ...(isBuild ? [`The version that is updated here was built from the commit ${facts.commit} and only carries the number ${from}, so that ${expect} is an update for it. This run says nothing of the app that was released under that number.`, ''] : []),
     '| Check | Result | What was seen |',
     '| --- | --- | --- |',
     ...checks.map(({ what, status, detail }) => `| ${cell(what)} | ${status === 'failed' ? '**failed**' : status} | ${cell(detail)} |`),

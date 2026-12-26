@@ -6,12 +6,12 @@
 // The first import on purpose: it watches over the loading of all the others.
 import { loaded } from './loadGuard.js';
 import { execFile } from 'node:child_process';
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { autoUpdater } from 'electron-updater';
+import { autoUpdater, Provider } from 'electron-updater';
 import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
@@ -36,6 +36,7 @@ import { createPortfolioFiles } from './portfolio/files.js';
 import { createPastPrices } from './portfolio/past.js';
 import { createGearWatch } from './portfolio/watch.js';
 import { createProgressWatch } from './progressWatch.js';
+import { createReleases } from './releases.js';
 import { createSettings, defaultChannelForVersion } from './settings.js';
 import { createSlayerWatch } from './slayerWatch.js';
 import { createUpdater } from './updater.js';
@@ -61,8 +62,9 @@ import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wik
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
 
-// The public GitHub repository the releases are published to, for the update check (update.js).
+// The public GitHub repository the releases are published to, for the update check (releases.js).
 const UPDATE_REPO = 'urgehn/gearscape';
+const UPDATE_TIMEOUT_MS = 15000;
 
 // The licence check asks Gumroad's API for one small JSON answer.
 const LICENSE_TIMEOUT_MS = 15000;
@@ -381,16 +383,23 @@ async function createServices() {
     lookAtTask();
   });
 
-  // Updates (updater.js): an 8-state machine around electron-updater. Built only in a packaged build;
-  // development and smoke runs have none, so install and check are no-ops there and nothing reaches
-  // the network. onReady starts it. Both of its events travel the one window transport.
+  // Updates (updater.js), around electron-updater. Built only in a packaged build; development and
+  // smoke runs have none, so install and check are no-ops there and nothing reaches the network.
+  // onReady starts it. Both of its events travel the one window transport.
   const updater = app.isPackaged && !smokeCheck
     ? createUpdater({
         autoUpdater,
+        Provider,
+        // A client of its own, so a check neither waits for a wiki download nor holds one up.
+        releases: createReleases({
+          http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: UPDATE_TIMEOUT_MS, maxConcurrent: 1 }),
+          repo: UPDATE_REPO,
+        }),
         settings,
         currentVersion: app.getVersion(),
         repo: UPDATE_REPO,
         emit: sendToWindow,
+        isThere: existsSync,
       })
     : null;
 

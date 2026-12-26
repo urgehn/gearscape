@@ -72,13 +72,15 @@ export function chooseVersions({ releases, from = '', expect = '' }) {
   return { from: start, expect: to };
 }
 
-// xml: the public feed of the releases (releases.atom). → the version electron-updater takes from
-// it on the beta channel: its first entry that is a release of GearScape, in the order of the feed
-// and not of the versions. null where the feed holds none.
-export function feedVersion(xml) {
-  const tags = [...xml.matchAll(/<entry>[\s\S]*?<link\b[^>]*\bhref="[^"]*\/tag\/([^"/]+)"/g)].map(([, tag]) => withoutV(tag));
-  return tags.find(isVersion) ?? null;
+// xml: the public feed of the releases (releases.atom). → the versions of GearScape in it, in the
+// order of the feed and not of the versions. GitHub lists a tag there also when it has no release.
+export function feedVersions(xml) {
+  return [...xml.matchAll(/<entry>[\s\S]*?<link\b[^>]*\bhref="[^"]*\/tag\/([^"/]+)"/g)].map(([, tag]) => withoutV(tag)).filter(isVersion);
 }
+
+// listed: feedVersions(). anywhere: the app passes over a tag without a release, as it does since
+// 2.4.2-beta.14; one before that takes what stands first. → whether the app is led to `version`.
+export const isOffered = (listed, version, { anywhere }) => (anywhere ? listed : listed.slice(0, 1)).includes(version);
 
 // yml: beta.yml or latest.yml of a release. → { version, sha512, size } of its installer.
 export function readChannelFile(yml) {

@@ -1,0 +1,82 @@
+# The update check on a version that is not released yet. update-check.yml lets a public version update
+# itself, so the updater of a new version is only tried one release later, when a fault in it can no
+# longer be repaired for those who have it. This workflow builds the installer of the pushed commit
+# under the number of an older version (scripts/update-check/old-version.mjs), installs that on a fresh
+# Windows machine and lets it update itself to the newest public version from the real GitHub releases
+# (scripts/update-check.mjs with UPDATE_BUILT, docs/RELEASING.md). It publishes nothing.
+#
+# It is started by a push to a branch named update-check-build/<anything>, and by nothing else.
+#
+# The machine must be GitHub's own (the scripts refuse any other), and the app must see the releases as
+# any user does. So the one step that asks GitHub's API holds the token, which can only read. It is the
+# first one, so that no script of a package has run on the machine by then.
+name: update-check-build
+
+on:
+  push:
+    branches:
+      - 'update-check-build/**'
+
+permissions:
+  contents: read
+
+jobs:
+  update-check-build:
+    runs-on: windows-latest
+    timeout-minutes: 65
+    steps:
+      - name: List the public releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+
+      - name: Check out the commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only the number changes. The code that is built is that of the commit.
+      - name: Give the app the number of the version before the newest public one
+        id: number
+        env:
+          RELEASES_FILE: ${{ runner.temp }}/releases.json
+        run: node scripts/update-check/old-version.mjs
+
+      - name: Build the app
+        run: npm run build
+
+      # As the release workflow packs it: without publishing, and in bash, because PowerShell misparses
+      # the dotted overrides. No token is in scope, so electron-builder could not publish if it tried.
+      - name: Package the installer (no publish)
+        shell: bash
+        env:
+          RELEASE_TYPE: ${{ steps.number.outputs.releaseType }}
+          PUBLISH_CHANNEL: ${{ steps.number.outputs.publishChannel }}
+        run: npx electron-builder --publish never "-c.publish.releaseType=$RELEASE_TYPE" "-c.publish.channel=$PUBLISH_CHANNEL"
+
+      - name: Let the build update itself
+        timeout-minutes: 40
+        shell: bash
+        env:
+          UPDATE_BUILT: ${{ github.workspace }}/out
+          RELEASES_FILE: ${{ runner.temp }}/releases.json
+          UPDATE_CHECK_OUT: ${{ runner.temp }}/update-check
+        run: node scripts/update-check.mjs
+
+      - name: Upload the result, the pictures and the output of the app
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-check-build-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/update-check
+          if-no-files-found: error

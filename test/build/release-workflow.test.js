@@ -106,6 +106,14 @@ describe('release workflow wiring', () => {
     expect(verify).toBeLessThan(publish);
   });
 
+  it('holds the built files against the rules of the app\'s own update check before publishing', () => {
+    // An app refuses a release that does not fit them, so one that would be refused must not go out.
+    const check = steps.filter((s) => run(s).includes('check-release-files'));
+    expect(check).toEqual([{ name: expect.any(String), run: 'node scripts/check-release-files.mjs out' }]);
+    expect(steps.indexOf(check[0])).toBeGreaterThan(pkg);
+    expect(steps.indexOf(check[0])).toBeLessThan(publish);
+  });
+
   it('publishes once through gh: idempotent create then upload of all three assets', () => {
     expect(publish).toBeGreaterThan(pkg);
     const r = run(steps[publish]);

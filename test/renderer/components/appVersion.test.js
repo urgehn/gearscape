@@ -1,9 +1,10 @@
 // The version of the app and when it was last updated (components/appVersion.js).
 import { describe, expect, it } from 'vitest';
 import { version } from '../../../package.json';
-import { compareVersions, newsCard, newsOf, releaseList, versionLine, versionLines } from '../../../src/renderer/components/appVersion.js';
+import { newsCard, newsOf, releaseList, versionLine, versionLines } from '../../../src/renderer/components/appVersion.js';
 import { toString } from '../../../src/renderer/html.js';
 import releases from '../../../src/shared/releases.json';
+import { compareVersions } from '../../../src/shared/versionOrder.js';
 
 const at = (hours, minutes) => new Date(2026, 11, 12, hours, minutes).getTime();
 const BUILD = { version: '2.1.0', builtAt: at(13, 5), commit: 'abc1234' };
@@ -59,21 +60,6 @@ describe('what is new', () => {
     expect(markup).toContain('data-action="news-seen">Got it</button>');
     expect(markup).toContain('<li>Second</li><li>Third &lt;b&gt;</li><li>First</li>');
     expect(newsCard({ installed: INSTALLED, newsSeen: '2.1.0' }, BUILD, LIST)).toBe('');
-  });
-
-  it('versions are compared number by number', () => {
-    expect(compareVersions('2.10.0', '2.9.3')).toBeGreaterThan(0);
-    expect(compareVersions('2.1.0', '2.1.0')).toBe(0);
-    expect(compareVersions('1.9.9', '2.0.0')).toBeLessThan(0);
-  });
-
-  it('a prerelease ranks above the older release and below its own release', () => {
-    expect(compareVersions('2.4.2-beta.1', '2.4.1')).toBeGreaterThan(0);
-    expect(compareVersions('2.4.2-beta.1', '2.4.2')).toBeLessThan(0);
-    expect(compareVersions('2.4.2', '2.4.2-beta.1')).toBeGreaterThan(0);
-    expect(compareVersions('2.4.2-beta.2', '2.4.2-beta.1')).toBeGreaterThan(0);
-    expect(compareVersions('2.4.2-beta.10', '2.4.2-beta.9')).toBeGreaterThan(0);
-    expect(compareVersions('2.4.2-beta.1', '2.4.2-beta.1')).toBe(0);
   });
 
   it('the news of a beta shows after the release before it', () => {

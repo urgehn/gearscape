@@ -18,7 +18,14 @@ Because every beta is a prerelease, `https://github.com/urgehn/gearscape/release
 
 Local `npm run publish` is blocked for a beta version: it exits before building and points the maintainer to the `release` GitHub Actions workflow, so a beta can never be published without the prerelease flag. For a stable version it still creates only a draft (the default in `electron-builder.yml`), which is not public.
 
-The workflow creates the release as a draft, uploads the installer, its blockmap and the update file, and only then makes it public. An app that looks for updates in between does not see it yet. If the job stops half-way, "Re-run failed jobs" picks up the same release.
+The workflow creates the release as a draft, uploads the installer, its blockmap and the update file, and only then makes it public. If the job stops half-way, "Re-run failed jobs" picks up the same release.
+
+GitHub's feed of the releases, which the apps read, lists a tag from the moment it is pushed, with or without a release. The files come about ten minutes later. What an app does in between depends on its version:
+
+- From 2.4.2-beta.14 on, an app offers a version only when its update file, installer and blockmap are there and fit each other (`src/main/releases.js`). Until then it says that an update is being prepared, and looks again by itself. It says so for six hours after the tag was made. After that it passes over a tag without its files. The newest complete version below it is offered all the time. On the stable channel that is only ever the release `releases/latest` names, so a stable release is offered once it is public.
+- Up to 2.4.2-beta.13, whoever presses "Check for updates" gets an error until the files are up.
+
+So make the tag right before it is pushed, as an annotated tag: its own date is what the feed shows. Before anything is published, `scripts/check-release-files.mjs` holds the built files against the rules of the app, so a release that no app would take never goes out.
 
 ## First beta release
 
@@ -66,6 +73,23 @@ What it cannot show:
 - It runs on one version of Windows, the Windows Server behind `windows-latest` (the result names it), and as an administrator. Windows 10 and 11 at home may differ.
 - The watchlist and the recorded trades are put into the old version's profile as files, because the app lets nobody without a licence change them. The preferences of GE Trading are changed through the app.
 - It updates from one version only, the one before. A user who skipped versions is not tried unless that version is given as `from`.
+
+### Before a release that changes the updater
+
+The check above starts from a public version, so it tries the updater of the version before. A fault in the updater of the new version would only show one release later, when those who have it can no longer be reached. So before every release that changes the updater or electron-updater, let the workflow `update-check-build` run on the very commit that is to be released: push that commit to a branch named `update-check-build/<anything>`, read the result, and delete the branch afterwards. If the commit changes after that, run it again.
+
+The workflow gives the app the number of the public version before the newest one (`scripts/update-check/old-version.mjs`), builds and packs it as the release does, and publishes nothing. Then the same script as above installs that build in place of the old version and lets it update itself to the newest public version. The result calls it the build of the commit, and has three more checks:
+
+- the installed app is the build of this commit, by the stamp in its main process;
+- its own updater found the new version complete at its first look and handed it to electron-updater, by the output of the app;
+- the new version was downloaded by the block map, and not as a whole.
+
+What this run cannot show, besides the limits above:
+
+- Users do not make this update. That people who have the public version before get the new one is shown only by `update-check` after the release.
+- The build is not the installer that is released. That one is built again, under its own number.
+- The app it ends with is the newest public version, which is older code than the commit. Its version, its views and its smoke run say nothing about the commit. Settings it does not know are named in the result and not compared, and a commit that stores accounts, trades or gear in a new way can fail the comparison here without a fault of its own.
+- Versions up to 2.4.2-beta.13 end their search in an error while a tag without a release stands first in the feed. If one of them is the newest public version then, the checks that it is up to date fail, although the update itself worked.
 
 ## Still pending
 
