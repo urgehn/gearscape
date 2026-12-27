@@ -9,7 +9,7 @@ import bank from '../../../src/renderer/views/bank.js';
 import { addEntry, removeEntry } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { NOW, fakeContext } from './samples.js';
-import { BOOK, CLAWS, M, PICKAXE, RAPIER, RING, WEBWEAVER, ago, gearPage, gearView, seriesOf } from './portfolioSamples.js';
+import { BOOK, CLAWS, M, PICKAXE, RAPIER, RING, TWO_NAMES, WEBWEAVER, ago, gearPage, gearView, seriesOf } from './portfolioSamples.js';
 
 const { actions, inputs } = bank;
 const ACCOUNT = 'hash:1';
@@ -292,14 +292,14 @@ describe('the records and marks of an item', () => {
   });
 });
 
-describe('saying that RuneLite shows the main save', () => {
-  const guessed = () => {
+describe('saying that RuneLite shows the own save', () => {
+  const unsure = () => {
     const view = gearView();
-    return { ...view, watch: { ...view.watch, otherSave: 'guessed' } };
+    return { ...view, watch: { ...view.watch, otherSave: TWO_NAMES } };
   };
-  const press = async (portfolio, event) => {
-    const ctx = on(guessed(), {}, portfolio);
-    await actions['gear-own-save'](ctx, {}, event);
+  const press = async (portfolio, event, dataset = {}) => {
+    const ctx = on(unsure(), {}, portfolio);
+    await actions['gear-own-save'](ctx, dataset, event);
     return ctx;
   };
 
@@ -307,21 +307,35 @@ describe('saying that RuneLite shows the main save', () => {
     const ctx = await press();
     expect(ctx.api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT }]]);
     expect(ctx.reload).toHaveBeenCalledTimes(1);
-    expect(ctx.focus.mock.calls).toEqual([['[id="gear-figure-idle"]']]);
-    expect(toString(bank.render(ctx.data, { now: NOW }))).toContain('id="gear-figure-idle"');
+    // First where a line stands in the place of that one, if any does.
+    expect(ctx.focus.mock.calls).toEqual([['[id="own-save"]']]);
+    expect(toString(bank.render(ctx.data, { now: NOW }))).toContain('id="own-save"');
     expect(ctx.state.gearProblem).toBeUndefined();
+  });
+
+  it('goes on at what stands above once no line does', async () => {
+    const ctx = on(unsure());
+    ctx.focus = vi.fn((selector) => selector === '[id="gear-figure-idle"]');
+    await actions['gear-own-save'](ctx, {});
+    expect(ctx.focus.mock.calls.at(-1)).toEqual(['[id="gear-figure-idle"]']);
+    expect(toString(bank.render(gearView(), { now: NOW }))).toContain('id="gear-figure-idle"');
+  });
+
+  it('is taken back by the button of that line, and by nothing else', async () => {
+    expect((await press({}, undefined, { own: 'no' })).api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT, isOwn: false }]]);
+    for (const own of ['yes', '']) expect((await press({}, undefined, { own })).api.portfolio.ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT }]]);
   });
 
   it('says beside the button when that cannot be done now, and on the page when another account is open', async () => {
     const refused = await press({ ownSave: refuse('not-now') });
     expect(refused.state.gearProblem).toEqual({ key: null, field: 'save', code: 'not-now' });
-    expect(toString(bank.render(guessed(), { now: NOW, ...refused.state }))).toContain('That can&#39;t be changed right now.');
+    expect(toString(bank.render(unsure(), { now: NOW, ...refused.state }))).toContain('That can&#39;t be changed right now.');
     const elsewhere = await press({ ownSave: vi.fn(async () => null) });
     expect(elsewhere.state.gearProblem).toEqual({ key: null, field: 'page', code: 'other-account' });
   });
 
   it('leaves the keyboard at the name of the item where it was told on the page of one', async () => {
-    const ctx = on(guessed(), { gear: 'dragon claws' });
+    const ctx = on(unsure(), { gear: 'dragon claws' });
     ctx.focus = vi.fn((selector) => selector === '[id="gear-page"]');
     await actions['gear-own-save'](ctx, {});
     expect(ctx.focus).toHaveLastReturnedWith(true);

@@ -30,24 +30,27 @@ export function otherSaveText(otherSave) {
   return Object.hasOwn(TEXTS, why ?? '') ? TEXTS[why](nameOf(name), isKnown) : '';
 }
 
-const line = (text, control, refused) => html`<div class="gear-watch-line note-box"><span>${text}</span>${control}${refused}</div>`;
+// Either line can take the keyboard: the button goes with the line it stood in, and another may come in its place.
+const line = (text, control, refused, isBox) => html`<div class="gear-watch-line${isBox ? ' note-box' : ''}" id="own-save" tabindex="-1"><span>${text}</span>${control}${refused}</div>`;
 // That the word of the player could not be taken. RuneLite may show another save by now, or none, and the line be gone.
 const refusedIn = (state) => problemAt(state, null, 'save');
 
-export function otherSaveLine(otherSave, state) {
+// isAsked: whether the page asks where the character plays, and the answer settles this too (main/market/desk.js).
+export function otherSaveLine(otherSave, state, { isAsked = false } = {}) {
   const text = otherSaveText(otherSave);
   const refused = refusedIn(state);
   if (text === '') return refused;
-  return line(text, otherSave.canClaim === true ? button('gear-own-save', 'This is my own save', { small: true }) : '', refused);
+  return line(text, otherSave.canClaim === true && !isAsked ? button('gear-own-save', 'This is my own save', { small: true }) : '', refused, true);
 }
 
 // While the word of the player holds. name: the name it is of, null where there is no such word.
 export function ownSaidLine(name, state) {
   if (nameOf(name) === null) return '';
-  return html`<div class="gear-watch-line"><span>You said that RuneLite shows ${name}'s own save.</span>${button('gear-own-save', 'Take it back', { small: true, data: { own: 'no' } })}${refusedIn(state)}</div>`;
+  return line(html`You said that RuneLite shows ${name}'s own save.`, button('gear-own-save', 'Take it back', { small: true, data: { own: 'no' } }), refusedIn(state), false);
 }
 
 // parts: the parts of the newest snapshot that were kept out, since they may be copies from another save.
-export const leftOutLine = (parts) => (Array.isArray(parts) && parts.includes('bank')
-  ? line('Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.', '', '')
+// → what a page says of a bank that is not known because of that, '' where it was not kept out
+export const leftOutText = (parts) => (Array.isArray(parts) && parts.includes('bank')
+  ? 'Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.'
   : '');

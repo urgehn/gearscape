@@ -6,9 +6,10 @@ import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { bookOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { CLAWS, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
+import { CLAWS, LEAGUE, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, TWO_NAMES, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
 
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
@@ -216,25 +217,44 @@ describe('the top of the page', () => {
     return render({ ...view, watch: { ...view.watch, otherSave } }, state);
   };
 
-  it('says once, and in a box, that RuneLite shows another save of this name', () => {
-    const markup = elsewhere('told');
-    expect(markup).toMatch(/<div class="gear-watch-line note-box"><span>What RuneLite shows now looks like another save of this name, such as a League\./);
+  it('says once, in a box and in place of how far the noting has come, that RuneLite shows another save of this character', () => {
+    const markup = elsewhere(LEAGUE);
+    expect(count(markup, 'RuneLite shows another save of Test Main, so nothing of it is counted here.</span></div>')).toBe(1);
     expect(plain(markup)).not.toContain('GearScape started noting');
-    expect(elsewhere(false)).not.toContain('League');
+    expect(plain(elsewhere(false))).toContain('GearScape started noting');
+    expect(elsewhere(false)).not.toContain('another save');
   });
 
-  it('lets the player say that it is the main save, but not where the hiscores said that it is not', () => {
-    const button = '<button type="button" class="btn btn-sm" id="gear-own-save" data-action="gear-own-save">This is my main save</button>';
-    expect(elsewhere('guessed')).toContain(button);
-    for (const otherSave of ['told', false]) expect(elsewhere(otherSave)).not.toContain('gear-own-save');
+  // Purchases are written down there no more than use is.
+  it('says it also where the noting of use is off', () => {
+    const view = gearView({ settings: { ...PORTFOLIO_DEFAULTS, watch: false } });
+    const markup = render({ ...view, watch: { ...view.watch, otherSave: LEAGUE } });
+    expect(markup).toContain('RuneLite shows another save of Test Main');
+    expect(markup).not.toContain('id="gear-watch-on"');
+    expect(render(view)).toContain('id="gear-watch-on"');
+  });
+
+  // It is not known by then whether anything of that save is worn or carried.
+  it('asks for no plugin meanwhile', () => {
+    const view = gearView({ use: emptyUse(), leftOut: null, held: { bank: [[WHIP]] } });
+    const shown = (otherSave) => render({ ...view, watch: { ...view.watch, otherSave } });
+    expect(shown(false)).toContain('It also shows GearScape which gear you use.');
+    expect(shown(LEAGUE)).not.toContain('It also shows GearScape');
+    expect(shown(LEAGUE)).toContain('RuneLite shows another save of Test Main');
+  });
+
+  it('lets the player say that it is their own save where only they can tell', () => {
+    const button = '<button type="button" class="btn btn-sm" id="gear-own-save" data-action="gear-own-save">This is my own save</button>';
+    expect(elsewhere(TWO_NAMES)).toContain(button);
+    for (const otherSave of [LEAGUE, false]) expect(elsewhere(otherSave)).not.toContain('gear-own-save');
   });
 
   it('says beside that button that it could not be done, and still says it when the notice is gone', () => {
     const state = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
     const REFUSED = '<span class="form-error" role="alert">That can&#39;t be changed right now. Log in with RuneLite open, then try again.</span>';
-    expect(elsewhere('guessed', state)).toContain(`This is my main save</button>${REFUSED}</div>`);
+    expect(elsewhere(TWO_NAMES, state)).toContain(`This is my own save</button>${REFUSED}</div>`);
     expect(elsewhere(false, state)).toContain(REFUSED);
-    expect(count(elsewhere('guessed', state), 'role="alert"')).toBe(1);
+    expect(count(elsewhere(TWO_NAMES, state), 'role="alert"')).toBe(1);
   });
 
   it('has the line on the recording, with the way to turn it on', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { leftOutLine, otherSaveLine, otherSaveText, ownSaidLine } from '../../../src/renderer/components/otherSave.js';
+import { leftOutText, otherSaveLine, otherSaveText, ownSaidLine } from '../../../src/renderer/components/otherSave.js';
 import { toString } from '../../../src/renderer/html.js';
 
 const of = (why, over = {}) => ({ why, canClaim: false, isKnown: true, name: 'Zezima', ...over });
@@ -32,6 +32,18 @@ describe('another save than the own one of the account', () => {
     expect(toString(otherSaveLine(of('experience'), {}))).not.toContain('<button');
   });
 
+  // Where a character that was never seen plays is asked in the same breath, and the answer says both.
+  it('has none where the page asks something that settles it too', () => {
+    const markup = toString(otherSaveLine(of('first-sight', { canClaim: true, isKnown: false }), {}, { isAsked: true }));
+    expect(markup).toContain("GearScape hasn't seen Zezima before".replace("'", '&#39;'));
+    expect(markup).not.toContain('<button');
+  });
+
+  // The button goes with the line it was pressed in, and what comes in its place is what the player is to hear of.
+  it('can take the keyboard, in either line', () => {
+    for (const line of [otherSaveLine(of('two-names'), {}), ownSaidLine('Zezima', {})]) expect(toString(line)).toMatch(/^<div class="gear-watch-line[^"]*" id="own-save" tabindex="-1">/);
+  });
+
   it('writes a name out, whatever is in it, and speaks of this character without one', () => {
     expect(toString(otherSaveLine(of('two-names', { name: '<b>x' }), {}))).toContain('the name &lt;b&gt;x. Is');
     for (const name of [null, '']) {
@@ -59,16 +71,16 @@ describe('the word of the player that it is their own', () => {
 
 describe('a bank that was kept out as an old copy', () => {
   it('is told with what brings it in, and no other part is', () => {
-    expect(toString(leftOutLine(['bank'], 'Zezima'))).toContain(
+    expect(leftOutText(['inventory', 'bank'])).toBe(
       'Your bank may be from another save, such as a League, so GearScape waits for a new look. Open your bank in RuneLite with GearScape running.',
     );
-    for (const parts of [[], ['skills'], null, undefined]) expect(leftOutLine(parts)).toBe('');
+    for (const parts of [[], ['skills'], null, undefined]) expect(leftOutText(parts)).toBe('');
   });
 });
 
 it('no text speaks of a main save, and none has a dash as punctuation', () => {
   const markup = [
-    ...['other-mode', 'two-names', 'first-sight', 'no-experience'].map((why) => otherSaveLine(of(why, { canClaim: true }), {})), ownSaidLine('Zezima', {}), leftOutLine(['bank']),
-  ].map((safe) => toString(safe)).join('');
+    ...['other-mode', 'two-names', 'first-sight', 'no-experience'].map((why) => otherSaveLine(of(why, { canClaim: true }), {})), ownSaidLine('Zezima', {}), leftOutText(['bank']),
+  ].map((safe) => toString([safe])).join('');
   expect(markup).not.toMatch(/main save| [-\u2013\u2014] /);
 });

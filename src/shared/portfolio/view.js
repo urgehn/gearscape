@@ -15,8 +15,9 @@
 //   noPrices: why the account gets no prices, the MarketView of its market, or null where it does. Then latest and past are null, every
 //     record is in `aside`, and the book holds the marks alone,
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
-//   otherSave: whether what RuneLite shows now is another save than the one of the account: false, 'told' where the hiscores said so,
-//     'guessed' where that is only what is remembered of the account, and the player may know better,
+//   otherSave: whether what RuneLite shows now is another save than the own one of the account: false, or { why, canClaim, isKnown, name } as
+//     the judge has it (main/sync/judge.js), canClaim: whether the player may know better,
+//   keptOut: the sections of the newest snapshot that were not taken, since they may be copies from another save,
 //   past: { [id]: { high, low } } of 30 days ago | null,
 //   needs: Map(family key → [{ activityId, name, slayer, how, wanted }]) | null, unchecked: [boss name],
 //   states: { month, needs }: how far those two are. Needs that are 'renewing' are of the bank as it was,
@@ -29,7 +30,7 @@
 //   bank: the BankView itself, with pricesAt: ms, when the prices behind every figure of now were fetched, also where they are a copy
 //     that an earlier run left; null while there are none,
 //   watch: { state: 'off'|'never'|'started'|'ready'|'stopped', since, last, days, readyOn: of watchOf(), leftOut: [block]|null,
-//     otherSave: false|'told'|'guessed' }, null where the days of use could not be read,
+//     otherSave, keptOut: as above }, null where the days of use could not be read,
 //   hasWorn: whether worn gear was ever read, items: { [family key]: an item, as below },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
 //   noPrices: as above. With it there is neither a value nor a cost, and of the totals only `worn`,
@@ -339,7 +340,7 @@ export function portfolioView(given) {
     ironman: access === 'ironman',
     premium: access === 'premium',
     settings,
-    watch: watch === null ? null : { ...watch, leftOut: given.leftOut, otherSave: given.otherSave },
+    watch: watch === null ? null : { ...watch, leftOut: given.leftOut, otherSave: given.otherSave, keptOut: given.keptOut },
     hasWorn: found.wornAt !== null,
     items: Object.fromEntries(owned.map((item) => [item.key, listed(item)])),
     totals: totalsOf(given, found, watch, { owned, gone }),

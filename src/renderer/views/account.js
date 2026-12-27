@@ -18,6 +18,8 @@ import { staleChip } from '../components/freshnessChip.js';
 import { getConnected } from '../components/getConnected.js';
 import { MARKET_FIELDS, PLAYS_ON_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { playsOn } from '../components/market/question.js';
+import { otherSaveLine, otherSaveText, ownSaidLine } from '../components/otherSave.js';
+import { OWN_SAVE_ACTIONS } from '../components/portfolio/handlers.js';
 import { SECTION_LABELS } from '../components/sources.js';
 import { skillGrid } from '../components/skillGrid.js';
 import { html, raw } from '../html.js';
@@ -180,6 +182,13 @@ function header(account, derived, data, state) {
   ${fold('accounts', 'Switch account', foldOpen(state, 'accounts'), menuOf(data, state), 'account-switch')}`;
 }
 
+// Whether RuneLite shows the own save of the account, where there is something to say of it: that it does not, or that the player said
+// so. The second waits while another save is shown, since they said it of the one before.
+function saveLine(account, sync, state) {
+  const { otherSave, ownSaid } = sync?.activeId === account.id ? sync : {};
+  return otherSaveText(otherSave) === '' && typeof ownSaid === 'string' ? ownSaidLine(ownSaid, state) : otherSaveLine(otherSave, state);
+}
+
 // What sync knows about the hiscores lookup of `account` (SyncState.providers.hiscores, which
 // describes the account sync shows):
 //   fetched   the hiscores answered and what they sent was stored
@@ -327,7 +336,7 @@ export default {
   // The sync cycle creates accounts while none is shown, and announces a cycle with this event.
   // Without it the accounts of a view that loaded before the first cycle stay unknown.
   reloadOn: ['sync-status'],
-  home: closedMarket,
+  home: () => ({ ...closedMarket(), gearProblem: undefined }),
 
   // Resolves to { active: { account, derived } | null, market: MarketView | null, sync: SyncState, settings: Settings,
   // accounts: AccountSummary[], datasets: DatasetStatus[] | null }. The market is where the active account plays
@@ -347,19 +356,20 @@ export default {
     ]);
     // What is open about where an account plays is of that account.
     const accountId = active?.account?.id ?? null;
-    if (state.accountId !== undefined && state.accountId !== accountId) for (const field of MARKET_FIELDS) delete state[field];
+    if (state.accountId !== undefined && state.accountId !== accountId) for (const field of [...MARKET_FIELDS, 'gearProblem']) delete state[field];
     state.accountId = accountId;
     // Another account can have become the active one between the two questions.
     return { active, market: market?.accountId === accountId ? market : null, sync, settings, accounts, datasets };
   },
 
-  // state: { now, accountId?, rsn?, adding?, addError?, added?, removing?, marketOpen?, marketPick?, marketProblem?, shared? }
+  // state: { now, accountId?, rsn?, adding?, addError?, added?, removing?, marketOpen?, marketPick?, marketProblem?, gearProblem?, shared? }
   render(data, state) {
     if (!data.active) return noAccount(data, state);
     const { account, derived } = data.active;
     const lookup = hiscoresLookup(account, data.sync);
     return html`<div class="stack">
       ${header(account, derived, data, state)}
+      ${saveLine(account, data.sync, state)}
       ${skillsCard(account, lookup, state.now)}
       ${killCountsCard(account, lookup, state.now)}
       ${progressCard(account, state.now)}
@@ -384,6 +394,7 @@ export default {
         await ctx.reload();
       }
     },
+    ...OWN_SAVE_ACTIONS,
     ...PLAYS_ON_ACTIONS,
   },
 

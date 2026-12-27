@@ -4,10 +4,9 @@ import { formatAge, formatGp, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { ageText, isStale } from '../freshnessChip.js';
 import { itemIcon } from '../itemIcon.js';
-import { button } from '../trading/parts.js';
+import { leftOutText, otherSaveLine, otherSaveText } from '../otherSave.js';
 import { adviceBadge, gearName, quantityOf } from './card.js';
 import { changeValue } from './change.js';
-import { problemAt } from './history.js';
 import { filterCounts, isWithoutPrices, whyNoIdle, whyNoMissing } from './list.js';
 import { watchLine } from './words.js';
 
@@ -16,7 +15,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const OLD_BANK_DAYS = 3;
 
 export const BANK_UNKNOWN_TITLE = 'Bank unknown';
-export const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+const BANK_UNKNOWN_TEXT = 'Open your bank once in RuneLite, then log out or install Account Data Exporter.';
+// What brings the bank in. That is another thing where a look at it was kept out: the next one would be too.
+export const bankUnknownText = ({ watch }) => leftOutText(watch?.keptOut) || BANK_UNKNOWN_TEXT;
 const WORN_UNKNOWN_TEXT = 'Worn and carried items are unknown. Install the Account Data Exporter plugin in RuneLite to include them.';
 const PLUGIN_USE_TEXT = ' It also shows GearScape which gear you use.';
 const NO_ITEM_DATA_TEXT = 'Item data from the OSRS Wiki is not available yet, so gear cannot be listed. Check the connection, then use Update wiki data under Settings.';
@@ -155,12 +156,14 @@ export function oldBank({ bank }, now) {
 
 // Worn and carried gear is unknown, and so is how it is used: the same plugin is missing for both, so one box asks for it.
 const wornUnknown = ({ bank }) => !bank.complete && sourceOf(bank, 'bank') !== null;
-const asksOnce = (view) => wornUnknown(view) && watchLine(view)?.needsPlugin === true;
+// While another save is shown nothing of it is counted, whatever the noting is set to, so that is said in place of how far it is.
+const isElsewhere = ({ watch }) => otherSaveText(watch?.otherSave) !== '';
+const asksOnce = (view) => wornUnknown(view) && !isElsewhere(view) && watchLine(view)?.needsPlugin === true;
 
 export function notices(view, now) {
   const { bank, unread } = view;
   return [
-    sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${BANK_UNKNOWN_TEXT}`),
+    sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${bankUnknownText(view)}`),
     wornUnknown(view) ? box(`${WORN_UNKNOWN_TEXT}${asksOnce(view) ? PLUGIN_USE_TEXT : ''}`) : '',
     bank.dataAt === null ? box(NO_ITEM_DATA_TEXT) : '',
     // Without item data there is nothing to price, and the notice above covers it. An account that gets no prices is told why.
@@ -182,20 +185,20 @@ export function statusLine({ month, needs }) {
   return texts.length === 0 ? '' : html`<p class="gear-status" role="status">${texts.join(' ')}</p>`;
 }
 
+// That RuneLite shows another save than the own one, or that the word of the player on it could not be taken. The page of an item
+// says it too: what stands there of its use, and where it is, is from before that. A character that is seen for the first time is
+// asked about once: where it plays, and that answer says whose save it is as well.
+export const otherSave = ({ watch, noPrices }, state) =>
+  otherSaveLine(watch?.otherSave, state, { isAsked: noPrices?.isFirstSight === true && noPrices.ask === 'now' });
+
 // How far the noting of use has come. Something the player can do about it stands in a box, the rest is said quietly.
 export function recording(view, state) {
   const line = watchLine(view);
-  // That the save could not be made the main one. RuneLite may show another by now, or none, and the box be gone.
-  const refused = problemAt(state, null, 'save');
-  if (line === null || asksOnce(view)) return refused;
+  const refused = otherSave(view, state);
+  if (line === null || isElsewhere(view) || asksOnce(view)) return refused;
   const turnOn = line.canTurnOn ? html` <button type="button" class="link" id="gear-watch-on" data-action="gear-watch-on">Turn it on</button>` : '';
-  const claim = line.canClaim ? button('gear-own-save', 'This is my main save', { small: true }) : '';
-  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${claim}${refused}</div>`;
+  return html`<div class="gear-watch-line${line.isQuiet ? '' : ' note-box'}"><span>${line.text}${turnOn}</span>${refused}</div>`;
 }
-
-// The same on the page of an item, where only another save is worth a word: what is said there of its use, and where it is, may
-// be of that one.
-export const otherSave = (view, state) => (view.watch?.otherSave ? recording(view, state) : problemAt(state, null, 'save'));
 
 // --- worth a look ---------------------------------------------------------------------------------
 

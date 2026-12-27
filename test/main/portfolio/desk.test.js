@@ -321,22 +321,39 @@ describe('one item', () => {
     expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave: false });
   });
 
-  it('says that RuneLite shows another save of the account, and whether that was told or guessed', async () => {
+  it('says that RuneLite shows another save of the account, and how that is known', async () => {
     const { desk, state } = full();
-    for (const isOther of ['told', 'guessed']) {
+    for (const isOther of [{ why: 'world', canClaim: false, isKnown: true, name: 'Test Main' }, { why: 'first-sight', canClaim: true, isKnown: false, name: 'Test Main' }]) {
       state.isOther = isOther;
       expect((await desk.view(ID)).watch).toMatchObject({ state: 'ready', otherSave: isOther });
     }
   });
 
+  it('says what of the newest snapshot was kept out as older than another save', async () => {
+    const { desk, state } = full();
+    expect((await desk.view(ID)).watch.keptOut).toEqual([]);
+    state.keptOut = ['bank', 'seedVault'];
+    expect((await desk.view(ID)).watch.keptOut).toEqual(['bank', 'seedVault']);
+  });
+
   it('takes the word of the player for whose save it is, of an ironman too, and says where there is none to take it for', async () => {
     for (const mode of ['main', 'ironman']) {
-      const { desk, state, claimSave } = full({ mode, unlocked: false });
+      const { desk, state, saves } = full({ mode, unlocked: false });
       expect(await desk.ownSave(ID)).toEqual({ ok: true });
-      expect(claimSave).toHaveBeenCalledExactlyOnceWith(ID);
+      expect(saves.claim).toHaveBeenCalledExactlyOnceWith(ID);
+      expect(saves.unclaim).not.toHaveBeenCalled();
       state.canClaim = false;
       expect(await desk.ownSave(ID)).toEqual({ error: 'not-now' });
     }
+  });
+
+  it('takes that word back again, and says where there is none to take back', async () => {
+    const { desk, state, saves } = full({ unlocked: false });
+    expect(await desk.ownSave(ID, { isOwn: false })).toEqual({ ok: true });
+    expect(saves.unclaim).toHaveBeenCalledExactlyOnceWith(ID);
+    expect(saves.claim).not.toHaveBeenCalled();
+    state.canClaim = false;
+    expect(await desk.ownSave(ID, { isOwn: false })).toEqual({ error: 'not-now' });
   });
 });
 

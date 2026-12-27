@@ -19,10 +19,11 @@ import { itemPage } from '../components/portfolio/itemPage.js';
 import { limits, limitsLabel } from '../components/portfolio/limits.js';
 import { filterCounts, filterLabel, filterOf, isWithoutPrices, sortOf, sortsOf } from '../components/portfolio/list.js';
 import { missingPrices } from '../components/portfolio/missingPrices.js';
-import { BANK_UNKNOWN_TEXT, BANK_UNKNOWN_TITLE, isOldBank, notices, recording, statusLine, summary, worthALook } from '../components/portfolio/overview.js';
+import { BANK_UNKNOWN_TITLE, bankUnknownText, isOldBank, notices, otherSave, recording, statusLine, summary, worthALook } from '../components/portfolio/overview.js';
 import { pastGear } from '../components/portfolio/past.js';
 import { smokeGear } from '../components/portfolio/smoke.js';
 import { labelOf, problemText } from '../components/portfolio/words.js';
+import { otherSaveText } from '../components/otherSave.js';
 import { unlockNudge } from '../components/unlockNudge.js';
 import { html } from '../html.js';
 
@@ -52,6 +53,14 @@ function controls(view, state) {
 
 // What was asked for and is about no item of this account: another one is open by now.
 const pageProblem = ({ gearProblem }) => (gearProblem?.field === 'page' ? html`<div class="note-box" role="alert">${problemText(gearProblem.code)}</div>` : '');
+
+// Nothing is known about what the account owns: there is nothing to list or to add up. While that is so because nobody can tell whose
+// save RuneLite shows, no look at the bank would change it, and what does is asked.
+function nothingKnown(view, state) {
+  const unknown = otherSaveText(view.watch?.otherSave) === '' ? emptyState(BANK_UNKNOWN_TITLE, bankUnknownText(view)) : '';
+  const asked = [unknown === '' ? marketQuestion(view.noPrices, state) : '', otherSave(view, state)].filter((part) => part !== '');
+  return asked.length === 0 ? unknown : html`<div class="stack">${asked}${unknown}</div>`;
+}
 
 function page(view, state) {
   // A container whose data is older than a day says so; the Sources panel says it of all. Of a bank that is older still there is
@@ -123,8 +132,7 @@ export default {
     if (!view) return connectPointer(NO_ACCOUNT_TEXT);
     const item = openItem(view, state);
     if (item !== null) return html`${pageProblem(state)}${itemPage(view, item, state)}`;
-    // Nothing is known about what the account owns: there is nothing to list or to add up.
-    if (view.bank.sources.length === 0) return emptyState(BANK_UNKNOWN_TITLE, BANK_UNKNOWN_TEXT);
+    if (view.bank.sources.length === 0) return nothingKnown(view, state);
     return page(view, state);
   },
 

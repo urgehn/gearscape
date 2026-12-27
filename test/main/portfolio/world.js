@@ -51,7 +51,7 @@ export const playsIn = (...markets) => playsAt(NOW, ...markets);
 
 // file: the market file of the account, that of one that always played in the main game unless told otherwise.
 export function world({ held = { bank: [], inventory: [], equipment: [] }, mode = 'main', unlocked = true, book = emptyBook(), use = usedOf({}), trades = [], settings = {}, file = playsIn(['main']) } = {}) {
-  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], isOther: false, canClaim: true, file, latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
+  const state = { now: NOW, unlocked, broken: {}, full: {}, offline: false, needs: NO_NEED, setups: [], leftOut: [], isOther: false, keptOut: [], canClaim: true, file, latest: prices, settings: { ...PORTFOLIO_DEFAULTS, ...settings } };
   const accounts = new Map([[ID, accountOf(held, { mode })]]);
   const files = { book: memoryFile('book', book, state), use: memoryFile('use', use, state) };
   const ledger = memoryFile('ledger', { ...emptyLedger(), trades }, state);
@@ -77,14 +77,17 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     return { index: state.index ?? index, mapping: state.mapping === undefined ? mapping : state.mapping, latest: latestNow() };
   });
   const setupsOf = vi.fn(() => state.setups);
-  const claimSave = vi.fn(async () => state.canClaim);
+  // Whose save RuneLite shows, as the judge says it.
+  const saves = {
+    isOther: () => state.isOther, keptOut: () => state.keptOut, claim: vi.fn(async () => state.canClaim), unclaim: vi.fn(async () => state.canClaim),
+  };
   const wait = vi.fn(() => new Promise((resolve) => patient.push(resolve)));
   const emit = vi.fn();
   const store = { get: (id) => accounts.get(id) ?? null };
   const desk = createPortfolioDesk({
     gate, marketFile: () => state.file, store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger,
     bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: latestNow() }) : null),
-    setupsOf, leftOut: () => state.leftOut, isOther: () => state.isOther, claimSave, emit, now: () => state.now, wait,
+    setupsOf, leftOut: () => state.leftOut, saves, emit, now: () => state.now, wait,
   });
   const change = (fields) => accounts.set(ID, { ...accounts.get(ID), ...fields });
   // Lets the hours that were asked for arrive, one after the other as they are asked for.
@@ -101,5 +104,5 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
     gate.set(markets.at(-1)[0] ?? 'unknown');
     gate.touch();
   };
-  return { desk, gate, play, state, accounts, change, files, ledger, http, needs, setupsOf, claimSave, itemData, emit, release, wait, runOut };
+  return { desk, gate, play, state, accounts, change, files, ledger, http, needs, setupsOf, saves, itemData, emit, release, wait, runOut };
 }

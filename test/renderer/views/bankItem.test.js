@@ -10,7 +10,7 @@ import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { playsIn } from '../../shared/market/playsIn.js';
 import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, TODAY, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside, withUnknown, withoutPrices } from './portfolioSamples.js';
+import { ARROW, BOOK, CLAWS, GLOVES, LEAGUE, M, OLD_BANK, RAPIER, RING, TODAY, TWO_NAMES, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside, withUnknown, withoutPrices } from './portfolioSamples.js';
 
 const draw = (page, state = {}) => toString(bank.render(page, { now: NOW, gear: page.item.key, ...state }));
 const render = (key, over, state = {}) => draw(gearPage(key, over), state);
@@ -161,13 +161,13 @@ describe('the page of an item', () => {
       return draw({ ...page, watch: { ...page.watch, otherSave } }, state);
     };
     for (const access of ['premium', 'free', 'ironman']) {
-      expect(count(elsewhere(access, 'told'), 'What RuneLite shows now looks like another save of this name'), access).toBe(1);
-      expect(elsewhere(access, 'told'), access).not.toContain('gear-own-save');
-      expect(elsewhere(access, 'guessed'), access).toContain('id="gear-own-save" data-action="gear-own-save"');
-      expect(elsewhere(access, false), access).not.toContain('another save of this name');
+      expect(count(elsewhere(access, LEAGUE), 'RuneLite shows another save of Test Main, so nothing of it is counted here.'), access).toBe(1);
+      expect(elsewhere(access, LEAGUE), access).not.toContain('gear-own-save');
+      expect(elsewhere(access, TWO_NAMES), access).toContain('id="gear-own-save" data-action="gear-own-save"');
+      expect(elsewhere(access, false), access).not.toContain('another save');
     }
     const refused = { gearProblem: { key: null, field: 'save', code: 'not-now' } };
-    for (const otherSave of ['guessed', false]) expect(count(elsewhere('premium', otherSave, refused), 'role="alert"'), String(otherSave)).toBe(1);
+    for (const otherSave of [TWO_NAMES, false]) expect(count(elsewhere('premium', otherSave, refused), 'role="alert"'), String(otherSave)).toBe(1);
     // How far the noting has come is said on the list alone.
     const page = gearPage('dragon claws', { settings: { ...PORTFOLIO_DEFAULTS, watch: false } });
     expect(draw(page)).not.toContain('gear-watch-line');

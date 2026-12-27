@@ -727,10 +727,13 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       return id === null ? null : engines.portfolio.item(id, asked.key);
     },
 
-    // The player says that what RuneLite shows now is the main save of that account, and no League or the like.
-    // → { ok: true }, { error: 'not-now' } or null.
+    // The player says that what RuneLite shows now is the account's own save, and no League or the like. isOwn: false takes that
+    // back. → { ok: true }, { error: 'not-now' } or null.
     [CHANNELS.portfolioOwnSave](asked) {
-      return forActive(changeAsked(CHANNELS.portfolioOwnSave, asked), (id) => engines.portfolio.ownSave(id));
+      const channel = CHANNELS.portfolioOwnSave;
+      const { isOwn = true } = changeAsked(channel, asked);
+      check(typeof isOwn === 'boolean', channel, 'whether the save is the own one');
+      return forActive(asked, (id) => engines.portfolio.ownSave(id, { isOwn }));
     },
 
     // The changes of its records, in the way of those of a recorded trade. → null, or as the desk answers

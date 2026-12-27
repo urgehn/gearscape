@@ -2162,10 +2162,15 @@ describe('the portfolio', () => {
     const { call, portfolio } = setup();
 
     expect(await call(CHANNELS.portfolioOwnSave, { accountId: ID, more: 'stray' })).toEqual({ accountId: ID });
-    expect(portfolio.ownSave.mock.calls).toEqual([[ID]]);
+    expect(portfolio.ownSave.mock.calls).toEqual([[ID, { isOwn: true }]]);
+    // And that it is not, which takes back what was said before.
+    await call(CHANNELS.portfolioOwnSave, { accountId: ID, isOwn: false });
+    await call(CHANNELS.portfolioOwnSave, { accountId: ID, isOwn: true });
+    expect(portfolio.ownSave.mock.calls.slice(1)).toEqual([[ID, { isOwn: false }], [ID, { isOwn: true }]]);
+    for (const isOwn of [null, 'no', 0, {}]) await expect(call(CHANNELS.portfolioOwnSave, { accountId: ID, isOwn })).rejects.toThrow(TypeError);
     expect(await call(CHANNELS.portfolioOwnSave, { accountId: OTHER })).toBeNull();
     for (const none of [undefined, null, ID, {}, { accountId: 5 }]) await expect(call(CHANNELS.portfolioOwnSave, none)).rejects.toThrow(TypeError);
-    expect(portfolio.ownSave).toHaveBeenCalledTimes(1);
+    expect(portfolio.ownSave).toHaveBeenCalledTimes(3);
 
     const nobody = setup({ activeId: null });
     expect(await nobody.call(CHANNELS.portfolioOwnSave, { accountId: ID })).toBeNull();

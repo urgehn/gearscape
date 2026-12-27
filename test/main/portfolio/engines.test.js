@@ -81,7 +81,7 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
   const gate = openGate({ datasets, pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' } });
   const engines = createEngines({
     gate, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
-    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => false }, ...more,
+    portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [] }, ...more,
   });
   const [{ id }] = accounts;
   return {
@@ -448,29 +448,38 @@ describe('the engines without the parts of the portfolio', () => {
     await all.download();
 
     const view = await all.portfolio.view(all.id);
-    expect(view).toMatchObject({ premium: true, needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false }, totals: { paid: null } });
+    expect(view).toMatchObject({ premium: true, needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false, keptOut: [] }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
   });
 });
 
-describe('what the watch says of the newest snapshot', () => {
+describe('what is said of the newest snapshot', () => {
+  const OTHER = { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' };
+  const savesOf = (more) => ({ isOther: () => false, keptOut: () => [], claim: async () => false, unclaim: async () => false, ...more });
+
   it('reaches the page, for the account it is of', async () => {
     const other = { ...holding(), id: 'hash:2' };
-    const all = world({ accounts: [holding(), other], more: { gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []), isOther: (id) => id === 'hash:2' && 'guessed' } } });
+    const all = world({ accounts: [holding(), other], more: {
+      gearWatch: { setupsOf: () => [], leftOut: (id) => (id === 'hash:2' ? ['combat'] : []) },
+      saves: savesOf({ isOther: (id) => id === 'hash:2' && OTHER, keptOut: (id) => (id === 'hash:2' ? ['bank'] : []) }),
+    } });
     await all.download();
-    expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false });
-    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: 'guessed' });
+    expect((await all.portfolio.view(all.id)).watch).toMatchObject({ leftOut: [], otherSave: false, keptOut: [] });
+    expect((await all.portfolio.view('hash:2')).watch).toMatchObject({ leftOut: ['combat'], otherSave: OTHER, keptOut: ['bank'] });
   });
 
-  it('is corrected by the player there', async () => {
-    const claim = vi.fn(async (id) => id === 'hash:1');
-    const all = world({ more: { gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => 'guessed', claim } } });
+  it('is corrected by the player there, and that taken back', async () => {
+    const [claim, unclaim] = [vi.fn(async (id) => id === 'hash:1'), vi.fn(async (id) => id === 'hash:2')];
+    const all = world({ more: { saves: savesOf({ claim, unclaim }) } });
     expect(await all.portfolio.ownSave('hash:1')).toEqual({ ok: true });
     expect(await all.portfolio.ownSave('hash:2')).toEqual({ error: 'not-now' });
     expect(claim.mock.calls).toEqual([['hash:1'], ['hash:2']]);
-    // Without a watch there is nothing to correct.
-    expect(await world({ more: { gearWatch: undefined } }).portfolio.ownSave('hash:1')).toEqual({ error: 'not-now' });
+    expect(await all.portfolio.ownSave('hash:1', { isOwn: false })).toEqual({ error: 'not-now' });
+    expect(await all.portfolio.ownSave('hash:2', { isOwn: false })).toEqual({ ok: true });
+    expect(unclaim.mock.calls).toEqual([['hash:1'], ['hash:2']]);
+    // Where nobody judges whose save it is, there is nothing to correct.
+    for (const isOwn of [true, false]) expect(await world().portfolio.ownSave('hash:1', { isOwn })).toEqual({ error: 'not-now' });
   });
 });
 

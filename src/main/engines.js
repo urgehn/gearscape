@@ -124,7 +124,9 @@ const NO_PORTFOLIO_FILES = Object.freeze({
   book: Object.freeze({ get: async () => emptyBook(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
   use: Object.freeze({ get: async () => emptyUse(), change: () => Promise.reject(new Error('no store for the portfolio')) }),
 });
-const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null, isOther: () => false, claim: async () => false });
+const NO_WATCH = Object.freeze({ setupsOf: () => null, leftOut: () => null });
+// And without anybody who judges whose save RuneLite shows.
+const NO_SAVES = Object.freeze({ isOther: () => false, keptOut: () => [], claim: async () => false, unclaim: async () => false });
 // Without one of these there is no telling where the gear of a bank is needed.
 const NEEDS_DATASETS = ['equipment', 'aliases', 'mapping', 'item-index', 'gear-tables', 'monsters', 'boss-pages'];
 // A build of the needs that failed fails again, so the next one waits this long.
@@ -607,15 +609,15 @@ function taskOfSetup(task, { activity, entry }) {
 // (isPaidBoss). It defaults to () → true, so engines built without it are fully unlocked, as the
 // existing tests and the packaged smoke run build them. trades: createTrades(), what the player recorded; emit: sends an
 // event to the page. Only the two desks use those two.
-// portfolioFiles: createPortfolioFiles(). gearWatch: { setupsOf, leftOut, isOther, claim } of
-// createGearWatch(), which asks these engines for isGear() in turn. now, waitImpl: the clock of the portfolio, and its (ms) → a
-// promise that resolves after that time.
+// portfolioFiles: createPortfolioFiles(). gearWatch: { setupsOf, leftOut } of createGearWatch(), which asks these engines for
+// isGear() in turn. saves: { isOther, keptOut, claim, unclaim } of createJudge() (sync/judge.js), whose save RuneLite shows. now,
+// waitImpl: the clock of the portfolio, and its (ms) → a promise that resolves after that time.
 // → { bank, bosses, setup, chooseVariant, warm, selfCheck, slayer, chooseSlayerSetup, skills, skill, upgrades, travel,
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
 //     trading: the whole desk, portfolio: the whole desk, isGear }
 export function createEngines({
   gate, marketFile = NO_MARKET_FILE, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
-  portfolioFiles = NO_PORTFOLIO_FILES, gearWatch = NO_WATCH, now = Date.now, waitImpl,
+  portfolioFiles = NO_PORTFOLIO_FILES, gearWatch = NO_WATCH, saves = NO_SAVES, now = Date.now, waitImpl,
 }) {
   if (typeof gate?.pricesOf !== 'function') throw new TypeError('createEngines: expected a price gate');
   const { registry } = gate;
@@ -2307,7 +2309,7 @@ export function createEngines({
 
   const portfolio = createPortfolioDesk({
     gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
-    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, claimSave: gearWatch.claim, emit, now, wait: waitImpl,
+    setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, saves, emit, now, wait: waitImpl,
   });
 
   // What rests on prices is worked out anew where the market of the account changed during the work. These are wrapped here and

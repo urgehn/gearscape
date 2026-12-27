@@ -159,6 +159,9 @@ const SAMPLES = {
     accountData({ market: playsOnMain({ market: 'unknown', basis: null, ask: 'now', periods: [] }) }),
     accountData({ market: playsOnMain({ basis: 'player', canUndo: 'e1', canSay: ['hardcore', 'main'], periods: [{ id: 'p1', market: 'hardcore' }, { id: 'p2', market: 'main' }] }) }),
     accountData({ market: playsOnMain({ wasLost: true, canSay: ['main'] }) }),
+    // RuneLite shows another save of it, or one the player said is their own.
+    accountData({ sync: syncState({ otherSave: { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' } }) }),
+    accountData({ sync: syncState({ ownSaid: 'Test Main' }) }),
     // An account that has marked items as not usable in a setup, whose skills are older than a day.
     accountData({ active: accountAnswer(testAccount({ manual: { unusable: [4151, 11802] }, sections: { skills: { value: {}, source: 'hiscores', at: NOW - 2 * DAY } } })) }),
   ],

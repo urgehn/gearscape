@@ -60,9 +60,9 @@ describe('account view', () => {
     expect(account.title).toBe('Account');
     expect(account.load).toBeTypeOf('function');
     expect(account.render).toBeTypeOf('function');
-    expect(Object.keys(account.actions)).toEqual(['add-account', 'clear-unusable', 'market-answer', 'market-open', 'market-close', 'market-undo']);
-    // From the navigation it opens with nothing open about where the account plays.
-    expect(account.home()).toStrictEqual({ marketOpen: undefined, marketPick: undefined, marketProblem: undefined });
+    expect(Object.keys(account.actions)).toEqual(['add-account', 'clear-unusable', 'gear-own-save', 'market-answer', 'market-open', 'market-close', 'market-undo']);
+    // From the navigation it opens with nothing open about where the account plays, and nothing said of an earlier try.
+    expect(account.home()).toStrictEqual({ marketOpen: undefined, marketPick: undefined, marketProblem: undefined, gearProblem: undefined });
     expect(Object.keys(account.inputs)).toEqual(['rsn', 'default-account']);
   });
 
@@ -104,9 +104,10 @@ describe('load', () => {
   });
 
   it('forgets what was open about where it plays when another account is shown, and keeps it for the same one', async () => {
-    const state = { marketOpen: true, marketPick: 'main', marketProblem: 'saved', removing: '5' };
+    const gearProblem = { key: null, field: 'save', code: 'not-now' };
+    const state = { marketOpen: true, marketPick: 'main', marketProblem: 'saved', gearProblem, removing: '5' };
     await account.load(fakeApi(accountAnswer()), state);
-    expect(state).toEqual({ marketOpen: true, marketPick: 'main', marketProblem: 'saved', removing: '5', accountId: ACCOUNT_ID });
+    expect(state).toEqual({ marketOpen: true, marketPick: 'main', marketProblem: 'saved', gearProblem, removing: '5', accountId: ACCOUNT_ID });
     await account.load(fakeApi(accountAnswer()), state);
     expect(state.marketOpen).toBe(true);
     await account.load(fakeApi(accountAnswer(testAccount({ id: '5' }))), state);
@@ -535,6 +536,55 @@ describe('the account menu of the head', () => {
     expect(render(accountData(), { ...open, ...added })).toContain('<span class="form-ok">Added Iron Tester. To show it, choose it above.</span>');
     expect(render(accountData({ sync: syncState({ activeId: 'rsn:iron tester' }) }), { ...open, ...added })).toContain('<span class="form-ok">Added Iron Tester. It is the account shown now.</span>');
     expect(render(accountData(), { ...open, added: { id: 'x', rsn: HOSTILE } })).toContain(`Added ${HOSTILE_ESCAPED}.`);
+  });
+});
+
+describe('whose save RuneLite shows', () => {
+  const TWO_NAMES = { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' };
+  const LEAGUE = { ...TWO_NAMES, why: 'other-mode', canClaim: false };
+  const shows = (fields, state) => render(accountData({ sync: syncState(fields) }), state);
+  const SAID = 'You said that RuneLite shows Test Main&#39;s own save.';
+
+  it('says that another one is shown, with the button where only the player can tell', () => {
+    expect(shows({ otherSave: LEAGUE })).toContain('RuneLite shows another save of Test Main, so nothing of it is counted here.');
+    expect(shows({ otherSave: LEAGUE })).not.toContain('gear-own-save');
+    expect(shows({ otherSave: TWO_NAMES })).toContain('data-action="gear-own-save">This is my own save</button>');
+  });
+
+  it('says that the player said so, with the way to take it back, while that is what counts', () => {
+    expect(shows({ ownSaid: 'Test Main' })).toContain(SAID.replace('&#39;', "'"));
+    expect(shows({ ownSaid: 'Test Main' })).toContain('data-own="no">Take it back</button>');
+    // A League is shown by now, of which the player has said nothing.
+    expect(shows({ ownSaid: 'Test Main', otherSave: LEAGUE })).toContain('RuneLite shows another save');
+    expect(shows({ ownSaid: 'Test Main', otherSave: LEAGUE })).not.toContain('Take it back</button>');
+  });
+
+  // Of what most players see every day, nothing is new.
+  it('says nothing to a player whose own save is shown, and nothing of another account', () => {
+    for (const fields of [{}, { otherSave: false, ownSaid: null }, { activeId: 'rsn:iron tester', otherSave: LEAGUE, ownSaid: 'Iron Tester' }]) {
+      const markup = shows(fields);
+      expect(markup).not.toContain('own-save');
+      expect(markup).not.toContain('another save');
+    }
+  });
+
+  it('sends the word of the player for the account on screen, and its taking back, once each', async () => {
+    const ownSave = vi.fn(async () => ({ ok: true }));
+    const ctx = fakeContext(vi, { api: { portfolio: { ownSave } }, data: accountData(), state: { accountId: ACCOUNT_ID } });
+    await account.actions['gear-own-save'](ctx, {}, { detail: 1 });
+    await account.actions['gear-own-save'](ctx, {}, { detail: 2 });
+    await account.actions['gear-own-save'](ctx, { own: 'no' }, { detail: 1 });
+    expect(ownSave.mock.calls).toEqual([[{ accountId: ACCOUNT_ID }], [{ accountId: ACCOUNT_ID, isOwn: false }]]);
+    expect(ctx.reload).toHaveBeenCalledTimes(2);
+    expect(ctx.focus.mock.calls[0]).toEqual(['[id="own-save"]']);
+  });
+
+  it('says beside it that it could not be done, and forgets that with the account', async () => {
+    const ctx = fakeContext(vi, { api: { portfolio: { ownSave: vi.fn(async () => ({ error: 'not-now' })) } }, data: accountData(), state: { accountId: ACCOUNT_ID } });
+    await account.actions['gear-own-save'](ctx, {}, { detail: 1 });
+    expect(shows({ otherSave: TWO_NAMES }, ctx.state)).toContain('That can&#39;t be changed right now.');
+    // The line is gone by itself, but not what came of the click.
+    expect(shows({}, ctx.state)).toContain('That can&#39;t be changed right now.');
   });
 });
 

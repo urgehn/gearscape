@@ -57,11 +57,12 @@ function sortByMarket(file, market, { book, trades }) {
 // gate: createPriceGate(). marketFile(accountId): → the market file of the account. bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
-// files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut, isOther: of the watch, and
-// claimSave: its claim().
+// files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut: of the watch. saves: whose save RuneLite shows, as the
+// judge says it (sync/judge.js): isOther(accountId), keptOut(accountId) → the parts of the newest snapshot that were left out as
+// older than another save, claim(accountId) and unclaim(accountId) → whether the word of the player could be taken.
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
+  gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, saves, emit = () => {}, now = Date.now, wait = pause,
 }) {
   if (gate === undefined || typeof marketFile !== 'function') throw new TypeError('createPortfolioDesk: gate and marketFile are needed');
   const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
@@ -133,7 +134,7 @@ export function createPortfolioDesk({
     const { aside, ...records } = sortByMarket(file, none === null ? 'main' : null, stored);
     const given = {
       accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
-      use, leftOut: leftOut(accountId), otherSave: isOther(accountId), ...records,
+      use, leftOut: leftOut(accountId), otherSave: saves.isOther(accountId), keptOut: saves.keptOut(accountId), ...records,
       aside: asideRows(file, aside, { bankAt: readAt(bankView, 'bank'), book }), noPrices: none === null ? null : gate.viewOf(accountId), setups: premium ? setupsOf(accountId) : null,
       past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
       states: { month, needs: premium ? needed.state : 'off' }, unread,
@@ -173,9 +174,12 @@ export function createPortfolioDesk({
   // key: of a family. → portfolioItem() of view.js, null where the account neither has it nor has records of it.
   const item = (accountId, key) => answer(accountId, (given) => portfolioItem(given, key));
 
-  // The player says that the save RuneLite shows is that of the account. → { ok: true }, or { error: 'not-now' } where it shows none that
-  // this could be said of.
-  const ownSave = async (accountId) => ((await claimSave(accountId)) ? { ok: true } : { error: 'not-now' });
+  // The player says that the save RuneLite shows is that of the account, or takes that back. → { ok: true }, or { error: 'not-now' }
+  // where there is none that this could be said of.
+  async function ownSave(accountId, { isOwn = true } = {}) {
+    const isTaken = await (isOwn ? saves.claim(accountId) : saves.unclaim(accountId));
+    return isTaken ? { ok: true } : { error: 'not-now' };
+  }
 
   // --- what the player changes ------------------------------------------------------------------
 

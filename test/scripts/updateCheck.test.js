@@ -426,10 +426,10 @@ describe('the profile of the update check', () => {
       expect(id).toBe(seeded.accountIds[0]);
       expect(compareProfiles(before, readProfile(profile)).lost).toEqual([]);
 
-      // A day of use is noted by it, once the hiscores have answered that they know no such player.
+      // A day of use is noted by it, once the judge took it for the account's own.
       const files = createPortfolioFiles({ dir: profile });
       const watch = createGearWatch({ files, isGear: async () => (itemId) => worn.includes(itemId), isOn: () => true, isKnown: () => true });
-      await watch.seen(store.get(id), snapshot, { hiscores: null });
+      await watch.seen(store.get(id), snapshot, { use: 'take', partial: snapshot.partial, period: null, strangeAt: 0 });
       const use = readProfile(profile)['gear-use/rsn_test_main__fixture_.json'];
       expect(use.days).toEqual([dayOf(snapshot.timestamp)]);
       expect(use.items[worn[0]].worn).toEqual(use.days);

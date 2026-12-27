@@ -58,7 +58,7 @@ const FAQ = [
   },
   {
     q: html`What does Bank read from RuneLite?`,
-    a: html`The file that the plugin Account Data Exporter writes: your bank, inventory, worn gear and storage, your Grand Exchange offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank. A purchase it already noted from the other save stays until you press "Leave out" beside it. For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that's on the surface. GearScape never changes that file.`,
+    a: html`The file that the plugin Account Data Exporter writes: your bank, inventory, worn gear and storage, your Grand Exchange offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved setups. Your world and your experience, held against your hiscores or what GearScape saw before, tell a League or a beta world apart from your own save. Nothing of another save is counted. When GearScape can't tell, it says so in Bank and on the Account page, and you can press "This is my own save" there. A purchase it already noted from the other save stays until you press "Leave out" beside it. For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that's on the surface. GearScape never changes that file.`,
   },
   {
     q: html`Where does my character play, and why does it matter?`,

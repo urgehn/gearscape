@@ -8,7 +8,7 @@ import { emptyMarket } from '../../../src/shared/market/file.js';
 const readme = readFileSync(new URL('../../../README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ').replace(/[*`]/g, '');
 
 // What both say of the files, in the same words.
-const APART = ['in total and in each skill', 'hiscores', 'League', '"This is my main save"'];
+const APART = ['in total and in each skill', 'hiscores', 'League', '"This is my own save"'];
 const IN_THE_FILE = [
   'only the days, never times or places', 'first saw each piece', 'when it was gone', "since when it's been in your bank", 'the days GearScape could look', 'what an alert told you',
   "Older versions kept your experience here too. It stays, and isn't used any more",
@@ -117,6 +117,11 @@ describe('the Help view', () => {
     expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
     expect(markup).toContain('%APPDATA%\\GearScape');
     for (const folder of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes']) expect(markup).toContain(`<strong>${folder}</strong>`);
+  });
+
+  // An alt, a second main or an iron has a save of its own as well.
+  it('speaks of no main save, and neither does the README', () => {
+    for (const text of [markup, readme]) expect(text).not.toMatch(/main save/i);
   });
 
   // All that the file of the days holds (shared/portfolio/use.js). What tells another save from the account's own, and what an alert told,

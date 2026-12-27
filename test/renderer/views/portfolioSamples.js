@@ -41,7 +41,7 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
   };
   return {
     accountId: bank.accountId, today: TODAY, bank, noPrices: null, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
-    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false },
+    watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false, keptOut: [] },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
     totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, look: [], past: [], month: 'off', needs: 'off', unread: [], ...over,
@@ -121,6 +121,10 @@ export const seriesOf = (from, first, last) => ({
   }),
 });
 
+// What the judge says while RuneLite shows another save than the own one: a League, and a name that two accounts had.
+export const LEAGUE = Object.freeze({ why: 'other-mode', canClaim: false, isKnown: true, name: 'Test Main' });
+export const TWO_NAMES = Object.freeze({ ...LEAGUE, why: 'two-names', canClaim: true });
+
 const firstDay = { days: [TODAY], fights: [], bankDays: [TODAY] };
 export const OLD_BANK = 5 * DAY;
 // Neither RuneLite nor GearScape was open for days, and there is no connection.
@@ -136,8 +140,8 @@ export const PORTFOLIO_SAMPLES = () => [
   gearView({ access: 'ironman' }),
   gearView({ use: { ...emptyUse(), ...firstDay }, book: bookOf(), trades: [], states: { month: 'waiting', needs: 'waiting' }, needs: null, past: null }),
   gearView({ settings: { ...PORTFOLIO_DEFAULTS, watch: false } }),
-  gearView({ ...LEFT_ALONE, otherSave: 'guessed' }),
-  gearView({ access: 'free', otherSave: 'told' }),
+  gearView({ ...LEFT_ALONE, otherSave: TWO_NAMES }),
+  gearView({ access: 'free', otherSave: LEAGUE }),
   gearView({ access: 'free', latest: null, past: null }),
   gearPage('ghrazi rapier'),
   gearPage('dragon arrow', { book: NEAR }),

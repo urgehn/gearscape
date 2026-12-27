@@ -46,8 +46,9 @@ describe('what the answer holds, and for whom', () => {
 
     expect(view.bank).toBe(given.bank);
     expect(view).toMatchObject({ accountId: 'hash:1', today: TODAY, ironman: false, premium: true, settings: given.settings, hasWorn: true, unread: [] });
-    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false });
-    for (const otherSave of ['told', 'guessed']) expect(portfolioView({ ...given, leftOut: ['combat'], otherSave }).watch).toMatchObject({ state: 'ready', leftOut: ['combat'], otherSave });
+    expect(view.watch).toEqual({ state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false, keptOut: [] });
+    const said = { leftOut: ['combat'], otherSave: { why: 'two-names', canClaim: true, isKnown: true, name: 'Test Main' }, keptOut: ['bank'] };
+    expect(portfolioView({ ...given, ...said }).watch).toMatchObject({ state: 'ready', ...said });
   });
 
   it('with premium an item has its cost, its price movement and what to make of it', () => {

@@ -14,10 +14,10 @@ import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wild
 import { mainGate } from '../../scripts/main-gate.mjs';
 import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withSkillingPages, withWildernessPages } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
+import { createAccounts } from '../../src/main/accounts.js';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
-import { createMarketStore } from '../../src/main/market/store.js';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
 import { createPastPrices } from '../../src/main/portfolio/past.js';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
@@ -25,6 +25,7 @@ import { createSettings } from '../../src/main/settings.js';
 import { SMOKE_CA_POINTS, SMOKE_GEAR, SMOKE_OPEN_QUESTS, SMOKE_SAVED_SETUP, SMOKE_SKILL_COUNT, seededRunProblems, smokeAnswerFile } from '../../src/main/smoke.js';
 import { createAccountStore } from '../../src/main/sync/accountStore.js';
 import { parseExporterSnapshot } from '../../src/main/sync/exporter.js';
+import { tableOfMarket } from '../../src/main/sync/hiscores.js';
 import { createSync } from '../../src/main/sync/index.js';
 import { createTrades } from '../../src/main/trades.js';
 import { DATASETS, createDatasets, createTimeseriesCache, datasetDefinitions } from '../../src/main/wiki/index.js';
@@ -81,22 +82,20 @@ async function profileServices(at) {
     cache: createCache(path.join(at, 'wiki-cache')),
     defs: appDefinitions(),
   });
-  const store = createAccountStore(path.join(at, 'accounts'));
-  await store.load();
+  // Offline from the start, so no server has said what time it is.
+  const { store, markets, files, trades, judge, load } = createAccounts({ dir: at, app: '0.0.0', clock: { now: () => null } });
+  await load();
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
-  const portfolioFiles = createPortfolioFiles({ dir: at });
-  const markets = createMarketStore({ dir: at });
-  await markets.load(store.list());
   const gearWatch = createGearWatch({
-    files: portfolioFiles, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
+    files, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
   });
   const engines = createEngines({
-    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), marketFile: markets.held, store, settings, tables: appTables(), trades: createTrades({ dir: path.join(at, 'trades') }),
-    portfolioFiles, gearWatch,
+    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), marketFile: markets.held, store, settings, tables: appTables(), trades,
+    portfolioFiles: files, gearWatch, saves: judge,
   });
   const sync = createSync({
-    settings, store, http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
+    settings, store, markets, judge, tableOf: (id) => tableOfMarket(markets.marketOf(id)), http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
     detectWindows: async () => ({ running: false, rsns: [] }), emit: () => {}, onSnapshot: gearWatch.seen,
   });
   return { engines, sync, store, settings, markets, fetchImpl };
