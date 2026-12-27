@@ -107,10 +107,15 @@ async function saved(savedAt, ...list) {
   return isNew;
 }
 
-// What the sync does with a snapshot. → the verdict.
+// What the sync does with a snapshot. → the verdict. One that waits in an ordinary world is judged again in the same cycle, once
+// the hiscores were asked. Here they give no answer, unless a test asked them before.
 async function look(snapshot) {
   time = Math.max(time, snapshot.timestamp);
-  const verdict = await judge.take(snapshot);
+  let verdict = await judge.take(snapshot);
+  if (verdict.why === 'not-asked' && certain && snapshot.live.world === ORDINARY) {
+    await judge.heard({ id: verdict.accountId, rsn: snapshot.rsn }, null, 'main');
+    verdict = await judge.take(snapshot);
+  }
   if (verdict.use === 'take') await store.apply(verdict.partial);
   return verdict;
 }
@@ -185,6 +190,7 @@ describe('a snapshot under a name the settings give to one number', () => {
 
   it('is remembered as seen once the name is sure in a listed world, and not before', async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
+    await stored('111', 'Test Main');
     await see('Test Main', T0);
     expect(markets.held('111').isSaveSeen).toBe(false);
     await saved(T0 + 2 * MIN, ['111', 'Test Main']);
@@ -458,6 +464,8 @@ describe('a League under the same name', () => {
 
   it('keeps out a bank that was opened between a look at it, still held, and one at the main', async () => {
     await see('Test Main', T0, LEAGUE, { world: OTHER });
+    await restart();
+    await saved(T0 - HOUR, ['111', 'Test Main']);
     // Nobody knows yet what this one is, and the main follows within the same minute.
     expect((await see('Test Main', T0 + HOUR, { attack: 10 * M, magic: 5 * M }, { world: UNLISTED })).why).toBe('not-asked');
     const back = await see('Test Main', T0 + HOUR + 60 * SEC, more(MAIN), { bank: [T0 + HOUR + 20 * SEC, [1351]] });
@@ -702,6 +710,7 @@ describe('a world that is not listed', () => {
   });
 
   it('is refused by the hiscores for certain, and the player cannot say otherwise', async () => {
+    await stored('111', 'Test Main');
     await see('Test Main', T0 - HOUR);
     settled.length = 0;
     await hear('111', MAIN, { at: T0 - MIN });
@@ -712,6 +721,7 @@ describe('a world that is not listed', () => {
 
   // It had more in every skill than the main, and nobody answered.
   it('gives the main back what a League took by a guess, once the hiscores answer', async () => {
+    await stored('111', 'Test Main', ALT);
     await see('Test Main', T0 - HOUR, ALT);
     await hear('111', null);
     const league = { attack: 30 * M, magic: 30 * M };
@@ -723,6 +733,141 @@ describe('a world that is not listed', () => {
     expect(said(await see('Test Main', T0 + 2 * MIN, league, { world: UNLISTED }))).toEqual(['refuse', 'experience', '111']);
     const back = await see('Test Main', T0 + HOUR, more(ALT), { bank: [T0 + MIN, [1351]] });
     expect([back.use, back.leftOut, attackOf('111')]).toEqual(['take', ['bank'], 1_510_000]);
+  });
+});
+
+// The list of worlds is up to 60 days old. A world that was an ordinary one when it was read can be given to a League since, and
+// the number and the name are the same there. The hiscores are of the main game alone.
+describe('a League in a world that the list still calls an ordinary one', () => {
+  const SMALL = { attack: 3 * M, magic: 2 * M };
+  const ABOVE = { attack: 35 * M, magic: 25 * M };
+  const play = (at, skills, fields) => judge.take(shot('Test Main', at, skills, fields));
+  // The same at the very moment of the snapshot.
+  const playNow = (at, skills) => {
+    time = at;
+    return play(at, skills);
+  };
+  // The settings were saved after all of it, so the name is sure throughout.
+  const nameIsSure = async () => {
+    time = T0 + DAY;
+    await saved(time, ['111', 'Test Main']);
+  };
+
+  it('waits for the hiscores as the first thing that is seen of an account, and stays out by their word', async () => {
+    await nameIsSure();
+    const league = shot('Test Main', T0, ABOVE, { bank: [T0, [1351]] });
+    expect(said(await judge.take(league))).toEqual(['hold', 'not-asked', '111']);
+    expect([judge.waiting(), settled]).toEqual([['111'], []]);
+    expect((await hear('111', SMALL, { at: T0 + SEC })).partial).not.toBeNull();
+    expect(judge.waiting()).toEqual([]);
+    const held = await judge.take(league);
+    expect([said(held), held.strangeAt, store.get('111').sections.bank]).toEqual([['hold', 'first-sight', '111'], T0, undefined]);
+    // The main follows, with the bank of the League as a copy.
+    const back = await see('Test Main', T0 + HOUR, SMALL, { bank: [T0 + MIN, [1351]] });
+    expect([said(back), back.leftOut, bankOf('111')]).toEqual([['take', null, '111'], ['bank'], null]);
+  });
+
+  it.each([['less than the account', LEAGUE, MAIN, 'refuse'], ['far more than the account in every skill', ABOVE, SMALL, 'hold']])(
+    'stays out with %s, also after a restart, and leaves nothing behind', async (_label, league, main, use) => {
+      await nameIsSure();
+      await stored('111', 'Test Main', main);
+      await see('Test Main', T0 - HOUR, main, { bank: [T0 - HOUR, [4151]] });
+      expect(said(await play(T0, league, { bank: [T0, [1351]] }))).toEqual(['hold', 'not-asked', '111']);
+      await hear('111', main, { at: T0 + SEC });
+      // An answer from after the file cannot say of it that it lacks something. Of the next one it can.
+      expect(said(await play(T0, league, { bank: [T0, [1351]] }))).toEqual(['hold', 'experience', '111']);
+      expect(said(await play(T0 + 5 * SEC, league, { bank: [T0, [1351]] }))).toEqual([use, 'experience', '111']);
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(main) }, strangeAt: T0 + 5 * SEC });
+      await restart();
+      await nameIsSure();
+      const back = await see('Test Main', T0 + HOUR, more(main), { bank: [T0 + MIN, [1351]] });
+      expect([back.use, back.leftOut, bankOf('111')]).toEqual(['take', ['bank'], [4151]]);
+    },
+  );
+
+  it('that was taken since nobody answered is given up once the hiscores do', async () => {
+    await nameIsSure();
+    expect((await see('Test Main', T0, ABOVE)).use).toBe('take');
+    expect((await see('Test Main', T0 + 5 * SEC, more(ABOVE))).use).toBe('take');
+    // It was a guess, however sure the name is.
+    expect(markets.held('111').isSaveSeen).toBe(false);
+    expect((await hear('111', SMALL, { at: T0 + MIN })).partial).not.toBeNull();
+    expect(said(await play(T0 + 2 * MIN, more(ABOVE)))).toEqual(['hold', 'first-sight', '111']);
+    const back = await see('Test Main', T0 + HOUR, more(SMALL), { bank: [T0 + 2 * MIN, [1351]] });
+    expect([said(back), back.leftOut, attackOf('111')]).toEqual([['take', null, '111'], ['bank'], 3_010_000]);
+    expect(markets.held('111')).toMatchObject({ save: { xp: 5_010_000 }, isSaveSeen: true });
+  });
+
+  it('that went on from the account far above it is given up too, and the account is what it was', async () => {
+    await nameIsSure();
+    await stored('111', 'Test Main', SMALL);
+    await see('Test Main', T0 - HOUR, SMALL);
+    expect(markets.held('111').isSaveSeen).toBe(true);
+    expect((await see('Test Main', T0, ABOVE)).use).toBe('take');
+    expect(markets.held('111').isSaveSeen).toBe(false);
+    await hear('111', SMALL, { at: T0 + MIN });
+    expect(said(await play(T0 + 2 * MIN, more(ABOVE)))).toEqual(['hold', 'experience', '111']);
+    expect((await see('Test Main', T0 + HOUR, more(SMALL))).use).toBe('take');
+    // What follows is held against that one, and no longer against what went before the guess.
+    expect((await hear('111', { attack: 3_005_000, magic: 2_001_000 }, { at: T0 + 2 * HOUR })).partial).toBeNull();
+  });
+
+  // The first thing after a login shows no experience, and says nothing of whose it is. The League must not speak for itself then.
+  it('does not get in again after a while without experience', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await see('Test Main', T0, ABOVE);
+    await hear('111', SMALL, { at: T0 + MIN });
+    for (let at = T0 + HOUR; at <= T0 + HOUR + 10 * MIN; at += MIN) await playNow(at, null);
+    expect((await playNow(T0 + HOUR + 11 * MIN, null)).use).toBe('take');
+    expect(said(await playNow(T0 + HOUR + 12 * MIN, more(ABOVE)))).toEqual(['hold', 'not-asked', '111']);
+    await hear('111', SMALL);
+    expect(said(await playNow(T0 + HOUR + 13 * MIN, more(ABOVE)))).toEqual(['hold', 'first-sight', '111']);
+  });
+
+  // The computer slept. The answer from before that says nothing of what was gained since, by the account or by a League.
+  it('waits for a new answer where the one there is came long before it', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await hear('111', SMALL);
+    const [at, league] = [T0 + 21 * MIN, shot('Test Main', T0 + 21 * MIN, ABOVE)];
+    expect(said(await playNow(T0 + 20 * MIN, ABOVE))).toEqual(['hold', 'first-sight', '111']);
+    expect(judge.waiting()).toEqual([]);
+    time = at;
+    expect(said(await judge.take(league))).toEqual(['hold', 'not-asked', '111']);
+    expect(judge.waiting()).toEqual(['111']);
+    // They were asked and did not answer. It is held for good reason then, and the player can say whose it is.
+    await hear('111', null);
+    expect(judge.waiting()).toEqual([]);
+    expect(said(await judge.take(league))).toEqual(['hold', 'first-sight', '111']);
+    expect(judge.isOther('111').canClaim).toBe(true);
+    expect(said(await playNow(at + 20 * MIN, more(ABOVE)))).toEqual(['hold', 'first-sight', '111']);
+    // They are asked again once that is as long ago.
+    const later = await playNow(at + 21 * MIN, more(ABOVE));
+    expect([said(later), judge.waiting()]).toEqual([['hold', 'not-asked', '111'], ['111']]);
+    expect((await hear('111', ABOVE)).partial).not.toBeNull();
+    expect((await playNow(at + 21 * MIN, more(ABOVE))).use).toBe('take');
+  });
+
+  it('that grew by as much again is given up as a whole', async () => {
+    await nameIsSure();
+    await see('Test Main', T0, ABOVE);
+    expect((await see('Test Main', T0 + HOUR, { attack: 60 * M, magic: 50 * M })).use).toBe('take');
+    expect((await hear('111', SMALL, { at: T0 + 2 * HOUR })).partial).not.toBeNull();
+  });
+
+  it('is no doubt any more once the account is seen in a Hardcore world', async () => {
+    await nameIsSure();
+    await see('Test Main', T0, MAIN);
+    expect((await see('Test Main', T0 + HOUR, more(MAIN), { world: HARDCORE })).use).toBe('take');
+    expect((await hear('111', ALT, { at: T0 + 2 * HOUR })).partial).toBeNull();
+  });
+
+  it('is no reason to keep out an account that was played elsewhere for weeks', async () => {
+    await nameIsSure();
+    await stored('111', 'Test Main', SMALL);
+    expect(said(await play(T0, ABOVE))).toEqual(['hold', 'not-asked', '111']);
+    expect((await hear('111', ABOVE, { at: T0 + SEC })).partial).not.toBeNull();
+    const back = await play(T0, ABOVE);
+    expect([said(back), back.strangeAt]).toEqual([['take', null, '111'], 0]);
   });
 });
 
@@ -742,11 +887,11 @@ describe('a time that is not known for certain', () => {
 
   it('is judged anew too where it is no longer known', async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
-    await stored('111', 'Test Main', more(MAIN, M));
+    await stored('111', 'Test Main');
     const snapshot = shot('Test Main', T0);
-    expect((await look(snapshot)).why).toBe('experience');
+    expect((await judge.take(snapshot)).use).toBe('take');
     certain = false;
-    expect((await look(snapshot)).why).toBe('not-asked');
+    expect((await judge.take(snapshot)).why).toBe('not-asked');
   });
 });
 
@@ -777,7 +922,7 @@ describe('the same snapshot again', () => {
   });
 
   it('is one snapshot of the sitting, and the settings can make its name sure', async () => {
-    const snapshot = shot('Test Main', T0, ALT);
+    const snapshot = shot('Test Main', T0, ALT, { world: HARDCORE });
     expect((await look(snapshot)).why).toBe('experience');
     await saved(T0 + 59 * SEC, ['111', 'Test Main']);
     expect((await look(snapshot)).why).toBe('experience');
@@ -794,6 +939,7 @@ describe('an answer of the hiscores', () => {
   });
 
   it('that cannot be this character is not let through, and counts as asked', async () => {
+    await stored('111', 'Test Main', ALT);
     await see('Test Main', T0, ALT);
     const verdict = await hear('111', { attack: 60 * M, magic: 30 * M });
     expect(verdict).toEqual({ partial: null, hiscores: null });
@@ -808,12 +954,14 @@ describe('an answer of the hiscores', () => {
     ['more than ten millions behind', { attack: 50 * M - 1, magic: 40 * M }, false],
     ['far above, when nobody plays it', { attack: 90 * M, magic: 90 * M }, true],
   ])('with %s', async (_label, skills, isLetThrough) => {
+    await stored('111', 'Test Main');
     await see('Test Main', T0 - HOUR);
     time = T0;
     expect((await hear('111', skills)).partial !== null).toBe(isLetThrough);
   });
 
   it('may be little above a snapshot that stands, and no more', async () => {
+    await stored('111', 'Test Main');
     await see('Test Main', T0);
     time = T0 + 150 * SEC;
     expect((await hear('111', { attack: 60_100_001, magic: 40 * M })).partial).toBeNull();
@@ -832,6 +980,7 @@ describe('an answer of the hiscores', () => {
   });
 
   it('without a total is held against the skills it names', async () => {
+    await stored('111', 'Test Main');
     await see('Test Main', T0 - HOUR);
     time = T0;
     // The skills it does not rank would make its sum less than what is remembered.
@@ -891,21 +1040,41 @@ describe('what the files from before remember', () => {
     expect(said(await look(snapshot))).toEqual(['take', null, '111']);
   });
 
-  it('can be a League: the main is held with the button, never told by the hiscores to be somebody else, and taken once the name is sure', async () => {
+  it('can be a League: the main is held with the button, and taken once the name is sure and the hiscores know it', async () => {
     await remembered('111', { attack: 30 * M, magic: 30 * M });
     await saved(T0 - HOUR, ['111', 'Test Main']);
     const main = { attack: 3 * M, magic: 2 * M };
     expect((await hear('111', main)).partial).toBeNull();
     expect(said(await see('Test Main', T0, main))).toEqual(['hold', 'experience', '111']);
     expect(judge.isOther('111')).toMatchObject({ canClaim: true });
+    // While the name can be somebody else's, so can the answer.
+    expect((await hear('111', main)).partial).toBeNull();
     await saved(T0 + 2 * MIN, ['111', 'Test Main']);
-    expect(said(await see('Test Main', T0 + 10 * SEC, more(main)))).toEqual(['take', null, '111']);
-    expect(markets.held('111')).toMatchObject({ save: { xp: 5_010_000, other: 60 * M }, isSaveSeen: true, strangeAt: T0 + 10 * SEC });
+    expect(said(await see('Test Main', T0 + 10 * SEC, more(main)))).toEqual(['hold', 'experience', '111']);
+    // One that is not of the snapshot either is still not let through: another player is ranked under the name.
+    for (const skills of [{ attack: 4 * M, magic: M }, { attack: M, magic: M, defence: 9 * M }]) {
+      expect((await hear('111', skills)).partial).toBeNull();
+    }
+    expect((await hear('111', main)).partial).not.toBeNull();
+    expect(said(await see('Test Main', T0 + 15 * SEC, more(main)))).toEqual(['take', null, '111']);
+    expect(markets.held('111')).toMatchObject({ save: { xp: 5_010_000, other: 60 * M }, isSaveSeen: true, strangeAt: T0 + 15 * SEC });
+  });
+
+  it('does not let the hiscores speak for a snapshot in a Hardcore world, or for one that was taken', async () => {
+    await remembered('111', { attack: 30 * M, magic: 30 * M });
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await see('Test Main', T0, { attack: 3 * M, magic: 2 * M }, { world: HARDCORE });
+    await saved(T0 + 2 * MIN, ['111', 'Test Main']);
+    expect((await hear('111', { attack: 3 * M, magic: 2 * M })).partial).toBeNull();
+    await restart();
+    await saved(T0 + 2 * MIN, ['111', 'Test Main']);
+    await see('Test Main', T0 + HOUR, { attack: 30 * M, magic: 30 * M });
+    expect((await hear('111', { attack: 3 * M, magic: 2 * M })).partial).toBeNull();
   });
 });
 
 describe('a market file that is there and cannot be read', () => {
-  it('lets in a sure name in a listed world alone, and the next cycle tries again', async () => {
+  it('lets in a sure name in a Hardcore world alone, and the next cycle tries again', async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
     await see('Test Main', T0 - 30 * MIN);
     const free = await lock('111');
@@ -916,8 +1085,10 @@ describe('a market file that is there and cannot be read', () => {
     expect(await look(unsure)).toBe(held);
 
     await saved(T0 + 2 * MIN, ['111', 'Test Main']);
+    // An ordinary world can be given to a League, and what would tell it from the account cannot be read.
+    expect(said(await see('Test Main', T0 + 5 * SEC, more(MAIN)))).toEqual(['hold', 'first-sight', '111']);
     // Nobody knows whether another save was seen, so an older copy stays out.
-    const sure = await look(shot('Test Main', T0 + 10 * SEC, more(MAIN), { bank: [T0 - 20 * MIN, [1351]] }));
+    const sure = await look(shot('Test Main', T0 + 10 * SEC, more(MAIN), { world: HARDCORE, bank: [T0 - 20 * MIN, [1351]] }));
     expect([said(sure), sure.leftOut]).toEqual([['take', null, '111'], ['bank']]);
     expect(said(await see('Test Main', T0 + 20 * SEC, LEAGUE, { world: OTHER }))).toEqual(['refuse', 'other-mode', '111']);
 
@@ -1043,6 +1214,8 @@ describe('a snapshot that follows on another one', () => {
   });
 
   it('is of the newest name an account goes by', async () => {
+    await restart();
+    await saved(T0 - DAY, ['111', 'Test Main']);
     await see('Test Main', T0);
     await saved(T0 + MIN, ['111', 'New Name']);
     expect((await see('New Name', T0 + 30 * SEC, { attack: 59 * M, magic: 40 * M }, { world: UNLISTED })).why).toBe('not-asked');
@@ -1050,9 +1223,34 @@ describe('a snapshot that follows on another one', () => {
   });
 });
 
+describe('what the hiscores say of a snapshot that is held', () => {
+  // They can list whoever had the name before, and in a Hardcore world they are not of that character at all.
+  it('does not make another save of one in a Hardcore world', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await stored('111', 'Test Main');
+    await hear('111', MAIN, { at: T0 - MIN });
+    const held = await see('Test Main', T0, ALT, { world: HARDCORE });
+    expect([said(held), held.strangeAt, markets.held('111').strangeAt]).toEqual([['hold', 'experience', '111'], 0, 0]);
+    const other = await see('Test Main', T0 + HOUR, ALT);
+    expect([said(other), other.strangeAt]).toEqual([['refuse', 'experience', '111'], T0 + HOUR]);
+  });
+
+  it('is not let through where it lies too far below that one as well', async () => {
+    await remembered('111', { attack: 60 * M, magic: 50 * M });
+    time = T0 + DAY;
+    await saved(T0 + DAY, ['111', 'Test Main']);
+    expect(said(await see('Test Main', T0, { attack: 30 * M, magic: 20 * M }))).toEqual(['hold', 'experience', '111']);
+    expect((await hear('111', { attack: 10 * M, magic: 5 * M })).partial).toBeNull();
+    // As much in all, in a skill the snapshot does not name: that says nothing of whose it is.
+    expect((await hear('111', { cooking: 50 * M })).partial).toBeNull();
+    expect((await hear('111', { attack: 29 * M, magic: 20 * M })).partial).not.toBeNull();
+  });
+});
+
 describe('what the hiscores say of an account', () => {
   beforeEach(async () => {
     await saved(T0 - DAY, ['111', 'Test Main']);
+    await stored('111', 'Test Main');
     await see('Test Main', T0 - HOUR);
   });
 
@@ -1206,6 +1404,7 @@ describe('two accounts of one name', () => {
 describe('two calls at a time', () => {
   it('wait in line, also where the files are slow', async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
+    await stored('111', 'Test Main');
     const { change } = markets;
     vi.spyOn(markets, 'change').mockImplementation(async (...given) => {
       const answer = await change(...given);
@@ -1229,7 +1428,7 @@ describe('two calls at a time', () => {
     useOf = vi.fn().mockRejectedValueOnce(new TypeError('a mistake'));
     await expect(judge.take(shot('Test Main', T0))).rejects.toThrow('a mistake');
     useOf.mockResolvedValue(null);
-    expect((await judge.take(shot('Test Main', T0))).use).toBe('take');
+    expect((await judge.take(shot('Test Main', T0))).why).toBe('not-asked');
   });
 });
 

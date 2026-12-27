@@ -22,8 +22,8 @@ const shows = (xp, fields = {}) => ({ at: NOON, day: TODAY, xp, skills: null, ..
 // What the hiscores said, a minute before the snapshot unless told otherwise.
 const said = (xp, fields = {}) => ({ xp, skills: {}, at: NOON - MINUTE, ...fields });
 
-// One number is meant and not for sure, in world 302, with 100M that nothing is remembered of, and the hiscores were not asked:
-// unless a test says otherwise.
+// One number is meant and not for sure, in world 302, with 100M that nothing is remembered of, and the hiscores were asked and
+// gave nothing: unless a test says otherwise.
 function judged({ name = {}, world = 302, ...fields } = {}) {
   return whoseIs({
     name: { ids: ['111'], isSure: false, isOld: false, hasRival: false, ...name },
@@ -32,18 +32,21 @@ function judged({ name = {}, world = 302, ...fields } = {}) {
     snapshot: shows(100 * M),
     memory: null,
     hiscores: null,
-    wasAsked: false,
+    wasAsked: true,
     before: null,
     isLongWithout: false,
     ...fields,
   });
 }
 
+// For a test that says it otherwise throughout.
+const judgedOf = judged;
+
 const take = (memory, isTold = false) => ({ use: 'take', why: null, isTold, memory });
 const hold = (why, memory) => ({ use: 'hold', why, isTold: false, memory });
 const refuse = (why, memory, isTold = false) => ({ use: 'refuse', why, isTold, memory });
 
-// A snapshot in a world that is not listed, which the hiscores call the account's own: lines 12 and 13 take it where no line
+// A snapshot in a world that is not listed, which the hiscores call the account's own: lines 16 and 17 take it where no line
 // before them answers.
 const OWN_BY_HISCORES = {
   world: 999, wasAsked: true, snapshot: shows(100 * M, { skills: MAIN }), hiscores: said(100 * M, { skills: MAIN }),
@@ -69,7 +72,7 @@ describe('whoseIs, by the first line that fits', () => {
     expect(old({ world: 634, isRefused: true, memory })).toEqual(refuse('old-name', memory));
     expect(old({ name: { hasRival: true }, memory })).toEqual(refuse('old-name', memory));
     expect(old({ snapshot: shows(null), memory })).toEqual(refuse('old-name', memory));
-    // Line 8 would take it at first sight, line 11 would wait for its experience, and line 12 would go by the hiscores.
+    // Line 12 would take it at first sight, line 15 would wait for its experience, and line 16 would go by the hiscores.
     expect(old()).toEqual(refuse('old-name', null));
     expect(old({ world: 999, wasAsked: true, snapshot: shows(null) })).toEqual(refuse('old-name', null));
     expect(old(OWN_BY_HISCORES)).toEqual(refuse('old-name', null));
@@ -98,7 +101,7 @@ describe('whoseIs, by the first line that fits', () => {
   it('2: a name that means no account is held like one that means two', () => {
     const memory = Object.freeze(remembers(100 * M));
     const none = { ids: [], isSure: true };
-    // Line 5 would take the first of these, and line 8 the second.
+    // Line 9 would take the first of these, and line 12 the second.
     const sure = judged({ name: none, memory, snapshot: shows(101 * M) });
     expect(sure).toEqual(hold('two-names', memory));
     expect(sure.memory).toBe(memory);
@@ -156,14 +159,14 @@ describe('whoseIs, by the first line that fits', () => {
     expect(signed({ ...OWN_BY_HISCORES, memory })).toEqual(refuse('hardcore-on-main', memory));
   });
 
-  it('5: a sure name on a listed world is taken, whatever the experience', () => {
+  it('5: a sure name on a Hardcore world is taken, whatever the experience', () => {
     const memory = Object.freeze(remembers(100 * M, { skills: MAIN }));
-    const sure = (fields) => judged({ name: { isSure: true }, memory, ...fields });
+    const sure = (fields) => judged({ name: { isSure: true }, world: 634, wasAsked: false, memory, ...fields });
     expect(sure({ snapshot: shows(101 * M) })).toEqual(take(remembers(101 * M)));
-    expect(sure({ world: 634, snapshot: shows(101 * M) })).toEqual(take(remembers(101 * M)));
+    expect(sure({ snapshot: shows(3 * M) })).toEqual(take(remembers(3 * M, { other: 100 * M, otherDay: TODAY })));
     // Somebody else may be meant, it follows on a snapshot that was held, and the hiscores have far more: all the same.
     const against = { before: false, hiscores: said(150 * M), wasAsked: true };
-    expect(judged({ name: { isSure: true, hasRival: true }, memory, ...against })).toEqual(take(remembers(100 * M)));
+    expect(sure({ name: { isSure: true, hasRival: true }, snapshot: shows(100 * M), ...against })).toEqual(take(remembers(100 * M)));
     // One without experience is taken too, and has nothing to learn from.
     const blank = sure({ snapshot: shows(null) });
     expect(blank).toEqual(take(memory));
@@ -172,14 +175,16 @@ describe('whoseIs, by the first line that fits', () => {
     expect(sure({ memory: null, snapshot: shows(100 * M, { skills: MAIN }) })).toEqual(take(remembers(100 * M, { skills: MAIN })));
   });
 
-  it('5: neither a sure name alone nor a listed world alone is enough for it', () => {
+  it('5: neither a sure name alone nor a Hardcore world alone is enough for it', () => {
     const memory = Object.freeze(remembers(100 * M));
-    expect(judged({ name: { isSure: true }, world: 999, memory })).toEqual(hold('not-asked', memory));
-    expect(judged({ world: 302, snapshot: shows(3 * M), memory })).toEqual(hold('experience', memory));
+    const less = { snapshot: shows(3 * M), memory };
+    expect(judged({ name: { isSure: true }, world: 999, wasAsked: false, ...less })).toEqual(hold('not-asked', memory));
+    expect(judged({ name: { isSure: true }, world: 302, wasAsked: false, ...less })).toEqual(hold('not-asked', memory));
+    expect(judged({ world: 634, ...less })).toEqual(hold('experience', memory));
   });
 
   it('5: less than was remembered makes that the other save', () => {
-    const sure = (memory, snapshot) => judged({ name: { isSure: true }, memory, snapshot }).memory;
+    const sure = (memory, snapshot) => judged({ name: { isSure: true }, world: 634, memory, snapshot }).memory;
     // Less in all.
     const high = remembers(100 * M, { day: ago(3), skills: MAIN, other: 7 * M, otherDay: ago(9) });
     expect(sure(high, shows(3 * M))).toEqual(remembers(3 * M, { other: 100 * M, otherDay: ago(3) }));
@@ -192,7 +197,7 @@ describe('whoseIs, by the first line that fits', () => {
   });
 
   it('5: another save that is remembered above the snapshot stays the other one', () => {
-    const sure = (memory, snapshot) => judged({ name: { isSure: true }, memory, snapshot }).memory;
+    const sure = (memory, snapshot) => judged({ name: { isSure: true }, world: 634, memory, snapshot }).memory;
     // Remembered: 92M, drawn from a League that was seen again yesterday, at 150M. The main has more in all and less in a skill.
     const drawn = remembers(92 * M, { day: ago(3), skills: { attack: 90 * M, magic: 2 * M }, other: 150 * M, otherDay: ago(1) });
     const own = sure(drawn, shows(100 * M, { skills: MAIN }));
@@ -217,6 +222,8 @@ describe('whoseIs, by the first line that fits', () => {
     const rival = (fields) => judged({ name: { hasRival: true }, ...fields });
     // Each of these would be taken without the rival: at first sight, with no experience for long, and as the account goes on.
     expect(rival()).toEqual(hold('two-names', null));
+    // A sure name has none: nobody else can be meant.
+    expect(judged({ name: { hasRival: true, isSure: true } }).use).toBe('take');
     expect(rival({ memory, snapshot: shows(null), isLongWithout: true })).toEqual(hold('two-names', memory));
     const grown = rival({ memory, snapshot: shows(101 * M) });
     expect(grown).toEqual(hold('two-names', memory));
@@ -236,46 +243,134 @@ describe('whoseIs, by the first line that fits', () => {
     expect(blank()).toEqual(hold('no-experience', memory));
     expect(blank().memory).toBe(memory);
     // In a world that is not listed too, before the hiscores are waited for: the player can be asked about this one.
-    expect(blank({ world: 999 })).toEqual(hold('no-experience', memory));
-    // Not where nothing is remembered, and not once it was long enough.
-    expect(blank({ memory: null }).use).toBe('take');
+    expect(blank({ world: 999, wasAsked: false })).toEqual(hold('no-experience', memory));
+    // However sure the name is: an ordinary world can be given to a League, and the next snapshot says more.
+    expect(blank({ name: { isSure: true } })).toEqual(hold('no-experience', memory));
+    expect(blank({ name: { isSure: true }, world: 634 }).use).toBe('take');
+    // Where nothing is remembered, in an ordinary world alone, and nowhere once it was long enough.
+    expect(blank({ memory: null, wasAsked: false })).toEqual(hold('no-experience', null));
+    expect(blank({ memory: null, world: 634 }).use).toBe('take');
     expect(blank({ isLongWithout: true }).use).toBe('take');
   });
 
   it('8: a listed world with nothing to hold it against is taken', () => {
-    // Nothing remembered: it is the first save seen, and remembered from here on.
-    expect(judged({ snapshot: shows(100 * M, { skills: MAIN }) })).toEqual(take(remembers(100 * M, { skills: MAIN })));
-    expect(judged({ world: 634 })).toEqual(take(remembers(100 * M)));
-    // No experience, for long: nothing is learned.
+    // Nothing remembered in a Hardcore world: it is the first save seen, and remembered from here on.
+    expect(judged({ world: 634, wasAsked: false, snapshot: shows(100 * M, { skills: MAIN }) })).toEqual(take(remembers(100 * M, { skills: MAIN })));
+    // Whatever the hiscores say: they may be asked of the main game, where somebody else can have the name.
+    expect(judged({ world: 634, hiscores: said(150 * M) })).toEqual(take(remembers(100 * M)));
+    // No experience, for long: nothing is learned, and the hiscores have nothing to hold it against.
     const memory = Object.freeze(remembers(100 * M));
-    const blank = judged({ snapshot: shows(null), memory, isLongWithout: true });
+    const blank = judged({ snapshot: shows(null), memory, wasAsked: false, isLongWithout: true });
     expect(blank).toEqual(take(memory));
     expect(blank.memory).toBe(memory);
     // Neither.
-    expect(judged({ snapshot: shows(null) })).toEqual(take(null));
+    expect(judged({ snapshot: shows(null), wasAsked: false, isLongWithout: true })).toEqual(take(null));
   });
 
-  it('9: a listed world goes by what is remembered, and never by the hiscores', () => {
+  it('9: a listed world goes by what is remembered, and waits for no answer where the account goes on', () => {
     const memory = Object.freeze(remembers(100 * M));
-    const listed = (xp, fields) => judged({ memory, snapshot: shows(xp), ...fields });
+    const listed = (xp, fields) => judged({ memory, wasAsked: false, snapshot: shows(xp), ...fields });
     expect(listed(101 * M)).toEqual(take(remembers(101 * M)));
     expect(listed(101 * M, { world: 634 })).toEqual(take(remembers(101 * M)));
+    // A sure name needs nothing of the snapshot before, which may have been held for the name alone.
+    expect(listed(101 * M, { name: { isSure: true }, before: false })).toEqual(take(remembers(101 * M)));
     // A single point less: held, and not noted as the other save, since it may be the account all the same.
-    const less = listed(100 * M - 1);
+    const less = listed(100 * M - 1, { world: 634 });
     expect(less).toEqual(hold('experience', memory));
     expect(less.memory).toBe(memory);
     // It follows on a snapshot that was not the account's.
     expect(listed(101 * M, { before: false })).toEqual(hold('experience', memory));
-    // The hiscores would refuse the first of these and take the second.
-    const asked = { wasAsked: true };
-    expect(listed(101 * M, { ...asked, hiscores: said(150 * M) })).toEqual(take(remembers(101 * M)));
+    // The hiscores would refuse this one. They can still list whoever had the name before.
+    expect(listed(101 * M, { wasAsked: true, hiscores: said(150 * M) })).toEqual(take(remembers(101 * M)));
+  });
+
+  // The list is up to 60 days old, and a League can be played in a world that was an ordinary one when it was read.
+  it('9: far more than is remembered waits for the hiscores in an ordinary world, and is held where they say it is another save', () => {
+    const memory = Object.freeze(remembers(5 * M));
+    for (const isSure of [true, false]) {
+      const far = (xp, fields) => judged({ name: { isSure }, memory, snapshot: shows(xp), ...fields });
+      expect(far(25 * M, { wasAsked: false })).toEqual(take(remembers(25 * M)));
+      expect(far(25 * M + 1, { wasAsked: false })).toEqual(hold('not-asked', memory));
+      expect(far(60 * M, { hiscores: said(5 * M) })).toEqual(hold('experience', memory));
+      // They say nothing against it, or were not to be reached: an account can be played elsewhere for weeks.
+      expect(far(60 * M, { hiscores: said(60 * M) })).toEqual(take(remembers(60 * M)));
+      expect(far(60 * M)).toEqual(take(remembers(60 * M)));
+      expect(far(60 * M, { world: 634, wasAsked: false }).use).toBe('take');
+    }
+  });
+
+  it('10: less than is remembered is held in a Hardcore world, and the hiscores are not heard', () => {
+    const memory = Object.freeze(remembers(100 * M));
     const lower = shows(99 * M, { skills: { attack: 60 * M, magic: 39 * M } });
     const theirs = said(99 * M, { skills: lower.skills });
     expect(sameSave(memory, { ...lower, hiscores: theirs }, null)).toMatchObject({ own: true, isTold: true });
-    expect(judged({ memory, snapshot: lower, hiscores: theirs, ...asked })).toEqual(hold('experience', memory));
+    for (const given of [{ hiscores: theirs }, { hiscores: null }, { wasAsked: false }]) {
+      const held = judged({ world: 634, memory, snapshot: lower, ...given });
+      expect(held).toEqual(hold('experience', memory));
+      expect(held.memory).toBe(memory);
+    }
   });
 
-  it('9: what follows on a snapshot that was not the account\'s own is held, however long ago the account was seen', () => {
+  it('11: a first sight, or less than is remembered, waits in an ordinary world until the hiscores were asked', () => {
+    const memory = Object.freeze(remembers(100 * M));
+    for (const isSure of [true, false]) {
+      expect(judged({ name: { isSure }, wasAsked: false })).toEqual(hold('not-asked', null));
+      const less = judged({ name: { isSure }, wasAsked: false, memory, snapshot: shows(99 * M) });
+      expect(less).toEqual(hold('not-asked', memory));
+      expect(less.memory).toBe(memory);
+    }
+  });
+
+  it('12: an ordinary world is taken at first sight, unless the hiscores speak against it', () => {
+    for (const isSure of [true, false]) {
+      const first = (hiscores, snapshot = shows(100 * M, { skills: MAIN })) => judged({ name: { isSure }, snapshot, hiscores });
+      // They gave no answer, or rank nothing the snapshot names.
+      expect(first(null)).toEqual(take(remembers(100 * M, { skills: MAIN })));
+      expect(first(said(100 * M))).toEqual(take(remembers(100 * M, { skills: MAIN })));
+      // They say it is the account's own.
+      expect(first(said(100 * M, { skills: MAIN }))).toEqual(take(remembers(100 * M, { skills: MAIN }), true));
+      // They say that it is another save: a League far below the account, one above it, and one with less in a skill.
+      expect(first(said(150 * M, { skills: MAIN }))).toEqual(hold('first-sight', null));
+      expect(first(said(5 * M))).toEqual(hold('first-sight', null));
+      expect(first(said(100 * M, { skills: { attack: 50 * M, magic: 50 * M } }))).toEqual(hold('first-sight', null));
+      // They cannot tell: the file is from before their answer, and lacks what may have been gained since.
+      expect(first(said(103 * M, { skills: MAIN, at: NOON + MINUTE }))).toEqual(hold('first-sight', null));
+    }
+  });
+
+  it('13: less than is remembered goes by the hiscores in an ordinary world, and by them alone', () => {
+    // Remembered: 60M of two days ago, drawn from a League. The main has 5M.
+    const league = Object.freeze(remembers(60 * M, { day: ago(2), skills: { attack: 35 * M, magic: 25 * M } }));
+    const small = { attack: 3 * M, magic: 2 * M };
+    const less = (fields) => judged({ name: { isSure: true }, memory: league, snapshot: shows(5 * M, { skills: small }), ...fields });
+    // Under a sure name they speak of this character, and what was remembered is the other save from then on.
+    const theirs = said(5 * M, { skills: small });
+    expect(less({ hiscores: theirs })).toEqual(take(remembers(5 * M, { skills: small, other: 60 * M, otherDay: ago(2) }), true));
+    // Else the name can be somebody else's by now, and so can the answer.
+    expect(less({ name: {}, hiscores: theirs })).toEqual(hold('experience', league));
+    // They say that it is another save.
+    const main = Object.freeze(remembers(100 * M, { skills: MAIN }));
+    const against = { memory: main, hiscores: said(100 * M, { skills: MAIN }) };
+    for (const name of [{ isSure: true }, {}]) {
+      expect(less({ name, ...against })).toEqual(refuse('experience', { ...main, other: 5 * M, otherDay: TODAY }, true));
+      // They cannot tell, or gave no answer.
+      for (const hiscores of [null, said(100 * M, { skills: MAIN, at: NOON + MINUTE }), said(5 * M)]) {
+        const held = less({ name, memory: main, hiscores });
+        expect(held).toEqual(hold('experience', main));
+        expect(held.memory).toBe(main);
+      }
+    }
+  });
+
+  it('13: less than is remembered is held without their answer, however long ago the account was seen', () => {
+    const memory = Object.freeze(remembers(100 * M, { day: ago(61), skills: MAIN }));
+    const lesser = shows(5 * M, { skills: { attack: 3 * M, magic: 2 * M } });
+    // By itself sameSave() has forgotten the account by then.
+    expect(sameSave(memory, { ...lesser, hiscores: null }, null).own).toBe(true);
+    expect(judged({ name: { isSure: true }, memory, snapshot: lesser })).toEqual(hold('experience', memory));
+  });
+
+  it('9: what follows on a snapshot that was not the account\'s own is held under an unsure name, however long ago the account was seen', () => {
     const memory = Object.freeze(remembers(100 * M, { day: ago(61), skills: MAIN }));
     const grown = shows(150 * M, { skills: { attack: 60 * M, magic: 90 * M } });
     // By itself sameSave() has forgotten the account by then, and does not ask what came before.
@@ -289,7 +384,8 @@ describe('whoseIs, by the first line that fits', () => {
     for (const before of [null, true]) expect(judged({ memory, snapshot: grown, before })).toEqual(own);
   });
 
-  it('10: a world that is not listed waits until the hiscores were asked', () => {
+  it('14: a world that is not listed waits until the hiscores were asked', () => {
+    const judged = (fields) => judgedOf({ wasAsked: false, ...fields });
     expect(judged({ world: 999 })).toEqual(hold('not-asked', null));
     // Whatever speaks for it: a sure name, the account going on, and an answer from another time that calls it its own.
     const memory = Object.freeze(remembers(100 * M, { skills: MAIN }));
@@ -304,9 +400,9 @@ describe('whoseIs, by the first line that fits', () => {
     expect(judged({ world: 999, memory, snapshot: same, wasAsked: true }).use).toBe('take');
   });
 
-  it('11: a world that is not listed and shows no experience is held', () => {
+  it('15: a world that is not listed and shows no experience is held', () => {
     const blank = (fields) => judged({ world: 999, wasAsked: true, snapshot: shows(null), ...fields });
-    // A listed world would take both of these.
+    // A listed world would take the second of these.
     expect(blank()).toEqual(hold('no-experience', null));
     const memory = Object.freeze(remembers(100 * M));
     const long = blank({ memory, isLongWithout: true, hiscores: said(100 * M) });
@@ -314,7 +410,7 @@ describe('whoseIs, by the first line that fits', () => {
     expect(long.memory).toBe(memory);
   });
 
-  it('12: a world that is not listed is taken at first sight only where the hiscores say it is its own', () => {
+  it('16: a world that is not listed is taken at first sight only where the hiscores say it is its own', () => {
     const first = (hiscores, snapshot = shows(100 * M, { skills: MAIN })) => judged({ world: 999, wasAsked: true, snapshot, hiscores });
     // It has all they give in every skill.
     expect(first(said(100 * M, { skills: MAIN }))).toEqual(take(remembers(100 * M, { skills: MAIN }), true));
@@ -335,7 +431,7 @@ describe('whoseIs, by the first line that fits', () => {
     expect(after(said(100 * M))).toEqual(hold('first-sight', null));
   });
 
-  it('13: a world that is not listed goes by the hiscores, and tells who decided', () => {
+  it('17: a world that is not listed goes by the hiscores, and tells who decided', () => {
     const memory = Object.freeze(remembers(100 * M, { skills: MAIN }));
     const unlisted = (fields) => judged({ world: 999, wasAsked: true, memory, ...fields });
     const hiscores = said(100 * M, { skills: MAIN });
@@ -351,7 +447,7 @@ describe('whoseIs, by the first line that fits', () => {
     expect(unlisted({ snapshot: shows(101 * M), before: false })).toEqual(refuse('experience', beside(101 * M)));
   });
 
-  it('13: less than is remembered is the account\'s own only where the hiscores say so', () => {
+  it('17: less than is remembered is the account\'s own only where the hiscores say so', () => {
     // Remembered: 60M of two days ago, drawn from a League. The main has 5M.
     const league = Object.freeze(remembers(60 * M, { day: ago(2), skills: { attack: 35 * M, magic: 25 * M } }));
     const small = { attack: 3 * M, magic: 2 * M };
@@ -371,7 +467,7 @@ describe('whoseIs, by the first line that fits', () => {
     expect(unlisted({ snapshot: bare })).toEqual(refuse('experience', { ...league, other: 5 * M, otherDay: TODAY }));
   });
 
-  it('13: what follows on a snapshot that was not the account\'s own is taken only where the hiscores say so', () => {
+  it('17: what follows on a snapshot that was not the account\'s own is taken only where the hiscores say so', () => {
     const memory = Object.freeze(remembers(100 * M, { day: ago(61), skills: MAIN }));
     const grown = shows(150 * M, { skills: { attack: 60 * M, magic: 90 * M } });
     const after = (fields) => judged({ world: 999, wasAsked: true, memory, snapshot: grown, before: false, ...fields });
@@ -388,12 +484,11 @@ describe('whoseIs, by the first line that fits', () => {
 });
 
 describe('whoseIs, in the courses the rules were made for', () => {
-  it('the hiscores never refuse on a listed world', () => {
+  it('the hiscores do not refuse an account that goes on, on a listed world', () => {
     const snapshot = shows(100 * M);
     const hiscores = said(150 * M);
     // By themselves they would.
     expect(sameSave(null, { ...snapshot, hiscores }, null)).toMatchObject({ own: false, isTold: true });
-    expect(judged({ world: 302, snapshot, hiscores, wasAsked: true })).toEqual(take(remembers(100 * M)));
     const memory = remembers(100 * M, { day: ago(1) });
     expect(judged({ world: 302, snapshot, hiscores, wasAsked: true, memory })).toEqual(take(remembers(100 * M)));
   });
@@ -419,15 +514,16 @@ describe('whoseIs, in the courses the rules were made for', () => {
     }
   });
 
-  it('a player who shows no experience is synced as before', () => {
-    expect(judged({ world: 302, snapshot: shows(null) })).toEqual(take(null));
+  it('a player whose files never show experience is synced once that is clear', () => {
+    expect(judged({ world: 302, snapshot: shows(null) })).toEqual(hold('no-experience', null));
+    expect(judged({ world: 302, snapshot: shows(null), isLongWithout: true })).toEqual(take(null));
   });
 
   it('the first moment after a login shows no experience: it waits for the next', () => {
     const memory = Object.freeze(remembers(100 * M));
     const blank = (fields) => judged({ memory, snapshot: shows(null), ...fields });
     expect(blank()).toEqual(hold('no-experience', memory));
-    expect(blank({ name: { isSure: true } })).toEqual(take(memory));
+    expect(blank({ name: { isSure: true } })).toEqual(hold('no-experience', memory));
     expect(blank({ isLongWithout: true })).toEqual(take(memory));
     for (const fields of [{}, { name: { isSure: true } }, { isLongWithout: true }]) expect(blank(fields).memory).toBe(memory);
   });
@@ -490,23 +586,48 @@ describe('whoseIs, in the courses the rules were made for', () => {
       .toEqual(refuse('experience', { ...memory, other: 60 * M, otherDay: TODAY }, true));
     // Asked without an answer, nothing tells it from the account, and it gets in: known, and not solved.
     expect(judged({ ...seen, hiscores: null })).toMatchObject({ use: 'take', isTold: false });
-    // So it does where their answer is more than 20 minutes old, however far above it is: the account may have gained that
-    // since. Then they are named as the ones who decided.
-    const stale = said(5 * M, { skills: small, at: NOON - 21 * MINUTE });
-    expect(judged({ ...seen, hiscores: stale })).toMatchObject({ use: 'take', isTold: true });
-    expect(judged({ ...seen, memory: null, hiscores: stale })).toMatchObject({ use: 'take', isTold: true });
+  });
+
+  // The account may have gained that much since, and a League has it too. sameSave() lets it in and calls it told.
+  it('an answer of more than 20 minutes ago says nothing of what is far above it', () => {
+    const small = { attack: 3 * M, magic: 2 * M };
+    const memory = Object.freeze(remembers(5 * M, { skills: small }));
+    const above = { attack: 35 * M, magic: 25 * M };
+    const heard = (minutes, fields = {}) => said(5 * M, { skills: small, at: NOON - minutes * MINUTE, ...fields });
+    const snapshot = shows(60 * M, { skills: above });
+    expect(sameSave(memory, { ...snapshot, hiscores: heard(21) }, null)).toMatchObject({ own: true, isTold: true });
+    for (const world of [302, 999]) {
+      for (const isSure of [true, false]) {
+        const seen = (fields) => judged({ name: { isSure }, world, memory, snapshot, hiscores: heard(21), ...fields });
+        expect(seen()).toEqual(hold('experience', memory));
+        expect(seen({ memory: null })).toEqual(hold('first-sight', null));
+        // More than 20M above both what they said and what is remembered.
+        expect(seen({ memory: remembers(40 * M, { skills: { attack: 20 * M, magic: 20 * M } }) }).use).toBe('take');
+        expect(seen({ memory: null, hiscores: heard(21, { xp: 40 * M }) }).use).toBe('take');
+        expect(seen({ memory: null, hiscores: heard(21, { xp: 40 * M - 1 }) }).use).toBe('hold');
+      }
+    }
+    // After 20 minutes to the millisecond they still speak.
+    expect(judged({ world: 999, memory, snapshot, hiscores: heard(20) })).toMatchObject({ use: 'refuse', isTold: true });
+    // With less in one skill it is held as well, and not taken as the character they rank.
+    const mixed = shows(60 * M, { skills: { attack: 2 * M, magic: 58 * M } });
+    const theirs = heard(21, { xp: 3 * M, skills: { attack: 2 * M, magic: M } });
+    expect(judged({ name: { isSure: true }, memory, snapshot: mixed, hiscores: theirs })).toEqual(hold('experience', memory));
+    // In a Hardcore world they are not heard at all.
+    expect(judged({ name: { isSure: true }, world: 634, memory, snapshot, hiscores: heard(21) }).use).toBe('take');
   });
 
   it('nothing learned gives the same memory', () => {
     const memory = Object.freeze(remembers(100 * M, { skills: Object.freeze({ ...MAIN }) }));
     const same = () => shows(100 * M, { skills: { ...MAIN } });
     const unlisted = { world: 999, wasAsked: true };
-    // The takes of lines 5, 9 and 13, the last by the memory and by the hiscores.
+    // The takes of lines 5, 9 and 17, the last by the memory and by the hiscores.
+    expect(judged({ name: { isSure: true }, world: 634, memory, snapshot: same() }).memory).toBe(memory);
     expect(judged({ name: { isSure: true }, memory, snapshot: same() }).memory).toBe(memory);
     expect(judged({ memory, snapshot: same() }).memory).toBe(memory);
     expect(judged({ ...unlisted, memory, snapshot: same() }).memory).toBe(memory);
     expect(judged({ ...unlisted, memory, snapshot: same(), hiscores: said(100 * M, { skills: MAIN }) }).memory).toBe(memory);
-    // The other save seen once more as it was, by lines 3 and 13.
+    // The other save seen once more as it was, by lines 3 and 17.
     const beside = Object.freeze(remembers(100 * M, { other: 3 * M, otherDay: TODAY }));
     expect(judged({ world: 345, memory: beside, snapshot: shows(3 * M) }).memory).toBe(beside);
     expect(judged({ ...unlisted, memory: beside, snapshot: shows(3 * M) }).memory).toBe(beside);
@@ -519,7 +640,7 @@ describe('whoseIs, on what it is given', () => {
   // A kind the list may learn one day proves nothing here: it is asked about like a world that is not on the list.
   it('takes a kind of world it does not know for one that is not listed', () => {
     for (const listed of ['league', undefined, true]) {
-      expect(judged({ name: { isSure: true }, listed })).toEqual(hold('not-asked', null));
+      expect(judged({ name: { isSure: true }, listed, wasAsked: false })).toEqual(hold('not-asked', null));
     }
   });
 
@@ -553,11 +674,11 @@ describe('whoseIs, on what it is given', () => {
     for (const blank of [{ at: NOON, day: TODAY, skills: null }, shows(undefined), shows(NaN)]) {
       const judges = (fields) => judged({ snapshot: blank, ...fields });
       // Lines 5 and 8 take it and learn nothing.
-      const sure = judges({ name: { isSure: true }, memory });
+      const sure = judges({ name: { isSure: true }, world: 634, memory });
       expect(sure).toEqual(take(memory));
       expect(sure.memory).toBe(memory);
-      expect(judges()).toEqual(take(null));
-      // Lines 7 and 11 wait for the next one, and line 3 keeps nothing of it.
+      expect(judges({ isLongWithout: true })).toEqual(take(null));
+      // Lines 7 and 15 wait for the next one, and line 3 keeps nothing of it.
       expect(judges({ memory })).toEqual(hold('no-experience', memory));
       expect(judges({ world: 999, wasAsked: true })).toEqual(hold('no-experience', null));
       const other = judges({ world: 345, memory });
@@ -569,8 +690,8 @@ describe('whoseIs, on what it is given', () => {
   it('takes skills that are left out for skills that are not named', () => {
     const bare = { at: NOON, day: TODAY, xp: 101 * M };
     const memory = remembers(100 * M, { skills: MAIN });
-    // By lines 5, 9 and 13, with skills remembered to hold it against, and by line 8 at first sight.
-    expect(judged({ name: { isSure: true }, memory, snapshot: bare })).toEqual(take(remembers(101 * M)));
+    // By lines 5, 9 and 17, with skills remembered to hold it against, and by line 12 at first sight.
+    expect(judged({ name: { isSure: true }, world: 634, memory, snapshot: bare })).toEqual(take(remembers(101 * M)));
     expect(judged({ memory, snapshot: bare })).toEqual(take(remembers(101 * M)));
     expect(judged({ world: 999, wasAsked: true, memory, snapshot: bare })).toEqual(take(remembers(101 * M)));
     expect(judged({ snapshot: bare })).toEqual(take(remembers(101 * M)));

@@ -3,6 +3,11 @@
 // settings say which account a name means and whether that is certain, the list of worlds says of what kind the world is, and
 // experience never falls within a save (portfolio/save.js).
 //
+// The two kinds of listed worlds are not worth the same. A Hardcore world is played in by Hardcore characters alone. That a
+// world is an ordinary one is what the list said on the day it was read, and it is believed for up to 60 days: a League can be
+// played in it by now, under the same number and the same sure name. So what an ordinary world says is held against what is
+// remembered and against the hiscores, wherever it does not simply go on.
+//
 // The answer is a take, a refusal or a hold. A take is the account's own save. A refusal is another save for certain, or the
 // file of nobody. A hold is what cannot be told yet: it stays out like a refusal, nothing is learned from it, and the player
 // can be asked about it. Where a doubt is left it is held, and not taken. The first of these lines that fits decides:
@@ -12,26 +17,38 @@
 //    3. The world is of another mode: refused. What it showed is kept as the other save, unless another account may be
 //       meant by the name: then it may be that one's, and nothing is learned.
 //    4. The character is known for one of the main game, and the world is a Hardcore one: refused.
-//    5. The name is sure and the world is listed: taken, whatever the experience. The world rules out another mode, and the
-//       number another player.
-//    6. Another account may be meant by the name: held.
-//    7. It shows no experience where some is remembered: held, unless it has shown none for long. The first moment after a
-//       login shows none.
-//    8. The world is listed, and nothing is remembered or no experience shown: taken.
-//    9. The world is listed: taken where sameSave() calls it the account's own and it goes on from what is remembered, else
-//       held. The hiscores are not heard: they tell the main game from another mode, and the world has done that.
-//   10. The world is not listed and the hiscores were not asked yet: held.
-//   11. The world is not listed and it shows no experience: held.
-//   12. The world is not listed and nothing is remembered: taken where the hiscores say it is the account's own, else held.
-//   13. The world is not listed: taken or refused as the hiscores say. Where they do not decide, what is remembered does:
+//    5. The name is sure and the world is a Hardcore one: taken, whatever the experience. The world rules out another mode,
+//       and the number another player.
+//    6. The name is not sure and another account may be meant by it: held.
+//    7. It shows no experience, and some is remembered or the world is an ordinary one: held, unless it has shown none for
+//       long. The first moment after a login shows none.
+//    8. The world is listed and it shows no experience, or it is a Hardcore one and nothing is remembered: taken.
+//    9. The world is listed and it goes on from what is remembered: taken. With more than MOST_UNTOLD above it in an ordinary
+//       world it is held until the hiscores were asked, and where they call it another save. An account that is played
+//       elsewhere can gain as much, and a League has it within days.
+//   10. The world is listed, and it has nothing less than is remembered but does not go on from it: held. So is anything else
+//       in a Hardcore world. The hiscores are not heard: they can still list whoever had the name before.
+//   11. The world is an ordinary one, and the hiscores were not asked yet: held.
+//   12. The world is an ordinary one, and nothing is remembered: taken, unless the hiscores call it another save or cannot
+//       tell. Then it is held: there is no account yet that it could be told from.
+//   13. The world is an ordinary one, and it has less than is remembered: refused where the hiscores call it another save,
+//       taken where they call it the account's own and the name is sure, else held.
+//   14. The world is not listed and the hiscores were not asked yet: held.
+//   15. The world is not listed and it shows no experience: held.
+//   16. The world is not listed and nothing is remembered: taken where the hiscores say it is the account's own, else held.
+//   17. The world is not listed: taken or refused as the hiscores say. Where they do not decide, what is remembered does:
 //       refused where sameSave() calls it another save, taken where it goes on from what is remembered, else held.
 //
-// A snapshot goes on from what is remembered where it has nothing less, in all or in a single skill, and does not follow on
-// one that was not the account's own.
+// An answer of the hiscores that came long before the snapshot says nothing of what lies far above it (isOutdated() in save.js).
+// Where a line would go by such an answer, the snapshot is held.
+//
+// A snapshot goes on from what is remembered where it has nothing less, in all or in a single skill, sameSave() calls it the
+// account's own, and it does not follow on one that was not. A sure name needs nothing of the one before, in a listed world:
+// that one can have been held for its name alone.
 //
 // Pure: the names, the worlds and what is remembered are the caller's.
 
-import { lacksSkill, ownSaveFrom, remembered, sameSave } from '../portfolio/save.js';
+import { isOutdated, lacksSkill, MOST_UNTOLD, ownSaveFrom, remembered, sameSave } from '../portfolio/save.js';
 
 const take = (memory, isTold = false) => ({ use: 'take', why: null, isTold, memory });
 const refuse = (why, memory, isTold = false) => ({ use: 'refuse', why, isTold, memory });
@@ -67,7 +84,7 @@ const asOther = (memory, snapshot) => (snapshot.xp === null ? memory : remembere
 //   none, and so is anything that is no number. skills is null where it names none, also where they are left out.
 // memory: what is remembered of the account's own save, { xp, day, skills, other, otherDay } (save.js), or null.
 // hiscores: { xp, skills, at }, what they gave for the account and when, or null. wasAsked: whether they were asked, answered
-//   or not.
+//   or not. Where isOutdated() says that the answer is too old, the caller says whether they were asked again.
 // before: whether the snapshot this one follows on in the same sitting was the account's own: true or false. Anything else
 //   says that it follows on none.
 // isLongWithout: the sitting has shown no experience for so long that none is to be waited for.
@@ -83,27 +100,44 @@ export function whoseIs({ name, listed, isRefused, snapshot: shown, memory, hisc
   const snapshot = { ...shown, xp: Number.isFinite(shown.xp) ? shown.xp : null, skills: shown.skills ?? null };
   const hasNone = snapshot.xp === null;
   const follows = before === true || before === false ? before : null;
-  const byExperience = (heard) => sameSave(memory, { ...snapshot, hiscores: heard }, follows);
+  const byExperience = (heard, after = follows) => sameSave(memory, { ...snapshot, hiscores: heard }, after);
   // Whether it goes on from what is remembered. sameSave() forgets the account after 60 days, so that a wrong answer does not
   // keep it out for good, and asks neither of these then. Here the player can say so, and the doubt is held however long ago.
   const goesOn = () => !hasLess(memory, snapshot) && follows !== false;
+  const isTooOld = isOutdated(memory, { ...snapshot, hiscores });
 
   if (name.isOld) return refuse('old-name', memory);
   if (name.ids.length !== 1) return hold('two-names', memory);
   if (listed === 'other') return refuse('other-mode', name.hasRival ? memory : asOther(memory, snapshot));
   if (isRefused) return refuse('hardcore-on-main', memory);
-  if (name.isSure && isListed) return take(asOwn(memory, snapshot));
-  if (name.hasRival) return hold('two-names', memory);
-  if (hasNone && memory !== null && !isLongWithout) return hold('no-experience', memory);
+  const isOrdinary = listed === 'ordinary';
+  if (name.isSure && listed === 'hardcore') return take(asOwn(memory, snapshot));
+  if (!name.isSure && name.hasRival) return hold('two-names', memory);
+  if (hasNone && !isLongWithout && (memory !== null || isOrdinary)) return hold('no-experience', memory);
 
   if (isListed) {
-    if (memory === null || hasNone) return take(asOwn(memory, snapshot));
-    const { own, known } = byExperience(null);
-    return own === true && goesOn() ? take(known) : hold('experience', memory);
+    if (hasNone || (memory === null && !isOrdinary)) return take(asOwn(memory, snapshot));
+    const isLess = hasLess(memory, snapshot);
+    if (memory !== null && !isLess) {
+      const isNext = name.isSure || follows !== false;
+      const { own, known } = byExperience(null, name.isSure ? null : follows);
+      if (own !== true || !isNext) return hold('experience', memory);
+      if (!isOrdinary || snapshot.xp - memory.xp <= MOST_UNTOLD) return take(known);
+      if (!wasAsked) return hold('not-asked', memory);
+      return isTooOld || byExperience(hiscores).own === false ? hold('experience', memory) : take(known);
+    }
+    if (!isOrdinary) return hold('experience', memory);
+    if (!wasAsked) return hold('not-asked', memory);
+    if (isTooOld) return hold(memory === null ? 'first-sight' : 'experience', memory);
+    const { own, isTold, known } = byExperience(hiscores);
+    if (memory === null) return own === true ? take(known, isTold) : hold('first-sight', memory);
+    if (isTold && own === false) return refuse('experience', known, true);
+    return isTold && own === true && name.isSure ? take(asOwn(memory, snapshot), true) : hold('experience', memory);
   }
 
   if (!wasAsked) return hold('not-asked', memory);
   if (hasNone) return hold('no-experience', memory);
+  if (isTooOld) return hold(memory === null ? 'first-sight' : 'experience', memory);
   if (memory === null) {
     // With nothing remembered sameSave() takes the first save it sees for the account. Here only the hiscores begin one, so
     // that a League does not. One they cannot tell from the account still does.

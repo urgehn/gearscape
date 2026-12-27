@@ -14,11 +14,11 @@ import { daysBetween } from './days.js';
 const FORGOTTEN_AFTER_DAYS = 60;
 
 // More than anyone gains before the hiscores hear of it: they are told at every logout.
-const MOST_UNTOLD = 20_000_000;
+export const MOST_UNTOLD = 20_000_000;
 
 // For how long that holds. They are asked every quarter of an hour, but not while the computer sleeps, and the account can be
 // played elsewhere meanwhile.
-const HEARD_FOR_MS = 20 * 60_000;
+export const HEARD_FOR_MS = 20 * 60_000;
 
 // What the account may have gained between the plugin's last file and the answer of the hiscores: a logout lies between.
 const LITTLE = 100_000;
@@ -50,6 +50,11 @@ function byHiscores(known, { xp, skills, at, hiscores }) {
   if (at - hiscores.at <= HEARD_FOR_MS && xp > Math.max(hiscores.xp, known?.xp ?? 0) + MOST_UNTOLD) return false;
   return compared.length > 0 ? true : undefined;
 }
+
+// Whether what a snapshot shows lies so far above the hiscores' answer, and above what is remembered, that it is another save or
+// was gained since, and the answer came too long before it to tell which. sameSave() takes it for the account's own.
+export const isOutdated = (known, { xp, at, hiscores }) =>
+  hiscores !== null && at - hiscores.at > HEARD_FOR_MS && xp > Math.max(hiscores.xp, known?.xp ?? 0) + MOST_UNTOLD;
 
 // What is left to go by without the hiscores. The first rule that fits decides.
 function byMemory(known, { xp, skills, day, hiscores }, before) {
