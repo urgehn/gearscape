@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeJsonAtomic } from '../../../src/main/jsonFile.js';
 import { createMarketStore } from '../../../src/main/market/store.js';
 import { emptyMarket } from '../../../src/shared/market/file.js';
+import { sayOfRecord } from '../../../src/shared/market/settle.js';
+import { stampOf } from '../../../src/shared/market/records.js';
 
 // The one function that writes while the app runs is wrapped, so that a test can make it fail. Unless a test says so it
 // is the real one, working in a temp folder.
@@ -34,7 +36,8 @@ const market = (fields = {}) => ({ ...emptyMarket(), ...fields });
 const SAVE = { xp: 91_000_000, day: '2026-12-27', skills: { attack: 13_034_431 }, other: 400_000, otherDay: '2026-12-20' };
 const SETTLED = market({ periods: [period()], judgedAt: T0 });
 const HARDCORE = market({ periods: [period({ market: 'hardcore' })], judgedAt: T0 });
-const TOLD = [HASH, { isNewMarket: true, isNewStamp: false }];
+const TOLD = [HASH, { isNewMarket: true, isNewStamp: true }];
+const NO_STAMP = stampOf(emptyMarket());
 
 // Changes as the judge and the desk make them: pure, and with the same object back where nothing is new.
 const settle = (marketOf) => (file, { newId }) => ({ ...file, periods: [period({ id: newId(), market: marketOf })], judgedAt: T0 });
@@ -94,19 +97,45 @@ afterEach(async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+describe('the stamp of what is worked out for an account', () => {
+  const RECORD = { id: 'r1', side: 'buy', itemId: 4151, price: 2_000_000, total: 1, at: T0 - DAY };
+  const say = (periodId) => (file) => sayOfRecord(file, RECORD, periodId);
+
+  it('is another one where the player says of which period a record is, though the market is the same', async () => {
+    await put(HASH_FILE, doc(HASH, SETTLED));
+    await store.know(MAIN);
+    const before = store.stampOf(HASH);
+    await store.change(MAIN, say('p1'));
+    expect(told).toEqual([[HASH, { isNewMarket: false, isNewStamp: true }]]);
+    expect(store.stampOf(HASH)).not.toBe(before);
+    await store.change(MAIN, say(null));
+    expect(store.stampOf(HASH)).toBe(before);
+    expect(told).toHaveLength(2);
+  });
+
+  it('is the same after another look of the same market, and nobody is told', async () => {
+    await put(HASH_FILE, doc(HASH, SETTLED));
+    await store.know(MAIN);
+    const before = store.stampOf(HASH);
+    await store.change(MAIN, sight(T0 + MIN));
+    await store.change(MAIN, answer);
+    expect([store.stampOf(HASH), told]).toEqual([before, []]);
+  });
+});
+
 describe('where an account plays, as the store answers it', () => {
   it('is unknown for an account nobody loaded, never the main game', async () => {
     await put(HASH_FILE, doc(HASH, SETTLED));
     expect(store.isLoaded(HASH)).toBe(false);
     expect(store.marketOf(HASH)).toBe('unknown');
     expect(store.held(HASH)).toEqual(emptyMarket());
-    expect(store.stampOf(HASH)).toBe('');
+    expect(store.stampOf(HASH)).toBe(NO_STAMP);
 
     expect(await store.know(MAIN)).toBe(true);
     expect(store.isLoaded(HASH)).toBe(true);
     expect(store.marketOf(HASH)).toBe('main');
     expect(store.held(HASH)).toEqual(SETTLED);
-    expect(store.stampOf(HASH)).toBe('');
+    expect(store.stampOf(HASH)).toBe(stampOf(SETTLED));
     // Reading a file is no change of it.
     expect(told).toEqual([]);
   });
@@ -167,7 +196,7 @@ describe('where an account plays, as the store answers it', () => {
       expect(store.isLoaded(id)).toBe(false);
       expect(store.held(id)).toEqual(emptyMarket());
       expect(store.marketOf(id)).toBe('unknown');
-      expect(store.stampOf(id)).toBe('');
+      expect(store.stampOf(id)).toBe(NO_STAMP);
     }
     // What it hands out for an account it does not know cannot be filled by mistake.
     expect(() => store.held('nobody').periods.push(period())).toThrow(TypeError);

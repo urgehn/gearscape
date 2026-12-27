@@ -25,6 +25,7 @@ import path from 'node:path';
 import {
   MARKET_VERSION, cleanMarket, contradicts, emptyMarket, hidesLoss, isWholeMarket, joinMarkets, marketNow,
 } from '../../shared/market/file.js';
+import { stampOf as stampOfMarket } from '../../shared/market/records.js';
 import { lacksSkill } from '../../shared/portfolio/save.js';
 import { AccountFileError, createAccountFiles, fileNameOf, namedIdOf } from '../accountFiles.js';
 import { inLog } from '../inLog.js';
@@ -47,9 +48,6 @@ function frozen(value) {
 
 // What is held of an account of which nothing is known. It is handed out, so nobody can fill it by mistake.
 const NOTHING = frozen(emptyMarket());
-
-// What gives the prices of an account another footing beside its market. Nothing does yet.
-const stampOfFile = () => '';
 
 // A file that fails leaves what it failed for undone. Anything else is a mistake in the code.
 function unlessOfAFile(error) {
@@ -116,7 +114,7 @@ export function createMarketStore({ dir, mayJoin = () => false, onChange = () =>
   const isLoaded = (id) => entries.has(id);
   const held = (id) => entries.get(id)?.file ?? NOTHING;
   const marketOf = (id) => marketNow(held(id));
-  const stampOf = (id) => stampOfFile(held(id));
+  const stampOf = (id) => stampOfMarket(held(id));
 
   // Memory takes in what is held under the name of an account, once: what the player takes back afterwards stays taken back.
   // Only where something more is noted under the name before the files could follow is all of it taken in again, and with it
@@ -208,7 +206,7 @@ export function createMarketStore({ dir, mayJoin = () => false, onChange = () =>
   function tellNews(id, before, file) {
     const news = {
       isNewMarket: marketNow(file) !== marketNow(before),
-      isNewStamp: stampOfFile(file) !== stampOfFile(before),
+      isNewStamp: stampOfMarket(file) !== stampOfMarket(before),
     };
     if (news.isNewMarket || news.isNewStamp) tell(id, news);
   }
