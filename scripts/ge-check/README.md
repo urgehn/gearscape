@@ -18,7 +18,7 @@ GearScape keeps three kinds of result apart and never passes one off as another:
 | Kind | What it shows | Where |
 |---|---|---|
 | Simulated | How the rules do on invented courses | this folder |
-| Real client | What the app recorded against the game's own trade history, for a person playing | `docs/superpowers/specs/2026-12-27-real-client-test.md` |
+| Real client | What the app recorded against the game's own trade history, for a person playing | `compare.mjs`, at the end of this file, and `docs/superpowers/specs/2026-12-27-real-client-test.md` |
 | Real update | That an installed version updates itself to the new one | the `update-check` job of a release |
 
 ## A course
@@ -138,3 +138,74 @@ node --no-warnings scripts/ge-check/measure.mjs --src ../gearscape-beta15/src --
 ```
 
 Never type a figure into `baseline.json` by hand.
+
+## Holding the app against a real client
+
+`compare.mjs` is the other kind of result: a real client, and no simulation. It holds the check file GearScape saves in
+Settings against the list a player kept of what the game itself showed. How the test is run and how the list is written
+stands in `docs/superpowers/specs/2026-12-27-real-client-test.md`.
+
+```
+node --no-warnings scripts/ge-check/compare.mjs gearscape-check.json list.txt --gear "Twisted bow"
+```
+
+It gives two results, on lines of their own and never added:
+
+- **The notes**: the readings of the file, played through the same watch as the courses, with every item counted. It says
+  what GearScape saw and what the rules make of it.
+- **Bank**: the records of the file against the gear on the list. It says what the app itself wrote down. The file holds
+  names alone, so an item is gear where Bank has a record of it, or where `--gear` names it. Name the gear you traded, or
+  gear that Bank missed altogether is not counted.
+
+| Figure | Meaning |
+|---|---|
+| counted twice | A record that is the exact same as one that has its line on the list already |
+| missed | A line of the list no record was left for |
+| recorded and not on the list | A record no line was left for. An offer that was written down a second time with less done is one too: it is not the exact same |
+| another quantity | A record that has fewer than its line, for much the same price each: at most a tenth or one gp more or less |
+| another gp, a purchase for a sale, under the wrong account | A record and a line that are the same but for this. Under the wrong account a sale may have the gp before the tax as well |
+| by the sell tax alone | Those of the sales with another gp that hold what was paid before the tax |
+| called confirmed | The records GearScape was sure of that are there twice, or that stand for an offer that was missed as well, as one of two that were given alike |
+
+Each line of the list is put with one record at most. Those that agree in everything come first. What is then left of
+records that are the exact same as one with a line is a double, and is not tried any further. Only the others go on to
+lines that differ, first in the account, then in the gp, the quantity and the side, and there a double is told in the same
+way. Were it the other way about, a double would be put with an offer that was missed, and both faults would be gone. For the
+same reason a record with more than a line, or at quite another price, is not taken for that offer in another quantity: the one
+shows as recorded and not on the list, the other as missed.
+
+A reading that was refused is played with the notes all the same, since a wrong refusal is a fault the test has to find.
+Only one on a world of another save, as a League, is left out. How many of the refused ones were of that kind stands on a line
+of its own. The rest are the ones to look into.
+
+What it cannot tell:
+
+- That an offer is there twice and another one was missed, where the two are the exact same on the list: the same order given
+  again, with as much done for the same gp. Then everything agrees and no figure shows a fault. It says how many lines of the
+  list have another one that is exactly alike.
+- Whether a record with fewer than a line is some of that offer, or some of another one of the same item at the same price. It
+  takes it for the first.
+- Whether an offer that was missed was given while GearScape saw nothing: the list has no times. It says so where there
+  are both.
+- When a picture that stood for a while was seen the second time: the notes do not hold it. The rules close an offer at
+  that look, so in about one evening of a hundred and fifty of the made-up ones the notes give another book than the app
+  had. What Bank wrote down is not touched by it.
+- That another gp is the tax, where a sale filled at several prices. The tax is taken from each item, and a record has the gp of
+  all of them, so it is worked out from the average and can be a little off. Such a sale then stands under another gp without a
+  reason, and under the wrong account it shows as one missed and one not on the list. A few items are free of the tax. The
+  script does not know which, so for those a gp that is off by as much is called the tax and may be a fault.
+- That a taxed sale was noted as a purchase. The record then differs in the gp as well, so it shows as one missed and one not on
+  the list.
+- Whether a record counts in Bank. One the player left out is in the file as corrected, like one that was only put right. One
+  GearScape left out by itself is in it as missing, like one that is short of some. So what is counted twice under Bank can be
+  one that is left out there already.
+- What was seen where the clock of the computer was set back by minutes. The readings then lie across each other, and the notes
+  show offers nobody made. So the clock is left alone during the test.
+- The market. The list does not have it.
+- What an item is that GearScape had no name for. The file has its number, as `item 4151`, and that meets no line of the list
+  unless the player writes it so.
+
+Every line with a figure says that it is of a real client. Keep that wherever the figures go, and put them in a table of
+their own beside the simulated ones, never in one sum with them.
+
+`test/scripts/geCompare.test.js` holds the comparison to account, on files and lists that are made up.

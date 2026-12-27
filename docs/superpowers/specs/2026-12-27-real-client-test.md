@@ -9,6 +9,28 @@ Everything GearScape says of recorded trades rests on made-up courses so far. Th
 - What leaves the app is one **check file**, saved by a button in Settings, where the player wants it. It holds two things of the time between two moments the player picks, at most seven days apart. The readings: what stood in the slots of the Grand Exchange at each look GearScape noted, with slot, side, item, price, total, done, gp, state, minutes since the first moment, the kind of world (ordinary, Hardcore, another save, or not known), whether the reading began a login or a run of GearScape, whether GearScape took it for the account's own save, and the times GearScape was closed. What stood in the slots at the first moment is the first reading. And the records: the offers Bank wrote down in that time, each with how sure Bank is of it (confirmed, may be there twice, may be short, corrected by hand). With the readings alone the test would try a replay of the looks and not the app. Accounts are 1, 2 and so on. Of an account the player hid or removed there is only the number of readings that were left out, and the file says how many lines of the notes could not be read. It holds no name, no account number, no experience, no world number, no date, no folder and no id of a record.
 - The player keeps a list beside it: what the game itself showed. `scripts/ge-check/compare.mjs` holds the two against each other on the player's computer and prints counts and the kinds of difference, no items and no sums. Those counts are what goes into a report.
 
+### How the list is written
+
+A text file with a line for each offer: side, item, how many, and the gp in all, with a semicolon between them.
+
+```
+# step 1
+buy;Shark;100;70000
+# step 5, the coins in the collection box
+sell;Shark;100;68600
+```
+
+- The side is `buy` or `sell`. The item has the name the game gives it. The numbers are whole and written with digits alone: `70000`, not `70 000` or `70k`.
+- How many is what was bought or sold, not what was asked for. An offer that was cancelled with nothing done has no line.
+- The gp of a purchase is what was paid. The gp of a sale is the coins that came into the collection box, so after the tax.
+- Every offer has a line of its own, also when the same order was given again, and also when GearScape was closed or the offer was given on mobile. The list says what was done, not what GearScape could have seen.
+- Two lines can be exactly alike, and both stay. The script says how many there are: where one of two such offers is there twice and the other was missed, it cannot see it.
+- With two accounts a fifth field says which, as in `buy;Shark;100;70000;2`. The number is the one the check file gives the account, so it is looked up there when the file is saved: open it in a text editor, search for an item only one of the two traded, and take the number at the nearest `"account"` above it. It need not be 1 for the one that was played first, since an account GearScape had looked at before the first moment can come before it. A line without the field is of account 1.
+- A line that begins with `#`, and an empty one, is passed over.
+- An offer that already stood in a slot at the first moment, with something done, has a line too, with all that was done of it. The second moment is picked after every offer is over and collected, and the check file is saved then: what is still running goes on in Bank's records and not on the list.
+
+The script names a line it cannot read by its number. Such a line is in no figure, so it is put right first.
+
 ## The truth it is held against
 
 The history of the Grand Exchange in the game, and the coins in the collection box for each sale. Not RuneLite's own history: that is a source to be tested too.
