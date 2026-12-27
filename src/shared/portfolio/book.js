@@ -202,6 +202,11 @@ export const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' 
 // open it again, however soon the same order stands there (isWithin). The version before reads it as it is.
 const endOf = (known, at) => (known.state === 'running' ? withFields(known, { inSlot: false, closedAt: null }) : close(known, at));
 
+// Whether an offer left its slot at the very moment another one was first seen there. Nothing opens it again then. A running
+// one leaves like that only where it was cut in two (seeOffers), and by that moment its second part is known (cuts.js).
+const hasLeftTo = (known, offers) =>
+  offers.some((other) => other !== known && other.slot === known.slot && other.at === known.closedAt);
+
 // When an offer counts, as cost.js has it: a purchase from when it was first seen, a sale once it last grew.
 const timeOf = ({ side, at, lastAt }) => (side === 'sell' ? lastAt : at);
 const inTime = (a, b) => timeOf(a) - timeOf(b) || Number(a.side === 'sell') - Number(b.side === 'sell') || a.lastAt - b.lastAt;
@@ -278,36 +283,52 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 // isGear(itemId): what is written down. Anything in a slot ends the offer that was there.
 // isSpokenFor(offer): whether the player said something of that offer of the book that the book does not hold, as which
 //   market it was of. Such a one never makes room for a new one, like one the player said to count or to leave out.
+// isFromBefore(offer): whether that offer of the book is from a period of the character before the present one, in which it
+//   can have played in another market. No record runs from the one into the other, so where such an offer still stands there
+//   it is cut in two: its record ends at this look as it was last seen, and what stands there is a new one.
+// onCut(id of the new one, id of the one that ended): told of each of these, since the records alone do not show it (cuts.js).
 // → the book, the same object when nothing changed.
-export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isGear, newId }) {
+export function seeOffers(book, { at, offers }, {
+  before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isFromBefore = () => false, onCut = () => {}, isGear, newId,
+}) {
   if (!isTime(at)) throw new TypeError('seeOffers: expected the time of the snapshot');
-  if (typeof isSpokenFor !== 'function') throw new TypeError('seeOffers: isSpokenFor must be a function');
+  for (const [name, given] of Object.entries({ isSpokenFor, isFromBefore, onCut })) {
+    if (typeof given !== 'function') throw new TypeError(`seeOffers: ${name} must be a function`);
+  }
   const slots = bySlot(offers);
   const slotsBefore = before === null ? null : bySlot(before);
   const again = new Map(); // known offer → what is seen of it now
+  const cut = new Set(); // the known offers that are cut in two here
   const added = [];
   for (const [slot, seen] of slots) {
     if (!isSlot(slot) || !isSeenOffer(seen)) continue;
     const known = book.offers
-      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at, mayStillStand))
-      .sort((a, b) => Number(b.inSlot) - Number(a.inSlot) || b.lastAt - a.lastAt)[0];
-    if (known) {
-      again.set(known, seen);
-    } else if (seen.done > 0 && isGear(seen.itemId)) {
+      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at, mayStillStand) && !hasLeftTo(offer, book.offers))
+      .map((offer) => ({ offer, isPast: isFromBefore(offer) === true }))
+      .sort((a, b) => Number(b.offer.inSlot) - Number(a.offer.inSlot) || b.offer.lastAt - a.offer.lastAt)[0];
+    if (known && !known.isPast) {
+      again.set(known.offer, seen);
+    } else if (known || (seen.done > 0 && isGear(seen.itemId))) {
       const { side, itemId, listed, total, done, spent, state } = seen;
       const id = newId();
       if (!isId(id)) throw new TypeError('seeOffers: expected a new id');
       added.push({
         id, slot, side, itemId, listed, total, done, spent, tax: taxOf(side, itemId, spent / done, done), state,
-        at, lastAt: at, begun: isSeenToBegin(seen, slotsBefore, loginBefore), inSlot: true, closedAt: null, counted: 'auto',
+        at, lastAt: at, begun: !known && isSeenToBegin(seen, slotsBefore, loginBefore), inSlot: true, closedAt: null, counted: 'auto',
       });
+      if (known) {
+        cut.add(known.offer);
+        onCut(id, known.offer.id);
+      }
     }
   }
   const next = book.offers.map((known) => {
     if (again.has(known)) return follow(known, again.get(known), at);
+    if (cut.has(known)) return { ...known, inSlot: false, closedAt: at };
     const seen = slots.get(known.slot);
     if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at) : known;
-    return isSeenOffer(seen) ? endOf(known, at) : known;
+    if (!isSeenOffer(seen) || hasLeftTo(known, book.offers)) return known;
+    return endOf(known, at);
   });
   if (added.length === 0 && next.every((offer, index) => offer === book.offers[index])) return book;
   return { ...book, offers: [...withRoomFor(added.length, next, isSpokenFor), ...added] };
