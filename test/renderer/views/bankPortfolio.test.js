@@ -6,8 +6,9 @@ import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { bookOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { CLAWS, OLD_BANK, RING, SCIMITAR, TODAY, WHIP, ago, gearView, useOf } from './portfolioSamples.js';
+import { CLAWS, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
 
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
@@ -429,4 +430,78 @@ it('a bank of a few items and one of 800 both have every part', () => {
   const items = Object.fromEntries(many.map(({ key }) => [key, view.items['abyssal whip']]));
   const markup = render({ ...view, bank: { ...view.bank, slots: [{ slot: 'weapon', items: many }] }, items, look: [] });
   expect(count(markup, 'class="gear-slot item-card"')).toBe(800);
+});
+
+describe('an account that gets no prices', () => {
+  const view = (market, over) => gearView(withoutPrices(market, over));
+  const NOT_THERE = ['Total value', 'Value of known items', 'Prices from', 'You paid', 'Earned by selling', 'No purchase price', 'High value', 'Worth', 'Prices not available', 'Check the connection', 'Paid', 'Since bought', '30 days', 'No price is known', 'could not be'];
+
+  it.each([['hardcore', 'premium'], ['hardcore', 'free'], ['unknown', 'premium'], ['unknown', 'ironman']])('says why (%s, %s), and draws no figure in its place', (market, access) => {
+    const markup = render(view(market, { access }));
+    const text = plain(markup.split('<section class="gear-fold')[0]).replace('so it shows no prices until you choose', '');
+    expect(text).toContain(market === 'hardcore' ? 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.' : 'Where does Test Main play?');
+    expect(NOT_THERE.filter((word) => text.includes(word))).toEqual([]);
+    expect(figure(markup, 'Not seen in use')).toBeNull();
+    expect(markup).not.toMatch(/value-bar|gs-price|gear-paid|class="gear-lines"|gear-look/);
+    expect(count(markup, 'id="market-box"') + count(markup, 'id="market-to-account"')).toBe(1);
+  });
+
+  it('still lists the gear with where it is and how it is used, in its sections and by name', () => {
+    const markup = render(view());
+    const cards = [...markup.matchAll(/<div class="gear-slot item-card" data-action="gear-open" data-key="([^"]*)"/g)].map((match) => match[1]);
+    const inOrder = [...render(gearView(), { sort: 'name' }).matchAll(/<div class="gear-slot item-card" data-action="gear-open" data-key="([^"]*)"/g)].map((match) => match[1]);
+    expect(cards.toSorted()).toEqual(inOrder.toSorted());
+    const weapons = markup.split('<section class="bank-slot">').find((section) => section.includes('Weapons'));
+    const names = [...weapons.matchAll(/class="gear-name"[^>]*>([^<]*)</g)].map((match) => match[1]);
+    expect(names.length).toBeGreaterThan(2);
+    expect(names).toEqual(names.toSorted());
+    expect(useOn(cardOf(markup, 'abyssal whip'))).toBe('Worn now');
+    expect(figure(markup, 'Worn at last sync')).toEqual(['1', 'Read 2 min ago']);
+  });
+
+  it('offers no filter and no order that go by a price, also where one was chosen before', () => {
+    const markup = render(view(), { gearFilter: 'missing', sort: 'fall' });
+    expect([...markup.matchAll(/data-action="gear-filter" data-filter="([^"]*)"/g)].map((match) => match[1])).toEqual(['all']);
+    expect(markup).not.toContain('data-action="bank-sort"');
+    expect(markup).not.toContain('Add purchase prices');
+    expect(count(markup, '<div class="gear-slot item-card"')).toBeGreaterThan(5);
+  });
+
+  it('sells nothing there: what premium adds goes by prices', () => {
+    expect(plain(render(view('hardcore', { access: 'free' })))).not.toContain('It adds how prices moved');
+  });
+
+  it('lists the gear that is gone, and says of no sale what it earned', () => {
+    const markup = render(view(), { shared: { folds: { gearPast: true } } });
+    expect(plain(markup)).toContain('No longer in your bank (1)');
+    expect(plain(markup.match(/<li class="gear-past-row">([\s\S]*?)<\/li>/)[1])).toBe('Armadyl crossbow');
+  });
+
+  it('says what could not be read all the same', () => {
+    expect(plain(render(view('hardcore', { book: null, unread: ['book'] })))).toContain('GearScape could not read your purchases and marks');
+  });
+
+  it('keeps the question open, says what came of an answer, and says nothing to an account that has prices', () => {
+    expect(render(view('unknown', { view: { ask: 'waiting' } }))).not.toContain('id="market-box"');
+    expect(render(view('unknown', { view: { ask: 'waiting' } }), { marketOpen: true })).toContain('id="market-box"');
+    expect(plain(render(gearView(), { marketProblem: 'saved' }))).toContain('Saved. You can change it on the Account page.');
+    expect(render(gearView())).not.toContain('market-');
+  });
+
+  it('can be answered on the page itself, and nothing of it goes on to the next account', async () => {
+    for (const name of ['market-answer', 'market-open', 'gear-open']) expect(bank.actions[name], name).toBeTypeOf('function');
+    const state = { accountId: 'hash:0', marketOpen: true, marketPick: 'main', marketProblem: 'saved' };
+    await bank.load({ portfolio: { get: async () => view() } }, state);
+    expect(state).toEqual({ accountId: 'hash:1' });
+    expect(bank.home()).toMatchObject({ gear: undefined, marketOpen: undefined, marketProblem: undefined });
+  });
+});
+
+describe('gear whose records are all of another market', () => {
+  it('is listed when it is gone, with a word that they do not count', () => {
+    const sold = { book: bookOf(['buy', RAPIER, 1, 90 * M, ago(90)], ['sell', RAPIER, 1, 100 * M, ago(20)]) };
+    const held = { bank: [[WHIP]], inventory: [], equipment: [] };
+    const markup = render(gearView({ held, ...nothingWritten, ...withAside(sold) }), { shared: { folds: { gearPast: true } } });
+    expect(plain(markup.match(/<li class="gear-past-row">([\s\S]*?)<\/li>/)[1])).toBe('Ghrazi rapier Not counted');
+  });
 });

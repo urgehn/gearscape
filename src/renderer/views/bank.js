@@ -11,11 +11,13 @@ import { formatNumber } from '../../shared/format.js';
 import { emptyState } from '../components/emptyState.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { marketQuestion } from '../components/market/question.js';
 import { gearList } from '../components/portfolio/card.js';
 import { ACCOUNT_FIELDS, GEAR_ACTIONS, GEAR_INPUTS, closedGear } from '../components/portfolio/handlers.js';
 import { itemPage } from '../components/portfolio/itemPage.js';
 import { limits, limitsLabel } from '../components/portfolio/limits.js';
-import { filterCounts, filterLabel, filterOf, sortOf, sortsOf } from '../components/portfolio/list.js';
+import { filterCounts, filterLabel, filterOf, isWithoutPrices, sortOf, sortsOf } from '../components/portfolio/list.js';
 import { missingPrices } from '../components/portfolio/missingPrices.js';
 import { BANK_UNKNOWN_TEXT, BANK_UNKNOWN_TITLE, isOldBank, notices, recording, statusLine, summary, worthALook } from '../components/portfolio/overview.js';
 import { pastGear } from '../components/portfolio/past.js';
@@ -40,10 +42,12 @@ function controls(view, state) {
   const [sort, filter, counts] = [sortOf(view, state), filterOf(view, state), filterCounts(view)];
   const orders = sortsOf(view).map(([name, label]) =>
     html`<button type="button" class="setup-seg filter-btn" id="bank-sort-${name}" data-action="bank-sort" data-sort="${name}" aria-pressed="${name === sort ? 'true' : 'false'}">${label}</button>`);
+  // A single order is none to choose.
+  const order = orders.length === 1 ? '' : html`<div class="boss-sort" role="group" aria-label="Order of the gear"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${orders}</div></div>`;
   const filters = Object.entries(counts).map(([name, count]) =>
     html`<button type="button" class="setup-seg filter-btn" id="gear-filter-${name}" data-action="gear-filter" data-filter="${name}" aria-pressed="${name === filter ? 'true' : 'false'}">${filterLabel(name, view)}${count === null ? '' : html` <span class="gear-count">${formatNumber(count)}</span>`}</button>`);
   return html`<div class="bank-bar"><input type="search" class="input-full" data-input="filter" placeholder="Search gear by name"
-        aria-label="Search gear by name" autocomplete="off" spellcheck="false" value="${typeof state.filter === 'string' ? state.filter : ''}"><div class="boss-sort" role="group" aria-label="Order of the gear"><span class="boss-sort-label">Sort</span><div class="boss-sort-track">${orders}</div></div></div><div class="gear-filters" role="group" aria-label="Which gear is shown">${filters}<button type="button" class="link gear-to-limits" id="gear-to-limits" data-action="gear-limits">${limitsLabel(view)}</button></div>`;
+        aria-label="Search gear by name" autocomplete="off" spellcheck="false" value="${typeof state.filter === 'string' ? state.filter : ''}">${order}</div><div class="gear-filters" role="group" aria-label="Which gear is shown">${filters}<button type="button" class="link gear-to-limits" id="gear-to-limits" data-action="gear-limits">${limitsLabel(view)}</button></div>`;
 }
 
 // What was asked for and is about no item of this account: another one is open by now.
@@ -57,14 +61,14 @@ function page(view, state) {
     .map((source) => staleChip({ label: labelOf(CONTAINER_LABELS, source.section), source: source.source, at: source.at }, state.now))
     .filter((chip) => chip !== '');
   return html`<div class="stack">
-      ${pageProblem(state)}${summary(view, state.now)}
+      ${pageProblem(state)}${marketQuestion(view.noPrices, state)}${summary(view, state.now)}
       ${chips.length === 0 ? '' : html`<div class="chip-row">${chips}</div>`}
       ${notices(view, state.now)}${statusLine(view)}${recording(view, state)}
       ${worthALook(view)}
       <div class="gear-controls">${controls(view, state)}</div>
       ${missingPrices(view, state)}
       <div class="stack" id="bank-slots">${gearList(view, state)}</div>
-      ${view.premium || view.ironman || view.bank.dataAt === null ? '' : unlockNudge('Gear Portfolio', UNLOCK_TEXT)}
+      ${view.premium || view.ironman || view.bank.dataAt === null || isWithoutPrices(view) ? '' : unlockNudge('Gear Portfolio', UNLOCK_TEXT)}
       ${pastGear(view, state)}${limits(view, state)}
     </div>`;
 }
@@ -77,7 +81,7 @@ export default {
   reloadOn: ['data-status', 'portfolio-checked'],
 
   // What its entry of the navigation leads to, and an alert that was clicked: the list, with no item open.
-  home: closedGear,
+  home: () => ({ ...closedGear(), ...closedMarket() }),
 
   // The item that is open, with the way back.
   crumb(view, state) {
@@ -93,7 +97,7 @@ export default {
     // The first load has no account to compare with, and may come with something to open.
     if (state.accountId !== undefined && state.accountId !== accountId) {
       if (state.gear !== undefined) state.fromTop = true;
-      for (const field of ACCOUNT_FIELDS) delete state[field];
+      for (const field of [...ACCOUNT_FIELDS, ...MARKET_FIELDS]) delete state[field];
     }
     state.accountId = accountId;
     const { gear } = state;
@@ -113,7 +117,8 @@ export default {
   },
 
   // state: { now, accountId?, filter?, sort?, gearFilter?, gear?: key of the open item, gearFrom?, gearChart?, gearDrafts?, gearProblem?,
-  //          priceDraft?, priceSkipped?, limitDraft?, limitProblems? }, as handlers.js of components/portfolio keeps it, and fromTop? of load()
+  //          priceDraft?, priceSkipped?, limitDraft?, limitProblems? }, as handlers.js of components/portfolio keeps it, the fields of
+  //          components/market/handlers.js, and fromTop? of load()
   render(view, state) {
     if (!view) return connectPointer(NO_ACCOUNT_TEXT);
     const item = openItem(view, state);
@@ -123,7 +128,7 @@ export default {
     return page(view, state);
   },
 
-  actions: GEAR_ACTIONS,
+  actions: { ...GEAR_ACTIONS, ...QUESTION_ACTIONS },
   inputs: GEAR_INPUTS,
 
   // A smoke run writes a purchase down and takes it back (components/portfolio/smoke.js). An account whose bank is known is

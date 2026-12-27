@@ -8,7 +8,7 @@ import { button } from '../trading/parts.js';
 import { adviceBadge, gearName, quantityOf } from './card.js';
 import { changeValue } from './change.js';
 import { problemAt } from './history.js';
-import { filterCounts, whyNoIdle, whyNoMissing } from './list.js';
+import { filterCounts, isWithoutPrices, whyNoIdle, whyNoMissing } from './list.js';
 import { watchLine } from './words.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -74,14 +74,16 @@ function bankAge(bank, now) {
 // How old the market prices are, wherever a figure comes from them. Without a connection those of days ago are still used.
 export const pricesAge = ({ pricesAt }, now, word = 'Prices') => (pricesAt === null ? '' : age(`${word} from ${formatAge(pricesAt, now)}`, isStale(pricesAt, now)));
 
-function worthOf({ bank }, now) {
+function worthOf(view, now) {
+  const { bank } = view;
+  const hasPrices = !isWithoutPrices(view);
   // Without item data nothing can be told apart as gear, so there is no count.
   const gearCount = bank.dataAt === null ? null : bank.slots.reduce((sum, slot) => sum + slot.items.length, 0);
   return html`<div class="bank-summary"><div class="bank-facts">${
-    fact(totalValueLabel(bank), formatGp(bank.totalValue), bank.totalValue === null ? '' : `${formatNumber(bank.totalValue)} gp`)
+    hasPrices ? fact(totalValueLabel(bank), formatGp(bank.totalValue), bank.totalValue === null ? '' : `${formatNumber(bank.totalValue)} gp`) : ''
   }${fact('GP', formatGp(bank.gp), bank.gp === null ? '' : `${formatNumber(bank.gp)} gp in coins and platinum tokens`)}${
     fact('Gear items', formatNumber(gearCount))
-  }<span class="gear-ages">${bankAge(sourceOf(bank, 'bank'), now)} ${pricesAge(bank, now)}</span></div><div class="bank-summary-note">${totalValueText(bank)} \u00b7 ${notGearText(bank.notGearCount)}</div></div>`;
+  }<span class="gear-ages">${bankAge(sourceOf(bank, 'bank'), now)} ${pricesAge(bank, now)}</span></div><div class="bank-summary-note">${hasPrices ? `${totalValueText(bank)} \u00b7 ` : ''}${notGearText(bank.notGearCount)}</div></div>`;
 }
 
 // --- what was paid --------------------------------------------------------------------------------
@@ -90,9 +92,10 @@ const amount = (value) => html`<strong title="${formatNumber(value)} gp">${forma
 
 // Paid, worth and the change are of the same items, so they stand in one sentence with how many those are: beside the total
 // value of everything the eye would subtract the wrong two.
-function paidText({ totals, ironman }) {
+function paidText(view) {
+  const { totals, ironman } = view;
   const { paid, paidItems, worth, change } = totals;
-  if (ironman || paidItems === null) return '';
+  if (ironman || paidItems === null || isWithoutPrices(view)) return '';
   if (paidItems === 0) {
     const add = totals.missing > 0 ? html` <button type="button" class="btn btn-sm" id="gear-add-prices" data-action="gear-filter" data-filter="missing">Add purchase prices</button>` : '';
     return html`<p class="gear-paid">No purchase prices yet. Add what you paid to see what your gear gained or lost.</p>${add}`;
@@ -122,10 +125,12 @@ function figures(view, now) {
   const earned = totals.realized === null
     ? ''
     : figure('Earned by selling', html`<span title="${formatNumber(totals.realized)} gp">${totals.realized > 0 ? '+' : ''}${formatGp(totals.realized)}</span>`, 'After tax', { tone: toneOf(totals.realized) });
+  const lastWorn = figure('Worn at last sync', counted(totals.worn), worn === null ? 'Worn gear was never read' : `Read ${formatAge(worn.at, now)}`);
+  if (isWithoutPrices(view)) return html`<div class="gear-figures">${lastWorn}</div>`;
   return html`<div class="gear-figures">${[
     earned,
     ironman ? figure('High value', counted(totals.high), limit, { filter: 'high' }) : '',
-    figure('Worn at last sync', counted(totals.worn), worn === null ? 'Worn gear was never read' : `Read ${formatAge(worn.at, now)}`),
+    lastWorn,
     figure('Not seen in use', counted(totals.idle), whyNoIdle(view) ?? limit, { filter: 'idle' }),
     ironman ? '' : figure('No purchase price', counted(totals.missing), whyNoMissing(view) ?? limit, { filter: 'missing' }),
   ]}</div>`;
@@ -158,8 +163,8 @@ export function notices(view, now) {
     sourceOf(bank, 'bank') !== null ? '' : box(html`<strong>${BANK_UNKNOWN_TITLE}.</strong> ${BANK_UNKNOWN_TEXT}`),
     wornUnknown(view) ? box(`${WORN_UNKNOWN_TEXT}${asksOnce(view) ? PLUGIN_USE_TEXT : ''}`) : '',
     bank.dataAt === null ? box(NO_ITEM_DATA_TEXT) : '',
-    // Without item data there is nothing to price, and the notice above covers it.
-    bank.dataAt !== null && bank.pricesAt === null ? box(NO_PRICE_DATA_TEXT) : '',
+    // Without item data there is nothing to price, and the notice above covers it. An account that gets no prices is told why.
+    bank.dataAt !== null && bank.pricesAt === null && !isWithoutPrices(view) ? box(NO_PRICE_DATA_TEXT) : '',
     oldBank(view, now),
     ...unread.map((name) => box(UNREAD_TEXTS[name])),
   ];

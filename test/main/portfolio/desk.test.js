@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPortfolioDesk } from '../../../src/main/portfolio/desk.js';
 import { toldKeys } from '../../../src/shared/portfolio/alerts.js';
 import { addDays } from '../../../src/shared/portfolio/days.js';
 import {
-  CLAWS, GLOVES, M, NOW, RAPIER, RING, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WHIP, ago, bookOf, tradeOf, usedOf,
+  CLAWS, GLOVES, M, NOW, RAPIER, RING, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WHIP, ago, bookOf, offerOf, tradeOf, usedOf,
 } from '../../shared/portfolio/data.js';
-import { ID, MINUTE, NO_NEED, settle, world } from './world.js';
+import { ID, MINUTE, NO_NEED, playsIn, settle, world } from './world.js';
 
 const DAY = 24 * 60 * MINUTE;
 const HELD = { bank: [[SCYTHE], [CLAWS]], inventory: [], equipment: [[WHIP]] };
@@ -716,5 +717,179 @@ describe('gear an item page may ask for', () => {
     expect(await desk.item(ID, 'ghrazi rapier')).toMatchObject({ qty: 0, history: [{ side: 'sell' }, { side: 'buy' }] });
     expect(await desk.item(ID, 'berserker ring')).toBeNull();
     expect(RING).not.toBe(RAPIER);
+  });
+});
+
+describe('the market of an account and of its records', () => {
+  const SINCE = NOW - 10 * DAY;
+  const NONE_OWNED = { bank: [[CLAWS]], inventory: [], equipment: [] };
+  const historyOf = async (desk, key) => (await desk.item(ID, key)).history.map(({ side, price, market, counts }) => [side, price, market, counts]);
+
+  it('has to be told: no desk without the gate and the market files', () => {
+    expect(() => createPortfolioDesk({ marketFile: () => playsIn(['main']) })).toThrow(TypeError);
+    expect(() => createPortfolioDesk({ gate: full().gate })).toThrow(TypeError);
+  });
+
+  it('bought at 1M on Hardcore Worlds and sold at 9M in the main game is no profit', async () => {
+    const { desk, play } = full({ held: NONE_OWNED, trades: [], book: bookOf(['buy', WHIP, 1, 1 * M, ago(30)], ['sell', WHIP, 1, 9 * M, ago(2)]) });
+    expect((await desk.view(ID)).totals.realized).toBe(7_820_000);
+    play(['hardcore'], ['main', SINCE]);
+    expect(await desk.view(ID)).toMatchObject({ totals: { realized: null }, past: [{ key: 'abyssal whip', realized: null, soldUnknown: 1, isAside: false }] });
+    expect(await historyOf(desk, 'abyssal whip')).toEqual([['sell', 9 * M, 'main', 1], ['buy', 1 * M, 'hardcore', 0]]);
+  });
+
+  it('a trade of My Trades on Hardcore Worlds is shown, and is neither what was paid nor a purchase that is hidden', async () => {
+    const { desk, play, state } = full({ trades: [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))], book: bookOf() });
+    play(['hardcore'], ['main', SINCE]);
+    expect((await desk.view(ID)).items['scythe of vitur'].cost).toMatchObject({ known: 0, total: null, inTrades: false });
+    expect(await historyOf(desk, 'scythe of vitur')).toEqual([['buy', 450 * M, 'hardcore', 0]]);
+    state.unlocked = false;
+    expect((await desk.view(ID)).items['scythe of vitur'].cost.inTrades).toBe(false);
+    expect(await historyOf(desk, 'scythe of vitur')).toEqual([]);
+  });
+
+  it.each([['hardcore', 'hardcore'], ['unknown', 'unknown'], [null, 'unknown']])('without prices (%s) the player sees what they paid, no sum of it, and why', async (market, seen) => {
+    const { desk, play, http, needs, gate } = full();
+    play([market === 'unknown' ? null : market]);
+    const view = await desk.view(ID);
+    expect(view).toMatchObject({ noPrices: { market: seen }, premium: true, month: 'off', needs: 'off', look: [], totals: { value: null, paid: null, worth: null, realized: null, high: null, worn: 1 }, unread: [] });
+    expect(view.items['abyssal whip']).toMatchObject({ value: null, cost: null, bought: null, month: null, advice: null, use: { state: 'worn' } });
+    const item = await desk.item(ID, 'abyssal whip');
+    expect(item).toMatchObject({ price: null, cost: null, sale: null, chart: null, advice: null, history: [{ side: 'buy', quantity: 1, price: 1_200_000, counts: 0, tax: null, market: seen }] });
+    await settle();
+    expect(http.getJson).not.toHaveBeenCalled();
+    // Which bosses need the gear goes by what may be risked for it, which prices say.
+    expect(needs).not.toHaveBeenCalled();
+    expect(view.noPrices).toEqual(gate.viewOf(ID));
+  });
+
+  it('what was bought in the main game before stays in the list, and counts nowhere either', async () => {
+    const { desk, play } = full();
+    play(['main'], ['hardcore', SINCE]);
+    expect(await historyOf(desk, 'abyssal whip')).toEqual([['buy', 1_200_000, 'main', 0]]);
+    expect(await historyOf(desk, 'scythe of vitur')).toEqual([['buy', 450 * M, 'main', 0]]);
+  });
+
+  it('gear that was bought after the bank was last read is not called gone without prices', async () => {
+    const pastOf = async (day) => {
+      const { desk, play } = full({ held: NONE_OWNED, trades: [], book: { ...bookOf(), offers: [{ ...offerOf(RAPIER, 1, 90 * M, day), inSlot: false }] } });
+      play(['hardcore']);
+      return (await desk.view(ID)).past.map(({ key }) => key);
+    };
+    expect([await pastOf(ago(3)), await pastOf(TODAY)]).toEqual([['ghrazi rapier'], []]);
+  });
+
+  it('the answer is worked out anew where the market changes while it is made', async () => {
+    const [here, other] = [full(), full()];
+    other.play([null]);
+    here.state.meanwhile = () => here.play([null]);
+    expect(await here.desk.view(ID)).toEqual(await other.desk.view(ID));
+    here.play(['main']);
+    here.state.meanwhile = () => here.play(['hardcore'], ['main', SINCE]);
+    expect((await here.desk.view(ID)).items['abyssal whip'].cost).toMatchObject({ known: 0 });
+  });
+
+  it('an offer that was cut in two is one row and is paid once, once both are of one market', async () => {
+    // One of two was bought when the market changed, and the other one after it.
+    const cutAt = NOW - 10 * DAY;
+    const offer = { id: 'first', slot: 0, side: 'buy', itemId: CLAWS, listed: 40 * M, total: 2, done: 1, spent: 40 * M, tax: 0, state: 'running', begun: true, at: cutAt - DAY, lastAt: cutAt - DAY, inSlot: false, closedAt: cutAt, counted: 'auto' };
+    const rest = { ...offer, id: 'rest', done: 2, spent: 79 * M, state: 'finished', begun: false, at: cutAt, lastAt: cutAt, closedAt: cutAt + MINUTE };
+    const { desk, play, state } = full({ held: { bank: [[CLAWS, 2]], inventory: [], equipment: [] }, trades: [], book: { ...bookOf(), offers: [offer, rest] } });
+    const costOf = async () => (await desk.view(ID)).items['dragon claws'].cost;
+
+    play(['hardcore'], ['main', cutAt]);
+    state.file = { ...state.file, cuts: [['rest', 'first']] };
+    // Nobody saw the rest begin, so its time alone does not say which market it is of.
+    expect(await costOf()).toMatchObject({ known: 0, total: null });
+    expect((await desk.item(ID, 'dragon claws')).history).toMatchObject([{ quantity: 1, total: 39 * M, market: 'unknown' }, { quantity: 1, total: 40 * M, market: 'hardcore' }]);
+    // The player says so. What was bought before the change is still no purchase of the main game a second time.
+    const about = { side: 'buy', itemId: CLAWS, price: 40 * M, total: 2, at: cutAt };
+    state.file = { ...state.file, records: { rest: { period: 'p2', about } } };
+    expect(await costOf()).toMatchObject({ known: 1, total: 39 * M });
+    expect((await desk.item(ID, 'dragon claws')).history).toMatchObject([{ quantity: 1, total: 39 * M, market: 'main' }, { quantity: 1, total: 40 * M, market: 'hardcore' }]);
+    // Or that it was still the other market, also of an offer that has another id by now: then it was one purchase after all.
+    for (const id of ['rest', 'gone']) {
+      state.file = { ...state.file, records: { [id]: { period: 'p1', about } } };
+      expect((await desk.item(ID, 'dragon claws')).history, id).toMatchObject([{ id: 'first', quantity: 2, total: 79 * M, market: 'hardcore' }]);
+    }
+
+    play(['main']);
+    state.file = { ...state.file, cuts: [['rest', 'first']] };
+    expect(await costOf()).toMatchObject({ known: 2, total: 79 * M });
+    expect((await desk.item(ID, 'dragon claws')).history).toMatchObject([{ id: 'first', quantity: 2, total: 79 * M }]);
+  });
+
+  // Two books of one account that were joined keep one id of two, and the word was said under the other.
+  it('a word about an offer holds where the book has it under another id', async () => {
+    const offer = { ...offerOf(CLAWS, 1, 40 * M, ago(20)), inSlot: false };
+    const about = { side: 'buy', itemId: CLAWS, price: 40 * M, total: 1, at: offer.at };
+    const { desk, play, state } = full({ held: { bank: [[CLAWS]], inventory: [], equipment: [] }, trades: [], book: { ...bookOf(), offers: [offer] } });
+    const seen = async () => [(await desk.view(ID)).items['dragon claws'].cost.known, (await desk.item(ID, 'dragon claws')).history.map(({ market }) => market)];
+    play(['hardcore'], ['main', SINCE]);
+    expect(await seen()).toEqual([0, ['hardcore']]);
+    state.file = { ...state.file, records: { gone: { period: 'p2', about } } };
+    expect(await seen()).toEqual([1, ['main']]);
+    // The other way round it is the row beside the sums that has to know it.
+    play(['main'], ['hardcore', NOW - 5 * DAY], ['main', NOW - 4 * DAY]);
+    state.file = { ...state.file, records: { gone: { period: 'p2', about } } };
+    expect(await seen()).toEqual([0, ['hardcore']]);
+  });
+
+  it('what the player says goes on being written down without prices, and is there again in the main game', async () => {
+    const { desk, play, files } = full({ trades: [], book: { ...bookOf(['buy', WHIP, 1, 1_200_000, ago(60)]), offers: [offerOf(CLAWS, 1, 41 * M, ago(3))] } });
+    play([null]);
+    expect(await desk.record(ID, { side: 'buy', itemId: CLAWS, quantity: 1, price: 40 * M, day: null })).toEqual({ ok: true });
+    expect(await desk.remove(ID, { id: 'e1' })).toEqual({ ok: true });
+    expect(await desk.count(ID, { id: 'o1', counted: 'no' })).toEqual({ ok: true });
+    expect(await desk.mark(ID, { itemId: CLAWS, keep: true })).toEqual({ ok: true });
+    expect(await desk.mark(ID, { itemId: SCYTHE, cost: 'drop' })).toEqual({ ok: true });
+    expect(files.book.content).toMatchObject({ entries: [{ itemId: CLAWS, price: 40 * M }], offers: [{ id: 'o1', counted: 'no' }] });
+    expect((await desk.view(ID)).items['dragon claws'].mark).toEqual({ keep: true, cost: null });
+
+    play(['main']);
+    const { items } = await desk.view(ID);
+    expect(items['dragon claws']).toMatchObject({ mark: { keep: true, cost: null }, cost: { known: 1, total: 40 * M } });
+    expect(items['scythe of vitur'].mark).toEqual({ keep: false, cost: 'drop' });
+    expect(items['abyssal whip'].cost).toMatchObject({ known: 0 });
+  });
+
+  it('a purchase typed on Hardcore Worlds knows what was owned then, by the records of that market alone', async () => {
+    const typed = async ({ book, trades = [], markets }) => {
+      const { desk, play, files } = full({ held: { bank: [[CLAWS]], inventory: [], equipment: [] }, trades, book });
+      play(...markets);
+      await desk.record(ID, { side: 'buy', itemId: CLAWS, quantity: 1, price: 40 * M, day: null });
+      const { ofOwned, ownedThen } = files.book.content.entries.at(-1);
+      return { ofOwned, ownedThen };
+    };
+    const old = bookOf(['buy', CLAWS, 1, 30 * M, ago(60)]);
+    const traded = [tradeOf(CLAWS, 1, 30 * M, ago(60))];
+    const moved = [['main'], ['hardcore', SINCE]];
+
+    expect(await typed({ book: bookOf(), markets: [['hardcore']] })).toEqual({ ofOwned: 1, ownedThen: 1 });
+    expect(await typed({ book: old, markets: moved })).toEqual({ ofOwned: 1, ownedThen: 1 });
+    expect(await typed({ book: bookOf(), trades: traded, markets: moved })).toEqual({ ofOwned: 1, ownedThen: 1 });
+    expect(await typed({ book: old, markets: [['hardcore']] })).toEqual({ ofOwned: 0, ownedThen: 1 });
+    expect(await typed({ book: bookOf(), trades: traded, markets: [['hardcore']] })).toEqual({ ofOwned: 0, ownedThen: 1 });
+    expect(await typed({ book: old, markets: [['hardcore'], ['main', SINCE]] })).toEqual({ ofOwned: 1, ownedThen: 1 });
+    expect(await typed({ book: old, markets: [[null]] })).toEqual({ ofOwned: 0, ownedThen: 1 });
+  });
+
+  it('a purchase that was written down while another one is typed is known to it', async () => {
+    const { desk, state, files } = full({ held: { bank: [[CLAWS]], inventory: [], equipment: [] }, trades: [], book: bookOf() });
+    // The records are read, and then it is looked up whether the item is traded: in that moment the other one is stored.
+    state.meanwhile = () => {
+      state.meanwhile = () => {
+        files.book.content = bookOf(['buy', CLAWS, 1, 30 * M, ago(3)]);
+      };
+    };
+    await desk.record(ID, { side: 'buy', itemId: CLAWS, quantity: 1, price: 40 * M, day: null });
+    expect(files.book.content.entries.at(-1)).toMatchObject({ price: 40 * M, ofOwned: 0, ownedThen: 1 });
+  });
+
+  it('an account whose records cannot be read says so, with prices and without', async () => {
+    const { desk, play, state } = full();
+    state.broken.book = 'EACCES';
+    play([null]);
+    expect(await desk.view(ID)).toMatchObject({ unread: ['book'], noPrices: { market: 'unknown' }, items: { 'abyssal whip': { mark: null, cost: null } } });
   });
 });

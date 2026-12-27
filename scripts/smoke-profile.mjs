@@ -275,7 +275,7 @@ const HISTORIES = 24;
 // tools and outfits of skills in it) on the Slayer task above, from the exporter, with the progress of
 // that bank (its diaries, and its Combat Achievements with the task list) and the quests named as the exporter names them, every one finished but the two of
 // SMOKE_OPEN_QUESTS (src/main/smoke.js, which a seeded run holds the Quests tab to); settings.json
-// with that account selected; and the gear of that account: portfolio/, gear-use/, trades/, a snapshot of the exporter
+// with that account selected; and the gear of that account: portfolio/, gear-use/, trades/, market/, a snapshot of the exporter
 // under .runelite/ and the older prices among the answers (writeGear). → { accountId, datasets: [name] }
 export async function buildSmokeProfile(dir) {
   const now = Date.now();

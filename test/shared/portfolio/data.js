@@ -112,11 +112,11 @@ export function tradeOf(itemId, quantity, price, day, { closed = true, id = `t${
 // --- everything the page is made of -------------------------------------------------------------
 
 // What the desk hands to portfolioView(), for an account that holds `held`. Without more all of it was read, nothing was
-// bought or noted, and no boss needs any of it.
+// bought or noted, and no boss needs any of it. It plays in the main game and always did.
 export function givenFor(held, { access = 'premium', latest = prices, account = accountOf(held), ...over } = {}) {
   return {
     accountId: account.id, access, today: TODAY, now: NOW, settings: { ...PORTFOLIO_DEFAULTS }, bank: bankOf(account, { latest }),
-    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], otherSave: false, book: emptyBook(), trades: [], setups: [], past,
+    index, mapping, latest, skilling: SKILLING, use: usedOf({}), leftOut: [], otherSave: false, book: emptyBook(), trades: [], aside: [], noPrices: null, setups: [], past,
     needs: new Map(), unchecked: [], states: { month: 'ready', needs: 'ready' }, unread: [], ...over,
   };
 }

@@ -30,6 +30,7 @@ const isSale = ({ side }) => side === 'sell';
 //   onTheWay: how many of those it stands for are on their way: in the Grand Exchange still, as far as is known.
 //   notYet: how many of these are surely not among the owned ones yet.
 //   ownedThen, ofOwned: how many were owned when it was typed, and of how many of these it gives the price.
+// market: which one the record is of. What is worked out here is of the main game alone.
 
 const dayAt = (ms) => {
   const day = dayOf(ms);
@@ -40,7 +41,7 @@ function rowOf(kind, { id, side, itemId, quantity, price, tax, counted }, { trad
   return {
     kind, id, tradeId, side, itemId, quantity, price, total, tax, day, at,
     counts: counted === 'no' ? 0 : quantity, same: null, near: false, counted, onTheWay: 0, notYet: 0, ownedThen: 0, ofOwned: 0,
-    key: [kind, tradeId, id].join(' '), ...rest,
+    market: 'main', key: [kind, tradeId, id].join(' '), ...rest,
   };
 }
 
@@ -310,12 +311,24 @@ function newestOf({ cost, layers }, owned) {
   return { cost: Math.min(cost, Math.round(sum)), rows };
 }
 
-const HISTORY_FIELDS = ['kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted'];
+const HISTORY_FIELDS = ['kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market'];
 const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [field, row[field]]));
+
+// The rows of any records as the page shows them: the newest first and the undated last.
+export const historyOf = (rows) => rows.toSorted((a, b) => Number(a.day === null) - Number(b.day === null) || inOrder(b, a)).map(historyRow);
+
+const fillsOf = (trade) => ({ buys: trade.buys.map(fillRow(trade, 'buy')), sells: trade.sells.map(fillRow(trade, 'sell')) });
+
+// The rows of records that are to be shown and to count for nothing (aside.js). They are held against no other record, and of the
+// tax of a sale nothing is said.
+export const uncountedRows = ({ entries, offers, trades, bankAt }) =>
+  [...entries.map(typedRow), ...offers.map(offerRow({ bankAt, heldSince: null })), ...trades.map(fillsOf).flatMap(({ buys, sells }) => [...buys, ...sells])]
+    .map((row) => ({ ...row, counts: 0, tax: null }));
 
 // entries, offers: of the book. trades: of the ledger, [] where they may not be used. All of one family.
 // owned: how many of it there are now. bankAt: when the bank was last read, null where that is not known. heldSince: the
-// day it was first seen on the account (`first` of useOf() in use.js), null where that is not known.
+// day it was first seen on the account (`first` of useOf() in use.js), null where that is not known. aside: rows of
+// uncountedRows(), which are in the history and nowhere else.
 //   known, missing: of how many owned ones the records tell the cost, and of how many not. onTheWay, unaccounted: how
 //     many more were bought than are owned or were sold: those that are not in the bank yet, and those that are gone.
 //   cost, average: of the known ones; null where there is none. average is not rounded.
@@ -325,12 +338,10 @@ const historyRow = (row) => Object.fromEntries(HISTORY_FIELDS.map((field) => [fi
 //   firstBought, lastBought, sources: of the purchases that make up the known ones.
 //   history: every record, the newest first and the undated last. counts: how many of it count as its own, as the
 //     others stand in the record named in `same`. near: there is a record that may be the same one.
-export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }) {
+export function positionOf({ entries, offers, trades, owned, bankAt, heldSince, aside = [] }) {
   const typed = entries.map(typedRow);
   const seen = offers.map(offerRow({ bankAt, heldSince }));
-  const traded = trades.map((trade) => ({
-    figures: tradeFigures(trade), buys: trade.buys.map(fillRow(trade, 'buy')), sells: trade.sells.map(fillRow(trade, 'sell')),
-  }));
+  const traded = trades.map((trade) => ({ figures: tradeFigures(trade), ...fillsOf(trade) }));
   const fills = traded.flatMap(({ buys, sells }) => [buys, sells]);
   matchAll(typed, fills, seen);
 
@@ -362,8 +373,6 @@ export function positionOf({ entries, offers, trades, owned, bankAt, heldSince }
     firstBought: days[0] ?? null,
     lastBought: days.at(-1) ?? null,
     sources: SOURCES.filter((source) => rows.some(({ kind }) => kind === source)),
-    history: [...typed, ...fills.flat(), ...seen]
-      .sort((a, b) => Number(a.day === null) - Number(b.day === null) || inOrder(b, a))
-      .map(historyRow),
+    history: historyOf([...typed, ...fills.flat(), ...seen, ...aside]),
   };
 }

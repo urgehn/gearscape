@@ -6,11 +6,13 @@ import { dayWords, formatAge, formatGp, formatNumber } from '../../../shared/for
 import { percentOf } from '../../../shared/portfolio/trend.js';
 import { html } from '../../html.js';
 import { itemIcon } from '../itemIcon.js';
+import { marketQuestion } from '../market/question.js';
 import { button, exact, stat } from '../trading/parts.js';
 import { adviceBadge, quantityOf } from './card.js';
 import { changeValue, earnedChange, gearLine } from './change.js';
 import { chartCard } from './chart.js';
 import { problemAt, recordsCard, sourceText } from './history.js';
+import { canReadBook, isWithoutPrices } from './list.js';
 import { oldBank, otherSave, pricesAge } from './overview.js';
 import { LOCATION_LABELS, SCOPE_TEXT, labelOf, shortDay, sinceText, useLine, useWhy, wornDay } from './words.js';
 
@@ -31,7 +33,7 @@ function places({ locations, counts }) {
 
 function head(view, item, state) {
   const badge = isGone(item) ? '' : adviceBadge(view, item.advice);
-  const canKeep = !view.ironman && !isGone(item) && item.cost !== null;
+  const canKeep = !view.ironman && !isGone(item) && canReadBook(view, item);
   const isKept = item.mark?.keep === true;
   const keep = canKeep
     ? html`<button type="button" class="btn btn-sm gear-keep" id="gear-keep" data-action="gear-keep" aria-pressed="${String(isKept)}" title="GearScape won't suggest looking at it or selling it">${isKept ? 'You keep this' : 'Keep this'}</button>`
@@ -88,6 +90,7 @@ function earnedStat({ cost }) {
 }
 
 function figures(view, item, now) {
+  if (isWithoutPrices(view)) return '';
   const rest = isGone(item)
     ? [earnedStat(item)]
     : [paidStat(item), boughtStat(item), view.premium ? monthStat(item, view.month) : '', earnedStat(item)];
@@ -168,7 +171,8 @@ function useCard(view, item) {
   if (isGone(item)) return '';
   const why = useWhy(item.use, useAbout(view, item));
   const isSaid = why === null || (item.advice !== null && [item.advice.line, ...item.advice.missing].includes(why));
-  const needs = view.premium ? html`${needsPart(view, item)}${savedPart(item)}<p class="gear-hint">${SCOPE_TEXT}</p>` : '';
+  // Which bosses need it goes by what may be risked for it, and so by prices.
+  const needs = view.premium && !isWithoutPrices(view) ? html`${needsPart(view, item)}${savedPart(item)}<p class="gear-hint">${SCOPE_TEXT}</p>` : '';
   return html`<section class="card gear-use-card"><h2 class="card-title">Use</h2>${isSaid ? '' : html`<p class="gear-hint">${why}</p>`}${useFacts(item, view.today)}${needs}</section>`;
 }
 
@@ -188,7 +192,7 @@ const reason = ({ good, text }) => {
 const short = (body) => html`<section class="card gear-short"><h2 class="card-title">In short</h2> ${body}</section>`;
 
 function inShort(view, item) {
-  if (view.ironman || isGone(item)) return '';
+  if (view.ironman || isGone(item) || isWithoutPrices(view)) return '';
   if (!view.premium) {
     return short(html`<p>Premium adds the 30-day change, a price chart, what a sale brings, which bosses need it and whether it may be worth selling. <button type="button" class="link" data-action="nav" data-view="help">How unlocking works</button></p>`);
   }
@@ -210,5 +214,5 @@ export function itemPage(view, item, state) {
   const facts = [useCard(view, item), recordsCard(view, item, state)];
   // The assessment is what the page was opened for. Without premium it is a line on what premium adds, and that comes last.
   const below = view.premium ? [inShort(view, item), ...facts] : [...facts, inShort(view, item)];
-  return html`<div class="stack gear-page">${head(view, item, state)}${oldBank(view, state.now)}${otherSave(view, state)}${figures(view, item, state.now)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
+  return html`<div class="stack gear-page">${head(view, item, state)}${marketQuestion(view.noPrices, state)}${oldBank(view, state.now)}${otherSave(view, state)}${figures(view, item, state.now)}${priceParts(view, item, state)}${below}<div>${button('gear-back', 'Back to your bank', { small: true })}</div></div>`;
 }

@@ -6,17 +6,25 @@
 // of what the prices did and what to make of it. What an account may not see is not read for it either. That is asked
 // again after every wait, as a licence can end and a mode turn out to be another one meanwhile.
 //
+// Prices, and every sum, are those of the main game. What was bought and sold in another market is shown and counts nowhere, and
+// an account that does not play in the main game, or of which that is not known, gets neither a price nor a sum: only what it
+// owns, wears and wrote down. What the player changes is written down in every market alike.
+//
 // The page never waits for the prices of 30 days ago, nor for the first time the needs of the account are worked out: it is
 // answered "waiting", and 'portfolio-checked' tells it once when that try is over. Needs that are worked out again are there
 // in a moment as a rule, so for them it waits, but not for long: then it is answered "renewing" with those from before.
 
 import { IRON_MODES } from '../../shared/account.js';
+import { marketNow } from '../../shared/market/file.js';
+import { marketOfRecord, marketOfTrade, onlyMarket } from '../../shared/market/records.js';
 import { worthTelling } from '../../shared/portfolio/alerts.js';
+import { asideRows } from '../../shared/portfolio/aside.js';
 import { BookError, addEntry, removeEntry, setCounted, setMark } from '../../shared/portfolio/book.js';
+import { joinCuts } from '../../shared/portfolio/cuts.js';
 import { dayOf } from '../../shared/portfolio/days.js';
 import { readPortfolioSettings } from '../../shared/portfolio/settings.js';
 import { emptyUse, markTold } from '../../shared/portfolio/use.js';
-import { ACCESS, joinMarks, portfolioItem, portfolioNews, portfolioView } from '../../shared/portfolio/view.js';
+import { ACCESS, joinMarks, portfolioItem, portfolioNews, portfolioView, readAt } from '../../shared/portfolio/view.js';
 
 const CHECKED_EVENT = 'portfolio-checked';
 const NEEDS_WAIT_MS = 2000;
@@ -25,19 +33,37 @@ const UNREAD = Object.freeze({
   book: 'Could not read what was bought and sold:', use: 'Could not read the days gear was used:', trades: 'Could not read the recorded trades:',
 });
 const NO_NEEDS = Object.freeze({ state: 'off', needs: null, unchecked: [], done: null });
+const NO_RECORDS = Object.freeze({ entries: [], offers: [], trades: [] });
 
 const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// gate: createPriceGate(). bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
+// The records of an account by the market they are of. book, trades: as they are stored, null where they could not be read.
+// market: the one whose records count, or null where none may.
+// → { book, trades: with those alone, null where they were, aside: the other records, as stored }
+function sortByMarket(file, market, { book, trades }) {
+  // An offer that a change of market cut in two is put together first: whether it is one or two hangs on where both parts are of.
+  const offers = book === null ? [] : joinCuts(book.offers, file.cuts, (offer) => marketOfRecord(file, offer, book));
+  const all = { entries: book?.entries ?? [], offers };
+  const own = market === null ? { ...NO_RECORDS, aside: all } : onlyMarket(file, market, all, book);
+  const isOwn = (trade) => market !== null && marketOfTrade(file, trade) === market;
+  return {
+    book: book === null ? null : { ...book, entries: own.entries, offers: own.offers },
+    trades: trades === null ? null : trades.filter(isOwn),
+    aside: { ...own.aside, trades: (trades ?? []).filter((trade) => !isOwn(trade)) },
+  };
+}
+
+// gate: createPriceGate(). marketFile(accountId): → the market file of the account. bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
 // files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut, isOther: of the watch, and
 // claimSave: its claim().
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  gate, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
+  gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
 }) {
+  if (gate === undefined || typeof marketFile !== 'function') throw new TypeError('createPortfolioDesk: gate and marketFile are needed');
   const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
   const said = new Set(); // the files of which it was said that they cannot be read
   const toldUnsaved = new Map(); // account id → what was told of and could not be written down
@@ -71,14 +97,14 @@ export function createPortfolioDesk({
       readFile('use', files.use, account),
       mayTrade ? readFile('book', files.book, account) : null,
       mayTrade ? readFile('trades', trades, account) : null,
-      access === 'premium' && withNeeds ? needs(accountId) : NO_NEEDS,
+      access === 'premium' && withNeeds && gate.pricesOf(accountId).none === null ? needs(accountId) : NO_NEEDS,
     ]);
     const unread = Object.entries({ book: mayTrade && book === null, use: use === null, trades: mayTrade && ledger === null });
     return { bankView, items, use, book, trades: ledger?.trades ?? null, needed, unread: unread.filter(([, failed]) => failed).map(([name]) => name) };
   }
 
   // withNeeds: whether it is asked where the gear is needed, which has that worked out.
-  // → { given: what view.js is made from, tries: the promises of what the answer does not hold yet, renewal: the one of them that is
+  // → { given: what view.js is made from, file: the market file, stored: { book, trades } as they are stored, tries: the promises of what the answer does not hold yet, renewal: the one of them that is
   // worth a wait, or null }, or null.
   async function gather(accountId, { withNeeds = true } = {}) {
     let access = accessOf(accountId);
@@ -102,14 +128,18 @@ export function createPortfolioDesk({
     const asking = premium && none === null ? past.ask() : null;
     const month = premium ? past.state() : 'off';
     const at = now();
+    const file = marketFile(accountId);
+    const stored = { book, trades: recorded };
+    const { aside, ...records } = sortByMarket(file, none === null ? 'main' : null, stored);
     const given = {
       accountId, access, today: dayOf(at), now: at, settings: readPortfolioSettings(settings.get()), bank: bankView, ...items, skilling,
-      use, leftOut: leftOut(accountId), otherSave: isOther(accountId), book, trades: recorded, setups: premium ? setupsOf(accountId) : null,
+      use, leftOut: leftOut(accountId), otherSave: isOther(accountId), ...records,
+      aside: asideRows(file, aside, { bankAt: readAt(bankView, 'bank'), book }), noPrices: none === null ? null : gate.viewOf(accountId), setups: premium ? setupsOf(accountId) : null,
       past: premium ? past.held()?.prices ?? null : null, needs: premium ? needed.needs : null, unchecked: premium ? needed.unchecked : [],
       states: { month, needs: premium ? needed.state : 'off' }, unread,
     };
     const tries = [month === 'waiting' ? asking : null, premium ? needed.done : null].filter((attempt) => attempt !== null);
-    return { given, tries, renewal: premium && needed.state === 'renewing' ? needed.done : null };
+    return { given, file, stored, tries, renewal: premium && needed.state === 'renewing' ? needed.done : null };
   }
 
   // One word for each try and account, however many pages wait. A promise of false is no try: a page that was told of it would
@@ -184,12 +214,17 @@ export function createPortfolioDesk({
   }
 
   // A purchase is stored with how many of the gear were there when it was typed, those on their way with them, and of how many of
-  // these no price was known: it is the price of those, as far as it goes.
+  // these no price was known: it is the price of those, as far as it goes. What was known of them is what the records of the market
+  // say that the character plays in: gear does not come along from one to the other.
   async function record(accountId, { side, itemId, quantity, price, day }) {
     const found = side === 'buy' && refusal(accountId) === undefined ? await gather(accountId, { withNeeds: false }) : null;
     return changeItem(accountId, itemId, { isTraded: true }, (book, index, { now: at, newId }) => {
       // By the records as they are by now.
-      const owned = found === null ? null : portfolioItem({ ...found.given, book }, index.familyOf(itemId).key);
+      const ownedBy = ({ given, file, stored }) => {
+        const { aside: _others, ...records } = sortByMarket(file, marketNow(file), { ...stored, book });
+        return portfolioItem({ ...given, ...records, aside: [], noPrices: null }, index.familyOf(itemId).key);
+      };
+      const owned = found === null ? null : ownedBy(found);
       const { missing, onTheWay } = owned?.cost ?? { missing: 0, onTheWay: 0 };
       return addEntry(book, { side, itemId, quantity, price, day, ofOwned: missing, ownedThen: (owned?.qty ?? 0) + onTheWay }, { now: at, id: newId() });
     });

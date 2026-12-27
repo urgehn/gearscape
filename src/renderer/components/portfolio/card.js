@@ -7,7 +7,7 @@ import { emptyState } from '../emptyState.js';
 import { itemIcon } from '../itemIcon.js';
 import { slotSilhouette } from '../slotIcon.js';
 import { changeLine, gearLine } from './change.js';
-import { filterOf, listedGear, noMatchText, searchOf } from './list.js';
+import { filterOf, isWithoutPrices, listedGear, noMatchText, searchOf } from './list.js';
 import { LOCATION_LABELS, labelOf, useLine, wornDay } from './words.js';
 
 const SLOT_LABELS = {
@@ -96,19 +96,20 @@ function itemCard(view, owned, top) {
   const item = view.items[owned.key];
   const { icon, said, text } = useLine(item.use, { today: view.today, idleDays: view.settings.idleDays, locations: owned.locations, wornOn: wornDay(view.bank) });
   const weaker = owned.weaker ? html`<span class="badge badge-orange" title="Best version: ${owned.bestName}">needs charges or repair</span>` : '';
+  const hasPrices = !isWithoutPrices(view);
   // The card is a wide target for the pointer. For the keyboard and a screen reader the name is the button.
   return html`<div class="gear-slot item-card" data-action="gear-open" data-key="${owned.key}">
     ${itemIcon(owned)}
     <div class="gs-body">
       <div class="gs-item">${gearName(owned.key, owned.name)}${quantityOf(owned.qty)}</div>
       <div class="gs-meta">
-        ${priceOf(owned, item.value)}
+        ${hasPrices ? priceOf(owned, item.value) : ''}
         ${placesOf(owned, item.use).map((location) => html`<span class="tag">${labelOf(LOCATION_LABELS, location)}</span>`)}
         ${weaker}${adviceBadge(view, item.advice)}
       </div>
       ${valueBar(item.value, top)}
     </div>
-    ${view.ironman ? '' : html`<div class="gear-lines">${figureLines(view, owned, item)}</div>`}
+    ${view.ironman || !hasPrices ? '' : html`<div class="gear-lines">${figureLines(view, owned, item)}</div>`}
     <div class="gear-use"><span class="gear-use-icon" role="img" aria-label="${said}" title="${said}">${icon}</span> ${text}</div>
   </div>`;
 }

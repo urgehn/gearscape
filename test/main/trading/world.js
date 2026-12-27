@@ -3,8 +3,8 @@
 import { vi } from 'vitest';
 import { createTradingDesk } from '../../../src/main/trading/desk.js';
 import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
-import { emptyMarket } from '../../../src/shared/market/file.js';
 import { TRADING_DEFAULTS } from '../../../src/shared/trading/prefs.js';
+import { playsIn as playsAt } from '../../shared/market/playsIn.js';
 import { MINUTE, NOW, avg, inputs, series } from '../../shared/trading/data.js';
 import { openGate } from '../market/open.js';
 
@@ -17,14 +17,7 @@ export const specs = (count) => Array.from({ length: count }, (_, i) => {
   return { id: i + 1, name: `Item ${i + 1}`, low: 1000, high: 1200, limit: 10_000, avg5m: avg(1200, 1000, units, units), avg1h: avg(1200, 1000, units * 12, units * 12) };
 });
 
-// The market file of a character by its markets in their order, each with the time from which it plays there: [market, from].
-export function playsIn(...markets) {
-  const spans = markets.map(([, from]) => ({ after: from === undefined ? null : from, by: from ?? NOW - 365 * 24 * 60 * MINUTE }));
-  return {
-    ...emptyMarket(),
-    periods: markets.map(([market], index) => ({ id: `p${index + 1}`, market, life: 1, from: spans[index], to: spans[index + 1] ?? null, basis: 'seen', last: NOW, watchedAt: null })),
-  };
-}
+export const playsIn = (...markets) => playsAt(NOW, ...markets);
 
 // file: the market file of the account, that of one that always played in the main game unless told otherwise. The gate goes by
 // `market`, which is that of the last period.

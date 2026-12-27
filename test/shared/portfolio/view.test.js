@@ -1,8 +1,10 @@
 // The portfolio as it reaches the page: what is in the answer for whom, and what the figures add up to.
 import { describe, expect, it } from 'vitest';
+import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { setCounted, setMark } from '../../../src/shared/portfolio/book.js';
 import { needsByFamily, portfolioItem, portfolioNews, portfolioView } from '../../../src/shared/portfolio/view.js';
 import { addFill } from '../../../src/shared/trading/ledger.js';
+import { playsIn } from '../market/playsIn.js';
 import {
   ARROW, CLAWS, COINS, GLOVES, HOUR, M, NOW, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, SHARK, TODAY, WEBWEAVER, WHIP,
   accountOf, ago, bookOf, givenFor, index, offerOf, prices, stretch, tradeOf, usedOf,
@@ -22,7 +24,7 @@ const TRADES = [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))];
 const everything = { book: BOOK, trades: TRADES, use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [RING]: {} }) };
 
 const VIEW_KEYS = [
-  'accountId', 'today', 'bank', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
+  'accountId', 'today', 'bank', 'noPrices', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
 ];
 const ITEM_KEYS = ['itemId', 'value', 'high', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
 const COST_KEYS = ['known', 'missing', 'unaccounted', 'onTheWay', 'total', 'average', 'realized', 'soldUnknown', 'sources', 'inTrades'];
@@ -447,9 +449,9 @@ describe('what is no longer there', () => {
     const view = viewOf(none, { book });
 
     expect(view.past).toEqual([
-      { key: 'berserker ring', itemId: RING, name: 'Berserker ring', image: expect.any(String), realized: null, soldUnknown: 0 },
-      { key: 'dragon claws', itemId: CLAWS, name: 'Dragon claws', image: expect.any(String), realized: null, soldUnknown: 2 },
-      { key: 'ghrazi rapier', itemId: RAPIER, name: 'Ghrazi rapier', image: expect.any(String), realized: 8 * M, soldUnknown: 0 },
+      { key: 'berserker ring', itemId: RING, name: 'Berserker ring', image: expect.any(String), realized: null, soldUnknown: 0, isAside: false },
+      { key: 'dragon claws', itemId: CLAWS, name: 'Dragon claws', image: expect.any(String), realized: null, soldUnknown: 2, isAside: false },
+      { key: 'ghrazi rapier', itemId: RAPIER, name: 'Ghrazi rapier', image: expect.any(String), realized: 8 * M, soldUnknown: 0, isAside: false },
     ]);
     expect(view.totals).toMatchObject({ realized: 8 * M, paid: null, paidItems: 0 });
   });
@@ -609,5 +611,114 @@ describe('putting it together', () => {
       return performance.now() - start;
     });
     expect(Math.min(...times)).toBeLessThan(1000);
+  });
+});
+
+// --- another market -------------------------------------------------------------------------------
+
+const VIEW_OF_HARDCORE = Object.freeze({ name: 'Test Main', market: 'hardcore', basis: 'seen', ask: null });
+// Hardcore Worlds until ten days ago, the main game since.
+const MOVED = playsIn(NOW, ['hardcore'], ['main', NOW - 10 * DAY_MS]);
+const asideOf = ({ entries = [], offers = [], trades = [] }, file = MOVED) => asideRows(file, { entries, offers, trades }, { bankAt: null });
+
+describe('records of another market', () => {
+  const [bought, sold] = [bookOf(['buy', WHIP, 1, 1 * M, ago(30)]), bookOf(['sell', WHIP, 1, 9 * M, ago(2)])];
+
+  it('bought at 1M on Hardcore Worlds and sold at 9M in the main game is no profit', () => {
+    const given = givenFor({ bank: [[CLAWS]], inventory: [], equipment: [] }, { book: { ...bought, entries: sold.entries }, aside: asideOf(bought) });
+    expect(portfolioView(given)).toMatchObject({ totals: { realized: null }, past: [{ key: 'abyssal whip', realized: null, soldUnknown: 1, isAside: false }] });
+    const item = portfolioItem(given, 'abyssal whip');
+    expect(item.cost).toMatchObject({ realized: null, soldUnknown: 1, known: 0 });
+    expect(item.history.map(({ side, price, market, counts }) => [side, price, market, counts])).toEqual([['sell', 9 * M, 'main', 1], ['buy', 1 * M, 'hardcore', 0]]);
+  });
+
+  it('are not what was paid, and not since when the price is shown', () => {
+    const own = givenFor(HELD, { book: bookOf(['buy', WHIP, 1, 1_200_000, ago(5)]) });
+    const both = { ...own, aside: asideOf(bookOf(['buy', WHIP, 1, 1 * M, ago(200)])) };
+    const [alone, beside] = [portfolioItem(own, 'abyssal whip'), portfolioItem(both, 'abyssal whip')];
+    expect({ ...beside, history: null }).toEqual({ ...alone, history: null });
+    expect(beside.history).toHaveLength(2);
+    const { totals, items } = portfolioView(both);
+    expect({ totals, items }).toEqual({ totals: portfolioView(own).totals, items: portfolioView(own).items });
+  });
+
+  it('say nothing of since when the price is shown where they are all there is', () => {
+    const chartOf = (aside) => portfolioItem(givenFor(HELD, { aside }), 'abyssal whip').chart;
+    expect(chartOf(asideOf(bookOf(['buy', WHIP, 1, 1 * M, ago(200)])))).toEqual(chartOf([]));
+  });
+
+  it('do not make gear gone that may lie in a container nobody read', () => {
+    const past = (records) => portfolioView(givenFor({ bank: [[CLAWS]] }, { aside: asideOf(records) })).past.map(({ key }) => key);
+    expect(past(bought)).toEqual([]);
+    expect(past(BOOK)).toEqual(['ghrazi rapier']);
+  });
+
+  it('of gear that is gone are listed also where none of them counts, and say so', () => {
+    const { past, totals } = portfolioView(givenFor({ bank: [[CLAWS]], inventory: [], equipment: [] }, { aside: asideOf(bought) }));
+    expect(past).toEqual([{ key: 'abyssal whip', itemId: WHIP, name: 'Abyssal whip', image: expect.any(String), realized: null, soldUnknown: 0, isAside: true }]);
+    expect(totals).toMatchObject({ paid: null, paidItems: 0, realized: null });
+  });
+
+  it('that stand in My Trades are shown with premium, like those that count', () => {
+    const aside = asideOf({ trades: [tradeOf(CLAWS, 1, 50 * M, ago(30))] });
+    const historyFor = (access) => portfolioItem(givenFor(HELD, { access, aside: access === 'ironman' ? [] : aside }), 'dragon claws').history;
+    expect([historyFor('premium').length, historyFor('free').length, historyFor('ironman').length]).toEqual([1, 0, 0]);
+    expect(portfolioView(givenFor(HELD, { access: 'free', aside })).items['dragon claws'].cost.inTrades).toBe(false);
+  });
+});
+
+describe('an account that gets no prices', () => {
+  // As the desk hands it over: the marks are there, and every record is put aside.
+  const marked = setMark(setMark(bookOf(), CLAWS, { keep: true, cost: null }).book, RING, { keep: false, cost: 'drop' }).book;
+  const without = (access, over = {}) => givenFor(HELD, {
+    ...everything, access, latest: null, past: null, noPrices: VIEW_OF_HARDCORE, needs: null, states: { month: 'off', needs: 'off' }, book: marked, trades: [],
+    aside: access === 'ironman' ? [] : asideOf({ ...BOOK, trades: TRADES }), ...over,
+  });
+
+  it.each(['premium', 'free', 'ironman'])('has every field, no figure that rests on a price or a sum, and why, for %s', (access) => {
+    const view = portfolioView(without(access));
+    expect(Object.keys(view)).toEqual(VIEW_KEYS);
+    expect(view.noPrices).toEqual(VIEW_OF_HARDCORE);
+    expect(view).toMatchObject({ month: 'off', needs: 'off', look: [] });
+    expect(view.totals).toEqual({ ...Object.fromEntries(TOTAL_KEYS.map((key) => [key, null])), worn: 1 });
+    for (const item of Object.values(view.items)) {
+      expect(Object.keys(item)).toEqual(ITEM_KEYS);
+      expect(item).toMatchObject({ value: null, high: null, cost: null, bought: null, month: null, advice: null });
+    }
+    expect(view.items['abyssal whip'].use).toMatchObject({ state: 'worn' });
+  });
+
+  it('keeps what the player said of its gear', () => {
+    const { items } = portfolioView(without('premium'));
+    expect(items['dragon claws'].mark).toEqual({ keep: true, cost: null });
+    expect(items['berserker ring'].mark).toEqual({ keep: false, cost: 'drop' });
+  });
+
+  it.each(['premium', 'free'])('shows what was bought and sold, and works nothing out of it, for %s', (access) => {
+    const item = portfolioItem(without(access), 'abyssal whip');
+    expect(item).toMatchObject({ price: null, value: null, cost: null, bought: null, month: null, advice: null, needs: null, sale: null, chart: null });
+    expect(item.history).toMatchObject([{ side: 'buy', quantity: 1, price: 1_200_000, counts: 0, tax: null, market: 'hardcore' }]);
+  });
+
+  // The item list alone tells what is traded, and a chart is asked for by that.
+  it('has no chart, though it is known which item is traded', () => {
+    expect(portfolioItem(without('premium'), 'scythe of vitur')).toMatchObject({ itemId: SCYTHE_EMPTY, chart: null });
+    expect(portfolioItem({ ...without('premium'), noPrices: null }, 'scythe of vitur').chart).not.toBeNull();
+  });
+
+  it('lists the gear that is gone, and not what is on its way to the bank', () => {
+    const coming = { ...offerOf(SCIMITAR, 1, 60_000, ago(20)), id: 'o2' };
+    const rows = [...asideOf(BOOK), ...asideRows(MOVED, { entries: [], offers: [coming], trades: [] }, { bankAt: null })];
+    const held = { bank: [[CLAWS]], inventory: [], equipment: [] };
+    const pastOf = (given) => portfolioView({ ...given, bank: givenFor(held, { latest: null }).bank }).past;
+    expect(pastOf(without('premium', { aside: rows })).map(({ key, isAside }) => [key, isAside])).toEqual([['abyssal whip', true], ['ghrazi rapier', true]]);
+    // It lies in the bank by now, or was sold.
+    const arrived = asideRows(MOVED, { entries: [], offers: [{ ...coming, inSlot: false }], trades: [] }, { bankAt: NOW });
+    expect(pastOf(without('premium', { aside: arrived })).map(({ key }) => key)).toEqual(['dragon scimitar']);
+  });
+
+  it('does not call gear gone that may lie in a container nobody read', () => {
+    const pastOf = (records) => portfolioView({ ...without('premium', { aside: asideOf(records) }), bank: givenFor({ bank: [[CLAWS]] }, { latest: null }).bank }).past.map(({ key }) => key);
+    expect(pastOf(BOOK)).toEqual(['ghrazi rapier']);
   });
 });

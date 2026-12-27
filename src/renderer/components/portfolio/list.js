@@ -8,11 +8,23 @@ export const SORTS = Object.freeze([['value', 'Value'], ['name', 'A-Z'], ['chang
 // An ironman reads of value and use, and of no price that moved.
 const IRONMAN_FILTERS = ['all', 'high', 'idle'];
 const IRONMAN_SORTS = ['value', 'name'];
+// Whether the account gets no prices, since it does not play in the main game, or nobody knows. Then nothing here can go by one.
+export const isWithoutPrices = ({ noPrices }) => (noPrices ?? null) !== null;
+// Whether what the player wrote down could be read. Without prices no item has a cost, so there that says nothing.
+export const canReadBook = (view, { cost }) => (isWithoutPrices(view) ? !view.unread.includes('book') : cost !== null);
 
-export const filtersOf = ({ ironman }) => (ironman ? IRONMAN_FILTERS : FILTERS);
-export const sortsOf = ({ ironman }) => SORTS.filter(([sort]) => !ironman || IRONMAN_SORTS.includes(sort));
+export function filtersOf(view) {
+  if (isWithoutPrices(view)) return ['all'];
+  return view.ironman ? IRONMAN_FILTERS : FILTERS;
+}
+export function sortsOf(view) {
+  if (isWithoutPrices(view)) return SORTS.filter(([sort]) => sort === 'name');
+  return SORTS.filter(([sort]) => !view.ironman || IRONMAN_SORTS.includes(sort));
+}
+// The order of the plain view, the first there is.
+const plainSort = (view) => sortsOf(view)[0][0];
 export const filterOf = (view, state) => (filtersOf(view).includes(state?.gearFilter) ? state.gearFilter : 'all');
-export const sortOf = (view, state) => (sortsOf(view).some(([sort]) => sort === state?.sort) ? state.sort : 'value');
+export const sortOf = (view, state) => (sortsOf(view).some(([sort]) => sort === state?.sort) ? state.sort : plainSort(view));
 export const searchOf = (state) => (typeof state?.filter === 'string' ? state.filter.trim() : '');
 
 // The change the price filters and the price orders go by: over 30 days with premium, else since it was bought.
@@ -88,7 +100,7 @@ export function filterSlots(slots, query) {
 export function listedGear(view, state) {
   const [filter, sort] = [filterOf(view, state), sortOf(view, state)];
   const found = filterSlots(view.bank.slots, searchOf(state));
-  if (filter === 'all' && sort === 'value') {
+  if (filter === 'all' && sort === plainSort(view)) {
     const slots = found.map(({ slot, items }) => ({ slot, items: ordered(view, items, sort) }));
     return { slots, items: slots.flatMap(({ items }) => items) };
   }

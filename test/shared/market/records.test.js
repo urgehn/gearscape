@@ -678,6 +678,19 @@ describe('the records of one market', () => {
     expect(onlyMain(MOVED, { entries, offers }).aside.entries[0]).toBe(entries[0]);
   });
 
+  // joinCuts() (portfolio/cuts.js) puts the two parts of an offer that was cut together once both are of one market.
+  it('a row put together out of two records is of the market of the one it has the id of', () => {
+    const first = seen(G1 - 5 * MIN, G1 - 5 * MIN, { id: 'first' });
+    const rest = unseen(G2 + MIN, G2 + MIN, { id: 'rest' });
+    const row = { ...rest, id: 'first', at: first.at, begun: first.begun };
+    const file = withWords(MOVED, { rest: word({ period: 'p1' }, rest) });
+    const book = frozen({ entries: [], offers: [first, rest] });
+    expect(book.offers.map((offer) => marketOfRecord(file, offer, book))).toEqual(['hardcore', 'hardcore']);
+    // By its own times the row is of both periods.
+    expect(onlyMarket(file, 'hardcore', { entries: [], offers: [row] }).offers).toEqual([]);
+    expect(onlyMarket(file, 'hardcore', { entries: [], offers: [row] }, book).offers).toEqual([row]);
+  });
+
   it('where nothing of a list is put aside it is the same list, each for itself', () => {
     const later = entries.slice(2);
     const result = onlyMain(MOVED, { entries: later, offers });

@@ -2,12 +2,15 @@
 // bought and sold with the ones that may be the same, the form that adds one, and the assessment.
 import { describe, expect, it } from 'vitest';
 import { toString } from '../../../src/renderer/html.js';
+import { shortDay } from '../../../src/renderer/components/portfolio/words.js';
 import bank from '../../../src/renderer/views/bank.js';
+import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { addEntry, emptyBook, setCounted } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
+import { playsIn } from '../../shared/market/playsIn.js';
 import { bookOf, offerOf, prices, tradeOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf } from './portfolioSamples.js';
+import { ARROW, BOOK, CLAWS, GLOVES, M, OLD_BANK, RAPIER, RING, TODAY, WEBWEAVER, WHIP, ago, gearPage, seriesOf, useOf, withAside, withUnknown, withoutPrices } from './portfolioSamples.js';
 
 const draw = (page, state = {}) => toString(bank.render(page, { now: NOW, gear: page.item.key, ...state }));
 const render = (key, over, state = {}) => draw(gearPage(key, over), state);
@@ -513,4 +516,93 @@ it('takes a long name and the largest amounts', () => {
   const markup = toString(bank.render({ ...page, item: { ...page.item, name: `Dragon claws ${'of a very long name '.repeat(6)}` } }, { now: NOW, gear: 'dragon claws' }));
   expect(figures(markup)['You paid'][0]).toBe('4.29B');
   expect(figures(markup)['Since bought'][0]).toBe('-4.21B -98.1%');
+});
+
+describe('records of another market', () => {
+  const notes = (markup) => [...card(markup, 'gear-records-card').matchAll(/<p class="gear-hint">([\s\S]*?)<\/p>/g)].map((match) => plain(match[1]));
+  const whips = (...records) => ({ book: bookOf(...records.map((record) => ['buy', WHIP, 1, ...record])) });
+
+  it('stand in the list with their market, dimmed, and a line says that they do not count', () => {
+    const markup = render('abyssal whip', withAside(whips([900_000, ago(70)])));
+    expect(records(markup).map(plain)).toEqual([`${shortDay(ago(60), TODAY)} Bought 1 for 1.2M You added it Remove`, `${shortDay(ago(70), TODAY)} Bought 1 for 900K You added it, Hardcore Worlds Remove`]);
+    expect(markup).toContain(`<li class="gear-record is-aside"><span class="gear-record-day">${shortDay(ago(70), TODAY)}</span>`);
+    expect(notes(markup)).toEqual(["1 of these isn't counted, because it wasn't in the main game."]);
+    expect(figures(markup)['You paid']).toEqual(['1.2M', 'You added it']);
+    expect(notes(render('abyssal whip', withAside(whips([900_000, ago(70)], [800_000, ago(71)]))))).toEqual(["2 of these aren't counted, because they weren't in the main game."]);
+  });
+
+  it('say so where nobody knows which market it was', () => {
+    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)]))))).toEqual(["GearScape doesn't know where you bought or sold this, so it isn't counted."]);
+    expect(notes(render('abyssal whip', withUnknown(whips([900_000, ago(70)], [800_000, ago(71)]))))).toEqual(["GearScape doesn't know where you bought or sold 2 of these, so they aren't counted."]);
+    expect(render('abyssal whip', withUnknown(whips([900_000, ago(70)])))).not.toContain('Hardcore Worlds');
+  });
+
+  it('have no button to leave them out or to count them, but what the player said can be taken back', () => {
+    const seen = (counted) => ({ book: { ...bookOf(), offers: [{ ...offerOf(WHIP, 1, 900_000, ago(70)), inSlot: false, counted }] } });
+    const row = (counted) => plain(records(render('abyssal whip', { ...withAside(seen(counted)), book: bookOf() }))[0]);
+    expect(row('auto')).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K Seen in the Grand Exchange, Hardcore Worlds`);
+    expect(row('no')).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K Seen in the Grand Exchange, Hardcore Worlds Left out. Undo`);
+    expect(row('yes')).toBe(`${shortDay(ago(70), TODAY)} Bought 1 for 900K Seen in the Grand Exchange, Hardcore Worlds`);
+  });
+
+  it('are not the ones a record is asked to be the same as', () => {
+    const near = { book: { ...bookOf(), offers: [{ ...offerOf(WHIP, 1, 1_400_000, ago(6)), inSlot: false }] }, trades: [tradeOf(WHIP, 1, 1_200_000, ago(6))] };
+    const asked = (over) => plain(records(render('abyssal whip', { ...near, ...over })).find((row) => row.includes('Grand Exchange')));
+    expect(asked()).toContain('Is this the one in My Trades?');
+    expect(asked(withAside(whips([900_000, ago(70)])))).toContain('Is this the one in My Trades?');
+  });
+
+  it('are not there for a main that has none', () => {
+    expect(notes(render('abyssal whip'))).toEqual([]);
+    expect(render('abyssal whip')).not.toMatch(/Hardcore|main game|market-/);
+  });
+});
+
+describe('an item of an account that gets no prices', () => {
+  const parts = (markup) => [...markup.matchAll(/class="(?:card |stats-grid )(gear-[a-z-]+)"/g)].map((match) => match[1]);
+
+  it.each(['premium', 'free'])('shows what was paid and no sum, for %s, and why', (access) => {
+    const markup = render('abyssal whip', withoutPrices('hardcore', { access }));
+    expect(parts(markup)).toEqual(['gear-head', 'gear-use-card', 'gear-records-card']);
+    expect(records(markup).map(plain)).toEqual([`${shortDay(ago(60), TODAY)} Bought 1 for 1.2M You added it Remove`]);
+    expect(markup).not.toContain('is-aside');
+    const text = plain(markup);
+    expect(text).toContain('GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.');
+    for (const word of ['could not read', 'market price', 'What needs it', 'Premium adds', "isn't counted", 'No purchase price yet', 'In short']) expect(text, word).not.toContain(word);
+  });
+
+  it('says of each record its market where that is not the one of now', () => {
+    const file = playsIn(NOW, ['main'], ['hardcore', NOW - 30 * DAY]);
+    const book = bookOf(['buy', WHIP, 1, 1_200_000, ago(60)], ['buy', WHIP, 1, 900_000, ago(6)]);
+    const aside = asideRows(file, { entries: book.entries, offers: [], trades: [] }, { bankAt: null });
+    expect(records(render('abyssal whip', withoutPrices('hardcore', { aside }))).map(plain)).toEqual([`${shortDay(ago(6), TODAY)} Bought 1 for 900K You added it Remove`, `${shortDay(ago(60), TODAY)} Bought 1 for 1.2M You added it, Main game Remove`]);
+  });
+
+  it('asks where the character plays on the page of an item too, once', () => {
+    const markup = render('abyssal whip', withoutPrices('unknown'));
+    expect(count(markup, 'id="market-box"')).toBe(1);
+    expect(plain(markup)).toContain('Where does Test Main play?');
+    expect(plain(render('abyssal whip', undefined, { marketProblem: 'saved' }))).toContain('Saved. You can change it on the Account page.');
+  });
+
+  it('can be kept, noted as a drop, and have a purchase written down', () => {
+    const scimitar = render('dragon scimitar', withoutPrices());
+    expect(scimitar).toContain('id="gear-keep"');
+    expect(plain(scimitar)).toContain("You said you didn't buy this. Undo");
+    expect(scimitar).toContain('data-action="gear-record"');
+    const pickaxe = render('dragon pickaxe', withoutPrices());
+    expect(pickaxe).toContain('id="gear-mark-drop"');
+    // One that has a purchase is not asked how it came.
+    expect(render('abyssal whip', withoutPrices())).not.toContain('id="gear-mark-drop"');
+    // Where the marks cannot be read, none can be changed.
+    const unread = render('dragon scimitar', withoutPrices('hardcore', { book: null, unread: ['book'] }));
+    expect(unread).not.toContain('id="gear-keep"');
+    expect(plain(unread)).toContain('GearScape could not read your purchases and marks.');
+  });
+
+  it('is asked for where an ironman plays as well', () => {
+    const markup = render('abyssal whip', withoutPrices('unknown', { access: 'ironman' }));
+    expect(parts(markup)).toEqual(['gear-head', 'gear-use-card']);
+    expect(markup).toContain('id="market-box"');
+  });
 });

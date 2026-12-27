@@ -17,6 +17,7 @@ import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
 import { createHttp } from '../../src/main/http.js';
+import { createMarketStore } from '../../src/main/market/store.js';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
 import { createPastPrices } from '../../src/main/portfolio/past.js';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
@@ -85,18 +86,20 @@ async function profileServices(at) {
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
   const portfolioFiles = createPortfolioFiles({ dir: at });
+  const markets = createMarketStore({ dir: at });
+  await markets.load(store.list());
   const gearWatch = createGearWatch({
     files: portfolioFiles, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
   });
   const engines = createEngines({
-    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), store, settings, tables: appTables(), trades: createTrades({ dir: path.join(at, 'trades') }),
+    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), marketFile: markets.held, store, settings, tables: appTables(), trades: createTrades({ dir: path.join(at, 'trades') }),
     portfolioFiles, gearWatch,
   });
   const sync = createSync({
     settings, store, http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
     detectWindows: async () => ({ running: false, rsns: [] }), emit: () => {}, onSnapshot: gearWatch.seen,
   });
-  return { engines, sync, store, settings, fetchImpl };
+  return { engines, sync, store, settings, markets, fetchImpl };
 }
 
 // What a run on the profile asks the wiki for: the hours of 30 days ago, which no dataset holds.
@@ -524,7 +527,7 @@ describe('smoke profile', () => {
     // The fifteen datasets of DATASETS, the quest list, and travel-pages with the pages of
     // TRAVEL_STAND_INS.
     expect(made).toEqual({ accountId: 'rsn:test main', datasets: onDisk(ALL) });
-    expect((await readdir(dir)).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
+    expect((await readdir(dir)).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'market', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
 
     expect((await readdir(path.join(dir, 'wiki-cache'))).sort()).toEqual(onDisk(ALL).map((name) => `${name}.json`).sort());
     for (const name of onDisk(ALL)) {
@@ -547,6 +550,14 @@ describe('smoke profile', () => {
     const settings = createSettings(path.join(dir, 'settings.json'));
     expect((await settings.load()).selectedAccountId).toBe('rsn:test main');
     expect(await readJsonFile('settings.json')).toEqual(settings.get());
+  });
+
+  // Its snapshot says no place, so nothing that is seen in the run would settle it, and without prices half of a run has nothing to show.
+  it('smoke profile: the account plays the main game, as its player said', async () => {
+    const { accountId } = await buildSmokeProfile(dir);
+    const { markets } = await profileServices(dir);
+    expect(markets.held(accountId).periods).toEqual([expect.objectContaining({ market: 'main', basis: 'player' })]);
+    markets.close();
   });
 
   it('smoke profile: brings the averaged prices as answers the app takes, so that GE Trading lists flips and recommends one', async () => {

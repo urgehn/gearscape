@@ -1,6 +1,7 @@
 // Sample answers of the portfolio for the Bank view: an invented account put together with the same modules the
 // main process uses (shared/portfolio), on the day of the other samples. And a plain wrapper, for the tests that
 // bring a Bank view of their own.
+import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { setMark } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
@@ -10,6 +11,7 @@ import {
   ARROW, CLAWS, COINS, GLOVES, M, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, SHARK, WEBWEAVER, WHIP,
   accountOf, bankOf, bookOf, givenFor, offerOf, past, prices, tradeOf,
 } from '../../shared/portfolio/data.js';
+import { playsIn } from '../../shared/market/playsIn.js';
 import { DAY, HOUR, MINUTE, NOW, slots } from './samples.js';
 
 export { ARROW, CLAWS, GLOVES, M, PICKAXE, RAPIER, RING, SCIMITAR, SCYTHE, SCYTHE_EMPTY, WEBWEAVER, WHIP };
@@ -38,7 +40,7 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
     };
   };
   return {
-    accountId: bank.accountId, today: TODAY, bank, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
+    accountId: bank.accountId, today: TODAY, bank, noPrices: null, ironman: false, premium: false, settings: { ...PORTFOLIO_DEFAULTS },
     watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
@@ -144,6 +146,10 @@ export const PORTFOLIO_SAMPLES = () => [
   gearPage('abyssal whip', { access: 'ironman' }),
   gearPage('dragon scimitar', LEFT_ALONE),
   gearPage('armadyl crossbow', { access: 'free' }),
+  gearView(withoutPrices()),
+  gearView(withoutPrices('unknown')),
+  gearPage('abyssal whip', withoutPrices('unknown', { view: { ask: 'unsure' } })),
+  gearPage('dragon arrow', withAside({ book: NEAR })),
 ];
 
 // What of it is open or typed. The keys are those of the samples.
@@ -159,3 +165,27 @@ export const PORTFOLIO_STATES = [
   { gearFilter: 'missing', sort: 'fall' },
   { shared: { folds: { gearPast: true, gearLimits: true } }, limitDraft: { minValue: 'much' }, limitProblems: ['minValue'] },
 ];
+
+// --- another market -------------------------------------------------------------------------------
+
+// Why an account gets no prices, as the page is told (MarketView).
+export const noPricesOf = (market = 'hardcore', over = {}) => ({
+  name: 'Test Main', market, basis: market === 'unknown' ? null : 'seen', ask: market === 'unknown' ? 'now' : null, doubt: null, listed: false,
+  isFirstSight: false, canUndo: null, periods: [], canSay: [], wasLost: false, ...over,
+});
+
+const rowsAside = (file, { book, trades }) => asideRows(file, { entries: book.entries, offers: book.offers, trades }, { bankAt: NOW });
+
+// The same account where it gets no prices: it has always played there, so every record is put aside, and the book holds the marks alone.
+export function withoutPrices(market = 'hardcore', { view, book = BOOK, trades = TRADES, access, ...over } = {}) {
+  const file = playsIn(NOW, [market === 'unknown' ? null : market]);
+  return {
+    access, latest: null, past: null, needs: null, states: { month: 'off', needs: 'off' }, noPrices: noPricesOf(market, view),
+    book: book === null ? null : { ...book, entries: [], offers: [] }, trades: trades === null ? null : [],
+    aside: access === 'ironman' || book === null ? [] : rowsAside(file, { book, trades: trades ?? [] }), ...over,
+  };
+}
+
+// An account of the main game that has records of another market too. aside: those records, of a book.
+export const withAside = (aside, over = {}) => ({ aside: rowsAside(playsIn(NOW, ['hardcore']), { trades: [], ...aside }), ...over });
+export const withUnknown = (aside, over = {}) => ({ aside: rowsAside(playsIn(NOW, [null]), { trades: [], ...aside }), ...over });

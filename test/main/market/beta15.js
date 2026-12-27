@@ -14,7 +14,7 @@ import * as fx from '../../shared/setup/data.js';
 import { avg, inputs, series } from '../../shared/trading/data.js';
 
 // The fields that came with the second market. A page of the main game may have them, and nothing else that is new.
-export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'elsewhere', 'elsewhereCount']);
+export const NEW_FIELDS = Object.freeze(['noPrices', 'market', 'aside', 'isAside', 'elsewhere', 'elsewhereCount']);
 
 export const NOW = portfolio.NOW;
 const DAY_MS = 24 * 60 * 60 * 1000;

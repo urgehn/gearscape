@@ -2306,7 +2306,7 @@ export function createEngines({
   }
 
   const portfolio = createPortfolioDesk({
-    gate, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
+    gate, marketFile, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
     setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, isOther: gearWatch.isOther, claimSave: gearWatch.claim, emit, now, wait: waitImpl,
   });
 

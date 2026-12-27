@@ -848,11 +848,11 @@ describe('positionOf: typed, traded and seen together', () => {
     };
     const [made] = given.trades;
     expect(position(given).history).toEqual([
-      { kind: 'typed', id: 'typed', tradeId: null, side: 'sell', itemId: WHIP, quantity: 1, price: 120 * M, total: 120 * M, tax: 2_400_000, day: '2026-12-15', at: null, counts: 1, same: null, near: false, counted: 'auto' },
-      { kind: 'offer', id: 'seen', tradeId: null, side: 'buy', itemId: WHIP, quantity: 3, price: 200 / 3, total: 200, tax: 0, day: '2026-12-05', at: at('2026-12-05'), counts: 3, same: null, near: false, counted: 'auto' },
-      { kind: 'trade', id: made.sells[0].id, tradeId: made.id, side: 'sell', itemId: WHIP, quantity: 1, price: 110 * M, total: 110 * M, tax: 2_200_000, day: '2026-12-01', at: at('2026-12-01'), counts: 1, same: null, near: false, counted: null },
-      { kind: 'trade', id: made.buys[0].id, tradeId: made.id, side: 'buy', itemId: WHIP, quantity: 1, price: 100 * M, total: 100 * M, tax: 0, day: '2026-11-01', at: at('2026-11-01'), counts: 1, same: null, near: false, counted: null },
-      { kind: 'typed', id: 'undated', tradeId: null, side: 'buy', itemId: WHIP, quantity: 2, price: 90 * M, total: 180 * M, tax: 0, day: null, at: null, counts: 2, same: null, near: false, counted: 'auto' },
+      { kind: 'typed', id: 'typed', tradeId: null, side: 'sell', itemId: WHIP, quantity: 1, price: 120 * M, total: 120 * M, tax: 2_400_000, day: '2026-12-15', at: null, counts: 1, same: null, near: false, counted: 'auto', market: 'main' },
+      { kind: 'offer', id: 'seen', tradeId: null, side: 'buy', itemId: WHIP, quantity: 3, price: 200 / 3, total: 200, tax: 0, day: '2026-12-05', at: at('2026-12-05'), counts: 3, same: null, near: false, counted: 'auto', market: 'main' },
+      { kind: 'trade', id: made.sells[0].id, tradeId: made.id, side: 'sell', itemId: WHIP, quantity: 1, price: 110 * M, total: 110 * M, tax: 2_200_000, day: '2026-12-01', at: at('2026-12-01'), counts: 1, same: null, near: false, counted: null, market: 'main' },
+      { kind: 'trade', id: made.buys[0].id, tradeId: made.id, side: 'buy', itemId: WHIP, quantity: 1, price: 100 * M, total: 100 * M, tax: 0, day: '2026-11-01', at: at('2026-11-01'), counts: 1, same: null, near: false, counted: null, market: 'main' },
+      { kind: 'typed', id: 'undated', tradeId: null, side: 'buy', itemId: WHIP, quantity: 2, price: 90 * M, total: 180 * M, tax: 0, day: null, at: null, counts: 2, same: null, near: false, counted: 'auto', market: 'main' },
     ]);
   });
 

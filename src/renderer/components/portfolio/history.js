@@ -3,7 +3,9 @@
 import { dayWords, formatGp, formatNumber } from '../../../shared/format.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
 import { html } from '../../html.js';
+import { MARKET_NAMES } from '../market/words.js';
 import { button } from '../trading/parts.js';
+import { canReadBook, isWithoutPrices } from './list.js';
 import { readDay } from './typedDay.js';
 import { problemText, shortDay } from './words.js';
 
@@ -35,6 +37,8 @@ const otherOf = (row, history) => {
 // → { text, buttons: [[label, what it is counted as]] }
 function sharing(row, history) {
   const [, thing] = SIDES[row.side];
+  // One of another market counts nowhere, so there is nothing to leave out or to count. What was said before can be taken back.
+  if (row.isApart) return row.counted === 'no' ? { text: 'Left out.', buttons: [['Undo', 'auto']] } : { text: null, buttons: [] };
   if (row.counted === 'yes') return { text: 'Counted separately.', buttons: [['Undo', 'auto']] };
   if (row.counted === 'no') return { text: 'Left out.', buttons: [['Undo', 'auto']] };
   const other = RECORDED[otherOf(row, history)];
@@ -47,15 +51,16 @@ function sharing(row, history) {
   return { text: null, buttons: row.kind === 'offer' ? [['Leave out', 'no']] : [] };
 }
 
-function recordRow(row, history, today) {
+// row: of the history, with isApart: whether it counts in no sum because of its market. history: the rows that count. marketName: null where it goes without saying.
+function recordRow(row, history, { today, isDimmed, marketName }) {
   const { kind, id, side, quantity, price, total, day, counted, same } = row;
   const [verb, thing] = SIDES[side];
   const when = day === null ? 'No date' : shortDay(day, today);
   const about = `the ${thing} of ${day === null ? 'an unknown day' : when}`;
   const all = quantity > 1 ? html` <span class="gear-record-all">${gpText(total)} in all</span>` : '';
   const { text, isQuestion = false, buttons } = kind === 'trade' ? { text: null, buttons: [] } : sharing(row, history);
-  const isAside = counted === 'no' || (same !== null && row.counts === 0);
-  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`}</div> <div class="gear-record-buttons">${[
+  const isAside = isDimmed || counted === 'no' || (same !== null && row.counts === 0);
+  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`}</div> <div class="gear-record-buttons">${[
     ...buttons.map(([label, as]) => button('gear-count', label, { id: `gear-count-${id}-${as}`, small: true, data: { id, counted: as }, about })),
     kind === 'typed' ? button('gear-remove', 'Remove', { id: `gear-remove-${id}`, small: true, data: { id }, about }) : '',
   ]}</div></li>`;
@@ -106,6 +111,7 @@ function form(item, state, today) {
 
 // What the records leave open.
 function remarks({ cost, qty }) {
+  if (cost === null) return '';
   const { known, unaccounted, onTheWay, inTrades } = cost;
   return [
     onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when GearScape last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
@@ -115,9 +121,22 @@ function remarks({ cost, qty }) {
   ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
 }
 
-// Gear that was a drop, or whose price nobody remembers, is not asked about again.
-function costMarks({ cost, mark, qty }) {
-  if (qty === 0 || cost.known > 0 || cost.inTrades) return '';
+// That records of another market are in no sum, under the list of them.
+function asideText(rows) {
+  const [hardcore, unknown] = ['hardcore', 'unknown'].map((market) => rows.filter((row) => row.market === market).length);
+  return [
+    hardcore === 1 && "1 of these isn't counted, because it wasn't in the main game.",
+    hardcore > 1 && `${formatNumber(hardcore)} of these aren't counted, because they weren't in the main game.`,
+    unknown === 1 && "GearScape doesn't know where you bought or sold this, so it isn't counted.",
+    unknown > 1 && `GearScape doesn't know where you bought or sold ${formatNumber(unknown)} of these, so they aren't counted.`,
+  ].filter((text) => text !== false).map((text) => html`<p class="gear-hint">${text}</p>`);
+}
+
+// Gear that was a drop, or whose price nobody remembers, is not asked about again. Without prices nothing is worked out of the
+// purchases, and that there is one is enough.
+function costMarks({ cost, mark, qty, history }) {
+  const isPaid = cost === null ? history.some(({ side }) => side === 'buy') : cost.known > 0 || cost.inTrades;
+  if (qty === 0 || isPaid) return '';
   const marked = mark?.cost ?? null;
   const set = (id, label, value) => button('gear-mark', label, { id, small: true, data: { cost: value } });
   if (marked !== null) return html`<div class="gear-marks"><span>${marked === 'drop' ? "You said you didn't buy this." : "You said you don't remember what you paid."}</span>${set('gear-mark-undo', 'Undo', '')}</div>`;
@@ -127,12 +146,20 @@ function costMarks({ cost, mark, qty }) {
 export function recordsCard(view, item, state) {
   if (view.ironman) return '';
   const head = html`<h2 class="card-title" id="gear-records" tabindex="-1">Purchases and sales</h2>`;
-  if (item.cost === null) return html`<section class="card gear-records-card">${head}<p class="gear-hint">GearScape could not read your purchases and marks.</p></section>`;
-  const { history, key } = item;
+  if (!canReadBook(view, item)) return html`<section class="card gear-records-card">${head}<p class="gear-hint">GearScape could not read your purchases and marks.</p></section>`;
+  const { key } = item;
+  const hasPrices = !isWithoutPrices(view);
+  // The market the character plays in goes without saying.
+  const own = hasPrices ? 'main' : view.noPrices.market;
+  const history = item.history.map((row) => ({ ...row, isApart: !hasPrices || row.market !== 'main' }));
+  const counting = history.filter(({ isApart }) => !isApart);
+  const rowOf = (row) => recordRow(row, counting, {
+    today: view.today, isDimmed: hasPrices && row.isApart, marketName: row.market !== own && Object.hasOwn(MARKET_NAMES, row.market) ? MARKET_NAMES[row.market] : null,
+  });
   // Without a price while there are prices, and never bought or sold, it is most likely not traded, and a record needs an item
   // that is.
   const canRecord = item.price !== null || view.bank.pricesAt === null || history.length > 0;
   return html`<section class="card gear-records-card">${head}${remarks(item)}${problemAt(state, key, 'records')}${
-    history.length === 0 ? '' : html`<ul class="gear-records">${history.map((row) => recordRow(row, history, view.today))}</ul>`
-  }${canRecord ? html`${costMarks(item)}${form(item, state, view.today)}` : html`<p class="gear-hint">No market price is known for it, so there is nothing to record.</p>`}</section>`;
+    history.length === 0 ? '' : html`<ul class="gear-records">${history.map(rowOf)}</ul>`
+  }${hasPrices ? asideText(history) : ''}${canRecord ? html`${costMarks(item)}${form(item, state, view.today)}` : html`<p class="gear-hint">No market price is known for it, so there is nothing to record.</p>`}</section>`;
 }

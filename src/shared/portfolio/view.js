@@ -9,7 +9,11 @@
 //   accountId, access: one of ACCESS, today, now: ms, settings: a bundle of settings.js,
 //   bank: the BankView, index: of buildItemIndex(), mapping, latest: the items and prices of the Grand Exchange, each by id or null,
 //   skilling: Set of the names of skilling tools, in lower case,
-//   use: of use.js, book: of book.js, trades: [trade] of My Trades, each null where its file could not be read,
+//   use: of use.js, book: of book.js, trades: [trade] of My Trades, each null where its file could not be read. Of the records only
+//     those of the main game are in them,
+//   aside: the rows of all others, of asideRows() (aside.js): they are shown, and no figure is made of them,
+//   noPrices: why the account gets no prices, the MarketView of its market, or null where it does. Then latest and past are null, every
+//     record is in `aside`, and the book holds the marks alone,
 //   leftOut: what the plugin leaves out, setups: [{ name, ids }] saved in RuneLite, each null where no snapshot says,
 //   otherSave: whether what RuneLite shows now is another save than the one of the account: false, 'told' where the hiscores said so,
 //     'guessed' where that is only what is remembered of the account, and the player may know better,
@@ -28,12 +32,13 @@
 //     otherSave: false|'told'|'guessed' }, null where the days of use could not be read,
 //   hasWorn: whether worn gear was ever read, items: { [family key]: an item, as below },
 //   totals: { value, paid, paidItems, worth, change, realized, worn, idle, missing, high }, look: [{ key, why }],
-//   past: [{ key, itemId, name, image, realized, soldUnknown }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', unread }
+//   noPrices: as above. With it there is neither a value nor a cost, and of the totals only `worn`,
+//   past: [{ key, itemId, name, image, realized, soldUnknown, isAside: whether none of its records counts }], month, needs: 'ready'|'renewing'|'waiting'|'failed'|'off', unread }
 // an item: { itemId: the id to record it by, value, high, use, mark: { keep, cost }|null, cost, bought, month, advice: { state, about, line } }
 //   use: of useOf(), with more reasons in `lacks`: see judgeable(). judgedFrom() of use.js tells from which day on one that lacks 'new' can be judged.
 //     In it bankedSince: day, since when every reading of the bank had it there, null where the newest did not or none is noted,
 //     and bankReads: on how many days the bank was read since then, 0 with that null,
-//   cost: null for an ironman and where the records could not be read, else {
+//   cost: null for an ironman, without prices, and where the records could not be read, else {
 //     known, missing: of how many owned ones it is known what they cost, and of how many not,
 //     onTheWay: how many more were bought in the Grand Exchange and lie there still, or were not in the bank yet when that was last read,
 //     unaccounted: how many more were bought and are gone without a sale, null while a container is unread. A sale took the average of
@@ -45,13 +50,13 @@
 // portfolioItem(): { accountId, key, name, slot, image, qty, locations, counts, price, the fields of an item, its advice with reasons and missing,
 //   needs: [{ activityId, name, slayer, how, wanted }], saved: [name of a RuneLite setup],
 //   sale: of saleOf(), of one sold now, with gain: { gp, share }, what it brings after tax against the average paid, null where that is not known,
-//   history: of positionOf(), chart: { itemId, lookback } }
+//   history: of positionOf(), or of the rows put aside alone, chart: { itemId, lookback } }
 
 import { dayWords } from '../format.js';
 import { midPrice } from '../prices.js';
 import { tradeFigures } from '../trading/ledger.js';
 import { adviseOn } from './advice.js';
-import { positionOf } from './cost.js';
+import { historyOf, positionOf } from './cost.js';
 import { dayOf, daysBetween } from './days.js';
 import { blindFamily, isSpent } from './scope.js';
 import { changeOf, lookbackFor, moveOf, saleOf } from './trend.js';
@@ -97,16 +102,18 @@ const isHeldBy = (trade) => {
   return held + kept > 0;
 };
 
+// When a container was last read, by the Bank view, or null where that is not known.
+export const readAt = (bank, name) => bank?.sources.find(({ section }) => section === name)?.at ?? null;
+
 // Everything that is told by item id, by the family the id is of. Records of what is no gear any more go under null.
-function sortOut({ access, bank, index, use, book, trades, setups }) {
+function sortOut({ access, bank, index, use, book, trades, setups, aside }) {
   const keyOf = (id) => index.familyOf(id)?.key ?? null;
   const byFamily = (list, idOf) => Map.groupBy(list, (each) => keyOf(idOf(each)));
   const itemOf = ({ itemId }) => itemId;
-  const readAt = (name) => bank.sources.find(({ section }) => section === name)?.at ?? null;
 
   const found = {
-    bankAt: readAt('bank'), wornAt: readAt('equipment'), noted: byFamily(Object.keys(use?.items ?? {}).map(Number), (id) => id),
-    marks: new Map(), entries: new Map(), offers: new Map(), trades: new Map(), hidden: new Set(), saved: null,
+    bankAt: readAt(bank, 'bank'), wornAt: readAt(bank, 'equipment'), noted: byFamily(Object.keys(use?.items ?? {}).map(Number), (id) => id),
+    marks: new Map(), entries: new Map(), offers: new Map(), trades: new Map(), aside: new Map(), hidden: new Set(), saved: null,
   };
   if (access === 'ironman') return found;
 
@@ -114,6 +121,7 @@ function sortOut({ access, bank, index, use, book, trades, setups }) {
   const traded = byFamily((trades ?? []).filter(({ buys }) => buys.length > 0), itemOf);
   Object.assign(found, {
     marks: byFamily(Object.entries(book?.marks ?? {}), ([id]) => Number(id)), entries: byFamily(book?.entries ?? [], itemOf), offers: byFamily(book?.offers ?? [], itemOf),
+    aside: byFamily(aside.filter(({ kind }) => kind !== 'trade' || access === 'premium'), itemOf),
   });
   // One of which all was sold says nothing of what is there now.
   if (access !== 'premium') return { ...found, hidden: new Set([...traded].filter(([, list]) => list.some(isHeldBy)).map(([key]) => key)) };
@@ -125,7 +133,7 @@ function sortOut({ access, bank, index, use, book, trades, setups }) {
   return { ...found, trades: traded, saved };
 }
 
-const recordedKeys = ({ entries, offers, trades }) => new Set([entries, offers, trades].flatMap((records) => [...records.keys()]).filter(isKnown));
+const recordedKeys = ({ entries, offers, trades, aside }) => new Set([entries, offers, trades, aside].flatMap((records) => [...records.keys()]).filter(isKnown));
 
 // A family of which there is no copy, in the form the Bank view gives one that there is.
 function goneFamily({ index, latest }, key) {
@@ -186,15 +194,18 @@ function describe(given, found, owned) {
   const item = {
     ...owned, tradeId, itemId: tradeId ?? owned.ownedIds[0] ?? family.best.id, value, high: value === null ? null : value >= settings.minValue,
     isWorn, spent, blind, seen, use: seen === null ? null : judgeable(seen, { spent, blind }),
-    mark: null, position: null, cost: null, bought: null, month: null, advice: null, needs: null, saved: null, sale: null,
+    mark: null, aside: found.aside.get(key) ?? [], position: null, cost: null, bought: null, month: null, advice: null, needs: null, saved: null, sale: null,
   };
   if (access === 'ironman') return item;
 
   item.mark = joinMarks((found.marks.get(key) ?? []).map(([, mark]) => mark));
+  // Nothing below can be known without prices, or would add up records of two markets.
+  if (given.noPrices !== null) return item;
   const trades = found.trades.get(key) ?? [];
   if (given.book !== null) {
     const position = positionOf({
       entries: found.entries.get(key) ?? [], offers: found.offers.get(key) ?? [], trades, owned: qty, bankAt: found.bankAt, heldSince: seen?.first ?? null,
+      aside: item.aside,
     });
     item.position = position;
     item.cost = costOf(position, { complete: bank.complete, inTrades: found.hidden.has(key) });
@@ -237,7 +248,7 @@ function countIdle(high, watch) {
 }
 
 function totalsOf(given, found, watch, { owned, gone }) {
-  const { access, bank, latest, book, trades } = given;
+  const { access, bank, latest, book, trades, noPrices } = given;
   const totals = {
     value: bank.totalValue, paid: null, paidItems: null, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null,
   };
@@ -245,6 +256,7 @@ function totalsOf(given, found, watch, { owned, gone }) {
   if (bank.dataAt === null) return totals;
 
   if (found.wornAt !== null) totals.worn = owned.filter(({ isWorn }) => isWorn).length;
+  if (noPrices !== null) return totals;
   const high = owned.filter((item) => item.high);
   // Without the bank or the prices there is more than what would be counted.
   const canCount = latest !== null && found.bankAt !== null;
@@ -275,9 +287,9 @@ function lastSeen(use) {
   return `Last seen ${wasWorn ? 'worn' : 'with you in a fight'} on ${dayWords(wasWorn ? lastWorn : lastFight)}.`;
 }
 
-function looksOf({ access, states, book }, owned) {
+function looksOf({ access, states, book, noPrices }, owned) {
   // Without the marks any of it may be what the player keeps.
-  if (access === 'ironman' || book === null) return [];
+  if (access === 'ironman' || book === null || noPrices !== null) return [];
   if (access === 'free') {
     return owned.filter(({ high, use, mark }) => high && use?.state === 'idle' && !mark?.keep).sort(byValue)
       .slice(0, LOOKS).map(({ key, use }) => ({ key, why: lastSeen(use) }));
@@ -292,15 +304,26 @@ function looksOf({ access, states, book }, owned) {
 
 // Whether an item with records and without a copy is no longer there. One that was only bought, and just now, is not there
 // yet. While a container is unread a copy may lie in it, unless the records say that all were sold.
-function isPast({ position }, { complete }) {
+function isPast(item, { complete }) {
+  const { position, aside } = item;
+  if (!hasOwnRecords(item)) return isPastAside(aside, complete);
   const { realized, soldUnknown, onTheWay, unaccounted } = position;
   const isComing = onTheWay > 0 && unaccounted === 0 && realized === null && soldUnknown === 0;
   return !isComing && (complete || unaccounted === 0);
 }
 
+const hasOwnRecords = ({ position }) => position?.history.some(({ market }) => market === 'main') === true;
+
+// The same where no record counts, by how many were bought and sold.
+function isPastAside(rows, complete) {
+  const unitsOf = (asked) => sum(rows.filter(({ side }) => side === asked).map(({ quantity }) => quantity));
+  const isComing = unitsOf('sell') === 0 && rows.some(({ isOnTheWay }) => isOnTheWay);
+  return !isComing && (complete || unitsOf('sell') >= unitsOf('buy'));
+}
+
 // → the PortfolioView, whose fields stand at the head of this file.
 export function portfolioView(given) {
-  const { accountId, access, today, settings, bank, use, states, unread } = given;
+  const { accountId, access, today, settings, bank, use, states, unread, noPrices } = given;
   const found = sortOut(given);
   const families = familiesOf(given);
   const held = new Set(families.map(({ key }) => key));
@@ -312,6 +335,7 @@ export function portfolioView(given) {
     accountId,
     today,
     bank,
+    noPrices,
     ironman: access === 'ironman',
     premium: access === 'premium',
     settings,
@@ -320,17 +344,21 @@ export function portfolioView(given) {
     items: Object.fromEntries(owned.map((item) => [item.key, listed(item)])),
     totals: totalsOf(given, found, watch, { owned, gone }),
     look: looksOf(given, owned),
-    past: gone.filter((item) => item.position !== null && isPast(item, bank)).sort((a, b) => compare(a.key, b.key))
-      .map(({ key, itemId, name, image, position }) => ({ key, itemId, name, image, realized: position.realized, soldUnknown: position.soldUnknown })),
+    past: gone.filter((item) => (item.position !== null || item.aside.length > 0) && isPast(item, bank)).sort((a, b) => compare(a.key, b.key))
+      .map((item) => {
+        const { key, itemId, name, image, position } = item;
+        return { key, itemId, name, image, realized: position?.realized ?? null, soldUnknown: position?.soldUnknown ?? 0, isAside: !hasOwnRecords(item) };
+      }),
     month: access === 'premium' ? states.month : 'off',
     needs: access === 'premium' ? states.needs : 'off',
     unread,
   };
 }
 
-// The first purchase that is known, else the first day the item was seen, else null.
+// The first purchase that is known, else the first day the item was seen, else null. The prices are those of the main game, so a
+// purchase in another market says nothing.
 const sinceWhen = ({ position, seen }) =>
-  position?.firstBought ?? position?.history.findLast(({ side, day }) => side === 'buy' && day !== null)?.day ?? seen?.first ?? null;
+  position?.firstBought ?? position?.history.findLast(({ side, day, market }) => side === 'buy' && day !== null && market === 'main')?.day ?? seen?.first ?? null;
 
 // key: of a family that the account has, or has records of; null for any other. → what its page shows of it: see the head of this file.
 export function portfolioItem(given, key) {
@@ -338,11 +366,11 @@ export function portfolioItem(given, key) {
   const owned = familiesOf(given).find((family) => family.key === key) ?? (recordedKeys(found).has(key) ? goneFamily(given, key) : null);
   if (owned === null) return null;
   const item = describe(given, found, owned);
-  const { name, slot, image, qty, locations, counts, price, advice, needs, saved, sale, position, tradeId } = item;
+  const { name, slot, image, qty, locations, counts, price, advice, needs, saved, sale, position, tradeId, aside } = item;
   return {
     accountId: given.accountId, key, name, slot, image, qty, locations, counts, price, ...listed(item), advice, needs, saved, sale,
-    history: position?.history ?? [],
-    chart: given.access === 'premium' && tradeId !== null ? { itemId: tradeId, lookback: lookbackFor(sinceWhen(item), given.today) } : null,
+    history: position?.history ?? historyOf(aside),
+    chart: given.access === 'premium' && tradeId !== null && given.noPrices === null ? { itemId: tradeId, lookback: lookbackFor(sinceWhen(item), given.today) } : null,
   };
 }
 

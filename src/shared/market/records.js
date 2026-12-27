@@ -233,10 +233,13 @@ function split(list, isOwn) {
 
 // Of these entries and offers those of one market, the unknown one too. → each list itself where nothing of it is put aside,
 // and in `aside` the records that were. book: as for wordFinder(). It is asked for beside the lists, since they need not be all
-// of it: a record that joinCuts() (portfolio/cuts.js) left out of them is still there, and so a word about it is not lost.
+// of it: a record that joinCuts() (portfolio/cuts.js) left out of them is still there, and so a word about it is not lost. A row
+// that joinCuts() made of several records, all of one market, is of the market of the stored one it has the id of: by the times
+// of the row, which are those of all of them, it could be of two.
 export function onlyMarket(file, market, { entries, offers }, book) {
   const { ofRecord } = readerOf(file, book);
-  const isOwn = (record) => ofRecord(record) === market;
+  const stored = new Map((book?.offers ?? []).map((offer) => [offer.id, offer]));
+  const isOwn = (record) => ofRecord(stored.get(record.id) ?? record) === market;
   const [[ownEntries, otherEntries], [ownOffers, otherOffers]] = [split(entries, isOwn), split(offers, isOwn)];
   return { entries: ownEntries, offers: ownOffers, aside: { entries: otherEntries, offers: otherOffers } };
 }
