@@ -56,6 +56,9 @@ const LITTLE_XP = 100_000;
 const NEW_XP = 100_000;
 // Nothing went before: no snapshot of this name that showed experience, no row of taken ones, none that was held, and no stay
 // in a world.
+// Why a snapshot is held where it may be somebody else's. The other reasons only wait for more of the same character.
+const WHOSE_UNKNOWN = ['two-names', 'experience', 'first-sight'];
+
 const NOTHING_BEFORE = Object.freeze({ last: null, row: null, held: null, strangeAt: 0, stay: null });
 
 const isListed = (listed) => listed === 'ordinary' || listed === 'hardcore';
@@ -678,6 +681,17 @@ export function createJudge({
     settings: (given) => inLine(() => takeSettings(given)),
     // The account a name means, for whoever has no snapshot of it (names.js).
     accountOf: (rsn) => names.accountOf(rsn),
+    // Whom what a snapshot shows is written down for by whoever sees it before it is judged, as the notes of the Grand Exchange do:
+    // { id, rsn }, or null while the judge has seen nothing of this sitting yet and it has to wait. It is the account by the name
+    // alone where two could be meant, and where the name is not sure and nobody can tell whose the newest snapshot is. Where the
+    // number is certain and the save alone is another one, it is the number: whoever is told by onSettled() learns of that.
+    notedAs({ rsn, timestamp }) {
+      const entry = seen.get(normaliseRsn(rsn)) ?? null;
+      if (entry === null || !entry.snapshot.loggedIn || timestamp - entry.snapshot.timestamp > SITTING_GAP_MS) return null;
+      const meant = names.accountOf(rsn);
+      const isOpen = entry.verdict.use === 'hold' && WHOSE_UNKNOWN.includes(entry.verdict.why);
+      return meant === null || (isOpen && !meant.isSure) ? { id: `${RSN_PREFIX}${normaliseRsn(rsn)}`, rsn } : { id: meant.id, rsn: meant.rsn };
+    },
     // A snapshot as parseExporterSnapshot() gives it → a promise of the answer:
     //   use, why: as whoseIs() has them, and 'no-time' for a snapshot of a time that is none.
     //   accountId: the account it is of or was held against, null where that is nobody or could be two.

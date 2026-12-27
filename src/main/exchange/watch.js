@@ -12,8 +12,8 @@ import { createSnapshotOrder } from '../sync/snapshotOrder.js';
 
 export const LOOK_MS = 2_000;
 
-// dir(): the RuneLite folder. accountOf(rsn): the account that is shown under that name, { id, rsn }, or null. notes: from
-// createExchangeNotes().
+// dir(): the RuneLite folder. accountOf(snapshot): the account that what it shows is written down for, { id, rsn }, or null while
+// that is not known: the same snapshot is asked for again at the next look. notes: from createExchangeNotes().
 export function createExchangeWatch({ dir, accountOf, notes, setIntervalImpl = setInterval, clearIntervalImpl = clearInterval }) {
   for (const [name, given] of Object.entries({ dir, accountOf, seen: notes?.seen })) {
     if (typeof given !== 'function') throw new TypeError(`createExchangeWatch: ${name} must be a function`);
@@ -32,7 +32,7 @@ export function createExchangeWatch({ dir, accountOf, notes, setIntervalImpl = s
     for (const snapshot of snapshots.filter(({ loggedIn }) => loggedIn)) {
       const name = normaliseRsn(snapshot.rsn);
       // An account that is not there yet is made by the sync within seconds, and its snapshot waits for that.
-      const account = accountOf(snapshot.rsn);
+      const account = accountOf(snapshot);
       if (account === null || !order.isNext(name, snapshot.timestamp)) continue;
       order.took(name, snapshot.timestamp);
       // Not waited for: a slow disk must not keep it from looking. The notes keep the order themselves.

@@ -291,6 +291,8 @@ describe('what only a smoke run does in src/main/index.js', () => {
 // The timers of the alerts and what follows the snapshots: none of it fails a unit test when it is wired wrongly.
 describe('the portfolio in src/main/index.js', () => {
   const main = () => codeOf('src/main/index.js');
+  // The parts that follow an account are put together there, and test/main/assemble.test.js runs them as they are.
+  const assembly = () => codeOf('src/main/assemble.js');
 
   it('starts the alerts outside a smoke run alone, where nothing is shown either, and stops them with the app', () => {
     const code = main();
@@ -310,24 +312,51 @@ describe('the portfolio in src/main/index.js', () => {
   });
 
   it('shows the watch every snapshot, and gives the engines the same watch and files', () => {
-    const code = main();
+    const code = assembly();
 
-    expect(code).toMatch(/createGearWatch\(\{\s*files: portfolioFiles,/);
-    expect(code).toMatch(/createSync\(\{[\s\S]*?onSnapshot: gearWatch\.seen,/);
-    expect(code).toMatch(/createEngines\(\{[^}]*\n {4}portfolioFiles,\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}gearWatch,/);
+    expect(code).toMatch(/createGearWatch\(\{\s*files,/);
+    expect(code).toMatch(/createSync\(\{[\s\S]*?\n {4}onSnapshot: gearWatch\.seen,\n/);
+    expect(code).toMatch(/createEngines\(\{[\s\S]*?\n {4}portfolioFiles: files,\n {4}gearWatch,/);
+    expect(main()).toMatch(/assemble\(\{[\s\S]*?\n {4}pastPrices: createPastPrices\(\{ http \}\),/);
   });
 
-  it('notes the Grand Exchange offers in the profile, with a watch of their own and what the gear watch settles', () => {
+  it('keeps what follows an account in the profile, and notes the Grand Exchange offers with a watch of their own', () => {
     const code = main();
 
-    expect(code).toMatch(/const exchangeNotes = createExchangeNotes\(\{ dir: userData, app: app\.getVersion\(\), isKnown: \(id\) => store\.get\(id\) !== null \}\);/);
-    expect(code).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}onSettled: exchangeNotes\.answered,\n/);
-    expect(code).toMatch(/createExchangeWatch\(\{\s*dir: \(\) => settings\.get\(\)\.runeliteDir \|\| defaultRuneliteDir\(homedir\),[\s\S]*?\n {4}notes: exchangeNotes,\n/);
-    // An account the player hid is not noted either.
-    expect(code).toMatch(/accountOf: \(rsn\) => \{\s*const account = store\.findByRsn\(rsn\);\s*return account === null \|\| settings\.get\(\)\.hiddenAccountIds\.includes\(account\.id\) \? null : account;/);
+    expect(code).toMatch(/assemble\(\{\s*dir: userData,\s*app: app\.getVersion\(\),/);
+    expect(assembly()).toMatch(/createExchangeWatch\(\{\s*dir: \(\) => settings\.get\(\)\.runeliteDir \|\| defaultRuneliteDir\(homedir\),[\s\S]*?\n {4}notes,\s*\}\)/);
     expect(code).toMatch(/services\.sync\.start\(\);\s*services\.exchangeWatch\.start\(\);/);
-    // The last word is the notes', once nothing can come after it.
-    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.exchangeWatch\.stop\(\);[^}]*services\.exchangeNotes\.close\(\);\s*\}/);
+    expect(assembly()).toMatch(/\n {4}stop\(\) \{\s*sync\.stop\(\);\s*exchangeWatch\.stop\(\);\s*\},/);
+    // The last word is that of the files, once nothing can come after it.
+    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.accounts\.stop\(\);\s*services\.accounts\.close\(\);\s*\}/);
+  });
+
+  // An account whose market file is not read yet plays nowhere anyone knows, and a page that asks that early would be told so.
+  it('reads the accounts and where they play before anything can ask for them', () => {
+    const code = main();
+    const at = (text) => {
+      expect(code.split(text), text).toHaveLength(2);
+      return code.indexOf(text);
+    };
+    const read = at("await loadOrCarryOn('the stored accounts', () => accounts.load());");
+    for (const later of ['registerIpc({\n', 'createTradeAlerts({', 'store.onChange((account)', 'services.sync.start();']) expect(at(later), later).toBeGreaterThan(read);
+  });
+
+  // Without the word of a server the clock of the computer is not believed, and nobody's market is settled by the time.
+  it('tells the clock when each server answered, whichever of the clients asked it', () => {
+    const code = main();
+
+    expect(code).toMatch(/const clock = createClock\(\);\s*const onServerTime = clock\.heard;/);
+    const clients = code.match(/\bcreateHttp\(\{[^}]*\}\)/g);
+    expect(clients).toHaveLength(5);
+    for (const client of clients) expect(client).toMatch(/\bonServerTime\b/);
+    expect(code).toMatch(/assemble\(\{[^}]*\n {4}clock,\n/);
+  });
+
+  it('gives both kinds of alerts the market of the account', () => {
+    for (const name of ['createTradeAlerts', 'createPortfolioAlerts']) {
+      expect(main()).toMatch(new RegExp(`${name}\\(\\{[^}]*\\n {4}marketOf: markets\\.marketOf,\\n {4}stampOf: markets\\.stampOf,\\n`));
+    }
   });
 
   // Windows ends the app without 'will-quit' when it shuts down or the player signs out. Before 'session-end' that can be cancelled.
@@ -338,18 +367,19 @@ describe('the portfolio in src/main/index.js', () => {
   });
 
   it('notes days of use only as long as the player leaves that on', () => {
-    expect(main()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isOn: \(\) => readPortfolioSettings\(settings\.get\(\)\)\.watch,\n/);
+    expect(assembly()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isOn: \(\) => readPortfolioSettings\(settings\.get\(\)\)\.watch,\n/);
   });
 
   it('writes nothing down of an account that is not in the store, such as one that was just removed', () => {
-    expect(main()).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}isKnown: \(id\) => store\.get\(id\) !== null,\n/);
+    expect(assembly()).toMatch(/const isKnown = \(accountId\) => store\.get\(accountId\) !== null;[\s\S]*createGearWatch\(\{[\s\S]*?\n {4}isKnown,\n/);
   });
 
   // The engines hand out what is premium by this answer alone.
   it('asks the licence whether premium is unlocked, and leaves it open in a smoke run alone, which has none', () => {
     const code = main();
 
-    expect(code).toMatch(/createEngines\(\{[^}]*\n {4}isUnlocked: licensing\?\.isUnlocked \?\? \(\(\) => true\),\n/);
+    expect(code).toMatch(/assemble\(\{[\s\S]*?\n {4}isUnlocked: licensing\?\.isUnlocked \?\? \(\(\) => true\),\n/);
+    expect(assembly()).toMatch(/createEngines\(\{[\s\S]*?\n {4}isUnlocked,\n/);
     expect(code).toMatch(/const licensing = smokeCheck\s*\? null\s*: createLicensing\(\{/);
     expect(code.match(/\bisUnlocked:/g)).toHaveLength(1);
   });

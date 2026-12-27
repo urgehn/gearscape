@@ -24,7 +24,7 @@ let ticks; // what the timer was given
 
 const newWatch = (more = {}) => createExchangeWatch({
   dir: () => runeliteDir,
-  accountOf: (rsn) => accounts.get(rsn) ?? null,
+  accountOf: ({ rsn }) => accounts.get(rsn) ?? null,
   notes,
   setIntervalImpl: (work, ms) => ticks.push({ work, ms }),
   clearIntervalImpl: (timer) => { ticks[timer - 1] = null; },

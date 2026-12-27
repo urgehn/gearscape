@@ -1437,6 +1437,80 @@ describe('two calls at a time', () => {
   });
 });
 
+// The watch of the offers looks more often than the sync, and so before the judge has seen what it writes down.
+describe('whom a sight is written down for before it is judged', () => {
+  const notedAs = (rsn, at) => judge.notedAs({ rsn, timestamp: at });
+  const NAMED = { id: 'rsn:test main', rsn: 'Test Main' };
+  const OWN = { id: '111', rsn: 'Test Main' };
+
+  it('is nobody before the judge has seen this sitting, also where the settings name a number', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    expect(notedAs('Test Main', T0)).toBeNull();
+    await see('Test Main', T0);
+    expect(notedAs('Test Main', T0 + 2 * SEC)).toEqual(OWN);
+    // The next login can be of another character, and so can what comes after a gap.
+    expect([notedAs('Test Main', T0 + 150 * SEC), notedAs('Test Main', T0 + 151 * SEC)]).toEqual([OWN, null]);
+    await see('Test Main', T0 + MIN, MAIN, { state: 'LOGIN_SCREEN' });
+    expect(notedAs('Test Main', T0 + MIN + 2 * SEC)).toBeNull();
+  });
+
+  it('is the number while the snapshot waits for the hiscores alone, or for more of the same character', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    expect(said(await judge.take(shot('Test Main', T0)))).toEqual(['hold', 'not-asked', '111']);
+    expect(notedAs('Test Main', T0 + SEC)).toEqual(OWN);
+  });
+
+  it('is the name alone where two could be meant, and where another one may have it by now', async () => {
+    await saved(T0 - 2 * DAY, ['111', 'Test Main'], ['222', 'Test Alt']);
+    await see('Test Alt', T0 - DAY, ALT);
+    await see('Test Main', T0 - DAY + HOUR, MAIN);
+    expect(said(await see('Test Main', T0, more(ALT)))).toEqual(['hold', 'two-names', '111']);
+    expect(notedAs('Test Main', T0 + SEC)).toEqual(NAMED);
+    // The settings tell, and the same snapshot is judged anew.
+    await saved(T0 + 2 * MIN, ['222', 'Test Main'], ['111', 'Test Alt']);
+    await see('Test Main', T0, more(ALT));
+    expect(notedAs('Test Main', T0 + SEC)).toEqual({ id: '222', rsn: 'Test Main' });
+    await saved(T0 + 3 * MIN, ['222', 'Test Main'], ['111', 'Test Main']);
+    await see('Test Main', T0 + 10 * SEC, more(ALT));
+    expect(notedAs('Test Main', T0 + 11 * SEC)).toEqual(NAMED);
+  });
+
+  it('is the name alone where the name is not sure and what is seen does not fit the account', async () => {
+    await stored('111', 'Test Main');
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await see('Test Main', T0 - 30 * MIN);
+    expect(said(await see('Test Main', T0, LEAGUE))).toEqual(['hold', 'experience', '111']);
+    expect(notedAs('Test Main', T0 + SEC)).toEqual(NAMED);
+  });
+
+  it('is the name alone where the hiscores do not know whom the number is of at first sight', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await hear('111', MAIN);
+    expect(said(await see('Test Main', T0, LEAGUE, { world: UNLISTED }))).toEqual(['hold', 'first-sight', '111']);
+    expect(notedAs('Test Main', T0 + SEC)).toEqual(NAMED);
+  });
+
+  it('is the number where the save alone is another one, which the notes are told of', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await see('Test Main', T0 - 30 * MIN);
+    // The name is sure: the settings were saved during this sitting.
+    await saved(T0 + 2 * MIN, ['111', 'Test Main']);
+    await see('Test Main', T0, LEAGUE);
+    expect(said(await see('Test Main', T0 + 30 * SEC, LEAGUE))).toEqual(['hold', 'experience', '111']);
+    expect(notedAs('Test Main', T0 + 31 * SEC)).toEqual(OWN);
+  });
+
+  it('is the number where the hiscores say for certain that it is another save, although the name is not sure', async () => {
+    await stored('111', 'Test Main');
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await see('Test Main', T0 - 30 * MIN);
+    await hear('111', MAIN, { at: T0 - MIN });
+    expect(said(await see('Test Main', T0, LEAGUE, { world: UNLISTED }))).toEqual(['refuse', 'experience', '111']);
+    expect(notedAs('Test Main', T0 + SEC)).toEqual(OWN);
+    expect(settled.at(-1)).toEqual(['111', { at: T0, own: false, by: 'hiscores' }]);
+  });
+});
+
 describe('who is playing', () => {
   const NOBODY = { isPlaying: false, showsPlace: false, withoutProofMs: 0, settingsLooked: false };
   const place = { location: { regionId: 12850 } };
