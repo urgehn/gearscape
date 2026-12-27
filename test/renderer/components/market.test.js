@@ -14,7 +14,7 @@ const T = Date.UTC(2026, 11, 20, 12);
 
 // A MarketView (shared/market/view.js), of a main that was seen in the game where nothing else is said.
 const viewOf = (over = {}) => ({
-  name: 'Zezima', market: 'main', basis: 'seen', ask: null, doubt: null, listed: false, isFirstSight: false, canUndo: null,
+  name: 'Test Main', market: 'main', basis: 'seen', ask: null, doubt: null, listed: false, isFirstSight: false, canUndo: null,
   periods: [{ id: 'p1', market: 'main', from: { after: null, by: T }, to: null, basis: 'seen' }], canSay: [], wasLost: false, ...over,
 });
 const settled = (market, over) => viewOf({ market, periods: [{ id: 'p1', market, from: { after: null, by: T }, to: null, basis: 'seen' }], ...over });
@@ -68,25 +68,25 @@ const buttonOf = (safe, label) => {
   return found[0];
 };
 
-const TITLE = 'Where does Zezima play?';
+const TITLE = 'Where does Test Main play?';
 const WHY = "Hardcore Worlds have their own prices. GearScape can't tell where this character plays, so it shows no prices until you choose.";
 const LATER = 'You can change this later on the Account page.';
 const LISTED = "You're listed on the Hardcore Worlds hiscores, and the levels match. That doesn't settle it, because characters that move to the main game stay on that list.";
-const WAITING = "GearScape doesn't know yet where Zezima plays, so there are no prices. It finds out by itself when you play with RuneLite open.";
-const UNSURE = "There are no prices, because GearScape doesn't know where Zezima plays.";
-const CLOCK_WAITING = "There are no prices, because GearScape doesn't know where Zezima plays. It can't find out by itself while your computer's clock is wrong.";
+const WAITING = "GearScape doesn't know yet where Test Main plays, so there are no prices. It finds out by itself when you play with RuneLite open.";
+const UNSURE = "There are no prices, because GearScape doesn't know where Test Main plays.";
+const CLOCK_WAITING = "There are no prices, because GearScape doesn't know where Test Main plays. It can't find out by itself while your computer's clock is wrong.";
 const CLOCK = "Your computer's clock is wrong, so GearScape can't find this out by itself.";
 const CLOCK_REFUSED = "Your computer's clock is wrong, so GearScape can't tell from when this counts. Set the clock right and try again.";
-const HARDCORE = 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Zezima.';
+const HARDCORE = 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Test Main.';
 const SAVED = 'Saved. You can change it on the Account page.';
 const NOT_SAVED = "GearScape couldn't save that. It counts until you close GearScape.";
-const LOST = 'GearScape lost what it knew about where Zezima played. Older trades are listed but not counted.';
+const LOST = 'GearScape lost what it knew about where Test Main played. Older trades are listed but not counted.';
 const FOLLOWS = 'Prices follow your new answer. What you paid and your trades stay as they are.';
 const PLAIN_BUTTONS = ['Main game', 'Hardcore Worlds', "I'm not sure"];
 const DOUBT_TEXTS = {
-  moved: 'Zezima played on Hardcore Worlds and is now on an ordinary world. Where does it play now?',
-  'said-main': 'You chose the main game for Zezima, but GearScape saw it on a Hardcore world. Where does it play?',
-  'said-hardcore': 'You chose Hardcore Worlds for Zezima, but GearScape saw it on an ordinary world. Where does it play?',
+  moved: 'Test Main played on Hardcore Worlds and is now on an ordinary world. Where does it play now?',
+  'said-main': 'You chose the main game for Test Main, but GearScape saw it on a Hardcore world. Where does it play?',
+  'said-hardcore': 'You chose Hardcore Worlds for Test Main, but GearScape saw it on an ordinary world. Where does it play?',
 };
 // Each button of each doubt, in its order, with what it sends.
 const DOUBT_ANSWERS = {
@@ -167,13 +167,13 @@ describe('a page without prices', () => {
     for (const name of [null, '', undefined]) {
       const texts = (view, state = {}) => textsOf(marketQuestion({ ...view, name }, state));
       expect(texts(unknown('now'))[0]).toBe('Where does this character play?');
-      expect(texts(unknown('waiting'))[0]).toBe(WAITING.replace('Zezima', 'this character'));
-      expect(texts(unknown('unsure'))[0]).toBe(UNSURE.replace('Zezima', 'this character'));
-      expect(texts(settled('hardcore'))[0]).toBe(HARDCORE.replace('Zezima', 'this character'));
-      expect(texts(inDoubt('moved'))[1]).toBe(DOUBT_TEXTS.moved.replace('Zezima', 'This character'));
-      expect(texts(inDoubt('said-main'))[1]).toBe(DOUBT_TEXTS['said-main'].replace('Zezima', 'this character'));
-      expect(texts(inDoubt('said-hardcore'))[1]).toBe(DOUBT_TEXTS['said-hardcore'].replace('Zezima', 'this character'));
-      expect(textsOf(lostPast(settled('main', { name, wasLost: true })))[0]).toBe(LOST.replace('Zezima', 'this character'));
+      expect(texts(unknown('waiting'))[0]).toBe(WAITING.replace('Test Main', 'this character'));
+      expect(texts(unknown('unsure'))[0]).toBe(UNSURE.replace('Test Main', 'this character'));
+      expect(texts(settled('hardcore'))[0]).toBe(HARDCORE.replace('Test Main', 'this character'));
+      expect(texts(inDoubt('moved'))[1]).toBe(DOUBT_TEXTS.moved.replace('Test Main', 'This character'));
+      expect(texts(inDoubt('said-main'))[1]).toBe(DOUBT_TEXTS['said-main'].replace('Test Main', 'this character'));
+      expect(texts(inDoubt('said-hardcore'))[1]).toBe(DOUBT_TEXTS['said-hardcore'].replace('Test Main', 'this character'));
+      expect(textsOf(lostPast(settled('main', { name, wasLost: true })))[0]).toBe(LOST.replace('Test Main', 'this character'));
     }
   });
 });
