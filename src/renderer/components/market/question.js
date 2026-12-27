@@ -10,8 +10,8 @@ import '../../styles/market.css';
 import { html } from '../../html.js';
 import { button } from '../trading/parts.js';
 import {
-  ALWAYS_TEXTS, CHANGE, CHOOSE, CHOOSE_YOURSELF, DOUBT_TEXTS, FOLLOWS_TEXT, KEEP, LATER_TEXT, LISTED_TEXT, MARKET_NAMES, MOVED_TEXTS, NOT_SURE,
-  SAID_SO, TAKE_BACK, TO_ACCOUNT, WHEN_TEXTS, WHY_TEXT, hardcoreText, lostText, noRatesText, noticeText, playsOnText, titleText, unsureText, waitingText,
+  ALWAYS_TEXTS, CHANGE, CHOOSE, CHOOSE_YOURSELF, CLOCK_TEXT, DOUBT_TEXTS, FOLLOWS_TEXT, KEEP, LATER_TEXT, LISTED_TEXT, MARKET_NAMES, MOVED_TEXTS, NOT_SURE,
+  SAID_SO, TAKE_BACK, TO_ACCOUNT, WHEN_TEXTS, WHY_TEXT, clockWrongText, hardcoreText, lostText, noRatesText, noticeText, playsOnText, titleText, unsureText, waitingText,
 } from './words.js';
 
 const isKnown = (market) => Object.hasOwn(MARKET_NAMES, market);
@@ -50,13 +50,15 @@ export function marketNotice({ marketProblem: code }) {
 // --- the question ---------------------------------------------------------------------------------
 
 // isQuiet: on the Account view, without a frame and with a way to leave it as it is.
-function questionBox({ name, doubt, listed }, state, isQuiet = false) {
+function questionBox({ name, doubt, listed, isClockWrong }, state, isQuiet = false) {
   const isDoubt = Object.hasOwn(DOUBT_ANSWERS, doubt);
   const answers = isDoubt ? DOUBT_ANSWERS[doubt] : ANSWERS;
   const why = isDoubt ? DOUBT_TEXTS[doubt](name) : WHY_TEXT;
   const title = html`<strong class="market-title" id="market-title">${titleText(name)}</strong>`;
   return html`<div class="market-box${isQuiet ? '' : ' note-box'}" id="market-box" role="group" aria-labelledby="market-title" aria-describedby="market-why" tabindex="-1">${title}<p class="market-text" id="market-why">${why}</p>${
     listed === true ? html`<p class="market-text">${LISTED_TEXT}</p>` : ''
+  }${
+    isClockWrong === true ? html`<p class="market-text">${CLOCK_TEXT}</p>` : ''
   }<div class="market-buttons">${answers.map((answer) => answerButton(answer, state))}${isQuiet ? keepButton() : ''}</div><p class="market-more">${LATER_TEXT}</p></div>`;
 }
 
@@ -64,12 +66,12 @@ const line = (text, action) => html`<p class="market-line"><span>${text}</span> 
 const opener = (label) => html`<button type="button" class="link" id="market-open" data-action="market-open">${label}</button>`;
 
 function reasonOf(view, state) {
-  const { name, market, ask } = view;
+  const { name, market, ask, isClockWrong } = view;
   const { marketOpen } = state;
   if (market === 'main') return '';
   if (market === 'hardcore') return line(hardcoreText(name), html`<button type="button" class="link" id="market-to-account" data-action="nav" data-view="account">${TO_ACCOUNT}</button>`);
-  if (marketOpen !== true && ask === 'waiting') return line(waitingText(name), opener(CHOOSE_YOURSELF));
-  if (marketOpen !== true && ask === 'unsure') return line(unsureText(name), opener(CHOOSE));
+  if (marketOpen !== true && ask === 'waiting') return line(isClockWrong === true ? clockWrongText(name) : waitingText(name), opener(CHOOSE_YOURSELF));
+  if (marketOpen !== true && ask === 'unsure') return line(isClockWrong === true ? clockWrongText(name) : unsureText(name), opener(CHOOSE));
   return questionBox(view, state);
 }
 

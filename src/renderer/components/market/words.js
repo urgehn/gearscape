@@ -23,6 +23,9 @@ export const LATER_TEXT = 'You can change this later on the Account page.';
 export const LISTED_TEXT =
   "You're listed on the Hardcore Worlds hiscores, and the levels match. That doesn't settle it, because characters that move to the main game stay on that list.";
 
+// While the clock of the computer is wrong, no world the character is seen on tells anything (shared/market/worlds.js).
+export const CLOCK_TEXT = "Your computer's clock is wrong, so GearScape can't find this out by itself.";
+
 // What the game showed and what the player had said do not go together.
 export const DOUBT_TEXTS = Object.freeze({
   moved: (name) => `${hasName(name) ? name : 'This character'} played on Hardcore Worlds and is now on an ordinary world. Where does it play now?`,
@@ -36,6 +39,8 @@ export const waitingText = (name) =>
   `GearScape doesn't know yet where ${nameOf(name)} plays, so there are no prices. It finds out by itself when you play with RuneLite open.`;
 export const CHOOSE_YOURSELF = 'Choose it yourself';
 export const unsureText = (name) => `There are no prices, because GearScape doesn't know where ${nameOf(name)} plays.`;
+// In place of both, so that nothing is promised that cannot come.
+export const clockWrongText = (name) => `${unsureText(name)} It can't find out by itself while your computer's clock is wrong.`;
 export const CHOOSE = 'Choose';
 export const noRatesText = (name) => `No gp rates, because GearScape doesn't know where ${nameOf(name)} plays.`;
 export const hardcoreText = (name) => `GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for ${nameOf(name)}.`;
@@ -68,6 +73,8 @@ export const IN_MY_TRADES = 'You can say where this was in My Trades.';
 const NOTICES = Object.freeze({
   saved: 'Saved. You can change it on the Account page.',
   'not-saved': "GearScape couldn't save that. It counts until you close GearScape.",
+  // "From now on", where now is not known.
+  'clock-wrong': "Your computer's clock is wrong, so GearScape can't tell from when this counts. Set the clock right and try again.",
 });
 // By its code. After any other one nothing was changed, which the portfolio has a sentence for.
 export const noticeText = (code) => (Object.hasOwn(NOTICES, code) ? NOTICES[code] : problemText(''));

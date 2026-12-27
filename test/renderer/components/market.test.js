@@ -39,6 +39,8 @@ const STATES = {
   now: unknown('now'),
   unsure: unknown('unsure'),
   listed: unknown('now', { listed: true }),
+  'waiting, with a wrong clock': unknown('waiting', { isClockWrong: true }),
+  'now, with a wrong clock': unknown('now', { isClockWrong: true }),
   'moved, and answered': movedTo('main', { canUndo: 'e1' }),
   'a lost file': settled('main', { wasLost: true, canSay: ['main'] }),
   'a lost file, not known': unknown('now', { wasLost: true }),
@@ -72,6 +74,9 @@ const LATER = 'You can change this later on the Account page.';
 const LISTED = "You're listed on the Hardcore Worlds hiscores, and the levels match. That doesn't settle it, because characters that move to the main game stay on that list.";
 const WAITING = "GearScape doesn't know yet where Zezima plays, so there are no prices. It finds out by itself when you play with RuneLite open.";
 const UNSURE = "There are no prices, because GearScape doesn't know where Zezima plays.";
+const CLOCK_WAITING = "There are no prices, because GearScape doesn't know where Zezima plays. It can't find out by itself while your computer's clock is wrong.";
+const CLOCK = "Your computer's clock is wrong, so GearScape can't find this out by itself.";
+const CLOCK_REFUSED = "Your computer's clock is wrong, so GearScape can't tell from when this counts. Set the clock right and try again.";
 const HARDCORE = 'GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for Zezima.';
 const SAVED = 'Saved. You can change it on the Account page.';
 const NOT_SAVED = "GearScape couldn't save that. It counts until you close GearScape.";
@@ -126,6 +131,10 @@ describe('a page without prices', () => {
     ['asks at once where the player wants to choose', unknown('waiting'), { marketOpen: true }, [TITLE, WHY, ...PLAIN_BUTTONS, LATER]],
     ['has one line after "I\'m not sure"', unknown('unsure'), {}, [UNSURE, 'Choose']],
     ['asks again where the player wants to choose after all', unknown('unsure'), { marketOpen: true }, [TITLE, WHY, ...PLAIN_BUTTONS, LATER]],
+    // No world tells anything while the time is not known, so nothing may promise that it will.
+    ['does not wait for the game where the clock is wrong', unknown('waiting', { isClockWrong: true }), {}, [CLOCK_WAITING, 'Choose it yourself']],
+    ['says so after "I\'m not sure" too', unknown('unsure', { isClockWrong: true }), {}, [CLOCK_WAITING, 'Choose']],
+    ['says so where it asks', unknown('now', { isClockWrong: true, listed: true }), {}, [TITLE, WHY, LISTED, CLOCK, ...PLAIN_BUTTONS, LATER]],
     ['says why there are none for Hardcore Worlds', settled('hardcore'), {}, [HARDCORE, 'Change where it plays']],
     ...DOUBTS.map((doubt) => [`asks in the doubt ${doubt}`, inDoubt(doubt), {}, [TITLE, DOUBT_TEXTS[doubt], ...DOUBT_ANSWERS[doubt].map(([label]) => label), LATER]]),
     ['keeps to the doubt after "I\'m not sure"', inDoubt('said-main', { ask: 'unsure' }), { marketOpen: true },
@@ -464,6 +473,15 @@ describe('an answer', () => {
     await MARKET_ACTIONS['market-answer'](ctx, { market: 'main', when: 'now' });
     expect(drafts(ctx)).toEqual({ marketOpen: true, marketPick: 'main', marketProblem: 'anything' });
     expect(textsOf(marketQuestion(null, ctx.state))).toEqual(['That did not work, and nothing was changed. Try again.']);
+  });
+
+  it('from now on is not taken while the clock is wrong, and the player is told what to do', async () => {
+    const view = settled('main');
+    const ctx = on({ state: { marketOpen: true, marketPick: 'hardcore' }, market: { answer: refuse('clock-wrong') } });
+    await press(ctx, buttonOf(playsOn(view, ctx.state), 'From now on'));
+    expect(drafts(ctx)).toEqual({ marketOpen: true, marketPick: 'hardcore', marketProblem: 'clock-wrong' });
+    expect(textsOf(playsOn(view, ctx.state))[0]).toBe(CLOCK_REFUSED);
+    expect(toString(playsOn(view, ctx.state))).toContain('role="alert"');
   });
 
   it('that comes back null, because the account changed, writes nothing and says nothing', async () => {
