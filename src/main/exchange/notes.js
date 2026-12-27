@@ -2,7 +2,7 @@
 // `dir`. What a line says is settled in shared/exchange/notes.js. Nobody can enter these again, so:
 //   - a line that cannot be written waits, in its order, and is tried again until it is on disk;
 //   - a line that was torn by a crash costs itself alone, and nothing that is there is ever written over;
-//   - an account that was known by its name first keeps its files, under other names.
+//   - an account that was known by its name first keeps its files, under other names, and only where the two are one player.
 
 import { appendFileSync, mkdirSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -42,9 +42,12 @@ async function add(file, textFor) {
 }
 
 // app: the version of GearScape. isKnown(id): whether the account store has that account now.
-export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
+// mayJoin(id, namedId) → true where the account known by name alone, `rsn:` and the name, is the same player as the numbered
+//   one of that name. Two characters can have had one name. Anything but true is a no, and it is asked again with the next look.
+export function createExchangeNotes({ dir, app, isKnown, mayJoin = () => true, retryMs = 5_000 }) {
   if (typeof dir !== 'string' || typeof app !== 'string') throw new TypeError('createExchangeNotes: dir and app must be texts');
   if (typeof isKnown !== 'function') throw new TypeError('createExchangeNotes: isKnown must be a function');
+  if (typeof mayJoin !== 'function') throw new TypeError('createExchangeNotes: mayJoin must be a function');
   const folder = path.join(dir, NOTES_FOLDER);
 
   // account id → { held: as shared/exchange/notes.js gives it, early: an answer about a look that is still to come, or null,
@@ -197,6 +200,8 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     const name = id.startsWith(RSN_PREFIX) ? '' : normaliseRsn(rsn);
     const from = `${RSN_PREFIX}${name}`;
     if (name === '' || name === account.name || isKnown(from)) return false;
+    // The name is not noted as looked for, so that the question comes again.
+    if (mayJoin(id, from) !== true) return false;
     account.name = name;
     // It is one player, who was being looked at all the while.
     account.held ??= accounts.get(from)?.held ?? null;

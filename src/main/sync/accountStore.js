@@ -135,7 +135,7 @@ function mergeChoices(own, carried) {
   return Object.keys(merged).length > MAX_CHOICES ? own : merged;
 }
 
-// Folds an `rsn:` account into the hash account that turned out to be the same player.
+// Folds an `rsn:` account into the hash account that turned out to be the same player (mayJoin).
 // Sections go through the normal preference rules; manual entries are combined and the
 // hash account's own entries win where both have one.
 function absorb(target, shadow, at) {
@@ -163,7 +163,12 @@ function absorb(target, shadow, at) {
   };
 }
 
-export function createAccountStore(dir, { now = Date.now } = {}) {
+// mayJoin(id, namedId) → true where the account known by name alone, `rsn:` and the name, is the same player as the numbered
+//   one of that name. Two characters can have had one name. It is asked whenever the two would be joined and its answer is
+//   never kept, since a no can hold for the moment only. Anything but true is a no, and leaves two accounts.
+export function createAccountStore(dir, { now = Date.now, mayJoin = () => true } = {}) {
+  // Checked here because a cycle of the sync would take this mistake for a file that cannot be written.
+  if (typeof mayJoin !== 'function') throw new TypeError('createAccountStore: mayJoin must be a function');
   let accounts = new Map(); // id -> Account
   const listeners = new Set();
   const chains = new Map(); // id -> the last disk job queued for that account
@@ -278,9 +283,11 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
 
     // The same player, first seen by name only (hiscores) and now known under a stable id
     // (RuneLite): whenever data goes to a hash account, an `rsn:` account of that name is folded in.
-    const shadow = id.startsWith(RSN_PREFIX)
+    // One that is another character is left as it is, and asked about again with the next data.
+    const named = id.startsWith(RSN_PREFIX)
       ? null
       : (accounts.get(`${RSN_PREFIX}${normaliseRsn(input.rsn)}`) ?? null);
+    const shadow = named !== null && mayJoin(id, named.id) === true ? named : null;
     if (shadow) {
       account = absorb(account, shadow, at);
       changed = true;

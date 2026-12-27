@@ -30,7 +30,7 @@ let lastId;
 let files;
 const consoles = ['log', 'info', 'warn', 'error', 'debug'];
 
-const newFiles = () => createPortfolioFiles({ dir, now: () => T0, newId: () => `id${(lastId += 1)}` });
+const newFiles = (options = {}) => createPortfolioFiles({ dir, now: () => T0, newId: () => `id${(lastId += 1)}`, ...options });
 
 // Books and uses made without the store.
 const bought = (book, id, itemId = WHIP) =>
@@ -252,6 +252,38 @@ describe.each(STORES)('the $store of an account', ({ store, folder, empty, full,
     expect(await files[store].get(MAIN)).toEqual(both);
     expect(await names()).toEqual([HASH_FILE, `${HASH_FILE}.bak`]);
     expect(await newFiles()[store].get(MAIN)).toEqual(both);
+  });
+
+  // Two characters can have had one name.
+  it('stays that of each where the one under the name is another character, byte for byte', async () => {
+    const mayJoin = vi.fn(() => false);
+    files = newFiles({ mayJoin });
+    await put(HASH_FILE, doc(HASH, full));
+    await put(NAMED_FILE, doc(NAMED.id, named));
+    const before = await Promise.all([HASH_FILE, NAMED_FILE].map(readText));
+
+    expect(await files[store].get(MAIN)).toEqual(full);
+    expect(await files[store].get(NAMED)).toEqual(named);
+    expect(mayJoin.mock.calls).toEqual([[HASH, NAMED.id]]);
+    expect(await names()).toEqual([HASH_FILE, NAMED_FILE]);
+    expect(await Promise.all([HASH_FILE, NAMED_FILE].map(readText))).toEqual(before);
+
+    // What is recorded for the one is not in the file of the other.
+    expect((await files[store].change(MAIN, change))[store]).toEqual(change(full)[store]);
+    expect(await readText(NAMED_FILE)).toBe(before[1]);
+    expect(await newFiles({ mayJoin })[store].get(MAIN)).toEqual(change(full)[store]);
+    expect(await names()).toEqual([HASH_FILE, `${HASH_FILE}.bak`, NAMED_FILE]);
+  });
+
+  it('is both together at the first use after a no became a yes', async () => {
+    let may = false;
+    files = newFiles({ mayJoin: () => may });
+    await put(HASH_FILE, doc(HASH, full));
+    await put(NAMED_FILE, doc(NAMED.id, named));
+    for (let time = 0; time < 2; time += 1) expect(await files[store].get(MAIN)).toEqual(full);
+    may = true;
+    expect(await files[store].get(MAIN)).toEqual(both);
+    expect(await names()).toEqual([HASH_FILE, `${HASH_FILE}.bak`]);
   });
 });
 

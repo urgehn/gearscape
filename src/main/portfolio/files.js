@@ -43,7 +43,8 @@ function createStore({ name, lists, objects, clean, ...options }) {
 }
 
 // dir: the userData folder of the app.
-export function createPortfolioFiles({ dir, now, newId }) {
+// mayJoin(id, namedId) → true where what is under the name of an account may be folded into it (accountFiles.js).
+export function createPortfolioFiles({ dir, now, newId, mayJoin }) {
   return {
     book: createStore({
       name: 'book',
@@ -56,6 +57,7 @@ export function createPortfolioFiles({ dir, now, newId }) {
       merge: mergeBooks,
       now,
       newId,
+      mayJoin,
     }),
     use: createStore({
       name: 'use',
@@ -68,6 +70,7 @@ export function createPortfolioFiles({ dir, now, newId }) {
       merge: mergeUse,
       now,
       newId,
+      mayJoin,
     }),
   };
 }

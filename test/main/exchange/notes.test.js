@@ -25,8 +25,8 @@ let notes;
 let known; // the ids the account store has
 const open = []; // every one that was made, to be closed
 
-function newNotes({ retryMs = RETRY_MS } = {}) {
-  const made = createExchangeNotes({ dir, app: '2.4.2-beta.15', isKnown: (id) => known.has(id), retryMs });
+function newNotes({ retryMs = RETRY_MS, ...options } = {}) {
+  const made = createExchangeNotes({ dir, app: '2.4.2-beta.15', isKnown: (id) => known.has(id), retryMs, ...options });
   open.push(made);
   return made;
 }
@@ -95,6 +95,10 @@ describe('createExchangeNotes', () => {
   it('refuses to be built without what it needs', () => {
     const parts = { dir, app: '1', isKnown: () => true };
     for (const name of Object.keys(parts)) expect(() => createExchangeNotes({ ...parts, [name]: undefined }), name).toThrow(TypeError);
+  });
+
+  it('refuses an answer in the place of somebody to ask', () => {
+    for (const mayJoin of [null, true, 'yes']) expect(() => createExchangeNotes({ dir, app: '1', isKnown: () => true, mayJoin })).toThrow(TypeError);
   });
 });
 
@@ -581,6 +585,110 @@ describe('an account that was known by its name first', () => {
     notes = newNotes();
     await see(3, [offer(0, 20)]);
     expect(names()).toEqual([FIRST, MAIN_FILE]);
+  });
+
+  // Two characters can have had one name. The account of the name is not in the store any more in these courses, as after it was
+  // removed there, so that nothing but the answer keeps the two apart.
+  describe('and is another character than the numbered one', () => {
+    let may;
+    let mayJoin;
+    beforeEach(() => {
+      may = false;
+      mayJoin = vi.fn(() => may);
+      notes = newNotes({ mayJoin });
+    });
+
+    it('keeps its files as they are, and nothing of its looks goes to the other', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      await see(3, [offer(0, 20)], { account: NAMED });
+      const before = textIn(NAMED_FILE);
+      getsNumber();
+      await see(6, [offer(0, 30)]);
+      await see(9, [offer(0, 40)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      expect(textIn(NAMED_FILE)).toBe(before);
+      expect([doneIn(), read().broken]).toEqual([['30', '40'], 0]);
+      // Nobody looked at the numbered one before.
+      expect(read().sights[0]).toMatchObject({ id: HASH, last: null, from: T0 + 6 * SECOND });
+      expect(mayJoin.mock.calls).toEqual([[HASH, NAMED.id], [HASH, NAMED.id]]);
+      const { accounts } = await notes.read({ from: T0, to: T0 + MINUTE });
+      expect(accounts.map(({ id, sights }) => [id, sights.length])).toEqual([[HASH, 2], [NAMED.id, 2]]);
+    });
+
+    it('gets the lines that wait for it into its own file', async () => {
+      await see(0, [offer(0, 100)], { account: NAMED });
+      const letGo = hold();
+      await see(3, [offer(0, 300)], { account: NAMED });
+      getsNumber();
+      await see(6, [offer(0, 5)]);
+      letGo();
+      await vi.waitFor(() => expect(doneIn(NAMED_FILE)).toEqual(['100', '300']), { timeout: 20_000 });
+      await vi.waitFor(() => expect(doneIn()).toEqual(['5']), { timeout: 20_000 });
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+    });
+
+    it('goes on being noted under its name beside the other', async () => {
+      getsNumber();
+      for (const second of [0, 6, 12]) {
+        await see(second, [offer(0, 10 + second)], { account: NAMED });
+        await see(second + 3, [offer(0, 500 + second)]);
+      }
+      expect([doneIn(NAMED_FILE), doneIn()]).toEqual([['10', '16', '22'], ['500', '506', '512']]);
+      // Each look follows the last one at the same character, however often the other was asked about in between.
+      const lastOf = (name) => read(name).sights.map(({ last }) => (last === null ? null : (last - T0) / SECOND));
+      expect([lastOf(NAMED_FILE), lastOf(MAIN_FILE)]).toEqual([[null, 0, 6], [null, 3, 9]]);
+      // At the end of the app too.
+      await see(20, [offer(0, 22)], { account: NAMED });
+      notes.close();
+      expect([read(NAMED_FILE).sights.at(-1).at, read().sights.at(-1).at]).toEqual([T0 + 20 * SECOND, T0 + 15 * SECOND]);
+    });
+
+    it('is moved with the first look after the answer became yes', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      getsNumber();
+      await see(3, [offer(0, 30)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      may = true;
+      // Nothing is new in this look, and the files are moved all the same.
+      await see(6, [offer(0, 30)]);
+      expect(names()).toEqual([FIRST, MAIN_FILE]);
+      expect([doneIn(FIRST), doneIn(), read(FIRST).broken, read().broken]).toEqual([['10'], ['30'], 0, 0]);
+    });
+
+    it('is asked about anew by the next run', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      notes.close();
+      getsNumber();
+      notes = newNotes({ mayJoin });
+      await see(3, [offer(0, 20)]);
+      notes.close();
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      may = true;
+      notes = newNotes({ mayJoin });
+      await see(60, [offer(0, 30)]);
+      expect(names()).toEqual([FIRST, MAIN_FILE]);
+    });
+
+    it('is not moved for anything but a plain yes', async () => {
+      await see(0, [offer(0, 10)], { account: NAMED });
+      getsNumber();
+      let second = 0;
+      for (const said of [async () => true, () => 'yes', () => 1, () => undefined, () => null]) {
+        second += 3;
+        await see(second, [offer(0, second)], { by: newNotes({ mayJoin: said }) });
+      }
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+    });
+
+    // The store asks the same question of its own accord, and the notes follow it.
+    it('nobody is asked while the store has an account of that name', async () => {
+      may = true;
+      await see(0, [offer(0, 10)], { account: NAMED });
+      known.add(HASH);
+      await see(3, [offer(0, 20)]);
+      expect(names()).toEqual([MAIN_FILE, NAMED_FILE]);
+      expect(mayJoin).not.toHaveBeenCalled();
+    });
   });
 });
 
