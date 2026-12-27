@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHECK_MARKS, CHECK_SPAN_MS, checkFile } from '../../../src/shared/exchange/checkFile.js';
+import { lastLook, note, readNotes } from '../../../src/shared/exchange/notes.js';
 import { STATES } from '../../../src/shared/portfolio/states.js';
 
 const MINUTE = 60_000;
@@ -102,6 +103,30 @@ describe('checkFile', () => {
       accounts: [{ id: MAIN, sights: run([[10], [100]]) }, { id: NAMED, sights: [...run([[40], [50]], { id: NAMED }), ...run([[60]], { id: NAMED })] }], unread: 0, books: new Map(),
     }, options());
     expect(both.closed).toEqual([]);
+  });
+
+  // Most looks change nothing and are not written down, so the look before one that is was mostly not.
+  it('does not call GearScape closed between two looks that were written down', () => {
+    const lines = [];
+    const watch = (start, end) => {
+      let held = null;
+      const keep = (made) => {
+        held = made.held;
+        lines.push(...[made.line].flat().filter((line) => line !== null));
+      };
+      for (let minutes = start; minutes <= end; minutes += 1 / 12) {
+        keep(note(held, { at: at(minutes), app: '2.4.2-beta.16', id: MAIN, world: 302, outside: true, xp: 91_000_000, offers: [shark(0, { done: minutes < start + 7 ? 40 : 60 })] }));
+      }
+      keep(lastLook(held));
+    };
+    watch(0, 60);
+    watch(90, 125);
+    const { sights, broken } = readNotes(lines.map((line) => JSON.stringify(line)).join('\n'));
+    expect(broken).toBe(0);
+    const { closed } = made(sights);
+    expect(closed).toHaveLength(1);
+    expect(closed[0][0]).toBeCloseTo(60, 0);
+    expect(closed[0][1]).toBe(90);
   });
 
   it('says where a stay began: a login or another world', () => {

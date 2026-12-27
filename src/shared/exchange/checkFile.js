@@ -19,7 +19,8 @@
 //   login   the reading began a stay: a login, or another world. opened: it began a run of GearScape.
 //   taken   'yes' where the notes say it was the account's own save, 'no' where it was taken for another one, 'waiting' where
 //           nobody could tell. A reading that was refused by mistake is a fault a test must find, so those stay in.
-//   closed  from the last look of a run to the first of the next, where GearScape looked at no account in between.
+//   closed  from the last look of a run to the first of the next, where GearScape looked at no account in between. It went on
+//           looking between two readings of one run, also where the look before the second changed nothing and is no reading.
 //
 // Where GearScape was looking before the first time and went on, what it last saw before stands as the first reading of that
 // account, at minute 0. The first reading of an account always begins a run here: the file knows of no look before it.
@@ -73,7 +74,7 @@ export function checkFile({ accounts, unread, books }, { from, to, nameOf, world
     return kind;
   };
 
-  // The looks of one account in that time, the oldest first.
+  // The looks of one account in that time, the oldest first. since: the reading before in the same run, the look itself at its start.
   const looksOf = (sights) => {
     const inOrder = sights.toSorted((a, b) => a.at - b.at);
     const between = inOrder.filter(isBetween);
@@ -81,7 +82,10 @@ export function checkFile({ accounts, unread, books }, { from, to, nameOf, world
     const before = inOrder.findLast(({ at }) => at < from);
     const isCarried = before !== undefined && between[0].at > from && between[0].last !== null;
     const carried = isCarried ? [{ ...before, at: from }] : [];
-    return [...carried, ...between].map((sight, index) => ({ ...sight, last: index === 0 ? null : sight.last }));
+    return [...carried, ...between].map((sight, index, all) => {
+      const last = index === 0 ? null : sight.last;
+      return { ...sight, last, since: last === null ? sight.at : all[index - 1].at };
+    });
   };
 
   const { true: shown = [], false: hidden = [] } = Object.groupBy(accounts, ({ id }) => isShown(id) === true);
@@ -106,7 +110,7 @@ export function checkFile({ accounts, unread, books }, { from, to, nameOf, world
     version,
     unread,
     leftOut: hidden.reduce((sum, { sights }) => sum + sights.filter(isBetween).length, 0),
-    closed: gapsOf(looks.map(({ at, last }) => [last ?? at, at])).map(([start, end]) => [minute(start), minute(end)]),
+    closed: gapsOf(looks.map(({ at, since }) => [since, at])).map(([start, end]) => [minute(start), minute(end)]),
     readings: looks.map(({ number, at, last, from: stayFrom, world, own, offers }) => ({
       account: number,
       m: minute(at),
