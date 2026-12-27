@@ -53,6 +53,10 @@ phone leaves behind. The real client test is there to check these.
 the book kept in memory. A restart starts a new watch over the same book. The player's experience never moves and the
 hiscores answer nothing, so only the experience tells the account from its other save.
 
+Up to 2.4.2-beta.15 the watch told the two apart itself. Later versions have a judge for that, which also knows the number of
+the account and the kind of the world. It is not measured here. The measure tells them apart by the rule of beta.15 for every
+version, so that all of them are held against the same looks, and `foreign` says nothing of how well the judge does.
+
 ## What is counted
 
 Only orders of gear with something bought or sold count, and only the records Bank counts: one the player left out is as

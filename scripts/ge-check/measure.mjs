@@ -17,6 +17,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { emptyBook, setCounted } from '../../src/shared/portfolio/book.js';
+import { dayOf } from '../../src/shared/portfolio/days.js';
+import { sameSave } from '../../src/shared/portfolio/save.js';
 import { emptyUse } from '../../src/shared/portfolio/use.js';
 import { digestOf, isGear, randomCourses } from './courses.mjs';
 
@@ -45,6 +47,31 @@ const snapshotOf = ({ at, world, xp, offers }) => ({
   ok: true, rsn: ACCOUNT.rsn, loggedIn: true, timestamp: at, partial: {},
   live: { xp, skills: null, world, offers, fighting: false, worn: [], carried: [], bankIsLive: true, setups: null, leftOut: [] },
 });
+
+// Two looks further apart than this do not follow on each other.
+const GAP_MS = 150_000;
+
+// Whose save each look is of, by the experience alone. The app has a judge for that, which knows the account's number and the
+// kind of the world (src/main/sync/judge.js). It is not measured here: what is, are the rules of the book. So the looks go to
+// them as they went to those of 2.4.2-beta.15, whose watch judged by this very rule itself, and the figures of the two are of the
+// same looks.
+function judgeByExperience() {
+  let save = null; // what is remembered, also over a restart
+  let last = null;
+  return {
+    restart: () => {
+      last = null;
+    },
+    verdictOf: ({ at, world, xp }) => {
+      const follows = last !== null && world !== null && world === last.world && at >= last.at && at - last.at <= GAP_MS;
+      const { own, known } = sameSave(save, { xp, skills: null, day: dayOf(at), at, hiscores: null }, follows ? last.own : null);
+      save = known;
+      if (xp !== null && own !== null) last = { world, at, own };
+      // The character of a course plays in one market from beginning to end.
+      return { use: own === true ? 'take' : 'refuse', partial: null, period: null, strangeAt: 0 };
+    },
+  };
+}
 
 // The two files of the account, in memory: a write never fails here.
 function memoryFiles({ emptyBook: newBook, emptyUse: newUse }) {
@@ -75,10 +102,12 @@ export async function followLooks(looks, { src, onLook = () => {}, recordOf = ()
   const rules = await rulesFrom(src);
   const memory = memoryFiles(rules);
   const start = () => rules.createGearWatch({ files: memory.files, isGear: async () => isGear, isOn: () => false, isKnown: () => true });
+  const judge = judgeByExperience();
   let watch = start();
   for (const look of looks) {
     if (look.restart) {
       watch = start();
+      judge.restart();
       continue;
     }
     if (look.leaveOut !== undefined) {
@@ -86,7 +115,8 @@ export async function followLooks(looks, { src, onLook = () => {}, recordOf = ()
       if (id !== null) memory.setBook(rules.setCounted(memory.book(), id, 'no').book);
       continue;
     }
-    await watch.seen(ACCOUNT, snapshotOf(look), { hiscores: null });
+    // An earlier version judges by itself, and is told that the hiscores gave nothing.
+    await watch.seen(ACCOUNT, snapshotOf(look), { ...judge.verdictOf(look), hiscores: null });
     onLook(look, memory.book());
   }
   return memory.book();
