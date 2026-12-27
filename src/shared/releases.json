@@ -1,5 +1,14 @@
 [
   {
+    "version": "2.4.2-beta.15",
+    "date": "2026-12-27",
+    "changes": [
+      "GearScape now keeps notes of every offer it sees in your Grand Exchange slots, not just gear. Nothing uses them yet: a later version may use them for your trades. They stay on your computer, and Help says what's in them and how to stop or delete them.",
+      "Fixed most cases where Bank counted a finished offer twice after you logged in.",
+      "GearScape also finds the Account Data Exporter's files in RuneLite's new plugin folder."
+    ]
+  },
+  {
     "version": "2.4.2-beta.14",
     "date": "2026-12-26",
     "changes": [
