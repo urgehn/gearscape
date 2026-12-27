@@ -115,6 +115,12 @@ async function downloaded(app, version = NEW) {
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
+it('names no file in what it writes out', async () => {
+  const app = build([Object.assign(new Error("EPERM: operation not permitted, open 'C:\\Users\\Some One\\x'"), { code: 'EPERM' })]);
+  await check(app);
+  expect(app.said).toEqual(['The update check failed: EPERM']);
+});
+
 describe('what a check ends in', () => {
   it('starts idle', () => {
     expect(build().updater.state()).toBe('idle');

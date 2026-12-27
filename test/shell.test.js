@@ -172,15 +172,14 @@ describe('source layers', () => {
     expect(files.filter((file) => importsOf(file).some((name) => /portfolio|trading|trades/.test(name)))).toEqual([]);
   });
 
-  // The message of a file error names the file, and with it the folder of the user and the account (main/inLog.js). The updater
-  // logs through a logger of its own and reads no file of an account.
+  // The message of a file error names the file, and with it the folder of the user and the account (main/inLog.js).
   it('never write the message of an error to the log as it is', () => {
-    const isPlain = (line) => /console\.\w+\(.*(?:messageOf\(|\.message\b|, (?:error|mistake|err|message)\))/.test(line);
+    const isPlain = (line) => /(?:console|logger)\.\w+\(.*(?:messageOf\(|\.message\b|, (?:error|mistake|err|message)\))/.test(line);
     const OF_DEVELOPMENT = ['src/main/loadGuard.js', 'src/main/smoke.js'];
     const offenders = sourceFiles('src/main').filter((file) => !OF_DEVELOPMENT.includes(file))
       .flatMap((file) => codeOf(file).split('\n').filter(isPlain).map((line) => `${file}: ${line.trim()}`));
 
-    for (const line of ["console.error('x:', error.message);", "console.error('x:', error);", "(error) => console.error('x:', messageOf(error))"]) expect(isPlain(line), line).toBe(true);
+    for (const line of ["console.error('x:', error.message);", "console.error('x:', error);", "logger.error('x:', error);", "(error) => console.error('x:', messageOf(error))"]) expect(isPlain(line), line).toBe(true);
     // A development run that was given a folder it cannot take says which.
     expect(offenders).toEqual(['src/main/index.js: console.error(error.message);']);
   });

@@ -928,7 +928,10 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
         return await handler(arg);
       } catch (error) {
         // Electron writes it to the log and hands it to the page. That of a file names the file, and so the account.
-        throw typeof error?.path === 'string' ? new Error(inLog(error)) : error;
+        if (typeof error?.path !== 'string') throw error;
+        const told = new Error(inLog(error));
+        told.stack = String(told);
+        throw told;
       }
     });
   }

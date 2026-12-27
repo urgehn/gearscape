@@ -810,7 +810,7 @@ describe('a version that was built here', () => {
   it('says both in the words the check looks for', () => {
     const updater = readFileSync(new URL('../../src/main/updater.js', import.meta.url), 'utf8');
     expect(updater).toContain('`Update check: ${info.version} is complete and is handed to the updater.`');
-    expect(updater).toContain("logger.error('The update check failed:', error)");
+    expect(updater).toContain("logger.error('The update check failed:', inLog(error))");
   });
 
   it('may know settings that the public version, which is older code, leaves out', () => {

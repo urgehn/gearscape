@@ -19,6 +19,7 @@
 // network. The autoUpdater, the finder and the settings store are injected, so a test drives fakes.
 
 import { compareVersions } from '../shared/versionOrder.js';
+import { inLog } from './inLog.js';
 import { updateProviderFor } from './updateProvider.js';
 import { watchRequests } from './updateRequests.js';
 
@@ -94,7 +95,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
 
   function checkFailed(error) {
     endCheck();
-    logger.error('The update check failed:', error);
+    logger.error('The update check failed:', inLog(error));
     say('error', { reason: 'check', url: releasesUrl, ...(error?.unfit === true ? { unfit: true } : {}) });
     checkAgain();
   }
@@ -118,7 +119,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
     const { version } = offer;
     offer = null;
     clearTimers();
-    logger.error(`The download of ${version} failed:`, error);
+    logger.error(`The download of ${version} failed:`, inLog(error));
     say('error', { reason: 'download', url: releasesUrl });
     if (downloadRetries.version !== version) downloadRetries = { version, used: 0 };
     tryAgain(DOWNLOAD_RETRIES, downloadRetries.used, () => { downloadRetries.used += 1; });
@@ -127,7 +128,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
   // No retry: what kept the installer from starting would do so again.
   function installFailed(error) {
     offer = null;
-    logger.error('The update could not be installed:', error);
+    logger.error('The update could not be installed:', inLog(error));
     say('error', { reason: 'install', url: releasesUrl });
   }
 
@@ -141,7 +142,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
       // not go on to the whole installer. The next one gets new connections, as those of this one may be dead.
       cancel();
       requests.end(error);
-      Promise.resolve(autoUpdater.netSession?.closeAllConnections()).catch((error) => logger.error('The connections of the download could not be closed:', error));
+      Promise.resolve(autoUpdater.netSession?.closeAllConnections()).catch((error) => logger.error('The connections of the download could not be closed:', inLog(error)));
     }, STALL_LIMIT);
   }
 
@@ -192,7 +193,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
       if (check?.handing) checkFailed(error);
       else if (offer?.quitting) installFailed(error);
       else if (offer !== null && !offer.downloaded) downloadFailed(error);
-      else logger.error('The updater reported an error:', error);
+      else logger.error('The updater reported an error:', inLog(error));
     });
   }
 
@@ -267,6 +268,10 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
     if (updateInstalling && compareVersions(currentVersion, updateInstalling) >= 0) await settings.set({ updateInstalling: null });
   }
 
+  // electron-updater writes out where it keeps the installer, which names the user of the computer.
+  const theirs = autoUpdater.logger;
+  if (theirs) autoUpdater.logger = Object.fromEntries(['info', 'warn', 'error'].map((level) => [level, (text) => theirs[level](inLog(text))]));
+
   listen();
 
   function start() {
@@ -275,9 +280,9 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
       autoUpdater.autoDownload = true;
       autoUpdater.autoInstallOnAppQuit = true;
     } catch (error) {
-      logger.error('The updater could not be set up:', error);
+      logger.error('The updater could not be set up:', inLog(error));
     }
-    forgetInstalled().catch((error) => logger.error('The note of the last update could not be cleared:', error));
+    forgetInstalled().catch((error) => logger.error('The note of the last update could not be cleared:', inLog(error)));
     setTimeout(checkRegularly, FIRST_CHECK);
   }
 
@@ -304,7 +309,7 @@ export function createUpdater({ autoUpdater, Provider, releases, settings, curre
     try {
       await settings.set({ updateInstalling: version });
     } catch (error) {
-      logger.error('The installation of the update could not be noted:', error);
+      logger.error('The installation of the update could not be noted:', inLog(error));
     }
     offer.quitting = true;
     try {

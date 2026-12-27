@@ -629,6 +629,8 @@ describe('a call that fails', () => {
     store.setManual.mockRejectedValueOnce(failure);
     const failed = await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } }).catch((error) => error);
     expect([failed.message, failed.stack.includes(ID)]).toEqual(['EBUSY', false]);
+    // Its stack would name the folder that the app runs from.
+    expect(failed.stack).toBe('Error: EBUSY');
   });
 
   it('says a mistake in the code as it is', async () => {
