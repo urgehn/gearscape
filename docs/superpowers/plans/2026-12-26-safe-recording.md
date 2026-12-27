@@ -64,13 +64,25 @@ Two critics argued the first version of this plan. What they found is worked in;
 **Rule.** A finished or cancelled offer that was closed is the same one when it stands in its slot again with the same item, side, price, total and numbers at most `BLANK_MS = 30_000` after it was closed, and all of this holds:
 - it was closed while the whole exchange looked empty, or before this run began;
 - its slot was not seen filled since;
-- something says that the slots only looked empty: a login, a change of world or another save in between, or an offer that was still running before and stands there again now.
+- something says that the slots only looked empty. Either the first look at the empty exchange was the first after a login, a change of world, another save or a start of GearScape, or the look that shows the offer again is. Or an offer that was running with something done vanished with it and stands there again now, at the same price and total and with as much done.
+
+Slots that were seen empty before a login were emptied in sight, so a login after that says nothing.
 
 In every other case it is a new one, as before. The rule for running offers stays.
 
-**Known limits, kept on purpose.** Nothing in the book tells these courses from the other reading, and the notes keep every look, so release 3 can do better.
-- Counted twice still: a login to the same world within 150 seconds, with finished offers alone and an exchange that stays empty for two snapshots; a slot that comes back later than the others without a wholly empty snapshot.
-- Counted one too few: an offer that was collected out of sight (on mobile, say), and after the next login the very same order given again and filled at the same gp within 30 seconds.
+**What stays wrong in Bank.** In each course below two different things make the very same snapshots, and the plugin's file has no sign that tells them apart: it names no login, and it writes nothing while the player is logged out. Bank takes the likelier one. The figures are the ones of the tests ("is wrong, and the notes are not" in `test/main/portfolio/watch.test.js`): 10 whips at 2M each in slot 1, times in seconds.
+
+| | Steps | What Bank shows | Before this release |
+|---|---|---|---|
+| 1 | Buy 10 and leave them uncollected, with no other offer that has something done. Log out and in again on the same world within 150 seconds. The plugin writes two files with empty slots (20, 23) before the offer shows again (26). | 20 bought | the same |
+| 2 | As 1, but with another offer that shows at once, while the slot of the whips stays empty for two files. | 20 bought | the same |
+| 3 | Buy 10 and leave them uncollected. Collect them on mobile. Log in, on another world or after 150 seconds: the slots are seen empty (20, 23). Order 10 again at the same price and total and get them for the same gp at once, within 30 seconds of the second empty look (45). | 10 bought, 20 were | 20 |
+| 4 | Buy 10, with a half-filled offer beside them. It fills, both are collected, and both are ordered again as they were within 30 seconds, and the second has as much done as before at the first look. | 10 bought, 20 were | 20 |
+| 5 | Buy 10, collect, and order the same 10 again and get them for the same gp, so fast that one file alone shows the slot empty. | 10 bought, 20 were | the same |
+
+- **Consequence.** One offer too many or too few in the purchases or sales of one item in Bank, and with it "You paid", "Since bought" and "Earned by selling" of that item. How many the player owns comes from the bank itself and stays right. For courses 1 and 2 the player presses "Leave out" at the offer on the item's page, for 3 to 5 they write the purchase down there.
+- **How often.** Courses 3 and 4 are the price of counting a login right. In 54,000 random courses the offers counted twice after a login fell from 241 to 113 and from 299 to 147, and those counted too few rose from 118 to 130 and from 120 to 134.
+- **Why the notes are not touched.** They match nothing. They write down what stood in the slots at each look, the empty ones too, and Bank's rule is not in that code (a test holds them apart). The tests above read the notes of all these courses back and get each look as it was. Release 3 works the trades out from the notes with its own rules, and can mend what Bank got wrong here where RuneLite's history has the offer.
 
 - [x] **Step 1: failing tests** (times in seconds)
   - book: finished, closed, the same again 3 s later where it may still stand there: one offer, `inSlot: true`, `closedAt: null`. The same for a cancelled one with 4 of 10. Without that answer: two.
@@ -83,36 +95,37 @@ In every other case it is a new one, as before. The rule for running offers stay
 
 ### Task 3: What a note says
 
-**Files:** Create `src/shared/exchange/notes.js`, `test/shared/exchange/notes.test.js`. Modify `src/main/sync/exporter.js` (`live.region`), `test/main/sync/exporter.test.js`.
+**Files:** Create `src/shared/exchange/notes.js`, `test/shared/exchange/notes.test.js`. Modify `src/main/sync/exporter.js` (`live.outside`), `test/main/sync/exporter.test.js`.
 
 **Interfaces:**
-- `live.region`: `location.regionId` of the snapshot when it is a whole number above 0, else null.
+- `live.outside`: whether `location.regionId` of the snapshot is on the surface of the map (`regionId % 256 < 64`), null when it is no whole number above 0. The position itself goes no further than the reader.
 - `NOTES_VERSION = 1`, `FOLLOWS_MS = 150_000` (as in `portfolio/watch.js`), `STILL_MS = 600_000`, `WHOLE_MS = 3_600_000`.
 - `monthOf(at) → 'yyyy-mm'` in UTC.
-- `note(held, sight) → { held, line }`. `sight`: `{ at, app, id, rsn, world, region, xp, skills, offers }`, `offers` and `skills` as in `live`. `held`: null at the start of a run, else what this module gave last. `line`: the object to write, or null.
+- `note(held, sight) → { held, line }`. `sight`: `{ at, app, id, world, outside, xp, offers }`, `offers` as in `live`. `held`: null at the start of a run, else what this module gave last. `line`: the object to write, or null.
 - `again(held) → { held, line }`: the newest look as a line that stands by itself, for a file that is gone.
 - `answer(held, { at, own, by }) → { held, line }`: whose save the stay is, told by `by`: `'hiscores'`, `'guess'` or `'player'`.
 - `lastLook(held) → { held, line }`: the line that says until when GearScape looked, null where the last line says it already.
-- `readNotes(text) → { sights, broken }`. `text`: of one file, or of several in their order. `sights`: `[{ at, last, app, id, rsn, world, region, xp, skills, own, by, offers }]`, `offers` always the whole state, by slot, `skills` null where the line has none. `broken`: how many lines could not be used.
+- `readNotes(text) → { sights, broken }`. `text`: of one file, or of several in their order. `sights`: `[{ at, last, app, id, world, outside, xp, own, by, offers }]`, `offers` always the whole state, by slot. `broken`: how many lines could not be used.
 
 **Lines.** An offer is `[slot, side, itemId, listed, total, done, spent, state]`, null where the snapshot was not readable.
 
 ```
-{"v":1,"n":0,"at":…,"last":…|null,"from":…,"app":"2.4.2-beta.15","id":"…","rsn":"…","world":302,"region":12598,"xp":123,"skills":{…}|null,"own":true|false|null,"by":"hiscores"|null,"offers":[[…],…]}
-{"n":1,"at":…,"last":…,"region":12598,"xp":123,"slots":[[…]],"gone":[3]}
+{"v":1,"n":0,"at":…,"last":…|null,"from":…,"app":"2.4.2-beta.15","id":"…","world":302,"outside":true|false|null,"xp":123,"own":true|false|null,"by":"hiscores"|null,"offers":[[…],…]}
+{"n":1,"at":…,"last":…,"outside":true,"xp":123,"slots":[[…]],"gone":[3]}
 {"n":2,"from":…,"own":true,"by":"player"}
 ```
 
-- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the name, the world or the month changes, after a gap of more than 150 s, when the clock went back, when the experience is less than it was, when it comes for the first time in a stay, when the file is gone, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
+- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the world or the month changes, after a gap of more than 150 s, when the clock went back, when the experience is less than it was, when the file is gone, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
 - **A change** goes on with it: `n` counts up by one. `slots`: every slot that is new or changed. `gone`: the slots that are empty now. Either is left out when empty. A line with neither says that GearScape was still looking; it comes when the last line with a time is `STILL_MS` old, and at the end of a run.
 - **An answer** says whose save it was. It holds for the whole stay: from when the player came to that world, over whole lines that only repeat, until they leave it or the experience falls. It names its stay by `from`: after a write that failed half way the same lines are there twice, and it then stands behind the next stay. It is written when `own` changes, or when the hiscores or the player confirm a guess. The next whole line of the same stay carries it. `from` in a whole line says when the stay began, so that the reader knows how far back an answer reaches. An answer about a time before the stay is passed over, and so is `own: null`.
 - `last`: the time of the look before in this run, also when it does not follow. So what filled lies between `last` and `at`.
-- Two unknown worlds count as the same one. More experience, or another region, is no news by itself. `skills` is null where `xp` is: the plugin writes zeros before the client has the stats.
+- Two unknown worlds count as the same one. More experience, or going indoors, is no news by itself. Experience that is known for the first time in a stay gives a change without slots.
 - A time that is no whole number, or is outside 2013 to 9999, gives no line and changes nothing.
+- Whose save it was: a guess never stands against what the hiscores or the player said of the same stay, whichever line comes first.
 - Reading: empty lines are nothing. A line seen before, letter for letter, gives no second sight; where its `n` is the next one, or it is a whole line, the reader goes on from it. A line that is no JSON, or lacks what it needs, or a whole line of a newer version, counts as broken. A line whose `n` is not the next one counts as broken, and so does every one after it until a whole line.
 
 - [x] **Step 1: failing tests**
-  - The exact lines for: a first sight, a fill, an offer placed and one taken out in one step, no change (null), ten minutes without a change, an hour, a gap of 150,000 and of 150,001 ms, another world, world null twice, another name, a new month in UTC, the clock an hour back, `again`, each kind of answer and each that says nothing new.
+  - The exact lines for: a first sight, a fill, an offer placed and one taken out in one step, no change (null), ten minutes without a change, an hour, a gap of 150,000 and of 150,001 ms, another world, world null twice, a new month in UTC, the clock an hour back, `again`, each kind of answer and each that says nothing new.
   - Frozen lines of each kind, read back to the exact sights: the format may not change under files that exist.
   - Reading: torn last line; torn line in the middle followed by the same lines again; a line missing in the middle, whole again after the next whole line; a whole line repeated with others in between; a newer version; garbage; Windows line ends; an answer that comes after an hour's whole line reaches back to the start of the stay and no further.
   - **The proof of criterion 3**: 300 random runs from a fixed seed. Eight slots; steps place, fill, finish, cancel, collect, change price; looks 3 to 8 s apart; restarts, changes of world, gaps up to 5 minutes, unreadable slots, month ends. For every look, the state read from the notes at that time equals what was looked at.
@@ -170,11 +183,13 @@ In every other case it is a new one, as before. The rule for running offers stay
 **Files:** Modify `README.md`, `src/renderer/views/help.js`, `src/renderer/components/accountMenu.js`. Test: `test/renderer/views/help.test.js`, `test/renderer/components/accountMenu.test.js`, `test/renderer/frame.test.js`, `test/renderer/views/account.test.js`.
 
 Both README and Help say, in the same words:
-- read: "For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in.";
-- a fourth folder, `ge-notes`: every offer it saw in the Grand Exchange slots with the times, the world, the part of the map, the experience in total and in each skill, the name and the number RuneLite gives the account;
+- read: "For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that's on the surface.";
+- a fourth folder, `ge-notes`: every offer it saw in the Grand Exchange slots with the times, the world, whether that was on the surface, the total experience, the number RuneLite gives the account (the name until that is known), the version, whose save it was taken for, and what the world, the surface and the experience are for;
 - it writes the same down without an offer: at the start and the end of GearScape, at a change of world and about every ten minutes, in a League too, and with the days turned off;
 - "Nothing in GearScape uses these notes yet. A later version may use them for your trades.";
-- an account has one or more files there for each month, without a .bak file.
+- an account has one or more files there for each month, named after that number or name, without a .bak file;
+- how long: until the player deletes them, without a limit. How much: about 1 KB for an hour with nothing new, about 150 bytes for a change, about 1 MB a month for three hours a day with a change every minute. Measured with the app's own code, and a test holds the first two;
+- how to stop them ("Grand Exchange" in the plugin's settings, which stops Bank from seeing purchases too) and how to delete them.
 
 `REMOVE_NOTE` names the Grand Exchange offers GearScape saw among what stays on the computer.
 
@@ -214,7 +229,7 @@ Four reviewers and four who tried to refute them. Eleven findings held and were 
 - Looks that waited for the disk were dropped but for the newest when the file was deleted meanwhile.
 - A drive that lost lines and said so only at the flush was not heard.
 - Less experience on the same world did not end the stay, so the life before a reset could be told off as another save.
-- The skills were not noted for up to an hour when the first file after a login lacked them.
+- The skills were not noted for up to an hour when the first file after a login lacked them. (They are not noted at all since; the total experience is, as soon as it is known.)
 - A shutdown of Windows ended the app without the last lines.
 - The rule for a finished offer that comes back took some real second purchases for the first one.
 - The sync could take a months-old file in the plugin's old folder for news while the new one was being replaced.
@@ -222,12 +237,26 @@ Four reviewers and four who tried to refute them. Eleven findings held and were 
 - README and Help said too little of when a line is written, and "a file for each month".
 - Not a fault: the update check would not notice a version that wipes the played account's notes. The tests of the notes do.
 
+## What the second review and the owner changed
+
+Five fresh reviewers went over the mendings. Nothing blocked the release. Five findings held, all mended, tests first.
+
+- The new rule of Task 2 lost real second purchases that beta.14 counted: offers collected in sight before a change of world, and an offer beside them asked for again at another price or with nothing done. The rule above is the mended one.
+- A file whose first write put nothing on the disk began with an empty line at the end of the app.
+- A guess about whose save it was could overrule what the hiscores or the player had said, after a restart.
+- A comment of the reader promised more than it does: a look noted before and after a restart is read as two sights of the same time, the second at the start of a stay of its own.
+
+The owner asked for as little about the player as a later reading needs, and for nothing of it in a log.
+
+- The experience in each skill and the name are gone from the lines, and of the position only "on the surface or not" is kept. World, total experience and account number stay, for the reasons in section 6.1 of the design. No released version has written the longer lines, so the format is still version 1.
+- Every error the app writes to its output goes through `src/main/inLog.js`: a file error gives its code alone, since its message names the folder of the user and the account. A test looks at every such line. The same goes for a call from the page that fails, because Electron writes that out by itself.
+
 ## What the critics changed
 
 - The notes were to follow the sync. It holds back accounts that are not on screen and sees 6 in 10 files, so they have a watch of their own.
-- Whose save it was came as a bare yes or no. Now the lines keep the experience in each skill, who gave the answer, and the player's own correction.
+- Whose save it was came as a bare yes or no. Now the lines keep the total experience, who gave the answer, and the player's own correction.
 - Lines that waited for the disk went to the wrong file when an account got its id, and were lost when no further snapshot came.
 - One lost line made the rest of a day unreadable. Now a whole line comes every hour.
 - The time of the last look was not kept at the end of a run, which made every restart look like a hole of up to ten minutes.
 - The first rule for a finished offer that comes back would have lost every equal order given within 30 seconds, which happens far more often than the fault it mends.
-- Kept as they are: a snapshot from the file that was already noted before a restart makes a line again (about 1 KB per account and start, and the reader passes over it).
+- Kept as it is: a snapshot that was already noted before a restart makes a line again, below 1 KB per account and start. The first time it is read as a second sight of the same time, which begins a stay of its own. Further starts on the same file give the same line, which the reader passes over.

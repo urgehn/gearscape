@@ -139,7 +139,8 @@ From the exporter's file, Bank reads your bank, inventory, worn gear and storage
 offers, whether you're in a fight, your world, your experience in total and in each skill, and your saved
 setups. The experience, held against your hiscores or what GearScape saw before, tells a League or a
 beta world apart from your own save. If GearScape guesses wrong, press "This is my main save" in Bank.
-For its notes of your Grand Exchange offers, GearScape also reads which part of the map you're in.
+For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only
+whether that's on the surface.
 
 What it keeps about your gear and your offers is in `%APPDATA%\GearScape` on your computer, with a file for
 each account:
@@ -155,11 +156,18 @@ each account:
   days turned off, only the experience and what alerts told you are still noted. What's there already stays.
 - `trades`: what you wrote down in GE Trading.
 - `ge-notes`: every offer GearScape saw in your Grand Exchange slots, for any item, and when. With each are
-  your world, the part of the map you were in, your experience in total and in each skill, your name and the
-  number RuneLite gives your account. It writes the same down without an offer too: when GearScape starts or
-  closes, when you change worlds, and about every ten minutes, in a League too, and with the days turned off.
-  Nothing in GearScape uses these notes yet. A later version may use them for your trades. An account has one
-  or more files for each month, and no `.bak` file.
+  your world, whether you were on the surface of the map, your total experience, the number RuneLite gives
+  your account (your name until that's known), GearScape's version, and whether it took the save for your own
+  and what told it so. The world and the map tell which market an offer was in, because Hardcore Worlds have
+  their own. The experience tells another save from yours. It writes the same down without an offer too: when
+  GearScape starts or closes, when you change worlds, and about every ten minutes, in a League too, and with
+  the days turned off. Nothing in GearScape uses these notes yet. A later version may use them for your trades.
+
+  An account has one or more files for each month, named after that number or name, and no `.bak` file. They
+  stay until you delete them, and there's no limit: it's about 1 KB for an hour with nothing new, and about
+  150 bytes for each change. Three hours of trading a day, with a change every minute, come to about 1 MB a
+  month. To stop them, turn off "Grand Exchange" in the settings of Account Data Exporter. Bank then stops
+  seeing what you buy too.
 
 To delete any of it, close GearScape, then delete the folder, or an account's files in it and the `.bak`
 files beside them. Removing an account in GearScape leaves these files, so they're back if you show it again.

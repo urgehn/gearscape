@@ -165,10 +165,12 @@ A trade keeps the market it was made in. Changing the account's market changes n
 
 New folder `ge-notes`, one file per account and month, `<account>.<yyyy-mm>.jsonl`. Lines are only ever added:
 
-- a whole line at the first sight of a session, of a world or of a file, and every hour: every filled slot, the account and its name, the world, the part of the map, the experience in total and in each skill;
+- a whole line at the first sight of a session, of a world or of a file, and every hour: every filled slot, the account's number, the world, whether the player was on the surface of the map, the total experience;
 - a change: the slots that changed and those that became empty, with the time of the snapshot before, so that a fill lies between two known times;
 - every ten minutes without a change, and at the end of a session: that GearScape was still watching;
 - whose save it was taken for, once that is settled, and by whom: the hiscores, a guess, or the player.
+
+Each line holds only what a later reading needs. The account's number: whose offers they are, since one player's lines can lie under two names and a file's name does not tell every account apart. The world and the surface: which market an offer was in, since Death's Office is shared by both. The total experience: another save, or a character that began again, on the same world. The name (but for an account that has no number yet), the experience in each skill and the position itself are not needed for that and are left out.
 
 All items are noted, not gear alone. Nothing is matched, summed or concluded here. A torn line at the end costs that line. A snapshot that says nothing new writes nothing.
 
@@ -181,7 +183,7 @@ Notes become offers with running totals, and a fill is the difference between tw
 1. An offer is never followed from one market period or life into another. One whose readings lie on both sides is cut there.
 2. What was filled when last seen counts, in the period it was seen in. The rest is "outcome not seen", neither traded nor cancelled.
 3. More filled after a crossing than before it: the extra is unsettled until the player says which market it was.
-4. A finished or cancelled offer that comes back with the same numbers within 30 seconds is the same offer when something says that the exchange only looked empty: a login, or an offer still running that vanished with it. Without such a sign it is a new one, since collecting an offer and giving the same order again looks the same and happens more often. Where GearScape was closed in between, it is counted once and marked.
+4. A finished or cancelled offer that comes back with the same numbers within 30 seconds is the same offer when something says that the exchange only looked empty: a login just before, or an offer that was running with something done, vanished with it and is back at the same price and total with as much done. Without such a sign it is a new one, since collecting an offer and giving the same order again looks the same and happens more often. Where GearScape was closed in between, it is counted once and marked.
 5. A changed price or total in a running offer is marked as doubtful until it is known what "Modify offer" does to the running totals.
 6. An entry of RuneLite's history is first held against every offer of the same side and item that was not seen to end, across a crossing too. If it can contain what was counted, it is that offer, and only the difference is new. If it may be one of several, nothing is added and the player is asked.
 7. An entry from before 4 November 2026 is main. A later one is main when the account is. For the rest there is one question for all of them together.
