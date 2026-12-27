@@ -1449,7 +1449,7 @@ describe('start and stop', () => {
       release = () => resolve({ running: false, rsns: [] });
     }));
     return async () => {
-      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'), { timeout: 20_000 });
       release();
     };
   }

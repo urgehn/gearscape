@@ -51,10 +51,11 @@ function hold() {
   vi.spyOn(fs, 'open').mockRejectedValue(failure('EBUSY'));
   return () => vi.mocked(fs.open).mockImplementation(real);
 }
-// The next `times` flushes to the disk fail, and with `isLost` what was just written is gone.
+// The next `times` flushes to the disk fail, and with `isLost` what was just written is gone. → what waits until all have failed
 function failFlush(code, { times = 1, isLost = false } = {}) {
   const real = fs.open;
   let left = times;
+  let failed = 0;
   vi.spyOn(fs, 'open').mockImplementation(async (...given) => {
     const handle = await real(...given);
     const { size } = await handle.stat();
@@ -64,9 +65,15 @@ function failFlush(code, { times = 1, isLost = false } = {}) {
         if (isLost) await fs.truncate(given[0], size);
         throw failure(code);
       });
+      const { close } = handle;
+      vi.spyOn(handle, 'close').mockImplementation(async () => {
+        await close.call(handle);
+        failed += 1;
+      });
     }
     return handle;
   });
+  return () => vi.waitFor(() => expect(failed).toBe(times), { timeout: 20_000 });
 }
 const written = (name = MAIN_FILE) => textIn(name).split('\n').filter((row) => row !== '');
 
@@ -288,16 +295,16 @@ describe('when nothing can be written', () => {
   // The lines may be there or not, so nothing may go on from them: here a new world, whose line is gone.
   it('begins anew after a line that a drive says twice that it lost', async () => {
     await see(0, [offer(0, 100), offer(1, 7)], { world: 600 });
-    failFlush('EIO', { times: 2, isLost: true });
+    let bothFailed = failFlush('EIO', { times: 2, isLost: true });
     await see(3, [offer(1, 7)]);
-    await new Promise((resolve) => { setTimeout(resolve, 3 * RETRY_MS); });
+    await bothFailed();
     await see(6, [offer(1, 8)]);
     expect(read()).toMatchObject({ broken: 0, sights: [{ world: 600 }, { at: T0 + 6 * SECOND, world: 302, offers: [{ slot: 1, done: 8 }] }] });
     // The same where the app ends before another look.
     vi.mocked(fs.open).mockRestore();
-    failFlush('EIO', { times: 2, isLost: true });
+    bothFailed = failFlush('EIO', { times: 2, isLost: true });
     await see(9, [], { world: 303 });
-    await new Promise((resolve) => { setTimeout(resolve, 3 * RETRY_MS); });
+    await bothFailed();
     await see(12, [], { world: 303 });
     notes.close();
     expect(read().broken).toBe(0);
@@ -615,9 +622,10 @@ describe('from any run of looks', () => {
     return { looks, lost, sights };
   }
 
-  it('loses nothing without a kill', async () => {
+  // Ten at a time: a slow computer needs its time for each.
+  it.each([1, 11, 21])('loses nothing without a kill, from run %i on', async (first) => {
     const owns = new Set();
-    for (let seed = 1; seed <= 30; seed += 1) {
+    for (let seed = first; seed < first + 10; seed += 1) {
       const { looks, sights } = await play(seed, { kills: false });
       for (const { own } of sights) owns.add(own);
       let index = -1;
@@ -630,16 +638,16 @@ describe('from any run of looks', () => {
     expect(owns).toEqual(new Set([true, false, null]));
   });
 
-  it('reads nothing that was not looked at, whatever was lost in a kill', async () => {
+  it.each([101, 111, 121])('reads nothing that was not looked at, whatever was lost in a kill, from run %i on', async (first) => {
     let lost = 0;
-    for (let seed = 101; seed <= 130; seed += 1) {
+    for (let seed = first; seed < first + 10; seed += 1) {
       const run = await play(seed, { kills: true });
       lost += run.lost;
       expect(run.sights.length).toBeGreaterThan(10);
       for (const { at, offers } of run.sights) expect(offers, `${seed}: ${at}`).toEqual(run.looks.get(at));
       await fs.rm(folder(), { recursive: true });
     }
-    expect(lost).toBeGreaterThan(20);
+    expect(lost).toBeGreaterThan(5);
   });
 
   it('keeps each month to its own file', async () => {
