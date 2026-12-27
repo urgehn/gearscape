@@ -21,4 +21,3 @@ export function madeUpWorlds({ hardcore = [634], other = [345], unlisted = [999]
     signOf: (sight) => freshAt(sight?.now).signOf(sight),
   };
 }
-
