@@ -19,7 +19,7 @@
 //   market: null while the player has to say. life: counts the lives of a Hardcore character, from 1. last: the last proof of
 //   the market. watchedAt: when GearScape had watched the exchange for ten minutes in this period. Both null while there is none.
 // events: what changed the periods. was: the periods, lostAt and asked as they were before it, so that taking it back needs
-//   no reckoning; null where there is nothing to take back.
+//   no reckoning; null where there is nothing to take back. The first event of a file keeps them in any case (settle.js).
 // records: only what the player said of one record. period: the id of the period it is of, null for "not known". leftOut:
 //   since when it is left out. Each is there only where it was said. about: what the record was, by which it is found again
 //   when its id is gone. side, price, total and at are null for a record that has none of its own.
