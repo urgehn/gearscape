@@ -47,13 +47,17 @@ export async function writeSnapshot(dir, at, { rsn, skills, world = ORDINARY, re
 
 // now(): the clock of the computer. isWrong(): whether a server said that it is wrong. ranked(table, name): the experience of the
 // hiscores, { skill: xp }, null for a name they do not know. asked: every address that was asked for goes into it.
-// onSync, pickFile, writeFile: as assemble() takes them. values: what the wiki gave, by the name of the dataset.
+// onSync, pickFile, writeFile: as assemble() takes them. values: what the wiki gave, by the name of the dataset. history(id, timestep):
+// the prices of an item over time.
 // → what assemble() gives, with
 //   settings, sent: [{ event, payload }] of all the page was told
 //   ask(name, asked): the answer of the channel of that name, as CHANNELS of ipc.js has it
 //   look(): one look of the sync and those of the watch of the offers around it, and whatever they began
 //   quit(): the end of the app, in the order of the app itself
-export async function openApp({ dir, now, isWrong = () => false, worlds = madeUpWorlds(), ranked = () => null, asked = [], onSync, values = VALUES, pickFile = async () => null, writeFile = async () => {} }) {
+export async function openApp({
+  dir, now, isWrong = () => false, worlds = madeUpWorlds(), ranked = () => null, asked = [], onSync, values = VALUES, pickFile = async () => null, writeFile = async () => {},
+  history = async () => ({ timestep: null, points: [] }),
+}) {
   const settings = createSettings(path.join(dir, 'settings.json'));
   await settings.load();
   const load = (name) => async () => values[name] ?? Promise.reject(new Error('offline'));
@@ -73,7 +77,7 @@ export async function openApp({ dir, now, isWrong = () => false, worlds = madeUp
   const sent = [];
   const app = assemble({
     dir, app: '2.4.2-beta.16', clock: { now: () => (isWrong() ? null : now()), isWrong }, settings, tables: fx.tables(), datasets,
-    timeseries: { get: async () => ({ timestep: null, points: [] }), held: () => null },
+    timeseries: { get: history, held: () => null },
     pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' },
     hiscoresHttp: { getJson }, homedir: path.join(dir, 'home'), detectWindows: async () => ({ running: false, rsns: [] }),
     isUnlocked: () => true, emit: (event, payload) => sent.push({ event, payload }), worlds, now, onSync, pickFile, writeFile,

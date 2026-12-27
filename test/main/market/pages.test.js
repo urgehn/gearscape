@@ -23,13 +23,15 @@ const [WHIP, FURY, BOOTS, RING] = [4151, 6585, 11840, 6737];
 let dir;
 let app;
 let time;
+let history; // the prices of an item over time, as the wiki has them
 
 const open = async () => {
-  app = await openApp({ dir, now: () => time });
+  app = await openApp({ dir, now: () => time, history: (...asked) => history(...asked) });
 };
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-pages-'));
   time = T0;
+  history = vi.fn(async () => ({ timestep: '24h', points: [] }));
   await saveRunelite(dir, T0 - MIN, [[ID, NAME]]);
   await open();
 });
@@ -71,12 +73,19 @@ const api = new Proxy({}, {
 async function shows(view, given = {}) {
   const state = { ...given };
   let [data, markup] = [null, ''];
+  const patched = [];
   const reload = async () => {
     state.now = time;
     data = await view.load(api, state);
     markup = toString(view.render(data, state));
   };
   const focus = vi.fn((selector) => markup.includes(selector.slice(1, -1)));
+  // As in the window: what is written into an element that is not there any more goes nowhere.
+  const patch = (selector, safe) => {
+    const isThere = markup.includes(`id="${selector.slice(1)}"`);
+    if (isThere) patched.push(toString(safe));
+    return isThere;
+  };
   await reload();
   const buttons = () => [...markup.matchAll(/<button ([^>]*)>([^<]*)</g)].map(([, attributes, label]) => ({
     label, data: Object.fromEntries([...attributes.matchAll(/data-([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value])),
@@ -85,11 +94,13 @@ async function shows(view, given = {}) {
   return {
     labels,
     markup: () => markup,
+    reload,
+    patched,
     async clicks(label, action) {
       const found = buttons().filter((button) => button.label === label && button.data.action === action);
       expect(found.map(({ label: its }) => its), `"${label}" on ${view.id}`).toEqual([label]);
       const { action: _action, ...dataset } = found[0].data;
-      await view.actions[action]({ api, state, data, reload, focus, patch: () => true, seen: () => true, navigate: async () => {} }, dataset, { detail: 1, timeStamp: (time += SEC) });
+      await view.actions[action]({ api, state, data, reload, focus, patch, seen: () => true, navigate: async () => {} }, dataset, { detail: 1, timeStamp: (time += SEC) });
       expect(state.marketProblem ?? 'saved').toBe('saved');
     },
   };
@@ -184,6 +195,50 @@ describe('a market file that was lost', () => {
     await ofAccount.clicks('Take it back', 'market-undo');
     expect([await marketsOf(), await paid(), await earned()]).toEqual(aside);
     expect((await shows(bank)).markup()).toContain('GearScape lost');
+  });
+});
+
+describe('prices of the main game that are open', () => {
+  const PRICE = 1_234_567;
+  const series = { timestep: '24h', points: Array.from({ length: 30 }, (_, index) => ({ timestamp: (T0 - (30 - index) * DAY) / SEC, avgHighPrice: PRICE, avgLowPrice: PRICE, highPriceVolume: 9, lowPriceVolume: 9 })) };
+  const REASON = 'GearScape has no prices for Hardcore Worlds yet.';
+  const moves = () => app.ask('marketAnswer', { accountId: ID, market: 'hardcore', when: 'always' });
+
+  it('are gone from the page of an item of Bank once the character turns out to play elsewhere, also where they come late', async () => {
+    await looks(3);
+    await looks(3, { offers: [offer(2, 2)] });
+    history = vi.fn(async () => series);
+    const page = await shows(bank, { gear: 'abyssal whip' });
+    await page.clicks('6m', 'gear-range');
+    expect(page.patched.at(-1)).toContain('1.23M');
+    await page.reload();
+    expect(page.markup()).toContain('1.23M');
+
+    // Another period is asked for, and the answer comes when the page is that of a character on Hardcore Worlds.
+    let come;
+    history = vi.fn(() => new Promise((resolve) => { come = () => resolve(series); }));
+    const clicked = page.clicks('1y', 'gear-range');
+    await vi.waitFor(() => expect(history).toHaveBeenCalled());
+    expect(await moves()).toEqual({ ok: true });
+    await page.reload();
+    const before = page.patched.length;
+    come();
+    await clicked;
+    await page.reload();
+    expect(page.patched).toHaveLength(before);
+    expect(page.markup()).toContain(REASON);
+    expect(page.markup()).not.toContain('1.23M');
+    expect(page.markup()).not.toContain('gear-chart');
+  });
+
+  it('are not shown by an alert that was clicked after the character was found elsewhere', async () => {
+    await looks(3);
+    expect((await shows(geTrading, geTrading.opened(WHIP))).markup()).not.toContain(REASON);
+    expect(await moves()).toEqual({ ok: true });
+    const page = await shows(geTrading, geTrading.opened(WHIP));
+    expect(page.markup()).toContain(REASON);
+    expect(page.markup()).toContain('Abyssal whip');
+    expect(page.markup()).not.toMatch(/\d(\.\d+)?[KM]\b|\d,\d{3}/);
   });
 });
 

@@ -473,7 +473,7 @@ describe('an account outside the main game', () => {
   });
 
   it.each(ELSEWHERE)('has a page for each item, where a trade is written down, without a word of prices: %s', async (market) => {
-    const { desk, read } = world({ file: playsIn([market]) });
+    const { desk, read, asked } = world({ file: playsIn([market]) });
     expect(await desk.item(ID, 2)).toEqual({
       accountId: ID, item: { id: 2, name: 'Item 2', icon: '2.png', geLimit: 10_000, limitLeft: null }, prices: null, trade: null, verdict: null,
       noPrices: expect.objectContaining({ market }),
@@ -481,6 +481,11 @@ describe('an account outside the main game', () => {
     expect(await desk.item(ID, 77)).toBeNull();
     expect(await desk.search(ID, 'item 2')).toHaveLength(1);
     expect(new Set(read.mock.calls.flatMap(([names]) => names))).toEqual(new Set(['mapping']));
+    // One of the main game asks for the last day of the item here.
+    expect(asked()).toEqual([]);
+    const main = world();
+    await main.desk.item(ID, 2);
+    expect(main.asked()).toContain(2);
   });
 
   it('is refused after the wait for the list of items as before it', async () => {

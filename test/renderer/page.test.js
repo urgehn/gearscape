@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { EVENTS } from '../../src/main/ipc.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (file) => readFileSync(path.join(root, file), 'utf8');
@@ -107,12 +108,26 @@ describe('renderer modules', () => {
   it('takes the figures of the account before away when another one becomes active', () => {
     const code = codeOf('src/renderer/index.js');
     const follow = /function followAccount\(event, payload\) \{[\s\S]*?\n\}/.exec(code)?.[0] ?? '';
-    expect(follow).toMatch(/const does = afterAccountEvent\(\{ accountId: toldOf, viewId: store\.get\(\)\.view \}, event, payload\);[\s\S]*toldOf = payload\?\.activeId \?\? null/);
+    expect(follow).toMatch(/const shown = \{ accountId: toldOf, viewId: store\.get\(\)\.view, isChanging: loader\.shown\(\)\.state\?\.changing === true \};\s*const does = afterAccountEvent\(shown, event, payload\);[\s\S]*toldOf = payload\?\.activeId \?\? null/);
     expect(follow).toMatch(/if \(does === 'open'\) navigate\(store\.get\(\)\.view\)/);
     expect(follow).toMatch(/if \(does === 'reload'\) loader\.reloadSoon\(\)/);
     expect(code).toMatch(/api\.on\('account-changed', \(payload\) => \{[\s\S]{0,400}?followAccount\('account-changed', payload\);\s*\}\);/);
     // The account that is there at the start is not a change.
     expect(code).toMatch(/api\.accounts\.state\(\)\.then\(\(sync\) => \{[\s\S]{0,120}?toldOf \?\?= sync\?\.activeId \?\? null;/);
+  });
+
+  // A page that is left standing would show the prices of the main game for a character that turns out to play elsewhere.
+  it('follow the market of the account on screen', () => {
+    const code = codeOf('src/renderer/index.js');
+    expect(code).toMatch(/api\.on\('market-changed', \(payload\) => followAccount\('market-changed', payload\)\);/);
+  });
+
+  // Every event the main process sends to the page has somebody who listens, or it is sent for nothing.
+  it('listen to every event there is', () => {
+    const code = codeOf('src/renderer/index.js');
+    const heard = [...code.matchAll(/api\.on\('([\w-]+)'/g)].map(([, name]) => name);
+    const sent = Object.values(EVENTS).map((channel) => channel.replace(/^gs:event:/, ''));
+    expect(sent.filter((name) => !heard.includes(name))).toEqual([]);
   });
 
   it('carry no inline event handler in their markup', () => {

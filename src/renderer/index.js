@@ -248,7 +248,8 @@ let toldOf = null;
 
 // Follows an event about an account (afterAccountEvent): opens the view on screen anew, or loads it behind what stands there.
 function followAccount(event, payload) {
-  const does = afterAccountEvent({ accountId: toldOf, viewId: store.get().view }, event, payload);
+  const shown = { accountId: toldOf, viewId: store.get().view, isChanging: loader.shown().state?.changing === true };
+  const does = afterAccountEvent(shown, event, payload);
   if (event === 'account-changed') toldOf = payload?.activeId ?? null;
   if (does === 'open') navigate(store.get().view).catch((error) => console.error('The page could not be opened for another account:', error));
   if (does === 'reload') loader.reloadSoon();
@@ -732,6 +733,8 @@ async function start() {
     loadChip();
     followAccount('account-changed', payload);
   });
+  // Where an account plays, or only the question about it, is another one now (main/market/desk.js).
+  api.on('market-changed', (payload) => followAccount('market-changed', payload));
   api.on('slayer-task-changed', taskChanged);
   // The active account finished a quest, a diary tier or a Combat Achievement task: mark it with
   // the completion sound. Nothing on screen changes; the next sync reloads the views as ever.
