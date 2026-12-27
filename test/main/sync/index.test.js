@@ -759,12 +759,12 @@ describe('select', () => {
     const save = settings.set;
     vi.spyOn(settings, 'set').mockImplementation(async (patch) => {
       await save(patch);
-      throw new Error('ENOSPC: no space left on device');
+      throw Object.assign(new Error("ENOSPC: no space left on device, write 'C:\\GearScape\\settings.json'"), { code: 'ENOSPC' });
     });
 
     expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID });
     expect(await sync.select(IRON_ID)).toMatchObject({ activeId: IRON_ID, mode: 'manual' });
-    expect(errors).toHaveBeenCalledWith('Could not save settings:', 'ENOSPC: no space left on device');
+    expect(errors).toHaveBeenCalledWith('Could not save settings:', 'ENOSPC');
   });
 });
 

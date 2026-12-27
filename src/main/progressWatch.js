@@ -12,10 +12,10 @@
 // recovery look like a fresh completion.
 
 import { completionCounts, completionGains, nextBaseline } from '../shared/progress/completion.js';
+import { inLog } from './inLog.js';
 
 const EVENT = 'progress-completed';
 
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 // emit(event, payload): sends an event to the window. → { observe(account, syncState) }
 export function createProgressWatch({ emit }) {
@@ -45,7 +45,7 @@ export function createProgressWatch({ emit }) {
     try {
       emit(EVENT, { accountId: account.id, kinds });
     } catch (error) {
-      console.error('Completion was not delivered:', messageOf(error));
+      console.error('Completion was not delivered:', inLog(error));
       return;
     }
     // One line per event, for a log to read against. It names neither the account nor the counts.

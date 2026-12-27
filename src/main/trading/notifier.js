@@ -1,5 +1,7 @@
 // Shows a notification of the operating system and says whether it came through.
 
+import { inLog } from '../inLog.js';
+
 const WAIT_MS = 5000;
 
 // Notification: Electron's class. onClick({ itemId }): the player clicked one.
@@ -26,7 +28,7 @@ export function createNotifier({ Notification, icon, onClick, waitMs = WAIT_MS }
       };
       notification.on('show', () => settle(true));
       notification.on('failed', (_event, error) => {
-        console.error('A notification could not be shown:', error);
+        console.error('A notification could not be shown:', inLog(error));
         drop();
         settle(false);
       });

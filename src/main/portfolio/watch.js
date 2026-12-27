@@ -12,6 +12,7 @@ import { dayOf, isDay } from '../../shared/portfolio/days.js';
 import { ownSaveFrom, lacksSkill, sameSave } from '../../shared/portfolio/save.js';
 import { observe, setSave } from '../../shared/portfolio/use.js';
 import { AccountFileError } from '../accountFiles.js';
+import { inLog } from '../inLog.js';
 
 // Two snapshots further apart than this do not follow on each other: the player may have been away in between. The
 // plugin writes the file of one who stands still only every two minutes, a few seconds late.
@@ -133,7 +134,7 @@ export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () =
     try {
       await onSettled(...given);
     } catch (error) {
-      console.error('Whose save a snapshot is of was not passed on:', error?.code ?? error?.message);
+      console.error('Whose save a snapshot is of was not passed on:', inLog(error));
     }
   }
 

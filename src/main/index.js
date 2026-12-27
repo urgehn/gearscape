@@ -31,6 +31,7 @@ import { createExchangeNotes } from './exchange/notes.js';
 import { createExchangeWatch } from './exchange/watch.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
+import { inLog } from './inLog.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createPortfolioAlerts } from './portfolio/alerts.js';
@@ -252,7 +253,7 @@ async function loadOrCarryOn(what, load) {
   try {
     await load();
   } catch (error) {
-    console.error(`Could not load ${what}:`, error.code ?? error.message);
+    console.error(`Could not load ${what}:`, inLog(error));
   }
 }
 
@@ -558,7 +559,7 @@ function start() {
   app.whenReady().then(onReady).catch((error) => {
     // Without a window the process would stay behind, invisible, and hold the
     // single-instance lock, so the app could not be started again.
-    console.error('GearScape could not start:', error);
+    console.error('GearScape could not start:', app.isPackaged ? inLog(error) : error);
     if (smokeCheck) smokeCheck.problem(`main: startup failed: ${error.stack || error}`);
     else app.exit(1);
   });

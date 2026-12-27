@@ -16,6 +16,7 @@ import {
   removeDecision,
 } from '../../shared/playstyle/model.js';
 import { cleanTrading, cleanWatchEntry, mergeTrading } from '../../shared/trading/model.js';
+import { inLog } from '../inLog.js';
 import { readJson, writeJsonAtomic } from '../jsonFile.js';
 
 const RSN_PREFIX = 'rsn:';
@@ -186,7 +187,7 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
       try {
         listener(account);
       } catch (error) {
-        console.error('Account change listener failed:', error);
+        console.error('Account change listener failed:', inLog(error));
       }
     }
   }
@@ -218,7 +219,7 @@ export function createAccountStore(dir, { now = Date.now } = {}) {
       } catch (error) {
         // readJson answers null for a missing or damaged file; anything it throws is an I/O
         // fault such as a lock. One unreadable snapshot must not keep the app from starting.
-        console.error('Could not read an account file:', error.code ?? error.message);
+        console.error('Could not read an account file:', inLog(error));
       }
       if (!account) continue;
       const other = loaded.get(account.id);

@@ -76,6 +76,7 @@ import { buildTaskLookups, currentTask, isWildernessTask, resolveTask } from '..
 import { emptyLedger } from '../shared/trading/ledger.js';
 import { buildTravel, buildTravelShared, travelHint } from '../shared/travel/travel.js';
 import { buildUpgrades, earnInSteps, placesOf } from '../shared/upgrades/upgrades.js';
+import { inLog } from './inLog.js';
 import { createPortfolioDesk } from './portfolio/desk.js';
 import { createTradingDesk } from './trading/desk.js';
 
@@ -683,7 +684,7 @@ export function createEngines({
   // for selfCheck.
   function failure(key, error) {
     const message = messageOf(error);
-    console.error(`Could not build the boss row ${key}:`, message);
+    console.error(`Could not build the boss row ${key}:`, inLog(error));
     return { key, message };
   }
   const failureLine = ({ key, message }) => `${key}: the row could not be built: ${message}`;
@@ -873,7 +874,7 @@ export function createEngines({
       // A task whose entry cannot be built costs the task its setups, and the boss list
       // nothing: here it is read as a task without a tier. slayer() and the setup of the task
       // meet the same fault themselves, and reject with it.
-      task: taskFacts(account, shared, (error) => console.error('Could not read the Slayer task:', messageOf(error))),
+      task: taskFacts(account, shared, (error) => console.error('Could not read the Slayer task:', inLog(error))),
       kcOf: (key) => (shared.bosses.has(key) ? killCount(shared.bosses.get(key), account) : null),
       bosses: new Map(),
       stages: new Map(),
@@ -1386,7 +1387,7 @@ export function createEngines({
       const more = said.items.length - 1 + (said.more ?? 0);
       return reason('SKILL_GOAL', { skill: said.skill, level: said.level, goal: said.items[0], ...(more > 0 ? { more } : {}) });
     } catch (error) {
-      if (!saidSkillGoal) console.error('Could not work out the goal of a skill:', messageOf(error));
+      if (!saidSkillGoal) console.error('Could not work out the goal of a skill:', inLog(error));
       saidSkillGoal = true;
       return null;
     }
@@ -1426,7 +1427,7 @@ export function createEngines({
       if (stage?.activity) slayer = withProfile(stage, ctx, kept, current);
     } catch (error) {
       // The list goes on without it; the Slayer view says the same fault where it is opened.
-      console.error("Could not read the wiki's general Slayer setup for Upgrades:", messageOf(error));
+      console.error("Could not read the wiki's general Slayer setup for Upgrades:", inLog(error));
     }
     return placesOf(bosses, slayer);
   }
@@ -1473,7 +1474,7 @@ export function createEngines({
     try {
       made = await progressOf(account, await read(PROGRESS_READ));
     } catch (error) {
-      console.error('Could not read Next steps for Upgrades:', messageOf(error));
+      console.error('Could not read Next steps for Upgrades:', inLog(error));
     }
     if (built.upgradesShown?.view !== view || built.upgradesShown.made !== made) {
       const stepOf = made === null ? () => null : (goalId) => made.listed.get(goalId)?.group ?? null;
@@ -1615,7 +1616,7 @@ export function createEngines({
     } catch (error) {
       if (!loggedHints.has(activityId) && loggedHints.size < MAX_LOGGED_NAMES) {
         loggedHints.add(activityId);
-        console.error(`Could not work out the way to ${activityId}:`, messageOf(error));
+        console.error(`Could not work out the way to ${activityId}:`, inLog(error));
       }
       return null;
     }
@@ -1958,7 +1959,7 @@ export function createEngines({
     try {
       await sharedFor(await read(LIST_DATASETS));
     } catch (error) {
-      console.error('Could not prepare the boss data:', messageOf(error));
+      console.error('Could not prepare the boss data:', inLog(error));
     }
   }
 
@@ -2189,7 +2190,7 @@ export function createEngines({
       kept.made = { ...made, key: keyWith(made) };
       kept.failed = null;
     }, (error) => {
-      console.error('Could not work out where the gear is needed:', messageOf(error));
+      console.error('Could not work out where the gear is needed:', inLog(error));
       kept.failed = { key, at: now() };
     }).then(() => {
       kept.trying = null;

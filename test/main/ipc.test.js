@@ -621,6 +621,23 @@ const NO_ACCOUNT_IDS = [
   ['an object', { id: ID }],
 ];
 
+// Electron writes what a call failed with to the log, and the page can show it.
+describe('a call that fails', () => {
+  it('names no file, and so no account', async () => {
+    const { call, store } = setup();
+    const failure = Object.assign(new Error(`EBUSY: resource busy or locked, rename 'C:\\GearScape\\accounts\\${ID}.json'`), { code: 'EBUSY', path: ID });
+    store.setManual.mockRejectedValueOnce(failure);
+    const failed = await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } }).catch((error) => error);
+    expect([failed.message, failed.stack.includes(ID)]).toEqual(['EBUSY', false]);
+  });
+
+  it('says a mistake in the code as it is', async () => {
+    const { call, store } = setup();
+    store.setManual.mockRejectedValueOnce(new RangeError('a mistake'));
+    await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } })).rejects.toThrow(new RangeError('a mistake'));
+  });
+});
+
 describe('account:setManual', () => {
   it('applies the patch to the active account and returns it', async () => {
     const { call, store } = setup();

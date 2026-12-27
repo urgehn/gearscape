@@ -22,6 +22,7 @@
 
 import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
+import { inLog } from '../inLog.js';
 import { resolveActiveAccount } from './activeAccount.js';
 import { readExporterSnapshots } from './exporter.js';
 import { experienceOf, fetchHiscores, probeMode } from './hiscores.js';
@@ -141,18 +142,17 @@ export function createSync({
     try {
       emit(event, payload);
     } catch (error) {
-      console.error(`Sync event ${event} was not delivered:`, messageOf(error));
+      console.error(`Sync event ${event} was not delivered:`, inLog(error));
     }
   }
 
   // Never waited for, and never rejects: what follows an account from snapshot to snapshot can write
-  // files, and must neither break a cycle nor hold it up. The error of a file is logged by its code
-  // alone, because its message names the path.
+  // files, and must neither break a cycle nor hold it up.
   async function follow(account, snapshot, hiscores) {
     try {
       await onSnapshot(account, snapshot, { hiscores });
     } catch (error) {
-      console.error('A snapshot was not followed:', error?.code ?? messageOf(error));
+      console.error('A snapshot was not followed:', inLog(error));
     }
   }
 
@@ -176,7 +176,7 @@ export function createSync({
     try {
       await settings.set(patch);
     } catch (error) {
-      console.error('Could not save settings:', messageOf(error));
+      console.error('Could not save settings:', inLog(error));
     }
   }
 
@@ -547,7 +547,7 @@ export function createSync({
   function launch(onDemand) {
     running = cycle(onDemand)
       .catch((error) => {
-        console.error('Sync cycle failed:', messageOf(error));
+        console.error('Sync cycle failed:', inLog(error));
         return state();
       })
       .finally(() => {
@@ -602,7 +602,7 @@ export function createSync({
     if (!windowsSeen || !current.runelite.hasExporter) return null;
     checking = exporterCheck()
       .catch((error) => {
-        console.error('Exporter check failed:', messageOf(error));
+        console.error('Exporter check failed:', inLog(error));
       })
       .finally(() => {
         checking = null;
@@ -772,7 +772,7 @@ export function createSync({
         try {
           await applyToStore(partial);
         } catch (error) {
-          console.error('Could not make an account shown again anew:', error.code ?? messageOf(error));
+          console.error('Could not make an account shown again anew:', inLog(error));
         }
       }
       const answer = await settle();
@@ -789,7 +789,7 @@ export function createSync({
     try {
       await store.remove(id);
     } catch (error) {
-      console.error('Could not delete the snapshot of a removed account:', error.code ?? messageOf(error));
+      console.error('Could not delete the snapshot of a removed account:', inLog(error));
     }
     for (const name of names) snapshotOrder.forget(name);
     lookups.delete(id);
