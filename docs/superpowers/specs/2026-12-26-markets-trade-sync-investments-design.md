@@ -168,6 +168,7 @@ New folder `ge-notes`, one file per account and month, `<account>.<yyyy-mm>.json
 - a whole line at the first sight of a session, of a world or of a file, and every hour: every filled slot, the account's number, the world, whether the player was on the surface of the map, the total experience;
 - a change: the slots that changed and those that became empty, with the time of the snapshot before, so that a fill lies between two known times;
 - every ten minutes without a change, and at the end of a session: that GearScape was still watching;
+- once after each login or change of world: that the player was seen on the surface of the map, when they first are;
 - whose save it was taken for, once that is settled, and by whom: the hiscores, a guess, or the player.
 
 Each line holds only what a later reading needs. The account's number: whose offers they are, since one player's lines can lie under two names and a file's name does not tell every account apart. The world and the surface: which market an offer was in, since Death's Office is shared by both. The total experience: another save, or a character that began again, on the same world. The name (but for an account that has no number yet), the experience in each skill and the position itself are not needed for that and are left out.

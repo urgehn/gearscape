@@ -64,25 +64,27 @@ Two critics argued the first version of this plan. What they found is worked in;
 **Rule.** A finished or cancelled offer that was closed is the same one when it stands in its slot again with the same item, side, price, total and numbers at most `BLANK_MS = 30_000` after it was closed, and all of this holds:
 - it was closed while the whole exchange looked empty, or before this run began;
 - its slot was not seen filled since;
+- the other slots had not all come back without it: two looks in a row that show the same slots filled, and its own empty, say that it was collected;
 - something says that the slots only looked empty. Either the first look at the empty exchange was the first after a login, a change of world, another save or a start of GearScape, or the look that shows the offer again is. Or an offer that was running with something done vanished with it and stands there again now, at the same price and total and with as much done.
 
-Slots that were seen empty before a login were emptied in sight, so a login after that says nothing.
+Slots that were seen empty before a login were emptied in sight, so a login after that says nothing, unless the look that shows the offer again is itself the first after it.
 
 In every other case it is a new one, as before. The rule for running offers stays.
 
-**What stays wrong in Bank.** In each course below two different things make the very same snapshots, and the plugin's file has no sign that tells them apart: it names no login, and it writes nothing while the player is logged out. Bank takes the likelier one. The figures are the ones of the tests ("is wrong, and the notes are not" in `test/main/portfolio/watch.test.js`): 10 whips at 2M each in slot 1, times in seconds.
+**What stays wrong in Bank.** In each course below two different things show the very same Grand Exchange slots, which is all that Bank's rule looks at. The file names no login, and none is written while the player is logged out. Bank takes the likelier one. The figures are the ones of the tests ("is wrong, and the notes are not" in `test/main/portfolio/watch.test.js`): 10 whips at 2M each in slot 0, times in seconds.
 
 | | Steps | What Bank shows | Before this release |
 |---|---|---|---|
-| 1 | Buy 10 and leave them uncollected, with no other offer that has something done. Log out and in again on the same world within 150 seconds. The plugin writes two files with empty slots (20, 23) before the offer shows again (26). | 20 bought | the same |
-| 2 | As 1, but with another offer that shows at once, while the slot of the whips stays empty for two files. | 20 bought | the same |
-| 3 | Buy 10 and leave them uncollected. Collect them on mobile. Log in, on another world or after 150 seconds: the slots are seen empty (20, 23). Order 10 again at the same price and total and get them for the same gp at once, within 30 seconds of the second empty look (45). | 10 bought, 20 were | 20 |
-| 4 | Buy 10, with a half-filled offer beside them. It fills, both are collected, and both are ordered again as they were within 30 seconds, and the second has as much done as before at the first look. | 10 bought, 20 were | 20 |
-| 5 | Buy 10, collect, and order the same 10 again and get them for the same gp, so fast that one file alone shows the slot empty. | 10 bought, 20 were | the same |
+| 1 | Buy 10 and leave them uncollected, with no other offer that is still running and has something done. Log out and in again on the same world within 150 seconds. The plugin writes two files with empty slots (20, 23) before the offer shows again (26). | 20 bought. A second finished offer beside it is counted twice too | the same |
+| 2 | As 1, but with another offer that shows at once, while the slot of the whips stays empty for one file or more. | 20 bought | the same |
+| 3 | Buy 10 and leave them uncollected. Collect them where GearScape does not see it: on mobile, while GearScape is closed, or just before a change of world. The first looks after that show empty slots (20, 23). Order 10 again at the same price and total and get them for the same gp at once, within 30 seconds of the second empty look (45). | 10 bought, 20 were | 20 |
+| 4 | Buy 10 and collect them in sight (5, 8). Order the same 10 again and get them, and change world or start GearScape anew before the next file, which shows them within 30 seconds of the second empty look (20). | 10 bought, 20 were | 20 |
+| 5 | Buy 10, with a half-filled offer beside them (4 of 10). It fills, both are collected, and both are ordered again as they were within 30 seconds, and the second has as much done as before at the first look. | 10 bought, 20 were, and 4 of the second item, 14 were | 20, and 4 of the second item |
+| 6 | Buy 10, collect, and order the same 10 again and get them for the same gp, so fast that one file alone shows the slot empty. | 10 bought, 20 were | the same |
 
-- **Consequence.** One offer too many or too few in the purchases or sales of one item in Bank, and with it "You paid", "Since bought" and "Earned by selling" of that item. How many the player owns comes from the bank itself and stays right. For courses 1 and 2 the player presses "Leave out" at the offer on the item's page, for 3 to 5 they write the purchase down there.
-- **How often.** Courses 3 and 4 are the price of counting a login right. In 54,000 random courses the offers counted twice after a login fell from 241 to 113 and from 299 to 147, and those counted too few rose from 118 to 130 and from 120 to 134.
-- **Why the notes are not touched.** They match nothing. They write down what stood in the slots at each look, the empty ones too, and Bank's rule is not in that code (a test holds them apart). The tests above read the notes of all these courses back and get each look as it was. Release 3 works the trades out from the notes with its own rules, and can mend what Bank got wrong here where RuneLite's history has the offer.
+- **Consequence.** One offer too many or too few in the purchases or sales of the items concerned in Bank, and with it their "You paid", "Since bought" and "Earned by selling". How many the player owns comes from the bank itself and stays right. For courses 1 and 2 the player presses "Leave out" at the offer on the item's page. For 3 to 6 they write the purchase down there, and then press "Count separately" at the offer GearScape saw, since a typed purchase at the same price is taken for that one. Help says so.
+- **How often.** Courses 3 to 5 are the price of counting a login right. In 30,000 random courses with logins, those with something counted twice fell from 540 to 261, and those with something counted too few rose from 238 to 260. In 12,000 with restarts, Leagues and failed writes too: from 199 to 55, and from 544 to 565. In 12,000 without a login: none twice, and 133 too few in both.
+- **Why the notes are not touched.** They match nothing. They write down what stood in the slots at each look, the empty ones too, and Bank's rule is not in that code (a test holds them apart). The tests above read the notes of all these courses back and get each look as it was. Release 3 works the trades out from the notes by the same rule (design 6.2, rule 4). Release 4, which reads RuneLite's own history, can mend it for main accounts where that history has the offer.
 
 - [x] **Step 1: failing tests** (times in seconds)
   - book: finished, closed, the same again 3 s later where it may still stand there: one offer, `inSlot: true`, `closedAt: null`. The same for a cancelled one with 4 of 10. Without that answer: two.
@@ -115,11 +117,11 @@ In every other case it is a new one, as before. The rule for running offers stay
 {"n":2,"from":…,"own":true,"by":"player"}
 ```
 
-- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the world or the month changes, after a gap of more than 150 s, when the clock went back, when the experience is less than it was, when the file is gone, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
+- **A whole line** stands by itself. It comes at the start of a run, whenever the id, the world or the month changes, after a gap of more than 150 s, when the clock went back, when the experience is less than it was, when the file is gone, when a drive said twice that it lost the lines before, and when the last one is `WHOLE_MS` old. So a line that is lost costs an hour at most.
 - **A change** goes on with it: `n` counts up by one. `slots`: every slot that is new or changed. `gone`: the slots that are empty now. Either is left out when empty. A line with neither says that GearScape was still looking; it comes when the last line with a time is `STILL_MS` old, and at the end of a run.
 - **An answer** says whose save it was. It holds for the whole stay: from when the player came to that world, over whole lines that only repeat, until they leave it or the experience falls. It names its stay by `from`: after a write that failed half way the same lines are there twice, and it then stands behind the next stay. It is written when `own` changes, or when the hiscores or the player confirm a guess. The next whole line of the same stay carries it. `from` in a whole line says when the stay began, so that the reader knows how far back an answer reaches. An answer about a time before the stay is passed over, and so is `own: null`.
 - `last`: the time of the look before in this run, also when it does not follow. So what filled lies between `last` and `at`.
-- Two unknown worlds count as the same one. More experience, or going indoors, is no news by itself. Experience that is known for the first time in a stay gives a change without slots.
+- Two unknown worlds count as the same one. More experience, or going indoors, is no news by itself. Experience that is known for the first time in a stay gives a change without slots, and so does the first look on the surface of the map: it is what proves the market.
 - A time that is no whole number, or is outside 2013 to 9999, gives no line and changes nothing.
 - Whose save it was: a guess never stands against what the hiscores or the player said of the same stay, whichever line comes first.
 - Reading: empty lines are nothing. A line seen before, letter for letter, gives no second sight; where its `n` is the next one, or it is a whole line, the reader goes on from it. A line that is no JSON, or lacks what it needs, or a whole line of a newer version, counts as broken. A line whose `n` is not the next one counts as broken, and so does every one after it until a whole line.
@@ -185,11 +187,11 @@ In every other case it is a new one, as before. The rule for running offers stay
 Both README and Help say, in the same words:
 - read: "For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that's on the surface.";
 - a fourth folder, `ge-notes`: every offer it saw in the Grand Exchange slots with the times, the world, whether that was on the surface, the total experience, the number RuneLite gives the account (the name until that is known), the version, whose save it was taken for, and what the world, the surface and the experience are for;
-- it writes the same down without an offer: at the start and the end of GearScape, at a change of world and about every ten minutes, in a League too, and with the days turned off;
+- it writes the same down without an offer: at the start and the end of GearScape, at a login or a change of world, at the first look on the surface there and about every ten minutes, in a League too, and with the days turned off;
 - "Nothing in GearScape uses these notes yet. A later version may use them for your trades.";
 - an account has one or more files there for each month, named after that number or name, without a .bak file;
 - how long: until the player deletes them, without a limit. How much: about 1 KB for an hour with nothing new, about 150 bytes for a change, about 1 MB a month for three hours a day with a change every minute. Measured with the app's own code, and a test holds the first two;
-- how to stop them ("Grand Exchange" in the plugin's settings, which stops Bank from seeing purchases too) and how to delete them.
+- how to stop them ("Grand Exchange" in the plugin's settings, which stops Bank from seeing purchases and sales too, and holds for an account once it has logged in again) and how to delete them.
 
 `REMOVE_NOTE` names the Grand Exchange offers GearScape saw among what stays on the computer.
 
@@ -218,7 +220,7 @@ Both README and Help say, in the same words:
 
 Release notes:
 - "GearScape now keeps notes of every offer it sees in your Grand Exchange slots, not just gear. Nothing uses them yet: a later version may use them for your trades. They stay on your computer."
-- "Fixed a finished offer that could be counted twice in Bank after you logged in."
+- "Fixed most cases where Bank counted a finished offer twice after you logged in."
 - "GearScape also finds the Account Data Exporter's files in RuneLite's new plugin folder."
 
 ## What the review of the branch changed
@@ -249,7 +251,16 @@ Five fresh reviewers went over the mendings. Nothing blocked the release. Five f
 The owner asked for as little about the player as a later reading needs, and for nothing of it in a log.
 
 - The experience in each skill and the name are gone from the lines, and of the position only "on the surface or not" is kept. World, total experience and account number stay, for the reasons in section 6.1 of the design. No released version has written the longer lines, so the format is still version 1.
-- Every error the app writes to its output goes through `src/main/inLog.js`: a file error gives its code alone, since its message names the folder of the user and the account. A test looks at every such line. The same goes for a call from the page that fails, because Electron writes that out by itself.
+- Every error the app writes to its output goes through `src/main/inLog.js`: a file error gives its code alone, since its message names the folder of the user and the account, and any other text is cut where a path begins. A test looks at every such line. The same goes for what electron-updater writes, and for a call from the page that fails, because Electron writes that out by itself.
+
+Three more reviewers looked at these changes, and three tried to refute them. Nothing blocked the release. Of fourteen findings eleven held and are mended, tests first where it was code. Three were no faults of this change, and for two of those, both about the output, it was mended all the same.
+
+- A stay could be seen on the surface for minutes without a line that said so. That is the only proof of its market, so the first such look has a line now.
+- A drive that lost the same line twice let the next one go on from a line that was not there, in the wrong world. A whole line follows now.
+- A purchase right after a login was lost although file after file showed its slot empty beside another offer. beta.14 counted it.
+- The way to add a purchase that Bank missed did not work as written. The table above left out two courses, and some of its steps were not exact.
+- README and Help did not say that a login writes a line, that the plugin's switch stops sales too, and that it holds for an account only after its next login.
+- The updater and electron-updater wrote the user's folder to the output. That was so before, and is mended with the rest.
 
 ## What the critics changed
 

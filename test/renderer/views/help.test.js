@@ -18,14 +18,16 @@ const IN_THE_NOTES = [
   'every offer GearScape saw in your Grand Exchange slots, for any item, and when',
   "your world, whether you were on the surface of the map, your total experience, the number RuneLite gives your account (your name until that's known), GearScape's version, and whether it took the save for your own and what told it so",
   'The world and the map tell which market an offer was in, because Hardcore Worlds have their own. The experience tells another save from yours',
-  'It writes the same down without an offer too: when GearScape starts or closes, when you change worlds, and about every ten minutes, in a League too, and with the days turned off',
+  'It writes the same down without an offer too: when GearScape starts or closes, when you log in or change worlds, when you first come to the surface there, and about every ten minutes, in a League too, and with the days turned off',
   'Nothing in GearScape uses these notes yet. A later version may use them for your trades', 'one or more files for each month, named after that number or name, and no .bak file',
   // How much: held to by the tests of the notes (test/shared/exchange/notes.test.js).
   "They stay until you delete them, and there's no limit", 'about 1 KB for an hour with nothing new, and about 150 bytes for each change', 'Three hours of trading a day, with a change every minute, come to about 1 MB a month',
-  'To stop them, turn off "Grand Exchange" in the settings of Account Data Exporter. Bank then stops seeing what you buy too',
+  'To stop them, turn off "Grand Exchange" in the settings of Account Data Exporter. Bank then stops seeing what you buy and sell too',
+  "Then log in to each account once: until you do, GearScape notes that account's last offers again each time it starts, also after you deleted the notes",
 ];
 const THE_MAP = 'For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that\'s on the surface';
 const TO_DELETE = ['close GearScape', "an account's files in it and the .bak files beside them", 'Removing an account in GearScape leaves these files'];
+const COUNT_APART = 'Add what\'s missing yourself. If it\'s then counted as one with the offer GearScape saw, press "Count separately" beside that offer';
 const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
 // The answer to a question, as it is read.
 const answerTo = (markup, question) => {
@@ -35,6 +37,10 @@ const answerTo = (markup, question) => {
 
 describe('the Help view', () => {
   const markup = toString(help.render(null, { now: 0 }));
+
+  it('says how to add what Bank missed', () => {
+    expect(answerTo(markup, 'How does GearScape know what I paid?')).toContain(COUNT_APART);
+  });
 
   it('is a static view that needs no data', async () => {
     expect(help.id).toBe('help');
