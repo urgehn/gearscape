@@ -5,6 +5,9 @@
 // show and lays out the list. The main process sends the ranked rows (engines.geTrading), and the order is
 // the engine's unless another is chosen: nothing is ever ordered by the spread. A row can be watched (the
 // star) and opened for its price chart, which is asked for then and dropped when the row is closed.
+//
+// The prices are those of the main game. A character that plays elsewhere, or of whom that is not known, has why there are none
+// in their place, and under it the trades it wrote down with a way to write down more: no tabs, no list and no alerts.
 import '../styles/blocks.css';
 import '../styles/ge-trading.css';
 import { formatAge, formatNumber } from '../../shared/format.js';
@@ -13,6 +16,8 @@ import { RISK_TOLERANCES, TRADING_DEFAULTS, readTradingPrefs } from '../../share
 import { emptyState } from '../components/emptyState.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { marketQuestion } from '../components/market/question.js';
 import { priceChart } from '../components/priceChart.js';
 import { alertSettings } from '../components/trading/alertSettings.js';
 import { bestTrade, itemPage } from '../components/trading/bestTrade.js';
@@ -31,7 +36,7 @@ export const ROWS_SHOWN = 50;
 // How often load() asks while the active account changes under it.
 const ASKS = 3;
 // What load() ties to the account.
-const ACCOUNT_FIELDS = ['watchedOnly', 'tradingSearch', 'chart', ...TRADE_FIELDS];
+const ACCOUNT_FIELDS = ['watchedOnly', 'tradingSearch', 'chart', ...TRADE_FIELDS, ...MARKET_FIELDS];
 // The periods of a price chart (the lookbacks of geTrading.series), and the one a chart opens with.
 const RANGES = Object.freeze(['6h', '24h', '7d', '30d', '6m', '1y']);
 const FIRST_RANGE = '24h';
@@ -281,9 +286,20 @@ function body(data, state) {
   return findTrades(data, state);
 }
 
-function assistant(data, state) {
+// An account that may not see what it wrote down has nothing but the reason: nobody is sent to buy what they then cannot use.
+const isShut = (data) => data.noPrices !== undefined && data.trades?.locked === true;
+
+function withoutPrices(data, state) {
+  if (isShut(data)) return '';
+  const trade = openTradeOf(data, state);
+  if (data.picked !== undefined) return itemPage(data, state);
+  return trade === undefined ? myTrades(data.trades, state) : tradePage(trade, state);
+}
+
+// market: what came of an answer to where the character plays, '' where nothing is said of it.
+function assistant(data, state, market) {
   const introduced = showsIntro(data, state);
-  return html`<div class="stack getrade"><div class="getrade-top">${tabsBar(data, state)}${introduced ? '' : button('trading-intro-open', 'How it works', { small: true })}</div>${introduced ? intro() : ''}${body(data, state)}</div>`;
+  return html`<div class="stack getrade">${market}<div class="getrade-top">${tabsBar(data, state)}${introduced ? '' : button('trading-intro-open', 'How it works', { small: true })}</div>${introduced ? intro() : ''}${body(data, state)}</div>`;
 }
 
 // --- The view -----------------------------------------------------------------------------------
@@ -298,13 +314,13 @@ async function markMissingData(api, answer) {
 }
 
 // The recorded trades, with the one that is open whatever item the history is narrowed to. Where nothing is
-// left of that item, all of them.
+// left of that item in the history, or there is none to be narrowed, all of them.
 async function tradesFor(api, state) {
   const { openTrade, tradesItem } = state;
   const ask = (itemId) => api.geTrading.trades({ itemId: itemId ?? null, all: state.tradesAll === true, tradeId: openTrade ?? null });
   let trades = await ask(tradesItem);
   if (!Array.isArray(trades?.open)) return trades;
-  if (tradesItem !== undefined && state.tradesItem === tradesItem && !trades.statistics.items.some(({ itemId }) => itemId === tradesItem)) {
+  if (tradesItem !== undefined && state.tradesItem === tradesItem && !trades.statistics?.items.some(({ itemId }) => itemId === tradesItem)) {
     delete state.tradesItem;
     trades = await ask();
   }
@@ -315,14 +331,21 @@ async function tradesFor(api, state) {
 }
 
 // What the page on screen needs beside the list: the recorded trades, and the item that was picked. The
-// answer itself where it needs neither, or the account may have neither.
+// answer itself where it needs neither, or the account may have neither. Without prices the trades are the page.
 async function withPages(api, state, answer) {
   if (!isRecord(answer) || answer.locked === true || answer.ironman === true) return answer;
   const [trades, picked] = await Promise.all([
-    tabOf(state) === 'mine' || state.openTrade !== undefined ? tradesFor(api, state) : undefined,
+    tabOf(state) === 'mine' || state.openTrade !== undefined || answer.noPrices !== undefined ? tradesFor(api, state) : undefined,
     state.picked === undefined ? undefined : api.geTrading.item({ itemId: state.picked }),
   ]);
   return trades === undefined && picked === undefined ? answer : { ...answer, ...(trades === undefined ? {} : { trades }), ...(picked === undefined ? {} : { picked: isRecord(picked) && isRecord(picked.item) ? picked : null }) };
+}
+
+// Whether one part of an answer has prices and another has none, as where the market changed while they were asked for. A part
+// that is refused or could not be read says nothing of that.
+function isMixed(data) {
+  const parts = [data, data?.trades, data?.picked].filter((part) => isRecord(part) && ['locked', 'ironman', 'error'].every((field) => part[field] === undefined));
+  return new Set(parts.map(({ noPrices = null }) => noPrices === null)).size > 1;
 }
 
 // Opens the chart of a row: shows it as loading, asks for the series and draws it. `request` stands
@@ -379,7 +402,7 @@ const view = {
 
   // What its entry of the navigation leads to: the best trade, with nothing open over it.
   home() {
-    return { tradingTab: undefined, ...closedPages() };
+    return { tradingTab: undefined, ...closedPages(), ...closedMarket() };
   },
 
   // What a trade alert that was clicked merges into its state: the page of its item. The test alert is about
@@ -390,7 +413,7 @@ const view = {
 
   // The item or the trade that is open, with the way back.
   crumb(data, state) {
-    if (!isRecord(data) || data.locked === true || data.ironman === true) return null;
+    if (!isRecord(data) || data.locked === true || data.ironman === true || isShut(data)) return null;
     const label = data.picked !== undefined ? data.picked?.item.name ?? 'Item' : openTradeOf(data, state)?.name;
     return label === undefined ? null : { label, back: 'trading-back' };
   },
@@ -398,7 +421,8 @@ const view = {
   // Resolves to what geTrading.get() answers, null while no account is active. The answer names no
   // account, so the active one is read before and after: where it changed, the list is asked again.
   // While the recorded trades or one item are on screen: the same with `trades`, what geTrading.trades()
-  // answers, and `picked`, what geTrading.item() does (null where it knows nothing of the item).
+  // answers, and `picked`, what geTrading.item() does (null where it knows nothing of the item). For an account without prices:
+  // { noPrices, trades, picked? }, noPrices being what the page is told of its market (a MarketView).
   async load(api, state) {
     const seen = changesSeen(state);
     let answer = null;
@@ -417,23 +441,29 @@ const view = {
     // A row that is no longer listed is not open. A pause lists none, and its rows come back.
     const pausedHere = isRecord(answer?.averages) && isPaused(answer);
     if (state.chart !== undefined && !pausedHere && !rowsOfData(answer).some((row) => row.id === state.chart.id)) delete state.chart;
-    const data = await withPages(api, state, await markMissingData(api, answer));
+    let data = await withPages(api, state, await markMissingData(api, answer));
+    for (let asked = 1; asked < ASKS && isMixed(data); asked += 1) data = await withPages(api, state, await markMissingData(api, await api.geTrading.get()));
     return isRecord(data) && seen.tradeChanges !== undefined ? { ...data, ...seen } : data;
   },
 
   // state: { now, accountId?, tradingSearch?, tradingSort?, watchedOnly?, filterDraft?, chart?: { id, lookback, series? },
   //          tradingTab?, picked?: item id, openTrade?: trade id, tradeProblem?: code, askDelete?: trade id,
-  //          fillDrafts?: { [trade id]: { buy?, sell? } }, tradesItem?, tradesAll?, tradesFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen? }
+  //          fillDrafts?: { [trade id]: { buy?, sell? } }, tradesItem?, tradesAll?, tradesFrom?, elsewhereFrom?, anyItem?, anyFound?, alertDraft?, alertTest?, introOpen?,
+  //          marketOpen?, marketPick?, marketProblem? }
   render(data, state) {
     if (!isRecord(data)) return connectPointer(NO_ACCOUNT_TEXT);
     // A limit of the account, not a lock: no word of buying.
     if (data.ironman === true) return html`<div class="stack getrade">${emptyState(IRONMAN_TITLE, IRONMAN_TEXT)}</div>`;
-    if (data.locked === true) return unlockNudge('GE Trading');
-    return assistant(data, state);
+    // An answer to the question can bring the prices, and what came of it is said then too.
+    const market = marketQuestion(data.noPrices, state);
+    if (data.locked === true) return html`${market}${unlockNudge('GE Trading')}`;
+    if (data.noPrices !== undefined) return html`<div class="stack getrade">${market}${withoutPrices(data, state)}</div>`;
+    return assistant(data, state, market);
   },
 
   actions: {
     ...TRADE_ACTIONS,
+    ...QUESTION_ACTIONS,
 
     // Watches the item of a row, or stops watching it. The row and the controls are written anew.
     async 'trading-star'(ctx, dataset) {

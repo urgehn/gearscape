@@ -565,7 +565,7 @@ describe('an account that played elsewhere before', () => {
     expect(item).toMatchObject({ noPrices: null, item: { limitLeft: 10_000 }, verdict: { good: true } });
   });
 
-  it('has the open ones first and then the newest, the last fifty finished ones, or those of one item', async () => {
+  it('has the open ones first and then the newest, the last fifty finished ones, whatever item the history is narrowed to', async () => {
     let ledger = emptyLedger();
     for (let i = 0; i < 60; i += 1) ledger = trade(ledger, `f${i}`, { at: MOVED - HOUR - (60 - i) * MINUTE, itemId: 1 + (i % 2), sell: 1100 });
     ledger = trade(trade(ledger, 'o1', { at: MOVED - 5 * HOUR }), 'o2', { at: MOVED - 4 * HOUR, itemId: 2 });
@@ -575,7 +575,8 @@ describe('an account that played elsewhere before', () => {
     expect(await ids()).toHaveLength(52);
     expect(await ids({ all: true })).toHaveLength(62);
     expect(await desk.trades(ID)).toMatchObject({ elsewhereCount: 62, finishedCount: 0 });
-    expect(await ids({ itemId: 2 })).toHaveLength(32);
+    expect(await ids({ itemId: 2 })).toEqual(await ids());
+    expect(await desk.trades(ID, { itemId: 2 })).toMatchObject({ elsewhereCount: 62 });
     // The one that is open on the page is there in any case.
     expect(await ids({ tradeId: 'f0' })).toContain('f0');
     expect(await ids({ tradeId: 'f59' })).toHaveLength(52);

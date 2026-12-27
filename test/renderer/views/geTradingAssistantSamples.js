@@ -1,7 +1,7 @@
 // The GE Trading view around its list, for the tests that read every view: answers of the real desk over
 // invented prices, with the trades and the item a page asks for, and the states that open each page.
 import { addFill, emptyLedger, startTrade } from '../../../src/shared/trading/ledger.js';
-import { ID, holding, specs, world } from '../../main/trading/world.js';
+import { ID, holding, playsIn, specs, world } from '../../main/trading/world.js';
 import { HOUR, NOW } from './samples.js';
 
 // More finished trades than are listed at first, and an open one that is partly sold.
@@ -28,7 +28,14 @@ async function answer(options, { other = {}, itemId = 1 } = {}) {
 const { picked, ...full } = await answer({ items: specs(6), ledger: longHistory() }, { other: { tradingIntroSeen: true } });
 const { picked: _none, ...first } = await answer({ items: specs(2) });
 
-export const ASSISTANT_SAMPLES = [full, first, { ...full, picked }, { ...full, picked: null }];
+// A main that played elsewhere before, and characters without prices: with their trades, on the page of an item, locked, and asked.
+const { picked: _own, ...moved } = await answer({ items: specs(2), ledger: longHistory(), file: playsIn(['hardcore'], ['main', NOW - 60 * HOUR]) });
+const { picked: bare, ...hardcore } = await answer({ items: specs(2), ledger: longHistory(), file: playsIn(['hardcore']) });
+const { picked: _shut, ...shut } = await answer({ items: specs(2), unlocked: false, file: playsIn(['hardcore']) });
+const { picked: _new, ...waiting } = await answer({ items: specs(2), file: playsIn([null]) });
+const asked = { ...waiting, noPrices: { ...waiting.noPrices, ask: 'now' } };
+
+export const ASSISTANT_SAMPLES = [full, first, { ...full, picked }, { ...full, picked: null }, moved, hardcore, { ...hardcore, picked: bare }, shut, waiting, asked];
 export const ASSISTANT_STATES = [
   { tradingTab: 'mine', anyItem: 'item', anyFound: [{ id: 1, name: 'Item 1', icon: 'Item 1.png' }] },
   { tradingTab: 'alerts', alertTest: 'shown' },

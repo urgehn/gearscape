@@ -1,9 +1,11 @@
 // The recorded trades: what was earned, what is only on paper, what is tied up, each kept apart; then the
-// open trades, the finished ones and every item traded. All of it comes from what the player wrote down.
+// open trades, the finished ones and every item traded. All of it comes from what the player wrote down. The trades outside the
+// main game stand under them, in no sum (elsewhere.js), and are all there is for a character without prices.
 import { formatAge, formatNumber } from '../../../shared/format.js';
 import { html } from '../../html.js';
 import { emptyState } from '../emptyState.js';
 import { itemIcon } from '../itemIcon.js';
+import { elsewhereTrades } from './elsewhere.js';
 import { button, exact, gp, percent, problem, signed, stat, toneOf } from './parts.js';
 
 const profitStat = (label, value, sub) => stat(label, signed(value), sub, toneOf(value));
@@ -15,9 +17,12 @@ export const foundItems = (found, typed) => {
   return html`<ul class="getrade-found">${found.map((item) => html`<li><button type="button" class="btn getrade-found-item" id="trading-found-${item.id}" data-action="trading-pick" data-item="${item.id}">${itemIcon({ name: item.name, image: item.icon })}${item.name}</button></li>`)}</ul>`;
 };
 
-const anyItem = (state) => html`<section class="card getrade-any"><h2 class="card-title">Trading something else?</h2><p class="getrade-hint">Look up any item, see whether it is a good trade, and record it.</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
+const ANY_ITEM = ['Trading something else?', 'Look up any item, see whether it is a good trade, and record it.'];
+const ANY_ITEM_BARE = ['Write down a trade', 'Look up the item you trade.'];
+const anyItem = (state, [title, text] = ANY_ITEM) => html`<section class="card getrade-any"><h2 class="card-title">${title}</h2><p class="getrade-hint">${text}</p><input type="search" class="input-full" id="trading-any" data-input="trading-any" placeholder="Search all items by name" aria-label="Search all items by name" autocomplete="off" spellcheck="false" value="${state.anyItem ?? ''}"><div id="trading-found">${foundItems(state.anyFound, state.anyItem)}</div></section>`;
 
-function totals({ realized, completed, open, winRate, averageProfit, spentAll, tiedUp, unrealized, unpriced }) {
+// isAll: whether these are all the trades that were written down.
+function totals({ realized, completed, open, winRate, averageProfit, spentAll, tiedUp, unrealized, unpriced }, isAll) {
   const paper = unrealized === null
     ? stat('On paper', 'Unknown', `${unpriced === 1 ? 'One open trade has' : `${formatNumber(unpriced)} open trades have`} no current price`)
     : profitStat('On paper', unrealized, 'Not earned until it is sold');
@@ -25,7 +30,7 @@ function totals({ realized, completed, open, winRate, averageProfit, spentAll, t
     profitStat('Today', realized.today, 'From what you sold today'),
     profitStat('Last 7 days', realized.week, 'From what you sold'),
     profitStat('Last 30 days', realized.month, 'From what you sold'),
-    profitStat('Since the start', realized.all, 'All you have recorded'),
+    profitStat('Since the start', realized.all, isAll ? 'All you have recorded' : 'In the main game'),
   ]}</div><div class="stats-grid">${[
     stat('Open trades', formatNumber(open), html`${exact(tiedUp)} tied up in them`),
     paper,
@@ -79,10 +84,13 @@ function byItem(items) {
   return html`<h2 class="section-title getrade-heading">Item by item</h2>${table(html`<th>Item</th><th class="num">Trades</th><th class="num">With a profit</th><th class="num">Bought / sold</th><th class="num">Profit</th>`, items.slice(0, ITEMS_SHOWN).map(itemRow))}${more}`;
 }
 
-// trades: what geTrading.trades() answered. state: { now, anyItem?, anyFound?, tradeProblem?, tradesFrom? }.
+// trades: what geTrading.trades() answered. state: { now, anyItem?, anyFound?, tradeProblem?, tradesFrom?, elsewhereFrom? }.
 export function myTrades(trades, state) {
   if (!Array.isArray(trades?.open)) return emptyState('Your trades could not be read', 'The file with your trades is there but could not be opened just now. Nothing is lost. GearScape tries again by itself.');
+  const outside = elsewhereTrades(trades, state);
+  if (trades.statistics === null) return html`${problem(state.tradeProblem)}${outside}${anyItem(state, ANY_ITEM_BARE)}`;
   const none = trades.open.length === 0 && trades.finishedCount === 0 && trades.itemId === null;
-  if (none) return html`${problem(state.tradeProblem)}${emptyState('No trades yet', 'Start one from the best trade, or look up an item below. What you write down stays on this computer.')}${anyItem(state)}`;
-  return html`${problem(state.tradeProblem)}${totals(trades.statistics)}${openTrades(trades.open)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
+  const isAll = trades.elsewhere.length === 0;
+  if (none) return html`${problem(state.tradeProblem)}${emptyState(isAll ? 'No trades yet' : 'No trades in the main game yet', 'Start one from the best trade, or look up an item below. What you write down stays on this computer.')}${anyItem(state)}${outside}`;
+  return html`${problem(state.tradeProblem)}${totals(trades.statistics, isAll)}${openTrades(trades.open)}${anyItem(state)}${finishedTrades(trades, state)}${byItem(trades.statistics.items)}${outside}<p class="getrade-estimates">Only what you wrote down is counted here. Market prices are used for "On paper" and "Sells for now" alone.</p>`;
 }

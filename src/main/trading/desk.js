@@ -409,8 +409,7 @@ export function createTradingDesk({ gate, marketFile, store, settings, trades, i
 
   // → as view(), or { accountId, open: [trade], finished: [trade], finishedCount, itemId, statistics, elsewhere: [trade],
   //   elsewhereCount, noPrices }, each trade with its `market`, its `figures` (ledger.js) and `now` ({ sell, ageMs } | null).
-  // The newest first. itemId: only the finished trades in that item; the open ones and the statistics are always all of
-  // them. all: more than the last 50 finished. tradeId: a trade that is in the answer in any case, the one the page is about.
+  // The newest first. itemId: only the finished trades of the main game in that item; everything else is always there. all: more than the last 50 finished. tradeId: a trade that is in the answer in any case, the one the page is about.
   // open, finished and statistics are of the trades of the main game. elsewhere: the others, the open ones first, without
   // figures, plan or tax. An account without prices has all its trades there, and null for the statistics; noPrices is then what
   // the page is told of the market, else null. Rejects when the file cannot be read.
@@ -427,7 +426,7 @@ export function createTradingDesk({ gate, marketFile, store, settings, trades, i
     const file = marketFile(accountId);
     const { ledger: own, aside } = hasPrices ? onlyMainTrades(file, ledger) : { ledger: { ...ledger, trades: [] }, aside: ledger.trades };
     const sellNow = hasPrices ? sellPrices(market) : () => null;
-    const [main, others] = [arranged(own.trades, asked), arranged(aside, asked)];
+    const [main, others] = [arranged(own.trades, asked), arranged(aside, { ...asked, itemId: null })];
     return {
       accountId,
       open: main.open.map((trade) => shown(trade, sellNow)),

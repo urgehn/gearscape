@@ -1962,8 +1962,10 @@ describe('GE trading watchlist', () => {
   it.each([
     ['tradingWatch', { locked: true }],
     ['tradingWatch', { ironman: true }],
+    ['tradingWatch', { noPrices: { market: 'hardcore' } }],
     ['tradingUnwatch', { locked: true }],
     ['tradingUnwatch', { ironman: true }],
+    ['tradingUnwatch', { noPrices: { market: 'unknown' } }],
   ])('%s answers %o for an account the engine refuses, and changes nothing', async (name, refusal) => {
     const { call, store, engines } = watching();
     engines.geTradingRefusal.mockReturnValue(refusal);

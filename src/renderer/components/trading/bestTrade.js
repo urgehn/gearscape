@@ -65,11 +65,13 @@ export function bestTrade(data, state) {
 }
 
 // The page of one item, in place of the lists: the same card, with a verdict above it. picked: what
-// geTrading.item() answered, null for an item it does not know or while nothing can be said.
+// geTrading.item() answered, null for an item it does not know or while nothing can be said. For a character without prices
+// there is no verdict and no price, and the page is where a trade in the item is written down.
 export function itemPage(data, state) {
   const { picked } = data;
   if (picked === null) return emptyState('This item could not be looked up', 'Its prices have not loaded, or it cannot be traded on the Grand Exchange.');
   const { item, trade, verdict, prices } = picked;
+  if (verdict === null) return html`${problem(state.tradeProblem)}<section class="card getrade-best">${head(item, true)}<p class="getrade-hint">GearScape counts no profit on your trades here.</p><div class="getrade-buttons">${startButton(item.id, 'Write down a trade in it')}</div></section>`;
   const said = verdict.good
     ? html`<div class="note-box getrade-verdict is-good"><strong>This trade passes every check.</strong> See below what speaks for it and what can go wrong.</div>`
     : html`<div class="note-box getrade-verdict"><strong>Not recommended.</strong> ${verdict.text}</div>`;
