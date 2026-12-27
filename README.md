@@ -128,7 +128,7 @@ and stable updates in Settings.
 
 ## What it reads, and what it doesn't
 
-GearScape reads the exporter's files from your own machine and talks to only a few hosts, all
+GearScape reads RuneLite's files from your own machine and talks to only a few hosts, all
 over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki), for setups, item data, pictures and
 Grand Exchange prices, with premium the earlier prices too; the hiscores, to look up your levels by
 your name, those of Hardcore Worlds too for a character that plays or may play there, which are also told
@@ -143,6 +143,11 @@ a beta world apart from your own save. Nothing of another save is counted. When 
 Bank and on the Account page, and you can press "This is my own save" there.
 For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only
 whether that's on the surface.
+
+From RuneLite's own file of your characters it reads their names and account numbers, kill counts, personal
+bests, Slayer task and Quest Helper's copy of your bank. It also looks at when your trades there were made, to
+see whether the oldest are from before Hardcore Worlds opened, and keeps only that answer. GearScape never
+changes any of these files.
 
 Hardcore Worlds have their own Grand Exchange, so main game prices would be wrong there. GearScape sees where
 you play from your world while you're on the surface of the map, with a list of worlds that comes with the

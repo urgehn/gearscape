@@ -45,6 +45,11 @@ const IN_THE_NOTES = [
   "Then log in to each account once: until you do, GearScape notes that account's last offers again each time it starts, also after you deleted the notes",
 ];
 const THE_MAP = 'For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that\'s on the surface';
+// The other file GearScape reads (main/sync/runeliteConfig.js): what of it is kept, and what is only looked at.
+const RUNELITES_OWN = [
+  "From RuneLite's own file of your characters it reads their names and account numbers, kill counts, personal bests, Slayer task and Quest Helper's copy of your bank",
+  "It also looks at when your trades there were made, to see whether the oldest are from before Hardcore Worlds opened, and keeps only that answer",
+];
 const TO_DELETE = ['close GearScape', "an account's files in it and the .bak files beside them", 'Removing an account in GearScape leaves these files'];
 const COUNT_APART = 'Add what\'s missing yourself. If it\'s then counted as one with the offer GearScape saw, press "Count separately" beside that offer';
 const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
@@ -118,6 +123,8 @@ describe('the Help view', () => {
     for (const text of APART) expect(read).toContain(text);
     // The button corrects what comes. A purchase already noted from the other save is put aside by hand (components/portfolio/history.js).
     expect(read).toContain(THE_MAP);
+    for (const text of RUNELITES_OWN) expect(read).toContain(text);
+    expect(read).toContain('GearScape never changes those files');
     expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
     expect(markup).toContain('%APPDATA%\\GearScape');
     for (const folder of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes']) expect(markup).toContain(`<strong>${folder}</strong>`);
@@ -161,7 +168,7 @@ describe('the Help view', () => {
   });
 
   it('says in the README what it says here of the files, and which hosts are asked for what', () => {
-    for (const text of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes', ...Object.values(IN_THE_MARKET_FILE), NOT_IN_IT, ASKS_AGAIN, '%APPDATA%\\GearScape', THE_MAP, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(readme).toContain(text);
+    for (const text of ['portfolio', 'gear-use', 'trades', 'market', 'ge-notes', ...Object.values(IN_THE_MARKET_FILE), NOT_IN_IT, ASKS_AGAIN, '%APPDATA%\\GearScape', THE_MAP, ...RUNELITES_OWN, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(readme).toContain(text);
     for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name, those of Hardcore Worlds too for a character that plays or may play there', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
     // Nobody's own folder.
     for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
