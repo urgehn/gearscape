@@ -694,7 +694,7 @@ describe('parseExporterSnapshot: live', () => {
       xp: 29432116,
       skills: expect.objectContaining({ attack: 2514336, runecraft: 1012, sailing: 0 }),
       world: 302,
-      region: null,
+      outside: null,
       offers: null,
       fighting: null,
       worn: [10828, 1712, 4587, 1127, 12954, 1079, 7462],
@@ -708,7 +708,7 @@ describe('parseExporterSnapshot: live', () => {
   it('is all null for a file that has none of it', () => {
     const { live } = parseExporterSnapshot({ schemaVersion: '1.0.0', rsn: 'Test Main', timestamp: AT });
     expect(live).toEqual({
-      xp: null, skills: null, world: null, region: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
+      xp: null, skills: null, world: null, outside: null, offers: null, fighting: null, worn: null, carried: null, bankIsLive: false, setups: null,
       leftOut: ['inventory', 'equipment', 'combat'],
     });
   });
@@ -740,13 +740,18 @@ describe('parseExporterSnapshot: live', () => {
     expect(liveOf({ world }).world).toBeNull();
   });
 
-  // Where the player stands, by the piece of the map. The plugin writes it with "Character meta" on.
-  it('reads the region of the map the player is in', () => {
-    expect(liveOf({ location: { x: 3165, y: 3487, plane: 0, regionId: 12598 } }).region).toBe(12598);
+  // Whether the player stands on the surface of the game's map, and nothing more of where. The plugin says it with "Character meta" on.
+  it.each([
+    ['the Grand Exchange', 12598, true], ['the north end of the map', 50 * 256 + 63, true], ['the first piece behind it', 50 * 256 + 64, false],
+    ["Death's Office", 12633, false], ['a dungeon', 12441, false],
+  ])('knows whether the player is outside: %s', (_place, regionId, outside) => {
+    const live = liveOf({ location: { x: 3165, y: 3487, plane: 0, regionId } });
+    expect(live.outside).toBe(outside);
+    expect(JSON.stringify(live)).not.toMatch(new RegExp(`${regionId}|3165|3487`));
   });
 
-  it.each([[undefined], [null], [[12598]], [{}], [{ regionId: 0 }], [{ regionId: -1 }], [{ regionId: '12598' }], [{ regionId: 1.5 }]])('knows no region from %j', (location) => {
-    expect(liveOf({ location }).region).toBeNull();
+  it.each([[undefined], [null], [[12598]], [{}], [{ regionId: 0 }], [{ regionId: -1 }], [{ regionId: '12598' }], [{ regionId: 1.5 }]])('does not know it from %j', (location) => {
+    expect(liveOf({ location }).outside).toBeNull();
   });
 
   describe('worn and carried', () => {

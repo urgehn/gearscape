@@ -48,7 +48,7 @@ async function writeNotes(profile, { id, rsn, sections }) {
   const now = Date.now();
   for (const [at, done, state] of [[now - 3000, 0, 'running'], [now, 100, 'finished']]) {
     const offers = [{ slot: 0, side: 'buy', itemId: SHARK, listed: 700, total: 100, done, spent: done * 690, state }];
-    await notes.seen({ id, rsn }, { timestamp: at, live: { world: WORLD, region: null, xp: totalXpOf(sections), skills: null, offers } });
+    await notes.seen({ id, rsn }, { timestamp: at, live: { world: WORLD, outside: null, xp: totalXpOf(sections), offers } });
   }
   notes.close();
   // The app goes on without a file it cannot write. Here the check would then find nothing of the notes changed.

@@ -37,7 +37,7 @@ const read = (name = MAIN_FILE) => readNotes(textIn(name));
 const ownIn = (name) => read(name).sights.map(({ world, own }) => [world, own]);
 const doneIn = (name) => read(name).sights.map(({ offers }) => offers.map(({ done }) => done).join('+') || '-');
 
-const snapshot = (at, offers, live = {}) => ({ timestamp: at, live: { xp: 1000, skills: { attack: 1000 }, world: 302, region: 12598, offers, ...live } });
+const snapshot = (at, offers, live = {}) => ({ timestamp: at, live: { xp: 1000, skills: { attack: 1000 }, world: 302, outside: true, offers, ...live } });
 const see = (seconds, offers, { account = MAIN, by = notes, ...live } = {}) => by.seen(account, snapshot(T0 + seconds * SECOND, offers, live));
 
 // Something else stands where the folder should be, so nothing can be written.
@@ -104,10 +104,19 @@ describe('what is written', () => {
     expect(read()).toMatchObject({
       broken: 0,
       sights: [
-        { at: T0, last: null, app: '2.4.2-beta.15', id: HASH, rsn: 'Test Main', world: 302, region: 12598, xp: 1000, skills: { attack: 1000 }, own: null, offers: [offer(0, 10)] },
+        { at: T0, last: null, app: '2.4.2-beta.15', id: HASH, world: 302, outside: true, xp: 1000, own: null, offers: [offer(0, 10)] },
         { at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, offers: [offer(0, 20)] },
       ],
     });
+  });
+
+  // What the files say of the player is told in README and Help, and nothing else may get into them.
+  it('has neither the name of the player nor the skills in it', async () => {
+    await see(0, [offer(0, 10)], { skills: { attack: 987_654 } });
+    await see(3, []);
+    await notes.answered(HASH, { at: T0, own: true, by: 'player' });
+    notes.close();
+    expect(textIn(MAIN_FILE)).not.toMatch(/Test Main|rsn|skills|attack|987654/i);
   });
 
   it('is of every item and every world', async () => {
@@ -345,6 +354,33 @@ describe('when the notes are deleted while GearScape runs', () => {
     expect([doneIn(), read().broken]).toEqual([['20', '30'], 0]);
   });
 
+  // The file is there again, and empty: the first write since is only just opening it.
+  it('keeps the look whose write the end of the app came upon', async () => {
+    await see(0, [offer(0, 10)]);
+    await fs.rm(folder(), { recursive: true });
+    const real = fs.open;
+    let release;
+    const isLetGo = new Promise((resolve) => { release = resolve; });
+    let isOpen = false;
+    vi.spyOn(fs, 'open').mockImplementation(async (...given) => {
+      const handle = await real(...given);
+      const { stat } = handle;
+      vi.spyOn(handle, 'stat').mockImplementation(async () => {
+        const answer = await stat.call(handle);
+        isOpen = true;
+        await isLetGo;
+        return answer;
+      });
+      return handle;
+    });
+    const looks = [see(3, [offer(0, 20)]), see(6, [offer(0, 30)])];
+    await vi.waitFor(() => expect(isOpen).toBe(true));
+    notes.close();
+    release();
+    await expect(Promise.all(looks)).resolves.toBeDefined();
+    expect([doneIn(), read().broken]).toEqual([['20', '30'], 0]);
+  });
+
   it('keeps those of the month before, and goes on with the new month', async () => {
     const midnight = (Date.UTC(2027, 0, 1) - T0) / SECOND;
     const [december, january] = [MAIN_FILE, `${HASH}.2027-01.jsonl`];
@@ -481,7 +517,7 @@ describe('an account that was known by its name first', () => {
     vi.mocked(fs.rename).mockImplementation(real);
     await vi.waitFor(() => expect(names()).toEqual([FIRST, MAIN_FILE, NAMED_FILE]));
     await vi.waitFor(() => expect(doneIn(NAMED_FILE)).toEqual(['7']));
-    expect([doneIn(FIRST), doneIn()]).toEqual([['200'], ['300', '300']]);
+    expect([doneIn(FIRST), doneIn()]).toEqual([['200'], ['300']]);
   });
 
   it('is moved by the next run, when this one could not', async () => {

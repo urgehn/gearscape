@@ -5,9 +5,16 @@
 // Three kinds of line. An offer is [slot, side, itemId, listed, total, done, spent, state] in the words of the exporter's
 // reader (sync/exporter.js), null where the snapshot could not be read.
 //
-//   { v, n: 0, at, last, from, app, id, rsn, world, region, xp, skills, own, by, offers }   a whole line, which stands by itself
-//   { n, at, last, region, xp, slots?, gone? }                  a change: the slots that are new or other, and those empty now
+//   { v, n: 0, at, last, from, app, id, world, outside, xp, own, by, offers }   a whole line, which stands by itself
+//   { n, at, last, outside, xp, slots?, gone? }                 a change: the slots that are new or other, and those empty now
 //   { n, from, own, by }                                        an answer: whose save the stay that began then was of
+//
+// Of the player there is only what no later version could work an offer out without:
+//   id              whose offers they are. Files of one player can lie under two ids, so the name of the file is not enough.
+//   world, outside  which market they were in. Hardcore Worlds have one of their own, and Death's Office, off the surface of the
+//                   map, can be on such a world without being of it. outside: whether the player stood on the surface.
+//   xp              the experience in total. Less of it than before is another save, or a character that was reset.
+// Left out on purpose: the player's name, the skills, and where on the map the player was.
 //
 // n counts the lines that go on from a whole one, so a lost line is noticed and nothing is guessed after it. last: the time of
 // the look before in the same run, null at its start: what filled lies between it and `at`. A change without slots says that
@@ -15,7 +22,7 @@
 //
 // from: when the stay began. A stay is what was seen on one world without a longer hole and without less experience than before,
 // and so of one save. Two unknown worlds count as the same one, or every look would be a stay; whose save such a stay was is not
-// certain. xp, skills: null where the snapshot did not have them, as in the first moment after a login. own: whether it was the
+// certain. outside, xp: null where the snapshot did not have them, as in the first moment after a login. own: whether it was the
 // account's own save, null where nobody has told. It holds for the whole stay. by: 'hiscores', 'guess' or 'player'.
 //
 // The lines stand in files on players' computers. A change of their form needs a new version, and the old ones read as before.
@@ -54,13 +61,13 @@ const isSame = (a, b) => a !== undefined && a.every((value, index) => value === 
 // --- writing ------------------------------------------------------------------------------------
 
 // held: what is known of one account in this run, null at its start:
-//   app, id, rsn, world, region, xp, skills, slots: of the newest look, slots as Map of slot → packed offer
+//   app, id, world, outside, xp, slots: of the newest look, slots as Map of slot → packed offer
 //   known: the experience in total as last read in this stay, null where it never was
 //   at, last: when that look was, and the one before it. from, own, by: of the stay
 //   n, notedAt, wholeAt: of the newest line, the newest one with a time, and the newest whole one
 
-function wholeLine({ at, last, from, app, id, rsn, world, region, xp, skills, own, by, slots }) {
-  return { v: NOTES_VERSION, n: 0, at, last, from, app, id, rsn, world, region, xp, skills, own, by, offers: inOrder(slots) };
+function wholeLine({ at, last, from, app, id, world, outside, xp, own, by, slots }) {
+  return { v: NOTES_VERSION, n: 0, at, last, from, app, id, world, outside, xp, own, by, offers: inOrder(slots) };
 }
 
 // The newest look once more, in a whole line: for a file that lost what the next line would go on from.
@@ -69,27 +76,26 @@ export function again(held) {
   return { held: { ...held, n: 0, notedAt: held.at, wholeAt: held.at }, line: wholeLine(held) };
 }
 
-const changeLine = ({ at, last, region, xp }, n) => ({ n, at, last, region, xp });
+const changeLine = ({ at, last, outside, xp }, n) => ({ n, at, last, outside, xp });
 
-// One look. sight: { at, app, id, rsn, world, region, xp, skills, offers }, offers and skills as in `live` of a snapshot, app
-// the version of GearScape. → { held, line }, line null where nothing is new.
+// One look. sight: { at, app, id, world, outside, xp, offers }, all but the first three as in `live` of a snapshot, app the
+// version of GearScape. → { held, line }, line null where nothing is new.
 export function note(held, sight) {
-  const { at, app, id, rsn, world, region, xp, skills } = sight;
+  const { at, app, id, world, outside, xp } = sight;
   if (!isTime(at)) return { held, line: null };
   const slots = new Map(sight.offers.map((offer) => [offer.slot, packed(offer)]));
   // Experience never falls within a save. A character that was reset can be back on the same world within a minute.
   const hasFallen = xp !== null && (held?.known ?? null) !== null && xp < held.known;
   const isStay = held !== null && held.id === id && held.world === world && at >= held.at && at - held.at <= FOLLOWS_MS && !hasFallen;
   const stay = isStay ? { from: held.from, own: held.own, by: held.by, known: xp ?? held.known } : { from: at, own: null, by: null, known: xp };
-  // Without a total the skills are zeros that say nothing.
-  const looked = { ...held, ...stay, app, id, rsn, world, region, xp, skills: xp === null ? null : skills, slots, at, last: held?.at ?? null };
+  const looked = { ...held, ...stay, app, id, world, outside, xp, slots, at, last: held?.at ?? null };
 
-  // The stats can come a moment after the login. A whole line is the only one that has the skills, so there is one with them.
-  const isFirstXp = isStay && held.known === null && xp !== null;
-  if (!isStay || isFirstXp || held.rsn !== rsn || monthOf(at) !== monthOf(held.notedAt) || at - held.wholeAt >= WHOLE_MS) return again(looked);
+  if (!isStay || monthOf(at) !== monthOf(held.notedAt) || at - held.wholeAt >= WHOLE_MS) return again(looked);
   const changed = inOrder(slots).filter((offer) => !isSame(held.slots.get(offer[0]), offer));
   const gone = [...held.slots.keys()].filter((slot) => !slots.has(slot)).sort((a, b) => a - b);
-  if (changed.length === 0 && gone.length === 0 && at - held.notedAt < STILL_MS) return { held: looked, line: null };
+  // The stats can come a moment after the login, and the player can be off to another world before the next line is due.
+  const isFirstXp = held.known === null && xp !== null;
+  if (changed.length === 0 && gone.length === 0 && !isFirstXp && at - held.notedAt < STILL_MS) return { held: looked, line: null };
   const n = held.n + 1;
   return {
     held: { ...looked, n, notedAt: at },
@@ -139,19 +145,25 @@ const slotsOf = (offers) => new Map(offers.map((offer) => [offer[0], offer]));
 const stayOf = ({ id, from }) => JSON.stringify([id, from]);
 
 // text: of one file, or of several of an account in their order.
-// → { sights, broken }. sights: [{ at, last, from, app, id, rsn, world, region, xp, skills, own, by, offers }], one for each line
-// with a time, offers always all that stood in the slots, by slot. skills: null but in a whole line. broken: how many lines
-// could not be used. A line that is there twice, as after a write that failed too late, gives one sight.
+// → { sights, broken }. sights: [{ at, last, from, app, id, world, outside, xp, own, by, offers }], one for each line with a time,
+// offers always all that stood in the slots, by slot. broken: how many lines could not be used. A line that is there twice, as
+// after a write that failed too late, gives one sight. One look can give two: after a restart, where the plugin's file is still
+// the one that was noted last. They have the same id and time, and the second begins a stay of its own, with last null.
 export function readNotes(text) {
   const sights = [];
   const told = new Map(); // stay → { own, by }
   const seen = new Set();
   let broken = 0;
-  let state = null; // what the next line goes on from: { n, app, id, rsn, world, from, slots }, null where that is lost
+  let state = null; // what the next line goes on from: { n, app, id, world, from, slots }, null where that is lost
 
-  const look = ({ at, last = null, region = null, xp = null, skills = null }) => {
-    const { app, id, rsn, world, from, slots } = state;
-    sights.push({ at, last, from, app, id, rsn, world, region, xp, skills, offers: inOrder(slots).map(unpacked) });
+  const look = ({ at, last = null, outside = null, xp = null }) => {
+    const { app, id, world, from, slots } = state;
+    sights.push({ at, last, from, app, id, world, outside, xp, offers: inOrder(slots).map(unpacked) });
+  };
+  // The newest answer holds, but a guess never overrules the hiscores or the player. As the writer keeps it within a run, and
+  // over all of them: each run asks anew, and lines can be there twice.
+  const tell = (stay, { own, by }) => {
+    if (by !== 'guess' || (told.get(stay)?.by ?? 'guess') === 'guess') told.set(stay, { own, by });
   };
 
   for (const row of text.split('\n').map((written) => written.trim())) {
@@ -163,9 +175,9 @@ export function readNotes(text) {
       broken += 1;
     } else if (line.n === 0) {
       if (isWhole(line)) {
-        const { app = null, id, rsn = null, world = null, from, offers } = line;
-        state = { n: 0, app, id, rsn, world, from, slots: slotsOf(offers) };
-        if (isAnswer(line)) told.set(stayOf(state), { own: line.own, by: line.by });
+        const { app = null, id, world = null, from, offers } = line;
+        state = { n: 0, app, id, world, from, slots: slotsOf(offers) };
+        if (isAnswer(line)) tell(stayOf(state), line);
         if (!isRepeated) look(line);
       } else {
         broken += 1;
@@ -178,7 +190,7 @@ export function readNotes(text) {
       }
     } else if (isAnswer(line)) {
       state = { ...state, n: line.n };
-      told.set(stayOf({ id: state.id, from: line.from }), { own: line.own, by: line.by });
+      tell(stayOf({ id: state.id, from: line.from }), line);
     } else if (isChange(line)) {
       const slots = new Map([...state.slots, ...slotsOf(line.slots ?? [])]);
       for (const slot of line.gone ?? []) slots.delete(slot);

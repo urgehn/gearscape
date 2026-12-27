@@ -12,7 +12,7 @@ const ID = '4821973650127784531';
 const offer = (slot, done, fields = {}) =>
   ({ slot, side: 'buy', itemId: 4151, listed: 500, total: 1000, done, spent: done * 498, state: 'running', ...fields });
 const sight = (at, offers = [], fields = {}) =>
-  ({ at, app: '2.4.2-beta.15', id: ID, rsn: 'Test Main', world: 302, region: 12598, xp: 1000, skills: null, offers, ...fields });
+  ({ at, app: '2.4.2-beta.15', id: ID, world: 302, outside: true, xp: 1000, offers, ...fields });
 
 // Goes through the steps from nothing: [what to do, ...arguments] → every line, null where there was none.
 const STEPS = { note, answer, lastLook, again };
@@ -29,7 +29,7 @@ const linesOf = (...sights) => run(...sights.map((seen) => ['note', seen])).line
 const textOf = (lines) => lines.filter((line) => line !== null).map((line) => `${JSON.stringify(line)}\n`).join('');
 
 const WHOLE = {
-  v: 1, n: 0, at: T0, last: null, from: T0, app: '2.4.2-beta.15', id: ID, rsn: 'Test Main', world: 302, region: 12598, xp: 1000, skills: null,
+  v: 1, n: 0, at: T0, last: null, from: T0, app: '2.4.2-beta.15', id: ID, world: 302, outside: true, xp: 1000,
   own: null, by: null, offers: [],
 };
 const TEN = [0, 'buy', 4151, 500, 1000, 10, 4980, 'running'];
@@ -49,10 +49,21 @@ describe('monthOf', () => {
 
 describe('note', () => {
   it('begins with a line that stands by itself', () => {
-    const skills = { attack: 600, magic: 400 };
-    expect(linesOf(sight(T0, [offer(3, 0), offer(0, 10)], { skills }))).toEqual([
-      { ...WHOLE, skills, offers: [TEN, [3, 'buy', 4151, 500, 1000, 0, 0, 'running']] },
+    expect(linesOf(sight(T0, [offer(3, 0), offer(0, 10)]))).toEqual([
+      { ...WHOLE, offers: [TEN, [3, 'buy', 4151, 500, 1000, 0, 0, 'running']] },
     ]);
+  });
+
+  // The files stay on the player's computer for good, so nothing gets into them that no later version needs.
+  it('says of the player only what tells the market and the save of an offer', () => {
+    const seen = { ...sight(T0, [offer(0, 10)]), rsn: 'Test Main', skills: { attack: 600 }, region: 12598, worn: [4151] };
+    const { lines } = run(['note', seen], ['note', { ...seen, at: T0 + SECOND, offers: [] }], ['again'], ['answer', { at: T0, own: true, by: 'player' }], ['note', { ...seen, at: T0 + 2 * SECOND, offers: [] }], ['lastLook']);
+    const [whole, change, other, told, , end] = lines.map((line) => line && Object.keys(line));
+    expect(whole).toEqual(['v', 'n', 'at', 'last', 'from', 'app', 'id', 'world', 'outside', 'xp', 'own', 'by', 'offers']);
+    expect(other).toEqual(whole);
+    expect(change).toEqual(['n', 'at', 'last', 'outside', 'xp', 'gone']);
+    expect(told).toEqual(['n', 'from', 'own', 'by']);
+    expect(end).toEqual(['n', 'at', 'last', 'outside', 'xp']);
   });
 
   it('notes an empty Grand Exchange too', () => {
@@ -62,14 +73,14 @@ describe('note', () => {
   it('then says only what changed: the slots that did, and those that are empty now', () => {
     const lines = linesOf(
       sight(T0, [offer(0, 10), offer(1, 5)]),
-      sight(T0 + 3 * SECOND, [offer(0, 20), offer(1, 5)], { xp: 1200, region: 12599 }),
+      sight(T0 + 3 * SECOND, [offer(0, 20), offer(1, 5)], { xp: 1200, outside: false }),
       sight(T0 + 6 * SECOND, [offer(1, 5), offer(2, 0, { side: 'sell' })], { xp: 1300 }),
       sight(T0 + 9 * SECOND, [offer(2, 0, { side: 'sell' })], { xp: 1300 }),
     );
     expect(lines.slice(1)).toEqual([
-      { n: 1, at: T0 + 3 * SECOND, last: T0, region: 12599, xp: 1200, slots: [[0, 'buy', 4151, 500, 1000, 20, 9960, 'running']] },
-      { n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, region: 12598, xp: 1300, slots: [[2, 'sell', 4151, 500, 1000, 0, 0, 'running']], gone: [0] },
-      { n: 3, at: T0 + 9 * SECOND, last: T0 + 6 * SECOND, region: 12598, xp: 1300, gone: [1] },
+      { n: 1, at: T0 + 3 * SECOND, last: T0, outside: false, xp: 1200, slots: [[0, 'buy', 4151, 500, 1000, 20, 9960, 'running']] },
+      { n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, outside: true, xp: 1300, slots: [[2, 'sell', 4151, 500, 1000, 0, 0, 'running']], gone: [0] },
+      { n: 3, at: T0 + 9 * SECOND, last: T0 + 6 * SECOND, outside: true, xp: 1300, gone: [1] },
     ]);
   });
 
@@ -81,7 +92,7 @@ describe('note', () => {
   });
 
   it('says nothing while nothing changes, be it that the player trains or walks', () => {
-    const lines = linesOf(sight(T0, [offer(0, 10)]), sight(T0 + 3 * SECOND, [offer(0, 10)], { xp: 5000, region: 1 }), sight(T0 + 6 * SECOND, [offer(0, 10)], { xp: null, region: null }));
+    const lines = linesOf(sight(T0, [offer(0, 10)]), sight(T0 + 3 * SECOND, [offer(0, 10)], { xp: 5000, outside: false }), sight(T0 + 6 * SECOND, [offer(0, 10)], { xp: null, outside: null }));
     expect(lines.slice(1)).toEqual([null, null]);
   });
 
@@ -94,7 +105,7 @@ describe('note', () => {
     const looks = Array.from({ length: 9 }, (_, index) => sight(T0 + index * 2 * MINUTE, [offer(0, 10)]));
     const lines = linesOf(...looks);
     expect(lines.map((line) => line !== null)).toEqual([true, false, false, false, false, true, false, false, false]);
-    expect(lines[5]).toEqual({ n: 1, at: T0 + 10 * MINUTE, last: T0 + 8 * MINUTE, region: 12598, xp: 1000 });
+    expect(lines[5]).toEqual({ n: 1, at: T0 + 10 * MINUTE, last: T0 + 8 * MINUTE, outside: true, xp: 1000 });
   });
 
   it('gives a whole line every hour, which goes on with the stay', () => {
@@ -121,39 +132,36 @@ describe('note', () => {
 
   // Experience never falls within a save. A Hardcore character that was reset can be back in the same world within a minute.
   it('begins a new stay when the experience has fallen', () => {
-    const skills = { attack: 700 };
     const { lines } = run(
       ['note', sight(T0, [offer(0, 10)], { xp: 5000 })],
       ['answer', { at: T0, own: true, by: 'hiscores' }],
       ['note', sight(T0 + 3 * SECOND, [], { xp: null })],
-      ['note', sight(T0 + 6 * SECOND, [], { xp: 1200, skills })],
+      ['note', sight(T0 + 6 * SECOND, [], { xp: 1200 })],
       ['answer', { at: T0 + 3 * SECOND, own: true, by: 'player' }],
       ['answer', { at: T0 + 6 * SECOND, own: false, by: 'hiscores' }],
-      ['note', sight(T0 + 9 * SECOND, [], { xp: 1200, skills })],
+      ['note', sight(T0 + 9 * SECOND, [], { xp: 1200 })],
     );
-    expect(lines[3]).toEqual({ ...WHOLE, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, from: T0 + 6 * SECOND, xp: 1200, skills });
+    expect(lines[3]).toEqual({ ...WHOLE, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, from: T0 + 6 * SECOND, xp: 1200 });
     expect([lines[4], lines[6]]).toEqual([null, null]);
     expect(readNotes(textOf(lines)).sights.map(({ xp, own }) => [xp, own])).toEqual([[5000, true], [null, true], [1200, false]]);
   });
 
-  // The first file after a login can be written before the client has the stats.
-  it('says it all once more when the experience comes later than the stay', () => {
-    const skills = { attack: 600, magic: 400 };
+  // The first file after a login can be written before the client has the stats, and the player can be gone before the next line.
+  it('says the experience at once when it comes later than the stay', () => {
     const { lines } = run(
-      ['note', sight(T0, [offer(0, 10)], { xp: null, region: null, skills: { attack: 0, magic: 0 } })],
+      ['note', sight(T0, [offer(0, 10)], { xp: null, outside: null })],
       ['answer', { at: T0, own: true, by: 'guess' }],
-      ['note', sight(T0 + 3 * SECOND, [offer(0, 10)], { skills })],
-      ['note', sight(T0 + 6 * SECOND, [offer(0, 10)], { xp: null, skills: null })],
-      ['note', sight(T0 + 9 * SECOND, [offer(0, 10)], { xp: 1100, skills })],
+      ['note', sight(T0 + 3 * SECOND, [offer(0, 10)])],
+      ['note', sight(T0 + 6 * SECOND, [offer(0, 10)], { xp: null })],
+      ['note', sight(T0 + 9 * SECOND, [offer(0, 10)], { xp: 1100 })],
     );
-    // What was not there yet is no level of nothing.
-    expect(lines[0]).toEqual({ ...WHOLE, region: null, xp: null, skills: null, offers: [TEN] });
-    expect(lines[2]).toEqual({ ...WHOLE, at: T0 + 3 * SECOND, last: T0, skills, own: true, by: 'guess', offers: [TEN] });
+    expect(lines[0]).toEqual({ ...WHOLE, outside: null, xp: null, offers: [TEN] });
+    expect(lines[2]).toEqual({ n: 2, at: T0 + 3 * SECOND, last: T0, outside: true, xp: 1000 });
     expect(lines.slice(3)).toEqual([null, null]);
   });
 
   it('says it once where the experience never comes', () => {
-    const lines = linesOf(...[0, 3, 6, 9].map((seconds) => sight(T0 + seconds * SECOND, [], { xp: null, region: null, skills: null })));
+    const lines = linesOf(...[0, 3, 6, 9].map((seconds) => sight(T0 + seconds * SECOND, [], { xp: null, outside: null })));
     expect(lines.map((line) => line !== null)).toEqual([true, false, false, false]);
   });
 
@@ -163,10 +171,8 @@ describe('note', () => {
     expect(lines[1]).toBeNull();
   });
 
-  it('gives a whole line under another name and in a new month', () => {
+  it('gives a whole line in a new month', () => {
     const midnight = Date.UTC(2027, 0, 1);
-    const [, renamed] = linesOf(sight(T0), sight(T0 + SECOND, [], { rsn: 'Other Name' }));
-    expect(renamed).toMatchObject({ n: 0, rsn: 'Other Name', last: T0, from: T0 });
     const [, still, turned] = linesOf(sight(midnight - 5 * SECOND), sight(midnight - SECOND, [offer(0, 1)]), sight(midnight, [offer(0, 1)]));
     expect(still).toMatchObject({ n: 1 });
     expect(turned).toMatchObject({ n: 0, at: midnight, last: midnight - SECOND, from: midnight - 5 * SECOND });
@@ -214,7 +220,7 @@ describe('answer', () => {
   });
 
   it('goes into the next whole line of the stay, and not into another stay', () => {
-    const { lines } = run(START, says(true, 'hiscores'), ['note', sight(T0 + SECOND, [], { rsn: 'Other Name' })], ['note', sight(T0 + 2 * SECOND, [], { world: 303 })]);
+    const { lines } = run(START, says(true, 'hiscores'), ['again'], ['note', sight(T0 + 2 * SECOND, [], { world: 303 })]);
     expect(lines[2]).toMatchObject({ n: 0, own: true, by: 'hiscores' });
     expect(lines[3]).toMatchObject({ n: 0, own: null, by: null });
   });
@@ -228,9 +234,8 @@ describe('answer', () => {
 describe('again', () => {
   it('says the newest look once more in a whole line, for a file that lost what it held', () => {
     expect(again(null)).toEqual({ held: null, line: null });
-    const skills = { attack: 1000 };
-    const { lines } = run(['note', sight(T0, [offer(0, 5)])], ['answer', { at: T0, own: true, by: 'guess' }], ['note', sight(T0 + SECOND, [offer(0, 10)], { skills })], ['again'], ['note', sight(T0 + 2 * SECOND)]);
-    expect(lines[3]).toEqual({ ...WHOLE, at: T0 + SECOND, last: T0, skills, own: true, by: 'guess', offers: [TEN] });
+    const { lines } = run(['note', sight(T0, [offer(0, 5)])], ['answer', { at: T0, own: true, by: 'guess' }], ['note', sight(T0 + SECOND, [offer(0, 10)])], ['again'], ['note', sight(T0 + 2 * SECOND)]);
+    expect(lines[3]).toEqual({ ...WHOLE, at: T0 + SECOND, last: T0, own: true, by: 'guess', offers: [TEN] });
     expect(lines[4]).toMatchObject({ n: 1, last: T0 + SECOND, gone: [0] });
   });
 });
@@ -240,30 +245,30 @@ describe('lastLook', () => {
     expect(lastLook(null)).toEqual({ held: null, line: null });
     const { lines } = run(['note', sight(T0)], ['lastLook'], ['note', sight(T0 + 3 * SECOND)], ['note', sight(T0 + 6 * SECOND, [], { xp: 1100 })], ['answer', { at: T0, own: true, by: 'guess' }], ['lastLook'], ['lastLook']);
     expect(lines[1]).toBeNull();
-    expect(lines[5]).toEqual({ n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, region: 12598, xp: 1100 });
+    expect(lines[5]).toEqual({ n: 2, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, outside: true, xp: 1100 });
     expect(lines[6]).toBeNull();
   });
 });
 
 describe('readNotes', () => {
   // These lines stand in files on players' computers. They have to give the same sights for ever.
-  const FROZEN = `{"v":1,"n":0,"at":1797768000000,"last":null,"from":1797768000000,"app":"2.4.2-beta.15","id":"4821973650127784531","rsn":"Test Main","world":302,"region":12598,"xp":1000,"skills":{"attack":600,"magic":400},"own":null,"by":null,"offers":[[0,"buy",4151,500,1000,10,4980,"running"],[3,"sell",null,null,null,null,null,null]]}
+  const FROZEN = `{"v":1,"n":0,"at":1797768000000,"last":null,"from":1797768000000,"app":"2.4.2-beta.15","id":"4821973650127784531","world":302,"outside":true,"xp":1000,"own":null,"by":null,"offers":[[0,"buy",4151,500,1000,10,4980,"running"],[3,"sell",null,null,null,null,null,null]]}
 {"n":1,"from":1797768000000,"own":true,"by":"hiscores"}
-{"n":2,"at":1797768003000,"last":1797768000000,"region":12599,"xp":1200,"slots":[[1,"sell",385,700,40,40,27600,"finished"]],"gone":[3]}
-{"n":3,"at":1797768603000,"last":1797768600000,"region":null,"xp":null}
+{"n":2,"at":1797768003000,"last":1797768000000,"outside":false,"xp":1200,"slots":[[1,"sell",385,700,40,40,27600,"finished"]],"gone":[3]}
+{"n":3,"at":1797768603000,"last":1797768600000,"outside":null,"xp":null}
 `;
 
   it('reads what was written by the first version of the format', () => {
     const TEN_BOUGHT = { slot: 0, side: 'buy', itemId: 4151, listed: 500, total: 1000, done: 10, spent: 4980, state: 'running' };
     const SHARKS = { slot: 1, side: 'sell', itemId: 385, listed: 700, total: 40, done: 40, spent: 27_600, state: 'finished' };
     const UNREAD = { slot: 3, side: 'sell', itemId: null, listed: null, total: null, done: null, spent: null, state: null };
-    const stay = { from: 1797768000000, app: '2.4.2-beta.15', id: ID, rsn: 'Test Main', world: 302, own: true, by: 'hiscores' };
+    const stay = { from: 1797768000000, app: '2.4.2-beta.15', id: ID, world: 302, own: true, by: 'hiscores' };
     expect(readNotes(FROZEN)).toEqual({
       broken: 0,
       sights: [
-        { ...stay, at: 1797768000000, last: null, region: 12598, xp: 1000, skills: { attack: 600, magic: 400 }, offers: [TEN_BOUGHT, UNREAD] },
-        { ...stay, at: 1797768003000, last: 1797768000000, region: 12599, xp: 1200, skills: null, offers: [TEN_BOUGHT, SHARKS] },
-        { ...stay, at: 1797768603000, last: 1797768600000, region: null, xp: null, skills: null, offers: [TEN_BOUGHT, SHARKS] },
+        { ...stay, at: 1797768000000, last: null, outside: true, xp: 1000, offers: [TEN_BOUGHT, UNREAD] },
+        { ...stay, at: 1797768003000, last: 1797768000000, outside: false, xp: 1200, offers: [TEN_BOUGHT, SHARKS] },
+        { ...stay, at: 1797768603000, last: 1797768600000, outside: null, xp: null, offers: [TEN_BOUGHT, SHARKS] },
       ],
     });
   });
@@ -362,9 +367,55 @@ describe('readNotes', () => {
     }
   });
 
+  // Each run asks anew whose save it is, and the hiscores do not always answer.
+  it('never lets a guess overrule the hiscores or the player, wherever it stands', () => {
+    const start = (own, by) => textOf(run(['note', sight(T0)], ['answer', { at: T0, own, by }]).lines);
+    // GearScape was started twice while the plugin's file was the same, so both starts name the same stay.
+    for (const by of ['hiscores', 'player']) {
+      expect(readNotes(start(false, by) + start(true, 'guess')), by).toMatchObject({ sights: [{ own: false, by }], broken: 0 });
+      expect(readNotes(start(true, 'guess') + start(false, by)), by).toMatchObject({ sights: [{ own: false, by }], broken: 0 });
+    }
+    expect(readNotes(start(true, 'guess') + start(false, 'guess'))).toMatchObject({ sights: [{ own: false, by: 'guess' }] });
+    expect(readNotes(start(true, 'hiscores') + start(false, 'player'))).toMatchObject({ sights: [{ own: false, by: 'player' }] });
+    // The lines were written twice, and the second time stopped half way.
+    const [whole, guess, answered] = textOf(run(['note', sight(T0)], ['answer', { at: T0, own: false, by: 'guess' }], ['answer', { at: T0, own: true, by: 'hiscores' }]).lines).split('\n');
+    expect(readNotes([whole, guess, answered, whole, guess, answered.slice(0, 9)].join('\n'))).toMatchObject({ sights: [{ own: true, by: 'hiscores' }], broken: 1 });
+    // The same in a whole line, which carries the guess of its stay.
+    const guessed = textOf(run(['note', sight(T0)], ['answer', { at: T0, own: false, by: 'guess' }], ['again']).lines.slice(2));
+    expect(readNotes(`${whole}\n${answered.replace('"n":2', '"n":1')}\n${guessed}`)).toMatchObject({ sights: [{ own: true, by: 'hiscores' }, { own: true, by: 'hiscores' }], broken: 0 });
+  });
+
+  // The plugin's file is still the one that was noted last, as when the game was closed first.
+  it('gives a second sight of the same time after a restart, which begins a stay of its own, and no third', () => {
+    const [first, second] = [[sight(T0), sight(T0 + SECOND, [offer(0, 1)])], [sight(T0 + SECOND, [offer(0, 1)])]].map((looks) => textOf(linesOf(...looks)));
+    const { sights, broken } = readNotes(first + second + second);
+    expect(broken).toBe(0);
+    expect(sights.map(({ at, last, from }) => [at, last, from])).toEqual([[T0, null, T0], [T0 + SECOND, T0, T0], [T0 + SECOND, null, T0 + SECOND]]);
+  });
+
   it('knows the answer from a whole line where the line that gave it is lost', () => {
-    const { lines } = run(['note', sight(T0)], ['answer', { at: T0, own: true, by: 'hiscores' }], ['note', sight(T0 + SECOND, [], { rsn: 'Other Name' })]);
-    expect(readNotes(textOf([lines[0], lines[2]])).sights.map(({ own }) => own)).toEqual([true, true]);
+    const { lines } = run(['note', sight(T0)], ['answer', { at: T0, own: true, by: 'hiscores' }], ['again']);
+    expect(readNotes(textOf([lines[0], { ...lines[2], at: T0 + HOUR }])).sights.map(({ own }) => own)).toEqual([true, true]);
+  });
+});
+
+// README and Help say how much the notes take: 1 KB for an hour with nothing new, 150 bytes for a change.
+describe('how much there is of them', () => {
+  const PACE = 3 * SECOND;
+  const full = (done) => Array.from({ length: 8 }, (_, slot) => offer(slot, slot === 0 ? done : 7000, { itemId: 11840, listed: 12_345_678, total: 25_000, spent: (slot === 0 ? done : 7000) * 12_345_678 }));
+  const bytesOf = (minutes, offersAt) => {
+    const looks = Array.from({ length: (minutes * MINUTE) / PACE }, (_, index) => sight(T0 + index * PACE, offersAt(index), { xp: 123_456_789 + index }));
+    return Buffer.byteLength(textOf(linesOf(...looks)));
+  };
+
+  it('is what the player is told', () => {
+    const still = bytesOf(60, () => full(7000));
+    expect(still).toBeGreaterThan(700);
+    expect(still).toBeLessThan(1200);
+    // A change every minute.
+    const change = (bytesOf(60, (index) => full(7000 + Math.floor(index / 20))) - still) / 59;
+    expect(change).toBeGreaterThan(110);
+    expect(change).toBeLessThan(170);
   });
 });
 

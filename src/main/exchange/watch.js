@@ -6,6 +6,7 @@
 // It only ever reads, and changes nothing of what the app knows of an account.
 
 import { normaliseRsn } from '../../shared/account.js';
+import { inLog } from '../inLog.js';
 import { readExporterSnapshots } from '../sync/exporter.js';
 import { createSnapshotOrder } from '../sync/snapshotOrder.js';
 
@@ -23,8 +24,7 @@ export function createExchangeWatch({ dir, accountOf, notes, setIntervalImpl = s
   let timer = null;
   let isStopped = false;
 
-  // The messages of file errors name the account.
-  const report = (error) => console.error('A look at the Grand Exchange offers failed:', error?.code ?? error?.message);
+  const report = (error) => console.error('A look at the Grand Exchange offers failed:', inLog(error));
 
   async function lookOnce() {
     const { snapshots } = await readExporterSnapshots(dir(), { cache: files });

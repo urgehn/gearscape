@@ -194,7 +194,7 @@ describe('with the notes themselves', () => {
     const { sights, broken } = readNotes(readFileSync(path.join(home, 'ge-notes', `${MAIN.id}.2026-12.jsonl`), 'utf8'));
     expect(broken).toBe(0);
     expect(sights).toMatchObject([
-      { at: T0, world: 302, region: 12598, xp: FIXTURE.totalXp, offers: [{ slot: 2, done: 0 }] },
+      { at: T0, world: 302, outside: true, xp: FIXTURE.totalXp, offers: [{ slot: 2, done: 0 }] },
       { at: T0 + 3 * SECOND, last: T0, offers: [{ slot: 2, side: 'buy', itemId: 385, listed: 700, total: 100, done: 40, spent: 27_600, state: 'running' }] },
     ]);
   });

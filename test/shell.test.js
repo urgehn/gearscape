@@ -165,6 +165,26 @@ describe('source layers', () => {
     expect(offenders).toEqual([]);
   });
 
+  // The notes only write down what stood in the slots. What Bank makes of the same offers, right or wrong, never reaches them.
+  it('keep the notes of the offers apart from Bank and GE Trading', () => {
+    const files = ['src/shared/exchange', 'src/main/exchange'].flatMap(sourceFiles);
+    expect(files.length).toBeGreaterThan(2);
+    expect(files.filter((file) => importsOf(file).some((name) => /portfolio|trading|trades/.test(name)))).toEqual([]);
+  });
+
+  // The message of a file error names the file, and with it the folder of the user and the account (main/inLog.js). The updater
+  // logs through a logger of its own and reads no file of an account.
+  it('never write the message of an error to the log as it is', () => {
+    const isPlain = (line) => /console\.\w+\(.*(?:messageOf\(|\.message\b|, (?:error|mistake|err|message)\))/.test(line);
+    const OF_DEVELOPMENT = ['src/main/loadGuard.js', 'src/main/smoke.js'];
+    const offenders = sourceFiles('src/main').filter((file) => !OF_DEVELOPMENT.includes(file))
+      .flatMap((file) => codeOf(file).split('\n').filter(isPlain).map((line) => `${file}: ${line.trim()}`));
+
+    for (const line of ["console.error('x:', error.message);", "console.error('x:', error);", "(error) => console.error('x:', messageOf(error))"]) expect(isPlain(line), line).toBe(true);
+    // A development run that was given a folder it cannot take says which.
+    expect(offenders).toEqual(['src/main/index.js: console.error(error.message);']);
+  });
+
   it('never rewrite request or response headers', () => {
     const rewritesHeaders = /onBeforeSendHeaders|onHeadersReceived/;
     const offenders = sourceFiles('src/main').filter((file) => rewritesHeaders.test(codeOf(file)));

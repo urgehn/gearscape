@@ -4,12 +4,13 @@
 //   - a line that was torn by a crash costs itself alone, and nothing that is there is ever written over;
 //   - an account that was known by its name first keeps its files, under other names.
 
-import { appendFileSync, existsSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, statSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { normaliseRsn } from '../../shared/account.js';
 import { again, answer, lastLook, monthOf, note } from '../../shared/exchange/notes.js';
 import { fileNameOf } from '../accountFiles.js';
+import { inLog } from '../inLog.js';
 
 export const NOTES_FOLDER = 'ge-notes';
 
@@ -76,7 +77,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     return file;
   }
 
-  // The file was deleted while GearScape ran, so what waits for it has nothing to go on from. Each look that waits gets a line
+  // The file was deleted while GearScape ran, or is there again with nothing in it, so what waits for it has nothing to go on from. Each look that waits gets a line
   // that stands by itself, with the answer that waits behind it.
   function beginAgain(file) {
     const last = file.rows.at(-1).held;
@@ -96,7 +97,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     if (timer !== null || isClosed) return;
     timer = setTimeout(() => {
       timer = null;
-      writeAll().catch((mistake) => console.error('The notes of Grand Exchange offers stopped:', mistake.message));
+      writeAll().catch((mistake) => console.error('The notes of Grand Exchange offers stopped:', inLog(mistake)));
     }, retryMs);
     timer.unref?.();
   }
@@ -106,7 +107,8 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     if (isClosed || isInTheWay || file.rows.length === 0) return;
     let count = 0;
     const textFor = (size) => {
-      if (size === 0 && file.isBegun) beginAgain(file);
+      // Where the app ended meanwhile, close() has written them all.
+      if (size === 0 && file.isBegun && file.rows.length > 0) beginAgain(file);
       count = file.rows.length;
       return `${size === 0 || file.endsWhole ? '' : '\n'}${textOf(file)}`;
     };
@@ -205,8 +207,8 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     if (isClosed || live.offers === null) return;
     const account = accountFor(id);
     const isToMove = findNamed({ id, rsn }, account);
-    const { world, region, xp, skills, offers } = live;
-    const written = [keep(id, note(account.held, { at, app, id, rsn, world, region, xp, skills, offers }))];
+    const { world, outside, xp, offers } = live;
+    const written = [keep(id, note(account.held, { at, app, id, world, outside, xp, offers }))];
     if (account.early !== null && account.held !== null && account.early.at <= account.held.at) {
       written.push(keep(id, answer(account.held, account.early)));
       account.early = null;
@@ -240,7 +242,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
       const target = path.join(folder, file.name);
       try {
         mkdirSync(folder, { recursive: true });
-        if (file.isBegun && !existsSync(target)) beginAgain(file);
+        if (file.isBegun && !statSync(target, { throwIfNoEntry: false })?.size) beginAgain(file);
         appendFileSync(target, `\n${textOf(file)}`);
         file.rows.length = 0;
       } catch (error) {
