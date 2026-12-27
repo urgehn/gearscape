@@ -87,7 +87,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     // The next line of the account goes on from the last of these, unless it has begun another file since.
     const account = accounts.get(file.id);
     const goesOn = ['n', 'notedAt', 'from'].every((key) => account?.held?.[key] === last[key]);
-    if (goesOn) account.held = { ...account.held, n: 0, notedAt: last.at, wholeAt: last.at };
+    if (goesOn) account.held = { ...account.held, n: 0, notedAt: last.at, wholeAt: last.at, wasOutside: last.outside === true };
   }
 
   // The names of the files are the accounts', so only the code of an error is logged, and once until it is over.
@@ -129,7 +129,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
       throw error;
     }
     file.rows.splice(0, count);
-    Object.assign(file, { isBegun: true, endsWhole: true, isTold: false, isInDoubt: file.isUnflushed });
+    Object.assign(file, { isBegun: true, endsWhole: !file.isUnflushed, isTold: false, isInDoubt: file.isUnflushed });
   }
 
   // One write at a time for each file.

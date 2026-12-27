@@ -290,14 +290,14 @@ describe('from one snapshot to the next', () => {
   });
 
   // What the snapshots cannot tell: two courses that make the very same picture. Bank takes the likelier one, and is wrong in the
-  // other. The player can leave out what is counted twice. What is missing they write down, and let it count apart from the one that was seen. The notes of the offers match nothing,
-  // so they hold every look as it was. Each course is told in docs/superpowers/plans/2026-12-26-safe-recording.md.
+  // other. The player can leave out what is counted twice. What is missing they write down, and let it count apart from the one
+  // that was seen. The notes of the offers match nothing, so they hold every look as it was. Each course is told in docs/superpowers/plans/2026-12-26-safe-recording.md.
   describe('is wrong, and the notes are not,', () => {
     const slotsOf = ([, whip = null, bows = null]) => [
       ...(whip === null ? [] : [buying(10, { state: 'finished' })]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW })]),
     ];
     // How many whips Bank counts, and what the notes give back of the same looks.
-    async function told(looks) {
+    async function told(looks, { restartAfter = null } = {}) {
       let held = null;
       const lines = [];
       const take = (result) => {
@@ -308,6 +308,10 @@ describe('from one snapshot to the next', () => {
         const [at, offered, world] = [T0 + look[0] * SECOND, slotsOf(look), look[3] ?? WORLD];
         await see(at, { offers: offered, world });
         take(note(held, { at, app: '2.4.2-beta.15', id: MAIN.id, world, outside: true, xp: XP, offers: offered }));
+        if (look[0] === restartAfter) {
+          restart();
+          held = null;
+        }
       }
       take(lastLook(held));
       const { sights, broken } = readNotes(`${lines.join('\n')}\n`);
@@ -332,6 +336,13 @@ describe('from one snapshot to the next', () => {
       ['they were collected and bought again so fast that one snapshot alone shows the slot empty', [[0, 'bought'], [5], [8, 'bought']]],
     ])('counting 20 bought ones as 10, where %s', async (_label, looks) => {
       expect(await told(looks)).toBe(10);
+    });
+
+    it.each([
+      ['still shows every slot empty', [[0, 'bought'], [5], [8], [15], [18], [21], [30, 'bought']]],
+      ['shows another offer without them in one snapshot', [[0, 'bought', 4], [5, null, 4], [8, null, 4], [20, null, 4], [26, 'bought', 4]]],
+    ])('counting 20 bought ones as 10, where they were collected in sight, and GearScape started anew and %s', async (_label, looks) => {
+      expect(await told(looks, { restartAfter: 8 })).toBe(10);
     });
   });
 

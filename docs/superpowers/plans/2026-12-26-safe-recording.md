@@ -67,7 +67,7 @@ Two critics argued the first version of this plan. What they found is worked in;
 - the other slots had not all come back without it: two looks in a row that show the same slots filled, and its own empty, say that it was collected;
 - something says that the slots only looked empty. Either the first look at the empty exchange was the first after a login, a change of world, another save or a start of GearScape, or the look that shows the offer again is. Or an offer that was running with something done vanished with it and stands there again now, at the same price and total and with as much done.
 
-Slots that were seen empty before a login were emptied in sight, so a login after that says nothing, unless the look that shows the offer again is itself the first after it.
+Slots that were seen empty before a login were emptied in sight, so a login after that says nothing, unless the look that shows the offer again is itself the first after it. What was closed before a start of GearScape counts as closed around a login, since what was there before the first look is not known.
 
 In every other case it is a new one, as before. The rule for running offers stays.
 
@@ -78,7 +78,7 @@ In every other case it is a new one, as before. The rule for running offers stay
 | 1 | Buy 10 and leave them uncollected, with no other offer that is still running and has something done. Log out and in again on the same world within 150 seconds. The plugin writes two files with empty slots (20, 23) before the offer shows again (26). | 20 bought. A second finished offer beside it is counted twice too | the same |
 | 2 | As 1, but with another offer that shows at once, while the slot of the whips stays empty for one file or more. | 20 bought | the same |
 | 3 | Buy 10 and leave them uncollected. Collect them where GearScape does not see it: on mobile, while GearScape is closed, or just before a change of world. The first looks after that show empty slots (20, 23). Order 10 again at the same price and total and get them for the same gp at once, within 30 seconds of the second empty look (45). | 10 bought, 20 were | 20 |
-| 4 | Buy 10 and collect them in sight (5, 8). Order the same 10 again and get them, and change world or start GearScape anew before the next file, which shows them within 30 seconds of the second empty look (20). | 10 bought, 20 were | 20 |
+| 4 | Buy 10 and collect them in sight (5, 8). Order the same 10 again and get them, and change world before the next file, which shows them within 30 seconds of the second empty look (20). Or start GearScape anew in between, also when files after the start still show every slot empty, or one file shows another offer without them. | 10 bought, 20 were | 20 |
 | 5 | Buy 10, with a half-filled offer beside them (4 of 10). It fills, both are collected, and both are ordered again as they were within 30 seconds, and the second has as much done as before at the first look. | 10 bought, 20 were, and 4 of the second item, 14 were | 20, and 4 of the second item |
 | 6 | Buy 10, collect, and order the same 10 again and get them for the same gp, so fast that one file alone shows the slot empty. | 10 bought, 20 were | the same |
 
@@ -261,6 +261,15 @@ Three more reviewers looked at these changes, and three tried to refute them. No
 - The way to add a purchase that Bank missed did not work as written. The table above left out two courses, and some of its steps were not exact.
 - README and Help did not say that a login writes a line, that the plugin's switch stops sales too, and that it holds for an account only after its next login.
 - The updater and electron-updater wrote the user's folder to the output. That was so before, and is mended with the rest.
+
+Two more reviewers looked at those last mendings, and two tried to refute them. Nothing blocked the release. Of six findings five held; one was no fault of this change and is mended all the same.
+
+- A failed update check no longer said why: a wrong certificate read the same as a mistake of the app. The cause has a line of its own again.
+- After a drive kept half a line twice, the whole line that followed was glued to that half and lost with it. It begins on a line of its own now.
+- After the notes were deleted while GearScape ran, a stay did not say again that the player was seen on the surface. It does now.
+- Course 4 of the table was told too narrowly for a start of GearScape. The rule stays: the other way round mended about as many made-up courses as it broke.
+- Help says that a line is written at a login. For one to the same world within two and a half minutes none is. The sentence stays, since GearScape then keeps less than it says.
+- A full disk still put the stack of the error, and with it the folder of the app, in the output. Only its code goes there now.
 
 ## What the critics changed
 

@@ -51,8 +51,8 @@ function hold() {
   vi.spyOn(fs, 'open').mockRejectedValue(failure('EBUSY'));
   return () => vi.mocked(fs.open).mockImplementation(real);
 }
-// The next `times` flushes to the disk fail, and with `isLost` what was just written is gone. → what waits until all have failed
-function failFlush(code, { times = 1, isLost = false } = {}) {
+// The next `times` flushes to the disk fail, and with `isLost` what was just written is gone, with `isTorn` its second half. → what waits until all have failed
+function failFlush(code, { times = 1, isLost = false, isTorn = false } = {}) {
   const real = fs.open;
   let left = times;
   let failed = 0;
@@ -63,6 +63,7 @@ function failFlush(code, { times = 1, isLost = false } = {}) {
       left -= 1;
       vi.spyOn(handle, 'sync').mockImplementation(async () => {
         if (isLost) await fs.truncate(given[0], size);
+        if (isTorn) await fs.truncate(given[0], Math.floor((size + (await handle.stat()).size) / 2));
         throw failure(code);
       });
       const { close } = handle;
@@ -311,6 +312,18 @@ describe('when nothing can be written', () => {
     expect(read().sights.at(-1)).toMatchObject({ at: T0 + 12 * SECOND, world: 303, offers: [] });
   });
 
+  it('begins a new line after half a line that a drive kept', async () => {
+    await see(0, [offer(0, 100), offer(1, 7)], { world: 600 });
+    const bothFailed = failFlush('EIO', { times: 2, isTorn: true });
+    await see(3, [offer(1, 7)]);
+    await bothFailed();
+    await see(6, [offer(1, 8)]);
+    await see(9, [offer(1, 9)]);
+    // Two halves of one line, and nothing that goes on from the old world.
+    expect(read()).toMatchObject({ broken: 2, sights: [{ world: 600 }, { at: T0 + 6 * SECOND, world: 302 }, { at: T0 + 9 * SECOND, world: 302 }] });
+    expect(doneIn()).toEqual(['100+7', '8', '9']);
+  });
+
   // Else the file of such a drive would grow for ever.
   it('writes nothing over and over where a drive never flushes', async () => {
     failFlush('EINVAL', { times: Infinity });
@@ -341,6 +354,21 @@ describe('when nothing can be written', () => {
 });
 
 describe('when the notes are deleted while GearScape runs', () => {
+  // It is the only proof of the market, and the line that said so is gone.
+  it('says anew that the player was seen on the surface', async () => {
+    await see(0, [offer(0, 10)]);
+    await fs.rm(folder(), { recursive: true });
+    await see(3, [offer(0, 20)], { outside: false });
+    await see(6, [offer(0, 20)]);
+    await see(9, [offer(0, 20)]);
+    expect(read().sights.map(({ at, outside }) => [at - T0, outside])).toEqual([[3 * SECOND, false], [6 * SECOND, true]]);
+    // Where the line that follows says so itself, no other is due.
+    await fs.rm(folder(), { recursive: true });
+    await see(12, [offer(0, 30)]);
+    await see(15, [offer(0, 30)]);
+    expect(read().sights.map(({ at, outside }) => [at - T0, outside])).toEqual([[12 * SECOND, true]]);
+  });
+
   it('begins again with a line that stands by itself', async () => {
     await see(0, [offer(0, 10)]);
     await notes.answered(HASH, { at: T0, own: true, by: 'hiscores' });

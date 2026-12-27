@@ -36,8 +36,8 @@ const isBack = (gone, offers) => offers.some((offer) =>
   offer.slot === gone.slot && asksTheSame(offer, gone) && offer.done >= gone.done && offer.spent >= gone.spent);
 
 // Whether an offer that was closed may have been in its slot all the time, seen from a look that shows the like of it there again.
-// It has to have been closed while every slot looked empty, its slot not seen filled since nor left empty by the rest, and something has to say that they
-// only looked so: a login, or an offer that ran before and is back too.
+// It has to have been closed while every slot looked empty, its slot not seen filled since nor left empty by the rest, and
+// something has to say that they only looked so: a login, or an offer that ran before and is back too.
 export function onlyLookedEmpty({ since, until, filled, isOver, isLogin, vanished }, { slot, closedAt }, { offers, before }) {
   if (isOver || closedAt < since || (until !== null && closedAt > until) || filled.includes(slot)) return false;
   return isLogin || before === null || vanished.some((gone) => isBack(gone, offers));
