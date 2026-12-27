@@ -36,6 +36,7 @@ import { drawsAnything, foundOnly, notFoundFold, riskNotes, shownOfPage, tripLin
 import { inventoryGrid } from './inventoryGrid.js';
 import { packCaption, packLabel } from './invPanel.js';
 import { isLive, setLive } from './liveGear.js';
+import { marketNotice, marketQuestion } from './market/question.js';
 import { spellbookNote } from './spellbookNote.js';
 import { itemIcon } from './itemIcon.js';
 import { prayerCard } from './prayerCard.js';
@@ -358,6 +359,14 @@ function heldBackBox(result) {
   if (!isRecord(result.withheld)) return '';
   const text = result.withheld.why === 'not-downloaded' ? NOT_LOADED_TEXT : NO_CHECK_TEXT;
   return html`<div class="note-box"><div>${text}</div><div>${WITHOUT_CHECK_TEXT}</div></div>`;
+}
+
+// Below that box, on a page that has no other place for it: where the character plays, since that is why there are no prices.
+// market: the state of the view, with what is open of the question; nothing without it. What came of the answer is said here
+// too, with the setup that is there by then. One that only waits for the prices to arrive has no noPrices, and asks nothing.
+function whereItPlays(view, market) {
+  if (!isRecord(market)) return '';
+  return isRecord(view.result.withheld) ? marketQuestion(view.noPrices, market) : marketNotice(market);
 }
 
 // ctx: the handler context of the view the setup is on (its api, reload). setup: the SetupView on
@@ -748,6 +757,7 @@ function drawsPanel(view) {
 //   folds         { why?, key?, examples?, setups?, notFound?, risk? }: the folds that are open (fold.js)
 //   bring         the panel stands on the page of a boss: what to bring is headed "Bring"
 //   named         the hosting view names the setup in a row of its own: one gear table is no choice
+//   market        the state of the hosting view, where its page asks here where the character plays (whereItPlays)
 // → markup; nothing for a view that is none.
 export function setupPanel(view, state) {
   if (!isRecord(view)) return '';
@@ -784,7 +794,7 @@ export function setupPanel(view, state) {
         ? ''
         : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}.${isRecord(result.withheld) ? '' : ' Parts of this setup are shown as the wiki writes them.'}</div>`
     }
-    ${notes.above}${rules}${heldBackBox(result)}
+    ${notes.above}${rules}${heldBackBox(result)}${whereItPlays(view, panelState.market)}
     ${
       // What the task asks the player to bring, and GearScape's default list where the wiki has
       // no inventory, belong to both presentations: above the panel and after it, or in their

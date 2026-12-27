@@ -13,6 +13,7 @@ import { GEAR_SLOTS } from '../../shared/setup/gearCell.js';
 import { connectPointer } from '../components/getConnected.js';
 import { copySetup } from '../components/copySetup.js';
 import { foldOpen, openFolds, setFold } from '../components/fold.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { drawnPlaces, gettingThere, smokeNoWay, smokeSeesWay, travelActions } from '../components/gettingThere.js';
 import { SETUP_MODES, fullListOf, setupPanel, toggleFullList, toggleRiskMode, wikiPageUrl } from '../components/setupPanel.js';
 import { taskCard } from '../components/taskCard.js';
@@ -22,7 +23,7 @@ import { html } from '../html.js';
 
 // What load() ties to the account and the task it was drawn for. travelOpen: the places of the
 // task whose other ways are shown (Getting there).
-const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab', 'travelOpen'];
+const TASK_FIELDS = ['monster', 'expanded', 'inventoryTab', 'travelOpen', ...MARKET_FIELDS];
 // The activities Getting there answers for (plan 5.1): a boss, or a Slayer task GearScape has
 // data for. A task it has none for ('slayer:unknown') is never asked.
 const TRAVEL_ACTIVITY = /^(?:boss:[a-z0-9-]{1,80}|slayer:[a-z0-9 ]{1,80})$/;
@@ -150,11 +151,12 @@ function shownSetup(data) {
 }
 
 // state: the view state. → the state of the setup panel: { now, expanded, inventoryTab, details,
-// folds }. `details`: the setup is shown as the full list of its slot rows, not as the wiki draws
+// folds, market }. `details`: the setup is shown as the full list of its slot rows, not as the wiki draws
 // it, and `folds` the folds that are open: choices the state shares with the Bosses view
-// (fullListOf of setupPanel.js, fold.js), which hold for every task and every boss.
+// (fullListOf of setupPanel.js, fold.js), which hold for every task and every boss. `market`: the
+// page asks where the character plays at the setup that is held back, and nowhere else.
 function panelState(state) {
-  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state) };
+  return { now: state.now, expanded: state.expanded, inventoryTab: state.inventoryTab, details: fullListOf(state), folds: openFolds(state), market: state };
 }
 
 // The setup of the task, or the line that it could not be built. The panel is drawn without the
@@ -219,8 +221,7 @@ async function travelFor(api, task, picked) {
 }
 
 function forgetSetupState(state) {
-  delete state.expanded;
-  delete state.inventoryTab;
+  for (const field of ['expanded', 'inventoryTab', ...MARKET_FIELDS]) delete state[field];
 }
 
 const view = {
@@ -229,6 +230,9 @@ const view = {
   // The setups are built from the wiki datasets, so they change when those arrive. A new task
   // arrives with the account, which every view is loaded again for.
   reloadOn: ['data-status'],
+
+  // What its entry of the navigation merges into its state.
+  home: closedMarket,
 
   // Resolves to { slayer: SlayerView|null, setup: SetupView|null, setupFailed: boolean } and, for
   // a task Getting there answers for, { travel: TravelView|null, travelFailed: boolean }. slayer
@@ -376,6 +380,7 @@ const view = {
 
     // Getting there of the task: the other ways of a place, and "I have this" (gettingThere.js).
     ...travelActions((ctx) => shownTravel(ctx.data)),
+    ...QUESTION_ACTIONS,
   },
 
   inputs: {},

@@ -34,6 +34,7 @@ import {
   dashboardData,
   datasets,
   fakeContext,
+  heldBackSetup,
   nextFocusSamples,
   nextSample,
   nextStepsView,
@@ -109,6 +110,8 @@ function withTwoInventories() {
 
 // Why a character gets no prices: another market, and one nobody knows, which the page asks about.
 const ASKED = [noPricesOf('hardcore'), noPricesOf('unknown', { ask: 'unsure' })];
+// A page that asks at the setup that is held back: by itself, and once the player tells it to.
+const askedAt = (sample) => ['now', 'unsure'].map((ask) => ({ ...sample, setup: heldBackSetup(sample.setup, noPricesOf('unknown', { ask })) }));
 
 // For each view: data sets that between them bring every part of its markup on screen.
 const SAMPLES = {
@@ -198,6 +201,7 @@ const SAMPLES = {
   slayer: [
     ...SLAYER_KINDS.filter((kind) => kind !== 'hostile').map(slayerSample),
     { ...slayerSample('blueDragons'), slayer: { ...slayerSample('blueDragons').slayer, at: NOW - 2 * DAY } },
+    ...askedAt(slayerSample('blueDragons')),
   ],
   // Every state of the page: no account, no bank, the list in each of its forms, nothing found and no
   // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
@@ -220,12 +224,12 @@ const SAMPLES = {
     { locked: true },
     { ironman: true },
   ],
-  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples()],
+  next: [FRESH_INSTALL().next, ...NEXT_KINDS.map(nextSample), ...nextFocusSamples(), ...askedAt(nextSample('vetion'))],
   // Each tab in each of its states, and the page of a quest and of a tier (the states below open them).
   quests: [FRESH_INSTALL().quests, ...QUESTS_KINDS.map(questsSample)],
   // The grid in each of its states, and the page of a skill (the states below open it) on its general
   // setup, on places and on a place without one. Not `hostile`, for the reason given above.
-  skilling: SKILLING_KINDS.filter((kind) => kind !== 'hostile').map(skillingSample),
+  skilling: [...SKILLING_KINDS.filter((kind) => kind !== 'hostile').map(skillingSample), ...askedAt(skillingSample('altar'))],
   settings: [
     FRESH_INSTALL().settings,
     settingsData(),

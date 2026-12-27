@@ -1,13 +1,20 @@
-// Bosses, the Advisor and Upgrades for a character that gets no prices: the gp rates, the wish for gp and the price orders are
-// those of the main game, so they are not there, and the page says why once. Every answer here is made up of the samples.
+// The pages beside Bank and GE Trading for a character that gets no prices. On Bosses, the Advisor and Upgrades the gp rates, the
+// wish for gp and the price orders are those of the main game, so they are not there. Slayer, Skilling and Next steps ask where a
+// setup is held back, or an item has no price. A page says why once. Every answer here is made up of the samples.
 import { describe, expect, it, vi } from 'vitest';
 import * as words from '../../../src/renderer/components/market/words.js';
 import { toString } from '../../../src/renderer/html.js';
 import bosses from '../../../src/renderer/views/bosses.js';
+import next from '../../../src/renderer/views/next.js';
 import playstyle from '../../../src/renderer/views/playstyle.js';
+import skilling from '../../../src/renderer/views/skilling.js';
+import slayer from '../../../src/renderer/views/slayer.js';
 import upgrades from '../../../src/renderer/views/upgrades.js';
 import { noPricesOf } from './portfolioSamples.js';
-import { NOW, bossList, count, fakeContext, playstyleSamples, upgradesViewFor } from './samples.js';
+import {
+  NEXT_GOALS, NOW, bossList, count, fakeContext, heldBackSetup, nextSample, playstyleSamples, skillingSample, skillingState, slayerSample, upgradesViewFor,
+  wildernessBossList, wildernessSetupViewFor,
+} from './samples.js';
 
 const textOf = (markup) => markup.replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 const NO_RATES = "No gp rates, because GearScape doesn't know where Test Main plays.";
@@ -25,11 +32,27 @@ const gear = await upgradesViewFor({ bank: 'mid' });
 const bareGear = { ...structuredClone(gear), pricesAt: null, groups: gear.groups.map((group) => ({ ...group, entries: group.entries.map((entry) => ({ ...entry, price: null })) })) };
 const upgradesData = (noPrices, over = {}) => ({ upgrades: { ...(isMain(noPrices) ? gear : bareGear), noPrices, ...over }, unlocked: true });
 
-const PAGES = [['Bosses', bosses, bossesData], ['the Advisor', playstyle, advisor], ['Upgrades', upgrades, upgradesData]];
-const draw = (view, data, state = {}) => toString(view.render(data, { now: NOW, ...state }));
+const withSetup = (sample, noPrices) => (isMain(noPrices) ? sample : { ...sample, setup: heldBackSetup(sample.setup, noPrices) });
+const slayerData = (noPrices) => withSetup(slayerSample('blueDragons'), noPrices);
+const altar = (noPrices) => withSetup(skillingSample('altar'), noPrices);
+const bossStep = (noPrices) => withSetup(nextSample('vetion'), noPrices);
+const itemStep = (noPrices) => {
+  const { detail, ...sample } = nextSample('priced');
+  const items = detail.panel.items.map((item) => (isMain(noPrices) ? item : { ...item, price: null }));
+  return { ...sample, detail: { ...detail, noPrices, panel: { ...detail.panel, items } } };
+};
 
-describe.each(PAGES)('%s and where the character plays', (name, view, dataOf) => {
-  const quiet = name === 'Upgrades' ? words.unsureText('Test Main') : NO_RATES;
+const PAGES = [
+  ['Bosses', bosses, bossesData], ['the Advisor', playstyle, advisor], ['Upgrades', upgrades, upgradesData],
+  ['Slayer', slayer, slayerData], ['Skilling', skilling, altar, skillingState('altar')],
+  ['a boss of Next steps', next, bossStep, { goal: NEXT_GOALS.vetion }], ['an unlock of Next steps', next, itemStep, { goal: NEXT_GOALS.priced }],
+].map(([name, view, dataOf, on = {}]) => [name, view, dataOf, on]);
+const draw = (view, data, state = {}) => toString(view.render(data, { now: NOW, ...state }));
+const accountOf = (data) => (data.list ?? data.view ?? data.upgrades ?? data.slayer ?? data.next).accountId;
+
+describe.each(PAGES)('%s and where the character plays', (name, view, dataOf, on) => {
+  const quiet = ['Bosses', 'the Advisor'].includes(name) ? NO_RATES : words.unsureText('Test Main');
+  const draw = (_view, data, state = {}) => toString(view.render(data, { now: NOW, ...on, ...state }));
 
   it('says nothing of it for a main', () => {
     const markup = draw(view, dataOf(null));
@@ -67,8 +90,8 @@ describe.each(PAGES)('%s and where the character plays', (name, view, dataOf) =>
   it('sends the answer for the account of the page, and opens the question', async () => {
     const api = { market: { answer: vi.fn(async () => ({ ok: true })) } };
     const data = dataOf(noPricesOf('unknown'));
-    const { accountId } = data.list ?? data.view ?? data.upgrades;
-    const ctx = fakeContext(vi, { api, data, state: { accountId } });
+    const accountId = accountOf(data);
+    const ctx = fakeContext(vi, { api, data, state: { accountId, ...on } });
     await view.actions['market-open'](ctx, {}, { detail: 1 });
     expect(ctx.state.marketOpen).toBe(true);
     await view.actions['market-answer'](ctx, { market: 'main', when: 'since', account: accountId }, { detail: 1 });
@@ -91,14 +114,20 @@ const API = (data) => ({
   settings: { get: async () => ({}) },
   playstyle: { get: async () => data.view },
   upgrades: { get: async () => data.upgrades },
+  slayer: { get: async () => data.slayer },
+  skilling: { list: async () => data.list, get: async () => data.skill },
+  progress: { next: async () => data.next, goal: async () => data.detail, focus: async () => null },
+  setup: { get: async () => data.setup },
+  travel: { get: async () => data.travel ?? null },
 });
 
-describe.each(PAGES)('%s after another account came into use', (name, view, dataOf) => {
+describe.each(PAGES)('%s after another account came into use', (name, view, dataOf, on) => {
   it('has nothing left of the question about the one before', async () => {
     const data = dataOf(noPricesOf('unknown'));
-    const { accountId } = data.list ?? data.view ?? data.upgrades;
+    const accountId = accountOf(data);
+    const { task } = data.slayer ?? {};
     const open = { marketOpen: true, marketPick: 'main', marketProblem: 'not-saved' };
-    const kept = { now: NOW, accountId, ...open };
+    const kept = { now: NOW, accountId, ...(task ? { taskName: task.name } : {}), ...on, ...open };
     await view.load(API(data), kept);
     expect(kept).toMatchObject(open);
     const next = { now: NOW, accountId: 'rsn:someone else', ...open };
@@ -169,5 +198,56 @@ describe('Upgrades', () => {
 
   it('says nothing of prices while the bank is not known', () => {
     expect(draw(upgrades, upgradesData(noPricesOf(), { state: 'noBank' }))).not.toContain('market-');
+  });
+});
+
+describe('a setup that is held back', () => {
+  const HELD = [['Slayer', slayer, slayerData, {}], ['Skilling', skilling, altar, skillingState('altar')], ['Next steps', next, bossStep, { goal: NEXT_GOALS.vetion }]];
+
+  it.each(HELD)('has the question right below its reason, on %s', (name, view, dataOf, on) => {
+    const markup = draw(view, dataOf(noPricesOf('unknown', { ask: 'now' })), on);
+    const [reason, box] = ["what you'd lose without prices", words.WHY_TEXT].map((text) => textOf(markup).indexOf(text));
+    expect(reason).toBeGreaterThan(-1);
+    expect(box).toBeGreaterThan(reason);
+    expect(count(markup, BOX)).toBe(1);
+  });
+
+  it.each(HELD)('asks nothing where the prices have only not loaded yet, on %s', (name, view, dataOf, on) => {
+    const data = dataOf(noPricesOf());
+    const late = { ...data, setup: { ...data.setup, noPrices: null, missing: ['prices'], result: { ...data.setup.result, withheld: { code: 'no-price-check', why: 'not-downloaded' } } } };
+    expect(draw(view, late, on)).not.toContain('market-');
+  });
+
+  it.each(HELD)('and one that is not held back asks nothing either, on %s', (name, view, dataOf, on) => {
+    const data = dataOf(null);
+    expect(draw(view, { ...data, setup: { ...data.setup, noPrices: noPricesOf('unknown', { ask: 'now' }) } }, on)).not.toContain('market-');
+  });
+
+  it('on the page of a boss the line at its top is enough', () => {
+    const setup = heldBackSetup(wildernessSetupViewFor('vetion'), noPricesOf('hardcore'));
+    const data = bossesData(noPricesOf('hardcore'), { setup });
+    const markup = draw(bosses, { ...data, list: { ...wildernessBossList(), noPrices: data.list.noPrices } }, { open: 'vetion' });
+    expect(textOf(markup)).toContain("what you'd lose without prices");
+    expect(count(textOf(markup), HARDCORE)).toBe(1);
+  });
+});
+
+describe('what is open of the question', () => {
+  const OPEN = { marketOpen: true, marketProblem: 'not-saved' };
+  const left = ({ marketOpen, marketProblem }) => [marketOpen, marketProblem];
+
+  it('is closed by another setup, skill or step', async () => {
+    const steps = [
+      [slayer, slayerData, 'slayer-choose', (data) => ({ choice: data.slayer.task.choices[0].id }), {}],
+      [skilling, altar, 'skilling-choose', (data) => ({ choice: data.skill.choices[0].activityId }), skillingState('altar')],
+      [skilling, altar, 'open-skill', () => ({ skill: 'mining' }), {}],
+      [next, bossStep, 'close-goal', () => ({}), { goal: NEXT_GOALS.vetion }],
+    ];
+    for (const [view, dataOf, action, datasetOf, on] of steps) {
+      const data = dataOf(noPricesOf());
+      const ctx = fakeContext(vi, { api: { slayer: { choose: vi.fn(async () => {}) } }, data, state: { accountId: accountOf(data), ...on, ...OPEN } });
+      await view.actions[action](ctx, datasetOf(data), { detail: 1 });
+      expect([action, ...left(ctx.state)]).toEqual([action, undefined, undefined]);
+    }
   });
 });

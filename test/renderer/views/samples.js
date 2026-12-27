@@ -723,6 +723,13 @@ export function wildernessSetupViewFor(bossKey, { bank = 'mid', mode = 'bank', v
   });
 }
 
+// setup: a SetupView. → the same as it comes for a character that gets no prices (noPrices, a MarketView): held back, by the
+// check of what would be lost there.
+export function heldBackSetup(setup, noPrices) {
+  const { result } = wildernessSetupViewFor('vetion', { prices: false });
+  return { ...setup, missing: [], noPrices, result: { ...result, withheld: { ...result.withheld, why: noPrices.market } } };
+}
+
 // → SetupView of a Wilderness setup that carries a special-attack weapon, with what it risks:
 // a page written for the test (one weapon, one special-attack weapon) in the Wilderness, for an
 // account that holds both. The Dragon mace is over the limit and the one kept place it takes is
