@@ -3627,6 +3627,25 @@ describe('hidden and removed accounts', () => {
     expect(ids(app.store)).toEqual([IRON_ID, LEGACY_ID, MAIN_ID].sort());
   });
 
+  it('show: one that is hidden again while another is made anew stays out', async () => {
+    await installRunelite();
+    const app = await startApp();
+    await withAccounts(app);
+    await app.sync.addByRsn('Solo Name');
+    await app.sync.remove(LEGACY_ID);
+    await app.sync.remove('rsn:solo name');
+    const { apply } = app.store;
+    vi.spyOn(app.store, 'apply').mockImplementationOnce(async (partial) => {
+      await app.settings.set({ hiddenAccountIds: ['rsn:solo name'] });
+      return apply(partial);
+    });
+
+    await app.sync.show([LEGACY_ID, 'rsn:solo name']);
+
+    expect(app.store.get(LEGACY_ID)).toMatchObject({ rsn: 'Legacy One' });
+    expect(app.store.get('rsn:solo name')).toBeNull();
+  });
+
   it('show: the account comes back, with what RuneLite and the exporter hold of it', async () => {
     await installRunelite();
     const app = await startApp();

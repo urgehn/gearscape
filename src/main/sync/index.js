@@ -1017,6 +1017,8 @@ export function createSync({
       const partial = { ...addressOf({ id, rsn: names.get(id) }), sections: {} };
       try {
         await knowMarkets(partial);
+        // The player can have hidden it again while the ones before it were made.
+        if (settings.get().hiddenAccountIds.includes(id)) continue;
         await storeIt(partial);
       } catch (error) {
         console.error('Could not make an account shown again anew:', inLog(error));
