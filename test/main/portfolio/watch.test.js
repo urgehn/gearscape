@@ -8,6 +8,7 @@ import { createPortfolioFiles } from '../../../src/main/portfolio/files.js';
 import { createGearWatch } from '../../../src/main/portfolio/watch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
+import { lastLook, note, readNotes } from '../../../src/shared/exchange/notes.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
 import { emptyUse, useOf as judgeUse } from '../../../src/shared/portfolio/use.js';
@@ -261,6 +262,153 @@ describe('from one snapshot to the next', () => {
     await see(T0 + 85 * SECOND);
     await see(T0 + 90 * SECOND, { offers: bought });
     expect(await offers()).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true, begun: true }]);
+  });
+
+  // The same order, given again and filled at once, looks like the one that was collected.
+  it.each([
+    ['one that ran beside it ended and was collected with it', [[0, 'bought', 9], [5], [10], [20, 'bought']]],
+    ['one that ran beside it was collected with it, and the player went to another world', [[0, 'bought', 9], [5], [10], [15], [25, 'bought']]],
+    ['it was collected beside another, and ordered again before a change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, 'bought', 4, 302]]],
+    ['the same, with a look at empty slots after the change of world', [[0, 'bought', 4], [5, null, 4], [10, 'ordered', 4], [22, null, null, 302], [27, 'bought', 4, 302]]],
+    ['it was collected alone, and ordered again before a change of world', [[0, 'bought'], [5], [10], [15, 'ordered'], [22, 'bought', null, 302]]],
+    ['one beside it did not fill, and was asked for again at another price', [[0, 'bought', 0], [5], [10], [15, null, 0, WORLD, 2_100_000], [20, 'bought', 0, WORLD, 2_100_000]]],
+    ['the same, with some of that one bought before and after', [[0, 'bought', 2], [5], [10], [15, null, 3, WORLD, 2_100_000], [20, 'bought', 3, WORLD, 2_100_000]]],
+    ['one beside it did not fill, and both were ordered again as they were', [[0, 'bought', 0], [5], [10], [18, 'bought', 0]]],
+    ['it was collected in sight, and ordered again on another world', [[0, 'bought'], [5], [8], [17, null, null, 302], [25, 'bought', null, 302]]],
+    ['the same, with its slot seen empty once before the change of world', [[0, 'bought'], [5], [12, null, null, 302], [15, null, null, 302], [23, 'bought', null, 302]]],
+    ['its slot stayed empty beside another after a change of world', [[0, 'bought', 4], [20, null, null, 302], [23, null, 4, 302], [26, null, 4, 302], [29, null, 4, 302], [45, 'bought', 4, 302]]],
+    ['the same in the same world', [[0, 'bought', 4], [20], [23, null, 4], [26, null, 4], [29, null, 4], [45, 'bought', 4]]],
+    ['it was collected on mobile, and its slot stayed empty beside another after the login', [[0, 'bought', 4], [600], [603], [606, null, 4], [609, null, 4], [625, 'bought', 4]]],
+    ['the same, with another order first', [[0, 'bought'], [5], [8], [20, null, 0, 302], [27, 'bought', 0, 302]]],
+  ])('counts it twice when %s', async (_label, looks) => {
+    const whips = { bought: buying(10, { state: 'finished' }), ordered: buying(0) };
+    for (const [seconds, whip = null, bows = null, world = WORLD, listed = 2_000_000] of looks) {
+      const slots = [...(whip === null ? [] : [whips[whip]]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW, listed })])];
+      await see(T0 + seconds * SECOND, { offers: slots, world });
+    }
+    expect((await offers()).filter(({ itemId }) => itemId === WHIP)).toMatchObject([{ done: 10, inSlot: false }, { done: 10, inSlot: true }]);
+  });
+
+  // What the snapshots cannot tell: two courses that make the very same picture. Bank takes the likelier one, and is wrong in the
+  // other. The player can leave out what is counted twice. What is missing they write down, and let it count apart from the one
+  // that was seen. The notes of the offers match nothing, so they hold every look as it was. Each course is told in docs/superpowers/plans/2026-12-26-safe-recording.md.
+  describe('is wrong, and the notes are not,', () => {
+    const slotsOf = ([, whip = null, bows = null]) => [
+      ...(whip === null ? [] : [buying(10, { state: 'finished' })]), ...(bows === null ? [] : [buying(bows, { slot: 1, itemId: BOW })]),
+    ];
+    // How many whips Bank counts, and what the notes give back of the same looks.
+    async function told(looks, { restartAfter = null } = {}) {
+      let held = null;
+      const lines = [];
+      const take = (result) => {
+        held = result.held;
+        if (result.line !== null) lines.push(JSON.stringify(result.line));
+      };
+      for (const look of looks) {
+        const [at, offered, world] = [T0 + look[0] * SECOND, slotsOf(look), look[3] ?? WORLD];
+        await see(at, { offers: offered, world });
+        take(note(held, { at, app: '2.4.2-beta.15', id: MAIN.id, world, outside: true, xp: XP, offers: offered }));
+        if (look[0] === restartAfter) {
+          restart();
+          held = null;
+        }
+      }
+      take(lastLook(held));
+      const { sights, broken } = readNotes(`${lines.join('\n')}\n`);
+      expect(broken).toBe(0);
+      // The notes write only what changed. At every look, what they say last is what stood there.
+      for (const look of looks) expect(sights.findLast(({ at }) => at <= T0 + look[0] * SECOND).offers).toEqual(slotsOf(look));
+      return (await offers()).filter(({ itemId }) => itemId === WHIP).reduce((sum, { done }) => sum + done, 0);
+    }
+
+    it.each([
+      ['a finished offer stands alone, and a login to the same world shows empty slots twice', [[0, 'bought'], [20], [23], [26, 'bought']]],
+      ['the same, beside an offer that has nothing done yet', [[0, 'bought', 0], [20], [23], [26, 'bought', 0]]],
+      ['its slot comes back two snapshots later than the others', [[0, 'bought', 5], [20, null, 5], [23, null, 5], [26, 'bought', 5]]],
+    ])('counting 10 bought ones twice, where %s', async (_label, looks) => {
+      expect(await told(looks)).toBe(20);
+    });
+
+    it.each([
+      ['they were collected out of sight, and bought again within 30 seconds of the slots seen empty after the login', [[0, 'bought'], [20, null, null, 302], [23, null, null, 302], [45, 'bought', null, 302]]],
+      ['they were collected in sight, and the look that shows them again is the first after a change of world', [[0, 'bought'], [5], [8], [20, 'bought', null, 302]]],
+      ['a half-filled offer beside them was filled, collected and ordered again too, and had as much at once', [[0, 'bought', 4], [5], [10], [20, 'bought', 4]]],
+      ['they were collected and bought again so fast that one snapshot alone shows the slot empty', [[0, 'bought'], [5], [8, 'bought']]],
+    ])('counting 20 bought ones as 10, where %s', async (_label, looks) => {
+      expect(await told(looks)).toBe(10);
+    });
+
+    it.each([
+      ['still shows every slot empty', [[0, 'bought'], [5], [8], [15], [18], [21], [30, 'bought']]],
+      ['shows another offer without them in one snapshot', [[0, 'bought', 4], [5, null, 4], [8, null, 4], [20, null, 4], [26, 'bought', 4]]],
+    ])('counting 20 bought ones as 10, where they were collected in sight, and GearScape started anew and %s', async (_label, looks) => {
+      expect(await told(looks, { restartAfter: 8 })).toBe(10);
+    });
+  });
+
+  // The slots can look empty for more than one snapshot after a login.
+  describe('counts a finished offer once that comes back after the slots looked empty', () => {
+    const bought = buying(10, { state: 'finished' });
+    const ONCE = [{ slot: 0, done: 10, inSlot: true, at: T0 }];
+    // Seen in its slot, and gone for two snapshots of the same world: closed.
+    const closed = async (live = {}) => {
+      await see(T0, { offers: [bought] });
+      await see(T0 + 20 * SECOND, { offers: [], ...live });
+      await see(T0 + 23 * SECOND, { offers: [], ...live });
+      expect(await offers()).toMatchObject([{ slot: 0, inSlot: false, closedAt: T0 + 23 * SECOND }]);
+    };
+
+    it('on another world', async () => {
+      await closed({ world: 302 });
+      await see(T0 + 26 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
+    });
+
+    it('also when the slots come back one by one', async () => {
+      await closed({ world: 302 });
+      const other = buying(1, { slot: 5, itemId: LOBSTER });
+      await see(T0 + 26 * SECOND, { offers: [other], world: 302 });
+      await see(T0 + 29 * SECOND, { offers: [other, bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
+    });
+
+    it('in the same world, when a running offer went and came with it', async () => {
+      const running = buying(4, { slot: 1, itemId: BOW });
+      for (const [seconds, slots] of [[0, [bought, running]], [20, []], [23, []], [26, [bought, running]]]) await see(T0 + seconds * SECOND, { offers: slots });
+      expect(await offers()).toMatchObject([...ONCE, { slot: 1, done: 4, inSlot: true }]);
+    });
+
+    it('when it comes back in the first snapshot of another world, of another run, or after a look into a League', async () => {
+      const between = [
+        () => {},
+        restart,
+        () => see(T0 + 24 * SECOND, { world: LEAGUE, xp: 5_000_000 }),
+      ];
+      for (const [index, work] of between.entries()) {
+        await files.book.change(MAIN, () => ({ book: emptyBook() }));
+        restart();
+        await closed();
+        await work();
+        await see(T0 + 26 * SECOND, { offers: [bought], world: index === 0 ? 302 : WORLD });
+        expect(await offers(), String(index)).toMatchObject(ONCE);
+      }
+    });
+
+    // The book did not get to see the look that would have brought it back.
+    it('also when the first look at it could not be written down', async () => {
+      await closed({ world: 302 });
+      vi.mocked(writeJsonAtomic).mockRejectedValueOnce(fsError('EBUSY'));
+      await see(T0 + 26 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject([{ inSlot: false }]);
+      await see(T0 + 29 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject(ONCE);
+    });
+
+    it('but not once it was gone for more than thirty seconds', async () => {
+      await closed({ world: 302 });
+      await see(T0 + 54 * SECOND, { offers: [bought], world: 302 });
+      expect(await offers()).toMatchObject([{ inSlot: false }, { inSlot: true }]);
+    });
   });
 
   // RuneLite fills the slots a moment after the login.
@@ -686,6 +834,48 @@ describe('another save, by the hiscores', () => {
     // It logged out, and they know it. A moment later it is back in the same world.
     await at(80, 151_300_000, said(T0 + 75 * MINUTE, 151_200_000));
     expect(watch.isOther(HASH)).toBe(false);
+  });
+});
+
+// The notes of the Grand Exchange offers keep it beside what was seen (main/exchange/notes.js).
+describe('onSettled', () => {
+  const M = 1_000_000;
+  let settled;
+  beforeEach(() => {
+    settled = [];
+    watch = createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: (id) => known.has(id), onSettled: (...given) => settled.push(given) });
+  });
+
+  it('is told whose save each snapshot is of, and who said so', async () => {
+    const hiscores = said(T0, XP, { attack: XP });
+    await see(T0);
+    await see(T0 + HOUR, { xp: 5 * M, world: LEAGUE, skills: { attack: 5 * M } }, hiscores);
+    await see(T0 + 2 * HOUR, { skills: { attack: XP } }, hiscores);
+    expect(settled).toEqual([
+      [HASH, { at: T0, own: true, by: 'guess' }],
+      [HASH, { at: T0 + HOUR, own: false, by: 'hiscores' }],
+      [HASH, { at: T0 + 2 * HOUR, own: true, by: 'hiscores' }],
+    ]);
+  });
+
+  it('is told that the player said so', async () => {
+    await see(T0, { xp: 80 * M });
+    await see(T0 + HOUR, { xp: 60 * M });
+    await watch.claim(HASH);
+    expect(settled.slice(1)).toEqual([[HASH, { at: T0 + HOUR, own: false, by: 'guess' }], [HASH, { at: T0 + HOUR, own: true, by: 'player' }]]);
+  });
+
+  it('is told nothing where nobody can tell, and all the same while the item data is not there', async () => {
+    await see(T0, { xp: null });
+    await see(T0 + SECOND, { xp: 3 * M }, said(T0 + HOUR, XP));
+    expect(settled).toEqual([]);
+    gear = null;
+    await see(T0 + 2 * SECOND);
+    expect(settled).toEqual([[HASH, { at: T0 + 2 * SECOND, own: true, by: 'guess' }]]);
+  });
+
+  it('has to be a function', () => {
+    expect(() => createGearWatch({ files, isGear: async () => gear, isOn: () => on, isKnown: () => true, onSettled: 5 })).toThrow(TypeError);
   });
 });
 

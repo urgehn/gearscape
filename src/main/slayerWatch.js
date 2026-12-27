@@ -11,6 +11,7 @@
 
 import { reason } from '../shared/setup/reasons.js';
 import { taskChange, taskMoment } from '../shared/slayer/change.js';
+import { inLog } from './inLog.js';
 
 const EVENT = 'slayer-task-changed';
 // The sources a Slayer section can come from. The source is text from an account file, so
@@ -18,7 +19,6 @@ const EVENT = 'slayer-task-changed';
 const SOURCES = ['exporter', 'runelite'];
 const OTHER_SOURCE = 'another source';
 
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 // settings: the app settings ({ get() }); slayerAutoOpen is read when a task changes.
 // emit(event, payload): sends an event to the window.
@@ -73,7 +73,7 @@ export function createSlayerWatch({ settings, emit }) {
     try {
       emit(EVENT, payload);
     } catch (error) {
-      console.error('Slayer task change was not delivered:', messageOf(error));
+      console.error('Slayer task change was not delivered:', inLog(error));
       return;
     }
     // One line per event, to read a report of "it did not open" against. It names neither the

@@ -177,6 +177,11 @@ describe('a complete release', () => {
     expect(app.started[0].flags).toEqual([true, true]);
     expect(app.started[0].bytes.equals(newInstaller)).toBe(true);
     expect(app.kept.updateInstalling).toBe(NEW);
+
+    // electron-updater says where the files are, and with it the name of the Windows user.
+    expect(app.said.join('\n')).not.toContain(folder);
+    expect(app.said.join('\n')).toContain('(a path)');
+    expect(app.said).toContainEqual(expect.stringMatching(/^Full: [\d.,]+ KB, To download: [\d.,]+ KB \(\d+%\)$/));
   });
 
   it('is downloaded once, however often it is asked for', async () => {

@@ -47,7 +47,7 @@ export async function writeJsonAtomic(file, value) {
   // Serialise before queueing, so the file holds the value as it was at the call.
   const text = JSON.stringify(value);
   if (text === undefined) {
-    throw new TypeError(`Cannot write ${typeof value} as JSON to ${file}`);
+    throw new TypeError(`Cannot write ${typeof value} as JSON`);
   }
 
   const target = path.resolve(file);

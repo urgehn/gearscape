@@ -6,11 +6,13 @@
 // memory holds what the snapshot before showed and whose save it was, the setups saved in RuneLite, and which blocks
 // the snapshots lack: a restart starts them again.
 
+import { NO_LOOK_YET, afterLook, onlyLookedEmpty } from '../../shared/portfolio/blank.js';
 import { seeOffers } from '../../shared/portfolio/book.js';
 import { dayOf, isDay } from '../../shared/portfolio/days.js';
 import { ownSaveFrom, lacksSkill, sameSave } from '../../shared/portfolio/save.js';
 import { observe, setSave } from '../../shared/portfolio/use.js';
 import { AccountFileError } from '../accountFiles.js';
+import { inLog } from '../inLog.js';
 
 // Two snapshots further apart than this do not follow on each other: the player may have been away in between. The
 // plugin writes the file of one who stands still only every two minutes, a few seconds late.
@@ -47,11 +49,13 @@ const goesOn = (last, world, at) =>
 // isOn(): whether the player lets GearScape note the days of use. The offers are seen either way.
 // isKnown(id): whether the account store has that account now. One known by name only is folded into the account
 //   RuneLite identifies, and a snapshot that had to wait must not start a file under the old id again.
-export function createGearWatch({ files, isGear, isOn, isKnown }) {
+// onSettled(accountId, { at, own, by }): told whose save the snapshot of that time is of, as soon as that is known, and by whom:
+//   'hiscores', 'guess', or 'player' after claim(). Not told where nobody can say.
+export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () => {} }) {
   if (typeof files?.book?.change !== 'function' || typeof files?.use?.change !== 'function') {
     throw new TypeError('createGearWatch: files must be the files of the portfolio');
   }
-  for (const [name, given] of Object.entries({ isGear, isOn, isKnown })) {
+  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, onSettled })) {
     if (typeof given !== 'function') throw new TypeError(`createGearWatch: ${name} must be a function`);
   }
 
@@ -63,15 +67,16 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
   //   unsure: { save }, what was known of it before the first snapshot that was judged without the hiscores; null once
   //     they answered.
   //   strangeAt: the time of the newest thing seen of another save.
-  //   exchange: { world, at, offers, isFirst } of the newest snapshot whose offers were written down, or null. isFirst:
-  //     it followed on none itself.
+  //   exchange: { world, at, offers, isFirst } of the newest snapshot whose offers were written down, or null.
+  //     isFirst: it followed on none itself.
+  //   blank: when the Grand Exchange last looked empty (blank.js). Another save in between changes nothing of it.
   //   setups: the ones saved in RuneLite, null when the snapshot does not say. leftOut: see leftOut().
   const accounts = new Map();
 
   function heldOf(id) {
     if (!accounts.has(id)) {
       accounts.set(id, {
-        turn: Promise.resolve(), save: undefined, last: null, unsure: null, strangeAt: 0, exchange: null, setups: null, leftOut: null,
+        turn: Promise.resolve(), save: undefined, last: null, unsure: null, strangeAt: 0, exchange: null, blank: NO_LOOK_YET, setups: null, leftOut: null,
       });
     }
     return accounts.get(id);
@@ -124,7 +129,17 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     }
   }
 
-  async function take(account, held, snapshot, hiscores) {
+  // Whoever is told neither holds up nor breaks what is done here.
+  async function tellSettled(...given) {
+    try {
+      await onSettled(...given);
+    } catch (error) {
+      console.error('Whose save a snapshot is of was not passed on:', inLog(error));
+    }
+  }
+
+  // guesser: who it is that answers where the hiscores do not.
+  async function take(account, held, snapshot, hiscores, guesser = 'guess') {
     const { timestamp: at, live } = snapshot;
     const day = Number.isSafeInteger(at) ? dayAt(at) : null;
     if (day === null) return;
@@ -136,7 +151,10 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     const before = goesOn(held.last, live.world, at) ? held.last.own : null;
     const { own, isTold, known } = sameSave(held.save, { xp: live.xp, skills: live.skills, day, at, hiscores }, before);
     held.save = known;
-    if (live.xp !== null && own !== null) held.last = { world: live.world, at, own, isTold, seen: { account, snapshot, day, hiscores } };
+    if (live.xp !== null && own !== null) {
+      held.last = { world: live.world, at, own, isTold, seen: { account, snapshot, day, hiscores } };
+      tellSettled(account.id, { at, own, by: isTold ? 'hiscores' : guesser });
+    }
     // What may be of another save is treated as if it were.
     if (own !== true) {
       held.exchange = null;
@@ -151,10 +169,11 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
     if (live.offers !== null) {
       const { world, offers } = live;
       const last = goesOn(held.exchange, world, at) ? held.exchange : null;
-      const follows = { before: last?.offers ?? null, loginBefore: last?.isFirst ?? false };
+      const look = { at, offers, before: last?.offers ?? null };
+      const follows = { before: look.before, loginBefore: last?.isFirst ?? false, mayStillStand: (offer) => onlyLookedEmpty(held.blank, offer, look) };
       const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { ...follows, isGear: isGearId, newId }));
       // A snapshot the book does not know of is not the one before the next.
-      if (seen) held.exchange = { world, at, offers, isFirst: last === null };
+      if (seen) Object.assign(held, { exchange: { world, at, offers, isFirst: last === null }, blank: afterLook(held.blank, look) });
     }
 
     const containers = containersOf(account.sections, held.strangeAt);
@@ -211,7 +230,7 @@ export function createGearWatch({ files, isGear, isOn, isKnown }) {
       const save = ownSaveFrom(held.save, { xp: snapshot.live.xp, skills: snapshot.live.skills, day });
       // Should the hiscores answer later, they judge from here.
       Object.assign(held, { save, unsure: held.unsure === null ? null : { save }, last: null, strangeAt: 0 });
-      await take(account, held, snapshot, hiscores);
+      await take(account, held, snapshot, hiscores, 'player');
       return true;
     });
     held.turn = run.catch(() => {});

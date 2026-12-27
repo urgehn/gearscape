@@ -1,15 +1,28 @@
-// The gear in the update check: the folders portfolio/ (purchases, sales and marks) and gear-use/ (the days gear was used).
-// 2.4.2-beta.11 and older know neither, so the old version is started without them. What is put there before the update has
-// to come through it byte for byte, and what the new version makes there it makes when it has something to write down.
+// The gear in the update check: the folders portfolio/ (purchases, sales and marks) and gear-use/ (the days gear was used), and
+// beside them ge-notes/ (what was seen of the Grand Exchange offers). 2.4.2-beta.11 and older know none of them, so the old
+// version is started without them. What is put there before the update has to come through it byte for byte, and what the new
+// version makes there it makes when it has something to write down.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { exporterDir } from '../../src/main/sync/exporter.js';
-import { defaultRuneliteDir } from '../../src/main/sync/runeliteDir.js';
+import { fileNameOf } from '../../src/main/accountFiles.js';
+import { NOTES_FOLDER, createExchangeNotes } from '../../src/main/exchange/notes.js';
+import { defaultRuneliteDir, exporterDirs } from '../../src/main/sync/runeliteDir.js';
+import { readNotes } from '../../src/shared/exchange/notes.js';
 import { writeRecords } from '../smoke-gear.mjs';
+import { compareVersions } from './versions.mjs';
 
+// Those with one file of JSON for each account.
 export const GEAR_FOLDERS = Object.freeze(['portfolio', 'gear-use']);
 
-// → { '<folder>/<file>': its bytes }, every file of the two folders, the copies beside them too.
+const WORLD = 302;
+const WHIP = 4151;
+const SHARK = 385;
+const FIRST_WITH_NOTES = '2.4.2-beta.15';
+
+// Whether that version of GearScape writes down the Grand Exchange offers it sees.
+export const keepsNotes = (version) => compareVersions(version, FIRST_WITH_NOTES) >= 0;
+
+// → { '<folder>/<file>': its bytes }, every file of the three folders, the copies beside them too.
 export function gearFiles(profile) {
   const inside = (folder) => {
     try {
@@ -18,7 +31,7 @@ export function gearFiles(profile) {
       return []; // no folder
     }
   };
-  return Object.fromEntries(GEAR_FOLDERS.flatMap(inside).map((name) => [name, readFileSync(path.join(profile, name))]));
+  return Object.fromEntries([...GEAR_FOLDERS, NOTES_FOLDER].flatMap(inside).map((name) => [name, readFileSync(path.join(profile, name))]));
 }
 
 // was, is: of gearFiles(). → what became of the files of `was`; [] where each is the same byte for byte.
@@ -29,38 +42,70 @@ export function changedFiles(was, is) {
   });
 }
 
-// Puts both files of `account`, as its own file has it, into the profile, written by the code of the app.
+// Two looks at an order of Sharks: placed, and bought to the last.
+async function writeNotes(profile, { id, rsn, sections }) {
+  const notes = createExchangeNotes({ dir: profile, app: FIRST_WITH_NOTES, isKnown: () => true });
+  const now = Date.now();
+  for (const [at, done, state] of [[now - 3000, 0, 'running'], [now, 100, 'finished']]) {
+    const offers = [{ slot: 0, side: 'buy', itemId: SHARK, listed: 700, total: 100, done, spent: done * 690, state }];
+    await notes.seen({ id, rsn }, { timestamp: at, live: { world: WORLD, outside: null, xp: totalXpOf(sections), offers } });
+  }
+  notes.close();
+  // The app goes on without a file it cannot write. Here the check would then find nothing of the notes changed.
+  if (lastNoted(profile, id) === null) throw new Error('The notes of the Grand Exchange offers could not be put into the profile');
+}
+
+const totalXpOf = (sections) => Object.values(sections.skills.value).reduce((sum, { xp }) => sum + xp, 0);
+
+// What was noted last of the offers of an account. → { world, offers, broken: how many lines could not be read }, or null
+export function lastNoted(profile, id) {
+  const files = gearFiles(profile);
+  const names = Object.keys(files).filter((name) => name.startsWith(`${NOTES_FOLDER}/${fileNameOf(id)}.`)).sort();
+  const { sights, broken } = readNotes(names.map((name) => files[name].toString('utf8')).join('\n'));
+  if (sights.length === 0) return null;
+  const { world, offers } = sights.at(-1);
+  return { world, offers, broken };
+}
+
+// Puts the files of `account`, as its own file has it, into the three folders of the profile, written by the code of the app.
 // smokeProfile: a written smoke profile, for its item data. → gearFiles() of what was put there
 export async function plantGear(profile, { account, smokeProfile }) {
   const before = gearFiles(profile);
   const dataset = (name) => JSON.parse(readFileSync(path.join(smokeProfile, 'wiki-cache', `${name}.json`), 'utf8')).value;
   await writeRecords(profile, { account, equipment: dataset('equipment'), aliases: dataset('aliases'), now: Date.now() });
+  await writeNotes(profile, account);
   return Object.fromEntries(Object.entries(gearFiles(profile)).filter(([name]) => !Object.hasOwn(before, name)));
 }
 
-const WHIP = 4151;
-const SHARK = 385;
-
 // Stands for the RuneLite plugin "Account Data Exporter" while the account is played: write() writes a snapshot of right now
 // to where the app looks for one, as the plugin does every few seconds. The snapshot says what is worn and carried, of which
-// the account knew nothing, and leaves the rest out, so it changes nothing the account has. A home folder with a RuneLite
-// folder is somebody's, so this throws there. → { worn: [id], write }
+// the account knew nothing, and an offer in the Grand Exchange that is no gear, and leaves the rest out, so it changes nothing
+// the account has. A home folder with a RuneLite folder is somebody's, so this throws there.
+// → { worn: [id], offer: as the app reads it, world, write }
 export function playedOn(home, { rsn, sections }) {
   const runelite = defaultRuneliteDir(home);
+  const [folder] = exporterDirs(runelite);
   mkdirSync(runelite);
-  mkdirSync(exporterDir(runelite));
-  const totalXp = Object.values(sections.skills.value).reduce((sum, { xp }) => sum + xp, 0);
+  mkdirSync(folder);
+  const totalXp = totalXpOf(sections);
+  const offer = { slot: 2, side: 'buy', itemId: SHARK, listed: 700, total: 100, done: 40, spent: 27_600, state: 'running' };
   const write = () => {
     const now = Date.now();
     const holding = (slot, id) => ({ loaded: true, fromCache: false, lastSeenTimestamp: now, items: [{ slot, id, quantity: 1 }] });
-    writeFileSync(path.join(exporterDir(runelite), `${rsn}.json`), JSON.stringify({
-      schemaVersion: '1.3.0', rsn, timestamp: now, gameState: 'LOGGED_IN', accountTypeName: 'normal', world: 302, totalXp,
+    writeFileSync(path.join(folder, `${rsn}.json`), JSON.stringify({
+      schemaVersion: '1.3.0', rsn, timestamp: now, gameState: 'LOGGED_IN', accountTypeName: 'normal', world: WORLD, totalXp,
+      location: { x: 3164, y: 3487, plane: 0, regionId: 12598 },
+      grandExchange: {
+        loaded: true,
+        activeCount: 1,
+        offers: [{ slot: offer.slot, state: 'BUYING', itemId: offer.itemId, listedPrice: offer.listed, totalQuantity: offer.total, completedQuantity: offer.done, spent: offer.spent }],
+      },
       inventory: holding(0, SHARK),
       equipment: holding(3, WHIP),
       combat: { inCombat: false, target: null },
     }));
   };
-  return { worn: [WHIP], write };
+  return { worn: [WHIP], offer, world: WORLD, write };
 }
 
 // What the page is told of the gear of an account that is not the one on screen: it is chosen for a moment, and `back` again

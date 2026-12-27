@@ -621,6 +621,33 @@ const NO_ACCOUNT_IDS = [
   ['an object', { id: ID }],
 ];
 
+// Electron writes what a call failed with to the log, and the page can show it.
+describe('a call that fails', () => {
+  it('names no file, and so no account', async () => {
+    const { call, store } = setup();
+    const failure = Object.assign(new Error(`EBUSY: resource busy or locked, rename 'C:\\GearScape\\accounts\\${ID}.json'`), { code: 'EBUSY', path: ID });
+    store.setManual.mockRejectedValueOnce(failure);
+    const failed = await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } }).catch((error) => error);
+    expect([failed.message, failed.stack.includes(ID)]).toEqual(['EBUSY', false]);
+    // Its stack would name the folder that the app runs from.
+    expect(failed.stack).toBe('Error: EBUSY');
+  });
+
+  it('names no folder when a write to an open file fails, as on a full disk', async () => {
+    const { call, store } = setup();
+    // Such an error has no path, but its stack names the folder that the app runs from.
+    store.setManual.mockRejectedValueOnce(Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC', syscall: 'write' }));
+    const failed = await call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } }).catch((error) => error);
+    expect(failed.stack).toBe('Error: ENOSPC');
+  });
+
+  it('says a mistake in the code as it is', async () => {
+    const { call, store } = setup();
+    store.setManual.mockRejectedValueOnce(new RangeError('a mistake'));
+    await expect(call(CHANNELS.accountSetManual, { accountId: ID, patch: { owned: [4151] } })).rejects.toThrow(new RangeError('a mistake'));
+  });
+});
+
 describe('account:setManual', () => {
   it('applies the patch to the active account and returns it', async () => {
     const { call, store } = setup();

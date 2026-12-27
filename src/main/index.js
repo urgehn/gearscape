@@ -27,8 +27,11 @@ import { checkProgress } from '../shared/progress/check.js';
 import { createCache } from './cache.js';
 import { isInstalledBuild, profileReport, useDevProfile } from './devProfile.js';
 import { createEngines } from './engines.js';
+import { createExchangeNotes } from './exchange/notes.js';
+import { createExchangeWatch } from './exchange/watch.js';
 import { createHttp, userAgent } from './http.js';
 import { createLicensing } from './licensing.js';
+import { inLog } from './inLog.js';
 import { noteInstalled } from './installed.js';
 import { eventChannel, registerIpc } from './ipc.js';
 import { createPortfolioAlerts } from './portfolio/alerts.js';
@@ -53,6 +56,7 @@ import {
 } from './smoke.js';
 import { createAccountStore } from './sync/accountStore.js';
 import { createSync } from './sync/index.js';
+import { defaultRuneliteDir } from './sync/runeliteDir.js';
 import { detectRuneliteWindows } from './sync/windowTitle.js';
 import { createTrades } from './trades.js';
 import { createTradeAlerts } from './trading/alerts.js';
@@ -99,7 +103,7 @@ const WINDOW_ICON = path.join(__dirname, process.platform === 'win32' ? iconIco 
 
 let mainWindow = null;
 let smokeCheck = null;
-let services = null; // { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts } once the app is ready
+let services = null; // what createServices() gives, once the app is ready
 
 if (isSmokeRun(process.argv, process.env)) {
   // A smoke run gets a throwaway profile: it must not touch the real one, and
@@ -249,7 +253,7 @@ async function loadOrCarryOn(what, load) {
   try {
     await load();
   } catch (error) {
-    console.error(`Could not load ${what}:`, error.code ?? error.message);
+    console.error(`Could not load ${what}:`, inLog(error));
   }
 }
 
@@ -298,6 +302,16 @@ async function createServices() {
     slayerWatch.observe(account, state);
     progressWatch.observe(account, state);
   };
+  // Writes down every offer that is seen in the Grand Exchange slots, from the exporter's files as they come.
+  const exchangeNotes = createExchangeNotes({ dir: userData, app: app.getVersion(), isKnown: (id) => store.get(id) !== null });
+  const exchangeWatch = createExchangeWatch({
+    dir: () => settings.get().runeliteDir || defaultRuneliteDir(homedir),
+    accountOf: (rsn) => {
+      const account = store.findByRsn(rsn);
+      return account === null || settings.get().hiddenAccountIds.includes(account.id) ? null : account;
+    },
+    notes: exchangeNotes,
+  });
   // Writes down what every snapshot shows of the gear: the offers for it and the days it was used. It asks the
   // engines below what is gear, and they ask it in turn what the newest snapshot said.
   const portfolioFiles = createPortfolioFiles({ dir: userData });
@@ -306,6 +320,7 @@ async function createServices() {
     isGear: () => engines.isGear(),
     isOn: () => readPortfolioSettings(settings.get()).watch,
     isKnown: (id) => store.get(id) !== null,
+    onSettled: exchangeNotes.answered,
   });
   const sync = createSync({
     settings,
@@ -419,7 +434,17 @@ async function createServices() {
     checkUpdate: updater?.checkNow,
   });
 
-  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts };
+  return { sync, datasets, engines, store, settings, updater, licensing, tradeAlerts, portfolioAlerts, exchangeNotes, exchangeWatch };
+}
+
+// The end of the app: nothing is looked at any more, and the notes that wait go to the disk at once.
+function endServices() {
+  if (!services) return;
+  services.sync.stop();
+  services.tradeAlerts.stop();
+  services.portfolioAlerts.stop();
+  services.exchangeWatch.stop();
+  services.exchangeNotes.close();
 }
 
 function createWindow() {
@@ -457,6 +482,8 @@ function createWindow() {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   if (smokeCheck) smokeCheck.watch(webContents);
 
+  // Windows shuts down or signs the player out: the app is ended without 'will-quit'.
+  mainWindow.on('session-end', endServices);
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -489,6 +516,7 @@ async function onReady() {
   // Runs one cycle now and then one every 20 seconds. Between two cycles it looks at the
   // exporter files every five seconds while a RuneLite window is open.
   services.sync.start();
+  services.exchangeWatch.start();
   if (!smokeCheck) {
     services.tradeAlerts.start();
     services.portfolioAlerts.start();
@@ -531,7 +559,7 @@ function start() {
   app.whenReady().then(onReady).catch((error) => {
     // Without a window the process would stay behind, invisible, and hold the
     // single-instance lock, so the app could not be started again.
-    console.error('GearScape could not start:', error);
+    console.error('GearScape could not start:', app.isPackaged ? inLog(error) : error);
     if (smokeCheck) smokeCheck.problem(`main: startup failed: ${error.stack || error}`);
     else app.exit(1);
   });
@@ -540,13 +568,7 @@ function start() {
     if (process.platform !== 'darwin') app.quit();
   });
 
-  app.on('will-quit', () => {
-    if (services) {
-      services.sync.stop();
-      services.tradeAlerts.stop();
-      services.portfolioAlerts.stop();
-    }
-  });
+  app.on('will-quit', endServices);
 }
 
 // Only one running copy at a time: a second quits at once and leaves the first

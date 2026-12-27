@@ -11,13 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECKS as ALL_CHECKS, hasEnded, main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
 import { KEPT, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut } from '../../scripts/update-check/built.mjs';
-import { changedFiles, gearFiles, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
+import { changedFiles, gearFiles, keepsNotes, lastNoted, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
 import { main as giveNumber, numbered } from '../../scripts/update-check/old-version.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
 import { createReport, markdown, trail } from '../../scripts/update-check/report.mjs';
 import { channelFileOf, checkInstaller, chooseVersions, compareVersions, feedVersions, isOffered, readChannelFile, updateChannelFor } from '../../scripts/update-check/versions.mjs';
 import { mainProcesses, smokeVerdict } from '../../scripts/update-check/windows.mjs';
+import { createExchangeNotes } from '../../src/main/exchange/notes.js';
 import { createPortfolioFiles } from '../../src/main/portfolio/files.js';
 import { createGearWatch } from '../../src/main/portfolio/watch.js';
 import { createSettings } from '../../src/main/settings.js';
@@ -356,6 +357,20 @@ describe('the profile of the update check', () => {
       expect((await files.book.get(account)).entries.length).toBeGreaterThan(1);
       expect((await files.use.get(account)).days.length).toBeGreaterThan(30);
       expect(gearFiles(profile)).toEqual(planted);
+      // The notes of the Grand Exchange offers beside them: an offer that was seen to fill.
+      const notes = Object.keys(planted).filter((name) => name.startsWith('ge-notes/'));
+      expect(notes.length).toBeGreaterThan(0);
+      for (const name of notes) expect(name).toMatch(/^ge-notes\/rsn_test_alt__fixture_\.\d{4}-\d{2}\.jsonl$/);
+      expect(lastNoted(profile, account.id)).toEqual({ world: 302, broken: 0, offers: [{ slot: 0, side: 'buy', itemId: 385, listed: 700, total: 100, done: 100, spent: 69_000, state: 'finished' }] });
+      expect(lastNoted(profile, seeded.accountIds[0])).toBeNull();
+    });
+
+    // Without them the check would find that nothing of them had changed.
+    it('are not put there in silence without the notes of the offers', async () => {
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      writeFileSync(path.join(profile, 'ge-notes'), 'no folder');
+      await expect(plant()).rejects.toThrow('The notes of the Grand Exchange offers could not be put into the profile');
+      said.mockRestore();
     });
 
     it('are the same only byte for byte', async () => {
@@ -369,6 +384,9 @@ describe('the profile of the update check', () => {
       writeFileSync(file, text);
       rmSync(path.join(profile, 'gear-use'), { recursive: true });
       expect(changedFiles(planted, gearFiles(profile))).toEqual(['gear-use/rsn_test_alt__fixture_.json is gone']);
+      const notes = Object.keys(planted).filter((name) => name.startsWith('ge-notes/'));
+      rmSync(path.join(profile, 'ge-notes'), { recursive: true });
+      expect(changedFiles(planted, gearFiles(profile))).toEqual(['gear-use/rsn_test_alt__fixture_.json is gone', ...notes.map((name) => `${name} is gone`)]);
       // What was made beside them is no change of them.
       expect(changedFiles({}, gearFiles(profile))).toEqual([]);
     });
@@ -415,6 +433,19 @@ describe('the profile of the update check', () => {
       const use = readProfile(profile)['gear-use/rsn_test_main__fixture_.json'];
       expect(use.days).toEqual([dayOf(snapshot.timestamp)]);
       expect(use.items[worn[0]].worn).toEqual(use.days);
+
+      // And the offer it shows, which is of no gear.
+      const notes = createExchangeNotes({ dir: profile, app: '1', isKnown: () => true });
+      await notes.seen(store.get(id), snapshot);
+      notes.close();
+      expect(lastNoted(profile, id)).toEqual({ world: 302, broken: 0, offers: [game.offer] });
+      expect(game.offer).toMatchObject({ itemId: 385, total: 100, done: 40, spent: 27_600, state: 'running' });
+      expect(readProfile(profile)).not.toHaveProperty(['portfolio/rsn_test_main__fixture_.json']);
+    });
+
+    it('are asked for only of a version that keeps notes of the offers', () => {
+      for (const version of ['2.4.2-beta.15', '2.4.2-beta.16', '2.4.2', '2.5.0-beta.1']) expect(keepsNotes(version), version).toBe(true);
+      for (const version of ['2.4.1', '2.4.2-beta.9', '2.4.2-beta.14']) expect(keepsNotes(version), version).toBe(false);
     });
   });
 
@@ -779,7 +810,7 @@ describe('a version that was built here', () => {
   it('says both in the words the check looks for', () => {
     const updater = readFileSync(new URL('../../src/main/updater.js', import.meta.url), 'utf8');
     expect(updater).toContain('`Update check: ${info.version} is complete and is handed to the updater.`');
-    expect(updater).toContain("logger.error('The update check failed:', error)");
+    expect(updater).toContain("logger.error('The update check failed:', inLog(error))");
   });
 
   it('may know settings that the public version, which is older code, leaves out', () => {

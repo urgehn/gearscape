@@ -742,7 +742,7 @@ describe('onChange', () => {
 
     expect(result.changed).toBe(true);
     expect(second).toHaveBeenCalledWith(result.account);
-    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls).toEqual([['Account change listener failed:', 'listener bug']]);
   });
 });
 

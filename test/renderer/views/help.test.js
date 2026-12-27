@@ -13,7 +13,21 @@ const IN_THE_FILE = [
   'your total experience, your experience in each skill and the day it was last seen', "that other save's total and day",
 ];
 const STILL_NOTED = ['With the days turned off, only the experience and what alerts told you are still noted', "What's there already stays"];
-const TO_DELETE = ['close GearScape', '.bak', 'Removing an account in GearScape leaves these files'];
+// What a line of the notes holds about the player (shared/exchange/notes.js), when one is written, and what they are good for so far.
+const IN_THE_NOTES = [
+  'every offer GearScape saw in your Grand Exchange slots, for any item, and when',
+  "your world, whether you were on the surface of the map, your total experience, the number RuneLite gives your account (your name until that's known), GearScape's version, and whether it took the save for your own and what told it so",
+  'The world and the map tell which market an offer was in, because Hardcore Worlds have their own. The experience tells another save from yours',
+  'It writes the same down without an offer too: when GearScape starts or closes, when you log in or change worlds, when you first come to the surface there, and about every ten minutes, in a League too, and with the days turned off',
+  'Nothing in GearScape uses these notes yet. A later version may use them for your trades', 'one or more files for each month, named after that number or name, and no .bak file',
+  // How much: held to by the tests of the notes (test/shared/exchange/notes.test.js).
+  "They stay until you delete them, and there's no limit", 'about 1 KB for an hour with nothing new, and about 150 bytes for each change', 'Three hours of trading a day, with a change every minute, come to about 1 MB a month',
+  'To stop them, turn off "Grand Exchange" in the settings of Account Data Exporter. Bank then stops seeing what you buy and sell too',
+  "Then log in to each account once: until you do, GearScape notes that account's last offers again each time it starts, also after you deleted the notes",
+];
+const THE_MAP = 'For its notes of your Grand Exchange offers, GearScape also reads where you are on the map, and keeps only whether that\'s on the surface';
+const TO_DELETE = ['close GearScape', "an account's files in it and the .bak files beside them", 'Removing an account in GearScape leaves these files'];
+const COUNT_APART = 'Add what\'s missing yourself. If it\'s then counted as one with the offer GearScape saw, press "Count separately" beside that offer';
 const ALERTS = "alerts when a price moves or valuable gear isn't seen in use";
 // The answer to a question, as it is read.
 const answerTo = (markup, question) => {
@@ -23,6 +37,10 @@ const answerTo = (markup, question) => {
 
 describe('the Help view', () => {
   const markup = toString(help.render(null, { now: 0 }));
+
+  it('says how to add what Bank missed', () => {
+    expect(answerTo(markup, 'How does GearScape know what I paid?')).toContain(COUNT_APART);
+  });
 
   it('is a static view that needs no data', async () => {
     expect(help.id).toBe('help');
@@ -76,20 +94,25 @@ describe('the Help view', () => {
     // What tells a League from the account, and what the player can do where that went wrong, by the words of the page.
     for (const text of APART) expect(read).toContain(text);
     // The button corrects what comes. A purchase already noted from the other save is put aside by hand (components/portfolio/history.js).
+    expect(read).toContain(THE_MAP);
     expect(read).toContain('A purchase it already noted from the other save stays until you press "Leave out" beside it.');
     expect(markup).toContain('%APPDATA%\\GearScape');
-    for (const folder of ['portfolio', 'gear-use', 'trades']) expect(markup).toContain(`<strong>${folder}</strong>`);
+    for (const folder of ['portfolio', 'gear-use', 'trades', 'ge-notes']) expect(markup).toContain(`<strong>${folder}</strong>`);
   });
 
   // All that the file of the days holds (shared/portfolio/use.js). What tells another save from the account's own, and what an alert told,
   // is noted whether or not the days are.
   it('says all that is kept, what the switch leaves on, and how to delete it', () => {
-    const kept = answerTo(markup, 'What does GearScape keep about my gear, and can I delete it?');
-    for (const text of [...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(kept).toContain(text);
+    const kept = answerTo(markup, 'What does GearScape keep about my gear and my offers, and can I delete it?');
+    for (const text of ['four folders', ...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(kept).toContain(text);
+    const notes = answerTo(markup, 'What are the notes of my Grand Exchange offers?');
+    for (const text of ['ge-notes', ...IN_THE_NOTES, ...TO_DELETE.slice(0, 1)]) expect(notes).toContain(text);
+    // What the notes no longer hold is not said of them either.
+    for (const text of [notes, readme]) expect(text).not.toContain('part of the map');
   });
 
   it('says in the README what it says here of the files, and which hosts are asked for what', () => {
-    for (const text of ['portfolio', 'gear-use', 'trades', '%APPDATA%\\GearScape', ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...TO_DELETE]) expect(readme).toContain(text);
+    for (const text of ['portfolio', 'gear-use', 'trades', 'ge-notes', '%APPDATA%\\GearScape', THE_MAP, ...APART, ...IN_THE_FILE, ...STILL_NOTED, ...IN_THE_NOTES, ...TO_DELETE]) expect(readme).toContain(text);
     for (const text of ['Grand Exchange prices', 'earlier prices', 'the hiscores, to look up your levels by your name', 'GitHub, to check for a newer release', 'Gumroad, to check a license key']) expect(readme).toContain(text);
     // Nobody's own folder.
     for (const text of [readme, markup]) expect(text).not.toMatch(/[A-Z]:\\Users/i);
@@ -108,8 +131,8 @@ describe('the Help view', () => {
 describe('the Help view header and FAQ', () => {
   const markup = toString(help.render(null, { now: 0 }));
 
-  it('opens with a section header and keeps all fourteen FAQ items', () => {
+  it('opens with a section header and keeps all fifteen FAQ items', () => {
     expect(markup).toContain('<div class="section-header"><div class="section-title">Help</div><div class="section-desc">');
-    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(14);
+    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(15);
   });
 });

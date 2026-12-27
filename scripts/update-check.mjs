@@ -23,11 +23,12 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { NOTES_FOLDER } from '../src/main/exchange/notes.js';
 import { createTrades } from '../src/main/trades.js';
 import { isEntryPoint } from './release-contract.mjs';
 import { readAsarFile, versionInAsar } from './update-check/asar.mjs';
 import { KEPT, MAIN_BUNDLE, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut, shortCommit } from './update-check/built.mjs';
-import { GEAR_FOLDERS, changedFiles, gearFiles, gearShown, plantGear, playedOn } from './update-check/gear.mjs';
+import { GEAR_FOLDERS, changedFiles, gearFiles, gearShown, keepsNotes, lastNoted, plantGear, playedOn } from './update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from './update-check/guard.mjs';
 import { openPage } from './update-check/page.mjs';
 import { CHANGES, askedArguments, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from './update-check/profile.mjs';
@@ -61,13 +62,14 @@ export const CHECKS = Object.freeze([
   { id: 'views', what: 'Every view of the new version opens without an error' },
   { id: 'shown', what: 'The new version hands its page the accounts and settings of before' },
   { id: 'gear-made', what: 'The new version makes the files of purchases and of used gear once there is something for them' },
+  { id: 'offers-noted', what: 'The new version notes the Grand Exchange offers it sees' },
   { id: 'gear-read', what: 'The new version shows the purchases and the days of use it finds in the profile' },
   { id: 'check-button', what: '"Check for updates" in Settings answers "You\'re up to date."' },
   { id: 'accounts', what: 'The files of the accounts hold every value of before the update' },
   { id: 'settings', what: 'The settings hold every value of before the update' },
   { id: 'watchlist', what: 'The watchlist of GE Trading is what it was' },
   { id: 'trades', what: 'The recorded trades of GE Trading are what they were' },
-  { id: 'gear-kept', what: 'The files of purchases and of used gear that were there before the update are the same byte for byte' },
+  { id: 'gear-kept', what: 'The files of purchases, of used gear and of Grand Exchange notes that were there before the update are the same byte for byte' },
   { id: 'wiki-data', what: 'The downloaded wiki data is still there' },
   { id: 'noted', what: 'The app has noted which version it was updated from' },
   { id: 'smoke', what: 'The installed new version passes its own smoke run, with the paid views open' },
@@ -246,6 +248,7 @@ async function steps({ env, out, report, started }) {
   // An account has a file of the same name in every folder.
   const bookFile = accountFile.replace('accounts/', 'portfolio/');
   const useFile = accountFile.replace('accounts/', 'gear-use/');
+  const notesFile = accountFile.replace('accounts/', `${NOTES_FOLDER}/`).replace(/json$/, ''); // and the month behind it
 
   // Asks for `changes` as the page of the app does, and waits until all of them are on the disk.
   async function store(page, changes) {
@@ -308,8 +311,8 @@ async function steps({ env, out, report, started }) {
   });
   if (built !== null) await report.check('block-map', () => `electron-updater said: ${downloadByBlockMap(printed())}`);
 
-  // The second account gets purchases and days of use while the old version runs. It is not on screen, so a version that
-  // knows such files leaves them alone, as one that does not.
+  // The second account gets purchases, days of use and notes of its offers while the old version runs. It is not on screen
+  // and not played, so a version that knows such files leaves them alone, as one that does not.
   const other = readProfile(profile)[fileOf(otherId)];
   const planted = await plantGear(profile, { account: other, smokeProfile });
 
@@ -448,8 +451,8 @@ async function steps({ env, out, report, started }) {
 
   await report.check('gear-made', async () => {
     const isNew = changes.every(({ in: place }) => place !== 'portfolio');
-    // Every view was opened by now, Bank too. Only the days of use are written by themselves.
-    const expected = [useFile, ...(isNew ? [] : [bookFile])];
+    // Every view was opened by now, Bank too. Only the days of use and the notes of offers are written by themselves.
+    const expected = [useFile, notesFile, ...(isNew ? [] : [bookFile])];
     const early = Object.keys(gearFiles(profile)).filter((name) => !Object.hasOwn(planted, name) && !expected.some((file) => name.startsWith(file)));
     insist(early.map((name) => `${name} was there before anything was written down`));
     if (isNew) await store(now.page, CHANGES.filter(({ in: place }) => place === 'portfolio'));
@@ -462,6 +465,19 @@ async function steps({ env, out, report, started }) {
     }, 5 * SECOND);
     return `${isNew ? `${bookFile} with a purchase and a mark, ` : ''}${useFile} with the gear a snapshot showed`;
   });
+
+  if (!keepsNotes(expect)) report.skip('offers-noted', `${expect} keeps no notes of the offers`);
+  else {
+    await report.check('offers-noted', async () => {
+      const wanted = { world: game.world, offers: [game.offer], broken: 0 };
+      await until(`the offer in the notes of ${accountFile}`, MINUTE, () => {
+        if (differences(wanted, lastNoted(profile, accountId)).length === 0) return true;
+        game.write();
+        return false;
+      }, 5 * SECOND).catch(() => insist(differences(wanted, lastNoted(profile, accountId))));
+      return `${game.offer.done} of ${game.offer.total} bought for ${game.offer.spent}, in world ${game.world}`;
+    });
+  }
 
   await report.check('gear-read', async () => {
     const [book, use] = GEAR_FOLDERS.map((folder) => JSON.parse(planted[fileOf(otherId).replace('accounts', folder)]));

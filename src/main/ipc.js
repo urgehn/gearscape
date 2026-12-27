@@ -13,6 +13,7 @@ import { isPremiumTheme } from '../shared/licensing/freeTier.js';
 import { DECISION_ACTIONS, MAX_FAVOURITES, REJECT_REASONS } from '../shared/playstyle/model.js';
 import { isRuneLiteText } from '../shared/setup/exportSetup.js';
 import { SKILL_KEYS } from '../shared/skills.js';
+import { inLog } from './inLog.js';
 
 // Renderer to main, request and answer (ipcRenderer.invoke).
 export const CHANNELS = Object.freeze({
@@ -202,7 +203,6 @@ const isTravelOptions = (value) =>
 // A way that cannot be worked out is said once per subject in a session, and no more than this
 // many subjects are remembered as said.
 const MAX_LOGGED_SUBJECTS = 200;
-const messageOf = (error) => (error instanceof Error ? error.message : String(error));
 
 // Progress (the stage 3b part 1 plan, D21, 5.9). A goal is asked for by its id: its type and the
 // slug of what it is (a quest, a diary area and tier, a Combat Achievement tier, a milestone, a boss
@@ -532,7 +532,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       } catch (error) {
         if (!loggedTravel.has(activityId) && loggedTravel.size < MAX_LOGGED_SUBJECTS) {
           loggedTravel.add(activityId);
-          console.error(`Could not work out the way to ${activityId}:`, messageOf(error));
+          console.error(`Could not work out the way to ${activityId}:`, inLog(error));
         }
         throw error;
       }
@@ -602,7 +602,7 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       try {
         return await engines.geTradingSeries(id, itemId, lookback);
       } catch (error) {
-        console.error(`Could not get the price history of item ${itemId}:`, messageOf(error));
+        console.error(`Could not get the price history of item ${itemId}:`, inLog(error));
         return { id: itemId, lookback, error: 'unavailable' };
       }
     },
@@ -924,7 +924,15 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
   for (const [channel, handler] of Object.entries(handlers)) {
     ipcMain.handle(channel, async (event, arg) => {
       if (!isTrustedSender(event)) throw new Error('untrusted sender');
-      return handler(arg);
+      try {
+        return await handler(arg);
+      } catch (error) {
+        // Electron writes it to the log and hands it to the page. That of a file names the file, and so the account.
+        if (typeof error?.path !== 'string' && typeof error?.syscall !== 'string') throw error;
+        const told = new Error(inLog(error));
+        told.stack = String(told);
+        throw told;
+      }
     });
   }
 }

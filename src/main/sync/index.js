@@ -22,11 +22,13 @@
 
 import { stat } from 'node:fs/promises';
 import { normaliseRsn } from '../../shared/account.js';
+import { inLog } from '../inLog.js';
 import { resolveActiveAccount } from './activeAccount.js';
 import { readExporterSnapshots } from './exporter.js';
 import { experienceOf, fetchHiscores, probeMode } from './hiscores.js';
 import { readRuneliteConfig } from './runeliteConfig.js';
 import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from './runeliteDir.js';
+import { createSnapshotOrder } from './snapshotOrder.js';
 
 const POLL_MS = 20_000;
 // How often the exporter files are looked at between two cycles. The plugin writes within about
@@ -122,7 +124,7 @@ export function createSync({
   let configSeen = null; // { file, mtimeMs, size, hiddenChanges } of the RuneLite config as last applied
   let hiddenChanges = 0; // how often the hidden accounts changed in this run
   const exporterFiles = new Map(); // what readExporterSnapshots() remembers of the files it has read
-  const snapshotSeen = new Map(); // normalised rsn -> timestamp of the exporter snapshot last applied
+  const snapshotOrder = createSnapshotOrder(); // of the exporter snapshots that were applied, by normalised rsn
   let exporterNames = new Set(); // normalised rsns the exporter folder holds a snapshot for
   let exporterFresh = []; // { id, at }[]: accounts whose snapshot says LOGGED_IN and is younger than ONLINE_MS
   let exporterOnline = []; // those of them that count as logged in now, see whoIsOnline()
@@ -140,18 +142,17 @@ export function createSync({
     try {
       emit(event, payload);
     } catch (error) {
-      console.error(`Sync event ${event} was not delivered:`, messageOf(error));
+      console.error(`Sync event ${event} was not delivered:`, inLog(error));
     }
   }
 
   // Never waited for, and never rejects: what follows an account from snapshot to snapshot can write
-  // files, and must neither break a cycle nor hold it up. The error of a file is logged by its code
-  // alone, because its message names the path.
+  // files, and must neither break a cycle nor hold it up.
   async function follow(account, snapshot, hiscores) {
     try {
       await onSnapshot(account, snapshot, { hiscores });
     } catch (error) {
-      console.error('A snapshot was not followed:', error?.code ?? messageOf(error));
+      console.error('A snapshot was not followed:', inLog(error));
     }
   }
 
@@ -175,7 +176,7 @@ export function createSync({
     try {
       await settings.set(patch);
     } catch (error) {
-      console.error('Could not save settings:', messageOf(error));
+      console.error('Could not save settings:', inLog(error));
     }
   }
 
@@ -336,13 +337,13 @@ export function createSync({
       const name = normaliseRsn(snapshot.rsn);
       exporterNames.add(name);
       // The plugin rewrites its files every few seconds and the store counts a newer capture time
-      // as a change, so a snapshot is applied once per timestamp.
-      if (snapshotSeen.get(name) === snapshot.timestamp) continue;
+      // as a change, so a snapshot is applied once per timestamp, and an older file is no news.
+      if (!snapshotOrder.isNext(name, snapshot.timestamp)) continue;
       try {
         // One of a hidden account is not counted as seen, so it is applied once the account is shown again.
         const taken = await applyToStore(snapshot.partial);
         if (taken === null) continue;
-        snapshotSeen.set(name, snapshot.timestamp);
+        snapshotOrder.took(name, snapshot.timestamp);
         tally.applied += 1;
         if (snapshot.loggedIn) keepUntold(taken.account.id, snapshot);
       } catch (error) {
@@ -546,7 +547,7 @@ export function createSync({
   function launch(onDemand) {
     running = cycle(onDemand)
       .catch((error) => {
-        console.error('Sync cycle failed:', messageOf(error));
+        console.error('Sync cycle failed:', inLog(error));
         return state();
       })
       .finally(() => {
@@ -601,7 +602,7 @@ export function createSync({
     if (!windowsSeen || !current.runelite.hasExporter) return null;
     checking = exporterCheck()
       .catch((error) => {
-        console.error('Exporter check failed:', messageOf(error));
+        console.error('Exporter check failed:', inLog(error));
       })
       .finally(() => {
         checking = null;
@@ -771,7 +772,7 @@ export function createSync({
         try {
           await applyToStore(partial);
         } catch (error) {
-          console.error('Could not make an account shown again anew:', error.code ?? messageOf(error));
+          console.error('Could not make an account shown again anew:', inLog(error));
         }
       }
       const answer = await settle();
@@ -788,9 +789,9 @@ export function createSync({
     try {
       await store.remove(id);
     } catch (error) {
-      console.error('Could not delete the snapshot of a removed account:', error.code ?? messageOf(error));
+      console.error('Could not delete the snapshot of a removed account:', inLog(error));
     }
-    for (const name of names) snapshotSeen.delete(name);
+    for (const name of names) snapshotOrder.forget(name);
     lookups.delete(id);
     untold.delete(id);
     probes.delete(id);

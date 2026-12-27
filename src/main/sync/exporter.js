@@ -1,6 +1,6 @@
 // Adapter for the Plugin Hub plugin "Account Data Exporter", which writes one JSON snapshot per
-// account into <runelite dir>/account-data-exporter/ (latest.json and <RSN>.json). This is the only
-// module that knows that format: it checks the schema version and turns a snapshot into a Partial
+// account into its folder in the RuneLite directory (latest.json and <RSN>.json; runeliteDir.js knows
+// where that folder can be). This is the only module that knows that format: it checks the schema version and turns a snapshot into a Partial
 // for the account store, and into what it says of this very moment (`live`), which is not stored.
 // It only ever reads; nothing is written inside the RuneLite directory.
 //
@@ -11,6 +11,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { normaliseRsn } from '../../shared/account.js';
+import { exporterDirs } from './runeliteDir.js';
 
 const SOURCE = 'exporter';
 const SUPPORTED_MAJOR = 1;
@@ -45,10 +46,6 @@ const SETUP_LISTS = ['inventory', 'equipment', 'runePouch', 'boltPouch', 'quiver
 const USE_BLOCKS = ['inventory', 'equipment', 'combat'];
 // A container whose own time is further back than this was not on the player when the snapshot was taken.
 const LIVE_MS = 60_000;
-
-export function exporterDir(runeliteDir) {
-  return path.join(runeliteDir, 'account-data-exporter');
-}
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -282,16 +279,23 @@ function parseExperience(skills) {
   return known.length > 0 ? Object.fromEntries(known.map(([name, { xp }]) => [name, xp])) : null;
 }
 
+// The map is cut into pieces of 64 by 64 squares, numbered 256 × column + row. The surface ends with row 63. Dungeons and
+// places with an entrance of their own, such as Death's Office, lie in rows behind it.
+const SURFACE_ROWS = 64;
+const isOutside = (region) => (positiveOrNull(region) === null ? null : region % 256 < SURFACE_ROWS);
+
 // What the snapshot says of the moment it was taken, for whoever follows the account from one to the next. It is
 // no section and is not stored. Each part is null when its block is missing, not loaded or malformed. xp, skills: the
-// experience in all and in each skill, which tells whose save this is. bankIsLive: whether the file holds the bank as
-// it is. Else there is none, or the plugin's last copy of one, which after a League is the League's. leftOut: which of
-// the blocks a day of use needs are not in the file at all, as they are turned off in the plugin.
+// experience in all and in each skill, which tells whose save this is. outside: whether the player stands on the surface of
+// the game's map, which is all that is taken of where. bankIsLive: whether the file holds the bank as it is. Else there is
+// none, or the plugin's last copy of one, which after a League is the League's. leftOut: which of the blocks a day of use
+// needs are not in the file at all, as they are turned off in the plugin.
 function parseLive(json, timestamp) {
   return {
     xp: positiveOrNull(json.totalXp),
     skills: parseExperience(json.skills),
     world: positiveOrNull(json.world),
+    outside: isOutside(json.location?.regionId),
     offers: parseOffers(json.grandExchange),
     fighting: parseFighting(json.combat),
     worn: liveIds(json.equipment, timestamp),
@@ -369,11 +373,22 @@ async function fileStamp(file) {
   }
 }
 
-// Reads the snapshots of the exporter folder. → { snapshots, schemaError, read }: one snapshot
-// per account, the newest first; the message for a file of a schema that is not supported, or
-// null; and the number of files whose text was read in this call.
+// → the paths of the JSON files in a folder, or null when there is no such folder.
+async function jsonFilesIn(dir) {
+  try {
+    const names = await readdir(dir);
+    return names.filter((name) => name.toLowerCase().endsWith('.json')).map((name) => path.join(dir, name));
+  } catch {
+    return null;
+  }
+}
+
+// Reads the snapshots of the exporter, from both places its folder can be in: after a move the old
+// one can still hold accounts that were not played since. → { snapshots, schemaError, read }: one
+// snapshot per account, the newest first; the message for a file of a schema that is not supported,
+// or null; and the number of files whose text was read in this call.
 //
-// cache: a Map the caller keeps between calls, file name → { mtimeMs, size, parsed }. With it a
+// cache: a Map the caller keeps between calls, path of a file → { mtimeMs, size, parsed }. With it a
 // file is read only when its size or its modification time is not that of its entry; else the
 // entry's parsed snapshot is used. That is what lets the folder be looked at every five seconds.
 // An entry is kept only for a file that gave a snapshot, or the answer that its schema is not
@@ -390,16 +405,11 @@ export async function readExporterSnapshots(runeliteDir, { cache = null } = {}) 
   };
   if (typeof runeliteDir !== 'string' || runeliteDir === '') return nothing();
 
-  const dir = exporterDir(runeliteDir);
-  let names;
-  try {
-    names = await readdir(dir);
-  } catch {
-    return nothing();
-  }
-  names = names.filter((name) => name.toLowerCase().endsWith('.json')).sort();
-  for (const name of [...(seen?.keys() ?? [])]) {
-    if (!names.includes(name)) seen.delete(name);
+  const folders = (await Promise.all(exporterDirs(runeliteDir).map(jsonFilesIn))).filter((files) => files !== null);
+  if (folders.length === 0) return nothing();
+  const files = folders.flat().sort();
+  for (const file of [...(seen?.keys() ?? [])]) {
+    if (!files.includes(file)) seen.delete(file);
   }
 
   // latest.json repeats one of the <RSN>.json files, and an account can have files under two
@@ -407,12 +417,11 @@ export async function readExporterSnapshots(runeliteDir, { cache = null } = {}) 
   const newestByRsn = new Map();
   let schemaError = null;
   let read = 0;
-  for (const name of names) {
-    const file = path.join(dir, name);
+  for (const file of files) {
     // Taken before the read: when the file changes in between, the entry carries the older
     // stamp and the next call reads the file again.
     const stamp = seen ? await fileStamp(file) : null;
-    const entry = seen?.get(name);
+    const entry = seen?.get(file);
     let parsed;
     if (stamp && entry && entry.mtimeMs === stamp.mtimeMs && entry.size === stamp.size) {
       parsed = entry.parsed;
@@ -420,8 +429,8 @@ export async function readExporterSnapshots(runeliteDir, { cache = null } = {}) 
       const text = await readText(file);
       if (text !== null) read += 1;
       parsed = parseExporterSnapshot(text === null ? null : parseJson(text));
-      if (seen && stamp && (parsed.ok || parsed.error === 'schema')) seen.set(name, { ...stamp, parsed });
-      else seen?.delete(name);
+      if (seen && stamp && (parsed.ok || parsed.error === 'schema')) seen.set(file, { ...stamp, parsed });
+      else seen?.delete(file);
     }
     if (!parsed.ok) {
       if (parsed.error === 'schema') {

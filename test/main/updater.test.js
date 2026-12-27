@@ -115,6 +115,19 @@ async function downloaded(app, version = NEW) {
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
+it('names no file in what it writes out', async () => {
+  const app = build([Object.assign(new Error("EPERM: operation not permitted, open 'C:\\Users\\Some One\\x'"), { code: 'EPERM' })]);
+  await check(app);
+  expect(app.said).toEqual(['The update check failed: EPERM']);
+});
+
+it('writes out what was behind a failed check, so a certificate is not taken for a mistake of the app', async () => {
+  const cause = new Error('net::ERR_CERT_AUTHORITY_INVALID\n    at C:\\Users\\Some One\\x.js');
+  const app = build([new Error('Could not reach github.com', { cause })]);
+  await check(app);
+  expect(app.said).toEqual(['The update check failed: Could not reach github.com', 'What was behind it: net::ERR_CERT_AUTHORITY_INVALID']);
+});
+
 describe('what a check ends in', () => {
   it('starts idle', () => {
     expect(build().updater.state()).toBe('idle');

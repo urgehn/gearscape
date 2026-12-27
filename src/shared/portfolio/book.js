@@ -42,6 +42,10 @@ const FIRST_DAY = '2013-02-22';
 // they do for a moment after a login. Later it is the same order given again.
 const REOPENED_MS = 5 * 60 * 1000;
 
+// The same for one that had ended. Shorter, and only where something says that the slots only looked empty (blank.js): a player
+// who collects an offer and gives the same order again shows the very same.
+const BLANK_MS = 30 * 1000;
+
 // A change the book refuses. `code` is one of BOOK_ERRORS; the words for the player are the page's.
 export class BookError extends Error {
   constructor(code) {
@@ -139,20 +143,22 @@ export function setMark(book, itemId, { keep, cost }) {
 
 // --- what GearScape sees ------------------------------------------------------------------------
 
-const asksTheSame = (a, b) => a.side === b.side && a.itemId === b.itemId && a.listed === b.listed && a.total === b.total;
+// Whether two offers are the same order, by what was asked for.
+export const asksTheSame = (a, b) => a.side === b.side && a.itemId === b.itemId && a.listed === b.listed && a.total === b.total;
 
 // Whether an offer that showed `before` can show `after` later on. One that ended stays as it is.
 const canBecome = (before, after) =>
   (before.state === 'running' ? after.done >= before.done && after.spent >= before.spent : after.done === before.done && after.spent === before.spent);
 
-const wasJustClosed = ({ closedAt }, at) => closedAt !== null && Math.abs(at - closedAt) <= REOPENED_MS;
+const isWithin = (span, time, at) => time !== null && Math.abs(at - time) <= span;
 
 // Whether what stands in a slot at that time is the offer known from it. The price and the total of a running offer
-// can be modified.
-function isSeenAgain(known, seen, at) {
+// can be modified. mayStillStand: as seeOffers() is given it.
+function isSeenAgain(known, seen, at, mayStillStand) {
   if (known.side !== seen.side || known.itemId !== seen.itemId || !canBecome(known, seen)) return false;
-  if (known.state === 'running') return known.inSlot || (wasJustClosed(known, at) && asksTheSame(known, seen));
-  return known.inSlot && seen.state !== 'running' && asksTheSame(known, seen);
+  if (known.state === 'running') return known.inSlot || (isWithin(REOPENED_MS, known.closedAt, at) && asksTheSame(known, seen));
+  const isThere = known.inSlot || (isWithin(BLANK_MS, known.closedAt, at) && mayStillStand(known));
+  return isThere && seen.state !== 'running' && asksTheSame(known, seen);
 }
 
 const isSeenOffer = ({ side, itemId, listed, total, done, spent, state }) =>
@@ -255,9 +261,11 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 //   filled, the state in the words of this book. A slot whose offer makes no sense is left as it was.
 // before: the offers of the snapshot before this one, null where none belongs to it: at the first one after a login,
 //   or after a while without any. loginBefore: whether that one was itself such a first one.
+// mayStillStand(offer): whether a finished one of the book that was closed may have been in its slot all the time. Unless given,
+//   none was.
 // isGear(itemId): what is written down. Anything in a slot ends the offer that was there.
 // → the book, the same object when nothing changed.
-export function seeOffers(book, { at, offers }, { before, loginBefore, isGear, newId }) {
+export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillStand = () => false, isGear, newId }) {
   if (!isTime(at)) throw new TypeError('seeOffers: expected the time of the snapshot');
   const slots = bySlot(offers);
   const slotsBefore = before === null ? null : bySlot(before);
@@ -266,7 +274,7 @@ export function seeOffers(book, { at, offers }, { before, loginBefore, isGear, n
   for (const [slot, seen] of slots) {
     if (!isSlot(slot) || !isSeenOffer(seen)) continue;
     const known = book.offers
-      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at))
+      .filter((offer) => offer.slot === slot && isSeenAgain(offer, seen, at, mayStillStand))
       .sort((a, b) => Number(b.inSlot) - Number(a.inSlot) || b.lastAt - a.lastAt)[0];
     if (known) {
       again.set(known, seen);
@@ -298,7 +306,7 @@ export function seeOffers(book, { at, offers }, { before, loginBefore, isGear, n
 function isSeenInBoth(one, two) {
   if (one.slot !== two.slot || one.side !== two.side || one.itemId !== two.itemId) return false;
   const [earlier, later] = one.at <= two.at ? [one, two] : [two, one];
-  return later.at <= earlier.lastAt || (earlier.inSlot && !later.begun && isSeenAgain(earlier, later, later.at));
+  return later.at <= earlier.lastAt || (earlier.inSlot && !later.begun && isSeenAgain(earlier, later, later.at, () => false));
 }
 
 const laterOf = (a, b) => (a === null || (b !== null && b > a) ? b : a);

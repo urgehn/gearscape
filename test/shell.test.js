@@ -165,6 +165,25 @@ describe('source layers', () => {
     expect(offenders).toEqual([]);
   });
 
+  // The notes only write down what stood in the slots. What Bank makes of the same offers, right or wrong, never reaches them.
+  it('keep the notes of the offers apart from Bank and GE Trading', () => {
+    const files = ['src/shared/exchange', 'src/main/exchange'].flatMap(sourceFiles);
+    expect(files.length).toBeGreaterThan(2);
+    expect(files.filter((file) => importsOf(file).some((name) => /portfolio|trading|trades/.test(name)))).toEqual([]);
+  });
+
+  // The message of a file error names the file, and with it the folder of the user and the account (main/inLog.js).
+  it('never write the message of an error to the log as it is', () => {
+    const isPlain = (line) => /(?:console|logger)\.\w+\(.*(?:messageOf\(|\.message\b|, (?:error|mistake|err|message)\))/.test(line);
+    const OF_DEVELOPMENT = ['src/main/loadGuard.js', 'src/main/smoke.js'];
+    const offenders = sourceFiles('src/main').filter((file) => !OF_DEVELOPMENT.includes(file))
+      .flatMap((file) => codeOf(file).split('\n').filter(isPlain).map((line) => `${file}: ${line.trim()}`));
+
+    for (const line of ["console.error('x:', error.message);", "console.error('x:', error);", "logger.error('x:', error);", "(error) => console.error('x:', messageOf(error))"]) expect(isPlain(line), line).toBe(true);
+    // A development run that was given a folder it cannot take says which.
+    expect(offenders).toEqual(['src/main/index.js: console.error(error.message);']);
+  });
+
   it('never rewrite request or response headers', () => {
     const rewritesHeaders = /onBeforeSendHeaders|onHeadersReceived/;
     const offenders = sourceFiles('src/main').filter((file) => rewritesHeaders.test(codeOf(file)));
@@ -266,7 +285,8 @@ describe('the portfolio in src/main/index.js', () => {
 
     expect(code.match(/\b\w*[aA]lerts\.start\(/g)).toEqual(['tradeAlerts.start(', 'portfolioAlerts.start(']);
     expect(code).toMatch(/if \(!smokeCheck\) \{\s*services\.tradeAlerts\.start\(\);\s*services\.portfolioAlerts\.start\(\);\s*\}/);
-    expect(code).toMatch(/app\.on\('will-quit', \(\) => \{[^}]*services\.tradeAlerts\.stop\(\);\s*services\.portfolioAlerts\.stop\(\);/);
+    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.tradeAlerts\.stop\(\);\s*services\.portfolioAlerts\.stop\(\);/);
+    expect(code).toMatch(/app\.on\('will-quit', endServices\);/);
     // One place makes the notifications of both, and a smoke run makes none.
     expect(code.match(/\bcreateNotifier\(/g)).toHaveLength(1);
     expect(code).toMatch(/smokeCheck\s*\? async \(\) => false\s*: createNotifier\(/);
@@ -283,6 +303,26 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/createGearWatch\(\{\s*files: portfolioFiles,/);
     expect(code).toMatch(/createSync\(\{[\s\S]*?onSnapshot: gearWatch\.seen,/);
     expect(code).toMatch(/createEngines\(\{[^}]*\n {4}portfolioFiles,\n {4}pastPrices: createPastPrices\(\{ http \}\),\n {4}gearWatch,/);
+  });
+
+  it('notes the Grand Exchange offers in the profile, with a watch of their own and what the gear watch settles', () => {
+    const code = main();
+
+    expect(code).toMatch(/const exchangeNotes = createExchangeNotes\(\{ dir: userData, app: app\.getVersion\(\), isKnown: \(id\) => store\.get\(id\) !== null \}\);/);
+    expect(code).toMatch(/createGearWatch\(\{[\s\S]*?\n {4}onSettled: exchangeNotes\.answered,\n/);
+    expect(code).toMatch(/createExchangeWatch\(\{\s*dir: \(\) => settings\.get\(\)\.runeliteDir \|\| defaultRuneliteDir\(homedir\),[\s\S]*?\n {4}notes: exchangeNotes,\n/);
+    // An account the player hid is not noted either.
+    expect(code).toMatch(/accountOf: \(rsn\) => \{\s*const account = store\.findByRsn\(rsn\);\s*return account === null \|\| settings\.get\(\)\.hiddenAccountIds\.includes\(account\.id\) \? null : account;/);
+    expect(code).toMatch(/services\.sync\.start\(\);\s*services\.exchangeWatch\.start\(\);/);
+    // The last word is the notes', once nothing can come after it.
+    expect(code).toMatch(/function endServices\(\) \{[^}]*services\.exchangeWatch\.stop\(\);[^}]*services\.exchangeNotes\.close\(\);\s*\}/);
+  });
+
+  // Windows ends the app without 'will-quit' when it shuts down or the player signs out. Before 'session-end' that can be cancelled.
+  it('ends its services too when Windows shuts down with the app open', () => {
+    const code = main();
+    expect(code).toMatch(/mainWindow\.on\('session-end', endServices\);/);
+    expect(code).not.toMatch(/on\('query-session-end'/);
   });
 
   it('notes days of use only as long as the player leaves that on', () => {

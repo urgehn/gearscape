@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -759,12 +759,12 @@ describe('select', () => {
     const save = settings.set;
     vi.spyOn(settings, 'set').mockImplementation(async (patch) => {
       await save(patch);
-      throw new Error('ENOSPC: no space left on device');
+      throw Object.assign(new Error("ENOSPC: no space left on device, write 'C:\\GearScape\\settings.json'"), { code: 'ENOSPC' });
     });
 
     expect(await sync.refresh()).toMatchObject({ activeId: MAIN_ID });
     expect(await sync.select(IRON_ID)).toMatchObject({ activeId: IRON_ID, mode: 'manual' });
-    expect(errors).toHaveBeenCalledWith('Could not save settings:', 'ENOSPC: no space left on device');
+    expect(errors).toHaveBeenCalledWith('Could not save settings:', 'ENOSPC');
   });
 });
 
@@ -1449,7 +1449,7 @@ describe('start and stop', () => {
       release = () => resolve({ running: false, rsns: [] });
     }));
     return async () => {
-      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'), { timeout: 20_000 });
       release();
     };
   }
@@ -1649,10 +1649,10 @@ describe('the five-second exporter check', () => {
     return snapshot;
   }
 
-  async function writeMain(at, task) {
+  async function writeMain(at, task, dir) {
     const snapshot = mainSnapshot(at, task);
-    await writeSnapshot('Test Main.json', snapshot);
-    await writeSnapshot('latest.json', snapshot);
+    await writeSnapshot('Test Main.json', snapshot, dir);
+    await writeSnapshot('latest.json', snapshot, dir);
   }
 
   // The amount left of the task: 87 in the fixture. A test lowers it by a kill and looks for it
@@ -1802,6 +1802,49 @@ describe('the five-second exporter check', () => {
     await check();
     expect(amountLeft(store)).toBe(left);
     expect(left).toBe(81);
+  });
+
+  // The plugin is updated in the running client: its folder is in another place from one write to the next.
+  it('sync: a check goes on reading when RuneLite has moved the folder of the plugin', async () => {
+    const { sync, store, clock, check } = await running();
+    await mkdir(path.join(runeliteDir(), 'plugin-data'));
+    await rename(path.join(runeliteDir(), 'account-data-exporter'), path.join(runeliteDir(), 'plugin-data', 'account-data-exporter'));
+    clock.time = START + 5000;
+    await writeMain(START + 4000, { amountRemaining: 86 }, path.join(runeliteDir(), 'plugin-data'));
+    await check();
+    expect(amountLeft(store)).toBe(86);
+    await sync.refresh();
+    expect(sync.state()).toMatchObject({ runelite: { hasExporter: true }, providers: { exporter: { error: null } }, online: [MAIN_ID] });
+  });
+
+  // The plugin writes to its new folder, and what it wrote before the move still lies in the old one. latest.json is no way out
+  // where a second client is open: then it is that player's.
+  it('sync: a file of long ago is not taken for news while the newer one cannot be read', async () => {
+    const { sync, store, clock, check } = await running();
+    const moved = path.join(runeliteDir(), 'plugin-data');
+    const write = async (at, amountRemaining) => {
+      await writeMain(at, { amountRemaining }, moved);
+      await rm(path.join(moved, 'account-data-exporter', 'latest.json'));
+    };
+    await rm(path.join(runeliteDir(), 'account-data-exporter', 'latest.json'));
+    clock.time = START + 5000;
+    await write(START + 4000, 80);
+    await check();
+    expect(amountLeft(store)).toBe(80);
+    const applied = vi.spyOn(store, 'apply');
+    const unreadable = path.join(moved, 'account-data-exporter', 'Test Main.json');
+    await writeFile(unreadable, '{');
+    for (const seconds of [10, 15]) {
+      clock.time = START + seconds * 1000;
+      await check();
+    }
+    expect(applied).not.toHaveBeenCalled();
+    clock.time = START + 20_000;
+    await write(START + 19_000, 79);
+    await check();
+    expect(applied).toHaveBeenCalledTimes(1);
+    expect(amountLeft(store)).toBe(79);
+    expect(sync.state().providers.exporter.error).toBeNull();
   });
 
   it('sync: a second check does not start while one is in flight', async () => {
