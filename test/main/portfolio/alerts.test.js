@@ -17,18 +17,20 @@ afterEach(() => {
 });
 
 // The alerts over the real desk, whose prices of 30 days ago are there unless `cold`.
-async function running({ settings = {}, cold = false, ...over } = {}) {
+async function running({ settings = {}, cold = false, market = 'main', without = [], ...over } = {}) {
   const made = world({ held: HELD, use: USE, settings: { alerts: true, moveGp: M, ...settings }, ...over });
   const { desk, state } = made;
-  const active = { id: ID };
+  const active = { id: ID, market, stamp: 'p1' };
   let tick = null;
   const setIntervalImpl = vi.fn((run, ms) => { tick = { run, ms }; return 7; });
   const clearIntervalImpl = vi.fn();
   const notable = vi.spyOn(desk, 'notable');
   const notify = vi.fn(async () => true);
-  const alerts = createPortfolioAlerts({
+  const parts = {
     settings: { get: () => ({ portfolio: state.settings }) }, activeId: () => active.id, desk, notify, now: () => state.now, setIntervalImpl, clearIntervalImpl,
-  });
+    marketOf: () => active.market, stampOf: () => active.stamp,
+  };
+  const alerts = createPortfolioAlerts(Object.fromEntries(Object.entries(parts).filter(([name]) => !without.includes(name))));
   if (!cold) {
     await desk.view(ID);
     await settle();
@@ -95,6 +97,46 @@ describe('the alerts of the gear', () => {
     await pass(1);
     expect(notify).not.toHaveBeenCalled();
     expect(files.use.content.told).toEqual({});
+  });
+
+  it.each(['unknown', 'hardcore', null])('look for nothing while the market is %s, and at once when it is the main game', async (market) => {
+    const { active, notable, notify, pass } = await running({ market });
+    await pass(70);
+    expect(notable).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
+
+    active.market = 'main';
+    await pass(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['another market', { market: 'hardcore', stamp: 'p2' }],
+    ['the same market from another time on', { stamp: 'p2' }],
+    ['no known market', { market: 'unknown' }],
+  ])('say nothing where the account turns out to play in %s during the look, and note nothing as told', async (_what, change) => {
+    const { active, state, notify, pass, files } = await running();
+    state.meanwhile = () => { Object.assign(active, change); };
+    await pass(1);
+    expect(notify).not.toHaveBeenCalled();
+    expect(files.use.content.told).toEqual({});
+
+    state.meanwhile = undefined;
+    Object.assign(active, { market: 'main', stamp: 'p3' });
+    await pass(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('say nothing where they were turned off during the look', async () => {
+    const { state, notify, pass, files } = await running();
+    state.meanwhile = () => { state.settings = { ...state.settings, alerts: false }; };
+    await pass(1);
+    expect(notify).not.toHaveBeenCalled();
+    expect(files.use.content.told).toEqual({});
+  });
+
+  it.each(['marketOf', 'stampOf'])('cannot be made without %s', async (name) => {
+    await expect(running({ without: [name] })).rejects.toThrow(TypeError);
   });
 
   it('look at the account that came into use when its turn comes', async () => {

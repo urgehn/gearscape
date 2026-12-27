@@ -6,6 +6,7 @@ import { createPastPrices } from '../../../src/main/portfolio/past.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { emptyLedger } from '../../../src/shared/trading/ledger.js';
+import { openGate } from '../market/open.js';
 import { NOW, SKILLING, accountOf, bankOf, index, mapping, past as pastPrices, prices, usedOf } from '../../shared/portfolio/data.js';
 
 export const ID = 'hash:1';
@@ -73,8 +74,9 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
   const wait = vi.fn(() => new Promise((resolve) => patient.push(resolve)));
   const emit = vi.fn();
   const store = { get: (id) => accounts.get(id) ?? null };
+  const gate = openGate({ datasets: { get: async () => null, refresh: async () => {}, status: () => [] }, pastPrices: past });
   const desk = createPortfolioDesk({
-    store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger, past,
+    gate, store, settings: { get: () => ({ portfolio: state.settings }) }, isUnlocked: () => state.unlocked, itemData, skilling: SKILLING, needs, files, trades: ledger,
     bank: async (id) => (accounts.has(id) ? bankOf(accounts.get(id), { latest: state.latest }) : null),
     setupsOf, leftOut: () => state.leftOut, isOther: () => state.isOther, claimSave, emit, now: () => state.now, wait,
   });
@@ -87,5 +89,5 @@ export function world({ held = { bank: [], inventory: [], equipment: [] }, mode 
   };
   // Lets the time pass that a page waits at most.
   const runOut = () => patient.splice(0).forEach((go) => go());
-  return { desk, state, accounts, change, files, ledger, http, needs, setupsOf, claimSave, itemData, emit, release, wait, runOut };
+  return { desk, gate, state, accounts, change, files, ledger, http, needs, setupsOf, claimSave, itemData, emit, release, wait, runOut };
 }

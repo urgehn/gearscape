@@ -13,6 +13,7 @@ import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
 import { toString } from '../../../src/renderer/html.js';
 import bank from '../../../src/renderer/views/bank.js';
 import * as fx from '../../shared/setup/data.js';
+import { openGate } from '../market/open.js';
 
 const electron = vi.hoisted(() => {
   const main = { handlers: new Map() };
@@ -66,8 +67,8 @@ async function open() {
   await Promise.all(Object.keys(VALUES).map((name) => datasets.get(name)));
   watch = createGearWatch({ files, isGear: () => engines.isGear(), isOn: () => true, isKnown: (id) => store.get(id) !== null });
   const engines = createEngines({
-    datasets, store, settings, tables: fx.tables(), emit: () => {}, now: () => NOW, portfolioFiles: files, gearWatch: watch,
-    pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' },
+    gate: openGate({ datasets, pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' } }),
+    store, settings, tables: fx.tables(), emit: () => {}, now: () => NOW, portfolioFiles: files, gearWatch: watch,
   });
   electron.main.handlers.clear();
   registerIpc({

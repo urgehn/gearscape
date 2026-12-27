@@ -39,6 +39,7 @@ import { describeReq } from '../../src/shared/requirements/evaluate.js';
 import { buildWikiItemIndex, normaliseItemRows } from '../../src/shared/items/wikiIndex.js';
 import { fitsList, offeredSlot } from '../../src/shared/upgrades/upgrades.js';
 import { offlineNetwork, syntheticAccount } from '../dry-run.mjs';
+import { mainGate } from '../main-gate.mjs';
 import { readBossKeys } from './build-boss-keys.mjs';
 import { stripText, updateSidecar, withEvidence } from './evidence.mjs';
 import { loadSaved, savedRoot } from './saved.mjs';
@@ -187,7 +188,7 @@ export async function upgradeCandidates(saved, { now = Date.now() } = {}) {
     });
     const account = syntheticAccount('mid', now);
     const engines = createEngines({
-      datasets,
+      gate: mainGate(datasets),
       store: { get: (id) => (id === account.id ? account : null), setManual: async () => null },
       settings: { get: () => ({ ...DEFAULT_SETTINGS, setupMode: 'recommended' }) },
       tables: { ...readTables(), bossKeys: readBossKeys() },

@@ -10,6 +10,9 @@ export const GATED = Object.freeze(['prices', 'prices-5m', 'prices-1h', 'money-m
 
 const SOURCES = { datasets: ['get', 'refresh', 'status'], timeseries: ['get', 'held'], pastPrices: ['ask', 'held', 'state'] };
 
+// How often an answer is worked out where the market of the account changed during the work.
+const TRIES = 3;
+
 const noPrices = () => Object.assign(new Error('there are no prices for this account'), { code: 'no-prices' });
 
 // datasets: createDatasets(). timeseries: createTimeseriesCache(). pastPrices: createPastPrices().
@@ -18,7 +21,7 @@ const noPrices = () => Object.assign(new Error('there are no prices for this acc
 // viewOf(accountId) → what the page is told of the market.
 // → { registry: the datasets without those that hold prices, which throw a TypeError there,
 //     marketOf, stampOf, viewOf: as given,
-//     pricesOf(accountId): below }
+//     pricesOf(accountId), settled(accountId, make): below }
 export function createPriceGate({ datasets, timeseries, pastPrices, marketOf, stampOf, viewOf }) {
   for (const [name, source] of Object.entries({ datasets, timeseries, pastPrices })) {
     const lacks = SOURCES[name].find((method) => typeof source?.[method] !== 'function');
@@ -80,15 +83,29 @@ export function createPriceGate({ datasets, timeseries, pastPrices, marketOf, st
         held: (...asked) => (isOpen() ? timeseries.held(...asked) : null),
       },
       past: {
-        async ask() {
-          if (!isOpen()) throw noPrices();
-          return pastPrices.ask();
-        },
+        // The promise is that of the try itself: what it comes to holds no price, and it tells whether two asked for the same one.
+        ask: () => (isOpen() ? pastPrices.ask() : Promise.reject(noPrices())),
         held: () => (isOpen() ? pastPrices.held() : null),
         state: () => (isOpen() ? pastPrices.state() : 'off'),
       },
     };
   }
 
-  return { registry, marketOf, stampOf, viewOf, pricesOf };
+  // What make(prices) gives, with `prices` those of the account (pricesOf()). Where the market of the account, or what counts of its
+  // records, changed meanwhile, the answer may hold something of both, so it is worked out anew.
+  async function settled(accountId, make) {
+    for (let tries = 0; tries < TRIES; tries += 1) {
+      const prices = pricesOf(accountId);
+      const isSettled = () => stampOf(accountId) === prices.stamp;
+      try {
+        const answer = await make(prices);
+        if (isSettled()) return answer;
+      } catch (error) {
+        if (isSettled()) throw error;
+      }
+    }
+    throw new Error('the market of the account changed at every try');
+  }
+
+  return { registry, marketOf, stampOf, viewOf, pricesOf, settled };
 }

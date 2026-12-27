@@ -202,10 +202,58 @@ describe('a market that changes while somebody waits', () => {
     expect(`${error.message} ${error.stack}`).not.toContain(ID);
   });
 
+  // Whoever waits for a try tells its pages once, by the promise of it.
+  it('give the same promise for the same try of the past prices', () => {
+    const from = sources();
+    const trying = Promise.resolve(true);
+    from.pastPrices.ask.mockReturnValue(trying);
+    const gate = gateOver({ [ID]: { market: 'main', stamp: 'a' } }, from);
+    expect([gate.pricesOf(ID).past.ask(), gate.pricesOf(ID).past.ask()].every((asked) => asked === trying)).toBe(true);
+  });
+
   it('hands on a failure of the wiki as it is', async () => {
     const from = sources();
     from.timeseries.get.mockRejectedValue(new Error('offline'));
     await expect(gateOver({ [ID]: { market: 'main', stamp: 'a' } }, from).pricesOf(ID).series.get(4151, '24h')).rejects.toThrow('offline');
+  });
+});
+
+// An answer waits at several places, and the market can change at each of them.
+describe('settled, for an answer that is worked out from the prices of an account', () => {
+  it('gives what was made with the prices of the account, made once', async () => {
+    const gate = gateOver({ [ID]: { market: 'hardcore', stamp: 'a' } });
+    const make = vi.fn(async ({ none, stamp }) => [none, stamp]);
+    expect(await gate.settled(ID, make)).toEqual(['hardcore', 'a']);
+    expect(make).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['gave an answer', async () => 'of both'],
+    ['failed', async () => { throw new Error('the prices went'); }],
+  ])('has it made anew where the market changed and it %s', async (_what, first) => {
+    const accounts = { [ID]: { market: 'main', stamp: 'a' } };
+    const gate = gateOver(accounts);
+    const make = vi.fn(async ({ none }) => none).mockImplementationOnce(async () => {
+      accounts[ID] = { market: 'hardcore', stamp: 'b' };
+      return first();
+    });
+    expect(await gate.settled(ID, make)).toBe('hardcore');
+    expect(make).toHaveBeenCalledTimes(2);
+  });
+
+  it('hands on a failure that has nothing to do with the market', async () => {
+    const make = vi.fn(async () => { throw new Error('offline'); });
+    await expect(gateOver({ [ID]: { market: 'main', stamp: 'a' } }).settled(ID, make)).rejects.toThrow('offline');
+    expect(make).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up after three tries, and names no account', async () => {
+    const accounts = { [ID]: { market: 'main', stamp: 0 } };
+    const make = vi.fn(async () => { accounts[ID] = { market: 'main', stamp: accounts[ID].stamp + 1 }; });
+    const error = await gateOver(accounts).settled(ID, make).catch((failed) => failed);
+    expect(error.message).toMatch(/market/);
+    expect(error.message).not.toContain(ID);
+    expect(make).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -216,10 +264,13 @@ describe('openGate, for the tests of what stands behind the gate', () => {
     expect(await gate.pricesOf(ID).read(['prices'])).toEqual({ prices: copyOf('prices') });
     gate.set('main');
     expect(gate.stampOf(ID)).toBe(first);
+    gate.touch();
+    const touched = gate.stampOf(ID);
+    expect([touched === first, gate.marketOf(ID)]).toEqual([false, 'main']);
     gate.set('hardcore');
     expect([gate.pricesOf(ID).none, gate.viewOf(ID).market]).toEqual(['hardcore', 'hardcore']);
     gate.set('main');
     expect(gate.pricesOf(ID).none).toBeNull();
-    expect(gate.stampOf(ID)).not.toBe(first);
+    expect([first, touched]).not.toContain(gate.stampOf(ID));
   });
 });

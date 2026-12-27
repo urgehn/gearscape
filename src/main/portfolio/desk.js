@@ -29,14 +29,14 @@ const NO_NEEDS = Object.freeze({ state: 'off', needs: null, unchecked: [], done:
 const seesMore = (access, than) => ACCESS.indexOf(access) > ACCESS.indexOf(than);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// bank(accountId): the Bank view of the engines. itemData(): → { index, mapping, latest }, read as bank() reads it.
+// gate: createPriceGate(). bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
-// files: createPortfolioFiles(). trades: createTrades(). past: createPastPrices(). setupsOf, leftOut, isOther: of the watch, and
+// files: createPortfolioFiles(). trades: createTrades(). setupsOf, leftOut, isOther: of the watch, and
 // claimSave: its claim().
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, past, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
+  gate, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, isOther, claimSave, emit = () => {}, now = Date.now, wait = pause,
 }) {
   const waitedFor = new WeakMap(); // promise of a try → Set of the accounts whose page waits for it
   const said = new Set(); // the files of which it was said that they cannot be read
@@ -67,7 +67,7 @@ export function createPortfolioDesk({
     const mayTrade = access !== 'ironman';
     const [bankView, items, use, book, ledger, needed] = await Promise.all([
       bank(accountId),
-      itemData(),
+      itemData(accountId),
       readFile('use', files.use, account),
       mayTrade ? readFile('book', files.book, account) : null,
       mayTrade ? readFile('trades', trades, account) : null,
@@ -98,7 +98,8 @@ export function createPortfolioDesk({
 
   function assemble(accountId, access, { bankView, items, use, book, trades: recorded, needed, unread }) {
     const premium = access === 'premium';
-    const asking = premium ? past.ask() : null;
+    const { none, past } = gate.pricesOf(accountId);
+    const asking = premium && none === null ? past.ask() : null;
     const month = premium ? past.state() : 'off';
     const at = now();
     const given = {
@@ -123,7 +124,8 @@ export function createPortfolioDesk({
     });
   }
 
-  async function answer(accountId, make) {
+  const answer = (accountId, make) => gate.settled(accountId, () => answerNow(accountId, make));
+  async function answerNow(accountId, make) {
     let found = await gather(accountId);
     if ((found?.renewal ?? null) !== null) {
       await Promise.race([found.renewal, wait(NEEDS_WAIT_MS)]);
@@ -173,7 +175,7 @@ export function createPortfolioDesk({
   // it has to be an item of the Grand Exchange too. work(book, index, help)
   async function changeItem(accountId, itemId, { isTraded }, work) {
     if (refusal(accountId) !== undefined) return refusal(accountId);
-    const { index, mapping } = await itemData();
+    const { index, mapping } = await itemData(accountId);
     // The wait may have changed that.
     if (refusal(accountId) !== undefined) return refusal(accountId);
     if (index.families.size === 0 || (isTraded && mapping === null)) return { error: 'no-data' };
@@ -217,9 +219,10 @@ export function createPortfolioDesk({
   // → what there is to tell of the gear, of worthTelling(): empty also for an account that may not have alerts, or has them off;
   // null while the prices of now or then are not there, so that all of a day goes into one notification. Nothing told hangs on where the
   // gear is needed, so that is not asked: it would be worked out while nobody looks.
-  async function notable(accountId) {
+  const notable = (accountId) => gate.settled(accountId, ({ none, past }) => notableBy(accountId, none, past));
+  async function notableBy(accountId, none, past) {
     const wantsNone = () => accessOf(accountId) !== 'premium' || !readPortfolioSettings(settings.get()).alerts;
-    if (wantsNone()) return [];
+    if (none !== null || wantsNone()) return [];
     // It is asked every minute until there is something to judge by, so nothing else is read before.
     past.ask();
     if (past.state() !== 'ready') return null;

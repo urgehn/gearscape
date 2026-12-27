@@ -30,6 +30,7 @@ import { reason } from '../../src/shared/setup/reasons.js';
 import { SKILL_KEYS, xpForLevel } from '../../src/shared/skills.js';
 import { parseLocationTables } from '../../src/shared/travel/places.js';
 import { buildTravelShared } from '../../src/shared/travel/travel.js';
+import { openGate } from './market/open.js';
 import { goalAccount, goalCtx, goalsFor, milestones, progressCatalogue, progressDatasetValues, questNames, transports, withSections } from '../shared/progress/goalData.js';
 import * as fx from '../shared/setup/data.js';
 import { standInMonsterPages, standInPlacePages, transportTable } from '../shared/travel/data.js';
@@ -162,7 +163,7 @@ function fakeStore(...accounts) {
 function setup({ accounts = [account({ bank: BANK, inventory: INVENTORY, worn: WORN })], data } = {}) {
   const datasets = fakeDatasets(data);
   const store = fakeStore(...accounts);
-  return { datasets, store, engines: createEngines({ datasets, store }) };
+  return { datasets, store, engines: createEngines({ gate: openGate({ datasets }), store }) };
 }
 
 const namesIn = (view, slot) => view.slots.find((entry) => entry.slot === slot).items.map((item) => item.name);
@@ -585,7 +586,7 @@ describe('with the real dataset registry', () => {
       defs,
       emit,
     });
-    const engines = createEngines({ datasets, store: fakeStore(account({ bank: [{ id: 4151, qty: 3 }] })) });
+    const engines = createEngines({ gate: openGate({ datasets }), store: fakeStore(account({ bank: [{ id: 4151, qty: 3 }] })) });
 
     const first = await Promise.race([engines.bank(ID), settle().then(() => 'still waiting for the download')]);
 
@@ -791,7 +792,7 @@ function world({ account = holding('mid'), without = [], mode = 'bank', tables =
   const { datasets, renew } = registry(without, values, loads);
   const settings = { mode, more: {}, get: () => ({ ...DEFAULT_SETTINGS, setupMode: settings.mode, ...settings.more }) };
   const yieldImpl = vi.fn(() => Promise.resolve());
-  const engines = createEngines({ datasets, store, settings, tables, yieldImpl, isUnlocked });
+  const engines = createEngines({ gate: openGate({ datasets }), store, settings, tables, yieldImpl, isUnlocked });
   return { engines, datasets, renew, store, settings, yieldImpl, id: account.id };
 }
 
@@ -976,7 +977,7 @@ describe('engines', () => {
 
     const view = await engines.bosses(id);
 
-    expect(Object.keys(view)).toEqual(['accountId', 'mode', 'bank', 'missing', 'dataAt', 'rows', 'errors']);
+    expect(Object.keys(view)).toEqual(['accountId', 'noPrices', 'mode', 'bank', 'missing', 'dataAt', 'rows', 'errors']);
     expect(view).toMatchObject({ accountId: id, mode: 'bank', missing: [], errors: 0 });
     expect(view.bank).toEqual({ known: true, at: account.sections.bank.at, source: 'exporter' });
     expect(view.dataAt).toEqual(Object.fromEntries(LIST_DATASETS.map((name) => [name, DATA_AT])));
@@ -1049,7 +1050,7 @@ describe('engines', () => {
     const account = holding('mid');
     const turns = vi.spyOn(globalThis, 'setImmediate');
     const engines = createEngines({
-      datasets: registry([]).datasets,
+      gate: openGate(registry([])),
       store: fakeStore(account),
       settings: { get: () => ({ ...DEFAULT_SETTINGS }) },
       tables: fx.tables(),
@@ -1234,7 +1235,7 @@ describe('engines', () => {
     expect(second.result).toBe(first.result);
     expect(second).toEqual(first);
 
-    expect(Object.keys(first)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'magicUsage', 'liveIds']);
+    expect(Object.keys(first)).toEqual(['accountId', 'noPrices', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'magicUsage', 'liveIds']);
     expect(first).toMatchObject({ accountId: id, mode: 'bank', extras: [], unusable: [], missing: [] });
     expect(first.activity).toEqual({
       id: VORKATH,
@@ -1504,6 +1505,7 @@ describe('engines', () => {
 
     expect(view).toEqual({
       accountId: id,
+      noPrices: null,
       activity: { id: 'boss:bryophyta', kind: 'boss', title: 'Bryophyta', pages: [] },
       mode: 'bank',
       variants: [],
@@ -2049,14 +2051,14 @@ describe('engines', () => {
     const store = fakeStore(holding('mid'));
     const settings = { get: () => ({ ...DEFAULT_SETTINGS }) };
     const broken = createEngines({
-      datasets: { get: async () => {
+      gate: openGate({ datasets: { get: async () => {
         throw new Error('the cache folder is gone');
-      } },
+      } } }),
       store,
       settings,
       tables: fx.tables(),
     });
-    const noTables = createEngines({ datasets: registry([]).datasets, store, settings, tables: null });
+    const noTables = createEngines({ gate: openGate(registry([])), store, settings, tables: null });
 
     await expect(broken.warm()).resolves.toBeUndefined();
     await expect(noTables.warm()).resolves.toBeUndefined();
@@ -2592,7 +2594,7 @@ describe('engines: the Slayer task', () => {
     for (const monster of view.task.monsters) expect(Object.keys(monster)).toEqual(['page', 'combatLevels', 'slayerLevel', 'attributes']);
 
     const setup = await engines.setup(id, ask(view.task.shown));
-    expect(Object.keys(setup)).toEqual(['accountId', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'magicUsage', 'liveIds']);
+    expect(Object.keys(setup)).toEqual(['accountId', 'noPrices', 'activity', 'mode', 'variants', 'chosen', 'result', 'extras', 'taskSwitch', 'unusable', 'missing', 'prayer', 'pouchNote', 'magicUsage', 'liveIds']);
     expect(setup.activity).toEqual({
       id: TROLLS,
       kind: 'slayerTask',
@@ -4277,7 +4279,7 @@ describe('engines: upgrades', () => {
 
     const view = await engines.upgrades(id);
 
-    expect(Object.keys(view)).toEqual(['accountId', 'bank', 'missing', 'pricesAt', 'places', 'state', 'ironman', 'gp', 'order', 'groups', 'hidden', 'none']);
+    expect(Object.keys(view)).toEqual(['accountId', 'noPrices', 'bank', 'missing', 'pricesAt', 'places', 'state', 'ironman', 'gp', 'order', 'groups', 'hidden', 'none']);
     expect(view).toMatchObject({ accountId: id, bank: { known: true, source: 'exporter' }, missing: [], pricesAt: DATA_AT, state: 'ok', ironman: false, gp: 1_000_000, none: null });
     expect(view.places).toBeGreaterThan(5);
     expect(view.order).toEqual(reason('UPGRADE_ORDER'));
@@ -5584,7 +5586,7 @@ describe('engines: GE trading', () => {
     const http = { getJson: vi.fn(getJson ?? (async () => ({ data: [], timestep: 300 }))) };
     const timeseries = createTimeseriesCache({ http });
     vi.spyOn(timeseries, 'get');
-    const engines = createEngines({ datasets, store, settings, isUnlocked: () => unlocked, timeseries });
+    const engines = createEngines({ gate: openGate({ datasets, timeseries }), store, settings, isUnlocked: () => unlocked });
     return { engines, datasets, store, settings, state, http, timeseries };
   }
 
@@ -5814,7 +5816,7 @@ describe('engines: GE trading', () => {
       const defs = { ...Object.fromEntries(['mapping', 'prices-5m', 'prices-1h', 'equipment', 'aliases'].map((name) => [name, held(name)])), prices: DATASETS.prices };
       const datasets = createDatasets({ http, cache: { get: async (name) => onDisk[name] ?? null, set: vi.fn(async () => {}) }, now: () => Date.now(), defs });
       const timeseries = { get: async () => ({ timestep: 300, points: [] }), held: () => null };
-      const engines = createEngines({ datasets, store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true, timeseries });
+      const engines = createEngines({ gate: openGate({ datasets, timeseries }), store: fakeStore(watching()), settings: { get: () => DEFAULT_SETTINGS }, isUnlocked: () => true });
       return { engines, requests };
     }
 

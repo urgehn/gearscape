@@ -105,6 +105,7 @@ import {
   OWN_FORM, TRAVEL_FORMS, measureTravelPass, readTravelTables, travelCheckData, travelReportLines, travelRuns, travelVerdict,
 } from './dry-run-travel.mjs';
 import { measureWildernessPass, wildernessCheckData, wildernessReportLines, wildernessRuns, wildernessVerdict } from './dry-run-wilderness.mjs';
+import { mainGate } from './main-gate.mjs';
 import { testAccount } from './smoke-profile.mjs';
 
 // The check of required items, the route pass, the Wilderness pass and the progress pass are modules
@@ -496,7 +497,7 @@ export async function offlineEngines({ cache, tables, yieldImpl = undefined }) {
       settings.more = { ...settings.more, ...more };
     },
   };
-  const engines = createEngines({ datasets, store, settings, tables, ...(yieldImpl === undefined ? {} : { yieldImpl }) });
+  const engines = createEngines({ gate: mainGate(datasets), store, settings, tables, ...(yieldImpl === undefined ? {} : { yieldImpl }) });
   return { network, names, values, held, settings, engines };
 }
 

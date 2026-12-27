@@ -46,6 +46,7 @@ import {
   xpOfLevel,
 } from '../../scripts/dry-run-progress.mjs';
 import { readTravelTables } from '../../scripts/dry-run-travel.mjs';
+import { mainGate } from '../../scripts/main-gate.mjs';
 import { fixtureRaw } from '../../scripts/smoke-profile.mjs';
 import { createCache } from '../../src/main/cache.js';
 import { createEngines } from '../../src/main/engines.js';
@@ -99,7 +100,7 @@ beforeAll(async () => {
   for (const name of Object.keys(defs)) values[name] = (await datasets.get(name).catch(() => null))?.value ?? null;
   const store = { get: (id) => held.get(id) ?? null, setManual: async () => null };
   const settings = { get: () => ({ ...DEFAULT_SETTINGS, setupMode: 'bank' }), set: async () => {} };
-  engines = createEngines({ datasets, store, settings, tables: TABLES });
+  engines = createEngines({ gate: mainGate(datasets), store, settings, tables: TABLES });
   data = progressCheckData(TABLES, values, { enumNames: ENUM });
 }, 60000);
 

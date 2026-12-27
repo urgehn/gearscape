@@ -11,6 +11,7 @@ import { DATASETS, createDatasets } from '../../../src/main/wiki/index.js';
 import { emptyBook } from '../../../src/shared/portfolio/book.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import * as fx from '../../shared/setup/data.js';
+import { openGate } from '../market/open.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = fx.FIXTURE_NOW;
@@ -39,8 +40,7 @@ async function started({ mode = 'main', unlocked = true, without = [] } = {}) {
   const datasets = createDatasets({ http: {}, cache, now: () => NOW, defs });
   const account = { ...fx.accountWith({ bank: [{ id: CLAWS, qty: 1 }], inventory: [], equipment: [] }), mode };
   const { portfolio } = createEngines({
-    datasets, store: { get: () => account }, settings: { get: () => DEFAULT_SETTINGS }, tables: fx.tables(), isUnlocked: () => unlocked, emit: () => {}, now: () => NOW,
-    pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' },
+    gate: openGate({ datasets, pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' } }), store: { get: () => account }, settings: { get: () => DEFAULT_SETTINGS }, tables: fx.tables(), isUnlocked: () => unlocked, emit: () => {}, now: () => NOW,
     portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } },
   });
   return { net, datasets, view: () => portfolio.view(account.id) };

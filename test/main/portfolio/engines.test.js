@@ -9,6 +9,7 @@ import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { xpForLevel } from '../../../src/shared/skills.js';
 import * as fx from '../../shared/setup/data.js';
+import { openGate } from '../market/open.js';
 
 const MINUTE = 60 * 1000;
 const DAY = 24 * 60 * MINUTE;
@@ -77,14 +78,14 @@ function world({ accounts = [holding()], without = [], loads = {}, more = {} } =
   const yieldImpl = vi.fn(() => turns.held ?? Promise.resolve());
   const waitImpl = vi.fn(() => (turns.late ? Promise.resolve() : new Promise(() => {})));
   const emit = vi.fn();
+  const gate = openGate({ datasets, pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' } });
   const engines = createEngines({
-    datasets, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
-    pastPrices: { ask: async () => false, held: () => ({ at: clock.now, prices: {} }), state: () => 'ready' },
+    gate, store: { get: (id) => stored.get(id) ?? null }, settings, tables: fx.tables(), yieldImpl, waitImpl, emit, now: () => clock.now,
     portfolioFiles: { book: { get: async () => emptyBook() }, use: { get: async () => emptyUse() } }, gearWatch: { setupsOf: () => [], leftOut: () => [], isOther: () => false }, ...more,
   });
   const [{ id }] = accounts;
   return {
-    engines, portfolio: engines.portfolio, datasets, settings, clock, yieldImpl, waitImpl, turns, emit, id,
+    engines, portfolio: engines.portfolio, gate, datasets, settings, clock, yieldImpl, waitImpl, turns, emit, id,
     put: (account) => stored.set(account.id, account),
     account: () => stored.get(id),
     // The first copy of every dataset.
@@ -219,6 +220,18 @@ describe('what is worked out again', () => {
       all.put(again(all.account(), sections));
       expect(await isMadeAgain(all), JSON.stringify(sections).slice(0, 60)).toBe(false);
     }
+    await all.renew('prices');
+    expect(await isMadeAgain(all)).toBe(false);
+  });
+
+  // On the way through the Wilderness it is the prices that say what may be risked.
+  it('is whether there are prices, and not which', async () => {
+    const wiki = { prices: null };
+    const all = await made({ loads: { prices: async () => wiki.prices ?? Promise.reject(new Error('offline')) } });
+    expect(await isMadeAgain(all)).toBe(false);
+    wiki.prices = fx.prices();
+    await all.renew('prices');
+    expect(await isMadeAgain(all)).toBe(true);
     await all.renew('prices');
     expect(await isMadeAgain(all)).toBe(false);
   });
@@ -416,13 +429,26 @@ describe('where the needs cannot be told', () => {
   });
 });
 
+describe('where the gear is needed, and the prices', () => {
+  it('is asked for by nobody whose market is not the main game, and is there again at once in it', async () => {
+    const all = await made();
+    all.gate.set('unknown');
+    expect((await all.portfolio.view(all.id)).needs).toBe('off');
+    await quietIn(all);
+    all.yieldImpl.mockClear();
+    all.gate.set('main');
+    expect((await all.portfolio.view(all.id)).needs).toBe('ready');
+    expect(all.yieldImpl).not.toHaveBeenCalled();
+  });
+});
+
 describe('the engines without the parts of the portfolio', () => {
   it('still answer, and keep nothing that is recorded', async () => {
-    const all = world({ more: { portfolioFiles: undefined, pastPrices: undefined, gearWatch: undefined, emit: undefined } });
+    const all = world({ more: { portfolioFiles: undefined, gearWatch: undefined, emit: undefined } });
     await all.download();
 
     const view = await all.portfolio.view(all.id);
-    expect(view).toMatchObject({ premium: true, month: 'failed', needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false }, totals: { paid: null } });
+    expect(view).toMatchObject({ premium: true, needs: 'waiting', unread: [], watch: { state: 'never', leftOut: null, otherSave: false }, totals: { paid: null } });
     expect(view.bank).toBe(await all.engines.bank(all.id));
     expect(await all.portfolio.record(all.id, { side: 'buy', itemId: CLAWS, quantity: 1, price: 5, day: null })).toEqual({ error: 'not-saved' });
   });

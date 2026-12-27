@@ -552,6 +552,29 @@ describe('what the alerts may tell', () => {
     return kindsOf(await desk.notable(ID));
   }
 
+  it.each(['hardcore', 'unknown'])('is nothing for %s, and no price is asked for', async (market) => {
+    const { desk, state, gate, http, itemData } = full(over);
+    await desk.notable(ID);
+    await settle();
+    expect(kindsOf(await desk.notable(ID))).not.toEqual([]);
+    state.now += 2 * DAY;
+    [http.getJson, itemData].forEach((spy) => spy.mockClear());
+    gate.set(market);
+    expect(await desk.notable(ID)).toEqual([]);
+    await settle();
+    expect(http.getJson).not.toHaveBeenCalled();
+    expect(itemData).not.toHaveBeenCalled();
+  });
+
+  // What was found went by the prices of a market the account is no longer known to play in.
+  it('is nothing where the market changes while it is looked up', async () => {
+    const { desk, state, gate } = full(over);
+    await desk.notable(ID);
+    await settle();
+    state.meanwhile = () => gate.set('unknown');
+    expect(await desk.notable(ID)).toEqual([]);
+  });
+
   it('is not known before the prices of then and now are there', async () => {
     const { desk, state, release } = full(over);
     state.hold = true;

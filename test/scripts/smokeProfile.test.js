@@ -11,6 +11,7 @@ import { readTables } from '../../scripts/data/validate-curated.mjs';
 import { readTravelTables, travelCheck, travelCheckData } from '../../scripts/dry-run-travel.mjs';
 import { slayerEntriesOf } from '../../scripts/dry-run.mjs';
 import { wildernessCheck, wildernessCheckData } from '../../scripts/dry-run-wilderness.mjs';
+import { mainGate } from '../../scripts/main-gate.mjs';
 import { OWN_TABLE_STAND_IN, TRAVEL_STAND_INS, buildSmokeProfile, fixtureRaw, profileRaw, testAccount, withSkillingPages, withWildernessPages } from '../../scripts/smoke-profile.mjs';
 import { passVerdict, smokeSummary } from '../../scripts/smoke.mjs';
 import { createCache } from '../../src/main/cache.js';
@@ -32,6 +33,7 @@ import { addDays, dayOf } from '../../src/shared/portfolio/days.js';
 import { readPortfolioSettings } from '../../src/shared/portfolio/settings.js';
 import { checkProgress } from '../../src/shared/progress/check.js';
 import { SKILL_KEYS } from '../../src/shared/skills.js';
+import { openGate } from '../main/market/open.js';
 import { fakeWiki } from '../main/wiki/fakeWiki.js';
 import * as progress from '../shared/progress/data.js';
 import * as fx from '../shared/setup/data.js';
@@ -87,8 +89,8 @@ async function profileServices(at) {
     files: portfolioFiles, isGear: () => engines.isGear(), isOn: () => readPortfolioSettings(settings.get()).watch, isKnown: (id) => store.get(id) !== null,
   });
   const engines = createEngines({
-    datasets, store, settings, tables: appTables(), timeseries: createTimeseriesCache({ http }), trades: createTrades({ dir: path.join(at, 'trades') }),
-    portfolioFiles, pastPrices: createPastPrices({ http }), gearWatch,
+    gate: openGate({ datasets, timeseries: createTimeseriesCache({ http }), pastPrices: createPastPrices({ http }) }), store, settings, tables: appTables(), trades: createTrades({ dir: path.join(at, 'trades') }),
+    portfolioFiles, gearWatch,
   });
   const sync = createSync({
     settings, store, http: createHttp({ fetchImpl: offline, userAgent: 'GearScape/test' }), homedir: at,
@@ -914,7 +916,7 @@ describe('smoke profile', () => {
     await store.load();
     const settings = createSettings(path.join(dir, 'settings.json'));
     await settings.load();
-    const engines = createEngines({ datasets, store, settings, tables: fx.tables() });
+    const engines = createEngines({ gate: mainGate(datasets), store, settings, tables: fx.tables() });
     const task = { task: 'Frost Dragons', amount: 40, initialAmount: 60, location: null, points: 0, streak: 0, bossName: null, master: null, unlocks: {}, autoKill: {} };
     await store.apply({ rsn: 'Test Main', sections: { slayer: { value: task, source: 'exporter', at: Date.now() } } });
 
