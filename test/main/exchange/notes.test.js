@@ -650,32 +650,30 @@ describe('from any run of looks', () => {
     return { looks, lost, sights };
   }
 
-  // Ten at a time: a slow computer needs its time for each.
-  it.each([1, 11, 21])('loses nothing without a kill, from run %i on', async (first) => {
-    const owns = new Set();
-    for (let seed = first; seed < first + 10; seed += 1) {
-      const { looks, sights } = await play(seed, { kills: false });
-      for (const { own } of sights) owns.add(own);
-      let index = -1;
-      for (const [at, offers] of looks) {
-        while (sights[index + 1]?.at <= at) index += 1;
-        expect(sights[index]?.offers, `${seed}: ${at}`).toEqual(offers);
-      }
-      await fs.rm(folder(), { recursive: true });
+  // A test for each run: each opens hundreds of files, which takes twenty times as long where others write to the disk too.
+  const runsFrom = (first) => Array.from({ length: 30 }, (_, index) => first + index);
+  const met = { owns: new Set(), lost: 0 };
+
+  it.each(runsFrom(1))('loses nothing without a kill: run %i', async (seed) => {
+    const { looks, sights } = await play(seed, { kills: false });
+    for (const { own } of sights) met.owns.add(own);
+    let index = -1;
+    for (const [at, offers] of looks) {
+      while (sights[index + 1]?.at <= at) index += 1;
+      expect(sights[index]?.offers, String(at)).toEqual(offers);
     }
-    expect(owns).toEqual(new Set([true, false, null]));
   });
 
-  it.each([101, 111, 121])('reads nothing that was not looked at, whatever was lost in a kill, from run %i on', async (first) => {
-    let lost = 0;
-    for (let seed = first; seed < first + 10; seed += 1) {
-      const run = await play(seed, { kills: true });
-      lost += run.lost;
-      expect(run.sights.length).toBeGreaterThan(10);
-      for (const { at, offers } of run.sights) expect(offers, `${seed}: ${at}`).toEqual(run.looks.get(at));
-      await fs.rm(folder(), { recursive: true });
-    }
-    expect(lost).toBeGreaterThan(5);
+  it.each(runsFrom(101))('reads nothing that was not looked at, whatever was lost in a kill: run %i', async (seed) => {
+    const { looks, lost, sights } = await play(seed, { kills: true });
+    met.lost += lost;
+    expect(sights.length).toBeGreaterThan(10);
+    for (const { at, offers } of sights) expect(offers, String(at)).toEqual(looks.get(at));
+  });
+
+  it('met every kind of answer, and enough kills, in the runs above', () => {
+    expect(met.owns).toEqual(new Set([true, false, null]));
+    expect(met.lost).toBeGreaterThan(20);
   });
 
   it('keeps each month to its own file', async () => {
