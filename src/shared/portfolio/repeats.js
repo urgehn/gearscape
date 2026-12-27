@@ -21,7 +21,7 @@ const isTime = (value) => Number.isSafeInteger(value) && value >= 0;
 // The offers of each slot in the order they stood there: as they were first seen, and the one that stands in the slot now
 // last, whatever its time says, since the clock of the computer can have been set back since. The order of the book will
 // not do: two books of one account that were joined have what the other one saw at the end, however old.
-const bySlot = (offers) => [...Map.groupBy(offers, ({ slot }) => slot).values()]
+export const slotsInOrder = (offers) => [...Map.groupBy(offers, ({ slot }) => slot).values()]
   .map((own) => own.toSorted((a, b) => Number(a.inSlot) - Number(b.inSlot) || a.at - b.at || a.lastAt - b.lastAt));
 
 // Whether B is what A would look like when written down anew. One that had ended comes back just as it was, complete at
@@ -58,7 +58,7 @@ export function repeatsOf(offers, { leftOutAt } = {}) {
   if (typeof leftOutAt !== 'function') throw new TypeError('repeatsOf: leftOutAt must be a function');
   const found = new Map();
   const firsts = new Map(); // id of one that is out by this rule → the offer the player left out
-  for (const own of bySlot(offers)) {
+  for (const own of slotsInOrder(offers)) {
     for (let index = 1; index < own.length; index += 1) {
       const [a, b] = [own[index - 1], own[index]];
       const first = a.counted === 'no' ? a : firsts.get(a.id);
