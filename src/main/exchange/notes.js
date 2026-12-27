@@ -42,7 +42,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
   //   name: the one under which files were last looked for }
   const accounts = new Map();
   // name of a file → { name, id, rows: the lines that wait, isBegun: this run has written to it, endsWhole: its last write went
-  //   through, isUnflushed: its last flush failed, isMoving: see moves, isTold: its error was logged, turn: settles when the
+  //   through, isUnflushed: its last flush failed, isInDoubt: so the lines before may not be there, isMoving: see moves, isTold: its error was logged, turn: settles when the
   //   write before is done }. A line that waits is { text, held }, held as it was with that line.
   const files = new Map();
   // What is still to be renamed: [{ from, to: account ids, files: those of `files` that go with it, isTold }]. Whoever has the
@@ -60,7 +60,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
   function fileFor(id, month) {
     const name = `${fileNameOf(id)}.${month}.jsonl`;
     if (!files.has(name)) {
-      files.set(name, { name, id, rows: [], isBegun: false, endsWhole: false, isUnflushed: false, isMoving: false, isTold: false, turn: Promise.resolve() });
+      files.set(name, { name, id, rows: [], isBegun: false, endsWhole: false, isUnflushed: false, isInDoubt: false, isMoving: false, isTold: false, turn: Promise.resolve() });
     }
     return files.get(name);
   }
@@ -77,8 +77,9 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     return file;
   }
 
-  // The file was deleted while GearScape ran, or is there again with nothing in it, so what waits for it has nothing to go on from. Each look that waits gets a line
-  // that stands by itself, with the answer that waits behind it.
+  // The file was deleted while GearScape ran, or is there again with nothing in it, or its drive said twice that it lost the lines
+  // before. So what waits has nothing to go on from. Each look that waits gets a line that stands by itself, with the answer that
+  // waits behind it.
   function beginAgain(file) {
     const last = file.rows.at(-1).held;
     const looks = file.rows.map(({ held }) => held).filter(({ at }, index, all) => at !== all[index + 1]?.at);
@@ -108,7 +109,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
     let count = 0;
     const textFor = (size) => {
       // Where the app ended meanwhile, close() has written them all.
-      if (size === 0 && file.isBegun && file.rows.length > 0) beginAgain(file);
+      if (((size === 0 && file.isBegun) || file.isInDoubt) && file.rows.length > 0) beginAgain(file);
       count = file.rows.length;
       return `${size === 0 || file.endsWhole ? '' : '\n'}${textOf(file)}`;
     };
@@ -128,7 +129,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
       throw error;
     }
     file.rows.splice(0, count);
-    Object.assign(file, { isBegun: true, endsWhole: true, isTold: false });
+    Object.assign(file, { isBegun: true, endsWhole: true, isTold: false, isInDoubt: file.isUnflushed });
   }
 
   // One write at a time for each file.
@@ -242,7 +243,7 @@ export function createExchangeNotes({ dir, app, isKnown, retryMs = 5_000 }) {
       const target = path.join(folder, file.name);
       try {
         mkdirSync(folder, { recursive: true });
-        if (file.isBegun && !statSync(target, { throwIfNoEntry: false })?.size) beginAgain(file);
+        if (file.isInDoubt || (file.isBegun && !statSync(target, { throwIfNoEntry: false })?.size)) beginAgain(file);
         appendFileSync(target, `\n${textOf(file)}`);
         file.rows.length = 0;
       } catch (error) {

@@ -285,6 +285,25 @@ describe('when nothing can be written', () => {
     expect(vi.mocked(console.error).mock.calls).toEqual([[expect.any(String), 'EIO']]);
   });
 
+  // The lines may be there or not, so nothing may go on from them: here a new world, whose line is gone.
+  it('begins anew after a line that a drive says twice that it lost', async () => {
+    await see(0, [offer(0, 100), offer(1, 7)], { world: 600 });
+    failFlush('EIO', { times: 2, isLost: true });
+    await see(3, [offer(1, 7)]);
+    await new Promise((resolve) => { setTimeout(resolve, 3 * RETRY_MS); });
+    await see(6, [offer(1, 8)]);
+    expect(read()).toMatchObject({ broken: 0, sights: [{ world: 600 }, { at: T0 + 6 * SECOND, world: 302, offers: [{ slot: 1, done: 8 }] }] });
+    // The same where the app ends before another look.
+    vi.mocked(fs.open).mockRestore();
+    failFlush('EIO', { times: 2, isLost: true });
+    await see(9, [], { world: 303 });
+    await new Promise((resolve) => { setTimeout(resolve, 3 * RETRY_MS); });
+    await see(12, [], { world: 303 });
+    notes.close();
+    expect(read().broken).toBe(0);
+    expect(read().sights.at(-1)).toMatchObject({ at: T0 + 12 * SECOND, world: 303, offers: [] });
+  });
+
   // Else the file of such a drive would grow for ever.
   it('writes nothing over and over where a drive never flushes', async () => {
     failFlush('EINVAL', { times: Infinity });

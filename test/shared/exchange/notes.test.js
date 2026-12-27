@@ -96,6 +96,15 @@ describe('note', () => {
     expect(lines.slice(1)).toEqual([null, null]);
   });
 
+  // The only proof of the market of a stay: later the player can be in a dungeon at every line, or gone.
+  it('says once in a stay that the player was seen on the surface', () => {
+    const under = (seconds, fields = {}) => sight(T0 + seconds * SECOND, [offer(0, 10)], { outside: false, ...fields });
+    const lines = linesOf(under(0, { outside: null }), under(3), under(6, { outside: true }), under(9), under(12, { outside: true }), under(15, { world: 303 }), under(18, { world: 303, outside: true }));
+    expect(lines.map((line) => line?.outside ?? null)).toEqual([null, null, true, null, null, false, true]);
+    expect(lines[2]).toEqual({ n: 1, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND, outside: true, xp: 1000 });
+    expect(lines.filter((line) => line !== null)).toHaveLength(4);
+  });
+
   it('gives the look before as the last one, also where that one had nothing to say', () => {
     const lines = linesOf(sight(T0), sight(T0 + 3 * SECOND), sight(T0 + 6 * SECOND, [offer(0, 10)]));
     expect(lines[2]).toMatchObject({ n: 1, at: T0 + 6 * SECOND, last: T0 + 3 * SECOND });

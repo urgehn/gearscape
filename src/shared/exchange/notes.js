@@ -18,7 +18,7 @@
 //
 // n counts the lines that go on from a whole one, so a lost line is noticed and nothing is guessed after it. last: the time of
 // the look before in the same run, null at its start: what filled lies between it and `at`. A change without slots says that
-// GearScape was still looking. An answer names its stay, since lines can be there twice, and it can then stand behind another one.
+// GearScape was still looking, or that the experience was first known, or the player first on the surface, in this stay. An answer names its stay, since lines can be there twice, and it can then stand behind another one.
 //
 // from: when the stay began. A stay is what was seen on one world without a longer hole and without less experience than before,
 // and so of one save. Two unknown worlds count as the same one, or every look would be a stay; whose save such a stay was is not
@@ -63,6 +63,7 @@ const isSame = (a, b) => a !== undefined && a.every((value, index) => value === 
 // held: what is known of one account in this run, null at its start:
 //   app, id, world, outside, xp, slots: of the newest look, slots as Map of slot → packed offer
 //   known: the experience in total as last read in this stay, null where it never was
+//   wasOutside: whether the player was seen on the surface in this stay
 //   at, last: when that look was, and the one before it. from, own, by: of the stay
 //   n, notedAt, wholeAt: of the newest line, the newest one with a time, and the newest whole one
 
@@ -88,14 +89,17 @@ export function note(held, sight) {
   const hasFallen = xp !== null && (held?.known ?? null) !== null && xp < held.known;
   const isStay = held !== null && held.id === id && held.world === world && at >= held.at && at - held.at <= FOLLOWS_MS && !hasFallen;
   const stay = isStay ? { from: held.from, own: held.own, by: held.by, known: xp ?? held.known } : { from: at, own: null, by: null, known: xp };
-  const looked = { ...held, ...stay, app, id, world, outside, xp, slots, at, last: held?.at ?? null };
+  const wasOutside = isStay && held.wasOutside;
+  const looked = { ...held, ...stay, wasOutside: wasOutside || outside === true, app, id, world, outside, xp, slots, at, last: held?.at ?? null };
 
   if (!isStay || monthOf(at) !== monthOf(held.notedAt) || at - held.wholeAt >= WHOLE_MS) return again(looked);
   const changed = inOrder(slots).filter((offer) => !isSame(held.slots.get(offer[0]), offer));
   const gone = [...held.slots.keys()].filter((slot) => !slots.has(slot)).sort((a, b) => a - b);
   // The stats can come a moment after the login, and the player can be off to another world before the next line is due.
   const isFirstXp = held.known === null && xp !== null;
-  if (changed.length === 0 && gone.length === 0 && !isFirstXp && at - held.notedAt < STILL_MS) return { held: looked, line: null };
+  // What proves the market of a stay is worth a line of its own, once.
+  const isFirstOutside = !wasOutside && outside === true;
+  if (changed.length === 0 && gone.length === 0 && !isFirstXp && !isFirstOutside && at - held.notedAt < STILL_MS) return { held: looked, line: null };
   const n = held.n + 1;
   return {
     held: { ...looked, n, notedAt: at },
@@ -144,7 +148,7 @@ function parsed(row) {
 const slotsOf = (offers) => new Map(offers.map((offer) => [offer[0], offer]));
 const stayOf = ({ id, from }) => JSON.stringify([id, from]);
 
-// text: of one file, or of several of an account in their order.
+// text: of one file, or of several of an account in their order, with the end of a line between them.
 // → { sights, broken }. sights: [{ at, last, from, app, id, world, outside, xp, own, by, offers }], one for each line with a time,
 // offers always all that stood in the slots, by slot. broken: how many lines could not be used. A line that is there twice, as
 // after a write that failed too late, gives one sight. One look can give two: after a restart, where the plugin's file is still
