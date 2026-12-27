@@ -109,7 +109,9 @@ These prove nothing: a sight in Death's Office or without a position, a world mi
 
 **An account settled as `main` never becomes `hardcore` by itself.** Hardcore proof on it means another character under the same name: nothing of that snapshot is applied until settings that RuneLite saved after it give the name to exactly one account number. The one exception is an account without a trade and with the experience of a new character.
 
-The world list ships with the app and says for each world what it is, from when and until when. A snapshot from outside that time is unlisted. Ordinary worlds count from 4 November 2026, 11:00 UTC: Jagex' launch list names every Hardcore world. Numbers do change: nine were Hardcore until 16 December only. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself. The shipped list holds a number, a kind and dates for each world and nothing else of the source: no description, no activity text, no picture, no logo.
+The world list ships with the app and says for each world what it is, from when and until when. A snapshot from outside that time is unlisted. Ordinary worlds count from 4 November 2026, 11:00 UTC: Jagex' launch list names every Hardcore world. Numbers do change: nine were Hardcore until 16 December only. Only flags checked by hand give `main`; every other flag, a new one too, does not. The app fetches no list by itself. The shipped list holds a number, a kind and dates for each world and nothing else of the source: no description, no activity text, no picture, no logo. No entry rests on the wiki; a world that only the wiki could place is left out and so proves nothing.
+
+**A newer list judges new sights only.** What was settled with the list of its time stays as it is: a later list changes no period, no trade and no earlier result by itself. Where it would have judged an old sight otherwise, nothing happens until a new sight or the player says so.
 
 The item prices that the exporter writes are a further one-way sign of a Hardcore world. They need the Hardcore price set and come with it (release 5).
 
@@ -264,12 +266,15 @@ What each event does. The confusion tests check every row and every pair of rows
 
 Two measures, never one: how often something is **counted twice**, and how often something is **missing**. Neither is offset by the other, and neither may get worse from one release to the next without a word in the release notes. A script in the repository works both out over fixed random courses, and a test holds the numbers.
 
-There are two kinds of result, always named and never put together in one figure:
+Green tests are needed. They are not proof that there are no faults, and they clear nothing legally.
+
+There are three kinds of result, always named and never put together in one figure:
 
 - **simulated:** made-up courses, by rules we wrote ourselves. They show that the code does what we meant, and where it guesses. They are no proof that a real evening is recorded without fault, and are not presented as one.
 - **real client:** what GearScape noted of an evening somebody played, held against the game's own list of trades. There is none yet.
+- **real update:** the published version installed over the one before on a fresh Windows machine, by the app's own update. It shows that the release arrives and starts with its data kept, and nothing about whether trades are recorded rightly.
 
-Until the second kind exists for what a page shows, no text calls the books complete, and My Trades says that they are not checked against the game yet. The test is planned in `2026-12-27-real-client-test.md`.
+Until a real-client result exists for what a page shows, no text calls the books complete, and My Trades says that they are not checked against the game yet. The test is planned in `2026-12-27-real-client-test.md`.
 
 ## 7. My Investments and Watchlist
 
@@ -391,6 +396,7 @@ Recording comes first, because what is not noted now can never be made up later.
 34. A reading from before a change of market and one from after it are never in the same offer, the same sum, the same average, the same buy limit or the same price history, whichever of the two is read first.
 35. What the player corrected (left out, counted separately, typed, not for sale, price forgotten) is the same after 1,000 further readings, a login with empty slots, a restart, an update, the joining of two files, a change of market and a day in the version before.
 36. The script of 6.7 gives both measures, and neither is worse than in the release before.
+40. Replacing the list of worlds by a newer one changes no period, no trade and no earlier result. A snapshot more than 60 days newer than the list proves no main game.
 39. The shipped list of worlds holds for each world its number, its kind and dates, and no other field; a test holds that. A market that is unknown or contradicted gives no price and no advice on any page, and the player can choose and overrule it by hand in every state.
 
 **Trades (releases 3 and 4)**
@@ -429,7 +435,8 @@ Recording comes first, because what is not noted now can never be made up later.
 - The account number wherever there is one, and no guessing where there is none (5.4, criterion 32).
 - Automatic and chosen market, wrong choice and correction tested alike; no mixing over a change of market (criteria 33 and 34).
 - A controlled test with a real client after releases 1 and 2, and no claim of complete books before it (6.7, 13, criterion 38).
-- The list of worlds may ship, as a bounded risk that is knowingly accepted and legally unsettled: number, kind and date only, sources documented, the player's own choice kept, unknown never the main market (2, 5.2, 12, criterion 39, `docs/DATA-SOURCES.md`).
+- The list of worlds may ship, as a bounded risk that is knowingly accepted and legally unsettled: number, kind and date only, sources documented, the player's own choice kept, unknown never the main market (2, 5.2, 12, criterion 39, `docs/DATA-SOURCES.md`). Later updates of it are covered while the sources and the three fields stay the same, each update is documented, the 60 days are enforced and no earlier trade changes by itself (criterion 40). No entry rests on the wiki.
+- Simulated tests, tests with a real client and the real update test stay three kinds of result. Green tests are needed, and are neither proof of no faults nor legal clearance (6.7).
 
 ## 16. What the reviews changed
 

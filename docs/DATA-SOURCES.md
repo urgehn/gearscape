@@ -30,6 +30,19 @@ A new source, a further field from a source named here, or a new way of collecti
 
 An ordinary world counts as ordinary from 4 November 2026, 11:00 UTC, because the launch post names every Hardcore world. That start is inferred from the post. It was not read from the list of worlds.
 
+No entry rests on the Old School RuneScape Wiki. A world whose kind only the wiki could tell is left out, and a world that is not in the list proves nothing.
+
+**Keeping it current.** The list ages: a world proves the main game only for snapshots at most 60 days newer than the list, and the app holds to that. So the list is read again by hand before later releases. The owner confirmed on 27 December 2026 that the acceptance covers such updates without a new decision for each, as long as all of this holds:
+
+- the same sources as above are used;
+- the list still holds only number, kind and date;
+- each update is entered in the table above with its source and the date it was read;
+- the 60 days are enforced;
+- an unknown or contradicted market never gives prices or trade advice;
+- an update never changes earlier trades by itself.
+
+A new source, a new field, collecting by a program, or a use that differs in substance needs a new decision by the owner.
+
 **The terms.** Jagex' Terms & Conditions, dated March 2026 and read on 27 December 2026, license Jagex' products, which by their own definition include its websites, for personal and non-commercial purposes (section 6). They allow the materials on them, data among them, for personal and non-commercial use only (section 7). GearScape has a paid part. Jagex has not been asked and has given no permission. Whether writing down which world number is of which kind needs permission has not been settled by anybody.
 
 **The bounds of the acceptance**
