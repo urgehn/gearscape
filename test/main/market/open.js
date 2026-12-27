@@ -1,0 +1,33 @@
+// A gate before the prices for tests of what stands behind it: one market for every account, which a test can change.
+import { createPriceGate } from '../../../src/main/market/gate.js';
+
+const NO_SERIES = { get: async () => ({ timestep: null, points: [] }), held: () => null };
+const NO_PAST = { ask: async () => false, held: () => null, state: () => 'waiting' };
+
+// What the page is told of a character of that market (MarketView). Of an unknown one nothing is asked yet.
+const viewOfMarket = (market) => ({
+  name: 'Test Main', market, basis: market === 'unknown' ? null : 'seen', ask: market === 'unknown' ? 'waiting' : null, doubt: null, listed: false,
+  isFirstSight: false, canUndo: null, periods: [], canSay: [], wasLost: false,
+});
+
+// → the gate of createPriceGate(), with set(market): what every account plays in from now on. Each change has a stamp of its own.
+export function openGate({ datasets, timeseries = NO_SERIES, pastPrices = NO_PAST, market = 'main' }) {
+  let current = market;
+  let changes = 0;
+  const gate = createPriceGate({
+    datasets,
+    timeseries,
+    pastPrices,
+    marketOf: () => current,
+    stampOf: () => `${current} ${changes}`,
+    viewOf: () => viewOfMarket(current),
+  });
+  return {
+    ...gate,
+    set(next) {
+      if (next === current) return;
+      current = next;
+      changes += 1;
+    },
+  };
+}
