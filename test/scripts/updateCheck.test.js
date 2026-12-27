@@ -441,7 +441,8 @@ describe('the profile of the update check', () => {
       notes.close();
       expect(lastNoted(profile, id)).toEqual({ world: 302, broken: 0, offers: [game.offer] });
       expect(game.offer).toMatchObject({ itemId: 385, total: 100, done: 40, spent: 27_600, state: 'running' });
-      expect(readProfile(profile)).not.toHaveProperty(['portfolio/rsn_test_main__fixture_.json']);
+      // It is written down among the purchases all the same.
+      expect(readProfile(profile)['portfolio/rsn_test_main__fixture_.json'].offers).toMatchObject([{ itemId: 385, done: 40, spent: 27_600, inSlot: true }]);
     });
 
     // Such a version leaves the file of an account nobody plays alone, as it does the others.

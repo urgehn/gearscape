@@ -27,11 +27,11 @@ const TRADES = [tradeOf(SCYTHE_EMPTY, 1, 450 * M, ago(30))];
 const everything = { book: BOOK, trades: TRADES, use: usedOf({ [WHIP]: { worn: [ago(1)] }, [CLAWS]: {}, [RING]: {} }) };
 
 const VIEW_KEYS = [
-  'accountId', 'today', 'bank', 'noPrices', 'marketView', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'look', 'past', 'month', 'needs', 'unread',
+  'accountId', 'today', 'bank', 'noPrices', 'marketView', 'ironman', 'premium', 'settings', 'watch', 'hasWorn', 'items', 'totals', 'dealings', 'look', 'past', 'month', 'needs', 'unread',
 ];
 const ITEM_KEYS = ['itemId', 'value', 'high', 'use', 'mark', 'cost', 'bought', 'month', 'advice'];
 const COST_KEYS = ['known', 'missing', 'unaccounted', 'onTheWay', 'total', 'average', 'realized', 'soldUnknown', 'sources', 'inTrades'];
-const TOTAL_KEYS = ['value', 'paid', 'paidItems', 'worth', 'change', 'realized', 'worn', 'idle', 'missing', 'high'];
+const TOTAL_KEYS = ['value', 'paid', 'paidItems', 'worth', 'change', 'realized', 'unknownSold', 'worn', 'idle', 'missing', 'high'];
 
 describe('what the answer holds, and for whom', () => {
   it.each(['premium', 'free', 'ironman'])('every key is there for %s, whatever is in it', (access) => {
@@ -102,7 +102,7 @@ describe('what the answer holds, and for whom', () => {
     const view = viewOf(HELD, { ...everything, access: 'ironman' });
 
     expect(view).toMatchObject({ ironman: true, premium: false, look: [], past: [], month: 'off', needs: 'off' });
-    expect(view.totals).toEqual({ value: 588_560_000, paid: null, paidItems: null, worth: null, change: null, realized: null, worn: 1, idle: 2, missing: null, high: 4 });
+    expect(view.totals).toEqual({ value: 588_560_000, paid: null, paidItems: null, worth: null, change: null, realized: null, unknownSold: null, worn: 1, idle: 2, missing: null, high: 4 });
     for (const item of Object.values(view.items)) expect(item).toMatchObject({ mark: null, cost: null, bought: null, month: null, advice: null });
     expect(view.items['dragon claws']).toMatchObject({ value: 80 * M, high: true, use: { state: 'idle' } });
   });
@@ -118,6 +118,7 @@ describe('the totals', () => {
       worth: 541_500_000, // 1.5M + 500M + one of the claws
       change: { gp: 40_300_000, share: 40_300_000 / 501_200_000, tone: 'up' },
       realized: 8 * M,
+      unknownSold: 0,
       worn: 1,
       idle: 2, // the claws and the ring
       missing: 1, // the ring: of the claws one is known
@@ -144,7 +145,7 @@ describe('the totals', () => {
 
   it('tell what was paid where there are no prices at all, and nothing of what it is worth', () => {
     expect(viewOf(HELD, { ...everything, latest: null, past: null }).totals).toEqual({
-      value: null, paid: 501_200_000, paidItems: 3, worth: null, change: null, realized: 8 * M, worn: 1, idle: null, missing: null, high: null,
+      value: null, paid: 501_200_000, paidItems: 3, worth: null, change: null, realized: 8 * M, unknownSold: 0, worn: 1, idle: null, missing: null, high: null,
     });
   });
 
@@ -176,7 +177,8 @@ describe('the totals', () => {
 
     expect(view.items).toEqual({});
     expect(view.past).toEqual([]);
-    expect(view.totals).toEqual({ value: null, paid: null, paidItems: null, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
+    expect(view.totals).toEqual({ value: null, paid: null, paidItems: null, worth: null, change: null, realized: null, unknownSold: null, worn: null, idle: null, missing: null, high: null });
+    expect(view.dealings).toBeNull();
   });
 });
 
@@ -497,7 +499,7 @@ describe('one item', () => {
     const item = portfolioItem(given, 'scythe of vitur');
 
     expect(Object.keys(item)).toEqual([
-      'accountId', 'key', 'name', 'slot', 'image', 'qty', 'locations', 'counts', 'price', ...ITEM_KEYS, 'needs', 'saved', 'sale', 'history', 'chart',
+      'accountId', 'key', 'name', 'slot', 'image', 'qty', 'locations', 'counts', 'price', 'lessCopy', ...ITEM_KEYS, 'needs', 'saved', 'sale', 'history', 'chart',
     ]);
     const { advice, ...listed } = portfolioView(given).items['scythe of vitur'];
     expect(item).toMatchObject(listed);
@@ -740,7 +742,7 @@ const inBook = (offers, { leftOut = {}, chosen = [], entries = [] } = {}) => ({
 const owning = (qty) => ({ bank: [[WHIP, qty]], inventory: [], equipment: [] });
 const whipOf = (qty, over) => portfolioItem(givenFor(owning(qty), over), 'abyssal whip');
 const ROW_KEYS = [
-  'kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'wordId', 'state', 'repeats', 'without',
+  'kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'earned', 'earnedOn', 'wordId', 'state', 'repeats', 'without',
 ];
 const TWICE = [whipSeen('a', SEEN), whipSeen('b', SEEN + 2 * MINUTE)];
 

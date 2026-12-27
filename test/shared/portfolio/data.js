@@ -99,7 +99,7 @@ export function bookOf(...records) {
 // A purchase in the Grand Exchange that GearScape saw begin on `day`.
 export const offerOf = (itemId, quantity, price, day) => seeOffers(emptyBook(), {
   at: at(day), offers: [{ slot: 0, side: 'buy', itemId, listed: price, total: quantity, done: quantity, spent: price * quantity, state: 'finished' }],
-}, { before: [], isGear: () => true, newId: () => 'o1' }).offers[0];
+}, { before: [], newId: () => 'o1' }).offers[0];
 
 // One trade of My Trades: `quantity` bought on `day`. closed: finished, with all of it kept.
 export function tradeOf(itemId, quantity, price, day, { closed = true, id = `t${itemId}` } = {}) {

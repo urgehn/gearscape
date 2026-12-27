@@ -116,17 +116,22 @@ function parseContainer(container) {
 // Every storage container the plugin has seen, as one item list. Each is opened or checked on
 // its own, so each has its own capture time; the section carries the newest. A container that
 // does not count adds neither items nor a time, and with none that counts there is no section.
+// copies: those of them that are older copies, each with its own time: what was sold since may still be in them
+// (shared/portfolio/stock.js). It is there only where there are any. A live one changes its time with every file, and the section
+// would be a new one each time, so of those nothing is said.
 function parseStorage(json) {
   const quantities = new Map();
+  const copies = [];
   let at = null;
   for (const name of STORAGE_CONTAINERS) {
     const container = parseContainer(json[name]);
     if (!container) continue;
     at = at === null ? container.at : Math.max(at, container.at);
+    if (copyTime(json[name]) !== null && container.value.items.length > 0) copies.push({ name, at: container.at, items: container.value.items });
     for (const { id, qty } of container.value.items) quantities.set(id, (quantities.get(id) ?? 0) + qty);
   }
   if (at === null) return null;
-  return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })) }, at };
+  return { value: { items: Array.from(quantities, ([id, qty]) => ({ id, qty })), ...(copies.length > 0 && { copies }) }, at };
 }
 
 // Until a container is opened again the plugin gives the one it saw last, with the time it had then, and says so with

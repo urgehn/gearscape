@@ -1,11 +1,13 @@
 // What was bought and sold of an item, with where each record comes from. The same purchase can stand in two places: it is
 // shown as one and counted once, and the player can say otherwise. Below the list stands the form that adds a record.
 import { dayWords, formatGp, formatNumber } from '../../../shared/format.js';
+import { dayOf } from '../../../shared/portfolio/days.js';
 import { parseAmount } from '../../../shared/trading/amount.js';
 import { html } from '../../html.js';
 import { recordMarket } from '../market/question.js';
 import { IN_MY_TRADES, MARKET_NAMES } from '../market/words.js';
 import { button } from '../trading/parts.js';
+import { earnedSpan } from './card.js';
 import { canReadBook, isWithoutPrices } from './list.js';
 import { readDay } from './typedDay.js';
 import { problemText, shortDay } from './words.js';
@@ -87,10 +89,11 @@ function recordRow(row, history, { view, isAsked, isDimmed, marketName }) {
   const [verb, thing] = SIDES[side];
   const when = day === null ? 'No date' : shortDay(day, view.today);
   const about = `the ${thing} of ${day === null ? 'an unknown day' : when}`;
+  const gain = row.earned === null ? '' : html`. Earned ${earnedSpan(row.earned)} after tax${row.earnedOn < quantity ? ` on ${formatNumber(row.earnedOn)} of them` : ''}`;
   const all = quantity > 1 ? html` <span class="gear-record-all">${gpText(total)} in all</span>` : '';
   const { text, isQuestion = false, buttons } = kind === 'trade' ? { text: null, buttons: [] } : sharing(row, history, isAsked);
   const isAside = isDimmed || counted === 'no' || repeats === 'out' || (same !== null && row.counts === 0 && !isQuestion);
-  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`} ${marketOf(row, view, about)}</div> <div class="gear-record-buttons">${[
+  return html`<li class="gear-record${isAside ? ' is-aside' : ''}"><span class="gear-record-day">${when}</span> <div class="gear-record-body"><div>${verb} ${formatNumber(quantity)} for ${gpText(price)}${quantity > 1 ? ' each' : ''}${all}${gain}</div> <div class="gear-record-from">${SOURCES[kind]}${marketName === null ? '' : `, ${marketName}`}</div>${text === null ? '' : html` <div class="gear-record-note${isQuestion ? ' is-question' : ''}">${text}</div>`} ${marketOf(row, view, about)}</div> <div class="gear-record-buttons">${[
     ...buttons.map(([label, as]) => button('gear-count', label, { id: `gear-count-${id}-${as}`, small: true, data: { id, counted: as }, about })),
     kind === 'typed' ? button('gear-remove', 'Remove', { id: `gear-remove-${id}`, small: true, data: { id }, about }) : '',
   ]}</div></li>`;
@@ -139,11 +142,20 @@ function form(item, state, today) {
 
 // --- the card -------------------------------------------------------------------------------------
 
+// What the plugin calls the containers that are no bank, as the player knows them.
+const CONTAINERS = Object.freeze({
+  seedVault: 'seed vault', lootingBag: 'looting bag', seedBox: 'seed box', tackleBox: 'tackle box', forestryKit: 'forestry kit', huntsmansKit: "huntsman's kit",
+});
+const containersText = (names) => names.map((name) => CONTAINERS[name] ?? 'storage').join(' and ');
+
 // What the records leave open.
-function remarks({ cost, qty }) {
+function remarks({ cost, qty, counts, lessCopy }, { today }) {
   if (cost === null) return '';
   const { known, unaccounted, onTheWay, inTrades } = cost;
+  const bought = counts?.exchange ?? 0;
   return [
+    bought > 0 && `${formatNumber(bought)} of these you bought after GearScape last read your bank. ${bought === 1 ? 'It counts' : 'They count'} from the purchase, and your bank confirms ${bought === 1 ? 'it' : 'them'} the next time you open it.`,
+    lessCopy !== null && `GearScape last saw inside your ${containersText(lessCopy.names)} on ${shortDay(dayOf(lessCopy.at), today)}. You sold ${formatNumber(lessCopy.units)} since, so ${lessCopy.units === 1 ? 'it is' : 'they are'} taken off. Open it once in RuneLite to confirm.`,
     onTheWay > 0 && `You bought ${formatNumber(onTheWay)}${qty > 0 ? ' more' : ''} that ${onTheWay === 1 ? "wasn't" : "weren't"} in your bank when GearScape last read it, so ${onTheWay === 1 ? "it doesn't" : "they don't"} count here yet.`,
     unaccounted > 0 && `By your records you should have ${formatNumber(known + unaccounted)}, but GearScape sees ${qty === 0 ? 'none' : `${formatNumber(qty)}. The newest ones count`}. What you have up for sale isn't counted.`,
     known > 0 && known < qty && `What you paid is known for ${formatNumber(known)} of ${formatNumber(qty)}.`,
@@ -198,7 +210,7 @@ export function recordsCard(view, item, state) {
   // Without a price while there are prices, and never bought or sold, it is most likely not traded, and a record needs an item
   // that is.
   const canRecord = item.price !== null || view.bank.pricesAt === null || history.length > 0;
-  return html`<section class="card gear-records-card">${head}${remarks(item)}${seenText(history, twins)}${problemAt(state, key, 'records')}${
+  return html`<section class="card gear-records-card">${head}${remarks(item, view)}${seenText(history, twins)}${problemAt(state, key, 'records')}${
     history.length === 0 ? '' : html`<ul class="gear-records">${history.map(rowOf)}</ul>`
   }${hasPrices ? asideText(history) : ''}${canRecord ? html`${costMarks(item)}${form(item, state, view.today)}` : html`<p class="gear-hint">No market price is known for it, so there is nothing to record.</p>`}</section>`;
 }

@@ -36,6 +36,10 @@ export const gearName = (key, name, from = null) =>
 
 export const quantityOf = (qty) => (qty > 1 ? html` <span class="gs-qty">\u00d7 ${formatNumber(qty)}</span>` : '');
 
+// What a sale earned, with its sign.
+export const earnedSpan = (gp) =>
+  html`<span class="gear-change${gp > 0 ? ' is-up' : gp < 0 ? ' is-down' : ''}" title="${formatNumber(gp)} gp">${gp > 0 ? '+' : ''}${formatGp(gp)}</span>`;
+
 // The two assessments that ask for a look. Until it is known which bosses need what, every item would have one.
 export function adviceBadge({ needs }, advice) {
   if (needs !== 'ready' || !Object.hasOwn(BADGES, advice?.state)) return '';

@@ -32,14 +32,16 @@ export async function saveRunelite(dir, at, accounts) {
   await fs.utimes(file, new Date(at), new Date(at));
 }
 
-// The file the plugin writes of a character. bankAt: when the bank was open, whose copy the plugin gives since. offers: [{ slot, state, itemId, listedPrice, totalQuantity, completedQuantity, spent }].
-export async function writeSnapshot(dir, at, { rsn, skills, world = ORDINARY, region = TOWN, offers = [], bank = [], bankAt = at, worn = [], state = 'LOGGED_IN' }) {
+// The file the plugin writes of a character. bankAt: when the bank was open, whose copy the plugin gives since. An id that is given twice is
+// there twice. tackleBox: { ids, at }: what the box held when it was last open, null where it never was. offers: [{ slot, state, itemId, listedPrice, totalQuantity, completedQuantity, spent }].
+export async function writeSnapshot(dir, at, { rsn, skills, world = ORDINARY, region = TOWN, offers = [], bank = [], bankAt = at, inventory = [], worn = [], tackleBox = null, state = 'LOGGED_IN' }) {
   const file = path.join(dir, 'home', '.runelite', 'account-data-exporter', `${rsn}.json`);
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, JSON.stringify({
     schemaVersion: '1.3.0', timestamp: at, rsn, world, location: { regionId: region }, gameState: state, accountType: 0, totalXp: sumOf(skills),
     skills: Object.fromEntries(Object.entries(skills).map(([name, xp]) => [name, { level: 99, boostedLevel: 99, xp }])),
-    bank: box(bankAt, bank, bankAt !== at), inventory: box(at, []), equipment: box(at, worn), combat: { inCombat: false, target: null },
+    bank: box(bankAt, bank, bankAt !== at), inventory: box(at, inventory), equipment: box(at, worn), combat: { inCombat: false, target: null },
+    ...(tackleBox !== null && { tackleBox: box(tackleBox.at, tackleBox.ids, tackleBox.at !== at) }),
     grandExchange: { loaded: true, activeCount: offers.length, offers },
   }));
   await fs.utimes(file, new Date(at), new Date(at));

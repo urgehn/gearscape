@@ -9,7 +9,7 @@ import { PORTFOLIO_DEFAULTS } from '../../../src/shared/portfolio/settings.js';
 import { emptyUse } from '../../../src/shared/portfolio/use.js';
 import { bookOf } from '../../shared/portfolio/data.js';
 import { DAY, NOW, count } from './samples.js';
-import { CLAWS, LEAGUE, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, TWO_NAMES, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
+import { CLAWS, FISH, LEAGUE, M, OLD_BANK, RAPIER, RING, SCIMITAR, TODAY, TWO_NAMES, WHIP, ago, gearView, useOf, withAside, withoutPrices } from './portfolioSamples.js';
 
 const render = (view, state = {}) => toString(bank.render(view, { now: NOW, ...state }));
 const plain = (markup) => markup.replace(/<span class="item-initials"[^>]*>[^<]*<\/span>/g, '').replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]*>/g, ' ').replaceAll('&#39;', "'").replaceAll('&quot;', '"').replaceAll('&gt;', '>').replace(/\s+/g, ' ').replace(/ ([,.])/g, '$1').trim();
@@ -129,7 +129,7 @@ describe('the top of the page', () => {
   it('says so where there are no prices, or nothing was written down yet', () => {
     expect(paidLine(render(gearView({ latest: null, past: null })))).toBe("You paid 605M for 6 items. What they are worth now isn't known without prices.");
     const none = render(gearView(nothingWritten));
-    expect(paidLine(none)).toBe('No purchase prices yet. Add what you paid to see what your gear gained or lost.');
+    expect(paidLine(none)).toBe('No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.');
     expect(none).toContain('id="gear-add-prices" data-action="gear-filter" data-filter="missing"');
     expect(paidLine(render(gearView({ book: null, unread: ['book'] })))).toBe('');
   });
@@ -377,12 +377,75 @@ describe('what each account sees', () => {
   });
 });
 
+describe('what was bought and sold', () => {
+  const rowsOf = (markup) => [...markup.matchAll(/<li class="gear-past-row gear-deal[^"]*">([\s\S]*?)<\/li>/g)].map((match) => plain(match[1]));
+  const open = { shared: { folds: { gearDealings: true } } };
+  const deals = (rows, count = rows.length) => ({ ...gearView(), dealings: { rows, count } });
+  const sold = { ...gearView().dealings.rows.find(({ side }) => side === 'sell'), at: null, day: ago(1), quantity: 4, price: 2 * M, total: 8 * M, tax: 160_000 };
+
+  it('stands there with the newest first, how many, for how much, the tax, when, and what each sale earned', () => {
+    const rows = rowsOf(render(gearView({ book: FISH }), open));
+    expect(rows[0]).toMatch(/^Shark 11 Oct 2026, \d\d:\d\d Selling 400 of 1,000 so far for 900 each, 360K in all\. Tax 7\.2K \+32\.8K Leave out$/);
+    expect(rows[1]).toMatch(/^Shark 9 Oct 2026, \d\d:\d\d Bought 1,000 for 800 each, 800K in all Leave out$/);
+    expect(rows.find((row) => row.startsWith('Armadyl crossbow') && row.includes('Sold'))).toMatch(/Sold 1 for 34M\s?\. Tax 680K \+3\.32M$/);
+    expect(rows.find((row) => row.includes('700'))).toMatch(/Left out Undo$/);
+  });
+
+  it('shows five of them, and the older ones in a fold', () => {
+    const closed = render(gearView({ book: FISH }));
+    expect(rowsOf(closed)).toHaveLength(5);
+    const { count } = gearView({ book: FISH }).dealings;
+    expect(closed).toContain(`Older (${count - 5})`);
+    expect(rowsOf(render(gearView({ book: FISH }), open))).toHaveLength(count);
+  });
+
+  it('opens the page of a piece of gear, and offers to leave out here what has none', () => {
+    const markup = render(gearView({ book: FISH }), open);
+    expect(markup).toMatch(/data-action="gear-open" data-key="dragon arrow" data-from="deal\d+"/);
+    expect(markup).toMatch(/id="gear-deal-f1"[^>]*data-action="gear-deal-count"[^>]*data-id="f1" data-counted="no"/);
+    expect(markup).toMatch(/id="gear-deal-f3"[^>]*data-counted="auto"/);
+    expect(markup).not.toContain('id="gear-deal-o2"'); // the arrows, which have a page
+  });
+
+  it('says of a sale what it earned or lost, and where that is not known', () => {
+    const said = (over) => rowsOf(render(deals([{ ...sold, ...over }])))[0].replace(/^.*Tax 160K /, '');
+    expect(said({ earned: -900_000, earnedOn: 4 })).toBe('-900K');
+    expect(said({ earned: 900_000, earnedOn: 3 })).toBe('+900K on 3, the cost of the rest is unknown');
+    expect(said({ earned: null, earnedOn: 0 })).toBe('Cost unknown');
+    expect(said({ kind: 'trade', earned: null, earnedOn: 0 })).toBe('See My Trades');
+    expect(said({ market: 'hardcore', earned: null })).toBe('Not counted, Hardcore Worlds');
+    expect(said({ market: null, earned: null })).toBe('Not counted, market not known');
+  });
+
+  it('says what GearScape is not sure of', () => {
+    expect(rowsOf(render(deals([{ ...sold, state: 'twice' }])))[0]).toContain('May be there twice.');
+    expect(rowsOf(render(deals([{ ...sold, state: 'missing' }])))[0]).toContain('More may have gone through after GearScape last looked.');
+  });
+
+  it('says when there are none yet, and how many there are when not all are listed', () => {
+    expect(plain(render(deals([])))).toContain('None yet. GearScape writes down what you buy and sell on the Grand Exchange while RuneLite and GearScape are both open.');
+    expect(plain(render(deals(Array(6).fill(sold), 900), open))).toContain('These are the newest 6 of 900.');
+  });
+
+  it('is not there for an ironman, nor where the records could not be read', () => {
+    expect(render(gearView({ access: 'ironman' }))).not.toContain('Purchases and sales');
+    expect(render(gearView({ book: null }))).not.toContain('Purchases and sales');
+  });
+
+  it('has its sum with the figures, with how many were sold whose cost is unknown', () => {
+    const total = (over) => figure(render({ ...gearView(), totals: { ...gearView().totals, ...over } }), 'Earned by selling');
+    expect(total({ realized: 1_250_000, unknownSold: 0 })).toEqual(['+1.25M', 'After tax']);
+    expect(total({ realized: -1_250_000, unknownSold: 500 })).toEqual(['-1.25M', 'After tax. 500 more sold, cost unknown']);
+    expect(total({ realized: null, unknownSold: 500 })).toEqual(['Unknown', '500 sold, cost unknown']);
+  });
+});
+
 describe('gear that is no longer there', () => {
   const open = { shared: { folds: { gearPast: true } } };
 
   it('stands in a closed fold, each with its page and what selling it earned', () => {
     expect(render(gearView())).toContain('No longer in your bank (1)');
-    expect(render(gearView())).not.toContain('Armadyl crossbow');
+    expect(render(gearView())).not.toContain('id="gear-past-armadyl-crossbow"');
     const markup = render(gearView(), open);
     expect(markup).toContain('id="gear-past-armadyl-crossbow" data-action="gear-open" data-key="armadyl crossbow" data-from="past"');
     expect(plain(markup)).toContain('Armadyl crossbow Earned +3.32M after tax');

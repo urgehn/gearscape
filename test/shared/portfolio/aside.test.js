@@ -11,7 +11,7 @@ const DAY = 24 * HOUR;
 const NONE = { entries: [], offers: [], trades: [] };
 // Hardcore Worlds until ten days ago, the main game since.
 const MOVED = playsIn(NOW, ['hardcore'], ['main', NOW - 10 * DAY]);
-const FIELDS = ['kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market'];
+const FIELDS = ['kind', 'id', 'tradeId', 'side', 'itemId', 'quantity', 'price', 'total', 'tax', 'day', 'at', 'counts', 'same', 'near', 'counted', 'market', 'earned', 'earnedOn'];
 
 describe('the rows of records that no sum counts', () => {
   it('show what was bought and sold, of which market it was, and that none of it counts', () => {
@@ -51,7 +51,7 @@ describe('the rows of records that no sum counts', () => {
   });
 
   it('keep what the player said of them', () => {
-    const { offers } = seeOffers(emptyBook(), { at: at(ago(20)), offers: [{ slot: 0, side: 'buy', itemId: WHIP, listed: 5, total: 1, done: 1, spent: 5, state: 'finished' }] }, { before: [], isGear: () => true, newId: () => 'o1' });
+    const { offers } = seeOffers(emptyBook(), { at: at(ago(20)), offers: [{ slot: 0, side: 'buy', itemId: WHIP, listed: 5, total: 1, done: 1, spent: 5, state: 'finished' }] }, { before: [], newId: () => 'o1' });
     expect(asideRows(MOVED, { ...NONE, offers: [{ ...offers[0], counted: 'no' }] }, { bankAt: null })).toMatchObject([{ counted: 'no', counts: 0 }]);
   });
 

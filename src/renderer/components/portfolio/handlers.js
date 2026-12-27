@@ -201,6 +201,11 @@ export const GEAR_ACTIONS = Object.freeze({
     if (item !== undefined) await change(ctx, event, 'count', { id, counted }, { key: item.key, field: 'records', focus: [byId('gear-records')] });
   },
 
+  // The same on the list of all purchases and sales, for what has no page of its own.
+  async 'gear-deal-count'(ctx, { id, counted }, event) {
+    await change(ctx, event, 'count', { id, counted }, { key: null, field: 'page', focus: [byId(`gear-deal-${id}`), byId('gear-dealings')] });
+  },
+
   async 'gear-mark'(ctx, { cost }, event) {
     const item = openOf(ctx);
     if (item !== undefined) await change(ctx, event, 'mark', { itemId: item.itemId, cost: cost === '' ? null : cost }, { key: item.key, field: 'records', focus: [byId('gear-records')] });

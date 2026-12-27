@@ -29,7 +29,7 @@
 // `noPrices` (a MarketView, else null), and nothing calls them missing.
 
 import { createHash } from 'node:crypto';
-import { sectionValue } from '../shared/account.js';
+import { IRON_MODES, sectionValue } from '../shared/account.js';
 import { parseBossPage } from '../shared/bosses/bossPage.js';
 import { buildCatalogue, guidesOf } from '../shared/bosses/catalogue.js';
 import { parseLadder } from '../shared/bosses/ladder.js';
@@ -47,8 +47,10 @@ import { emptyMarket } from '../shared/market/file.js';
 import { effectiveFavourites } from '../shared/playstyle/favourites.js';
 import { emptyPlaystyle, foldDecisions } from '../shared/playstyle/model.js';
 import { buildRecommendations } from '../shared/playstyle/recommend.js';
+import { countedOffers } from '../shared/portfolio/aside.js';
 import { emptyBook } from '../shared/portfolio/book.js';
 import { neededAt } from '../shared/portfolio/needs.js';
+import { settledSections } from '../shared/portfolio/stock.js';
 import { emptyUse } from '../shared/portfolio/use.js';
 import { needsByFamily } from '../shared/portfolio/view.js';
 import { familiarAnchors } from '../shared/profile/familiarity.js';
@@ -639,7 +641,13 @@ export function createEngines({
     return indexCache.index;
   }
 
-  function bankView(account, { data: { equipment, aliases, mapping, prices }, none }) {
+  // account: with its sections as settledSections() has them. less: of the same.
+  function bankView(account, less, { data: { equipment, aliases, mapping, prices }, none }) {
+    // What is said of the ids of a family that were sold out of an older copy, as one.
+    const withLess = (family) => {
+      const own = family.ownedIds.flatMap((id) => less.get(id) ?? []);
+      return own.length === 0 ? family : { ...family, lessCopy: { units: own.reduce((sum, { units }) => sum + units, 0), at: Math.max(...own.map(({ at }) => at)), names: [...new Set(own.flatMap(({ names }) => names))] } };
+    };
     const base = { accountId: account.id, noPrices: null, sources: containerSources(account), pricesAt: fetchedAt(prices) };
     if (!equipment) {
       const { gp, complete } = buildOwnedPool(account, NO_ITEMS, {});
@@ -668,7 +676,7 @@ export function createEngines({
       notGearCount: pool.notGear.count,
       // Where there are no prices for an account, that is said once, and not of each item.
       unpricedCount: none === null ? pool.unpriced.count : null,
-      slots: groupBySlot(pool.families),
+      slots: groupBySlot(pool.families.map(withLess)),
       dataAt: equipment.fetchedAt,
     };
   }
@@ -704,13 +712,19 @@ export function createEngines({
     const account = store.get(accountId);
     if (!account) return null;
 
-    const found = await readFor(accountId, DATASET_NAMES);
+    // A book that cannot be read is told of by the portfolio.
+    const [found, book] = await Promise.all([
+      readFor(accountId, DATASET_NAMES), IRON_MODES.includes(account.mode) ? null : portfolioFiles.book.get(account).catch(() => null),
+    ]);
+    const { sections, less } = book === null ? { sections: account.sections, less: new Map() }
+      : settledSections(account.sections, { offers: countedOffers(marketFile(accountId), book), stock: book.stock });
 
-    // The view depends on nothing but the account, its market and the four datasets, and
+    // The view depends on nothing but the account with what its offers say of it, its market and the four datasets, and
     // each of those changes its revision, its answer or fetch time when its content does.
     // The fetch time in the key is what turns that second call into a new view.
-    const key = JSON.stringify([account.id, account.revision, found.none, ...DATASET_NAMES.map((name) => fetchedAt(found.data[name]))]);
-    if (viewCache?.key !== key) viewCache = { key, view: bankView(account, found) };
+    const said = less.size === 0 && sections.exchange === undefined ? null : [[...less], sections.exchange?.value.items];
+    const key = JSON.stringify([account.id, account.revision, said, found.none, ...DATASET_NAMES.map((name) => fetchedAt(found.data[name]))]);
+    if (viewCache?.key !== key) viewCache = { key, view: bankView({ ...account, sections }, less, found) };
     return withMarket(viewCache.view, found.none);
   }
 

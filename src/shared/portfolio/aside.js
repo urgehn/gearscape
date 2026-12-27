@@ -3,8 +3,18 @@
 // down or GearScape saw, and nothing is worked out of them: neither what they cost beside others, nor what a sale earned, nor a
 // tax, which is not known to be the same there.
 
-import { marketOfTrade, onlyMarket } from '../market/records.js';
+import { marketOfTrade, marketsOf, onlyMarket, wordsOf } from '../market/records.js';
 import { uncountedRows } from './cost.js';
+import { joinCuts } from './cuts.js';
+import { repeatsOf } from './repeats.js';
+
+// The offers that changed how many of an item there are, of whichever market: one that a change of market cut in two is one, and
+// what the player left out is none, nor what looks like that seen again. file: the market file of the account. → for stock.js.
+export function countedOffers(file, { offers, ...book }) {
+  const joined = joinCuts(offers, file.cuts, marketsOf(file, { offers, ...book }).ofRecord);
+  const repeats = repeatsOf(joined, { leftOutAt: wordsOf(file, { offers, ...book }).leftOutAt });
+  return joined.filter(({ id, counted }) => counted !== 'no' && repeats.get(id)?.isOut !== true);
+}
 
 // file: the market file of the account. entries, offers: of its book. trades: of its ledger. All as they are stored.
 // bankAt: when the bank was last read, null where that is not known. book: all the account has, these records among them, by

@@ -217,6 +217,8 @@ describe('what the player corrected', () => {
       const isThere = index % 3 !== 0;
       await looks({ offers: [...STANDING, ...(isThere ? [offer(2, RUNE_ARROW, 100 + index), offer(5, DEATH_RUNE, 200 + index, { state: 'SOLD' })] : [])] });
     }
+    await looks(); // the arrows of the last order are collected
+    await looks();
     await isKept();
   });
 
@@ -267,7 +269,6 @@ describe('what the player corrected', () => {
     });
     const room = BOOK_LIMITS.offers;
     await app.files.book.change({ id: ID }, (book) => ({ book: { ...book, offers: [...book.offers, ...Array.from({ length: room }, (_, index) => old(index))] } }));
-    // Gear alone is written down.
     for (let index = 0; index < 12; index += 1) await looks({ offers: [...STANDING, ...(index % 3 === 0 ? [offer(5, GODSWORD, 10 * M + index)] : [])] });
     expect((await app.files.book.get({ id: ID })).offers.length).toBeLessThanOrEqual(room + STANDING.length + 4);
     await isKept();

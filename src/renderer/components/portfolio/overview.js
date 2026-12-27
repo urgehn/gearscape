@@ -99,7 +99,7 @@ function paidText(view) {
   if (ironman || paidItems === null || isWithoutPrices(view)) return '';
   if (paidItems === 0) {
     const add = totals.missing > 0 ? html` <button type="button" class="btn btn-sm" id="gear-add-prices" data-action="gear-filter" data-filter="missing">Add purchase prices</button>` : '';
-    return html`<p class="gear-paid">No purchase prices yet. Add what you paid to see what your gear gained or lost.</p>${add}`;
+    return html`<p class="gear-paid">No purchase prices yet. GearScape writes down what you buy from now on. You can add what you paid before.</p>${add}`;
   }
   const begin = html`You paid ${amount(paid)} for ${itemsText(paidItems)}.`;
   if (worth === null) return html`<p class="gear-paid">${begin} What ${paidItems === 1 ? 'it is' : 'they are'} worth now isn't known without prices.</p>`;
@@ -123,9 +123,10 @@ function figures(view, now) {
   const { totals, bank, ironman, settings } = view;
   const limit = `Worth ${formatGp(settings.minValue)} or more`;
   const worn = sourceOf(bank, 'equipment');
+  const unknown = totals.unknownSold > 0 ? formatNumber(totals.unknownSold) : null;
   const earned = totals.realized === null
-    ? ''
-    : figure('Earned by selling', html`<span title="${formatNumber(totals.realized)} gp">${totals.realized > 0 ? '+' : ''}${formatGp(totals.realized)}</span>`, 'After tax', { tone: toneOf(totals.realized) });
+    ? (unknown === null ? '' : figure('Earned by selling', 'Unknown', `${unknown} sold, cost unknown`))
+    : figure('Earned by selling', html`<span title="${formatNumber(totals.realized)} gp">${totals.realized > 0 ? '+' : ''}${formatGp(totals.realized)}</span>`, unknown === null ? 'After tax' : `After tax. ${unknown} more sold, cost unknown`, { tone: toneOf(totals.realized) });
   const lastWorn = figure('Worn at last sync', counted(totals.worn), worn === null ? 'Worn gear was never read' : `Read ${formatAge(worn.at, now)}`);
   if (isWithoutPrices(view)) return html`<div class="gear-figures">${lastWorn}</div>`;
   return html`<div class="gear-figures">${[

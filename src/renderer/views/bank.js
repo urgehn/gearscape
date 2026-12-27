@@ -1,7 +1,7 @@
 // Bank view: the gear the active account owns, what it is worth, what was paid for it, how its price moved and whether it
 // was seen in use. The main process sends the finished answer (the PortfolioView of shared/portfolio/view.js, which holds
 // the BankView); the parts that draw it are in components/portfolio. From top to bottom: what it is all worth, what is not
-// known, what may be worth a look, the search with the order and the filters, and the gear in the sections of its slots.
+// known, what may be worth a look, what was bought and sold, the search with the order and the filters, and the gear in the sections of its slots.
 // The page of one item stands in place of all that. Where the data came from is said by a chip only where it is older than
 // a day, and not of the bank while a notice says it: the Sources panel of the top bar lists it always.
 import '../styles/blocks.css';
@@ -14,6 +14,7 @@ import { connectPointer } from '../components/getConnected.js';
 import { MARKET_FIELDS, RECORD_ACTIONS, closedMarket } from '../components/market/handlers.js';
 import { lostPast, marketQuestion } from '../components/market/question.js';
 import { gearList } from '../components/portfolio/card.js';
+import { dealings } from '../components/portfolio/dealings.js';
 import { ACCOUNT_FIELDS, GEAR_ACTIONS, GEAR_INPUTS, closedGear } from '../components/portfolio/handlers.js';
 import { itemPage } from '../components/portfolio/itemPage.js';
 import { limits, limitsLabel } from '../components/portfolio/limits.js';
@@ -73,7 +74,7 @@ function page(view, state) {
       ${pageProblem(state)}${marketQuestion(view.noPrices, state)}${view.ironman ? '' : lostPast(view.marketView, view)}${summary(view, state.now)}
       ${chips.length === 0 ? '' : html`<div class="chip-row">${chips}</div>`}
       ${notices(view, state.now)}${statusLine(view)}${recording(view, state)}
-      ${worthALook(view)}
+      ${worthALook(view)}${dealings(view, state)}
       <div class="gear-controls">${controls(view, state)}</div>
       ${missingPrices(view, state)}
       <div class="stack" id="bank-slots">${gearList(view, state)}</div>

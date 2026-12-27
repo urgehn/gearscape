@@ -498,6 +498,31 @@ describe('what GearScape saw and is not sure of', () => {
     expect(plain(render('abyssal whip', { ...inBook(twice()), access: 'ironman' }))).not.toContain('been checked');
   });
 
+  it('says of what was just bought that it counts, and of what was sold out of a box that it was taken off', () => {
+    const says = (item) => {
+      const page = gearPage('dragon claws');
+      return textOf(draw({ ...page, item: { ...page.item, ...item } }), 'gear-records-card');
+    };
+    expect(says({ counts: { bank: 1, exchange: 1 } })).toContain('1 of these you bought after GearScape last read your bank. It counts from the purchase, and your bank confirms it the next time you open it.');
+    expect(says({ counts: { bank: 1, exchange: 2 } })).toContain('2 of these you bought after GearScape last read your bank. They count from the purchase, and your bank confirms them');
+    const box = { units: 1, at: NOW - 2 * DAY, names: ['tackleBox'] };
+    expect(says({ lessCopy: box })).toMatch(/GearScape last saw inside your tackle box on \d+ \w+\. You sold 1 since, so it is taken off\. Open it once in RuneLite to confirm\./);
+    expect(says({ lessCopy: { ...box, units: 3, names: ['seedVault', 'something new'] } })).toMatch(/inside your seed vault and storage on .* You sold 3 since, so they are taken off\./);
+    expect(says({})).not.toMatch(/last read your bank|last saw inside/);
+  });
+
+  it('says in the record of a sale what it earned after tax, and of how many of them where not all have a cost', () => {
+    const says = (over) => {
+      const page = gearPage('armadyl crossbow');
+      const history = page.item.history.map((row) => (row.side === 'sell' ? { ...row, ...over } : row));
+      return textOf(draw({ ...page, item: { ...page.item, history } }), 'gear-records-card');
+    };
+    expect(says({})).toMatch(/Sold 1 for 34M ?\. Earned \+3\.32M after tax/);
+    expect(says({ earned: -500_000 })).toContain('Earned -500K after tax');
+    expect(says({ quantity: 4, total: 136 * M, earnedOn: 3 })).toContain('Earned +3.32M after tax on 3 of them');
+    expect(says({ earned: null, earnedOn: 0 })).not.toContain('Earned');
+  });
+
   it('a player with nothing in doubt sees no note', () => {
     const own = PORTFOLIO_SAMPLES().filter((page) => page.item && !page.item.history.some(({ same, near }) => same !== null || near)).map((page) => draw(page));
     expect(own.length).toBeGreaterThan(5);
@@ -505,9 +530,11 @@ describe('what GearScape saw and is not sure of', () => {
       expect(markup).not.toContain('gear-record-note');
       expect(plain(markup)).not.toMatch(/twice|left out|last looked/i);
     }
-    // Nor does the list of all gear say anything of it, whatever is in doubt.
-    const page = gearPage('abyssal whip', inBook(twice()));
-    expect(plain(toString(bank.render(page, { now: NOW })))).not.toMatch(/twice|been checked/);
+    // Of the page with all gear only the list of purchases and sales says it, at the very ones.
+    const [page, ...parts] = toString(bank.render(gearPage('abyssal whip', inBook(twice())), { now: NOW })).split('<section class="card gear-dealings">');
+    const [list, ...rest] = parts.join('').split('</section>');
+    expect(plain(page + rest.join(''))).not.toMatch(/twice|been checked/);
+    expect(plain(list)).toContain('May be there twice.');
   });
 });
 

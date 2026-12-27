@@ -42,7 +42,7 @@ const FULL_BOOK = setMark(
   seeOffers(
     bought(emptyBook(), 'e1'),
     { at: T0, offers: [{ slot: 2, side: 'buy', itemId: BOW, listed: 1_500_000_000, total: 1, done: 1, spent: 1_490_000_000, state: 'finished' }] },
-    { before: [], isGear, newId: () => 'o1' },
+    { before: [], newId: () => 'o1' },
   ),
   WHIP,
   { keep: true },

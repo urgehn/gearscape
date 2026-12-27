@@ -9,6 +9,7 @@ import { noteClockOff, noteCuts } from '../shared/market/file.js';
 import { wordOf } from '../shared/market/records.js';
 import { noteWatched } from '../shared/market/settle.js';
 import * as listedWorlds from '../shared/market/worlds.js';
+import { countedOffers } from '../shared/portfolio/aside.js';
 import { readPortfolioSettings } from '../shared/portfolio/settings.js';
 import { createAccounts } from './accounts.js';
 import { createCheckFile } from './checkFile.js';
@@ -54,6 +55,7 @@ export function assemble({
     isOn: () => readPortfolioSettings(settings.get()).watch,
     isKnown,
     isSpokenFor: (accountId, offer) => wordOf(markets.held(accountId), offer) !== null,
+    countedOf: (accountId, book) => countedOffers(markets.held(accountId), book),
     onCut: (account, restId, firstId) => change(account, (file) => noteCuts(file, [[restId, firstId]])),
     onWatched: (account, { periodId, at }) => change(account, (file) => noteWatched(file, periodId, at)),
   });

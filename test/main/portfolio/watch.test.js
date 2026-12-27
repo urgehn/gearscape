@@ -149,9 +149,12 @@ describe('one snapshot', () => {
     });
   });
 
-  it('writes an offer down with the time of the snapshot', async () => {
+  it('writes an offer down with the time of the snapshot, of gear and of anything else', async () => {
     await see(T0, { offers: [buying(3), buying(5, { slot: 1, itemId: LOBSTER })] });
-    expect(await offers()).toEqual([expect.objectContaining({ slot: 0, itemId: WHIP, done: 3, spent: 6_000_000, at: T0, begun: false, inSlot: true })]);
+    expect(await offers()).toEqual([
+      expect.objectContaining({ slot: 0, itemId: WHIP, done: 3, spent: 6_000_000, at: T0, begun: false, inSlot: true }),
+      expect.objectContaining({ slot: 1, itemId: LOBSTER, done: 5, at: T0, begun: false, inSlot: true }),
+    ]);
   });
 
   it('says nothing of a bank that was never read', async () => {
@@ -384,7 +387,7 @@ describe('from one snapshot to the next', () => {
       const other = buying(1, { slot: 5, itemId: LOBSTER });
       await see(T0 + 26 * SECOND, { offers: [other], world: 302 });
       await see(T0 + 29 * SECOND, { offers: [other, bought], world: 302 });
-      expect(await offers()).toMatchObject(ONCE);
+      expect(await offers()).toMatchObject([...ONCE, { slot: 5, itemId: LOBSTER, done: 1, inSlot: true }]);
     });
 
     it('in the same world, when a running offer went and came with it', async () => {

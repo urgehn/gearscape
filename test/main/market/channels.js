@@ -123,7 +123,6 @@ async function writeMarket(dir, market, { sections, rsn }) {
 
 // A purchase and a sale the player typed, and an offer that was seen from its start to its end.
 async function writeGear(files, account) {
-  const isGear = () => true;
   await files.book.change(account, (book) => {
     let seen = 0;
     const newId = () => `seen-${(seen += 1)}`;
@@ -135,8 +134,8 @@ async function writeGear(files, account) {
     const asked = { slot: 2, side: 'buy', itemId: ROBETOP, listed: 1_300_000, total: 1, done: 0, spent: 0, state: 'running' };
     const bought = { ...asked, done: 1, spent: 1_284_500, state: 'finished' };
     const at = NOW - 6 * DAY;
-    next = seeOffers(next, { at, offers: [bought] }, { before: [asked], loginBefore: false, isGear, newId });
-    return { book: seeOffers(next, { at: at + MINUTE, offers: [] }, { before: [bought], loginBefore: false, isGear, newId }) };
+    next = seeOffers(next, { at, offers: [bought] }, { before: [asked], loginBefore: false, newId });
+    return { book: seeOffers(next, { at: at + MINUTE, offers: [] }, { before: [bought], loginBefore: false, newId }) };
   });
 }
 

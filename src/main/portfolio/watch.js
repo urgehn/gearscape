@@ -11,6 +11,7 @@
 import { NO_LOOK_YET, afterLook, onlyLookedEmpty } from '../../shared/portfolio/blank.js';
 import { seeOffers } from '../../shared/portfolio/book.js';
 import { dayOf, isDay } from '../../shared/portfolio/days.js';
+import { followStock, withStock } from '../../shared/portfolio/stock.js';
 import { observe } from '../../shared/portfolio/use.js';
 import { AccountFileError } from '../accountFiles.js';
 import { inLog } from '../inLog.js';
@@ -57,18 +58,23 @@ function containersOf(sections, { partial, strangeAt }) {
 //   The records alone do not show it, so this comes before the book is written, and whoever is told has to know it at once.
 // onWatched(account, { periodId, at }): told whenever the exchange was watched for ten more minutes in that period, with the time
 //   of the look that made it ten.
-export function createGearWatch({ files, isGear, isOn, isKnown, isSpokenFor = () => false, onCut = () => {}, onWatched = () => {} }) {
+// countedOf(accountId, book): → the offers of that account's book that changed how many of an item it has (countedOffers() in
+//   shared/portfolio/aside.js). Unless given, those the player did not leave out.
+export function createGearWatch({
+  files, isGear, isOn, isKnown, isSpokenFor = () => false, countedOf = (_accountId, { offers }) => offers.filter(({ counted }) => counted !== 'no'),
+  onCut = () => {}, onWatched = () => {},
+}) {
   if (typeof files?.book?.change !== 'function' || typeof files?.use?.change !== 'function') {
     throw new TypeError('createGearWatch: files must be the files of the portfolio');
   }
-  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, isSpokenFor, onCut, onWatched })) {
+  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, isSpokenFor, countedOf, onCut, onWatched })) {
     if (typeof given !== 'function') throw new TypeError(`createGearWatch: ${name} must be a function`);
   }
 
   // account id → what this run knows of it:
   //   turn: settles when the snapshot before is done with.
-  //   exchange: { world, at, offers, isFirst } of the newest snapshot whose offers were written down, or null.
-  //     isFirst: it followed on none itself.
+  //   exchange: { world, at, offers, sections, isFirst } of the newest snapshot whose offers were written down, or null.
+  //     sections: what the account held then. isFirst: it followed on none itself.
   //   blank: when the Grand Exchange last looked empty (blank.js). Another save in between changes nothing of it.
   //   periodId: the period of the character at the newest look of which one was known, or null.
   //   watched: { periodId, ms, at }, for how long the exchange was watched in that period since it was last told, and when the
@@ -138,13 +144,24 @@ export function createGearWatch({ files, isGear, isOn, isKnown, isSpokenFor = ()
       before: seen.before, loginBefore: last?.isFirst ?? false, mayStillStand: (offer) => onlyLookedEmpty(blank, offer, seen),
       isSpokenFor: (offer) => isSpokenFor(account.id, offer), isFromBefore, onCut: (restId, firstId) => tell(onCut, account, restId, firstId),
     };
-    const isWritten = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { ...follows, isGear: isGearId, newId }));
+    // The look before says how many there were before an offer was given. One just after a login shows every slot empty.
+    const { sections } = account;
+    const before = last === null || (last.isFirst && last.offers.length === 0) ? null : last;
+    const isWritten = await changeBook(account, (stored, newId) => {
+      // Another period can be another market, and nothing is counted from the one into the other.
+      const kept = Object.entries(stored.stock ?? {}).filter(([, start]) => !isFromBefore(start));
+      const book = withStock(stored, Object.fromEntries(kept));
+      // How many there are is followed for gear, which is what Bank counts.
+      return followStock(seeOffers(book, { at, offers }, { ...follows, newId }), book, { at, offers, sections }, {
+        before, isGear: isGearId, countedOf: (some) => countedOf(account.id, some),
+      });
+    });
     // A snapshot the book does not know of is not the one before the next.
     if (!isWritten) {
       stopWatching(held);
       return;
     }
-    Object.assign(held, { exchange: { world, at, offers, isFirst: last === null }, blank: afterLook(blank, seen), periodId: period?.id ?? held.periodId });
+    Object.assign(held, { exchange: { world, at, offers, sections, isFirst: last === null }, blank: afterLook(blank, seen), periodId: period?.id ?? held.periodId });
     if (period === null) stopWatching(held);
     else keepWatching(account, held, seen, period.id);
   }

@@ -80,9 +80,17 @@ It prices everything the wiki has a price for, groups your gear by slot, and tel
 piece is worth and where it is — worn, in your bank, in your inventory. Handy for seeing what
 you've got sitting around.
 
-It also tells you whether a piece was worth buying. Type in what you paid, or let GearScape note it
-when you buy gear on the Grand Exchange while it's running, and you see what it has gained or lost
-since, and what you made on gear you sold. It notes which days you wear your gear or bring it to a
+It also keeps your books. What you buy and sell on the Grand Exchange while RuneLite and GearScape are
+both open is written down by itself: how many, the price, the tax and the time. Your counts follow
+along, so a piece you sold is gone from the list and one you bought is on it, also before you open your
+bank. You see what each sale earned after tax, what you earned in all, and what your gear has gained or
+lost since you bought it. An offer that's still open counts only for what has gone through.
+
+Copies of the same item bought at different prices count at their average: buy one for 10M and one for
+12M, sell one for 13M, and the sale is held against 11M. A sale whose purchase GearScape doesn't know
+says so, and isn't in the sum.
+
+It also notes which days you wear your gear or bring it to a
 fight, so a valuable piece it hasn't seen in use for a month stands out. Premium adds how prices
 moved over the last 30 days, a price chart for each item, which bosses need it, and a word on
 whether to keep it or have another look.

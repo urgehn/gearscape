@@ -185,11 +185,14 @@ describe('the Help view', () => {
   });
 });
 
+const plainOf = (markup) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+
 describe('the Help view header and FAQ', () => {
   const markup = toString(help.render(null, { now: 0 }));
 
-  it('opens with a section header and keeps all sixteen FAQ items', () => {
+  it('opens with a section header and keeps all eighteen FAQ items', () => {
     expect(markup).toContain('<div class="section-header"><div class="section-title">Help</div><div class="section-desc">');
-    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(16);
+    expect(markup.match(/<details class="faq-item"/g)).toHaveLength(18);
+    expect(plainOf(markup)).toContain('buy one for 10M and one for 12M, sell one for 13M, and the sale is held against 11M');
   });
 });

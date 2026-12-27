@@ -27,7 +27,7 @@ function typed(side, quantity, price, day, { counted = 'auto', typedOn = TODAY, 
 function seen(side, done, spent, from, { to = from, asked = Math.round(spent / done), begun = true, inSlot = false, counted = 'auto', id = nextId() } = {}) {
   const seenNow = { slot: 0, side, itemId: WHIP, listed: asked, total: done, done, spent, state: 'finished' };
   const time = typeof from === 'number' ? from : at(from);
-  const [offer] = seeOffers(emptyBook(), { at: time, offers: [seenNow] }, { before: begun ? [] : null, isGear: () => true, newId: () => id }).offers;
+  const [offer] = seeOffers(emptyBook(), { at: time, offers: [seenNow] }, { before: begun ? [] : null, newId: () => id }).offers;
   return { ...offer, lastAt: typeof to === 'number' ? to : at(to), inSlot, counted };
 }
 
@@ -848,17 +848,49 @@ describe('positionOf: typed, traded and seen together', () => {
     };
     const [made] = given.trades;
     expect(position(given).history).toEqual([
-      { kind: 'typed', id: 'typed', tradeId: null, side: 'sell', itemId: WHIP, quantity: 1, price: 120 * M, total: 120 * M, tax: 2_400_000, day: '2026-12-15', at: null, counts: 1, same: null, near: false, counted: 'auto', market: 'main' },
-      { kind: 'offer', id: 'seen', tradeId: null, side: 'buy', itemId: WHIP, quantity: 3, price: 200 / 3, total: 200, tax: 0, day: '2026-12-05', at: at('2026-12-05'), counts: 3, same: null, near: false, counted: 'auto', market: 'main' },
-      { kind: 'trade', id: made.sells[0].id, tradeId: made.id, side: 'sell', itemId: WHIP, quantity: 1, price: 110 * M, total: 110 * M, tax: 2_200_000, day: '2026-12-01', at: at('2026-12-01'), counts: 1, same: null, near: false, counted: null, market: 'main' },
-      { kind: 'trade', id: made.buys[0].id, tradeId: made.id, side: 'buy', itemId: WHIP, quantity: 1, price: 100 * M, total: 100 * M, tax: 0, day: '2026-11-01', at: at('2026-11-01'), counts: 1, same: null, near: false, counted: null, market: 'main' },
-      { kind: 'typed', id: 'undated', tradeId: null, side: 'buy', itemId: WHIP, quantity: 2, price: 90 * M, total: 180 * M, tax: 0, day: null, at: null, counts: 2, same: null, near: false, counted: 'auto', market: 'main' },
+      { kind: 'typed', id: 'typed', tradeId: null, side: 'sell', itemId: WHIP, quantity: 1, price: 120 * M, total: 120 * M, tax: 2_400_000, day: '2026-12-15', at: null, counts: 1, same: null, near: false, counted: 'auto', market: 'main', earned: 117_600_000 - (180 * M + 200) / 5, earnedOn: 1 },
+      { kind: 'offer', id: 'seen', tradeId: null, side: 'buy', itemId: WHIP, quantity: 3, price: 200 / 3, total: 200, tax: 0, day: '2026-12-05', at: at('2026-12-05'), counts: 3, same: null, near: false, counted: 'auto', market: 'main', earned: null, earnedOn: 0 },
+      { kind: 'trade', id: made.sells[0].id, tradeId: made.id, side: 'sell', itemId: WHIP, quantity: 1, price: 110 * M, total: 110 * M, tax: 2_200_000, day: '2026-12-01', at: at('2026-12-01'), counts: 1, same: null, near: false, counted: null, market: 'main', earned: null, earnedOn: 0 },
+      { kind: 'trade', id: made.buys[0].id, tradeId: made.id, side: 'buy', itemId: WHIP, quantity: 1, price: 100 * M, total: 100 * M, tax: 0, day: '2026-11-01', at: at('2026-11-01'), counts: 1, same: null, near: false, counted: null, market: 'main', earned: null, earnedOn: 0 },
+      { kind: 'typed', id: 'undated', tradeId: null, side: 'buy', itemId: WHIP, quantity: 2, price: 90 * M, total: 180 * M, tax: 0, day: null, at: null, counts: 2, same: null, near: false, counted: 'auto', market: 'main', earned: null, earnedOn: 0 },
     ]);
   });
 
   it('gives a sale the day it last grew', () => {
     const sold = seen('sell', 2, 400, '2026-12-05', { to: '2026-12-18' });
     expect(rowOf(position({ offers: [sold] }), sold)).toMatchObject({ day: '2026-12-18', at: at('2026-12-18'), tax: 8 });
+  });
+});
+
+describe('positionOf: what each sale earned', () => {
+  const earnedBy = (given, ...rows) => {
+    const result = position(given);
+    return [...rows.map((row) => { const { earned, earnedOn } = rowOf(result, row); return [earned, earnedOn]; }), result.realized];
+  };
+
+  it('is what it brought after tax without the average paid until then, and adds up to what the item earned', () => {
+    const buys = [seen('buy', 6, 6 * M, '2026-12-01'), seen('buy', 4, 6 * M, '2026-12-02')]; // ten for 12m
+    const first = seen('sell', 4, 8 * M, '2026-12-05');
+    const more = seen('buy', 6, 12 * M, '2026-12-06'); // twelve for 19.2m
+    const second = seen('sell', 3, 3 * M, '2026-12-08');
+    const [one, two] = [8 * M - first.tax - 4_800_000, 3 * M - second.tax - 4_800_000];
+    expect(two).toBeLessThan(0);
+    expect(earnedBy({ offers: [...buys, first, more, second], owned: 9 }, first, more, second)).toEqual([[one, 4], [null, 0], [two, 3], one + two]);
+  });
+
+  it('is told of the ones whose price is known, and of none where no price is', () => {
+    const [bought, sold] = [seen('buy', 1, 1 * M, '2026-12-01'), seen('sell', 3, 6 * M, '2026-12-05')];
+    const one = Math.round((6 * M - sold.tax) / 3) - 1 * M;
+    expect(earnedBy({ offers: [bought, sold] }, sold)).toEqual([[one, 1], one]);
+    expect(earnedBy({ offers: [sold] }, sold)).toEqual([[null, 0], null]);
+  });
+
+  it('is nothing for a sale that is left out or stands in another record', () => {
+    const [bought, left] = [seen('buy', 1, 1 * M, '2026-12-01'), seen('sell', 1, 2 * M, '2026-12-05', { counted: 'no' })];
+    expect(earnedBy({ offers: [bought, left], owned: 1 }, left)).toEqual([[null, 0], null]);
+    const written = typed('sell', 1, 2 * M, '2026-12-05');
+    const same = seen('sell', 1, 2 * M, '2026-12-05');
+    expect(earnedBy({ entries: [written], offers: [bought, same] }, same)[0]).toEqual([null, 0]);
   });
 });
 

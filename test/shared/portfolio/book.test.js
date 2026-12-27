@@ -22,7 +22,6 @@ const WHIP = 4151;
 const BOW = 20997;
 const BRONZE_ARROW = 882; // gear the Grand Exchange takes no tax for
 const LOBSTER = 379;
-const isGear = (id) => [WHIP, BOW, BRONZE_ARROW].includes(id);
 
 // Ids in the order they are asked for, so that a run is the same every time.
 function counter(prefix) {
@@ -62,7 +61,7 @@ function watch(looks, { book = emptyBook(), newId = counter('o'), from = NOW, is
     const isFirst = (place) => place === 0 || looks[place - 1] === LOGIN;
     const before = isFirst(index) ? null : looks[index - 1];
     const loginBefore = before !== null && isFirst(index - 1);
-    return seeOffers(seen, { at: from + index * MINUTE, offers }, { before, loginBefore, isGear, newId, ...more });
+    return seeOffers(seen, { at: from + index * MINUTE, offers }, { before, loginBefore, newId, ...more });
   }, book);
 }
 
@@ -362,13 +361,13 @@ describe('seeOffers', () => {
   it('says so no more of an offer that stands there again', () => {
     const lobsters = { slot: 3, side: 'buy', itemId: LOBSTER, listed: 150, total: 100, done: 3, spent: 450, state: 'running' };
     const { offers } = watch([[buying(4), lobsters], [lobsters], [lobsters], [buying(4), lobsters]]);
-    expect(offers).toMatchObject([{ id: 'o1', inSlot: true, closedAt: null }]);
+    expect(offers).toMatchObject([{ id: 'o1', inSlot: true, closedAt: null }, { id: 'o2', itemId: LOBSTER, inSlot: true }]);
     expect(offers[0]).not.toHaveProperty('leftAlone');
   });
 
   it('keeps the moment an offer was closed, and is the same book while the slot stays empty', () => {
     const closed = watch([[buying(4)], ...EMPTIED]);
-    expect(watch([[], [], [], [buying(1, { slot: 5, itemId: LOBSTER })]], { book: closed, from: NOW + DAY })).toBe(closed);
+    expect(watch([[], [], [], [buying(0, { slot: 5 })]], { book: closed, from: NOW + DAY })).toBe(closed);
   });
 
   // Whether it was cancelled or went on filling first, nobody saw. So it is not called cancelled: it stays a running offer
@@ -406,7 +405,7 @@ describe('seeOffers', () => {
     // Nor as one that ended with as much as was last seen, where the slots are said to have only looked empty.
     const looks = [[buying(4)], [buying(2, { itemId: BOW })], [buying(4, { state: 'cancelled' })]];
     const ended = looks.reduce((book, offers, index) => seeOffers(book, { at: NOW + index * 10_000, offers }, {
-      before: index === 0 ? null : looks[index - 1], loginBefore: index === 1, mayStillStand: () => true, isGear, newId: counter(`p${index}-`),
+      before: index === 0 ? null : looks[index - 1], loginBefore: index === 1, mayStillStand: () => true, newId: counter(`p${index}-`),
     }), emptyBook()).offers.filter(({ itemId }) => itemId === WHIP);
     expect(ended).toMatchObject([
       { id: 'p0-1', done: 4, state: 'running', inSlot: false, closedAt: null },
@@ -457,7 +456,7 @@ describe('seeOffers', () => {
       { id: 'o1', done: 300, spent: 900_000, inSlot: false }, { id: 'n1', done: 1000, spent: 3_000_000, begun: true, inSlot: true },
     ]);
     // It was closed two minutes after the start.
-    const againAfter = (ms) => seeOffers(book, { at: NOW + 2 * MINUTE + ms, offers: [second] }, { before: [], loginBefore: false, isGear, newId: counter('n') }).offers;
+    const againAfter = (ms) => seeOffers(book, { at: NOW + 2 * MINUTE + ms, offers: [second] }, { before: [], loginBefore: false, newId: counter('n') }).offers;
     expect(againAfter(5 * MINUTE)).toMatchObject([{ id: 'o1', done: 1000 }]);
     expect(againAfter(5 * MINUTE + 1)).toMatchObject([{ id: 'o1', done: 300 }, { id: 'n1', done: 1000 }]);
     // The clock was set back since: that says nothing of a moment ago.
@@ -471,7 +470,7 @@ describe('seeOffers', () => {
     // mayStillStand: as blank.js would say it of the offer that was closed.
     const comesBack = (offer, { after = 3000, mayStillStand = () => true, ...context } = {}) => {
       const at = CLOSED + after;
-      return seeOffers(watch([[offer], ...EMPTIED]), { at, offers: [offer] }, { before: [], loginBefore: false, mayStillStand, isGear, newId: counter('n'), ...context }).offers;
+      return seeOffers(watch([[offer], ...EMPTIED]), { at, offers: [offer] }, { before: [], loginBefore: false, mayStillStand, newId: counter('n'), ...context }).offers;
     };
     const ONCE = [{ id: 'o1', inSlot: true, closedAt: null }];
     const TWICE = [{ id: 'o1', inSlot: false, closedAt: CLOSED }, { id: 'n1', inSlot: true, begun: true }];
@@ -483,7 +482,7 @@ describe('seeOffers', () => {
 
     it('is a new one when nothing says so: the player collected it and gave the same order again', () => {
       expect(comesBack(bought, { mayStillStand: () => false })).toMatchObject(TWICE);
-      const { offers } = seeOffers(watch([[bought], ...EMPTIED]), { at: CLOSED + 3000, offers: [bought] }, { before: [], loginBefore: false, isGear, newId: counter('n') });
+      const { offers } = seeOffers(watch([[bought], ...EMPTIED]), { at: CLOSED + 3000, offers: [bought] }, { before: [], loginBefore: false, newId: counter('n') });
       expect(offers).toMatchObject(TWICE);
     });
 
@@ -502,7 +501,7 @@ describe('seeOffers', () => {
 
     it('is a new one when it shows other numbers', () => {
       const cheaper = { ...bought, spent: 19_000_000 };
-      const { offers } = seeOffers(watch([[bought], ...EMPTIED]), { at: CLOSED + 3000, offers: [cheaper] }, { before: [], loginBefore: false, mayStillStand: () => true, isGear, newId: counter('n') });
+      const { offers } = seeOffers(watch([[bought], ...EMPTIED]), { at: CLOSED + 3000, offers: [cheaper] }, { before: [], loginBefore: false, mayStillStand: () => true, newId: counter('n') });
       expect(offers).toMatchObject(TWICE);
     });
   });
@@ -535,9 +534,10 @@ describe('seeOffers', () => {
     expect(offers).toMatchObject([{ slot: 0, done: 3, inSlot: false }, { slot: 5, done: 6, inSlot: true }]);
   });
 
-  it('writes down gear alone', () => {
+  it('writes down what is no gear as well, and nothing of an offer of which nothing is done', () => {
     const before = emptyBook();
-    expect(watch([[{ ...buying(5), itemId: LOBSTER }]], { book: before })).toBe(before);
+    expect(watch([[{ ...buying(0), itemId: LOBSTER }]], { book: before })).toBe(before);
+    expect(watch([[{ ...buying(5), itemId: LOBSTER }]], { book: before }).offers).toMatchObject([{ itemId: LOBSTER, done: 5, inSlot: true }]);
   });
 
   it('works out the tax of a sale per item, from the gp before tax', () => {
@@ -608,7 +608,7 @@ describe('seeOffers', () => {
     const cut = (book, offers, { at = LATER, before = null, isFromBefore = () => true, ...more } = {}) => {
       const pairs = [];
       const next = seeOffers(book, { at, offers }, {
-        before, loginBefore: false, isGear, newId: counter('n'), isFromBefore, onCut: (...pair) => pairs.push(pair), ...more,
+        before, loginBefore: false, newId: counter('n'), isFromBefore, onCut: (...pair) => pairs.push(pair), ...more,
       });
       return { book: next, offers: next.offers, pairs };
     };
@@ -725,10 +725,6 @@ describe('seeOffers', () => {
       expect(offers[1]).toMatchObject({ id: 'n1', begun: false });
     });
 
-    it('its second part is written down though the item data does not know it as gear any more', () => {
-      expect(cut(watch([[buying(3)]]), [buying(4)], { isGear: () => false }).offers).toHaveLength(2);
-    });
-
     it('cuts each slot by itself, and only the offers it is told of', () => {
       const both = [buying(3), buying(2, { slot: 5, itemId: BOW })];
       const { offers, pairs } = cut(watch([both]), both, { isFromBefore: ({ slot }) => slot === 5 });
@@ -756,7 +752,7 @@ describe('seeOffers', () => {
 
     it('nobody has to listen for the cuts, and without a word of another market nothing is cut', () => {
       const book = watch([[buying(3)]]);
-      const context = { before: [buying(3)], loginBefore: false, isGear, newId: counter('n') };
+      const context = { before: [buying(3)], loginBefore: false, newId: counter('n') };
       expect(seeOffers(book, { at: LATER, offers: [buying(3)] }, context)).toBe(book);
       expect(seeOffers(book, { at: LATER, offers: [buying(3)] }, { ...context, isFromBefore: () => true }).offers).toHaveLength(2);
     });

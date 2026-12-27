@@ -6,7 +6,8 @@
 //   { entries: [{ id, side: 'buy'|'sell', itemId, quantity, price, day | null, tax, recordedAt, ofOwned, ownedThen, counted }],
 //     offers:  [{ id, slot, side, itemId, listed, total, done, spent, tax, state: 'running'|'finished'|'cancelled',
 //       at, lastAt, begun, inSlot, closedAt, counted }],
-//     marks: { [itemId]: { keep, cost: 'drop'|'forgotten'|null } } }
+//     marks: { [itemId]: { keep, cost: 'drop'|'forgotten'|null } },
+//     stock: how many of an item there were before its offers, see stock.js; only there while something is to be said }
 //
 // An entry knows only its day, null for one the player does not remember. ownedThen: how many the player had when a purchase
 // was typed, those on their way included. ofOwned: how many of the purchase are of these, and had no price before. listed,
@@ -22,13 +23,14 @@ import { sellTax } from '../ge.js';
 import { isTaxExempt } from '../trading/exempt.js';
 import { LEDGER_LIMITS } from '../trading/ledger.js';
 import { dayOf, isDay } from './days.js';
+import { cleanStock, withStock } from './stock.js';
 
 export const BOOK_VERSION = 1;
 
 // worth: price x quantity of one record. offers: when there are more, the oldest that are over with make room for new ones
 // (withRoomFor). One the player said something of never does, so a book that holds enough of those is longer than this.
 export const BOOK_LIMITS = Object.freeze({
-  entries: 5000, offers: 5000, quantity: LEDGER_LIMITS.quantity, price: LEDGER_LIMITS.price, worth: LEDGER_LIMITS.worth,
+  entries: 5000, offers: 20_000, quantity: LEDGER_LIMITS.quantity, price: LEDGER_LIMITS.price, worth: LEDGER_LIMITS.worth,
 });
 
 export const BOOK_ERRORS = Object.freeze(['no-entry', 'no-item', 'bad-quantity', 'bad-price', 'bad-day', 'full']);
@@ -290,7 +292,7 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 //   or after a while without any. loginBefore: whether that one was itself such a first one.
 // mayStillStand(offer): whether a finished one of the book that was closed may have been in its slot all the time. Unless given,
 //   none was.
-// isGear(itemId): what is written down. Anything in a slot ends the offer that was there.
+// Every item is written down, gear or not, once something of it is done. Anything in a slot ends the offer that was there.
 // isSpokenFor(offer): whether the player said something of that offer of the book that the book does not hold, as which
 //   market it was of. Such a one never makes room for a new one, like one the player said to count or to leave out.
 // isFromBefore(offer): whether that offer of the book is from a period of the character before the present one, in which it
@@ -299,7 +301,7 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 // onCut(id of the new one, id of the one that ended): told of each of these, since the records alone do not show it (cuts.js).
 // → the book, the same object when nothing changed.
 export function seeOffers(book, { at, offers }, {
-  before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isFromBefore = () => false, onCut = () => {}, isGear, newId,
+  before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isFromBefore = () => false, onCut = () => {}, newId,
 }) {
   if (!isTime(at)) throw new TypeError('seeOffers: expected the time of the snapshot');
   for (const [name, given] of Object.entries({ isSpokenFor, isFromBefore, onCut })) {
@@ -318,7 +320,7 @@ export function seeOffers(book, { at, offers }, {
       .sort((a, b) => Number(b.offer.inSlot) - Number(a.offer.inSlot) || b.offer.lastAt - a.offer.lastAt)[0];
     if (known && !known.isPast) {
       again.set(known.offer, seen);
-    } else if (known || (seen.done > 0 && isGear(seen.itemId))) {
+    } else if (known || seen.done > 0) {
       const { side, itemId, listed, total, done, spent, state } = seen;
       const id = newId();
       if (!isId(id)) throw new TypeError('seeOffers: expected a new id');
@@ -337,7 +339,9 @@ export function seeOffers(book, { at, offers }, {
     if (cut.has(known)) return { ...known, inSlot: false, closedAt: at };
     const seen = slots.get(known.slot);
     if (seen === undefined) return isEmptied(known.slot, slots, slotsBefore) ? close(known, at, slots.size > 0) : known;
-    if (!isSeenOffer(seen) || hasLeftTo(known, book.offers)) return known;
+    // What left its slot before and has its end needs no other look: a full book has thousands of those.
+    const isOver = !known.inSlot && (known.state !== 'running' || known.closedAt === null);
+    if (isOver || !isSeenOffer(seen) || hasLeftTo(known, book.offers)) return known;
     return endOf(known, at);
   });
   if (added.length === 0 && next.every((offer, index) => offer === book.offers[index])) return book;
@@ -421,7 +425,7 @@ function mergeMarks(own, other) {
 // The records of both books, each once; where both have an answer of the player, `own` stands. Safe to do again
 // after a crash, and `own` itself where the other adds nothing.
 export function mergeBooks(own, other) {
-  return withFields(own, {
+  return withFields(withStock(own, { ...other.stock, ...own.stock }), {
     entries: mergeEntries(own.entries, other.entries),
     offers: mergeOffers(own.offers, other.offers),
     marks: mergeMarks(own.marks, other.marks),
@@ -493,5 +497,5 @@ export function cleanBook(raw) {
     if (mark === null) dropped += 1;
     else book.marks[key] = mark;
   }
-  return { book, dropped };
+  return { book: withStock(book, cleanStock(raw?.stock)), dropped };
 }

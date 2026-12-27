@@ -50,7 +50,15 @@ const FAQ = [
   },
   {
     q: html`How does GearScape know what I paid?`,
-    a: html`You type it in on the item's page in Bank, or GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. If it's then counted as one with the offer GearScape saw, press "Count separately" beside that offer. A purchase that may be there twice, or may be short, says so beside it. Ironman accounts see value and use only.`,
+    a: html`GearScape sees you buy it on the Grand Exchange while RuneLite and GearScape are both open, and writes down the quantity, the price and the time by itself. What you paid before that you can type in on the item's page in Bank. An offer you make and collect while GearScape is closed isn't seen, and the very same order placed again within a few minutes or after a restart can be taken for the first one. Add what's missing yourself. If it's then counted as one with the offer GearScape saw, press "Count separately" beside that offer. A purchase that may be there twice, or may be short, says so beside it. Ironman accounts see value and use only.`,
+  },
+  {
+    q: html`How does GearScape work out what a sale earned?`,
+    a: html`It takes what you got after tax, and what you paid. If you bought the same item at different prices, each copy counts at the average of those you had when you sold: buy one for 10M and one for 12M, sell one for 13M, and the sale is held against 11M. An open offer counts only for what has gone through. If GearScape doesn't know what you paid, the sale says "Cost unknown" and isn't in the sum. "Purchases and sales" in Bank lists them all, gear or not.`,
+  },
+  {
+    q: html`Why does Bank count an item I just sold or bought differently from my bank?`,
+    a: html`RuneLite shows your bank only while it's open, and a tackle box, looting bag or seed vault only while you look inside. In between, GearScape goes by your Grand Exchange offers: it takes off what you sold and adds what you bought. Open the bank or the box once and it reads the real count. What you put up for sale isn't counted until it comes back.`,
   },
   {
     q: html`How does it know which gear I use?`,

@@ -594,7 +594,7 @@ describe('parseExporterSnapshot: storage', () => {
     expect(json.lootingBag).toMatchObject({ loaded: false, lastSeenTimestamp: 0 });
 
     expect(sectionsOf(json).storage).toEqual({
-      value: { items: [{ id: 5295, qty: 15 }] },
+      value: { items: [{ id: 5295, qty: 15 }], copies: [{ name: 'seedVault', at: SEED_VAULT_AT, items: [{ id: 5295, qty: 10 }] }] },
       at: SEED_BOX_AT, // the newer of the two
       source: 'exporter',
     });
@@ -645,7 +645,7 @@ describe('parseExporterSnapshot: storage', () => {
     json.tackleBox = { loaded: true, lastSeenTimestamp: SEED_BOX_AT + 9000, items: 'none' };
 
     expect(sectionsOf(json).storage).toEqual({
-      value: { items: [{ id: 5295, qty: 10 }] },
+      value: { items: [{ id: 5295, qty: 10 }], copies: [{ name: 'seedVault', at: SEED_VAULT_AT, items: [{ id: 5295, qty: 10 }] }] },
       at: SEED_VAULT_AT,
       source: 'exporter',
     });
@@ -663,7 +663,26 @@ describe('parseExporterSnapshot: storage', () => {
     const json = fixture('exporter-logged-in');
     json.seedBox = container(SEED_BOX_AT, stack(5295, 5), stack(0, 3), stack(5300, 0), stack('5304', 1), null);
 
-    expect(sectionsOf(json).storage.value).toEqual({ items: [{ id: 5295, qty: 15 }] });
+    expect(sectionsOf(json).storage.value).toEqual({ items: [{ id: 5295, qty: 15 }], copies: [{ name: 'seedVault', at: SEED_VAULT_AT, items: [{ id: 5295, qty: 10 }] }] });
+  });
+
+  // What was sold since may still be in a copy (shared/portfolio/stock.js). A live container has a new time in every file, so it is not
+  // named: the section would be another one every three seconds.
+  it('says which of it is a copy, of when, and what was in that, and nothing of a live or an empty one', () => {
+    const json = fixture('exporter-logged-in');
+    const copy = (at, ...items) => ({ ...container(at, ...items), fromCache: true });
+    json.seedVault = copy(SEED_VAULT_AT);
+    json.seedBox = container(SEED_BOX_AT, stack(5295, 5));
+    json.tackleBox = copy(SEED_VAULT_AT + 1000, stack(21028, 2), stack(0, 1));
+    json.lootingBag = copy(SEED_VAULT_AT + 2000, stack(21028, 1));
+
+    expect(sectionsOf(json).storage.value).toEqual({
+      items: [{ id: 21028, qty: 3 }, { id: 5295, qty: 5 }],
+      copies: [
+        { name: 'lootingBag', at: SEED_VAULT_AT + 2000, items: [{ id: 21028, qty: 1 }] },
+        { name: 'tackleBox', at: SEED_VAULT_AT + 1000, items: [{ id: 21028, qty: 2 }] },
+      ],
+    });
   });
 
   // A container that is not one of the six is not storage, even when it has the same shape.
@@ -673,7 +692,7 @@ describe('parseExporterSnapshot: storage', () => {
     json.grandExchange = container(SEED_BOX_AT + 5000, stack(11832, 1));
 
     expect(sectionsOf(json).storage).toEqual({
-      value: { items: [{ id: 5295, qty: 15 }] },
+      value: { items: [{ id: 5295, qty: 15 }], copies: [{ name: 'seedVault', at: SEED_VAULT_AT, items: [{ id: 5295, qty: 10 }] }] },
       at: SEED_BOX_AT,
       source: 'exporter',
     });

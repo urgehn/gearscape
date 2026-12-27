@@ -107,10 +107,11 @@ function memoryFiles({ emptyBook: newBook, emptyUse: newUse }) {
 // Plays the looks of one course through the watch. onLook(look, book): after each look, with the book as it then stands. → the ids of
 // the records the player leaves out there, or nothing. recordOf(order id, book): the id of the record a press on that order is meant
 // for, null where there is none. leftOut: a Map that is given each record the player left out, with the time of it.
-// → the book in the end.
+// → the book in the end. It is handed on with the gear alone, as up to 2.4.2-beta.15 nothing else was written down.
 export async function followLooks(looks, { src, onLook = () => {}, recordOf = () => null, leftOut = new Map() } = {}) {
   const rules = await rulesFrom(src);
   const memory = memoryFiles(rules);
+  const gearBook = () => ({ ...memory.book(), offers: memory.book().offers.filter(({ itemId }) => isGear(itemId)) });
   const start = () => rules.createGearWatch({ files: memory.files, isGear: async () => isGear, isOn: () => false, isKnown: () => true });
   const judge = judgeByExperience();
   let watch = start();
@@ -127,16 +128,16 @@ export async function followLooks(looks, { src, onLook = () => {}, recordOf = ()
       continue;
     }
     if (look.leaveOut !== undefined) {
-      const id = recordOf(look.leaveOut, memory.book());
+      const id = recordOf(look.leaveOut, gearBook());
       if (id !== null) leaveOut(id);
       continue;
     }
     at = look.at;
     // An earlier version judges by itself, and is told that the hiscores gave nothing.
     await watch.seen(ACCOUNT, snapshotOf(look), { ...judge.verdictOf(look), hiscores: null });
-    for (const id of (await onLook(look, memory.book())) ?? []) leaveOut(id);
+    for (const id of (await onLook(look, gearBook())) ?? []) leaveOut(id);
   }
-  return memory.book();
+  return gearBook();
 }
 
 // How the app reads that book: which records it leaves out by itself, since they look like one the player left out, and how sure it is

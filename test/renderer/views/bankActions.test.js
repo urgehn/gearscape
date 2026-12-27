@@ -281,6 +281,13 @@ describe('the records and marks of an item', () => {
     expect(portfolio.mark).toHaveBeenLastCalledWith({ accountId: ACCOUNT, itemId: CLAWS, keep: true });
   });
 
+  it('leave out a purchase or a sale of what has no page, from the list of all', async () => {
+    const ctx = page('dragon claws');
+    delete ctx.state.gear;
+    await actions['gear-deal-count'](ctx, { id: 'f1', counted: 'no' });
+    expect(ctx.api.portfolio.count).toHaveBeenCalledWith({ accountId: ACCOUNT, id: 'f1', counted: 'no' });
+  });
+
   it('say at their own place that they could not be changed', async () => {
     const ctx = page('dragon claws', {}, { remove: refuse('no-entry'), mark: refuse('not-saved') });
     await actions['gear-remove'](ctx, { id: 'e2' });

@@ -1,6 +1,7 @@
 // Sample answers of the portfolio for the Bank view: an invented account put together with the same modules the
 // main process uses (shared/portfolio), on the day of the other samples. And a plain wrapper, for the tests that
 // bring a Bank view of their own.
+import { sellTax } from '../../../src/shared/ge.js';
 import { asideRows } from '../../../src/shared/portfolio/aside.js';
 import { setMark } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf } from '../../../src/shared/portfolio/days.js';
@@ -27,7 +28,7 @@ const NEW_USE = Object.freeze({
   windowWatched: 0, windowFights: 0, thin: true, bankedSince: null, bankReads: 0, watchedSince: ago(40),
 });
 const NO_COST = Object.freeze({ known: 0, unaccounted: 0, onTheWay: 0, total: null, average: null, realized: null, soldUnknown: 0, sources: [], inTrades: false });
-const NO_TOTALS = Object.freeze({ paid: null, paidItems: 0, worth: null, change: null, realized: null, worn: null, idle: null, missing: null, high: null });
+const NO_TOTALS = Object.freeze({ paid: null, paidItems: 0, worth: null, change: null, realized: null, unknownSold: 0, worn: null, idle: null, missing: null, high: null });
 
 // Where the account of the samples plays: always in the main game, as was seen there.
 const MAIN = Object.freeze({
@@ -49,7 +50,7 @@ export function portfolioOf(bank, { items = {}, totals = {}, ...over } = {}) {
     watch: { state: 'ready', since: ago(40), last: TODAY, days: 41, readyOn: ago(10), leftOut: [], otherSave: false, keptOut: [] },
     hasWorn: bank.sources.some(({ section }) => section === 'equipment'),
     items: Object.fromEntries(bank.slots.flatMap(({ items: list }) => list).map((item) => [item.key, of(item)])),
-    totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, look: [], past: [], month: 'off', needs: 'off', unread: [], ...over,
+    totals: { value: bank.totalValue, ...NO_TOTALS, ...totals }, dealings: { rows: [], count: 0 }, look: [], past: [], month: 'off', needs: 'off', unread: [], ...over,
   };
 }
 
@@ -138,9 +139,20 @@ const LEFT_ALONE = { readAgo: OLD_BANK, bank: { pricesAt: NOW - 2 * DAY } };
 // The arrows as the player wrote them down later, at a price of which GearScape cannot be sure that it is the same.
 const NEAR = Object.freeze({ ...BOOK, entries: [...BOOK.entries, { ...BOOK.entries[0], id: 'e9', itemId: ARROW, quantity: 2000, price: 2_000, day: ago(6) }] });
 
+// Sharks, which are no gear: 1,000 bought, 400 of them sold in an order that goes on, and 50 that the player left out.
+const fishOf = (id, side, slot, done, price, day, over = {}) => ({ ...offerOf(SHARK, done, price, day), id, side, slot, tax: side === 'sell' ? done * sellTax(price) : 0, ...over });
+export const FISH = Object.freeze({
+  ...BOOK,
+  offers: [
+    ...BOOK.offers, fishOf('f1', 'buy', 1, 1000, 800, ago(3), { inSlot: false }), fishOf('f2', 'sell', 2, 400, 900, ago(1), { total: 1000, state: 'running' }),
+    fishOf('f3', 'buy', 3, 50, 700, ago(4), { inSlot: false, counted: 'no' }),
+  ],
+});
+
 // Between them every part of the page.
 export const PORTFOLIO_SAMPLES = () => [
   gearView(),
+  gearView({ book: FISH }),
   gearView({ access: 'free' }),
   gearView({ access: 'ironman' }),
   gearView({ use: { ...emptyUse(), ...firstDay }, book: bookOf(), trades: [], states: { month: 'waiting', needs: 'waiting' }, needs: null, past: null }),
@@ -174,7 +186,7 @@ export const PORTFOLIO_STATES = [
   { gear: 'armadyl crossbow' },
   { gearProblem: { key: null, field: 'save', code: 'not-now' }, gearFilter: 'look' },
   { gearFilter: 'missing', sort: 'fall' },
-  { shared: { folds: { gearPast: true, gearLimits: true } }, limitDraft: { minValue: 'much' }, limitProblems: ['minValue'] },
+  { shared: { folds: { gearPast: true, gearLimits: true, gearDealings: true } }, limitDraft: { minValue: 'much' }, limitProblems: ['minValue'] },
 ];
 
 // --- another market -------------------------------------------------------------------------------

@@ -34,7 +34,7 @@ beforeEach(async () => {
     addEntry(book, { side: 'buy', itemId: WHIP, quantity: 3, price: 2_000_000, day: '2026-12-26' }, { now, id: newId() }));
   const asked = { slot: 0, side: 'buy', itemId: WHIP, listed: 2_100_000, total: 2, done: 1, spent: 2_050_000, state: 'running' };
   await files.book.change(ACCOUNT, (book, { newId }) =>
-    ({ book: seeOffers(book, { at: NOW - MIN, offers: [asked] }, { before: [], loginBefore: false, isGear: () => true, newId }) }));
+    ({ book: seeOffers(book, { at: NOW - MIN, offers: [asked] }, { before: [], loginBefore: false, newId }) }));
   await trades.change(ACCOUNT, (ledger, { now, newId }) => {
     const started = startTrade(ledger, { itemId: WHIP, name: 'Abyssal whip', icon: null, exempt: false, plan: null }, { now, id: newId() }).ledger;
     const { id } = started.trades[0];

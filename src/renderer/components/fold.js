@@ -38,6 +38,7 @@ export const FOLDS = Object.freeze([
   'skillPlaces', // the places of a skill the account cannot go to yet, and those without a setup (views/skilling.js)
   'caGroup', // the Combat Achievement tasks of one boss, each boss by its own key (caList.js)
   'gearPast', // the gear with records that is no longer in the bank (portfolio/past.js)
+  'gearDealings', // the purchases and sales before the newest ones (portfolio/dealings.js)
   'gearLimits', // from what value gear counts, whether its use is noted, and the alerts (portfolio/limits.js)
 ]);
 
