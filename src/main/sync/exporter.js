@@ -26,6 +26,8 @@ const MODE_BY_ACCOUNT_TYPE = new Map([
 ]);
 
 const CONTAINERS = ['bank', 'inventory', 'equipment'];
+// Those of them that are on the player, which the client knows of without anything being opened.
+const ON_PLAYER = ['inventory', 'equipment'];
 // Smaller containers of the same shape, which together make the one `storage` section.
 const STORAGE_CONTAINERS = ['seedVault', 'lootingBag', 'seedBox', 'tackleBox', 'forestryKit', 'huntsmansKit'];
 // Each section that is made of containers, with the containers of the file it is made of.
@@ -135,12 +137,21 @@ function copyTime(container) {
   return parsed === null || container.fromCache === false ? null : parsed.at;
 }
 
+// Whether the file holds an older copy of what the player has on them, while they were logged in. The client is told of the
+// inventory and the worn gear at every login, but holds nothing at all for one of them that is empty since. The plugin cannot
+// tell that from a container it did not get, and gives its last copy. So the container is empty: counted beside a bank of this
+// minute, what went from one to the other since would be there twice, and what was sold would still be there. That nothing
+// means empty is what plugins go by; RuneLite's own description says only that it can be missing. Only the word true calls a
+// container a copy here.
+const isEmptySince = (json, name) => ON_PLAYER.includes(name) && json.gameState === 'LOGGED_IN'
+  && parseContainer(json[name]) !== null && json[name].fromCache === true;
+
 // → { [section]: [ms] }: for each section that holds such copies, the time of each of them. A section without one is not
 // named. It is of the file and not of the account, so it is no part of the Partial.
 function parseCached(json) {
   const cached = {};
   for (const [section, names] of CONTAINER_SECTIONS) {
-    const times = names.map((name) => copyTime(json[name])).filter((at) => at !== null);
+    const times = names.filter((name) => !isEmptySince(json, name)).map((name) => copyTime(json[name])).filter((at) => at !== null);
     if (times.length > 0) cached[section] = times;
   }
   return cached;
@@ -372,8 +383,9 @@ export function parseExporterSnapshot(json) {
   add('skills', parseSkills(json.skills), timestamp);
   for (const name of CONTAINERS) {
     const container = parseContainer(json[name]);
-    // A container can be older than the snapshot: the plugin serves its last copy with the old time.
-    if (container) add(name, container.value, container.at);
+    // A bank can be older than the snapshot: the plugin serves its last copy with the old time.
+    if (isEmptySince(json, name)) add(name, { items: [] }, timestamp);
+    else if (container) add(name, container.value, container.at);
   }
   const storage = parseStorage(json);
   if (storage) add('storage', storage.value, storage.at);

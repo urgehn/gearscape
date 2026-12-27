@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { parseExporterSnapshot, readExporterSnapshots, withoutCopies } from '../../../src/main/sync/exporter.js';
 import { exporterDirs } from '../../../src/main/sync/runeliteDir.js';
 import { applyPartial, emptyAccount } from '../../../src/shared/account.js';
+import { ownedCounts } from '../../../src/shared/items/owned.js';
 
 // A fresh copy per call, so a test can change one field without touching the other tests.
 function fixture(name) {
@@ -255,15 +256,12 @@ describe('parseExporterSnapshot: sections', () => {
     expect(Object.keys(sections).sort()).toEqual(['equipment', 'inventory', 'skills', 'slayer']);
   });
 
-  it('dates a container served from the plugin cache by when it was last seen', () => {
-    const { inventory, equipment } = sectionsOf(fixture('exporter-bank-unloaded'));
-    expect(inventory.at).toBe(1791820800000);
-    expect(inventory.value).toEqual({
-      items: [
-        { id: 1351, qty: 1 },
-        { id: 995, qty: 1150 },
-      ],
-    });
+  it('takes an inventory served from the plugin cache for empty at the time of the snapshot', () => {
+    const json = fixture('exporter-bank-unloaded');
+    expect(json).toMatchObject({ timestamp: 1791824400000, inventory: { fromCache: true, lastSeenTimestamp: 1791820800000 } });
+    expect(json.inventory.items).toHaveLength(2);
+    const { inventory, equipment } = sectionsOf(json);
+    expect(inventory).toMatchObject({ value: { items: [] }, at: 1791824400000 });
     expect(equipment.at).toBe(1791824400000);
   });
 
@@ -684,6 +682,65 @@ describe('parseExporterSnapshot: storage', () => {
   });
 });
 
+// RuneLite has the inventory and the worn gear of whoever is logged in, but nothing at all of one that has been empty since the
+// login. The plugin cannot tell that from one it did not get, and gives the last one it saw. With that copy beside a bank of
+// this minute, what went from one to the other since would be there twice.
+describe('parseExporterSnapshot: an inventory or worn gear that is empty since the login', () => {
+  const AT = 1791828000000; // of exporter-logged-in.json
+  const HOUR = 3_600_000;
+  const HARPOON = 21028;
+  const container = (lastSeenTimestamp, ...ids) => ({
+    loaded: true, fromCache: false, lastSeenTimestamp, items: ids.map((id, slot) => ({ slot, id, quantity: 1 })),
+  });
+  const copy = (...given) => ({ ...container(...given), fromCache: true });
+  const file = (patch) => parseExporterSnapshot({ ...fixture('exporter-logged-in'), seedVault: undefined, seedBox: undefined, ...patch });
+  const harpoonsIn = (account) => ownedCounts(account).get(HARPOON) ?? 0;
+  const after = (account, { partial }, now) => applyPartial(account, partial, now).account;
+
+  it('does not count a harpoon twice that was carried yesterday and lies in the bank now', () => {
+    const before = file({ timestamp: AT - 14 * HOUR, bank: container(AT - 14 * HOUR, HARPOON), inventory: container(AT - 14 * HOUR, HARPOON), equipment: container(AT - 14 * HOUR) });
+    let account = after(emptyAccount('111', 'Test Main', AT), before, AT - 14 * HOUR);
+    expect(harpoonsIn(account)).toBe(2);
+    // One was sold where RuneLite did not see it. Nothing is worn or carried after this login.
+    const now = file({ bank: container(AT, HARPOON), inventory: copy(AT - 14 * HOUR, HARPOON), equipment: copy(AT - 14 * HOUR) });
+    account = after(account, now, AT);
+    expect(harpoonsIn(account)).toBe(1);
+    expect(account.sections.inventory).toEqual({ value: { items: [] }, at: AT, source: 'exporter' });
+    expect(account.sections.equipment).toEqual({ value: { items: [] }, at: AT, source: 'exporter' });
+  });
+
+  it('is empty, and no older copy', () => {
+    const { cached, partial } = file({ inventory: copy(AT - HOUR, HARPOON), equipment: copy(AT - HOUR, 4151) });
+    expect(cached).toEqual({});
+    for (const name of ['inventory', 'equipment']) expect(partial.sections[name], name).toEqual({ value: { items: [] }, at: AT, source: 'exporter' });
+  });
+
+  it('says so of those two alone: a bank or a looting bag that was not opened keeps what was in it', () => {
+    const { cached, partial } = file({ bank: copy(AT - HOUR, HARPOON), lootingBag: copy(AT - 2 * HOUR, 5295) });
+    expect(cached).toEqual({ bank: [AT - HOUR], storage: [AT - 2 * HOUR] });
+    expect(partial.sections.bank).toMatchObject({ value: { items: [{ id: HARPOON, qty: 1 }] }, at: AT - HOUR });
+    expect(partial.sections.storage).toMatchObject({ value: { items: [{ id: 5295, qty: 1 }] }, at: AT - 2 * HOUR });
+  });
+
+  it('says it only where the file calls it a copy and somebody is logged in', () => {
+    const old = { value: { items: [{ id: HARPOON, qty: 1 }] }, at: AT - HOUR, source: 'exporter' };
+    // One that is live, and one of a plugin that does not say.
+    expect(file({ inventory: container(AT - HOUR, HARPOON) }).partial.sections.inventory).toEqual(old);
+    expect(file({ inventory: { ...container(AT - HOUR, HARPOON), fromCache: undefined } }).partial.sections.inventory).toEqual(old);
+    for (const gameState of ['LOGIN_SCREEN', 'HOPPING', undefined]) {
+      const { cached, partial } = file({ gameState, inventory: copy(AT - HOUR, HARPOON) });
+      expect([partial.sections.inventory, cached], String(gameState)).toEqual([old, { inventory: [AT - HOUR] }]);
+    }
+    // One the plugin never saw says nothing.
+    expect(file({ inventory: { loaded: false, fromCache: false, lastSeenTimestamp: 0, items: [] } }).partial.sections).not.toHaveProperty('inventory');
+  });
+
+  it('does not turn a look at nothing into a day of use', () => {
+    const { live } = file({ inventory: copy(AT - HOUR, HARPOON), equipment: copy(AT - HOUR, 4151) });
+    expect([live.worn, live.carried]).toEqual([null, null]);
+  });
+});
+
 // The plugin goes on giving a container it saw once, with the time it had then, and says so with `fromCache`. Which sections
 // hold such a copy, and from when, stands beside the partial: it is of the file, not of the account.
 describe('parseExporterSnapshot: cached', () => {
@@ -699,7 +756,8 @@ describe('parseExporterSnapshot: cached', () => {
 
   it('says which containers are copies, and from when', () => {
     expect(cachedOf({ bank: copy(AT - HOUR), inventory: container(AT) })).toEqual({ bank: [AT - HOUR] });
-    expect(cachedOf({ inventory: copy(AT - 2 * HOUR), equipment: copy(AT - 3 * DAY) })).toEqual({
+    // Of whoever is logged in these two are no copies: they are empty.
+    expect(cachedOf({ gameState: 'LOGIN_SCREEN', inventory: copy(AT - 2 * HOUR), equipment: copy(AT - 3 * DAY) })).toEqual({
       inventory: [AT - 2 * HOUR],
       equipment: [AT - 3 * DAY],
     });
@@ -712,7 +770,7 @@ describe('parseExporterSnapshot: cached', () => {
 
   it('finds the copies the fixtures hold', () => {
     expect(parseExporterSnapshot(fixture('exporter-logged-in')).cached).toEqual({ storage: [1791741600000] });
-    expect(parseExporterSnapshot(fixture('exporter-bank-unloaded')).cached).toEqual({ inventory: [1791820800000] });
+    expect(parseExporterSnapshot(fixture('exporter-bank-unloaded')).cached).toEqual({});
   });
 
   // Only the word false calls a container live. A file that does not say it is not taken to mean it.
@@ -904,7 +962,7 @@ describe('parseExporterSnapshot: live', () => {
       const { live, partial } = parseExporterSnapshot(fixture('exporter-bank-unloaded'));
       expect(live.carried).toBeNull();
       expect(live.worn).toEqual([1333, 1195]);
-      expect(partial.sections.inventory.value.items).toHaveLength(2);
+      expect(partial.sections.inventory.value.items).toEqual([]);
     });
 
     it('may be a minute older than the snapshot and no more', () => {
@@ -1279,7 +1337,7 @@ describe('withoutCopies', () => {
   });
 
   it('judges each section by itself, and names those that go', () => {
-    const snapshot = snapshotOf({ bank: copy(T - HOUR), inventory: copy(T - 2 * HOUR), equipment: copy(T - 3 * HOUR), seedBox: copy(T - 4 * HOUR) });
+    const snapshot = snapshotOf({ gameState: 'LOGIN_SCREEN', bank: copy(T - HOUR), inventory: copy(T - 2 * HOUR), equipment: copy(T - 3 * HOUR), seedBox: copy(T - 4 * HOUR) });
     // The bank and the worn items: nothing stored. The inventory: in the account already. The storage: newer than what is stored.
     const { partial, leftOut } = without(snapshot, { stored: { inventory: T - 2 * HOUR, storage: T - DAY } });
     expect(leftOut).toEqual(['bank', 'equipment', 'storage']);
