@@ -66,7 +66,8 @@ import { createDatasets, createTimeseriesCache, datasetDefinitions } from './wik
 // Spec 5.1: one hiscores request at a time, each given 15 seconds.
 const HISCORES_TIMEOUT_MS = 15000;
 
-// The public GitHub repository the releases are published to, for the update check (releases.js).
+// The public GitHub repository the releases are published to, for the update check (releases.js), and the address the hiscores
+// are given.
 const UPDATE_REPO = 'urgehn/gearscape';
 const UPDATE_TIMEOUT_MS = 15000;
 
@@ -263,6 +264,8 @@ async function createServices() {
   const userData = app.getPath('userData');
   const { homedir, fetchImpl, detectWindows } = outsideWorld();
   const agent = userAgent(app.getVersion());
+  // Whoever runs the hiscores can see what asks them, and where to say so.
+  const hiscoresAgent = userAgent(app.getVersion(), { contact: `https://github.com/${UPDATE_REPO}` });
 
   // A fresh install follows the channel of the build it is (beta build → beta, stable build →
   // stable); a stored choice still wins once load() reads it.
@@ -326,7 +329,7 @@ async function createServices() {
     settings,
     store,
     // A client of its own, so a slow hiscores answer never holds up a wiki download.
-    http: createHttp({ fetchImpl, userAgent: agent, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
+    http: createHttp({ fetchImpl, userAgent: hiscoresAgent, timeoutMs: HISCORES_TIMEOUT_MS, maxConcurrent: 1 }),
     homedir,
     detectWindows,
     // The sync sends 'sync-status' and 'account-changed'. The window hears of them first.

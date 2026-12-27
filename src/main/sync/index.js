@@ -26,6 +26,7 @@ import { inLog } from '../inLog.js';
 import { resolveActiveAccount } from './activeAccount.js';
 import { readExporterSnapshots } from './exporter.js';
 import { experienceOf, fetchHiscores, probeMode } from './hiscores.js';
+import { createPace } from './pace.js';
 import { readRuneliteConfig } from './runeliteConfig.js';
 import { defaultRuneliteDir, findRsProfileFile, runeliteStatus } from './runeliteDir.js';
 import { createSnapshotOrder } from './snapshotOrder.js';
@@ -44,7 +45,8 @@ const CHECK_MS = 5_000;
 // whoIsOnline().
 const ONLINE_MS = 150_000;
 const HISCORES_MAX_AGE_MS = 15 * 60_000;
-// How long the timer waits before it repeats a lookup that failed.
+// How long the timer waits before it repeats a lookup that failed. Where the hiscores themselves said no it can be longer
+// (pace.js), and then nobody goes past it.
 const HISCORES_RETRY_MS = 60_000;
 const NOT_FOUND = 'not found on hiscores';
 
@@ -133,6 +135,8 @@ export function createSync({
   let windowOnline = []; // ids of accounts named in a RuneLite window title
   const lookups = new Map(); // account id -> { askedAt, okAt, error, retryAt, hiscores }: last hiscores lookup of this run
   const probes = new Map(); // account id -> { done, error }: last mode probe of this run
+  const pace = createPace({ now }); // for how long the hiscores are to be left alone, whoever wants to ask them
+  let refusal = null; // what they last said no with, for an account that has to wait because of it
   const untold = new Map(); // account id -> its newest snapshot, taken by the store and not told to onSnapshot yet
   // Hidden account id -> the name RuneLite's config gives its hash, as of the last read of the
   // config: the name a hidden account was renamed to in the game, which nothing kept with it says.
@@ -434,11 +438,27 @@ export function createSync({
     return experience === null ? null : { ...experience, at: now() };
   }
 
+  // One request to the hiscores, or the row of them that one question takes. Rejects as `request` does. What comes of it
+  // sets the pace. That the hiscores do not know a name is an answer.
+  async function askHiscores(request) {
+    try {
+      const answer = await request();
+      pace.answered();
+      return answer;
+    } catch (error) {
+      pace.failed(error);
+      if (pace.waitMs() > 0) refusal = messageOf(error);
+      throw error;
+    }
+  }
+
   // Fetches skills and kill counts for `account` when its stored activities are missing or 15
   // minutes old, or when a snapshot waits for the first answer of this run (tellSnapshots()). The
   // timer (`onDemand` false) also waits after an attempt that left nothing to store: a minute after
-  // a failure, 15 minutes after an answer. A refresh the user asked for does not wait. Resolves to
-  // true when the hiscores were asked.
+  // a failure, 15 minutes after an answer. A refresh the user asked for does not wait, unless the
+  // hiscores said no: then nobody asks before their time, and the account counts as asked, so that
+  // nothing waits for an answer that is not coming. Resolves to true when the hiscores were asked,
+  // or count as asked from now on.
   async function lookUp(account, onDemand) {
     const time = now();
     const last = lookups.get(account.id);
@@ -449,8 +469,13 @@ export function createSync({
     if ((fresh && !untold.has(account.id)) || waiting) return false;
 
     const result = { askedAt: time, okAt: last?.okAt ?? null, error: null, retryAt: time + HISCORES_RETRY_MS, hiscores: last?.hiscores ?? null };
+    const leftAlone = pace.waitMs();
+    if (leftAlone > 0) {
+      lookups.set(account.id, { ...result, error: refusal, retryAt: time + leftAlone });
+      return true;
+    }
     try {
-      const partial = await fetchHiscores(http, account.rsn, time);
+      const partial = await askHiscores(() => fetchHiscores(http, account.rsn, time));
       result.hiscores = heardIn(partial) ?? result.hiscores;
       result.retryAt = time + HISCORES_MAX_AGE_MS; // the hiscores answered
       if (partial === null) {
@@ -482,11 +507,12 @@ export function createSync({
     // because lookUp() skips an account only while it holds fresh hiscores data.
     const lookup = lookups.get(id);
     if (lookup !== undefined && lookup.error !== null) return false;
+    if (pace.waitMs() > 0) return false;
 
     const result = { done: false, error: null };
     probes.set(id, result);
     try {
-      const mode = await probeMode(http, rsn);
+      const mode = await askHiscores(() => probeMode(http, rsn));
       result.done = true; // answered: not asked again in this run, whatever the store makes of it
       await applyToStore({ ...addressOf(account), mode, modeSource: 'hiscores', sections: {} });
     } catch (error) {
@@ -670,10 +696,11 @@ export function createSync({
     if (name === '' || name.length > RSN_MAX_LENGTH || !RSN_PATTERN.test(name)) {
       return { ok: false, error: 'invalid' };
     }
+    if (pace.waitMs() > 0) return { ok: false, error: 'busy' };
     const time = now();
     let partial;
     try {
-      partial = await fetchHiscores(http, name, time);
+      partial = await askHiscores(() => fetchHiscores(http, name, time));
     } catch {
       return { ok: false, error: 'network' };
     }

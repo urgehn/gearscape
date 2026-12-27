@@ -131,7 +131,7 @@ and stable updates in Settings.
 GearScape reads the exporter's files from your own machine and talks to only a few hosts, all
 over HTTPS: the [OSRS Wiki](https://oldschool.runescape.wiki), for setups, item data, pictures and
 Grand Exchange prices, with premium the earlier prices too; the hiscores, to look up your levels by
-your name; GitHub, to check for a newer release and as a second source for the wiki's item data; and
+your name, which are also told the address of this repository; GitHub, to check for a newer release and as a second source for the wiki's item data; and
 Gumroad, to check a license key. It doesn't talk to the game, it never logs in anywhere as you, and
 apart from that name your account data never leaves your computer.
 

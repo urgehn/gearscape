@@ -9,6 +9,7 @@ export const ADD_ERRORS = Object.freeze({
   'not-found': 'No player with that name on the hiscores',
   invalid: 'That is not a valid player name',
   network: 'Could not reach the hiscores',
+  busy: 'The hiscores are busy. Try again in a few minutes.',
 });
 
 // The message under the form while a name is looked up or after it was refused. Rendered from

@@ -212,6 +212,18 @@ describe('window security in src/main/index.js', () => {
     expect(main()).toMatch(pattern);
   });
 
+  // Whoever runs the hiscores can see what asks them, and where to say so. No other host is told.
+  it('names the public repository to the hiscores alone', () => {
+    const code = main();
+    const clients = code.match(/createHttp\(\{[^}]*\}/g);
+    // codeOf() cuts a line at its first two slashes, and those of the address are the first here.
+    expect(readFileSync(fromRoot('src/main/index.js'), 'utf8').replaceAll('\r', '')).toContain('\n  const hiscoresAgent = userAgent(app.getVersion(), { contact: `https://github.com/${UPDATE_REPO}` });\n');
+    expect(clients.filter((client) => client.includes('userAgent: hiscoresAgent'))).toEqual([expect.stringContaining('HISCORES_TIMEOUT_MS')]);
+    expect(clients.length).toBeGreaterThan(3);
+    for (const client of clients.filter((each) => !each.includes('HISCORES_TIMEOUT_MS'))) expect(client).toMatch(/\buserAgent: agent\b/);
+    expect(code.match(/\bcontact\b/g)).toHaveLength(1);
+  });
+
   it('switches none of the protections off', () => {
     const code = main();
 

@@ -993,6 +993,133 @@ describe('refresh: hiscores', () => {
     expect(asked()).toHaveLength(5);
   });
 
+  describe('while the hiscores say no', () => {
+    const says = (status, retryAfterMs = null) => (url) => new HttpError(`secure.runescape.com answered HTTP ${status}`, { url, status, kind: 'status', retryAfterMs });
+    const BUSY = 'secure.runescape.com answered HTTP 429';
+    // The app with Test Main on screen, and hiscores that answer every request with that error.
+    async function refusedBy(error) {
+      await installRunelite();
+      const app = await startApp();
+      app.http.getJson.mockImplementation(async (url) => { throw error(url); });
+      app.sync.start();
+      await app.tick(); // joins the cycle start() began
+      expect(app.asked()).toHaveLength(1);
+      return app;
+    }
+    const at = async (app, ms) => {
+      app.clock.time = START + ms;
+      await app.tick();
+      return app.asked().length;
+    };
+
+    it('waits longer after each no, and starts anew after an answer', async () => {
+      const app = await refusedBy(says(503));
+      // 1, 2, 4, 8 and then 15 minutes after the one before.
+      let time = 0;
+      let count = 1;
+      for (const minutes of [1, 2, 4, 8, 15, 15]) {
+        time += minutes * MINUTE;
+        expect(await at(app, time - 1), `before ${minutes}`).toBe(count);
+        count += 1;
+        expect(await at(app, time), `after ${minutes}`).toBe(count);
+      }
+      // "Not listed" is an answer, and so the next no asks for a minute again.
+      app.http.getJson.mockImplementation(async (url) => { throw notFound(url); });
+      expect(await at(app, (time += 15 * MINUTE))).toBe((count += 1));
+      app.http.getJson.mockImplementation(async (url) => { throw says(503)(url); });
+      expect(await at(app, (time += 15 * MINUTE))).toBe((count += 1));
+      expect(await at(app, (time += MINUTE) - 1)).toBe(count);
+      expect(await at(app, time)).toBe(count + 1);
+    });
+
+    it('asks no more for an hour when the answer says so, whoever wants it', async () => {
+      const app = await refusedBy(says(429, HOUR));
+      app.clock.time = START + 5 * MINUTE;
+      await app.sync.refresh();
+      await app.sync.select(IRON_ID);
+      await app.tick();
+      expect(app.sync.state()).toMatchObject({ activeId: IRON_ID, providers: { hiscores: { at: null, error: BUSY } } });
+      expect(await app.sync.addByRsn('Somebody')).toEqual({ ok: false, error: 'busy' });
+      expect(await at(app, HOUR - 1)).toBe(1);
+
+      app.http.getJson.mockImplementation(everyoneIsAMain);
+      expect(await at(app, HOUR)).toBeGreaterThan(1);
+      expect(app.sync.state().providers.hiscores).toEqual({ at: START + HOUR, error: null });
+      expect(await app.sync.addByRsn('Somebody')).toMatchObject({ ok: true });
+    });
+
+    it('waits for a name that was typed as for any other', async () => {
+      const { sync, http, clock, asked } = await startApp();
+      http.getJson.mockImplementation(async (url) => { throw says(503)(url); });
+      expect(await sync.addByRsn('Test Main')).toEqual({ ok: false, error: 'network' });
+      expect(await sync.addByRsn('Test Main')).toEqual({ ok: false, error: 'busy' });
+      expect(asked()).toHaveLength(1);
+      // A name that cannot be one is said to be so all the same.
+      expect(await sync.addByRsn('no such name at all')).toEqual({ ok: false, error: 'invalid' });
+      http.getJson.mockImplementation(everyoneIsAMain);
+      clock.time = START + MINUTE;
+      expect(await sync.addByRsn('Test Main')).toMatchObject({ ok: true });
+      // An answer starts it anew.
+      http.getJson.mockImplementation(async (url) => { throw says(503)(url); });
+      expect(await sync.addByRsn('Somebody')).toEqual({ ok: false, error: 'network' });
+      clock.time = START + 2 * MINUTE;
+      expect(await sync.addByRsn('Somebody')).toEqual({ ok: false, error: 'network' });
+    });
+
+    it('looks for no mode either, and does once they answer again', async () => {
+      await installRunelite();
+      const app = await startApp();
+      await withAccounts(app);
+      app.http.getJson.mockImplementation(async (url) => { throw (isMainTable(url) ? notFound : says(503))(url); });
+      await app.store.apply({ accountId: LEGACY_ID, rsn: 'Legacy One', sections: { activities: { value: { Zulrah: 5 }, at: START, source: 'hiscores' } } });
+      await app.sync.select(LEGACY_ID);
+      await app.sync.refresh();
+      expect(app.asked()).toEqual([hiscoresUrl('Legacy One', 'ultimate')]);
+      await app.sync.refresh();
+      expect(app.asked()).toHaveLength(1);
+      expect(app.sync.state().providers.hiscores.error).toBe('secure.runescape.com answered HTTP 503');
+
+      app.http.getJson.mockImplementation(everyoneIsAMain);
+      app.clock.time = START + MINUTE;
+      await app.sync.refresh();
+      expect(app.store.get(LEGACY_ID).mode).toBe('main');
+    });
+
+    it('goes by the pace for no fault of its own, and by a minute for one the hiscores never heard of', async () => {
+      const app = await refusedBy(unreachable);
+      // Without a network the hiscores said nothing: a minute each time, and "Sync now" goes past it.
+      for (const minute of [1, 2, 3, 4]) expect(await at(app, minute * MINUTE)).toBe(minute + 1);
+      await app.sync.refresh();
+      expect(app.asked()).toHaveLength(6);
+      // An answer that could not be stored is an answer all the same.
+      app.http.getJson.mockImplementation(everyoneIsAMain);
+      const apply = vi.spyOn(app.store, 'apply').mockRejectedValue(new Error('the disk is full'));
+      await app.sync.refresh();
+      expect(app.sync.state().providers.hiscores.error).toBe('the disk is full');
+      await app.sync.refresh();
+      expect(app.asked()).toHaveLength(8);
+      apply.mockRestore();
+    });
+
+    it('asks again at once when the clock was set back', async () => {
+      const app = await refusedBy(says(429, HOUR));
+      expect(await at(app, -24 * HOUR)).toBe(2);
+    });
+
+    // They wait for the hiscores (onSnapshot), and a no for an hour would keep them waiting for as long.
+    it('counts as asked for the snapshots that wait', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      await app.settings.set({ selectedAccountId: IRON_ID });
+      app.http.getJson.mockImplementation(async (url) => { throw says(429, HOUR)(url); });
+      await app.sync.refresh();
+      expect(app.asked()).toEqual([hiscoresUrl('Iron Tester')]);
+      const told = onSnapshot.mock.calls.map(([account, , { hiscores }]) => [account.id, hiscores]);
+      expect(told.sort()).toEqual([[IRON_ID, null], [MAIN_ID, null]].sort());
+    });
+  });
+
   it('puts the data on the active account even when another account has the same name', async () => {
     const { sync, store, clock } = await startApp();
     // A name that moved from one game account to another: both snapshots still carry it.
