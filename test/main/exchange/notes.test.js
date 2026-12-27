@@ -846,6 +846,15 @@ describe('reading them again', () => {
     expect([accounts.map((account) => [account.id, doneOf(account)]), unread]).toEqual([[[HASH, ['1']]], 0]);
   });
 
+  // Between two times in one year such a name is shut out by the months alone, since '203-01' does not stand between
+  // '2026-11' and '2026-12'. At the turn of a decade it does stand between: after '2029-11' and before '2030-01'.
+  it('takes no year that is not of four digits, also at the turn of a decade', async () => {
+    await put(`${HASH}.203-01.jsonl`, 'torn\n');
+    await put(`${HASH}.2030-01.jsonl`, 'torn\n');
+    const turn = Date.UTC(2030, 0, 1);
+    expect(await notes.read({ from: turn - HOUR, to: turn + HOUR })).toEqual({ accounts: [], unread: 1 });
+  });
+
   it('throws where a file cannot be read, and gives nothing in its place', async () => {
     await see(0, [offer(0, 1)]);
     await fs.mkdir(path.join(folder(), `${IRON.id}.2026-12.jsonl`));
