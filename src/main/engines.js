@@ -65,7 +65,7 @@ import { buildClassIndex } from '../shared/setup/inventory.js';
 import { parsePage } from '../shared/setup/page.js';
 import { reason } from '../shared/setup/reasons.js';
 import { buildRequiredIndex } from '../shared/setup/required.js';
-import { buildDeathIndex, riskProfile } from '../shared/setup/risk.js';
+import { buildDeathIndex, riskProfile, withheldFor } from '../shared/setup/risk.js';
 import { offeredTabOf, parseTabId, setTabsOf } from '../shared/setup/setTabs.js';
 import { createRoleBook } from '../shared/setup/switches.js';
 import { buildSkilling } from '../shared/skilling/catalogue.js';
@@ -314,7 +314,8 @@ export function accountDataKey(account) {
 // than one, which bosses are open to it (levels, quests, diaries, tiers, unlocks, marks, and whether it ever killed one), its
 // Slayer task, its mode, the rule for the Wilderness, and the data. How many kills, how much experience and what food and stacks
 // lie in the bank decide nothing, and change all the time. Nor do the prices, but for what is risked on the way through the
-// Wilderness: they are new every few minutes, and are left out.
+// Wilderness: they are new every few minutes, and are left out. Whether there are any is not: without them the places in the
+// Wilderness are held back (placesFor()), and they are to be there as soon as the prices are.
 // isWearable(id): whether an item is gear, or a set of it. asked: [[item id]], what the setups ask for besides: a potion against dragonfire
 // decides which shield is worn. Of each of those it counts whether one of the items is there, so that a dose drunk changes nothing.
 function needsKeyOf(account, { isWearable, asked, current, data }) {
@@ -327,7 +328,7 @@ function needsKeyOf(account, { isWearable, asked, current, data }) {
     poolComplete(account), levelsOf(read('skills')), read('quests'), read('questPoints'), read('diaries'), read('ca'), taskOf(read('slayer')), read('slayer')?.unlocks ?? null,
     killed('activities'), killed('rlKillcount'), marks, account.mode ?? null,
     current.wildernessKept ?? null, current.wildernessLimit ?? null, listOf(current.wildernessRiskOff),
-    LIST_DATASETS.map((name) => fetchedAt(data[name])),
+    LIST_DATASETS.map((name) => fetchedAt(data[name])), Boolean(data.prices),
   ], sortedKeys);
 }
 
@@ -1195,7 +1196,8 @@ export function createEngines({
   // A Wilderness activity (the call has a zone) is built with the risk profile of the settings
   // (withProfile): the result, its extras and, with the switch on, its variants are those of the
   // profile, each kept under a key that holds it, so a change of a setting or of the switch gives
-  // a new setup and a change back the one kept.
+  // a new setup and a change back the one kept. With the switch on and no prices, the result in "From
+  // my bank" is held back: it says why (result.withheld) and holds no item, and extras is [].
   async function setup(accountId, { activityId, variantId = null, onTask = false, monster = null } = {}) {
     const account = store.get(accountId);
     if (!account) return null;
@@ -1411,20 +1413,23 @@ export function createEngines({
 
   // The places of the list, as the boss list and the setups work them out: every boss of the catalogue
   // in its order with the state of its row, and the wiki's general Slayer setup, each with the call and
-  // the summaries a setup of it opens with (withProfile). A boss whose row could not be built is none.
+  // the summaries a setup of it opens with (withProfile). A boss whose row could not be built is none, nor
+  // is a place whose setups are held back (withheldFor()): nobody could check what is worn there, so no
+  // item is an upgrade for it or needed at it.
   async function placesFor(built, ctx, kept, current) {
     const { rows } = await rowsOf(built);
     const states = new Map(rows.map((row) => [row.key, row.state]));
     const bosses = [];
     for (const entry of built.shared.bosses.values()) {
       if (!states.has(entry.key) || !entry.activity) continue;
-      const stage = stageOf(built, bossActivityId(entry.key));
-      bosses.push({ entry, state: states.get(entry.key), ...withProfile(stage, ctx, kept, current) });
+      const asked = withProfile(stageOf(built, bossActivityId(entry.key)), ctx, kept, current);
+      if (withheldFor(ctx, asked.call) === null) bosses.push({ entry, state: states.get(entry.key), ...asked });
     }
     let slayer = null;
     try {
       const stage = stageOf(built, GENERAL_SLAYER);
-      if (stage?.activity) slayer = withProfile(stage, ctx, kept, current);
+      const asked = stage?.activity ? withProfile(stage, ctx, kept, current) : null;
+      if (asked !== null && withheldFor(ctx, asked.call) === null) slayer = asked;
     } catch (error) {
       // The list goes on without it; the Slayer view says the same fault where it is opened.
       console.error("Could not read the wiki's general Slayer setup for Upgrades:", inLog(error));

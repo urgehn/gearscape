@@ -245,6 +245,25 @@ export function riskProfile(call, settings) {
   return { zone, kept, limit, on: !(typeof id === 'string' && off.includes(id)) };
 }
 
+// Why a context can have no prices: the character plays the Hardcore Worlds, or it is not known where it plays.
+const NO_PRICES = ['hardcore', 'unknown'];
+
+// ctx: the SetupContext. call: a SetupCall. → where a setup of the call is held back
+//   { code: 'no-price-check', why: 'not-downloaded'|'hardcore'|'unknown' }, else null
+// With the rule on no setup is shown without a look at what a death would cost, and without prices
+// nobody can look. So nothing is picked then: a setup picked as anywhere else would be the most
+// dangerous one just where the check is missing. An empty price set is none. It is asked before the
+// death table, whose absence is a fault of the app. why: ctx.noPricesWhy where that says the prices
+// are withheld; whatever else it holds, they have not arrived.
+export function withheldFor(ctx, call) {
+  if (call?.risk?.on !== true) return null;
+  if (isObject(ctx?.prices) && Object.keys(ctx.prices).length > 0) return null;
+  return { code: 'no-price-check', why: whyNoPrices(ctx) };
+}
+
+// → why a context without prices has none.
+export const whyNoPrices = (ctx) => (NO_PRICES.includes(ctx?.noPricesWhy) ? ctx.noPricesWhy : 'not-downloaded');
+
 // entries: [{ keepValue, loss, alwaysLost?, … }], in the order worn, then carried (W§5.6 step
 // 11). kept: K. → the K entries the game keeps, highest keep value first; a keep value not known
 // below every known one. Between equal keep values the one that costs less to lose counts as kept,
@@ -294,7 +313,8 @@ export function lossReason(risk, { mode = 'bank' } = {}) {
 }
 
 // The setting that says what a call's selection risks: the profile, and why the rule did not
-// run where it did not (W§5.6 and D28: no death table, then no prices, then the switch).
+// run where it did not (W§5.6 and D28: no death table, then no prices, then the switch). With the
+// switch on and no prices there is no selection to ask this of (withheldFor()).
 function whyNot(ctx, profile) {
   if (!isObject(ctx?.deathIndex)) return 'noTable';
   if (ctx?.prices === null || ctx?.prices === undefined) return 'noPrices';

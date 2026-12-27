@@ -36,7 +36,7 @@ import { warmSwaps } from '../skilling/warm.js';
 import { formAlt, formsFor, worksFor } from './lesserForms.js';
 import { reason } from './reasons.js';
 import { requiredFor } from './required.js';
-import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk } from './risk.js';
+import { BUY_NAMED, ORDER_MARGIN, isCheap, isWearable, keptOf, lossReason, riskOf, summariseRisk, withheldFor } from './risk.js';
 import { isPerPiece, setOfWeapon, slotsForSet, wearsSetOfWeapon } from './setOfWeapon.js';
 import { ammoFits, ammoKindOf, ammoTierKnown, gearClass, isGrapple, isUsableWeapon, labelClass, labelHint, listedWeaponRows, styleInHand, weaponFacts } from './weapons.js';
 
@@ -2053,8 +2053,8 @@ function createWalk(ctx, call, required, rule = null, force = null) {
   }
 
   // Today's selection of a call with a profile whose rule does not run: the switch off (W§5.6
-  // "Risk mode off", D6), which says what the picks risk and nothing is designated; or prices or
-  // the death table missing (D28), which says nothing of it: no pick carries risk.
+  // "Risk mode off", D6), which says what the picks risk and nothing is designated; or the switch
+  // off without prices, or the death table missing (D28), which says nothing of it: no pick carries risk.
   function withRisk(selection, explain) {
     if (!isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined) {
       for (const slot of WORN_SLOTS) {
@@ -2397,8 +2397,10 @@ function createWalk(ctx, call, required, rule = null, force = null) {
 //     RISK_ASSUMED_VALUE, the loss line, RISK_ETHER, RISK_AMMO).
 //   - The switch off, with prices and the death table: today's picks, what they risk, nothing
 //     designated (RISK_KEPT_FREE and the loss line with explain).
-//   - Without prices or the death table, whatever the switch says: today's picks, risk of D28
-//     (why 'noTable' or 'noPrices', no figure), every pick's risk null, nothing said.
+//   - The switch on without prices: a RangeError. A setup of such a call is held back
+//     (withheldFor() of risk.js), and who forgot to ask must not get picks that nobody checked.
+//   - The switch off without prices, and whatever the switch says without the death table: today's
+//     picks, risk of D28 (why 'noTable' or 'noPrices', no figure), every pick's risk null, nothing said.
 //
 // force: { setId, pieceFallback } for a set tab (the set alternative plan, 5.4 and D17), or null.
 // The set of the sets table is on without a trial and the other gate sets are decided on the
@@ -2420,6 +2422,7 @@ export function selectSlots(ctx, call, { explain = true, required = null, force 
       throw new RangeError(`selectSlots: the sets table holds no set ${JSON.stringify(force?.setId ?? null)} to force on`);
     }
   }
+  if (withheldFor(ctx, call) !== null) throw new RangeError('selectSlots: nothing is picked for a call whose risk rule is on while there are no prices');
   const asked = required ?? requiredFor(ctx, call);
   if (profile !== null && profile.on === true && isObject(ctx.deathIndex) && ctx.prices !== null && ctx.prices !== undefined) {
     return createWalk(ctx, call, asked, { kept: profile.kept, limit: profile.limit }).runRule(explain === true);
@@ -2441,6 +2444,6 @@ export function selectSlots(ctx, call, { explain = true, required = null, force 
 // then of a stack of AMMO_STACK. [] for a call without a profile, prices or the death table.
 export function slotCandidates(ctx, call, slot, { required = null } = {}) {
   const profile = isObject(call?.risk) ? call.risk : null;
-  if (profile === null || !isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined) return [];
+  if (profile === null || !isObject(ctx.deathIndex) || ctx.prices === null || ctx.prices === undefined || withheldFor(ctx, call) !== null) return [];
   return createWalk(ctx, call, required ?? requiredFor(ctx, call), { kept: profile.kept, limit: profile.limit }).candidates(slot);
 }

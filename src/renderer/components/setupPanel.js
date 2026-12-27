@@ -75,6 +75,12 @@ const ON_TASK_SWITCH = 'I am on a Slayer task for this boss';
 // The switch of a Wilderness setup (the Wilderness plan's ruling 4): the setup picked to be cheap
 // to lose, or as GearScape picks it anywhere else. A label of a control.
 export const RISK_SWITCH = 'Wilderness risk mode';
+// What stands in the place of a Wilderness setup that is held back, since nobody could check what
+// it would cost to lose (result.withheld of buildSetup()): by why there are no prices, and below it
+// the one way to a setup all the same. A reason that is not named here is said as the first is.
+const NO_CHECK_TEXT = "There's no setup here, because GearScape can't check what you'd lose without prices.";
+const NOT_LOADED_TEXT = "The prices haven't loaded yet, so GearScape can't check what you'd lose. The setup comes when they have.";
+const WITHOUT_CHECK_TEXT = `To see a setup without that check, turn off ${RISK_SWITCH}.`;
 // The label of the fold of the wiki's rules of a death in the Wilderness, with how many it holds.
 const RISK_RULES_LABEL = 'Wilderness rules';
 const CANT_USE = "I can't use this";
@@ -111,9 +117,9 @@ const PAGE_NOTES = ['CROSSCHECK_MISMATCH', 'PAGE_STALE'];
 export const FOLDED_NOTES = Object.freeze(['VARIANT_GENERIC', 'WEAR_NOT_CHECKED', 'BANK_AGE', 'PAGE_STALE', 'SET_TAB', 'SWITCHES_TAB', 'SET_EFFECT', 'SWITCH_MISSING', 'VOID_NOT_LISTED', 'INV_FREE']);
 // The notes that say what the on-task switch is set to mean: beside the switch, where it is drawn.
 const TASK_NOTES = ['ON_TASK', 'ON_TASK_UNKNOWN'];
-// The notes that say what the switch "Wilderness risk mode" is set to mean, and that prices are
-// missing (with the switch off and no prices both of the last two): beside the switch, where it
-// is drawn (the Wilderness plan's D15, D28).
+// The notes that say what the switch "Wilderness risk mode" is set to mean, and with the switch off
+// that prices are missing: beside the switch, where it is drawn (the Wilderness plan's D15, D28).
+// With the switch on and no prices none stands there: the box says it (heldBackBox()).
 export const RISK_SWITCH_NOTES = Object.freeze(['RISK_MODE', 'RISK_MODE_OFF', 'RISK_NO_PRICES']);
 // The wiki's background rules of a death in the Wilderness and the special-attack weapons left in
 // the bank: reference material, folded under "Wilderness rules (N)" right below the notes above
@@ -320,19 +326,38 @@ function taskSwitchOf(state, note) {
 
 // Whether the switch "Wilderness risk mode" is drawn: a setup of "From my bank" that has a risk
 // profile, that is one of a Wilderness activity (the main process says so with result.risk), and
-// where something was picked: the rule ran (why null), the switch is off ('off'), or prices are
-// missing ('noPrices'), each with its line beside it (RISK_SWITCH_NOTES). Recommended picks
+// where the switch changes what is on screen: the rule ran (why null), the switch is off ('off'), or
+// prices are missing ('noPrices'), each with its line beside it (RISK_SWITCH_NOTES) but for the setup
+// that is held back without prices, whose rule can always be turned off here. Recommended picks
 // nothing, and neither does an example loadout ('example') or a bank that is not known
 // ('bankUnknown'): there the switch would change nothing on screen, and flipping it would still
 // take the rule from the boss's tables (review of the Wilderness work, finding 2).
+// Without prices the switch does change what an example shows, since the rule holds it back. One that is
+// not held back then has its rule off, and the switch is drawn there too: gone the moment it was used, it
+// would leave the rule off for every table of the boss, with no way back on that page.
 const RISK_SWITCH_WHY = Object.freeze([null, 'off', 'noPrices']);
-const hasRiskSwitch = (result) => result.mode === 'bank' && isRecord(result.risk) && RISK_SWITCH_WHY.includes(result.risk.why);
+function hasRiskSwitch(view) {
+  const { mode, risk } = view.result;
+  if (mode !== 'bank' || !isRecord(risk)) return false;
+  return RISK_SWITCH_WHY.includes(risk.why) || (risk.why === 'example' && lacksPrices(view));
+}
+
+// Whether a setup was built without prices: they are among the data that has not arrived, or the view
+// says why the character has none (noPrices).
+const lacksPrices = (view) => listOf(view.missing).includes('prices') || isRecord(view.noPrices);
 
 // The switch "Wilderness risk mode", pressed while the setup is picked for risk, with the lines
 // that say what it is set to mean beside it (RISK_SWITCH_NOTES). `notes`: those lines, drawn. Its
 // id keeps the keyboard focus on it once the view was shown again for the change.
 function riskSwitchOf(result, notes) {
   return html`<span class="setup-risk"><button type="button" class="setup-seg" id="setup-risk-switch" data-action="setup-risk" aria-pressed="${pressed(result.risk.on === true)}">${RISK_SWITCH}</button>${notes}</span>`;
+}
+
+// The box in the place of a setup that is held back; nothing for any other setup.
+function heldBackBox(result) {
+  if (!isRecord(result.withheld)) return '';
+  const text = result.withheld.why === 'not-downloaded' ? NOT_LOADED_TEXT : NO_CHECK_TEXT;
+  return html`<div class="note-box"><div>${text}</div><div>${WITHOUT_CHECK_TEXT}</div></div>`;
 }
 
 // ctx: the handler context of the view the setup is on (its api, reload). setup: the SetupView on
@@ -344,7 +369,7 @@ function riskSwitchOf(result, notes) {
 // for a setup without a Wilderness risk profile, nor for one that draws no switch (hasRiskSwitch).
 export async function toggleRiskMode(ctx, setup) {
   const id = setup?.activity?.id;
-  if (!isText(id) || !isRecord(setup.result) || !hasRiskSwitch(setup.result)) return;
+  if (!isText(id) || !isRecord(setup.result) || !hasRiskSwitch(setup)) return;
   const on = setup.result.risk.on === true;
   try {
     const settings = await ctx.api.settings.get();
@@ -357,8 +382,10 @@ export async function toggleRiskMode(ctx, setup) {
 
 // What the smoke steps of a seeded run must see on the page of a Wilderness setup (the Wilderness
 // plan, task 9): in "From my bank" the switch "Wilderness risk mode" and a line beside it (its
-// RISK_MODE, RISK_MODE_OFF or RISK_NO_PRICES), in "Recommended (wiki)" the loss of an alternative.
-// [mode, what is missing where it is not seen, selector], in that order.
+// RISK_MODE or RISK_MODE_OFF), in "Recommended (wiki)" the loss of an alternative.
+// [mode, what is missing where it is not seen, selector], in that order. They are the sights of a run
+// with prices. Without prices the setup is held back, with the switch, no line beside it and a box
+// (heldBackBox()), so a run that has none on purpose fails here until it is given sights of its own.
 export const SMOKE_RISK_SIGHTS = Object.freeze([
   Object.freeze(['bank', 'switch', '#setup-risk-switch']),
   Object.freeze(['bank', 'risk note', '.setup-risk .reason']),
@@ -743,7 +770,7 @@ export function setupPanel(view, state) {
   // Above the panel the lines are kept short: where a sentence comes from is a mark.
   const line = details ? reasonLine : quietReasonLine;
   const switchable = hasTaskSwitch(view, panelState);
-  const riskSwitch = hasRiskSwitch(result);
+  const riskSwitch = hasRiskSwitch(view);
   const notes = notesOf(view, panelState, line, switchable, riskSwitch);
   const bring = panelState.bring === true;
   // The wiki's rules of a death in the Wilderness, folded right below the notes above the panel.
@@ -755,9 +782,9 @@ export function setupPanel(view, state) {
     ${
       missing === ''
         ? ''
-        : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}. Parts of this setup are shown as the wiki writes them.</div>`
+        : html`<div class="note-box">Some wiki data is not downloaded yet: ${missing}.${isRecord(result.withheld) ? '' : ' Parts of this setup are shown as the wiki writes them.'}</div>`
     }
-    ${notes.above}${rules}
+    ${notes.above}${rules}${heldBackBox(result)}
     ${
       // What the task asks the player to bring, and GearScape's default list where the wiki has
       // no inventory, belong to both presentations: above the panel and after it, or in their

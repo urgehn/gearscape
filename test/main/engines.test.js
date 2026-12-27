@@ -3716,7 +3716,7 @@ describe('engines: the Wilderness rule', () => {
     expect((await engines.setup(id, ask(VETION))).result.risk).toMatchObject({ on: true, active: true });
   });
 
-  it('engines: a setup without the prices dataset says RISK_NO_PRICES and has no figure, with the switch off as well', async () => {
+  it('engines: a setup without the prices dataset is held back while the rule is on; with the switch off it says RISK_NO_PRICES and has no figure', async () => {
     const { engines, id, settings } = wilderness({ without: ['prices'] });
 
     const on = await engines.setup(id, ask(VETION));
@@ -3725,22 +3725,142 @@ describe('engines: the Wilderness rule', () => {
 
     expect(on.missing).toEqual(['prices']);
     const empty = { total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [] };
+    // Nothing is picked where nobody can check what a death would cost, in the setup, below it or in its strip.
+    expect(on.result).toMatchObject({ slots: {}, special: [], inventories: [], loadouts: [], checklist: null, withheld: { code: 'no-price-check', why: 'not-downloaded' } });
     expect(on.result.risk).toMatchObject({ ...PROFILE, active: false, why: 'noPrices', ...empty });
+    expect(codesOf(on.result.notes).filter((code) => RISK_CODE.test(code))).toEqual(['WILDERNESS_BOSS', 'RISK_CHECK_GAME', 'RISK_PVM_DEATH']);
+    expect(on.extras).toEqual([]);
+    expect(on.variants.map((variant) => variant.id)).toEqual(off.variants.map((variant) => variant.id));
+    for (const variant of on.variants) expect(variant, variant.label).toMatchObject({ coverage: null, filled: null, higher: null, listed: null, weapon: null });
+
+    expect(off.result).not.toHaveProperty('withheld');
     expect(off.result.risk).toMatchObject({ ...PROFILE, on: false, active: false, why: 'noPrices', ...empty });
-    expect(codesOf(on.result.notes)).toContain('RISK_NO_PRICES');
     expect(codesOf(off.result.notes)).toEqual(expect.arrayContaining(['RISK_MODE_OFF', 'RISK_NO_PRICES']));
-    for (const result of [on.result, off.result]) {
-      expect(codesOf(result.notes)).not.toContain('RISK_TOTAL');
-      expect(codesOf(result.notes)).not.toContain('RISK_MODE');
-      expect(Object.values(result.slots).filter((slot) => slot.pick?.risk !== undefined && slot.pick?.risk !== null)).toEqual([]);
-    }
-    // Without prices the rule does not run: the picks are those of a call without a profile.
+    expect(codesOf(off.result.notes)).not.toContain('RISK_TOTAL');
+    expect(codesOf(off.result.notes)).not.toContain('RISK_MODE');
+    expect(Object.values(off.result.slots).filter((slot) => slot.pick?.risk !== undefined && slot.pick?.risk !== null)).toEqual([]);
+    // With the switch off the rule does not run: the picks are those of a call without a profile.
     const [ctx, call] = lastBuilt();
     expect(ctx.prices).toBeNull();
     const { risk, ...plainCall } = call;
     const plain = realSetups.buildSetup(ctx, plainCall, 'bank');
-    for (const slot of Object.keys(plain.slots)) expect(pickOf(on.result, slot), slot).toBe(pickOf(plain, slot));
+    for (const slot of Object.keys(plain.slots)) expect(pickOf(off.result, slot), slot).toBe(pickOf(plain, slot));
     expect(await engines.selfCheck(id)).toEqual([]);
+  });
+
+  it('engines: the self check of a player whose prices are not there finds nothing, with the rule on at every place', async () => {
+    // The bosses of the fixtures fought in the Wilderness and the one behind it, both modes.
+    const bosses = wilderness({ without: ['prices'] });
+    expect(await bosses.engines.selfCheck(bosses.id)).toEqual([]);
+    const heldBack = () => vi.mocked(checkSetup).mock.calls.filter(([result]) => result.withheld !== undefined);
+    expect(new Set(heldBack().map(([, , call]) => call.activity.id))).toEqual(new Set(['boss:vetion', 'boss:calvarion', 'boss:callisto', 'boss:chaos-elemental', 'boss:crazy-archaeologist', 'boss:king-black-dragon']));
+    expect(heldBack().every(([result]) => result.mode === 'bank' && result.withheld.why === 'not-downloaded')).toBe(true);
+    // The bosses a task of Krystilia's counts for are done in the Wilderness, wherever they are else.
+    const task = world({ account: onTask('Greater demons', null, { master: 'Krystilia' }), without: ['prices'] });
+    vi.mocked(checkSetup).mockClear();
+    expect(await task.engines.selfCheck(task.id, { scope: 'task' })).toEqual([]);
+    const ofTask = new Set(heldBack().map(([, , call]) => call.activity.id));
+    expect(ofTask).toContain(GREATER_DEMONS);
+    expect([...ofTask].some((activityId) => activityId.startsWith('boss:'))).toBe(true);
+    // And with the bank not known, the setups say that and are not held back.
+    const noBank = wilderness({ account: fx.accountWith({}), without: ['prices'] });
+    vi.mocked(checkSetup).mockClear();
+    expect(await noBank.engines.selfCheck(noBank.id)).toEqual([]);
+    expect(heldBack()).toEqual([]);
+  });
+
+  it('engines: the setup comes when the prices have, the same as if they had been there', async () => {
+    const late = wilderness({ without: ['prices'] });
+    const view = await late.engines.setup(late.id, ask(VETION));
+    expect(view.result.withheld).toEqual({ code: 'no-price-check', why: 'not-downloaded' });
+
+    await late.renew('prices', wildernessValues().prices);
+    const usual = wilderness();
+    const { result, variants, extras, chosen, missing } = await usual.engines.setup(usual.id, ask(VETION));
+    const now = await late.engines.setup(late.id, ask(VETION));
+    expect(result.risk.active).toBe(true);
+    expect(now).toMatchObject({ missing: [] });
+    expect({ result: now.result, variants: now.variants, extras: now.extras, chosen: now.chosen, missing: now.missing }).toEqual({ result, variants, extras, chosen, missing });
+  });
+
+  // Where an item of the bank is needed. That is worked out behind the page: asked until it is there.
+  const needsAt = async ({ engines, id }, family) => {
+    for (;;) {
+      const { needs } = await engines.portfolio.item(id, family);
+      if (needs !== null) return needs.map((need) => need.activityId);
+      await new Promise((resolve) => { setImmediate(resolve); });
+    }
+  };
+
+  // The King Black Dragon is the one boss of the list whose way leads through the Wilderness.
+  const DRAGON = 'boss:king-black-dragon';
+
+  it('engines: Upgrades counts nothing for a place that is held back', async () => {
+    const claimed = (view) => new Set(view.groups.flatMap((group) => group.entries).flatMap((entry) => entry.at).map((at) => at.activityId));
+    const upgradesOf = async (options, more = {}) => {
+      const { engines, id, settings } = wilderness({ account: holding('early'), ...options });
+      settings.more = more;
+      return engines.upgrades(id);
+    };
+    const on = await upgradesOf({ without: ['prices'] });
+    const off = await upgradesOf({ without: ['prices'] }, { wildernessRiskOff: [DRAGON] });
+    const priced = await upgradesOf({});
+
+    expect(off.places).toBe(on.places + 1);
+    expect(priced.places).toBe(off.places);
+    expect(claimed(off)).toContain(DRAGON);
+    expect(claimed(on)).not.toContain(DRAGON);
+    // Whatever else is in the list is as it was.
+    expect([...claimed(on)]).toEqual([...claimed(off)].filter((activityId) => activityId !== DRAGON));
+  });
+
+  it('engines: no gear is needed at a place that is held back', async () => {
+    const needsWith = async (more) => {
+      const made = wilderness({ account: holding('mid'), without: ['prices'] });
+      made.settings.more = more;
+      return needsAt(made, 'abyssal whip');
+    };
+    const on = await needsWith({});
+    const off = await needsWith({ wildernessRiskOff: [DRAGON] });
+
+    expect(off).toContain(DRAGON);
+    expect(on.length).toBeGreaterThan(0);
+    expect(on).toEqual(off.filter((activityId) => activityId !== DRAGON));
+  });
+
+  it('engines: a place that was held back is among the needs once the prices have come, and newer prices work nothing out again', async () => {
+    const doing = { manual: { playstyle: { doing: ['king-black-dragon'], decisions: [], favourites: [], favouritesSeeded: true } } };
+    const made = wilderness({ account: holding('mid', doing), without: ['prices'] });
+    expect(await needsAt(made, 'abyssal whip')).not.toContain(DRAGON);
+
+    await made.renew('prices', wildernessValues().prices);
+    // While they are worked out again, the needs from before are the answer.
+    const stateNow = async () => (await made.engines.portfolio.view(made.id)).needs;
+    for (let state = await stateNow(); state !== 'ready'; state = await stateNow()) await new Promise((resolve) => { setImmediate(resolve); });
+    const needs = await needsAt(made, 'abyssal whip');
+    expect(needs).toContain(DRAGON);
+    expect(needs).toEqual(await needsAt(wilderness({ account: holding('mid', doing) }), 'abyssal whip'));
+
+    // Prices are new every few minutes, and where the gear is needed does not hang on them.
+    made.yieldImpl.mockClear();
+    await made.renew('prices');
+    expect(await stateNow()).toBe('ready');
+    expect(made.yieldImpl).not.toHaveBeenCalled();
+  });
+
+  it("engines: the wiki's general Slayer setup counts for nothing either while a task of Krystilia's holds it back", async () => {
+    const HELLHOUNDS = 'slayer:hellhounds';
+    // With every category the wiki knows: the slice of the monsters has no hellhounds.
+    const values = { ...datasetValues(), monsters: { ...datasetValues().monsters, categories: fx.categories() } };
+    const at = async (master, without) => {
+      const made = world({ account: onTask('Hellhounds', null, { master }), values, without });
+      const { places } = await made.engines.upgrades(made.id);
+      return { places, needed: (await needsAt(made, 'abyssal whip')).includes(HELLHOUNDS) };
+    };
+    const usual = await at('Duradel', ['prices']);
+    expect(usual.needed).toBe(true);
+    expect(await at('Krystilia', ['prices'])).toEqual({ places: usual.places - 1, needed: false });
+    expect(await at('Krystilia', [])).toEqual({ places: usual.places, needed: true });
   });
 
   it('engines: the shared build holds a death index', async () => {
@@ -4025,6 +4145,26 @@ describe('engines: the skills', () => {
     vi.mocked(buildSetup).mockClear();
     expect(await engines.selfCheck(id, { scope: 'task' })).toEqual([]);
     expect(buildSetup).not.toHaveBeenCalled();
+  });
+
+  it('engines: without prices the places in the Wilderness are held back, the others are there, and selfCheck reports nothing', async () => {
+    const { engines, id } = skilling({ without: ['prices'] });
+    const heldBack = [];
+    for (const activityId of PLACES) {
+      const { result, extras } = await engines.setup(id, ask(activityId));
+      if (result.withheld === undefined) {
+        expect(Object.values(result.slots).some((slot) => slot.pick !== null || slot.tool != null), activityId).toBe(true);
+        continue;
+      }
+      heldBack.push(activityId);
+      // Not even the tool, which is the one thing a skilling setup always brings.
+      expect(result, activityId).toMatchObject({ slots: {}, special: [], inventories: [], loadouts: [], checklist: null });
+      expect(extras, activityId).toEqual([]);
+    }
+    const inWilderness = fx.tables().skilling.places.filter((place) => place.wilderness).map((place) => place.id);
+    expect(inWilderness.length).toBeGreaterThan(0);
+    expect(heldBack).toEqual(inWilderness);
+    expect(await engines.selfCheck(id)).toEqual([]);
   });
 
   it('engines: chooseVariant stores the table of a place, and refuses an id that is none', async () => {

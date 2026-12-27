@@ -37,7 +37,7 @@ import { tripKind } from './trip.js';
 import { checkReason, reason, reasonSentence } from './reasons.js';
 import { altRisk, exampleLoadouts, recommendedSlots, showsRisk } from './recommended.js';
 import { requiredFor } from './required.js';
-import { ORDER_MARGIN, isWearable, keptOf, riskOf } from './risk.js';
+import { ORDER_MARGIN, isWearable, keptOf, riskOf, whyNoPrices, withheldFor } from './risk.js';
 import { AMMO_STACK, fillCandidates, selectSlots, slotCandidates } from './select.js';
 import { passedModest, pastFaults, pastParams } from './pastModest.js';
 import { piecesWithoutSet } from './setOfWeapon.js';
@@ -76,6 +76,10 @@ const RISK_ONLY = /^(?:RISK_|SKIP_RISK_)|^WILDERNESS_BOSS$/;
 const isText = (value) => typeof value === 'string' && value.trim() !== '';
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+// Whether the setup of a call is held back in this mode: → withheldFor() of risk.js, or null. That is
+// "From my bank" alone, since Recommended is the wiki's list and GearScape picks nothing there; and
+// only with a known bank, since a bank that is not known is said first.
+const heldBack = (ctx, call, mode) => (mode === 'bank' && ctx.ownership.bankKnown === true ? withheldFor(ctx, call) : null);
 // The risk profile of a call (riskProfile() of risk.js, the Wilderness plan's D4), or null.
 const profileOf = (call) => (isRecord(call?.risk) ? call.risk : null);
 const own = (record, key) => (isRecord(record) && typeof key === 'string' && Object.hasOwn(record, key) ? record[key] : undefined);
@@ -155,9 +159,13 @@ function taskFlags(ctx, variant, call) {
 // missingRequired: what the task asks of the setup and was not found, as requiredFor() reports
 // it for the variant: the blockers its setup shows. [] while the bank is unknown.
 // coverage, filled, higher, listed and weapon are null for an example loadout, which has no ranks, and
-// for every variant while the bank is unknown. weapon.wikiRow is null for a weapon the wiki's
-// list does not name; weapon.above names the listed weapon the bank holds below it, where it is worn
-// in that one's place (better.js). isDefault marks the one variant orderVariants() puts first.
+// for every variant while the bank is unknown or the setups are held back (withheldFor()).
+// weapon.wikiRow is null for a weapon the wiki's list does not name; weapon.above names the listed
+// weapon the bank holds below it, where it is worn in that one's place (better.js). isDefault marks
+// the one variant orderVariants() puts first.
+// Recommended reads the same summaries. So where the setups are held back it has the same lists, but it
+// opens as with a bank that is not known, on the table the wiki has first, and says nothing of a fit;
+// once the prices are there another table can be the one it opens on.
 export function summariseVariants(given, call) {
   const ctx = withSwaps(given, call?.activity);
   const bankKnown = ctx.ownership.bankKnown === true;
@@ -188,7 +196,7 @@ export function summariseVariants(given, call) {
       weapon: null,
       isDefault: false,
     };
-    if (variant.kind !== 'table' || !bankKnown) return summary;
+    if (variant.kind !== 'table' || !bankKnown || withheldFor(ctx, forVariant) !== null) return summary;
 
     const { slots, twoHanded } = selectSlots(ctx, forVariant, { explain: false, required });
     const picks = Object.fromEntries(WORN_SLOTS.map((slot) => [slot, slots[slot].pick]));
@@ -324,8 +332,10 @@ export function listsTaskOnly(ctx, variant) {
 // A "Void with switches" tab (call.tab of the kind switches, in bank mode with a known bank) draws
 // a wiki grid as its own first inventory, so below it stand the inventories of the page that fit
 // no gear table and belong to no loadout alone, as below a variant with an inventory of its own.
+// Below a setup that is held back (heldBack()) there is none: each says what of it the bank holds.
 export function otherInventories(given, call, mode, { carried = [], worn = [] } = {}) {
   const ctx = withSwaps(given, call.activity);
+  if (heldBack(ctx, call, mode) !== null) return [];
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
   const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
@@ -342,7 +352,7 @@ const switchesCall = (ctx, call, mode) => mode === 'bank' && ctx.ownership.bankK
 // the results are not those of the grids below the setup; [] for sound results.
 export function checkOtherInventories(results, given, call, mode, { carried = [], worn = [] } = {}) {
   const ctx = withSwaps(given, call.activity);
-  const grids = otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
+  const grids = heldBack(ctx, call, mode) !== null ? [] : otherGrids(call.activity, call.variant, { own: switchesCall(ctx, call, mode) });
   if (listOf(results).length !== grids.length) return [`${listOf(results).length} other inventories, the pages have ${grids.length}`];
   const forNone = { ...call, variant: null };
   const roles = roleBookOf(ctx, call, mode, { worn, carried });
@@ -470,14 +480,16 @@ function requiredNotes(required, selection) {
 // figure and every list is []: in Recommended mode ('recommended', which shows the loss of every
 // alternative instead), for an example loadout ('example') and while the bank is not known
 // ('bankUnknown'); and without prices or the death table ('noPrices', 'noTable', D28), whatever
-// the switch says.
-function riskOfSetup(ctx, call, mode, selection) {
+// the switch says. A setup that is held back says 'noPrices' too, an example loadout among them, so
+// that the panel draws the switch: turned off, it gives the setup.
+function riskOfSetup(ctx, call, mode, selection, withheld) {
   const profile = profileOf(call);
   if (profile === null) return null;
   const { zone, kept, limit, on } = profile;
   const empty = { zone, kept, limit, on, active: false, why: null, total: null, keptItems: [], lost: [], notCounted: [], gone: [], leftOut: [], requiredUnkept: [] };
   if (mode === 'recommended') return { ...empty, why: 'recommended' };
   if (ctx.ownership.bankKnown !== true) return { ...empty, why: 'bankUnknown' };
+  if (withheld !== null) return { ...empty, why: 'noPrices' };
   const summary = selection?.risk ?? null;
   if (summary === null) return { ...empty, why: 'example' };
   const entry = (each) => ({ ...each, to: Array.isArray(each.to) ? [...each.to] : null });
@@ -556,20 +568,24 @@ function goneWithoutPrices(ctx, selection) {
 //   prices, RISK_GONE_WORN of the form without a figure (figure false) after RISK_KEPT_RULE, where
 //   something worn or carried is lost for good: the death table alone says so (review of the
 //   Wilderness work, finding 10).
+//   A setup that is held back (withheld): RISK_CHECK_GAME and pvmNotes(), which are true whatever is
+//   worn. That there are no prices is said where the setup would stand, and what is kept or lost for
+//   good is said of a setup, and there is none.
 //   Recommended mode and an example loadout: RISK_KEPT_RULE, RISK_CHECK_GAME (W§7.4).
 //   The bank not known: nothing more; the setup is blocked.
-function riskNotes(ctx, call, risk, selection) {
+function riskNotes(ctx, call, risk, selection, withheld) {
   const { zone, kept, limit, on, why } = risk;
   const keptRule = reason('RISK_KEPT_RULE', { setting: kept });
   const checkGame = reason('RISK_CHECK_GAME');
   const pvm = pvmNotes(call, zone);
+  if (withheld !== null) return [checkGame, ...pvm];
   if (why === 'recommended' || why === 'example') return [keptRule, checkGame];
   if (why === 'bankUnknown') return [];
   if (why === 'noPrices' || why === 'noTable') {
     const gone = why === 'noPrices' ? goneWithoutPrices(ctx, selection) : [];
     return [
       ...(on ? [] : [reason('RISK_MODE_OFF')]),
-      ...(why === 'noPrices' ? [reason('RISK_NO_PRICES')] : []),
+      ...(why === 'noPrices' ? [reason('RISK_NO_PRICES', whyNoPrices(ctx) === 'not-downloaded' ? {} : { withheld: true })] : []),
       keptRule,
       ...(gone.length > 0 ? [reason('RISK_GONE_WORN', { items: gone, figure: false })] : []),
       checkGame,
@@ -641,7 +657,7 @@ function wildernessOnlyNote(activity) {
   return why === null ? null : reason('WILDERNESS_ONLY', { why });
 }
 
-function taskNotes(ctx, call, risk, selection) {
+function taskNotes(ctx, call, risk, selection, withheld) {
   const { activity, variant } = call;
   const notes = [];
   if (variant.source === GENERIC_SOURCE && activity.id === UNKNOWN_ACTIVITY) {
@@ -654,7 +670,7 @@ function taskNotes(ctx, call, risk, selection) {
   if (risk !== null) {
     const boss = taskSaid !== null ? null : bossZoneNote(activity, risk.zone);
     if (boss !== null) notes.push(boss);
-    notes.push(...riskNotes(ctx, call, risk, selection));
+    notes.push(...riskNotes(ctx, call, risk, selection, withheld));
   }
   const harmless = harmlessClass(ctx, variant, activity);
   if (harmless !== null) {
@@ -668,14 +684,16 @@ function taskNotes(ctx, call, risk, selection) {
 
 // tabbed: the notes of a set tab and of the tabs a table is offered with (tabNotes(),
 // offeredNotes()), which stand right after the notes of the rows of required items. inventories: the
-// InventoryResults of the setup, for what a skilling setup says of its own (skillNotes()).
-function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], inventories = []) {
+// InventoryResults of the setup, for what a skilling setup says of its own (skillNotes()). withheld: what
+// heldBack() says of the setup. Of one that is held back the notes speak as they do where nothing is
+// picked: of the place and the task, and of no item that is worn, included or left out.
+function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], inventories = [], withheld = null) {
   const { activity, variant } = call;
   const { ownership, conditionIndex } = ctx;
   const task = call.taskCtx ?? {};
   const bankKnown = ownership.bankKnown === true;
   const ofSkill = skillNotes(ctx, call, inventories, mode === 'bank' ? selection : null, mode === 'bank' && !bankKnown);
-  const notes = [...taskNotes(ctx, call, risk, selection), ...requiredNotes(required, selection), ...tabbed, ...ofSkill];
+  const notes = [...taskNotes(ctx, call, risk, selection, withheld), ...requiredNotes(required, selection), ...tabbed, ...ofSkill];
 
   for (const { condition, text, status } of requirementsOf(ctx, call)) {
     if (status !== 'met') notes.push(reason('VARIANT_REQUIRES', { requirement: text, status }, condition.sourceUrl));
@@ -686,8 +704,8 @@ function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], invent
   // A task set by hand has no name of its own: it is a task for this activity.
   const taskName = [task.taskName, task.category, activity.title].find(isText);
   // Recommended picks nothing, so its two notes say what is known of the task and nothing of
-  // items that are included or left out.
-  const wording = mode === 'recommended' ? { mode } : {};
+  // items that are included or left out. Nor does a setup that is held back.
+  const wording = mode === 'recommended' || withheld !== null ? { mode: 'recommended' } : {};
   if (task.only === true) {
     // A boss that is fought on no other time, whatever the lists hold: it is why there is no switch.
     notes.push(reason('TASK_ONLY'));
@@ -702,7 +720,7 @@ function notesOf(ctx, call, mode, selection, required, risk, tabbed = [], invent
   }
 
   // Recommended picks nothing to wear, so it has nothing to say of wearing it.
-  if (bankKnown && mode === 'bank') notes.push(reason('WEAR_NOT_CHECKED'));
+  if (bankKnown && mode === 'bank' && withheld === null) notes.push(reason('WEAR_NOT_CHECKED'));
   if (variant.multiStyle === true) notes.push(reason('MULTI_STYLE'));
 
   if (selection) {
@@ -945,7 +963,11 @@ function namingTabs(ctx, call, selection, tab) {
 //     risk: SetupRisk|null                  what a setup taken to the Wilderness risks
 //                                           (riskOfSetup()); null exactly for a call without a
 //                                           risk profile (W§7.9)
+//     withheld?: { code: 'no-price-check', why }  only on a setup that is held back (heldBack())
 //   }
+// A setup that is held back shows nothing to wear or pack: slots {}, special, loadouts and inventories [],
+// checklist null. What the task asks for stays, with whether the bank holds it (required, blockers), and so
+// do where the place is and the switch of the rule. No other setup has the field withheld.
 // With a risk profile a carried special-attack weapon of `special` also has `risk` and
 // `reasons` (select.js), Recommended's alternatives their `risk` (recommended.js) and an
 // inventory of bank mode its `risk` (inventory.js).
@@ -982,22 +1004,25 @@ export function buildSetup(given, call, mode) {
   const bankKnown = ownership.bankKnown === true;
   const required = requiredFor(ctx, call);
   const tab = tabOfCall(ctx, call, mode);
+  const withheld = heldBack(ctx, call, mode);
+  // Held back or not, a call with a risk profile has no set tab (D19).
+  if (withheld !== null && tab !== null) throw new RangeError('buildSetup: no set tab is built for a call with a risk profile');
   // A switches tab: the plan the call offers, read with the summaries of the call (D23, D24).
   const summaries = tab?.kind === 'switches' ? call.summaries ?? summariseVariants(ctx, call) : null;
   const plan = tab?.kind === 'switches' ? planOfCall(ctx, call, summaries) : null;
   const force = tab === null ? {} : { force: { setId: tab.setId, pieceFallback: true } };
-  const walked = mode === 'bank' && bankKnown && variant.kind === 'table' ? selectSlots(ctx, call, { explain: true, required, ...force }) : null;
+  const walked = mode === 'bank' && bankKnown && variant.kind === 'table' && withheld === null ? selectSlots(ctx, call, { explain: true, required, ...force }) : null;
   const selection = namingTabs(ctx, call, walked, tab);
   const special = selection?.special ?? [];
-  const risk = riskOfSetup(ctx, call, mode, selection);
+  const risk = riskOfSetup(ctx, call, mode, selection, withheld);
   // The stand-ins of its inventories come from what the setup wears and carries (5.1).
   const worn = wornIds(selection?.slots);
-  const roles = roleBookOf(ctx, call, mode, { worn, carried: special });
+  const roles = withheld === null ? roleBookOf(ctx, call, mode, { worn, carried: special }) : null;
   const ofVariant = (each) => annotateInventory(each, ctx, call, { mode, special, roles, trip: { required } });
   // A switches tab draws the plan's grid first, with the switches GearScape adds laid out in its 28
   // (D25, D26), then the base's own other inventories.
   const grid = plan === null ? null : planGrid(activity, plan);
-  const own = plan === null ? ownGrids(call, roles) : [];
+  const own = plan === null && withheld === null ? ownGrids(call, roles) : [];
   const inventories = plan === null ? own.map(ofVariant) : [
     annotateInventory(grid, ctx, call, { mode, special, roles, switches: { cells: voidSwitches(ctx, { ...call, summaries }, plan, roles, grid), worn } }),
     ...listOf(variant.inventories).filter((each) => each !== grid).map(ofVariant),
@@ -1022,13 +1047,14 @@ export function buildSetup(given, call, mode) {
     variantReason: variantReasonOf(ctx, call, mode, tab),
     slots: mode === 'recommended' ? recommendedSlots(ctx, call) : selection?.slots ?? {},
     special,
-    loadouts: exampleLoadouts(ctx, call),
+    loadouts: withheld === null ? exampleLoadouts(ctx, call) : [],
     inventories,
     required: requiredLines(ctx, call, { required }),
-    checklist: showsChecklist(activity, variant, { own: plan !== null || own.length > 0 }) ? genericChecklist(ctx, call) : null,
+    checklist: withheld === null && showsChecklist(activity, variant, { own: plan !== null || own.length > 0 }) ? genericChecklist(ctx, call) : null,
     blockers: [...(bankKnown || mode !== 'bank' ? [] : [reason('BANK_UNKNOWN')]), ...required.missing],
-    notes: notesOf(ctx, call, mode, selection, required, risk, tabbed, inventories),
+    notes: notesOf(ctx, call, mode, selection, required, risk, tabbed, inventories, withheld),
     risk,
+    ...(withheld === null ? {} : { withheld }),
   };
 }
 
@@ -1101,6 +1127,18 @@ export function checkSetup(result, given, call) {
   const fault = (where, what) => problems.push(`${where}: ${what}`);
   // Rules 1 to 9a are about the picks of bank mode. Recommended has rows, and no pick.
   const slots = result.mode === 'recommended' ? {} : result.slots ?? {};
+  // 0. A setup that is held back says why, and no other setup says it; it shows nothing to wear or pack,
+  // so that nobody walks into the Wilderness in what was not checked. `required` is no part of that: what
+  // the task asks the player to carry is still said, with how many of it the bank holds.
+  const held = heldBack(ctx, call, result.mode);
+  if (Object.hasOwn(result, 'withheld') !== (held !== null) || (held !== null && (result.withheld?.code !== held.code || result.withheld.why !== held.why))) {
+    fault('withheld', `says ${JSON.stringify(result.withheld ?? null)}, and should say ${JSON.stringify(held)}`);
+  }
+  if (held !== null) {
+    const shown = ['slots', 'special', 'inventories', 'loadouts'].filter((key) => Object.keys(result[key] ?? {}).length > 0);
+    if (result.checklist !== null && result.checklist !== undefined) shown.push('checklist');
+    if (shown.length > 0) fault('withheld', `the setup is held back, and it shows ${shown.join(', ')}`);
+  }
   if (result.mode === 'recommended') checkRecommended(result, ctx, variant, fault);
   const picked = Object.entries(slots)
     .filter(([, slot]) => slot.pick !== null && slot.pick !== undefined)
@@ -1477,14 +1515,15 @@ export function checkSetup(result, given, call) {
 
   // 16. GearScape's default list stands only where the setup shows no wiki inventory, its own
   // or another of the page, and there it does stand; never for a skilling boss. It is a list
-  // of its own kind: its heading says it is not the wiki's, and its lines are no cells.
+  // of its own kind: its heading says it is not the wiki's, and its lines are no cells. A setup that is
+  // held back shows neither (rule 0).
   const { checklist = null } = result;
   const packed = listOf(variant?.inventories).length + listOf(result.inventories).length;
   const below = otherGrids(call.activity, variant).length;
   if (checklist !== null && packed > 0) fault('checklist', 'rule 16: the default list stands next to a wiki inventory of the variant');
   else if (checklist !== null && below > 0) fault('checklist', 'rule 16: the default list stands above inventories of the wiki page');
   else if (checklist !== null && call.activity?.skilling === true) fault('checklist', 'rule 16: the default list stands in the setup of a skilling boss');
-  else if (checklist === null && showsChecklist(call.activity, variant, { own: isSwitchesResult(ctx, call, result) || listOf(result.inventories).length > 0 })) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
+  else if (checklist === null && held === null && showsChecklist(call.activity, variant, { own: isSwitchesResult(ctx, call, result) || listOf(result.inventories).length > 0 })) fault('checklist', 'rule 16: the setup has no wiki inventory and no default list');
   if (checklist !== null) problems.push(...checkChecklist(checklist, ctx, call).map((problem) => `checklist, rule 16, ${problem}`));
 
   // 9b. Nothing is said to fit a bank that is not known, and the note about the bank names
@@ -1538,16 +1577,16 @@ export function checkSetup(result, given, call) {
   // 10. Every wiki inventory of the variant: 28 slots in wiki order, and no count above what
   // is held. A worn item of an example loadout is marked only when it is held. A switches tab
   // draws the wiki grid of its plan first, with the switches laid out in it (rule 22 holds the
-  // layout), then the variant's own other inventories.
+  // layout), then the variant's own other inventories. A setup that is held back has none of them.
   const worn = result.mode === 'bank' ? wornIds(result.slots) : [];
   const switchesGrid = isSwitchesResult(ctx, call, result) ? gridOfPlan(ctx, call) : null;
   // The stand-ins of the inventories are held to the setup they stand below (the set alternative
   // plan, 5.1): the role book of what it wears and carries.
   const special = result.mode === 'bank' ? listOf(result.special) : [];
-  const roles = roleBookOf(ctx, call, result.mode, { worn, carried: special });
-  const grids = switchesGrid === null ? ownGrids(call, roles) : [switchesGrid, ...listOf(variant?.inventories).filter((each) => each !== switchesGrid)];
+  const roles = held === null ? roleBookOf(ctx, call, result.mode, { worn, carried: special }) : null;
+  const grids = held !== null ? [] : switchesGrid === null ? ownGrids(call, roles) : [switchesGrid, ...listOf(variant?.inventories).filter((each) => each !== switchesGrid)];
   const inventories = listOf(result.inventories);
-  if (inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
+  if (held === null && inventories.length !== grids.length) fault('inventories', `${inventories.length} inventories, the variant has ${grids.length}`);
   inventories.slice(0, grids.length).forEach((inventory, i) => {
     const laid = switchesGrid !== null && i === 0 ? { switches: { worn } } : {};
     problems.push(...checkInventory(inventory, grids[i], ctx, call, result.mode, { special, roles, trip: true, ...laid }).map((problem) => `inventory ${i + 1}, ${problem}`));
@@ -1777,7 +1816,9 @@ function checkSwitchesTab(result, ctx, call, book, fault) {
 //   or WILDERNESS_BOSS code stands anywhere. With risk, `why` is what the context and the mode
 //   make it, and RISK_TOTAL never stands without RISK_EXCLUDES and RISK_CHECK_GAME (9).
 //   Without a figure (why 'noPrices', 'noTable', 'recommended', 'example', 'bankUnknown', D28):
-//   no RISK_TOTAL, no total, no kept items, and no pick that says what it risks (6).
+//   no RISK_TOTAL, no total, no kept items, and no pick that says what it risks (6). On a setup that
+//   is held back (heldBack()) why is 'noPrices', an example loadout among them, and RISK_NO_PRICES,
+//   RISK_KEPT_RULE and RISK_GONE_WORN, which speak of a setup, do not stand (6).
 //   With the rule (active) invariants 1 to 10, the lines of 3 and 8 excusing an item of a slot a
 //   row of required items locks, over the limit and not kept, exactly when RISK_WEAPON_UNKEPT of
 //   the form required (or RISK_GONE_WORN) names it and no candidate of its slot is wearable and
@@ -1830,12 +1871,14 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   if (!isRecord(ctx.deathIndex)) line('table', 'the call has a risk profile, and there is no death table to read it with');
 
   const bankKnown = ownership.bankKnown === true;
+  const held = heldBack(ctx, call, result.mode) !== null;
   const expected = result.mode === 'recommended' ? 'recommended'
     : !bankKnown ? 'bankUnknown'
-      : call.variant?.kind !== 'table' ? 'example'
-        : !isRecord(ctx.deathIndex) ? 'noTable'
-          : ctx.prices === null || ctx.prices === undefined ? 'noPrices'
-            : profile.on === true ? null : 'off';
+      : held ? 'noPrices'
+        : call.variant?.kind !== 'table' ? 'example'
+          : !isRecord(ctx.deathIndex) ? 'noTable'
+            : ctx.prices === null || ctx.prices === undefined ? 'noPrices'
+              : profile.on === true ? null : 'off';
   if (risk.why !== expected) line(expected === 'noTable' || risk.why === 'noTable' ? 'table' : 'zone', `why is ${String(risk.why)}, and should be ${String(expected)}`);
   if (risk.active !== (expected === null)) line('zone', `active is ${String(risk.active)}, and the rule ${expected === null ? 'ran' : 'did not run'}`);
   // What a death to the monster does stands where something was picked or could have been: on a
@@ -1849,7 +1892,8 @@ function checkRisk(result, ctx, call, { reasons, required }, problems) {
   // Where nothing was picked, or neither prices nor the death table were there, no figure (D28).
   const picking = result.mode === 'bank' && bankKnown && call.variant?.kind === 'table';
   if (has('RISK_MODE_OFF') !== (picking && profile.on === false)) line('off', `RISK_MODE_OFF ${has('RISK_MODE_OFF') ? 'stands' : 'does not stand'}, and the switch is ${profile.on ? 'on' : 'off'}`);
-  if (has('RISK_NO_PRICES') !== (picking && expected === 'noPrices')) line(6, `RISK_NO_PRICES ${has('RISK_NO_PRICES') ? 'stands' : 'does not stand'}, and why is ${String(expected)}`);
+  if (held && has('RISK_KEPT_RULE')) line(6, 'RISK_KEPT_RULE stands, and the setup is held back');
+  if (has('RISK_NO_PRICES') !== (picking && !held && expected === 'noPrices')) line(6, `RISK_NO_PRICES ${has('RISK_NO_PRICES') ? 'stands' : 'does not stand'}, and why is ${String(expected)}`);
   if (has('RISK_MODE') !== (expected === null)) line(8, `RISK_MODE ${has('RISK_MODE') ? 'stands' : 'does not stand'}, and the rule ${expected === null ? 'ran' : 'did not run'}`);
   if (result.mode === 'recommended') checkRiskRows(result, ctx, call, line);
   if (expected !== null && expected !== 'off') {

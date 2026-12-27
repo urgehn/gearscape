@@ -1959,11 +1959,105 @@ describe('setupPanel (Wilderness)', () => {
     // The Fighter torso it wears is named lost for good by the death table, without a figure.
     expect(aboveOf(markup)).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_GONE_WORN', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(off, code))).join('')}</div>`);
     expect(markup).not.toContain('Not in that figure');
-    // With the switch on, the line that prices are missing stands beside it alone.
-    const on = wildernessSetupViewFor('vetion', { prices: false });
-    expect(controlsOf(drawDoll(on))).toContain(`${SWITCH(true)}${quiet(noteOf(on, 'RISK_NO_PRICES'))}</span>`);
     // Nothing is marked kept, and no slot says what it would cost.
-    expect(drawDoll(on)).not.toMatch(/doll-mark-kept|If it is not kept/);
+    expect(markup).not.toMatch(/doll-mark-kept|If it is not kept/);
+    // The setup is there, and nothing says it is held back.
+    expect(markup).toContain('<div class="doll-layout">');
+    expect(markup).not.toContain('turn off Wilderness risk mode');
+  });
+
+  // A setup without prices whose switch is on, held back for one of the three reasons.
+  const heldBack = (why, bossKey = 'vetion', options = {}) => {
+    const view = structuredClone(wildernessSetupViewFor(bossKey, { prices: false, ...options }));
+    expect(view.result.withheld).toEqual({ code: 'no-price-check', why: 'not-downloaded' });
+    view.result.withheld.why = why;
+    // Withheld prices are none that are missing.
+    if (why !== 'not-downloaded') view.missing = [];
+    return view;
+  };
+  const BOX = (text) => `<div class="note-box"><div>${text}</div><div>To see a setup without that check, turn off Wilderness risk mode.</div></div>`;
+  const NO_CHECK = 'There&#39;s no setup here, because GearScape can&#39;t check what you&#39;d lose without prices.';
+  const NOT_YET = 'The prices haven&#39;t loaded yet, so GearScape can&#39;t check what you&#39;d lose. The setup comes when they have.';
+
+  it('setupPanel: a setup that is held back has a box that says why where the setup would stand, and how to see one', () => {
+    // What a task asks the player to carry is said of a setup that is held back too: that of a task of Krystilia's.
+    const { required } = slayerSetupViewFor('Black Dragons', { master: 'Krystilia' }).result;
+    expect(required.length).toBeGreaterThan(0);
+    for (const [why, text] of [['hardcore', NO_CHECK], ['unknown', NO_CHECK], ['not-downloaded', NOT_YET], ['something new', NO_CHECK]]) {
+      const view = heldBack(why);
+      view.result.required = required;
+      for (const markup of [drawDoll(view), draw(view)]) {
+        expect(count(markup, BOX(text)), why).toBe(1);
+        expect(count(markup, 'turn off Wilderness risk mode'), why).toBe(1);
+        // Below the notes on the place, above whatever else the page says: what the task asks for, and why.
+        const at = markup.indexOf(BOX(text));
+        expect(at, why).toBeGreaterThan(markup.indexOf('Wilderness rules (1)'));
+        for (const later of ['Required for this task', '<div class="fold setup-why">']) expect(markup.indexOf(later), `${why}: ${later}`).toBeGreaterThan(at);
+        // No panel, no slot, no inventory, and no line that says what is worn or carried.
+        expect(markup, why).not.toMatch(/doll-layout|inv-grid|gear-slot|setup-carry|doll-mark|setup-key/);
+      }
+      // The words are those of a player: nothing of a connection, a download or a main save.
+      expect(text).not.toMatch(/connection|download|main save|market/i);
+    }
+  });
+
+  it('setupPanel: the switch stands on a setup that is held back, pressed and with no line beside it, and turns the rule off', async () => {
+    const view = heldBack('hardcore');
+    for (const markup of [drawDoll(view), draw(view)]) expect(controlsOf(markup)).toContain(`${SWITCH(true)}</span>`);
+    // The notes above say where the boss is and what the game keeps; none is about a setup.
+    expect(aboveOf(drawDoll(view))).toBe(`<div class="setup-notes">${['WILDERNESS_BOSS', 'RISK_CHECK_GAME'].map((code) => quiet(noteOf(view, code))).join('')}</div>`);
+
+    const api = { settings: { get: vi.fn(async () => ({ wildernessRiskOff: ['boss:callisto'] })), set: vi.fn(async () => ({})) } };
+    await toggleRiskMode(fakeContext(vi, { api }), view);
+    expect(api.settings.set.mock.calls).toEqual([[{ wildernessRiskOff: ['boss:callisto', 'boss:vetion'] }]]);
+    // An example loadout is held back as well, and there the switch gives it back.
+    const example = heldBack('unknown', 'calvarion', { variant: 'Low-Risk' });
+    expect(drawDoll(example)).toContain(BOX(NO_CHECK));
+    expect(controlsOf(drawDoll(example))).toContain(`${SWITCH(true)}</span>`);
+  });
+
+  it('setupPanel: at an example loadout without prices the switch stays once the rule is off, so that it can be turned on again', async () => {
+    const example = (options) => wildernessSetupViewFor('calvarion', { bank: 'late', variant: 'Low-Risk', ...options });
+    const presses = async (view) => {
+      const api = { settings: { get: vi.fn(async () => ({ wildernessRiskOff: ['boss:callisto', 'boss:calvarion'] })), set: vi.fn(async () => ({})) } };
+      await toggleRiskMode(fakeContext(vi, { api }), view);
+      return api.settings.set.mock.calls;
+    };
+    const late = example({ on: false, prices: false });
+    expect(late.result.risk).toMatchObject({ on: false, why: 'example' });
+    // Prices that are withheld are none that are missing: the view says so in a field of its own.
+    const withheld = { ...late, missing: [], noPrices: { market: 'hardcore' } };
+    for (const view of [late, withheld]) {
+      for (const markup of [drawDoll(view), draw(view)]) {
+        // Not pressed, and without a line: they speak of picks, and an example has none. The setup is there.
+        expect(controlsOf(markup)).toContain(`${SWITCH(false)}</span>`);
+        expect(markup).toMatch(/class="(?:inv-grid|inventory-grid)[ "]/);
+        expect(markup).not.toContain('turn off Wilderness risk mode');
+      }
+      expect(await presses(view)).toEqual([[{ wildernessRiskOff: ['boss:callisto'] }]]);
+    }
+    // With prices nothing is held back there, so the switch would change nothing on screen: none, on or off.
+    for (const view of [example(), example({ on: false }), { ...example({ on: false }), missing: ['item-index'], noPrices: null }]) {
+      for (const markup of [drawDoll(view), draw(view)]) expect(markup).not.toContain('setup-risk-switch');
+      expect(await presses(view)).toEqual([]);
+    }
+    // Nor in Recommended, which picks nothing with prices or without.
+    expect(drawDoll(example({ on: false, prices: false, mode: 'recommended' }))).not.toContain('setup-risk-switch');
+  });
+
+  it('setupPanel: the box of the missing data does not speak of parts of a setup that is held back', () => {
+    const parts = 'Parts of this setup are shown as the wiki writes them.';
+    const markup = drawDoll(heldBack('not-downloaded'));
+    expect(markup).toContain('<div class="note-box">Some wiki data is not downloaded yet: Grand Exchange prices.</div>');
+    expect(markup).not.toContain(parts);
+    // It does where the setup is there.
+    expect(drawDoll(wildernessSetupViewFor('vetion', { on: false, prices: false }))).toContain(`<div class="note-box">Some wiki data is not downloaded yet: Grand Exchange prices. ${parts}</div>`);
+  });
+
+  it('setupPanel: Recommended and a setup with prices have no such box', () => {
+    for (const view of [wildernessSetupViewFor('vetion'), wildernessSetupViewFor('vetion', { mode: 'recommended', prices: false }), setupView('bank'), setupView('bankUnknown')]) {
+      for (const markup of [drawDoll(view), draw(view)]) expect(markup).not.toMatch(/turn off Wilderness risk mode|check what you/);
+    }
   });
 
   it('setupPanel: the Carry block draws a carried item\'s risk line', () => {
@@ -2177,11 +2271,12 @@ function drawEverything() {
     slayerSetupViewFor('Cave Horrors'),
     slayerSetupViewFor('Banshees', { bank: 'edge', mode: 'recommended' }),
     slayerSample('blueDragonsVorkath').setup,
-    // Wilderness setups: the switch on and off, without prices, Recommended with the loss of
-    // every row, a special-attack weapon carried and others left in the bank, a Krystilia task.
+    // Wilderness setups: the switch on and off, the same without prices (with it on the setup is
+    // held back), Recommended with the loss of every row, a special-attack weapon carried and others left in the bank, a Krystilia task.
     wildernessSetupViewFor('vetion'),
     wildernessSetupViewFor('vetion', { on: false }),
     wildernessSetupViewFor('vetion', { on: false, prices: false }),
+    wildernessSetupViewFor('vetion', { prices: false }),
     wildernessSetupViewFor('vetion', { mode: 'recommended' }),
     wildernessSetupViewFor('chaos-elemental', { bank: 'late', variant: 'Melee' }),
     wildernessSetupViewFor('king-black-dragon', { kept: 0 }),

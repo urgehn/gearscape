@@ -1233,8 +1233,9 @@ const CATALOGUE = {
   // One note per cause that has items (review, finding 11).
   RISK_SPECIAL_LEFT: ['RULE', 'info', 'items cause', 'limit', specialLeft],
   RISK_WEAPON_UNKEPT: ['RULE', 'warn', 'item gp', 'role limit cheaper cheaperGp', weaponUnkept],
-  RISK_NO_PRICES: ['RULE', 'warn', '', '',
-    'Prices are not downloaded, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.'],
+  // withheld: the character has no prices, whatever is downloaded (the plan of the right market, B7).
+  RISK_NO_PRICES: ['RULE', 'warn', '', 'withheld', (params) =>
+    `${params.withheld === true ? 'There are no prices for this character' : 'Prices are not downloaded'}, so this setup could not be picked for risk. It is the setup GearScape picks anywhere else.`],
   // 6.2 Per-slot details
   RISK_KEPT: ['ESTIMATE', 'info', 'kept', 'gain metric over', riskKept],
   // also: some item of the setup is meant to be kept; without it (the switch off, or nothing over
