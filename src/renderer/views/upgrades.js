@@ -14,6 +14,8 @@ import { emptyState } from '../components/emptyState.js';
 import { staleChip } from '../components/freshnessChip.js';
 import { connectPointer } from '../components/getConnected.js';
 import { itemIcon } from '../components/itemIcon.js';
+import { MARKET_FIELDS, QUESTION_ACTIONS, closedMarket } from '../components/market/handlers.js';
+import { marketQuestion } from '../components/market/question.js';
 import { quietReasonLine, reasonText } from '../components/reasonLine.js';
 import { unlockNudge } from '../components/unlockNudge.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -22,8 +24,8 @@ import { BOSS_SETUP_ID, openBossPatch } from './bosses.js';
 import { nextGoalPatch } from './next.js';
 
 // What load() ties to the account the list came back for: the rows opened, how much of each group is
-// shown, and the rows whose every place is shown.
-const ACCOUNT_FIELDS = ['opened', 'shown', 'places', 'styles'];
+// shown, the rows whose every place is shown, and the question where the character plays.
+const ACCOUNT_FIELDS = ['opened', 'shown', 'places', 'styles', ...MARKET_FIELDS];
 // Without one of these two the main process has no table to look in, whatever the wiki has.
 const SETUP_SOURCES = ['gear-tables', 'equipment'];
 // How many places of an opened row are named before "Show all".
@@ -54,8 +56,8 @@ const COMBAT_STYLES = STYLE_FILTERS.map(([key]) => key);
 
 // The orders the list can be shown in: [key, label]. 'best' is the order the main process sends
 // (its weighted pick). The others reorder the entries within each group, so the groups and the
-// bands of "Worth saving for" stay. The price orders are not offered to an ironman, who buys
-// nothing and reads no price.
+// bands of "Worth saving for" stay. The price orders are not offered where the page has no price: to
+// an ironman, who buys nothing, and to a character that gets none (noPrices).
 const UPGRADE_SORTS = Object.freeze([
   Object.freeze(['best', 'Best picks']),
   Object.freeze(['setups', 'Most setups']),
@@ -63,9 +65,10 @@ const UPGRADE_SORTS = Object.freeze([
   Object.freeze(['perSetup', 'Price per setup']),
 ]);
 const PRICE_SORTS = ['price', 'perSetup'];
-const sortKeys = (ironman) => UPGRADE_SORTS.filter(([key]) => ironman !== true || !PRICE_SORTS.includes(key));
+const isBare = (view) => view?.ironman === true || (view?.noPrices ?? null) !== null;
+const sortKeys = (bare) => UPGRADE_SORTS.filter(([key]) => !bare || !PRICE_SORTS.includes(key));
 // The order in force: state.upgradeSort when it is one the account can use, else 'best'.
-const sortOf = (state, ironman) => (sortKeys(ironman).some(([key]) => key === state?.upgradeSort) ? state.upgradeSort : 'best');
+const sortOf = (state, bare) => (sortKeys(bare).some(([key]) => key === state?.upgradeSort) ? state.upgradeSort : 'best');
 
 // The slot an item is worn in, by the key of the list.
 const SLOT_LABELS = {
@@ -140,9 +143,9 @@ const placeCount = (entry) => records(entry.at).length;
 // The entries of a group in the order chosen; the main-process order for 'best'. Ties keep the
 // main-process order, so a re-sort never shuffles equals. 'price' and 'perSetup' put an entry of
 // no known price last. The counts and which entries belong to the group are unchanged; only order.
-function orderedEntries(group, state, ironman) {
+function orderedEntries(group, state, bare) {
   const entries = entriesOf(group);
-  const sort = sortOf(state, ironman);
+  const sort = sortOf(state, bare);
   if (sort === 'best') return entries;
   const rank = {
     setups: (entry) => -placeCount(entry),
@@ -154,10 +157,10 @@ function orderedEntries(group, state, ironman) {
     .sort((a, b) => rank(a.entry) - rank(b.entry) || a.i - b.i)
     .map((pair) => pair.entry);
 }
-const shownEntries = (state, group, ironman) => orderedEntries(group, state, ironman).slice(0, shownOf(state, group));
+const shownEntries = (state, group, bare) => orderedEntries(group, state, bare).slice(0, shownOf(state, group));
 
 // The entries on screen, and the one of them an id names (a data-item); null for one not on screen.
-const onScreen = (view, state) => groupsOf(view).flatMap((group) => shownEntries(state, group, view?.ironman === true));
+const onScreen = (view, state) => groupsOf(view).flatMap((group) => shownEntries(state, group, isBare(view)));
 const entryOf = (view, state, item) => (isDigits(item) ? onScreen(view, state).find((entry) => String(entry.id) === item) ?? null : null);
 const isOpen = (state, entry) => flagsOf(state, 'opened')[String(entry.id)] === true;
 const allPlaces = (state, entry) => flagsOf(state, 'places')[String(entry.id)] === true;
@@ -234,8 +237,8 @@ const groupName = (group) => (group.key === 'save' ? `${group.heading}, ${bandTi
 
 // The rows a group shows, and "Show more" where it holds more, named by the group for a reader that hears
 // the button alone.
-function rowsOf(group, state, ironman) {
-  const shown = shownEntries(state, group, ironman);
+function rowsOf(group, state, bare) {
+  const shown = shownEntries(state, group, bare);
   const id = groupId(group);
   return html`<div class="upgrade-rows">${shown.map((entry) => entryRow(entry, state))}</div>${
     entriesOf(group).length > shown.length
@@ -250,14 +253,14 @@ const card = (key, heading, n, content) => html`<section class="card upgrades-gr
 // The groups as cards, in the order the main process sends them. The bands of "Worth saving for" stand
 // in one card under quiet headings, so that no heading stands twice.
 function cards(view, state) {
-  const ironman = view.ironman === true;
+  const bare = isBare(view);
   const groups = groupsOf(view).filter((group) => entriesOf(group).length > 0);
   const bands = groups.filter((group) => group.key === 'save');
   return groups.map((group) => {
-    if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state, ironman));
+    if (group.key !== 'save') return card(group.key, group.heading, entriesOf(group).length, rowsOf(group, state, bare));
     if (group !== bands[0]) return '';
     const total = bands.reduce((sum, band) => sum + entriesOf(band).length, 0);
-    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>${bandTitle(band)}</div>${rowsOf(band, state, ironman)}</div>`));
+    return card('save', group.heading, total, bands.map((band) => html`<div class="upgrade-band roadmap-phase"><div class="upgrade-band-title"><span class="roadmap-dot" aria-hidden="true"></span>${bandTitle(band)}</div>${rowsOf(band, state, bare)}</div>`));
   });
 }
 
@@ -276,10 +279,10 @@ function noneOf(view, now) {
 // entry, as the style bar is, so an empty page carries no control. The order lives for the session.
 function sortBar(view, state) {
   if (!groupsOf(view).some((group) => entriesOf(group).length > 0)) return '';
-  const ironman = view.ironman === true;
-  const current = sortOf(state, ironman);
+  const bare = isBare(view);
+  const current = sortOf(state, bare);
   return html`<div class="upgrades-sort"><label class="upgrades-sort-label" for="upgrade-sort">Sort</label><select class="input-full input-inline" id="upgrade-sort" data-input="upgrade-sort">${
-    sortKeys(ironman).map(([key, label]) => html`<option value="${key}"${key === current ? html` selected` : ''}>${label}</option>`)
+    sortKeys(bare).map(([key, label]) => html`<option value="${key}"${key === current ? html` selected` : ''}>${label}</option>`)
   }</select></div>`;
 }
 
@@ -289,11 +292,12 @@ function listView(view, state) {
   const listed = groupsOf(filtered).some((group) => entriesOf(group).length > 0);
   return html`<div class="stack upgrades">
     ${notices(view)}
+    ${view.ironman === true ? '' : marketQuestion(view.noPrices, state)}
     ${bankChip(view.bank, state.now)}
     ${facts(view, state.now)}
     ${styleBar(view, state)}
     ${sortBar(view, state)}
-    ${listed && sortOf(state, view.ironman === true) === 'best' ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
+    ${listed && sortOf(state, isBare(view)) === 'best' ? html`<div class="upgrades-order">${quietReasonLine(view.order, state.now)}</div>` : ''}
     ${cards(filtered, state)}
     ${noneOf(view, state.now)}
     ${listedAll && !listed ? emptyState(NONE_FOR_STYLE_TITLE, NONE_FOR_STYLE_TEXT) : ''}
@@ -321,6 +325,9 @@ const view = {
   // The list is built from the wiki datasets, so it changes when those arrive; a sync tick is also
   // heard, so an open setup's live-gear glow tracks the account's worn and inventory items.
   reloadOn: ['data-status', 'sync-status'],
+
+  // What an entry of the navigation merges into the state: the question where the character plays is closed.
+  home: closedMarket,
 
   // Resolves to { upgrades: UpgradesView|null }, null while no account is active. The main process builds
   // the list when it is first asked for and keeps it until what it is made of changes. The list it answers
@@ -361,6 +368,8 @@ const view = {
   },
 
   actions: {
+    ...QUESTION_ACTIONS,
+
     // The head of a row opens it, and closes it again. Only a row on screen is taken. The head keeps the
     // keyboard focus, as it is written anew with its id.
     'upgrade-open'(ctx, dataset) {
@@ -420,8 +429,7 @@ const view = {
   // the rows opened; the order is a plain preference, so it is not cleared when the account changes.
   inputs: {
     'upgrade-sort'(ctx, value) {
-      const ironman = ctx.data?.upgrades?.ironman === true;
-      if (!sortKeys(ironman).some(([key]) => key === value)) return undefined;
+      if (!sortKeys(isBare(ctx.data?.upgrades)).some(([key]) => key === value)) return undefined;
       ctx.state.upgradeSort = value;
       return ctx.reload();
     },

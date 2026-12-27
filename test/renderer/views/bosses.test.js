@@ -184,6 +184,8 @@ describe('bosses view', () => {
       'boss-more',
       'travel-place',
       'travel-have',
+      'market-answer',
+      'market-open',
     ]);
     expect(Object.keys(bosses.inputs)).toEqual(['boss-tier', 'boss-no-kills', 'boss-search']);
     expect(bosses.smoke).toBeTypeOf('function');
@@ -383,9 +385,9 @@ describe('bosses view', () => {
     // may never have been loaded, or last for another account.
     it('bosses view: opens the boss a navigation named', async () => {
       const merged = (state, accountId, key) => Object.assign(state, openBossPatch(accountId, key));
-      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath', onTask: undefined, expanded: undefined, inventoryTab: undefined, travelOpen: undefined, asked: undefined });
+      expect(openBossPatch('a1', 'vorkath')).toEqual({ accountId: 'a1', open: 'vorkath' });
       // The fields it clears are written out, so that merging them takes the old values away.
-      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'asked', 'expanded', 'inventoryTab', 'onTask', 'open', 'travelOpen']);
+      expect(Object.keys(openBossPatch('a1', 'vorkath')).toSorted()).toEqual(['accountId', 'asked', 'expanded', 'inventoryTab', 'marketOpen', 'marketPick', 'marketProblem', 'onTask', 'open', 'travelOpen']);
 
       // The first time the view is loaded: the boss is open, and its setup is asked for.
       const api = fakeApi(bossList({ accountId: 'a1' }), setupView('bank'));

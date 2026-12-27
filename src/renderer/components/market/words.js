@@ -37,6 +37,7 @@ export const waitingText = (name) =>
 export const CHOOSE_YOURSELF = 'Choose it yourself';
 export const unsureText = (name) => `There are no prices, because GearScape doesn't know where ${nameOf(name)} plays.`;
 export const CHOOSE = 'Choose';
+export const noRatesText = (name) => `No gp rates, because GearScape doesn't know where ${nameOf(name)} plays.`;
 export const hardcoreText = (name) => `GearScape has no prices for Hardcore Worlds yet. Those of the main game would be wrong for ${nameOf(name)}.`;
 export const TO_ACCOUNT = 'Change where it plays';
 

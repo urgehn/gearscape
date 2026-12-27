@@ -51,12 +51,13 @@ import {
   testAccount,
   travelSample,
   upgradesSample,
+  upgradesViewFor,
   wildernessBossList,
   wildernessSetupViewFor,
 } from './samples.js';
 import { ASSISTANT_SAMPLES, ASSISTANT_STATES } from './geTradingAssistantSamples.js';
 import { ITEMS, tradingAnswer } from './geTradingSamples.js';
-import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, portfolioOf } from './portfolioSamples.js';
+import { PORTFOLIO_SAMPLES, PORTFOLIO_STATES, noPricesOf, portfolioOf } from './portfolioSamples.js';
 
 // The handlers renderer/index.js provides for every view. 'open-slayer' and 'dismiss-banner'
 // belong to the banner of a Slayer task change (the task of the Dashboard names the first of
@@ -105,6 +106,9 @@ function withTwoInventories() {
   view.result.inventories.push(second);
   return view;
 }
+
+// Why a character gets no prices: another market, and one nobody knows, which the page asks about.
+const ASKED = [noPricesOf('hardcore'), noPricesOf('unknown', { ask: 'unsure' })];
 
 // For each view: data sets that between them bring every part of its markup on screen.
 const SAMPLES = {
@@ -166,6 +170,8 @@ const SAMPLES = {
     // The list in its two other orders: under the tiers of the ladder, and by readiness.
     { list: bossList(), setup: null, sort: 'tier' },
     { list: bossList(), setup: null, sort: 'state' },
+    // For a character that gets no prices: why there are no gp rates, and the question where it plays.
+    ...ASKED.map((noPrices) => ({ list: bossList({ noPrices }), setup: null })),
     // One detail per setup the panel can show. The sample `hostile` is not among them: its
     // escaped text still reads " onerror=", which the check for handler attributes below would
     // take for one. The Bosses view and the panel each have an escaping test of their own. Of the
@@ -195,9 +201,12 @@ const SAMPLES = {
   ],
   // Every state of the page: no account, no bank, the list in each of its forms, nothing found and no
   // gear tables. Not `hostile`, for the reason given above. (The states below open rows and show more.)
-  upgrades: await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample)),
+  upgrades: [
+    ...(await Promise.all(UPGRADES_KINDS.filter((kind) => kind !== 'hostile').map(upgradesSample))),
+    ...(await Promise.all(ASKED.map(async (noPrices) => ({ upgrades: await upgradesViewFor({ gp: null }, { noPrices, pricesAt: null }) })))),
+  ],
   // The list in each of its states, and a page of each kind (the states below open them).
-  playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples()],
+  playstyle: [FRESH_INSTALL().playstyle, ...playstyleSamples(), ...ASKED.map((noPrices) => ({ view: { ...playstyleSamples()[0].view, noPrices } }))],
   // The dashboard with a watched item and with prices out of date, its two empty states, and what
   // stands in its place for a locked and an ironman account; the best trade, the recorded trades, one
   // item, the alerts and the introduction (the states below open them).
@@ -243,6 +252,8 @@ const STATES = [
   ...ASSISTANT_STATES,
   // The Bank view: an item that is open, what is typed into its forms, and a filter.
   ...PORTFOLIO_STATES,
+  // The question where the character plays, opened from the line that stands for the prices.
+  { marketOpen: true },
   { filter: 'no such item', rsn: 'Iron Tester', addError: 'network', dirDraft: 'D:\\x', refreshing: true },
   { dirDraft: 'runelite', dirRefused: true },
   { adding: 'Iron Tester', added: { id: 'rsn:iron tester', rsn: 'Iron Tester' } },

@@ -11,7 +11,7 @@ import { html } from '../../html.js';
 import { button } from '../trading/parts.js';
 import {
   ALWAYS_TEXTS, CHANGE, CHOOSE, CHOOSE_YOURSELF, DOUBT_TEXTS, FOLLOWS_TEXT, KEEP, LATER_TEXT, LISTED_TEXT, MARKET_NAMES, MOVED_TEXTS, NOT_SURE,
-  SAID_SO, TAKE_BACK, TO_ACCOUNT, WHEN_TEXTS, WHY_TEXT, hardcoreText, lostText, noticeText, playsOnText, titleText, unsureText, waitingText,
+  SAID_SO, TAKE_BACK, TO_ACCOUNT, WHEN_TEXTS, WHY_TEXT, hardcoreText, lostText, noRatesText, noticeText, playsOnText, titleText, unsureText, waitingText,
 } from './words.js';
 
 const isKnown = (market) => Object.hasOwn(MARKET_NAMES, market);
@@ -73,11 +73,20 @@ function reasonOf(view, state) {
   return questionBox(view, state);
 }
 
+const withNotice = (state, reason) => {
+  const notice = marketNotice(state);
+  return notice === '' && reason === '' ? '' : html`${notice}${reason}`;
+};
+
 // What a page says in place of its prices. view: the `noPrices` of its answer, null where it has them. → markup, '' where
 // there is nothing to say. After an answer the page has its prices, and only what came of it is said.
-export function marketQuestion(view, state = {}) {
-  const [notice, reason] = [marketNotice(state), (view ?? null) === null ? '' : reasonOf(view, state)];
-  return notice === '' && reason === '' ? '' : html`${notice}${reason}`;
+export const marketQuestion = (view, state = {}) => withNotice(state, (view ?? null) === null ? '' : reasonOf(view, state));
+
+// The same for a page that is about something else and has a gp rate here and there: a line of its own, which asks only when it
+// is told to.
+export function ratesQuestion(view, state = {}) {
+  const isAsking = (view ?? null) !== null && !isKnown(view.market) && state.marketOpen !== true;
+  return isAsking ? withNotice(state, line(noRatesText(view.name), opener(CHOOSE))) : marketQuestion(view, state);
 }
 
 // --- the line of the Account view -----------------------------------------------------------------
