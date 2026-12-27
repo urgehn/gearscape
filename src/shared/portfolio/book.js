@@ -15,6 +15,8 @@
 // first seen done, lastAt: when that last grew. begun: GearScape was watching when it began. inSlot: it stands in its slot as
 // far as is known. closedAt: when it was seen to have left it, else null. counted: 'auto', or what the player answered:
 // 'yes' counts it separately, 'no' leaves it out.
+// A running offer that is out of its slot and has no closedAt is one whose end was not seen: something else stood in its slot
+// since, and whether it was cancelled or filled further first, nobody knows (endOf).
 
 import { sellTax } from '../ge.js';
 import { isTaxExempt } from '../trading/exempt.js';
@@ -190,8 +192,14 @@ function follow(known, { listed, total, done, spent, state }, at) {
 
 const close = (known, at) => (known.inSlot ? { ...known, inSlot: false, closedAt: at } : known);
 
-// What becomes of an offer when something else stands in its slot: it is over, also where its end was not seen.
-const endOf = (known, at) => withFields(close(known, at), { state: known.state === 'running' ? 'cancelled' : known.state });
+// Whether the end of an offer was not seen: it was running when something else took its slot.
+const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' && !inSlot && closedAt === null;
+
+// What becomes of an offer when something else stands in its slot: it is over. One that had ended keeps the moment it left.
+// One that was running may have been cancelled, or have filled further first: its end was not seen, and it is not called
+// cancelled for it. It stays running, out of its slot and without a moment it left. That says just this, and nothing can
+// open it again, however soon the same order stands there (isWithin). The version before reads it as it is.
+const endOf = (known, at) => (known.state === 'running' ? withFields(known, { inSlot: false, closedAt: null }) : close(known, at));
 
 // When an offer counts, as cost.js has it: a purchase from when it was first seen, a sale once it last grew.
 const timeOf = ({ side, at, lastAt }) => (side === 'sell' ? lastAt : at);
@@ -315,18 +323,20 @@ const laterOf = (a, b) => (a === null || (b !== null && b > a) ? b : a);
 function joinOffers(own, other) {
   const further = other.done > own.done ? other : own;
   const first = other.at < own.at ? other : own;
+  const state = own.state === 'running' ? other.state : own.state;
   return withFields(own, {
     listed: further.listed,
     total: further.total,
     done: further.done,
     spent: further.spent,
     tax: further.tax,
-    state: own.state === 'running' ? other.state : own.state,
+    state,
     at: first.at,
     lastAt: Math.max(own.lastAt, other.lastAt),
     begun: first.begun,
     inSlot: own.inSlot && other.inSlot,
-    closedAt: laterOf(own.closedAt, other.closedAt),
+    // Where one book saw something else take the slot, the offer is not one that may come back, whatever the other saw.
+    closedAt: state === 'running' && (isEndUnseen(own) || isEndUnseen(other)) ? null : laterOf(own.closedAt, other.closedAt),
     counted: own.counted === 'auto' ? other.counted : own.counted,
   });
 }
