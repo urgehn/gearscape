@@ -18,3 +18,7 @@ export const HARDCORE_OPENED = Date.UTC(2026, 10, 4, 11);
 // Hardcore Worlds before the opening. That must not make a Hardcore character a main, so the line lies a day before it. A
 // main whose only proof is of that last day is settled by where it is seen, as any other character is.
 export const SURELY_BEFORE = HARDCORE_OPENED - 24 * 60 * 60_000;
+
+// By how much the clock of the computer may differ from the time a server gives before it is taken for wrong (main/clock.js),
+// and so by how much a time it wrote down may lie past the present, or before the time written down ahead of it.
+export const CLOCK_SLACK_MS = 10 * 60_000;

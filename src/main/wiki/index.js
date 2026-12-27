@@ -78,8 +78,9 @@ export const DATASETS = {
   },
   prices: {
     ttlMs: 5 * MINUTE_MS,
-    // parseLatest throws on an answer with too few prices, which keeps the last good copy.
-    load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`)),
+    // parseLatest throws on an answer with too few prices, which keeps the last good copy. noStore: the one copy on disk is
+    // that of cache.js, and an answer that is sure to come from the server also tells the app what time it is (http.js).
+    load: async (http) => parseLatest(await http.getJson(`${PRICES_BASE}/latest`, { noStore: true })),
     // A copy without the times of the trades (cached before the trading assistant) is fetched again.
     current: isCurrentPrices,
   },

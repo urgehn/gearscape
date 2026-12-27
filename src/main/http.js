@@ -37,6 +37,18 @@ function headerDate(value) {
   return Number.isFinite(time) ? time : null;
 }
 
+// For how many seconds a cache on the way may have kept an answer that still tells the time.
+const FRESH_SECONDS = 60;
+
+// When the server sent this answer, by its own clock, or null where the answer is no witness of the present: it may come from
+// a cache, of this computer (every request without no-store) or on the way (Age), or anybody may have sent it (no https).
+function serverTimeOf(url, init, response) {
+  if (init.cache !== 'no-store' || !/^https:/i.test(url)) return null;
+  const age = response.headers.get('age');
+  if (age !== null && !(/^\d+$/.test(age) && Number(age) <= FRESH_SECONDS)) return null;
+  return headerDate(response.headers.get('date'));
+}
+
 // For how many ms an answer asks to be left alone: Retry-After as a whole number of seconds, or
 // as a date. A date is held against the time the answer itself gives (Date), since our clock can
 // be off, and against our clock where it gives none. Never below 0. null where the header is
@@ -86,7 +98,9 @@ function createLimiter(max) {
   });
 }
 
-export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, maxConcurrent = 2 } = {}) {
+// onServerTime(ms): told when the server sent an answer, by the server's own clock, for each answer that shows what time it is
+// now (serverTimeOf). One that throws fails no request.
+export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, maxConcurrent = 2, onServerTime = null } = {}) {
   if (typeof fetchImpl !== 'function') {
     throw new TypeError('createHttp: fetchImpl must be a function');
   }
@@ -114,6 +128,16 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     }
   }
 
+  function tellTime(url, init, response) {
+    if (onServerTime === null) return;
+    try {
+      const sentAt = serverTimeOf(url, init, response);
+      if (sentAt !== null) onServerTime(sentAt);
+    } catch {
+      // The answer is what was asked for. The time only comes with it, where it has one.
+    }
+  }
+
   async function exchange(url, init, signal, readBody) {
     let response;
     try {
@@ -121,6 +145,7 @@ export function createHttp({ fetchImpl, userAgent: agent, timeoutMs = 20000, max
     } catch (cause) {
       throw unreachable(url, cause);
     }
+    tellTime(url, init, response);
     if (!response.ok) {
       throw new HttpError(`${hostOf(url)} answered HTTP ${response.status}`, {
         url,

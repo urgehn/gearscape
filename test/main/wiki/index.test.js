@@ -1221,7 +1221,7 @@ describe('DATASETS', () => {
     const prices = await DATASETS.prices.load(http);
     expect(Object.keys(prices)).toHaveLength(1000);
     expect(prices[1]).toEqual({ high: 800, low: 700, highTime: 1, lowTime: 2 });
-    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`, { noStore: true });
   });
 
   it.each([
@@ -1251,7 +1251,7 @@ describe('DATASETS', () => {
     expect(await datasets.get('prices')).toEqual(good);
     await settle();
 
-    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+    expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`, { noStore: true });
     expect(cache.set).not.toHaveBeenCalled();
     expect(cache.files.get('prices')).toEqual(good);
     expect(datasets.status().find((entry) => entry.name === 'prices')).toEqual({
@@ -1284,7 +1284,7 @@ describe('DATASETS', () => {
       const { datasets, http } = start({ prices: young }, () => new Promise(() => {}));
 
       expect(await datasets.get('prices')).toEqual(young);
-      expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`);
+      expect(http.getJson).toHaveBeenCalledExactlyOnceWith(`${PRICES_BASE}/latest`, { noStore: true });
       expect(priceStatus(datasets)).toMatchObject({ fetchedAt: T0 - MINUTE, stale: true });
     });
 
@@ -1328,7 +1328,7 @@ describe('DATASETS', () => {
       await beside.datasets.get('prices');
       expect(await beside.datasets.get('mapping')).toEqual(mapping);
       await settle();
-      expect(beside.http.getJson.mock.calls).toEqual([[`${PRICES_BASE}/latest`]]);
+      expect(beside.http.getJson.mock.calls).toEqual([[`${PRICES_BASE}/latest`, { noStore: true }]]);
       expect(http.getJson).not.toHaveBeenCalled();
       expect(cache.set).not.toHaveBeenCalled();
     });
@@ -1454,7 +1454,9 @@ describe('createDatasets: memory-only datasets', () => {
   // Chromium keeps answers on disk as well, in a cache of its own under the app's one: a request
   // has to say no-store, or what is held in memory here is written there. The latest prices and the
   // mapping are stored by the app itself and are asked for as before.
-  it('are asked for with no-store, as the price history of an item is, and the others are not', async () => {
+  // The latest prices as well: their one copy on disk is that of the app itself, and an answer sure to come from the server
+  // tells the time (main/clock.js).
+  it('are asked for with no-store, as the latest prices and the price history of an item are', async () => {
     const sent = new Map();
     const fetchImpl = vi.fn(async (url, init) => {
       sent.set(url.slice(PRICES_BASE.length + 1).split('?')[0], init.cache);
@@ -1466,7 +1468,7 @@ describe('createDatasets: memory-only datasets', () => {
     await datasets.refresh();
     await createTimeseriesCache({ http }).get(4151, '24h').catch(() => {});
 
-    expect(Object.fromEntries(sent)).toEqual({ mapping: undefined, latest: undefined, '5m': 'no-store', '1h': 'no-store', timeseries: 'no-store' });
+    expect(Object.fromEntries(sent)).toEqual({ mapping: undefined, latest: 'no-store', '5m': 'no-store', '1h': 'no-store', timeseries: 'no-store' });
     // The fetch the clients are given in a normal run hands on what they asked for.
     expect(readFileSync(path.join(WIKI_DIR, '../index.js'), 'utf8')).toMatch(/net\.fetch\(url, \{ \.\.\.init,/);
   });

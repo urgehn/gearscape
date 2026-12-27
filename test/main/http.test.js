@@ -210,6 +210,61 @@ describe('getJson', () => {
     expect(seen).toEqual([Date.UTC(2026, 11, 25, 16, 11, 15)]);
   });
 
+  // main/clock.js learns the time from this. An answer may come out of a cache, which can be months old and still say when it
+  // was sent. So only an answer that was asked for past every cache on the computer tells the time.
+  describe('onServerTime', () => {
+    const DATE = 'Fri, 25 Dec 2026 16:11:15 GMT';
+    const SENT = Date.UTC(2026, 11, 25, 16, 11, 15);
+    // What is told of one answer with these headers, asked for with `ask`.
+    async function told(headers, ask = (http) => http.getJson(LATEST, { noStore: true }), options = {}) {
+      const onServerTime = vi.fn();
+      const { fetchImpl } = answering({ headers, ...options });
+      const http = createHttp({ fetchImpl, userAgent: UA, onServerTime });
+      await ask(http).catch(() => {});
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      return onServerTime.mock.calls;
+    }
+
+    it('is told when the server sent an answer that no cache on the computer can have given', async () => {
+      expect(await told({ date: DATE })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, (http) => http.ask(LATEST, { noStore: true }, async () => 1))).toEqual([[SENT]]);
+    });
+
+    it('is told nothing of an answer that may be an old one', async () => {
+      expect(await told({ date: DATE }, (http) => http.getJson(LATEST))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.getText(LATEST))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.ask(LATEST, {}, async () => 1))).toEqual([]);
+    });
+
+    it('is told nothing where a cache on the way kept the answer for more than a minute', async () => {
+      for (const age of ['0', '59', '60']) expect(await told({ date: DATE, age }), age).toEqual([[SENT]]);
+      for (const age of ['61', '86400', '-1', 'old', '']) expect(await told({ date: DATE, age }), age).toEqual([]);
+    });
+
+    it('is told nothing over a connection that anybody can answer', async () => {
+      expect(await told({ date: DATE }, (http) => http.getJson(LATEST.replace('https:', 'http:'), { noStore: true }))).toEqual([]);
+      expect(await told({ date: DATE }, (http) => http.getJson('no address', { noStore: true }))).toEqual([]);
+    });
+
+    it('is told of an answer that refuses too, since its time is as good', async () => {
+      expect(await told({ date: DATE }, undefined, { status: 429 })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, undefined, { status: 503 })).toEqual([[SENT]]);
+      expect(await told({ date: DATE }, undefined, { contentType: 'text/html', body: HTML_PAGE })).toEqual([[SENT]]);
+    });
+
+    it('is told nothing where the answer says no time that can be read', async () => {
+      for (const headers of [{}, { date: 'soon' }, { date: '2026-12-25T16:11:15Z' }, { date: '1' }]) expect(await told(headers), JSON.stringify(headers)).toEqual([]);
+    });
+
+    it('fails no request, whatever it does and whatever the answer looks like', async () => {
+      const { fetchImpl } = answering({ headers: { date: DATE }, body: '[1]' });
+      const onServerTime = () => { throw new Error('no clock'); };
+      await expect(createHttp({ fetchImpl, userAgent: UA, onServerTime }).getJson(LATEST, { noStore: true })).resolves.toEqual([1]);
+      const bare = createHttp({ fetchImpl: async () => ({ ok: true, status: 200 }), userAgent: UA, onServerTime: vi.fn() });
+      await expect(bare.ask(LATEST, { noStore: true }, async () => 'read')).resolves.toBe('read');
+    });
+  });
+
   it('keeps an answer out of the browser cache on disk when asked to', async () => {
     const { fetchImpl } = answering();
     const http = createHttp({ fetchImpl, userAgent: UA });
