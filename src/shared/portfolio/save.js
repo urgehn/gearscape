@@ -81,7 +81,7 @@ export function sameSave(known, reading, before) {
   return { own, isTold, known: own === null ? known : remembered(known, reading, own) };
 }
 
-function remembered(known, reading, own) {
+export function remembered(known, reading, own) {
   const { xp, day } = reading;
   if (!own) return known === null ? null : learn(known, { other: xp, otherDay: day });
   // Less than was thought: then that was the other save, which would be taken for the account again if it were forgotten here.

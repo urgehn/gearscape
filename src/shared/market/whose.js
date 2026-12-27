@@ -1,0 +1,119 @@
+// Whose save a snapshot of the exporter shows, and so whether anything of it may enter the account. A League, another
+// character and a player who had the name before all write to the file of one name. Three things tell them apart: RuneLite's
+// settings say which account a name means and whether that is certain, the list of worlds says of what kind the world is, and
+// experience never falls within a save (portfolio/save.js).
+//
+// The answer is a take, a refusal or a hold. A take is the account's own save. A refusal is another save for certain, or the
+// file of nobody. A hold is what cannot be told yet: it stays out like a refusal, nothing is learned from it, and the player
+// can be asked about it. Where a doubt is left it is held, and not taken. The first of these lines that fits decides:
+//
+//    1. The name is an old one, of no account: refused.
+//    2. More than one number carries the name, or none does: held.
+//    3. The world is of another mode: refused. What it showed is kept as the other save, unless another account may be
+//       meant by the name: then it may be that one's, and nothing is learned.
+//    4. The character is known for one of the main game, and the world is a Hardcore one: refused.
+//    5. The name is sure and the world is listed: taken, whatever the experience. The world rules out another mode, and the
+//       number another player.
+//    6. Another account may be meant by the name: held.
+//    7. It shows no experience where some is remembered: held, unless it has shown none for long. The first moment after a
+//       login shows none.
+//    8. The world is listed, and nothing is remembered or no experience shown: taken.
+//    9. The world is listed: taken where sameSave() calls it the account's own and it goes on from what is remembered, else
+//       held. The hiscores are not heard: they tell the main game from another mode, and the world has done that.
+//   10. The world is not listed and the hiscores were not asked yet: held.
+//   11. The world is not listed and it shows no experience: held.
+//   12. The world is not listed and nothing is remembered: taken where the hiscores say it is the account's own, else held.
+//   13. The world is not listed: taken or refused as the hiscores say. Where they do not decide, what is remembered does:
+//       refused where sameSave() calls it another save, taken where it goes on from what is remembered, else held.
+//
+// A snapshot goes on from what is remembered where it has nothing less, in all or in a single skill, and does not follow on
+// one that was not the account's own.
+//
+// Pure: the names, the worlds and what is remembered are the caller's.
+
+import { lacksSkill, ownSaveFrom, remembered, sameSave } from '../portfolio/save.js';
+
+const take = (memory, isTold = false) => ({ use: 'take', why: null, isTold, memory });
+const refuse = (why, memory, isTold = false) => ({ use: 'refuse', why, isTold, memory });
+// Nobody decided a hold, so nobody told it either.
+const hold = (why, memory) => ({ use: 'hold', why, isTold: false, memory });
+
+// Whether the snapshot has less than is remembered, in all or in a single skill. Then the two are not of one save, however
+// long ago the other one was seen. A lower total says that some skill fell, also where the snapshot names none.
+const hasLess = (memory, { xp, skills }) => memory !== null && (xp < memory.xp || lacksSkill(memory.skills, skills));
+
+// What is remembered once the snapshot is the account's own. One without experience says nothing. One with less than was
+// remembered shows that this was drawn from another save, and it is kept as that one.
+function asOwn(memory, snapshot) {
+  if (snapshot.xp === null) return memory;
+  if (!hasLess(memory, snapshot)) return remembered(memory, snapshot, true);
+  const own = ownSaveFrom(memory, snapshot);
+  // With more in all and less in a skill, the total that was remembered lies below the account, and sameSave() looks for the
+  // other save above it. One that is remembered above the account can still be told from it, and stays.
+  const isOtherAbove = snapshot.xp >= memory.xp && memory.other !== null && memory.other > snapshot.xp;
+  return isOtherAbove ? { ...own, other: memory.other, otherDay: memory.otherDay } : own;
+}
+
+// What is remembered once the snapshot is another save for certain: its experience, by which it is known again. One without
+// experience must not wipe what was seen of that save before.
+const asOther = (memory, snapshot) => (snapshot.xp === null ? memory : remembered(memory, snapshot, false));
+
+// name: { ids, isSure, isOld, hasRival }. ids: the accounts the name may mean. isSure: RuneLite's settings give it to this one
+//   alone, and were saved late enough to know. isOld: no account carries it any more. hasRival: another account may be meant.
+// listed: what the list of worlds says of the world at that time: 'ordinary', 'hardcore', 'other', or null where it is not on
+//   the list. Anything else is not listed either.
+// isRefused: the world is a Hardcore one and the character is known to play in the main game.
+// snapshot: { at, day, xp, skills }, when it was taken and what it shows, as sameSave() reads it. xp is null where it shows
+//   none, and so is anything that is no number. skills is null where it names none, also where they are left out.
+// memory: what is remembered of the account's own save, { xp, day, skills, other, otherDay } (save.js), or null.
+// hiscores: { xp, skills, at }, what they gave for the account and when, or null. wasAsked: whether they were asked, answered
+//   or not.
+// before: whether the snapshot this one follows on in the same sitting was the account's own: true or false. Anything else
+//   says that it follows on none.
+// isLongWithout: the sitting has shown no experience for so long that none is to be waited for.
+// → { use: 'take' | 'refuse' | 'hold',
+//     why: null for a take, else 'old-name', 'two-names', 'other-mode', 'hardcore-on-main', 'no-experience', 'experience',
+//       'first-sight' or 'not-asked',
+//     isTold: whether the hiscores decided it,
+//     memory: what is remembered from here on, the same object where nothing was learned }.
+export function whoseIs({ name, listed, isRefused, snapshot: shown, memory, hiscores, wasAsked, before, isLongWithout }) {
+  const isListed = listed === 'ordinary' || listed === 'hardcore';
+  // Experience that is no number must never become what is remembered: every snapshot after it would be held against it.
+  // Skills that are left out are skills that are not named.
+  const snapshot = { ...shown, xp: Number.isFinite(shown.xp) ? shown.xp : null, skills: shown.skills ?? null };
+  const hasNone = snapshot.xp === null;
+  const follows = before === true || before === false ? before : null;
+  const byExperience = (heard) => sameSave(memory, { ...snapshot, hiscores: heard }, follows);
+  // Whether it goes on from what is remembered. sameSave() forgets the account after 60 days, so that a wrong answer does not
+  // keep it out for good, and asks neither of these then. Here the player can say so, and the doubt is held however long ago.
+  const goesOn = () => !hasLess(memory, snapshot) && follows !== false;
+
+  if (name.isOld) return refuse('old-name', memory);
+  if (name.ids.length !== 1) return hold('two-names', memory);
+  if (listed === 'other') return refuse('other-mode', name.hasRival ? memory : asOther(memory, snapshot));
+  if (isRefused) return refuse('hardcore-on-main', memory);
+  if (name.isSure && isListed) return take(asOwn(memory, snapshot));
+  if (name.hasRival) return hold('two-names', memory);
+  if (hasNone && memory !== null && !isLongWithout) return hold('no-experience', memory);
+
+  if (isListed) {
+    if (memory === null || hasNone) return take(asOwn(memory, snapshot));
+    const { own, known } = byExperience(null);
+    return own === true && goesOn() ? take(known) : hold('experience', memory);
+  }
+
+  if (!wasAsked) return hold('not-asked', memory);
+  if (hasNone) return hold('no-experience', memory);
+  if (memory === null) {
+    // With nothing remembered sameSave() takes the first save it sees for the account. Here only the hiscores begin one, so
+    // that a League does not. One they cannot tell from the account still does.
+    const { own, isTold, known } = byExperience(hiscores);
+    return own === true && isTold ? take(known, true) : hold('first-sight', memory);
+  }
+  const heard = byExperience(hiscores);
+  const { own, isTold, known } = heard.own === null ? byExperience(null) : heard;
+  if (own !== true) return refuse('experience', known, isTold);
+  // The hiscores may call less than is remembered the account's own: then that was drawn from another save. Without their
+  // word it is held. sameSave() would take it from their total alone, and for an account it has forgotten.
+  return isTold || goesOn() ? take(known, isTold) : hold('experience', memory);
+}
