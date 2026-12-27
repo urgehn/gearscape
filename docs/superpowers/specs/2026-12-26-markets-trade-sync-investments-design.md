@@ -372,6 +372,7 @@ Recording comes first, because what is not noted now can never be made up later.
 - Mobile and offline trades have not been tracked in a test with the real game.
 - What "Modify offer" does to the running totals, how long slots look empty after a login, whether an offer that ended while logged out reaches RuneLite's history, and whether the gp of a sale is before tax.
 - A logged-in client is never automated. These can only be settled by a person who plays, by the plan in `2026-12-27-real-client-test.md`.
+- What a transfer does to offers. A character that GearScape first sees in the main game counts as a main from the start, with everything that is on record or stands in its slots. Did it come from Hardcore Worlds before that, those purchases stand in the wrong market until the player says that it moved. Where GearScape knew the character on Hardcore Worlds, an offer that could be of either market is unknown.
 - A League played wholly while GearScape was closed, on another computer or under a name without a number, is not noticed.
 - Where Death's Office lies on the map, and that it lies within one region. Its place was worked out from a published map and not checked in the game. No rule hangs on it (5.2), and the test with a real client has a step for it.
 
