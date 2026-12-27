@@ -8,6 +8,8 @@ import {
   fetchHiscores,
   probeMode,
   experienceOf,
+  tableOfMarket,
+  isListedThere,
 } from '../../../src/main/sync/hiscores.js';
 
 const fixture = JSON.parse(
@@ -35,13 +37,22 @@ function httpByTable(answers) {
 }
 
 describe('HISCORE_TABLES and hiscoresUrl', () => {
-  it('lists the four tables the app reads', () => {
+  it('lists the five tables the app reads', () => {
     expect(HISCORE_TABLES).toEqual({
       main: 'hiscore_oldschool',
       ironman: 'hiscore_oldschool_ironman',
       hardcore: 'hiscore_oldschool_hardcore_ironman',
       ultimate: 'hiscore_oldschool_ultimate',
+      hardcoreWorlds: 'hiscore_oldschool_hardcore_mains',
     });
+    expect(Object.isFrozen(HISCORE_TABLES)).toBe(true);
+  });
+
+  // "hardcore" is a mode of ironman. The worlds of that name have a table of their own.
+  it('the table of Hardcore Worlds is not the one of hardcore ironmen', () => {
+    expect(HISCORE_TABLES.hardcoreWorlds).not.toBe(HISCORE_TABLES.hardcore);
+    expect(hiscoresUrl('Test Main', 'hardcoreWorlds')).toBe(`${BASE}/m=hiscore_oldschool_hardcore_mains/index_lite.json?player=Test%20Main`);
+    expect(hiscoresUrl('Test Main', 'hardcore')).toContain('/m=hiscore_oldschool_hardcore_ironman/');
   });
 
   it('builds the main-table URL by default', () => {
@@ -307,8 +318,128 @@ describe('hiscores through the real HTTP client', () => {
   });
 });
 
+describe('fetchHiscores, by table', () => {
+  it('asks the table it is told, and the main one unless told', async () => {
+    const asked = async (...table) => {
+      const http = { getJson: vi.fn().mockResolvedValue(fixture) };
+      const partial = await fetchHiscores(http, 'Test Main', NOW, ...table);
+      expect(partial.sections.skills).toEqual({ value: parseHiscores(fixture).skills, at: NOW, source: 'hiscores' });
+      return http.getJson.mock.calls.map(([url]) => url);
+    };
+    expect(await asked()).toEqual([hiscoresUrl('Test Main', 'main')]);
+    expect(await asked('main')).toEqual([hiscoresUrl('Test Main', 'main')]);
+    expect(await asked('hardcoreWorlds')).toEqual([hiscoresUrl('Test Main', 'hardcoreWorlds')]);
+  });
+
+  it('gives null for a name the table does not know, whichever table', async () => {
+    const http = httpByTable({ hiscore_oldschool_hardcore_mains: statusError(404), hiscore_oldschool: fixture });
+    expect(await fetchHiscores(http, 'Test Main', NOW, 'hardcoreWorlds')).toBeNull();
+    expect(await fetchHiscores(http, 'Test Main', NOW)).not.toBeNull();
+  });
+
+  it('asks nothing of a table it does not know', async () => {
+    const http = { getJson: vi.fn().mockResolvedValue(fixture) };
+    await expect(fetchHiscores(http, 'Test Main', NOW, 'seasonal')).rejects.toThrow(RangeError);
+    expect(http.getJson).not.toHaveBeenCalled();
+  });
+});
+
+describe('tableOfMarket', () => {
+  it('is the table of Hardcore Worlds for that market, and the main one for every other', () => {
+    expect(tableOfMarket('hardcore')).toBe('hardcoreWorlds');
+    expect(tableOfMarket('main')).toBe('main');
+    expect(tableOfMarket('unknown')).toBe('main');
+    // What is no market at all is asked for as before this version.
+    for (const odd of [undefined, null, '', 'other', 'hardcoreWorlds', 'Hardcore', 7]) expect(tableOfMarket(odd), String(odd)).toBe('main');
+    // Each answer names a table that can be asked.
+    for (const market of ['main', 'hardcore', 'unknown']) expect(Object.hasOwn(HISCORE_TABLES, tableOfMarket(market))).toBe(true);
+  });
+});
+
+describe('isListedThere', () => {
+  const M = 1_000_000;
+  // What a table or a snapshot says of a character: that in all, and of each skill.
+  const xp = (total, skills = {}) => ({ xp: total, skills });
+
+  it('is true where the table of Hardcore Worlds gives the total the snapshot has, 100,000 up or down', () => {
+    expect(isListedThere(xp(2 * M), null, xp(2 * M))).toBe(true);
+    expect(isListedThere(xp(2 * M), null, xp(2_099_999))).toBe(true);
+    expect(isListedThere(xp(2 * M), null, xp(2_100_000))).toBe(true);
+    expect(isListedThere(xp(2 * M), null, xp(2_100_001))).toBe(false);
+    expect(isListedThere(xp(2_099_999), null, xp(2 * M))).toBe(true);
+    expect(isListedThere(xp(2_100_000), null, xp(2 * M))).toBe(true);
+    expect(isListedThere(xp(2_100_001), null, xp(2 * M))).toBe(false);
+  });
+
+  it('is false where one skill both of them name is more than 100,000 off', () => {
+    const there = xp(2 * M, { attack: M, strength: M });
+    expect(isListedThere(there, null, xp(2 * M, { attack: M, strength: M }))).toBe(true);
+    expect(isListedThere(there, null, xp(2 * M, { attack: 1_100_000, strength: 900_000 }))).toBe(true);
+    expect(isListedThere(there, null, xp(2 * M, { attack: 1_100_001, strength: 899_999 }))).toBe(false);
+    expect(isListedThere(there, null, xp(2 * M, { attack: 899_999, strength: 1_100_001 }))).toBe(false);
+    // A skill only one of them names says nothing, and neither does a snapshot that names none.
+    expect(isListedThere(there, null, xp(2 * M, { magic: 5 * M }))).toBe(true);
+    expect(isListedThere(xp(2 * M, { magic: 5 * M }), null, xp(2 * M, { attack: M }))).toBe(true);
+    expect(isListedThere(there, null, { xp: 2 * M, skills: null })).toBe(true);
+  });
+
+  // A name is one character on each table. Where the main table knows it with more than a new character has, nobody can say
+  // from the hiscores which of the two is played.
+  it('is false where the main table knows the name with more than a new character has', () => {
+    expect(isListedThere(xp(2 * M), xp(5000), xp(2 * M))).toBe(false);
+    expect(isListedThere(xp(2 * M), xp(2 * M), xp(2 * M))).toBe(false);
+    expect(isListedThere(xp(2 * M), xp(1155), xp(2 * M))).toBe(false);
+    // 1,154 is what a character starts with, all of it in Hitpoints.
+    expect(isListedThere(xp(2 * M), xp(1154, { hitpoints: 1154 }), xp(2 * M))).toBe(true);
+    expect(isListedThere(xp(2 * M), xp(0), xp(2 * M))).toBe(true);
+    expect(isListedThere(xp(2 * M), null, xp(2 * M))).toBe(true);
+  });
+
+  it('is false where the table does not know the name, or one of them gives no total', () => {
+    expect(isListedThere(null, null, xp(2 * M))).toBe(false);
+    expect(isListedThere(undefined, null, xp(2 * M))).toBe(false);
+    expect(isListedThere(xp(2 * M), null, null)).toBe(false);
+    expect(isListedThere(xp(2 * M), null, undefined)).toBe(false);
+    for (const none of [null, undefined, Number.NaN, '2000000', -1]) {
+      expect(isListedThere(xp(none), null, xp(2 * M)), String(none)).toBe(false);
+      expect(isListedThere(xp(2 * M), null, xp(none)), String(none)).toBe(false);
+    }
+    // A total below nothing is none, however near the other one is.
+    expect(isListedThere(xp(-1), null, xp(50_000))).toBe(false);
+    expect(isListedThere(xp(50_000), null, xp(-1))).toBe(false);
+    expect(isListedThere(xp(50_000), xp(-1), xp(50_000))).toBe(false);
+    // A skill given as less than nothing says nothing, like one that is not named.
+    expect(isListedThere(xp(2 * M, { attack: -1 }), null, xp(2 * M, { attack: 500_000 }))).toBe(true);
+    // A main table that answered without a total says nothing of how much it knows: not listed for sure.
+    expect(isListedThere(xp(2 * M), xp(null), xp(2 * M))).toBe(false);
+    expect(isListedThere(xp(2 * M), {}, xp(2 * M))).toBe(false);
+  });
+
+  it('takes what experienceOf() makes of an answer', async () => {
+    const there = experienceOf(await fetchHiscores({ getJson: async () => fixture }, 'Test Main', NOW, 'hardcoreWorlds'));
+    expect(isListedThere(there, null, { xp: there.xp + 50_000, skills: there.skills })).toBe(true);
+    expect(isListedThere(there, null, { xp: there.xp + 150_000, skills: there.skills })).toBe(false);
+  });
+});
+
 describe('probeMode', () => {
   const notFound = statusError(404);
+
+  // Which market a character plays in is never a mode of the account.
+  it('never looks for a mode in the table of a market', async () => {
+    const http = httpByTable({
+      hiscore_oldschool_ultimate: notFound,
+      hiscore_oldschool_hardcore_ironman: notFound,
+      hiscore_oldschool_ironman: notFound,
+      hiscore_oldschool_hardcore_mains: fixture,
+    });
+    await expect(probeMode(http, 'Test Main')).resolves.toBe('main');
+    expect(http.getJson.mock.calls.map(([url]) => url)).toEqual([
+      hiscoresUrl('Test Main', 'ultimate'),
+      hiscoresUrl('Test Main', 'hardcore'),
+      hiscoresUrl('Test Main', 'ironman'),
+    ]);
+  });
 
   it('reports ultimate after one request when the ultimate table knows the player', async () => {
     const http = httpByTable({ hiscore_oldschool_ultimate: fixture });
