@@ -207,6 +207,21 @@ function joinSpans(own, other) {
   return joined;
 }
 
+// Whether the clock was wrong at that time, or at any time of a span.
+export const isClockOff = ({ clockOff }, from, until = from) => (clockOff ?? []).some(({ after, by }) => from <= by && until >= after);
+
+// pairs: [[rest id, first id], ...], the two records of each offer that a change of market cut in two.
+export function noteCuts(file, pairs) {
+  const cuts = joinPairs(file.cuts, pairs);
+  return cuts === file.cuts ? file : { ...file, cuts };
+}
+
+// span: { after, by }, by the clock of the computer, in which that clock was known to be wrong.
+export function noteClockOff(file, span) {
+  const clockOff = joinSpans(file.clockOff, [span]);
+  return clockOff === file.clockOff ? file : { ...file, clockOff };
+}
+
 // The save with more experience, seen or not as that one was. With as much in both, the one of the account stands.
 function moreExperienced(own, other) {
   const isOther = other.save !== null && (own.save === null || other.save.xp > own.save.xp);

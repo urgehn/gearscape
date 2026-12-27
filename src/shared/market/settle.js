@@ -23,6 +23,7 @@
 // Pure: a file is never changed in place, every time and every id is the caller's, and where nothing changed the same file
 // comes back.
 
+import { isClockOff } from './file.js';
 import { isMarket } from './markets.js';
 import { wasHardcore } from './worlds.js';
 
@@ -326,6 +327,19 @@ export function undo(file, eventId, { now, newId }) {
   const taken = { id: newId(), kind: 'undo', span: between(now, now), undone: false, was: null };
   const events = [...file.events.slice(0, -1), { ...newest, undone: true }, taken];
   return { file: { ...file, ...newest.was, events }, error: null };
+}
+
+// --- what else is known of a period ---------------------------------------------------------------
+
+// The exchange had been watched for ten minutes in that period at that time, so an offer that was there before it would have
+// been seen (records.js). It is written down once, and anew where the time that stands there tells nothing: one from before the
+// period, or of a wrong clock. Nothing is written for a period that is not the present one any more.
+export function noteWatched(file, periodId, at) {
+  const present = presentOf(file);
+  if (present?.id !== periodId) return file;
+  const tellsNothing = (time) => time === null || time < present.from.by || isClockOff(file, time);
+  if (tellsNothing(at) || !tellsNothing(present.watchedAt)) return file;
+  return { ...file, periods: withPresent(file, { watchedAt: at }) };
 }
 
 // --- one record -----------------------------------------------------------------------------------

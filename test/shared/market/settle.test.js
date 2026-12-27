@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { answer as told, note, readNotes } from '../../../src/shared/exchange/notes.js';
 import { cleanMarket, emptyMarket, marketNow } from '../../../src/shared/market/file.js';
 import { HARDCORE_OPENED } from '../../../src/shared/market/markets.js';
-import { answer, doubtOf, earlierHardcore, sayOfRecord, settle, settleByHistory, undo } from '../../../src/shared/market/settle.js';
+import { answer, doubtOf, earlierHardcore, noteWatched, sayOfRecord, settle, settleByHistory, undo } from '../../../src/shared/market/settle.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -1290,6 +1290,38 @@ describe('what the player says of one record', () => {
     const after = saying(file, record, 'p1');
     expect(after.periods).toBe(file.periods);
     expect(after.events).toBe(file.events);
+  });
+});
+
+describe('that the exchange was watched for ten minutes', () => {
+  const MOVED = () => LEFT();
+  const here = (file) => file.periods.at(-1);
+
+  it('is written down once, in the present period alone', () => {
+    const file = MOVED();
+    const at = GAP.by + 10 * MIN;
+    const once = noteWatched(file, here(file).id, at);
+    expect(once).toEqual({ ...file, periods: [file.periods[0], { ...here(file), watchedAt: at }] });
+    expect(noteWatched(once, here(file).id, at + HOUR)).toBe(once);
+    // The one the watch began in has ended meanwhile, or there never was one.
+    expect(noteWatched(file, file.periods[0].id, at)).toBe(file);
+    expect(noteWatched(file, 'gone', at)).toBe(file);
+    expect(noteWatched(market(), 'p1', at)).toEqual(market());
+  });
+
+  // A time from before the period says nothing of it (records.js), and a time of a wrong clock says nothing at all.
+  it('is written anew where the time that stands there tells nothing, and not at a time that would not', () => {
+    const file = MOVED();
+    const { id } = here(file);
+    const at = GAP.by + 10 * MIN;
+    expect(noteWatched(file, id, GAP.by - 1)).toBe(file);
+    expect(here(noteWatched(file, id, GAP.by)).watchedAt).toBe(GAP.by);
+    const early = { ...file, periods: [file.periods[0], { ...here(file), watchedAt: GAP.by - 1 }] };
+    expect(here(noteWatched(early, id, at)).watchedAt).toBe(at);
+    const wrong = { ...noteWatched(file, id, at), clockOff: [{ after: at - MIN, by: at }] };
+    expect(noteWatched(wrong, id, at)).toBe(wrong);
+    expect(here(noteWatched(wrong, id, at + 1)).watchedAt).toBe(at + 1);
+    expect(here(noteWatched({ ...file, clockOff: wrong.clockOff }, id, at)).watchedAt).toBeNull();
   });
 });
 

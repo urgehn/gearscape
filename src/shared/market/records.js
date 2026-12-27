@@ -25,7 +25,7 @@
 // ledger are never changed in place, and every time is the caller's.
 
 import { dayOf, isDay, timeOfDay } from '../portfolio/days.js';
-import { marketNow } from './file.js';
+import { isClockOff, marketNow } from './file.js';
 import { isMarket } from './markets.js';
 
 // By how much an offer that a word is about may have been seen before the one that stands for it now.
@@ -170,7 +170,7 @@ function canHold({ from, to }, [begin, until]) {
 // book: as for wordFinder().
 function readerOf(file, book) {
   const stretches = stretchesOf(file);
-  const isOff = (from, until) => (file.clockOff ?? []).some(({ after, by }) => from <= by && until >= after);
+  const isOff = (from, until) => isClockOff(file, from, until);
   // Of each stretch, whether it began at a time nobody knows, since a wrong clock wrote that down.
   const isLoose = stretches.map(({ from }) => isOff(from.after ?? -Infinity, from.by));
   // And since when the exchange had been watched in it. A time from before its first sight was told by a wrong clock as well.
@@ -267,8 +267,8 @@ function shortOf(text) {
 }
 
 // A short text that is another one wherever the file gives the character, or a record of the same book, another market, for
-// the keys of what is worked out from them. It hangs on the periods, their markets and the words about periods. It does not
-// hang on what grows or what is left out: that would throw the list of Upgrades away every ten minutes, and at each "Leave
+// the keys of what is worked out from them. It hangs on the periods, their markets, the words about periods, and on which
+// records are one offer. It does not hang on what grows or what is left out: that would throw the list of Upgrades away every ten minutes, and at each "Leave
 // out". Nor does it hang on what a word is about: with the book, that is asked of a word alone whose record is gone, and
 // nothing writes such a word anew.
 // Where everything the file covers is of one market no time is asked for. So neither a wrong clock nor that the exchange was
@@ -279,5 +279,5 @@ export function stampOf(file) {
     [id, market, from.after, from.by, to?.after, to?.by, isOneMarket ? null : watchedAt]);
   const words = Object.entries(file.records).filter(([, { period }]) => period !== undefined).map(([id, { period }]) => [id, period]);
   const clockOff = isOneMarket ? [] : (file.clockOff ?? []).map(({ after, by }) => [after, by]);
-  return `${marketNow(file)} ${shortOf(JSON.stringify([periods, words, clockOff]))}`;
+  return `${marketNow(file)} ${shortOf(JSON.stringify([periods, words, clockOff, file.cuts ?? []]))}`;
 }

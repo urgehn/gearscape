@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MARKET_VERSION, cleanMarket, contradicts, emptyMarket, hidesLoss, isWholeMarket, joinMarkets, marketNow, oneCharacter,
+  MARKET_VERSION, cleanMarket, contradicts, emptyMarket, hidesLoss, isClockOff, isWholeMarket, joinMarkets, marketNow, noteClockOff, noteCuts,
+  oneCharacter,
 } from '../../../src/shared/market/file.js';
 
 const MIN = 60_000;
@@ -820,5 +821,42 @@ describe('whether two memories can be of one character', () => {
     expect(oneCharacter(memory(60, 40, 200), memory(61, 40, 150))).toBe(false);
     expect(oneCharacter(memory(60, 40, 150), memory(61, 40, 200))).toBe(true);
     expect(oneCharacter(memory(60, 40, null), memory(61, 40, 200))).toBe(true);
+  });
+});
+
+describe('two records that are one offer', () => {
+  it('are written down once, and the same file comes back where there is nothing new', () => {
+    const file = market();
+    const one = noteCuts(file, [['b', 'a']]);
+    expect(one).toEqual({ ...file, cuts: [['b', 'a']] });
+    expect(noteCuts(one, [['b', 'a'], ['c', 'b']]).cuts).toEqual([['b', 'a'], ['c', 'b']]);
+    for (const nothing of [[], [['b', 'a']]]) expect(noteCuts(one, nothing)).toBe(one);
+    expect(cleanMarket(JSON.parse(JSON.stringify(one)))).toEqual({ value: one, dropped: 0 });
+  });
+});
+
+describe('the times at which the clock was wrong', () => {
+  const SPAN = { after: T, by: T + HOUR };
+
+  it('are written down as one where they touch, and the same file comes back where they are there already', () => {
+    const file = market();
+    const one = noteClockOff(file, SPAN);
+    expect(one).toEqual({ ...file, clockOff: [SPAN] });
+    expect(noteClockOff(one, SPAN)).toBe(one);
+    expect(noteClockOff(one, { after: T + 1, by: T + 2 })).toBe(one);
+    const longer = noteClockOff(one, { after: T + HOUR, by: T + 2 * HOUR });
+    expect(longer.clockOff).toEqual([{ after: T, by: T + 2 * HOUR }]);
+    expect(noteClockOff(longer, { after: T + DAY, by: T + DAY }).clockOff).toEqual([{ after: T, by: T + 2 * HOUR }, { after: T + DAY, by: T + DAY }]);
+    expect(cleanMarket(JSON.parse(JSON.stringify(longer)))).toEqual({ value: longer, dropped: 0 });
+  });
+
+  it('touch a time that lies in one of them, on its ends too, and a span that reaches into it', () => {
+    const file = noteClockOff(market(), SPAN);
+    for (const time of [SPAN.after, SPAN.by]) expect(isClockOff(file, time)).toBe(true);
+    for (const time of [SPAN.after - 1, SPAN.by + 1]) expect(isClockOff(file, time)).toBe(false);
+    expect(isClockOff(file, T - DAY, T)).toBe(true);
+    expect(isClockOff(file, T - DAY, T - 1)).toBe(false);
+    expect(isClockOff(file, T - DAY, T + DAY)).toBe(true);
+    expect(isClockOff(market(), T)).toBe(false);
   });
 });

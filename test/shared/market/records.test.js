@@ -842,6 +842,8 @@ describe('stampOf', () => {
       'a word that it is not known': { records: { ...FULL.records, r1: { ...r1, period: null } } },
       'one more word': { records: { ...FULL.records, r4: r1 } },
       'one word less': { records: withoutR1 },
+      'two records that are one offer': { cuts: [['r6', 'r5']] },
+      'two others that are': { cuts: [['r7', 'r5']] },
       'the same word about another record': { records: { ...withoutR1, r5: r1 } },
     };
     const stamps = Object.entries(other).map(([what, fields]) => [what, stampWith(fields)]);
