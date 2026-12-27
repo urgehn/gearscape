@@ -16,3 +16,11 @@ describe('the markets', () => {
     expect(new Date(HARDCORE_OPENED).toISOString()).toBe('2026-11-04T11:00:00.000Z');
   });
 });
+
+describe('the line for what is surely from before the opening', () => {
+  it('lies a day before it', async () => {
+    const { HARDCORE_OPENED, SURELY_BEFORE } = await import('../../../src/shared/market/markets.js');
+    expect(SURELY_BEFORE).toBe(Date.UTC(2026, 10, 3, 11));
+    expect(HARDCORE_OPENED - SURELY_BEFORE).toBe(24 * 60 * 60_000);
+  });
+});

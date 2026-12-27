@@ -2,8 +2,12 @@
 // (<runelite dir>/profiles2/$rsprofile--1.properties).
 // Only the keys on the allow-list below are unescaped or kept in memory; every other line of
 // the file is skipped unread. Nothing from the file is logged, cached or sent anywhere.
+// The history of Grand Exchange trades is on that list for one question only: whether its oldest
+// trade is from before Hardcore Worlds opened. It is answered while the file is read, and the
+// answer is all that is kept of the history.
 
 import fs from 'node:fs/promises';
+import { SURELY_BEFORE } from '../../shared/market/markets.js';
 import { parseJavaProperties } from './javaProperties.js';
 
 // <group>.rsprofile.<profile key>.<name>. The name may contain dots itself.
@@ -11,6 +15,16 @@ const KEY_PATTERN = /^([^.]+)\.rsprofile\.([^.]+)\.(.+)$/;
 const IDENTITY_NAMES = new Set(['displayName', 'type', 'accountHash']);
 const ANY_NAME_GROUPS = new Set(['killcount', 'personalbest', 'slayer']);
 const SLAYER_NAMES = ['taskName', 'amount', 'initialAmount', 'taskLocation', 'points', 'streak'];
+const TRADE_HISTORY_GROUP = 'grandexchange';
+const TRADE_HISTORY_NAME = 'tradeHistory';
+
+// A number from here on is a time in milliseconds, a smaller one a time in seconds. No time of a
+// trade is mistaken that way: this many seconds lie thousands of years ahead, and fewer
+// milliseconds lie before 1973.
+const FIRST_MILLISECONDS = 1e11;
+// Old School RuneScape began in 2013. An earlier time is no time of a trade but a zero, or a
+// number that means something else.
+const EARLIEST_TRADE = Date.UTC(2013, 0, 1);
 
 const DECIMAL = /^\d+(\.\d+)?$/;
 const SIGNED_INTEGER = /^-?\d+$/;
@@ -27,6 +41,8 @@ export function isAllowedKey(key) {
   const [, group, , name] = match;
   if (group === 'rsprofile') return IDENTITY_NAMES.has(name);
   if (group === 'questhelper') return name === 'bankitems';
+  // Not the buy limits, and not the offers, which stand in a group of their own.
+  if (group === TRADE_HISTORY_GROUP) return name === TRADE_HISTORY_NAME;
   return ANY_NAME_GROUPS.has(group);
 }
 
@@ -105,11 +121,75 @@ function slayerState(entries) {
   };
 }
 
-function toAccount(profileKey, profile, at) {
+// One time as it is written in the trade history, in milliseconds, or null where it cannot be
+// read. It may be a number of milliseconds, a number of seconds or { seconds, nanos }. The nanos
+// are left out: they are less than a second and never move a time across a whole one.
+function readTime(written) {
+  if (typeof written === 'number') return written < FIRST_MILLISECONDS ? written * 1000 : written;
+  if (written === null || typeof written !== 'object') return null;
+  return typeof written.seconds === 'number' ? written.seconds * 1000 : null;
+}
+
+// The time of one entry of the trade history in milliseconds, or null where it has none. It
+// stands under `t` or under `time`, and a name whose value is null counts as not there. RuneLite
+// writes one of the two. An entry that has both is taken only where they give the same time: of
+// two times that disagree nobody can say which is right, so neither proves anything.
+function tradeTime(entry) {
+  if (entry === null || typeof entry !== 'object') return null;
+  const first = entry.t ?? null;
+  const second = entry.time ?? null;
+  if (first === null) return readTime(second);
+  if (second === null) return readTime(first);
+  const time = readTime(first);
+  return readTime(second) === time ? time : null;
+}
+
+// Whether the oldest trade of the history is surely from before Hardcore Worlds opened: at least
+// a day before (SURELY_BEFORE). All that is known of a trade is the time the computer's clock
+// gave it, so a yes is taken as proof only where the list itself does not speak against it.
+// RuneLite writes the list newest last: its first entry that has a time is the oldest trade, and
+// that one alone is asked. An old time that stands behind a later one was written by a clock
+// that had been set back, and proves nothing. A clock that was wrong from the first trade on
+// cannot be told from the list: one that was less than a day behind proves nothing by the line
+// that is drawn, and one that was further off still gives a yes. Nothing else
+// doubtful may give a yes either: a text that is no list of trades says no, and an entry whose
+// time cannot be read is passed over. The text and what is parsed from it end here. The error of
+// JSON.parse is not kept either, since it quotes the text.
+function hasTradeBefore(text) {
+  let history;
+  try {
+    history = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(history)) return false;
+  const oldest = history.map(tradeTime).find((time) => time !== null && time > EARLIEST_TRADE);
+  return oldest !== undefined && oldest < SURELY_BEFORE;
+}
+
+// The numbers of the profiles of another kind of world, such as a League or Deadman. A character
+// that has one is known to RuneLite under the same number there and in the main game.
+function otherModeHashes(profiles) {
+  const hashes = new Set();
+  for (const { rsprofile } of profiles.values()) {
+    const type = rsprofile.get('type');
+    const accountHash = cleanHash(rsprofile.get('accountHash'));
+    if (type !== undefined && type !== 'STANDARD' && accountHash !== null) hashes.add(accountHash);
+  }
+  return hashes;
+}
+
+// `otherModes` and `tradedBefore` stand beside the partial and not in it: the partial is stored,
+// and these two are only handed to whoever judges which market the character plays in. Both are
+// said of a number alone. A profile without one is known by its name, and a name can belong to
+// another character by now, so its history proves nothing.
+function toAccount(profileKey, profile, at, otherHashes) {
   if (profile.rsprofile.get('type') !== 'STANDARD') return null;
   const rsn = cleanName(profile.rsprofile.get('displayName'));
   if (rsn === '') return null;
   const accountHash = cleanHash(profile.rsprofile.get('accountHash'));
+  const otherModes = accountHash !== null && otherHashes.has(accountHash);
+  const tradedBefore = accountHash !== null && profile.tradedBefore;
 
   const sections = {};
   const bankItems = parseBankItems(profile.questhelper.get('bankitems'));
@@ -123,11 +203,11 @@ function toAccount(profileKey, profile, at) {
 
   const partial = { rsn, sections };
   if (accountHash !== null) partial.accountHash = accountHash;
-  return { accountHash, profileKey, rsn, partial };
+  return { accountHash, profileKey, rsn, partial, otherModes, tradedBefore };
 }
 
 export function parseRsProfile(text, fileMtimeMs) {
-  // profile key -> group -> name -> value
+  // profile key -> group -> name -> value, and the one answer of the trade history beside them
   const profiles = new Map();
   for (const [key, value] of parseJavaProperties(text, isAllowedKey)) {
     const [, group, profileKey, name] = KEY_PATTERN.exec(key);
@@ -139,15 +219,20 @@ export function parseRsProfile(text, fileMtimeMs) {
         killcount: new Map(),
         personalbest: new Map(),
         slayer: new Map(),
+        tradedBefore: false,
       };
       profiles.set(profileKey, profile);
     }
-    profile[group].set(name, value);
+    // The history is the one name allowed of its group. It is answered here, so that its text is
+    // not kept with the profile.
+    if (group === TRADE_HISTORY_GROUP) profile.tradedBefore = hasTradeBefore(value);
+    else profile[group].set(name, value);
   }
 
+  const otherHashes = otherModeHashes(profiles);
   const accounts = [];
   for (const [profileKey, profile] of profiles) {
-    const account = toAccount(profileKey, profile, fileMtimeMs);
+    const account = toAccount(profileKey, profile, fileMtimeMs, otherHashes);
     if (account) accounts.push(account);
   }
 
