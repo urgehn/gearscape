@@ -197,6 +197,11 @@ describe('a character of whom nothing is known yet', () => {
 
   it('is not settled by two characters who stood in two places', async () => {
     await saved(T0 + 5 * MIN, [['111', NAME]]);
+    // The hiscores knew it in an earlier run of the app, and say nothing in this one.
+    await hear('111', MAIN);
+    await look(shot(NAME, T0 - HOUR, MAIN));
+    await restart();
+    await saved(T0 + 5 * MIN, [['111', NAME]]);
     await look(shot(NAME, T0, MAIN));
     const other = await look(shot(NAME, T0 + 30 * SEC, HARD, { region: FIELD }));
     expect([other.use, marketOf()]).toEqual(['hold', 'unknown']);

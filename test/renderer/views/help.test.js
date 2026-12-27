@@ -22,6 +22,7 @@ const IN_THE_MARKET_FILE = {
   records: 'the records you left out or answered for: item, price, amount and time',
   cuts: 'which two records are one offer that ran while you moved',
   save: 'your total experience, your experience in each skill, the day it was last seen',
+  guess: 'the same three from before GearScape counted something it had no proof was yours',
   names: 'the names your character had, when, and what you said of them, whether two of your accounts turned out to be different players',
   claimed: 'when you last said that a save was your own',
   strangeAt: 'when another save was last seen',

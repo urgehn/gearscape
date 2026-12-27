@@ -27,6 +27,8 @@ const LITTLE = 100_000;
 // Another save has its experience in other skills, so one that has all the account has in every skill lies far above it. Of an
 // account of little experience nearly everything lies far above, and there a flat limit would let a League in.
 const NEAR_SHARE = 1 / 5;
+// By the total alone every other save lies there for a while as it grows, so the part is as small as it can be.
+const NEAR_SHARE_OF_TOTAL = 1 / 100;
 
 const learn = (known, fields) =>
   (Object.keys(fields).every((key) => known[key] === fields[key]) ? known : { ...known, ...fields });
@@ -70,11 +72,16 @@ export const isOutdated = (known, { xp, at, hiscores }) =>
 
 // Whether a snapshot has all that is known of the account and lies so little above it that it is no other save. known: { xp,
 // skills } of what is remembered or of an answer of the hiscores, or null. Without skills to compare only a little will do.
+// first: { xp, skills } of the first snapshot of the same sitting, or null. Another save comes past the account at some moment as it
+// grows, and one that began with less than the account has is that one.
 // mayLack: whether a little less will do too, as for an answer from after the snapshot, which can have what was gained since.
-export function isNear(known, reading, mayLack = false) {
-  if (known === null || reading.xp === null || lackOf(known, reading) > (mayLack ? littleOf(known.xp) : 0)) return false;
-  const most = comparedSkills(known.skills, reading.skills).length > 0 ? MOST_UNTOLD : LITTLE;
-  return reading.xp - known.xp <= Math.min(most, known.xp * NEAR_SHARE);
+export function isNear(known, reading, first = null, mayLack = false) {
+  if (known === null || reading.xp === null) return false;
+  const most = mayLack ? littleOf(known.xp) : 0;
+  if (lackOf(known, reading) > most || (first !== null && lackOf(known, first) > most)) return false;
+  const isCompared = comparedSkills(known.skills, reading.skills).length > 0;
+  return reading.xp - known.xp <= (isCompared
+    ? Math.min(MOST_UNTOLD, known.xp * NEAR_SHARE) : Math.min(LITTLE, known.xp * NEAR_SHARE_OF_TOTAL));
 }
 
 // Whether another save of the account was seen so lately that it can still be played.

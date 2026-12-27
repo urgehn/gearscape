@@ -42,9 +42,13 @@
 // What a line takes in an ordinary world, or in one that is not listed, it takes because nothing speaks against it. That is not
 // enough where there is a sign that it may be another save, since a League can have all the account has within days. The signs:
 // the world is not listed, RuneLite has a profile of another mode for the account, another save of it was seen lately, the
-// snapshot follows on one that was not the account's own, or it lies more than MOST_UNTOLD above what is remembered while the
-// hiscores gave no answer. Then it is taken only where something proves it: it follows on one that was the account's own, the
-// player said so, or it lies near what is remembered or near what the hiscores have (isNear() in save.js). Else it is held.
+// snapshot follows on one that was not the account's own, it has less than is remembered, or it lies more than MOST_UNTOLD above
+// that while the hiscores gave no answer. Then it is taken only where something proves it: it follows on one that was the
+// account's own, the player said so, or it lies near what is remembered or near what the hiscores have (isNear() in save.js).
+// Else it is held. What was itself taken with no proof is none.
+//
+// It is a sign too that the hiscores had clearly more before it, since experience never falls. Then no nearness proves
+// anything. They can still list whoever had the name before, so the snapshot is held, and the player can say whose it is.
 //
 // An answer of the hiscores that came long before the snapshot says nothing of what lies far above it (isOutdated() in save.js).
 // Where a line would go by such an answer, the snapshot is held.
@@ -95,8 +99,11 @@ const asOther = (memory, snapshot) => (snapshot.xp === null ? memory : remembere
 // before: whether the snapshot this one follows on in the same sitting was the account's own: true or false. Anything else
 //   says that it follows on none.
 // isLongWithout: the sitting has shown no experience for so long that none is to be waited for.
-// playsOther: whether RuneLite's settings have a profile of another mode for the account.
+// playsOther: whether another save of the account is known of that memory does not tell: RuneLite's settings have a profile of
+//   another mode for it, or two were seen before what was remembered of it was given up.
 // isVouched: whether the player said of this sitting that it is the account's own save.
+// certain: what is remembered that is no guess, as memory has it: memory itself where it is left out.
+// first: { xp, skills } of the first snapshot of the sitting this one is in, or null where that is this one.
 // → { use: 'take' | 'refuse' | 'hold',
 //     why: null for a take, else 'old-name', 'two-names', 'other-mode', 'hardcore-on-main', 'no-experience', 'experience',
 //       'first-sight', 'in-doubt' or 'not-asked',
@@ -115,17 +122,25 @@ export function whoseIs(asked) {
   return hold(memory === null ? 'first-sight' : 'in-doubt', memory);
 }
 
+// Whether the hiscores say for certain that a snapshot is of another save: it has clearly less than they had before it.
+const isDenied = ({ snapshot, memory, hiscores }) =>
+  hiscores !== null && sameSave(memory, { ...snapshot, hiscores }, null).own === false;
+
 // Whether there is a sign that a snapshot may be of another save, of which nothing in it tells.
-function mayBeOther({ listed, snapshot, memory, hiscores, before, playsOther }) {
+function mayBeOther(given) {
+  const { listed, snapshot, memory, hiscores, before, playsOther } = given;
   const isFarAbove = memory !== null && hiscores === null && snapshot.xp - memory.xp > MOST_UNTOLD;
-  return listed !== 'ordinary' || playsOther === true || before === false || isFarAbove
-    || isOtherAlive(memory, snapshot.day);
+  return listed !== 'ordinary' || playsOther === true || before === false || isFarAbove || isDenied(given)
+    || isOtherAlive(memory, snapshot.day) || (snapshot.xp !== null && hasLess(memory, snapshot));
 }
 
 // Whether something says for certain that a snapshot is of the account's own save. It takes what whoseIs() does.
-export const isProved = ({ snapshot, memory, hiscores, before, isVouched }) =>
-  before === true || isVouched === true || isNear(memory, snapshot)
-  || isNear(hiscores, snapshot, snapshot.at < hiscores?.at);
+// They can speak of somebody else who has the name now, so they deny neither the player nor what goes on from the account.
+export function isProved(given) {
+  const { snapshot, memory, certain = memory, first = null, hiscores, before, isVouched } = given;
+  if (before === true || isVouched === true) return true;
+  return !isDenied(given) && (isNear(certain, snapshot, first) || isNear(hiscores, snapshot, first, snapshot.at < hiscores?.at));
+}
 
 // The first line that fits, as the head of this file has them.
 function byLines({ name, listed, isRefused, snapshot, memory, hiscores, wasAsked, before, isLongWithout }) {

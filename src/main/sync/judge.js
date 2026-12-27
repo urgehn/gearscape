@@ -38,7 +38,7 @@ import { earlierHardcore, settle, settleByHistory } from '../../shared/market/se
 import { asOwn, hasLess, isProved, whoseIs } from '../../shared/market/whose.js';
 import { signOf, worldAt } from '../../shared/market/worlds.js';
 import { dayOf } from '../../shared/portfolio/days.js';
-import { HEARD_FOR_MS, isOutdated, sameSave } from '../../shared/portfolio/save.js';
+import { HEARD_FOR_MS, isOtherAlive, isOutdated, sameSave } from '../../shared/portfolio/save.js';
 import { AccountFileError } from '../accountFiles.js';
 import { inLog } from '../inLog.js';
 import { withoutCopies } from './exporter.js';
@@ -115,12 +115,13 @@ export function createJudge({
   //   stamp: what the answer hung on. before, after: what went before it (followOn), without it and with it.
   const seen = new Map();
   // Account id -> { askedAt: when the hiscores were asked last in this run, null for not yet, hiscores: { xp, skills, at, table } | null,
-  //   use: what useOf() gave, undefined until it did, unsure: { memory, isProved } | null, turn: how often any of it changed,
+  //   use: what useOf() gave, undefined until it did, unsure: { memory, isProved: true } | null, turn: how often any of it changed,
   //   isUsed: whether it ever traded, as far as that was asked, sights: what the notes say, null until they were read,
   //   unproved: [{ after, by }], when its snapshots were taken while nobody knew what time it is }.
   // unsure: what was remembered before a snapshot was taken that something can still speak against, and whether anything proved it
   // (unsureAfter). Once the hiscores answer, or the settings name another mode where nothing did, it is judged from there on:
-  // what was taken can be a League, and would speak for itself.
+  // what was taken can be a League, and would speak for itself. What nothing proved stands in the market file instead (guess), since
+  // it is no more certain after a restart: unsureOf().
   const states = new Map();
   let otherModes = new Set(); // the numbers RuneLite has a profile of another mode for
   let older = new Set(); // the numbers RuneLite's history has a trade of from before Hardcore Worlds opened
@@ -140,6 +141,17 @@ export function createJudge({
       });
     }
     return states.get(id);
+  }
+
+  function unsureOf(id) {
+    const { guess } = markets.held(id);
+    return guess === null ? stateOf(id).unsure : { memory: guess.before, isProved: false };
+  }
+
+  // What the market file keeps of it: the object that is there already where nothing changed.
+  function guessOf(unsure, kept) {
+    if (unsure === null || unsure.isProved) return null;
+    return kept !== null && kept.before === unsure.memory ? kept : { before: unsure.memory };
   }
 
   // Reads what is remembered of an account where that is not done.
@@ -309,11 +321,13 @@ export function createJudge({
 
   // --- one snapshot --------------------------------------------------------------------------------
 
-  // Whether the snapshot this one follows on, in the same world and of the same account, was the account's own.
-  function followed({ last }, id, { timestamp: at, live }) {
-    const isNext = last !== null && last.id === id && last.world !== null && last.world === live.world
-      && at >= last.at && at - last.at <= SITTING_GAP_MS;
-    return isNext ? last.own : null;
+  // Whether that answer of the hiscores says for certain that a snapshot is not of the account.
+  const isRuledOut = (shown, hiscores) => sameSave(null, { ...shown, hiscores }, null).own === false;
+
+  // The snapshot this one follows on under its name, in the same world, or null.
+  function followed({ last }, { timestamp: at, live }) {
+    const isNext = last !== null && last.world !== null && last.world === live.world && at >= last.at && at - last.at <= SITTING_GAP_MS;
+    return isNext ? last : null;
   }
 
   // What a snapshot is taken for, with nothing written. before: what went before it.
@@ -325,18 +339,23 @@ export function createJudge({
     const id = said.ids.length === 1 && !said.isOld ? said.ids[0] : null;
     const state = id === null ? null : stateOf(id);
     const isUnknown = id !== null && !isKnown(id);
-    const unsure = state?.unsure ?? null;
-    // Something can tell by now what was guessed: the hiscores, or a profile of another mode in the settings.
+    const unsure = id === null ? null : unsureOf(id);
     const isGuess = unsure !== null && !unsure.isProved;
+    const heard = state?.hiscores ?? null;
+    // What came before the last sight of the account can call one that has less than was seen then another save, and not its own.
+    const isLess = id !== null && vouchedFor === null && shown.xp !== null && hasLess(memoryOf(id), shown)
+      && !(heard !== null && isRuledOut(shown, heard));
+    const isOlder = (at) => isLess && at < markets.held(id).judgedAt;
+    const hiscores = heard !== null && isOlder(heard.at) ? null : heard;
+    // Something can tell by now what was guessed: the hiscores, or a profile of another mode in the settings.
     let memory = null;
-    if (id !== null) memory = unsure !== null && (state.hiscores !== null || (isGuess && otherModes.has(id))) ? unsure.memory : memoryOf(id);
+    if (id !== null) memory = unsure !== null && (hiscores !== null || (isGuess && otherModes.has(id))) ? unsure.memory : memoryOf(id);
     if (vouchedFor !== null) memory = asOwn(memory, shown);
     const { since, withoutXpSince } = said.sitting;
     const isVouched = id !== null && (vouchedFor === id || wordOf(id, said.name) >= since);
 
-    const hiscores = state?.hiscores ?? null;
     // An answer that came too long before the snapshot counts for none, unless they were asked again since.
-    const wasAsked = id !== null && state.askedAt !== null
+    const wasAsked = id !== null && state.askedAt !== null && !isOlder(state.askedAt)
       && !(isOutdated(memory, { ...shown, hiscores }) && shown.at - state.askedAt > HEARD_FOR_MS);
 
     // A main takes nothing from a Hardcore world, unless this very snapshot shows that it is none, or puts that in doubt.
@@ -346,26 +365,37 @@ export function createJudge({
     const isTooSoon = seenThere?.sign === 'main' && state.sights === null && settledBy(markets.held(id), seenThere, UNWRITTEN).isFirstMain;
     const sight = isTooSoon ? { ...seenThere, sign: null } : seenThere;
     const isRefused = listed === 'hardcore' && id !== null && marketNow(settledBy(markets.held(id), sight, UNWRITTEN).file) === 'main';
-    const follows = vouchedFor === null ? followed(before, id, snapshot) : null;
+    const last = vouchedFor === null ? followed(before, snapshot) : null;
+    const follows = last?.id === id ? last.own : null;
     const given = {
       name: said, listed, isRefused, snapshot: shown, memory,
       hiscores, wasAsked,
-      // To go on from a guess proves nothing.
+      // A guess proves nothing, and neither does it to go on from one.
+      certain: isGuess ? unsure.memory : memory,
       before: isGuess && follows === true ? null : follows,
+      first: last?.first ?? null,
       isLongWithout: isVouched || (withoutXpSince !== null && shown.at - withoutXpSince >= LONG_WITHOUT_MS),
-      playsOther: id !== null && otherModes.has(id),
+      // Two saves that were seen are no less two where one of them was a guess that is given up.
+      playsOther: id !== null && (otherModes.has(id) || (isGuess && isOtherAlive(memoryOf(id), shown.day))),
       isVouched,
     };
-    const outcome = whoseIs(given);
+    const answer = whoseIs(given);
+    // The guess was of another save where this one has less: it is kept as that one.
+    const isInstead = answer.use === 'take' && isGuess && shown.xp !== null && hasLess(memoryOf(id), shown);
+    const outcome = isInstead ? { ...answer, memory: asOwn(memoryOf(id), shown) } : answer;
+    // Only a take or a refusal gives a guess up. Where the snapshot is held nothing was learned, of the guess either.
+    const kept = isGuess ? memoryOf(id) : memory;
     // What is not known may speak against it. Only the number and a Hardcore world together need no memory, unless the character
     // may be a main: that is in the market file.
     const isTooEarly = outcome.use === 'take' && isUnknown && !(said.isSure && listed === 'hardcore' && markets.isLoaded(id));
     // The hiscores can settle a doubt, and what the account gained elsewhere is news to them after each logout.
-    const isToAsk = ['first-sight', 'in-doubt'].includes(outcome.why) && !(state.askedAt !== null && shown.at - state.askedAt <= HEARD_FOR_MS);
+    const isToAsk = ['first-sight', 'in-doubt'].includes(outcome.why)
+      && (state.askedAt === null || isOlder(state.askedAt) || shown.at - state.askedAt > HEARD_FOR_MS);
     return {
       snapshot, shown, said, listed, id, isUnknown, memory, stay, sight, seenThere,
-      isProved: isProved(isGuess ? { ...given, memory: unsure.memory } : given),
-      outcome: isTooEarly || isToAsk ? { use: 'hold', why: isTooEarly ? 'first-sight' : 'not-asked', isTold: false, memory } : outcome,
+      isProved: isProved(given),
+      outcome: isTooEarly || isToAsk ? { use: 'hold', why: isTooEarly ? 'first-sight' : 'not-asked', isTold: false, memory: kept }
+        : { ...outcome, memory: outcome.use === 'hold' ? kept : outcome.memory },
     };
   }
 
@@ -375,7 +405,7 @@ export function createJudge({
   // ordinary world that is the first one of all while they gave no answer, or one well above what they and the account have.
   // The next one that is proved settles it, held against what went before the guess, and so does a Hardcore world.
   function unsureAfter({ shown, listed, id, memory, outcome, isProved: isCertain }) {
-    const { unsure } = stateOf(id);
+    const unsure = unsureOf(id);
     if (outcome.use !== 'take') return outcome.isTold ? null : unsure;
     if (shown.xp === null) return unsure;
     if (listed === 'hardcore' || (isCertain && (isListed(listed) || outcome.isTold))) return null;
@@ -388,9 +418,8 @@ export function createJudge({
     if (outcome.use === 'hold') {
       // The hiscores say for certain that this is not the account. In a Hardcore world they may speak of somebody else.
       const { hiscores } = id === null ? { hiscores: null } : stateOf(id);
-      const isRuledOut = ['first-sight', 'experience'].includes(outcome.why) && listed !== 'hardcore' && hiscores !== null
-        && sameSave(null, { ...shown, hiscores }, null).own === false;
-      return isRuledOut ? newestIn(snapshot) : 0;
+      const isCertain = ['first-sight', 'in-doubt', 'experience'].includes(outcome.why) && listed !== 'hardcore' && hiscores !== null;
+      return isCertain && isRuledOut(shown, hiscores) ? newestIn(snapshot) : 0;
     }
     // One that was held before can have been another save, unless this one goes on from it.
     const isOther = before.held !== null && !isNextOf(before.held, shown);
@@ -399,15 +428,16 @@ export function createJudge({
     return Math.max(before.strangeAt, isOther ? before.held.at : 0, said.isAfterAnother || isMistaken ? shown.at : 0);
   }
 
-  // The market file of the account with what a decision says of it. isUnsure: whether a guess is in it.
-  function written(file, { shown, said, listed, id, sight, outcome }, strangeAt, isUnsure, tools) {
+  // The market file of the account with what a decision says of it. unsure: what is in doubt after it (unsureAfter).
+  function written(file, { shown, said, listed, id, sight, outcome }, strangeAt, unsure, tools) {
     const { use, isTold, memory } = outcome;
     const isTaken = use === 'take';
-    const isGuess = isTaken && isUnsure;
+    const isGuess = isTaken && unsure !== null;
     const isCertain = isTaken && !isGuess && (isTold || (said.isSure && isListed(listed)));
     let next = withFields(file, {
       save: memory,
       isSaveSeen: memory !== null && (isCertain || (file.isSaveSeen && !isGuess)),
+      guess: guessOf(unsure, file.guess),
       strangeAt: Math.max(file.strangeAt, strangeAt),
       judgedAt: isTaken ? Math.max(file.judgedAt ?? 0, shown.at) : file.judgedAt,
     });
@@ -421,7 +451,8 @@ export function createJudge({
   }
 
   // What the next snapshot of this name follows on.
-  //   last: the last one that showed experience, and whether it was the account's own, null where nobody knows.
+  //   last: the last one that showed experience, whether it was the account's own, null where nobody knows, and what the first one
+  //   of the sitting in that world showed.
   //   row: the unbroken row of taken ones of one account, since when and until when.
   //   held: the last one that was held. strangeAt: the newest that was held and was another character than the next one.
   //   stay: the stay in the world (stayWith).
@@ -430,7 +461,8 @@ export function createJudge({
     const { use, why } = outcome;
     const isTaken = use === 'take';
     const own = isTaken || (use === 'refuse' || why === 'experience' ? false : null);
-    const last = xp === null ? before.last : { id, world: snapshot.live.world, at, own };
+    const first = followed(before, snapshot)?.first ?? { xp, skills };
+    const last = xp === null ? before.last : { id, world: snapshot.live.world, at, own, first };
     const row = isTaken ? { id, since: rowSince(before, id, at), until: at } : null;
     const doubts = { held: before.held, strangeAt: before.strangeAt };
     if (isTaken) Object.assign(doubts, { held: null, strangeAt: 0 });
@@ -493,11 +525,11 @@ export function createJudge({
     const { shown, said, listed, id, isUnknown, outcome } = decision;
     const strange = strangeIn(decision, before);
     const unsure = id === null ? null : unsureAfter(decision);
-    if (id !== null) await write({ id, rsn: snapshot.rsn }, (file, tools) => written(file, decision, strange, unsure !== null, tools));
+    if (id !== null) await write({ id, rsn: snapshot.rsn }, (file, tools) => written(file, decision, strange, unsure, tools));
     if (said.isWordOver && said.wordIn !== id) await write({ id: said.wordIn }, (file) => withoutWord(file, said.name));
 
     const isTaken = outcome.use === 'take';
-    if (id !== null) stateOf(id).unsure = unsure;
+    if (id !== null) stateOf(id).unsure = unsure?.isProved ? unsure : null;
     if (isTaken) stateOf(id).unproved = unprovedWith(id, shown.at);
     names.saw(snapshot, outcome.use);
 
@@ -587,7 +619,7 @@ export function createJudge({
   // Whether an answer of the hiscores can be of the character of this account. One name is one character for them, and they do
   // not know its number. answer: what they gave (readAnswer), null where they rank nothing.
   function isOfAccount(id, answer) {
-    const { unsure } = stateOf(id);
+    const unsure = unsureOf(id);
     const memory = unsure === null ? memoryOf(id) : unsure.memory;
     if (memory === null || isOfHeldOne(id, answer)) return true;
     if (answer === null) return false;
@@ -649,10 +681,13 @@ export function createJudge({
     const shown = shownIn(snapshot);
     const others = names.nameOf(snapshot).vouched.filter((other) => other !== id);
     const memory = memoryOf(id);
+    const guess = guessOf(unsureOf(id), markets.held(id).guess);
     // With less than was remembered, that was drawn from another save, and so can be what the plugin still has a copy of.
     const strange = shown.xp !== null && hasLess(memory, shown) ? shown.at : 0;
     await write({ id, rsn: snapshot.rsn }, (file) => withWord({
-      ...file, save: asOwn(memory, shown), isSaveSeen: false, claimed: { name, at, before: memory }, strangeAt: Math.max(file.strangeAt, strange),
+      ...file, save: asOwn(memory, shown), isSaveSeen: false, guess: null,
+      // Taken back, the word leaves what was remembered as much in doubt as it was.
+      claimed: { name, at, before: memory, ...(guess !== null && { guess }) }, strangeAt: Math.max(file.strangeAt, strange),
     }, name, at));
     for (const other of others) await write({ id: other }, (file) => withoutWord(file, name));
     stateOf(id).unsure = null;
@@ -672,7 +707,7 @@ export function createJudge({
     if (name === null || !isTime(at)) return false;
     // What came in with the word stays in the account until something newer takes its place. The plugin's copies of it do not.
     await write({ id, rsn: store.get(id)?.rsn }, (file) => withoutWord({
-      ...file, save: file.claimed.before, isSaveSeen: false, claimed: null, strangeAt: Math.max(file.strangeAt, at),
+      ...file, save: file.claimed.before, isSaveSeen: false, guess: file.claimed.guess ?? null, claimed: null, strangeAt: Math.max(file.strangeAt, at),
     }, name));
     stateOf(id).unsure = null;
     turn += 1;

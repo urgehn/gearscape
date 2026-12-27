@@ -8,8 +8,8 @@
 //                 undone, was: { periods, lostAt, asked } | null }],
 //     records: { [record id]: { period?, leftOut?, about: { side, itemId, price, total, at } } },
 //     cuts: [[rest id, first id], ...],
-//     save: { xp, day, skills, other, otherDay } | null, isSaveSeen,
-//     names: { [name]: { last, word, apart, joined? } }, claimed: { name, at, before } | null,
+//     save: { xp, day, skills, other, otherDay } | null, isSaveSeen, guess: { before: save } | null,
+//     names: { [name]: { last, word, apart, joined? } }, claimed: { name, at, before, guess? } | null,
 //     strangeAt, asked: { at, answer: 'main' | 'hardcore' | 'unsure', doubt } | null,
 //     lostAt, judgedAt, heard: { table, at } | null, clockOff: [{ after, by }, ...] }
 //
@@ -27,11 +27,14 @@
 //   cut is made, since the records alone do not prove one (portfolio/cuts.js). Both are ids of records.
 // save, isSaveSeen: what the account was like, as portfolio/save.js has it. Not seen while it comes from older files and
 //   nothing has confirmed it.
+// guess: there while the save is one that was taken since nothing spoke against it, and nothing proved it. before: the save
+//   that was remembered until then, null for none. It is what the account is held against once something can tell.
 // names: for each name of the account, written as normaliseRsn() writes it: when the account last wrote that name's file,
 //   when the player said that the file is this account's, whether it was found to be another player than the account of that
 //   name (apart). joined: true is there only where the two were found to be one. What proved it is gone once they are, and
 //   more can still lie under the name then.
-// claimed: the last "This is my own save", and the save that was remembered before it.
+// claimed: the last "This is my own save", and the save that was remembered before it. guess is there only where nothing had
+//   proved that one.
 // strangeAt: the newest thing seen of another save, 0 for nothing. asked: the last answer, and the doubt it was given in.
 // lostAt: when it was found that a damaged file had lost where the character played. What is older is not known then.
 // judgedAt: the time of the newest snapshot that was judged for the market. heard: which table of the hiscores gave what is
@@ -71,7 +74,7 @@ const isListOrNone = (value) => (value ?? null) === null || Array.isArray(value)
 // The whole shape of a file, with nothing in it: every reader can rely on each field being there.
 export function emptyMarket() {
   return {
-    periods: [], events: [], records: {}, cuts: [], save: null, isSaveSeen: false, names: {}, claimed: null,
+    periods: [], events: [], records: {}, cuts: [], save: null, isSaveSeen: false, guess: null, names: {}, claimed: null,
     strangeAt: 0, asked: null, lostAt: null, judgedAt: null, heard: null, clockOff: [],
   };
 }
@@ -224,10 +227,11 @@ export function noteClockOff(file, span) {
   return clockOff === file.clockOff ? file : { ...file, clockOff };
 }
 
-// The save with more experience, seen or not as that one was. With as much in both, the one of the account stands.
+// The save with more experience, seen or not and guessed or not as that one was. With as much in both, the one of the account stands.
 function moreExperienced(own, other) {
   const isOther = other.save !== null && (own.save === null || other.save.xp > own.save.xp);
-  return isOther ? { save: other.save, isSaveSeen: other.isSaveSeen } : { save: own.save, isSaveSeen: own.isSaveSeen };
+  const { save, isSaveSeen, guess } = isOther ? other : own;
+  return { save, isSaveSeen, guess };
 }
 
 // An account that was known by its name first has a file under that name and one under its number. → both as one: `own`
@@ -397,8 +401,17 @@ function cleanName(raw) {
 function cleanClaimed(raw) {
   if (!isObject(raw) || !isId(raw.name) || !isTime(raw.at)) return undefined;
   const { save, dropped } = cleanSave(raw.before);
-  return dropped > 0 ? undefined : { name: raw.name, at: raw.at, before: save };
+  const guess = maybe(raw.guess, isGuess);
+  if (dropped > 0 || guess === undefined) return undefined;
+  return { name: raw.name, at: raw.at, before: save, ...(guess !== null && { guess: cleanGuess(guess) }) };
 }
+
+function cleanGuess(raw) {
+  if (!isObject(raw)) return undefined;
+  const { save, dropped } = cleanSave(raw.before);
+  return dropped > 0 ? undefined : { before: save };
+}
+const isGuess = (raw) => cleanGuess(raw) !== undefined;
 
 const cleanHeard = (raw) => (isObject(raw) && isId(raw.table) && isTime(raw.at) ? { table: raw.table, at: raw.at } : undefined);
 const cleanTime = (raw) => (isTime(raw) ? raw : undefined);
@@ -460,6 +473,7 @@ export function cleanMarket(raw) {
     cuts: joinPairs([], partsOf(held.cuts, cleanCut)),
     save,
     isSaveSeen,
+    guess: single(held.guess, cleanGuess),
     names: tableOf(held.names, isName, cleanName),
     claimed: single(held.claimed, cleanClaimed),
     strangeAt: single(held.strangeAt, cleanTime, 0),

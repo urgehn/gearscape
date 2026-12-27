@@ -169,11 +169,11 @@ each account:
   GearScape saw it or you chose it, what you changed, and your last answer. It also has the records you left
   out or answered for: item, price, amount and time, and which two records are one offer that ran while you
   moved. To tell your save from a League or another character, it has your total experience, your experience
-  in each skill, the day it was last seen, the names your character had, when, and what you said of them,
-  whether two of your accounts turned out to be different players, when you last said that a save was your
-  own, when another save was last seen, and which hiscores your levels came from. Last, it has when
-  GearScape last looked, when a damaged file was set aside, and when your computer's clock was wrong. No
-  worlds, places or bank.
+  in each skill, the day it was last seen, the same three from before GearScape counted something it had no
+  proof was yours, the names your character had, when, and what you said of them, whether two of your
+  accounts turned out to be different players, when you last said that a save was your own, when another save
+  was last seen, and which hiscores your levels came from. Last, it has when GearScape last looked, when a
+  damaged file was set aside, and when your computer's clock was wrong. No worlds, places or bank.
 - `ge-notes`: every offer GearScape saw in your Grand Exchange slots, for any item, and when. With each are
   your world, whether you were on the surface of the map, your total experience, the number RuneLite gives
   your account (your name until that's known), GearScape's version, and whether it took the save for your own

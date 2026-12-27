@@ -421,6 +421,7 @@ describe('what is written at once, and what waits', () => {
     ['a lost past', (file) => ({ ...file, lostAt: T0 })],
     ['an answer of the hiscores', (file) => ({ ...file, heard: { table: 'main', at: T0 + MIN } })],
     ['that the save was seen', (file) => ({ ...file, isSaveSeen: true })],
+    ['that nothing proved the save', (file) => ({ ...file, guess: { before: null } })],
     ['a save with less experience', (file) => ({ ...file, save: { ...file.save, xp: file.save.xp - 1 } })],
     ['a save that is gone', (file) => ({ ...file, save: null })],
     ['a save with less in a skill, whatever it has in all', (file) => ({ ...file, save: { ...file.save, xp: file.save.xp + 500, skills: { attack: 13_034_430 } } })],

@@ -281,8 +281,13 @@ describe('whoseIs, by the first line that fits', () => {
     expect(less.memory).toBe(memory);
     // It follows on a snapshot that was not the account's.
     expect(listed(101 * M, { before: false })).toEqual(hold('experience', memory));
-    // The hiscores would refuse this one. They can still list whoever had the name before.
-    expect(listed(101 * M, { wasAsked: true, hiscores: said(150 * M) })).toEqual(take(remembers(101 * M)));
+    // The hiscores call this one another save. They can still list whoever had the name before, so it is held and not refused,
+    // and the player can say so. In a Hardcore world they are not heard.
+    const denied = { wasAsked: true, hiscores: said(150 * M) };
+    expect(listed(101 * M, denied)).toEqual(hold('in-doubt', memory));
+    expect(listed(101 * M, { ...denied, isVouched: true }).use).toBe('take');
+    expect(listed(101 * M, { ...denied, before: true }).use).toBe('take');
+    expect(listed(101 * M, { ...denied, world: 634 })).toEqual(take(remembers(101 * M)));
   });
 
   // The list is up to 60 days old, and a League can be played in a world that was an ordinary one when it was read.
@@ -489,13 +494,14 @@ describe('whoseIs, by the first line that fits', () => {
 });
 
 describe('whoseIs, in the courses the rules were made for', () => {
-  it('the hiscores do not refuse an account that goes on, on a listed world', () => {
+  it('the hiscores do not refuse an account that seems to go on, on a listed world: it waits for the player', () => {
     const snapshot = shows(100 * M);
     const hiscores = said(150 * M);
     // By themselves they would.
     expect(sameSave(null, { ...snapshot, hiscores }, null)).toMatchObject({ own: false, isTold: true });
     const memory = remembers(100 * M, { day: ago(1) });
-    expect(judged({ world: 302, snapshot, hiscores, wasAsked: true, memory })).toEqual(take(remembers(100 * M)));
+    expect(judged({ world: 302, snapshot, hiscores, wasAsked: true, memory })).toEqual(hold('in-doubt', memory));
+    expect(judged({ world: 302, snapshot, hiscores, wasAsked: true, memory, isVouched: true })).toEqual(take(remembers(100 * M)));
   });
 
   it('cannot tell lets the memory decide, and without one it is held', () => {
@@ -800,6 +806,73 @@ describe('whoseIs, where it may be another save that has all the account has', (
     expect([signed(fifth, first), signed(fifth + 1, first)]).toEqual(['take', 'hold']);
   });
 
+  // What was taken since nothing spoke against it is remembered, and is no proof that the next one is the account.
+  it('is not proved by what is remembered of a guess, but by what was known before it', () => {
+    const guess = knows({ xp: sum(LEAGUE), skills: LEAGUE });
+    const next = { ...LEAGUE, attack: LEAGUE.attack + 1000 };
+    const after = (certain) => noSign({ playsOther: true, memory: guess, certain, snapshot: showing(next) });
+    for (const certain of [null, knows()]) expect(after(certain)).toEqual(hold('in-doubt', guess));
+    expect(after(guess).use).toBe('take');
+  });
+
+  // The experience of a League comes past that of the account at some moment. first: what the sitting began with.
+  describe('in a sitting that began with less than the account has', () => {
+    const near = above(100_000);
+    const first = (skills) => ({ xp: sum(skills), skills });
+
+    it('is not taken near what is remembered', () => {
+      const began = (skills) => noSign({ playsOther: true, snapshot: showing(near), first: first(skills) }).use;
+      expect(began(LOW)).toBe('take');
+      expect(began({ ...LOW, attack: LOW.attack - 1 })).toBe('hold');
+      // With as much in all, and less in one skill.
+      expect(began({ ...LOW, attack: LOW.attack + 500, magic: LOW.magic - 1 })).toBe('hold');
+    });
+
+    it('is not taken near what the hiscores have', () => {
+      const began = (skills, at) => noSign({
+        world: 999, memory: null, hiscores: { ...heard(LOW), at: NOON + at }, snapshot: showing(near), first: first(skills),
+      }).use;
+      expect(began(LOW, -MINUTE)).toBe('take');
+      expect(began({ ...LOW, attack: LOW.attack - 1 }, -MINUTE)).toBe('hold');
+      // An answer from after the snapshot can have a little that was gained since.
+      expect(began({ ...LOW, attack: LOW.attack - 100_000 }, MINUTE)).toBe('take');
+      expect(began({ ...LOW, attack: LOW.attack - 100_001 }, MINUTE)).toBe('hold');
+    });
+  });
+
+  // Experience never falls. The account was played elsewhere since it was seen, and the League lies near what is remembered.
+  describe('with clearly less than the hiscores had before it', () => {
+    const played = { ...LOW, attack: LOW.attack + 900_000 };
+    const near = (fields = {}) => noSign({ memory: knows(), hiscores: { ...heard(played), at: NOON - MINUTE }, snapshot: showing(above(10_000)), ...fields });
+
+    it('is not taken, however near it lies to what is remembered', () => {
+      expect(near()).toEqual(hold('in-doubt', knows()));
+      expect(near({ hiscores: { ...heard(played), skills: null, at: NOON - MINUTE } })).toEqual(hold('in-doubt', knows()));
+      // One more file of a sitting that nobody could tell anything of is no better.
+      expect(near({ before: null }).use).toBe('hold');
+    });
+
+    it('is taken where it lacks only a little, or is from before their answer', () => {
+      expect(near({ hiscores: { ...heard(above(110_000)), at: NOON - MINUTE } }).use).toBe('take');
+      expect(near({ hiscores: { ...heard(above(110_001)), at: NOON - MINUTE } }).use).toBe('hold');
+      expect(near({ hiscores: { ...heard(played), at: NOON + MINUTE } }).use).toBe('take');
+    });
+
+    // They may speak of somebody else who has the name now.
+    it('is taken where it goes on from the account, or the player says so', () => {
+      expect(near({ before: true }).use).toBe('take');
+      expect(near({ isVouched: true }).use).toBe('take');
+    });
+  });
+
+  // The hiscores have less than is remembered. They can be right, and what lies far above them is still not proved by that.
+  it('takes one with less than is remembered only near what the hiscores have', () => {
+    const memory = remembers(100 * M, { skills: MAIN });
+    const less = (by) => noSign({ memory, hiscores: heard(LOW), snapshot: showing(above(by)) });
+    expect(less(400_000)).toMatchObject({ use: 'take', isTold: true });
+    expect(less(400_001)).toEqual(hold('in-doubt', memory));
+  });
+
   it('takes no more than the hiscores can lack, however much is known', () => {
     const memory = remembers(200 * M, { skills: { attack: 200 * M } });
     const signed = (xp) => noSign({ playsOther: true, memory, snapshot: shows(xp, { skills: { attack: xp } }) }).use;
@@ -811,6 +884,9 @@ describe('whoseIs, where it may be another save that has all the account has', (
     const signed = (xp) => noSign({ playsOther: true, memory, snapshot: shows(xp) }).use;
     expect([signed(100 * M + 100_000), signed(100 * M + 100_001)]).toEqual(['take', 'hold']);
     expect(noSign({ memory, snapshot: shows(110 * M) }).use).toBe('take');
+    // Beside an account of little experience a hundredth of it.
+    const small = (xp) => noSign({ playsOther: true, memory: remembers(200_000), snapshot: shows(xp) }).use;
+    expect([small(202_000), small(202_001)]).toEqual(['take', 'hold']);
   });
 
   it('takes nothing for the first time without the hiscores, but where there is no sign of another save', () => {

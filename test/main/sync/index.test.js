@@ -2972,9 +2972,9 @@ describe('onSnapshot', () => {
     });
 
     // The world says it is the main game, no skill is named, it has little more in all, and RuneLite has no profile of another
-    // mode: nothing tells it from the account. Afterwards the account has less than is remembered, which can as well be another
-    // save. So it waits for the player.
-    it.runIf(isListed)('takes a League for the account where nothing tells them apart, and then only the player can say so', async () => {
+    // mode: nothing tells it from the account. The hiscores do once the account was played again, and GearScape has not forgotten
+    // that it had no proof.
+    it.runIf(isListed)('takes a League for the account where nothing tells them apart, and the account is what it was afterwards', async () => {
       const me = await player({ hasSkillsBlock: false, hasOtherMode: false });
       await me.open();
       await me.evening(1000);
@@ -2982,12 +2982,10 @@ describe('onSnapshot', () => {
       await me.league(7000, { attack: 160 * M, cooking: M });
       expect(await me.purchases()).toEqual([1000, 7000]);
       await me.evenings([1, 2], { restart: true });
-      expect(await me.purchases()).toEqual([1000, 7000]);
-      expect(me.app.judge.isOther(MAIN_ID)).toMatchObject({ why: 'experience', canClaim: true });
-      expect(await me.app.judge.claim(MAIN_ID)).toBe(true);
-      await me.evenings(LATER_DAYS, { restart: true });
-      expect(await me.purchases()).toEqual([1000, 7000, 2, ...LATER_DAYS]);
+      expect(await me.purchases()).toEqual([1000, 7000, 1, 2]);
       expect(otherOf(me)).toBe(false);
+      await me.evenings(LATER_DAYS, { restart: true });
+      expect(await me.purchases()).toEqual([1000, 7000, 1, 2, ...LATER_DAYS]);
     });
 
     // What the hiscores said before the computer went to sleep says nothing of how much the account may have since.

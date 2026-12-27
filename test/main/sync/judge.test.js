@@ -433,7 +433,11 @@ describe('the word of the player', () => {
 describe('a League under the same name', () => {
   beforeEach(async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
+    // The hiscores knew it in an earlier run of the app, and say nothing in this one.
+    await hear('111', MAIN, { at: T0 - 40 * MIN });
     await see('Test Main', T0 - 30 * MIN, MAIN, { bank: [T0 - 30 * MIN, [4151]] });
+    await restart();
+    await saved(T0 - HOUR, ['111', 'Test Main']);
     settled.length = 0;
   });
 
@@ -457,6 +461,21 @@ describe('a League under the same name', () => {
     const back = await see('Test Main', T0 + HOUR, more(MAIN), { bank: [T0 + 30 * MIN, [1351]] });
     expect([back.use, back.leftOut, back.strangeAt, bankOf('111')]).toEqual(['take', ['bank'], T0, [4151]]);
     expect(judge.keptOut('111')).toEqual(['bank']);
+  });
+
+  // What was taken with no proof is none itself: it can have been the League.
+  it('lets the main in only with the player\'s word or the hiscores where nothing ever proved it', async () => {
+    await saved(T0 - HOUR, ['222', 'Test Alt']);
+    const skills = { attack: 30 * M, magic: 20 * M };
+    await see('Test Alt', T0 - 20 * MIN, skills);
+    await see('Test Alt', T0, LEAGUE, { world: OTHER });
+    expect(said(await see('Test Alt', T0 + HOUR, more(skills)))).toEqual(['hold', 'in-doubt', '222']);
+    expect(judge.isOther('222')).toMatchObject({ why: 'in-doubt', canClaim: true });
+    expect(await judge.claim('222')).toBe(true);
+    expect((await see('Test Alt', T0 + 2 * HOUR, more(skills, 20_000))).use).toBe('take');
+    // Said once, it holds for the next League too.
+    await see('Test Alt', T0 + 3 * HOUR, LEAGUE, { world: OTHER });
+    expect((await see('Test Alt', T0 + 4 * HOUR, more(skills, 30_000))).use).toBe('take');
   });
 
   it('does not keep out a bank that is opened and shut between two looks at the main', async () => {
@@ -706,9 +725,15 @@ describe('a world that is not listed', () => {
     expect(await judge.claim('111')).toBe(true);
     expect(said(await look(snapshot))).toEqual(['take', null, '111']);
 
-    // What is remembered now lets the next one in, and a League not.
+    // What is remembered now lets the next one in, and a League not, once they were asked again and gave nothing.
     expect(said(await see('Test Main', T0 + HOUR, more(MAIN), { world: UNLISTED }))).toEqual(['take', null, '111']);
-    expect(said(await see('Test Main', T0 + 2 * HOUR, LEAGUE, { world: UNLISTED }))).toEqual(['refuse', 'experience', '111']);
+    const league = shot('Test Main', T0 + 2 * HOUR, LEAGUE, { world: UNLISTED });
+    expect(said(await look(league))).toEqual(['hold', 'not-asked', '111']);
+    await hear('111', null);
+    expect(said(await look(league))).toEqual(['refuse', 'experience', '111']);
+    // They are not asked for each snapshot of it.
+    expect(said(await see('Test Main', T0 + 2 * HOUR + 5 * SEC, LEAGUE, { world: UNLISTED }))).toEqual(['refuse', 'experience', '111']);
+    expect(judge.waiting()).toEqual([]);
   });
 
   it('tells in which order they wait, each once, and leaves out one that was asked', async () => {
@@ -1388,7 +1413,7 @@ describe('what is written and who is told', () => {
     await saved(T0 - DAY, ['111', 'Test Main']);
     await judge.heard({ id: '111', rsn: 'Test Main' }, null, 'main');
     await see('Test Main', T0 - HOUR);
-    await markets.change({ id: '111' }, (file) => ({ ...file, isSaveSeen: true }));
+    await markets.change({ id: '111' }, (file) => ({ ...file, isSaveSeen: true, guess: null }));
     expect((await see('Test Main', T0, more(MAIN), { world: UNLISTED })).use).toBe('take');
     expect(markets.held('111').isSaveSeen).toBe(false);
   });
@@ -1592,9 +1617,11 @@ describe('a League in a world that is not listed, by what is remembered', () => 
   });
 
   it('is told apart after a restart, also once it went past the main', async () => {
+    await hear('111', {}, { overall: 200 * M });
     await total(T0, 200 * M, ORDINARY);
     await restart();
     await saved(T0 - HOUR, ['111', 'Test Main']);
+    time = T0 + HOUR;
     await hear('111', null);
     expect((await total(T0 + HOUR, 150 * M, UNLISTED)).use).toBe('refuse');
     expect((await total(T0 + HOUR + 2 * MIN, 206 * M, UNLISTED)).use).toBe('refuse');
@@ -1607,9 +1634,11 @@ describe('a League in a world that is not listed, by what is remembered', () => 
   });
 
   it('is known by a skill it has less in, when it has more in all', async () => {
+    await hear('111', own(40 * M, 20 * M));
     await see('Test Main', T0, own(40 * M, 20 * M));
     await restart();
     await saved(T0 - HOUR, ['111', 'Test Main']);
+    time = T0 + DAY;
     await hear('111', null);
     expect(said(await see('Test Main', T0 + DAY, own(90 * M, 19 * M), { world: UNLISTED }))).toEqual(['refuse', 'experience', '111']);
     // With as much in every skill it can still be that one, and only a little more than the account had is the account.
@@ -1706,6 +1735,80 @@ describe('a League that has all the account has, and more', () => {
     expect(markets.held('111').save.xp).toBe(sumOf(LOW));
   });
 
+  // What nothing proved is no proof of itself, and GearScape is not open all the time.
+  describe.each([[false], [true]])('that was taken since nothing spoke of it, and GearScape started anew: %s', (isAnew) => {
+    const goOn = async () => { if (isAnew) await restart(); };
+
+    it('is given up once RuneLite names it, and the account is what it was', async () => {
+      await settings(T0 - HOUR);
+      await stored('111', 'Test Main', LOW);
+      await see('Test Main', T0 - HOUR, LOW);
+      expect((await seeWith(null, T0, PAST)).use).toBe('take');
+      expect((await seeWith(null, T0 + MIN, more(PAST))).use).toBe('take');
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(PAST) + 10_000 }, guess: { before: { xp: sumOf(LOW), skills: LOW } } });
+      await goOn();
+      await settings(T0 + 90 * SEC, true);
+      expect(said(await seeWith(null, T0 + 2 * MIN, more(PAST, 20_000)))).toEqual(['hold', 'in-doubt', '111']);
+      expect((await seeWith(null, T0 + HOUR, more(LOW))).use).toBe('take');
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(LOW) + 10_000 }, guess: null });
+      await goOn();
+      await settings(T0 + HOUR + MIN, true);
+      expect((await seeWith(null, T0 + 2 * HOUR, more(PAST, 30_000))).use).not.toBe('take');
+      expect((await seeWith(null, T0 + 3 * HOUR, more(LOW, 20_000))).use).toBe('take');
+    });
+
+    it('is given up as the first thing that was seen of the account too', async () => {
+      await settings(T0 - HOUR);
+      expect((await seeWith(null, T0, PAST)).use).toBe('take');
+      expect(markets.held('111').guess).toEqual({ before: null });
+      await goOn();
+      await settings(T0 + 90 * SEC, true);
+      expect(said(await seeWith(null, T0 + 2 * MIN, more(PAST)))).toEqual(['hold', 'first-sight', '111']);
+      expect((await seeWith(LOW, T0 + HOUR, LOW)).use).toBe('take');
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(LOW) }, guess: null });
+    });
+
+    it('is given up once the hiscores have less, with no word of it in the settings', async () => {
+      await settings(T0 - HOUR);
+      await stored('111', 'Test Main', LOW);
+      await see('Test Main', T0 - HOUR, LOW);
+      expect((await seeWith(null, T0, PAST)).use).toBe('take');
+      await goOn();
+      expect((await hear('111', LOW, { at: T0 + HOUR })).partial).not.toBeNull();
+      expect((await seeWith(LOW, T0 + HOUR + MIN, more(LOW))).use).toBe('take');
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(LOW) + 10_000 }, guess: null });
+    });
+
+    it('is no more in doubt once the hiscores have it', async () => {
+      await settings(T0 - HOUR);
+      expect((await seeWith(null, T0, PAST)).use).toBe('take');
+      await goOn();
+      await hear('111', PAST, { at: T0 + HOUR });
+      expect((await seeWith(PAST, T0 + HOUR + MIN, more(PAST))).use).toBe('take');
+      expect(markets.held('111').guess).toBeNull();
+      await goOn();
+      await settings(T0 + 2 * HOUR, true);
+      expect((await seeWith(null, T0 + 3 * HOUR, more(PAST, 20_000))).use).toBe('take');
+    });
+  });
+
+  it('is as much in doubt as before when the player takes their word back', async () => {
+    await settings(T0 - HOUR);
+    await stored('111', 'Test Main', LOW);
+    await see('Test Main', T0 - HOUR, LOW);
+    expect((await seeWith(null, T0, PAST)).use).toBe('take');
+    const { save, guess } = markets.held('111');
+    expect(guess).toMatchObject({ before: { xp: sumOf(LOW) } });
+    expect(said(await seeWith(null, T0 + HOUR, more(LOW)))).toEqual(['hold', 'experience', '111']);
+    expect(await judge.claim('111')).toBe(true);
+    expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(LOW) + 10_000 }, guess: null, claimed: { before: save, guess } });
+    expect(await judge.unclaim('111')).toBe(true);
+    expect(markets.held('111')).toMatchObject({ save, guess, claimed: null });
+    await settings(T0 + 2 * HOUR, true);
+    expect((await seeWith(null, T0 + 3 * HOUR, more(PAST))).use).toBe('hold');
+    expect((await seeWith(null, T0 + 4 * HOUR, more(LOW, 20_000))).use).toBe('take');
+  });
+
   it('lets the player say that it is the account after all, and asks no more', async () => {
     await settings(T0 - HOUR, true);
     await stored('111', 'Test Main', LOW);
@@ -1729,6 +1832,145 @@ describe('a League that has all the account has, and more', () => {
     expect([(await play(T0 + 21 * MIN, PAST)).why, judge.waiting()]).toEqual(['not-asked', ['111']]);
     await hear('111', PAST);
     expect((await play(T0 + 21 * MIN, PAST)).use).toBe('take');
+  });
+
+  // At some moment it has a little more than the account, and nothing else than what it had before tells that it is another one.
+  describe('is not taken as it comes past the account within a sitting', () => {
+    const course = async (answer, totals, fields = {}) => {
+      const uses = [];
+      for (const [minute, by] of totals.entries()) {
+        const skills = more(LOW, by);
+        // The name is sure by now, so that alone keeps nothing out.
+        if (minute === 2) await settings(T0 + 100 * SEC, true);
+        uses.push((await seeWith(answer, T0 + minute * MIN, fields.total ? null : skills, { ...fields, total: sumOf(skills) })).use);
+      }
+      return uses;
+    };
+
+    it.each([[true], [false]])('as it is remembered, by the total alone: %s', async (total) => {
+      await settings(T0 - HOUR, true);
+      await stored('111', 'Test Main', LOW);
+      await see('Test Main', T0 - HOUR, LOW);
+      expect(await course(null, [-40_000, -20_000, -500, 500, 1000], { total })).not.toContain('take');
+      expect(markets.held('111').save.xp).toBe(sumOf(LOW));
+    });
+
+    it.each([[true], [false]])('as the hiscores have it at first sight, by the total alone: %s', async (total) => {
+      await settings(T0 - HOUR, true);
+      expect(await course(LOW, [-40_000, -20_000, -500, 500, 1000], { total })).not.toContain('take');
+      expect(markets.held('111').save).toBeNull();
+    });
+  });
+
+  // It is remembered, the account was told to be another one by it, and the next evening it shows again.
+  it('is not proved by itself after it was taken by a guess', async () => {
+    await settings(T0 - HOUR);
+    expect((await seeWith(null, T0, PAST)).use).toBe('take');
+    expect((await seeWith(null, T0 + HOUR, LOW, { world: UNLISTED })).use).toBe('refuse');
+    await restart();
+    await settings(T0 + DAY);
+    expect(said(await seeWith(null, T0 + DAY, more(PAST)))).toEqual(['hold', 'in-doubt', '111']);
+    await hear('111', LOW, { at: T0 + DAY + MIN });
+    expect((await seeWith(LOW, T0 + 2 * DAY, more(LOW))).use).toBe('take');
+  });
+
+  it.each([['nothing', false], ['the account', true]])('changes nothing of what is remembered while it waits for the hiscores, where %s was known before the guess', async (_label, isKnownBefore) => {
+    await settings(T0 - HOUR);
+    if (isKnownBefore) {
+      await hear('111', LOW, { at: T0 - HOUR });
+      expect((await see('Test Main', T0 - HOUR + MIN, LOW)).use).toBe('take');
+    }
+    expect((await seeWith(null, T0, PAST)).use).toBe('take');
+    expect(markets.held('111').guess).toMatchObject({ before: isKnownBefore ? { xp: sumOf(LOW) } : null });
+    await restart();
+    await settings(T0 + DAY, true);
+    const { save, guess } = markets.held('111');
+    time = T0 + DAY;
+    expect((await judge.take(shot('Test Main', T0 + DAY, more(PAST)))).why).toBe('not-asked');
+    expect(markets.held('111')).toMatchObject({ save, guess });
+  });
+
+  // The player's word stands for what was seen, and no answer of the hiscores brings back what was guessed before it.
+  it('is the account for good once the player says so after a guess, in a world that is not listed too', async () => {
+    await settings(T0 - HOUR);
+    expect((await seeWith(null, T0, LOW)).use).toBe('take');
+    expect((await seeWith(null, T0 + HOUR, PAST, { world: UNLISTED })).use).toBe('hold');
+    expect(await judge.claim('111')).toBe(true);
+    expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(PAST) }, guess: null });
+    await hear('111', LOW, { at: T0 + HOUR + MIN });
+    expect((await seeWith(LOW, T0 + 2 * HOUR, more(PAST), { world: UNLISTED })).use).toBe('take');
+  });
+
+  // Two saves were seen under the name. That is no less so once the hiscores answer and what was guessed is given up.
+  it('is not taken by an answer of the hiscores after both were seen', async () => {
+    await settings(T0 - HOUR);
+    expect((await seeWith(null, T0, PAST)).use).toBe('take');
+    expect((await seeWith(null, T0 + HOUR, LOW, { world: UNLISTED })).use).toBe('refuse');
+    await restart();
+    await settings(T0 + DAY);
+    const { save, guess } = markets.held('111');
+    expect(said(await seeWith(LOW, T0 + DAY, more(PAST)))).toEqual(['hold', 'first-sight', '111']);
+    expect(markets.held('111')).toMatchObject({ save, guess });
+    expect((await seeWith(LOW, T0 + DAY + HOUR, more(LOW))).use).toBe('take');
+    expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(LOW) + 10_000, other: sumOf(PAST) }, guess: null });
+    // Nothing keeps the account out afterwards, and the League stays where it is.
+    expect((await seeWith(null, T0 + 2 * DAY, more(LOW, 20_000))).use).toBe('take');
+    expect((await seeWith(null, T0 + 3 * DAY, more(PAST, 20_000))).use).toBe('hold');
+  });
+
+  // The account gained more since they were asked, so their answer has less than is known.
+  it('is not the account because it has more than the hiscores had before the last sight of it', async () => {
+    await settings(T0 - 2 * HOUR);
+    await stored('111', 'Test Main', LOW);
+    await hear('111', LOW);
+    const gained = more(LOW, 30_000);
+    expect((await see('Test Main', T0 + MIN, LOW)).use).toBe('take');
+    expect((await see('Test Main', T0 + 10 * MIN, gained)).use).toBe('take');
+    const league = shot('Test Main', T0 + 15 * MIN, more(LOW, 15_000));
+    time = T0 + 15 * MIN;
+    await settings(time);
+    expect([(await judge.take(league)).why, judge.waiting()]).toEqual(['not-asked', ['111']]);
+    // No answer is not that one.
+    await hear('111', null);
+    expect((await judge.take(league)).use).toBe('hold');
+    await hear('111', gained);
+    expect((await judge.take(league)).use).not.toBe('take');
+    expect(markets.held('111').save.xp).toBe(sumOf(gained));
+  });
+
+  // The account came back with much more, which nothing proved yet. What the hiscores said before that cannot tell what it was.
+  describe('is held against what was taken since the hiscores answered', () => {
+    const GREW = { attack: 1.5 * M, magic: M, cooking: 100_000 };
+    beforeEach(async () => {
+      await settings(T0 - HOUR);
+      await hear('111', LOW);
+      expect((await see('Test Main', T0 + MIN, LOW)).use).toBe('take');
+      expect((await see('Test Main', T0 + 10 * MIN, GREW)).use).toBe('take');
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(GREW) }, guess: { before: { xp: sumOf(LOW) } } });
+      time = T0 + 15 * MIN;
+    });
+
+    it.each([['near what they said', 10_000], ['above it', 60_000]])('%s', async (_label, by) => {
+      const league = shot('Test Main', T0 + 15 * MIN, more(LOW, by));
+      expect([(await judge.take(league)).why, judge.waiting()]).toEqual(['not-asked', ['111']]);
+      await hear('111', null);
+      expect((await judge.take(league)).use).toBe('hold');
+      await hear('111', GREW);
+      expect(said(await judge.take(league))).toEqual(['hold', 'in-doubt', '111']);
+      expect(markets.held('111').strangeAt).toBe(league.timestamp);
+      // The plugin gives a copy of the bank of the other one with the account.
+      const back = await see('Test Main', T0 + 25 * MIN, more(GREW), { bank: [T0 + 14 * MIN, [1351]] });
+      expect([back.use, back.leftOut]).toEqual(['take', ['bank']]);
+      expect(markets.held('111')).toMatchObject({ save: { xp: sumOf(GREW) + 10_000 }, guess: null });
+    });
+
+    it('also where RuneLite names another mode by now', async () => {
+      await settings(time, true);
+      const league = shot('Test Main', T0 + 15 * MIN, more(LOW, 60_000));
+      expect((await judge.take(league)).why).toBe('not-asked');
+      await hear('111', GREW);
+      expect((await judge.take(league)).use).toBe('hold');
+    });
   });
 
   // It began near what was known, and from there on each one follows on the account's own.

@@ -83,6 +83,14 @@ const WRITTEN = {
     claimed: { name: 'old name', at: T - DAY, before: { xp: 5_000_000, day: '2026-12-20', skills: null, other: 60_000_000, otherDay: '2026-12-19' } },
     strangeAt: T - 2 * DAY,
   }),
+  'a save that nothing proved': market({
+    ...MAIN,
+    guess: { before: { xp: 5_000_000, day: '2026-12-20', skills: { attack: 5_000_000 }, other: null, otherDay: null } },
+  }),
+  'a first save that nothing proved': market({ ...MAIN, guess: { before: null } }),
+  'a word that took the place of a save that nothing proved': market({
+    ...MAIN, claimed: { name: 'x', at: T, before: { ...SAVE }, guess: { before: null } },
+  }),
   'a lost file': market({
     periods: [period({ from: { after: T - HOUR, by: T }, basis: 'player', last: null })],
     asked: { at: T, answer: 'hardcore', doubt: 'said-hardcore' },
@@ -112,7 +120,7 @@ const WRITTEN = {
 describe('an empty market file', () => {
   it('has every field of the file, with nothing in it', () => {
     expect(emptyMarket()).toStrictEqual({
-      periods: [], events: [], records: {}, cuts: [], save: null, isSaveSeen: false, names: {}, claimed: null,
+      periods: [], events: [], records: {}, cuts: [], save: null, isSaveSeen: false, guess: null, names: {}, claimed: null,
       strangeAt: 0, asked: null, lostAt: null, judgedAt: null, heard: null, clockOff: [],
     });
     expect(MARKET_VERSION).toBe(1);
@@ -416,7 +424,8 @@ describe('cleanMarket', () => {
   });
 
   it.each([
-    ['claimed', null, [7, 'x', [], {}, { name: '', at: T, before: null }, { name: 'x', at: 'y', before: null }, { name: 'x', before: null }, { name: 'x', at: T, before: { xp: 'much' } }, { name: 'x', at: T, before: { ...SAVE, skills: 7 } }]],
+    ['claimed', null, [7, 'x', [], {}, { name: '', at: T, before: null }, { name: 'x', at: 'y', before: null }, { name: 'x', before: null }, { name: 'x', at: T, before: { xp: 'much' } }, { name: 'x', at: T, before: { ...SAVE, skills: 7 } }, { name: 'x', at: T, before: null, guess: 7 }]],
+    ['guess', null, [7, 'x', [], true, { before: { xp: 'much' } }, { before: 7 }, { before: { ...SAVE, skills: 7 } }]],
     ['asked', null, [7, 'x', [], {}, { at: T, answer: 'other', doubt: null }, { at: T, answer: 'unknown', doubt: null }, { at: 'x', answer: 'main', doubt: null }, { answer: 'main', doubt: null }, { at: T, answer: 'main', doubt: 'perhaps' }]],
     ['heard', null, [7, 'x', [], {}, { table: '', at: T }, { table: 5, at: T }, { table: 'main' }, { table: 'main', at: -1 }]],
     ['lostAt', null, ['x', -1, 1.5, 9e15, {}, true]],
@@ -433,6 +442,8 @@ describe('cleanMarket', () => {
 
   it('reads what goes without saying', () => {
     expect(cleanMarket(market({ claimed: { name: 'x', at: T } })).value.claimed).toStrictEqual({ name: 'x', at: T, before: null });
+    expect(cleanMarket(market({ claimed: { name: 'x', at: T, guess: null } })).value.claimed).toStrictEqual({ name: 'x', at: T, before: null });
+    expect(cleanMarket(market({ ...MAIN, guess: {} })).value.guess).toStrictEqual({ before: null });
     expect(cleanMarket(market({ asked: { at: T, answer: 'unsure' } })).value.asked).toStrictEqual({ at: T, answer: 'unsure', doubt: null });
   });
 
@@ -674,6 +685,15 @@ describe('two files of one account', () => {
     // With as much in both, the one of the account stands.
     const own = market({ save: { ...SAVE, day: '2026-12-01' } });
     expect(joined(own, market({ save: SAVE, isSaveSeen: true }))).toBe(own);
+  });
+
+  it('take what was remembered before a guess with the save that was the guess, and with no other', () => {
+    const less = { ...SAVE, xp: 5_000_000, skills: null };
+    const guess = { before: less };
+    expect(joined(market({ save: less }), market({ save: SAVE, guess }))).toStrictEqual(market({ save: SAVE, guess }));
+    expect(joined(market({ save: less, guess: { before: null } }), market({ save: SAVE }))).toStrictEqual(market({ save: SAVE }));
+    const own = market({ save: SAVE, guess });
+    expect(joined(own, market({ save: less, guess: { before: null } }))).toBe(own);
   });
 
   // Periods, events, the answer and a lost past belong together: an event holds the other three as they were before it.
