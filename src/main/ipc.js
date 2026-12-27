@@ -9,6 +9,7 @@
 
 import { accountSummary, isUnlockId, sectionValue } from '../shared/account.js';
 import { combatLevel } from '../shared/combat.js';
+import { CHECK_SPAN_MS } from '../shared/exchange/checkFile.js';
 import { isPremiumTheme } from '../shared/licensing/freeTier.js';
 import { DECISION_ACTIONS, MAX_FAVOURITES, REJECT_REASONS } from '../shared/playstyle/model.js';
 import { isRuneLiteText } from '../shared/setup/exportSetup.js';
@@ -81,6 +82,8 @@ export const CHANNELS = Object.freeze({
   marketAnswer: 'gs:market:answer',
   marketUndo: 'gs:market:undo',
   marketRecord: 'gs:market:record',
+  // The file for a test against the game (main/checkFile.js).
+  checkFileSave: 'gs:check-file:save',
   settingsGet: 'gs:settings:get',
   settingsSet: 'gs:settings:set',
   licenseGet: 'gs:license:get',
@@ -326,7 +329,7 @@ function forPage(all) {
   return rest;
 }
 
-export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, marketDesk, settings, openExternal, copyText, licensing = null, testAlert = async () => false, installUpdate = () => {}, checkUpdate = () => {} }) {
+export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, engines, marketDesk, settings, openExternal, copyText, licensing = null, testAlert = async () => false, saveCheckFile = async () => ({ error: 'not-saved' }), installUpdate = () => {}, checkUpdate = () => {} }) {
   const activeId = () => sync.state().activeId;
   // A change of the recorded trades, of the portfolio or of where a character plays: what was asked, once it names
   // an account; and the change itself, done for the account in use alone.
@@ -814,6 +817,16 @@ export function registerIpc({ ipcMain, isTrustedSender, sync, store, datasets, e
       check(isRecordId(recordId), channel, 'the id of a record');
       check(RECORD_MARKETS.includes(market), channel, 'a market of main or hardcore, or null');
       return forActive(asked, (id) => marketDesk.record(id, { recordId, market }));
+    },
+
+    // Of every account that is shown. The page names two times, and hears neither where the file went nor what is in it.
+    [CHANNELS.checkFileSave](asked) {
+      const channel = CHANNELS.checkFileSave;
+      check(isPlainObject(asked), channel, 'an object');
+      const { from, to } = asked;
+      const isSpan = Number.isSafeInteger(from) && Number.isSafeInteger(to) && from < to && to - from <= CHECK_SPAN_MS;
+      check(isSpan, channel, 'two times, the first before the second and at most seven days apart');
+      return saveCheckFile({ from, to });
     },
 
     // The player's stated preferences, merged key by key. → the stored preferences, or null when

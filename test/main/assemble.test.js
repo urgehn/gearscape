@@ -277,6 +277,49 @@ describe('what is seen of the Grand Exchange', () => {
   });
 });
 
+describe('the file for a test against the game', () => {
+  const saved = [];
+  const place = 'somewhere/check.json';
+  const asking = () => app.ask('checkFileSave', { from: T0 - HOUR, to: T0 + HOUR });
+  beforeEach(async () => {
+    saved.length = 0;
+    await restart({ pickFile: async (name) => { saved.push(name); return place; }, writeFile: async (where, text) => { saved.push([where, JSON.parse(text)]); } });
+  });
+
+  it('holds what was seen of the offers and what the book made of them, by name and with how sure it is', async () => {
+    await walks(T0, { offers: [buying()], bank: [WHIP] });
+    expect(await asking()).toEqual({ saved: true });
+    const [name, [where, file]] = saved;
+    expect([name, where, file.version]).toEqual(['gearscape-check.json', place, '2.4.2-beta.16']);
+    expect(file.readings[0]).toMatchObject({ account: 1, world: 'ordinary', taken: 'yes' });
+    expect(file.records).toHaveLength(1);
+    expect(file.records[0]).toMatchObject({ account: 1, item: 'Abyssal whip' });
+    expect(JSON.stringify(file)).not.toMatch(new RegExp(`${NAME}|${ID}|302`));
+  });
+
+  it('is not made of an account the player hid', async () => {
+    await walks(T0, { offers: [buying()] });
+    await app.sync.hide([ID]);
+    expect([await asking(), saved]).toEqual([{ error: 'nothing-seen' }, []]);
+  });
+
+  it('holds what nobody could tell the player of, unless that can be an account the player hid', async () => {
+    await saveRunelite(dir, T0 - HOUR, [[ID, NAME], [OTHER_ID, NAME]]);
+    await shows(T0, { offers: [buying()] });
+    expect(await asking()).toEqual({ saved: true });
+    expect(saved.at(-1)[1].readings).toMatchObject([{ account: 1, taken: 'waiting' }]);
+    await app.sync.hide([ID]);
+    expect(app.sync.isHidden({ id: NAMED, rsn: NAME })).toBe(true);
+    expect(await asking()).toEqual({ error: 'nothing-seen' });
+  });
+
+  it('names the items as numbers where their names are not there, and is made all the same', async () => {
+    await restart({ values: {}, pickFile: async () => place, writeFile: async (where, text) => { saved.push([where, JSON.parse(text)]); } });
+    await walks(T0, { offers: [buying()] });
+    expect(await asking()).toEqual({ saved: true });
+  });
+});
+
 describe('the start and the end', () => {
   it('has whoever follows the account hear of each event of the sync, after the page did', async () => {
     const order = [];

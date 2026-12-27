@@ -7,12 +7,13 @@
 import { loaded } from './loadGuard.js';
 import { execFile } from 'node:child_process';
 import { cpSync, existsSync, readFileSync, rmSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { autoUpdater, Provider } from 'electron-updater';
-import { app, BrowserWindow, clipboard, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, net, Notification, session, shell } from 'electron';
 // The bundler copies the two icon files next to the main bundle; each import
 // is the file name of the copy.
 import iconIco from '../../assets/icon.ico';
@@ -240,6 +241,13 @@ function answerRequestsInside() {
   });
 }
 
+// Asks the player where a file is to go. → the place, or null where they closed the dialog. A smoke run has nobody to ask.
+async function pickFile(name) {
+  if (smokeCheck || mainWindow === null) return null;
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, { defaultPath: name, filters: [{ name: 'JSON', extensions: ['json'] }] });
+  return canceled || !filePath ? null : filePath;
+}
+
 // Local state that cannot be read must not keep the app from starting: it
 // carries on with the defaults, or without stored accounts.
 async function loadOrCarryOn(what, load) {
@@ -326,6 +334,8 @@ async function createServices() {
     detectWindows,
     isUnlocked: licensing?.isUnlocked ?? (() => true),
     emit: sendToWindow,
+    pickFile,
+    writeFile,
     onSync: lookAtTask,
   });
   const { store, markets, sync, engines, marketDesk } = accounts;
@@ -401,6 +411,7 @@ async function createServices() {
     copyText: (text) => clipboard.writeText(text),
     licensing,
     testAlert: tradeAlerts.test,
+    saveCheckFile: accounts.saveCheckFile,
     installUpdate: updater?.install,
     checkUpdate: updater?.checkNow,
   });

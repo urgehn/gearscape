@@ -353,6 +353,17 @@ describe('the portfolio in src/main/index.js', () => {
     expect(code).toMatch(/assemble\(\{[^}]*\n {4}clock,\n/);
   });
 
+  // The page asks for the file, and never says where it goes: only the player does, in the dialog of the system.
+  it('writes the file for a test against the game where the player picked a place alone, and asks nobody in a smoke run', () => {
+    const code = main();
+
+    expect(code.match(/\bdialog\.\w+\(/g)).toEqual(['dialog.showSaveDialog(']);
+    expect(code).toMatch(/async function pickFile\(name\) \{\s*if \(smokeCheck \|\| mainWindow === null\) return null;\s*const \{ canceled, filePath \} = await dialog\.showSaveDialog\(mainWindow, \{ defaultPath: name,[^\n]*\n\s*return canceled \|\| !filePath \? null : filePath;/);
+    expect(code.match(/\bwriteFile\b/g)).toHaveLength(2);
+    expect(code).toMatch(/assemble\(\{[\s\S]*?\n {4}pickFile,\n {4}writeFile,\n/);
+    expect(code).toMatch(/registerIpc\(\{[^}]*\n {4}saveCheckFile: accounts\.saveCheckFile,\n/);
+  });
+
   it('gives both kinds of alerts the market of the account', () => {
     for (const name of ['createTradeAlerts', 'createPortfolioAlerts']) {
       expect(main()).toMatch(new RegExp(`${name}\\(\\{[^}]*\\n {4}marketOf: markets\\.marketOf,\\n {4}stampOf: markets\\.stampOf,\\n`));

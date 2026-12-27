@@ -14,6 +14,7 @@ import path from 'node:path';
 import { datasetValues, readQuestNames, readTravelList } from '../../../scripts/data/seed-cache.mjs';
 import { SMOKE_SLAYER_TASK, profileRaw, testAccount } from '../../../scripts/smoke-profile.mjs';
 import { fileNameOf } from '../../../src/main/accountFiles.js';
+import { createCheckFile } from '../../../src/main/checkFile.js';
 import { createEngines } from '../../../src/main/engines.js';
 import { CHANNELS, registerIpc } from '../../../src/main/ipc.js';
 import { GATED, createPriceGate } from '../../../src/main/market/gate.js';
@@ -216,6 +217,7 @@ export const ASKED = {
   },
   marketRecord: { ...OF_ACCOUNT, recordId: 'record-bought', market: 'main' },
   marketUndo: ({ held }) => ({ ...OF_ACCOUNT, eventId: held(ACCOUNT).events.at(-1)?.id ?? 'none' }),
+  checkFileSave: { from: NOW - 6 * 60 * 60_000, to: NOW },
   settingsSet: { bossSort: 'tier' },
   licenseActivate: 'NOT-A-KEY',
   licenseOverride: 'not the words',
@@ -429,10 +431,16 @@ async function openIn(dir, { market, prices, unlocked }) {
   tradeAlerts.start();
   portfolioAlerts.start();
 
+  // One look at slots that were empty, which is enough for a file. It goes nowhere.
+  const sight = { at: NOW, last: null, from: NOW, app: '2.4.2-beta.16', id: ACCOUNT, world: null, outside: null, xp: null, own: true, by: 'guess', offers: [] };
+  const { save: saveCheckFile } = createCheckFile({
+    read: async () => ({ accounts: [{ id: ACCOUNT, sights: [sight] }], unread: 0 }), books: async () => new Map(), names: async () => () => null,
+    isShown: () => true, worldAt: () => null, version: '2.4.2-beta.16', pickFile: async (name) => name, writeFile: async () => {},
+  });
   const handlers = new Map();
   registerIpc({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, isTrustedSender: () => true,
-    sync, store, datasets, engines, marketDesk, settings, licensing, openExternal: async () => {}, copyText: () => {}, testAlert: tradeAlerts.test,
+    sync, store, datasets, engines, marketDesk, settings, licensing, openExternal: async () => {}, copyText: () => {}, testAlert: tradeAlerts.test, saveCheckFile,
   });
 
   const call = async (name, asked) => structuredClone(await handlers.get(CHANNELS[name])({}, structuredClone(asked)));

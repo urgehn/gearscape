@@ -322,7 +322,7 @@ const STATES = [
   { opened: { 11840: true, 25975: true, 7462: true }, places: { 25975: true } },
   { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
-  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
+  { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, check: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
   // Account: the change of where it plays, with a market picked.
   { marketOpen: true, marketPick: 'hardcore' },
   // Playstyle: the "Not for me" reasons of a suggestion opened.

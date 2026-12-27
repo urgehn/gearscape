@@ -190,6 +190,11 @@ contextBridge.exposeInMainWorld('gearscape', {
     undo: callWith(CHANNELS.marketUndo),
     record: callWith(CHANNELS.marketRecord),
   },
+  // The file for a test against the game: { from, to } → { saved } | { error: 'nothing-seen' | 'not-read' | 'not-saved' }, saved
+  // false where the player picked no place for it.
+  checkFile: {
+    save: callWith(CHANNELS.checkFileSave),
+  },
   settings: {
     get: call(CHANNELS.settingsGet),
     set: callWith(CHANNELS.settingsSet),

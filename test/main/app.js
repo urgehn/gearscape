@@ -47,19 +47,19 @@ export async function writeSnapshot(dir, at, { rsn, skills, world = ORDINARY, re
 
 // now(): the clock of the computer. isWrong(): whether a server said that it is wrong. ranked(table, name): the experience of the
 // hiscores, { skill: xp }, null for a name they do not know. asked: every address that was asked for goes into it.
-// onSync: as assemble() takes it.
+// onSync, pickFile, writeFile: as assemble() takes them. values: what the wiki gave, by the name of the dataset.
 // → what assemble() gives, with
 //   settings, sent: [{ event, payload }] of all the page was told
 //   ask(name, asked): the answer of the channel of that name, as CHANNELS of ipc.js has it
 //   look(): one look of the sync and those of the watch of the offers around it, and whatever they began
 //   quit(): the end of the app, in the order of the app itself
-export async function openApp({ dir, now, isWrong = () => false, worlds = madeUpWorlds(), ranked = () => null, asked = [], onSync }) {
+export async function openApp({ dir, now, isWrong = () => false, worlds = madeUpWorlds(), ranked = () => null, asked = [], onSync, values = VALUES, pickFile = async () => null, writeFile = async () => {} }) {
   const settings = createSettings(path.join(dir, 'settings.json'));
   await settings.load();
-  const load = (name) => async () => VALUES[name] ?? Promise.reject(new Error('offline'));
+  const load = (name) => async () => values[name] ?? Promise.reject(new Error('offline'));
   const defs = Object.fromEntries(Object.keys(DATASETS).map((name) => [name, { ...DATASETS[name], load: load(name) }]));
   const datasets = createDatasets({ http: {}, cache: { get: async () => null, set: async () => {} }, now: () => fx.FIXTURE_NOW, defs });
-  await Promise.all(Object.keys(VALUES).map((name) => datasets.get(name)));
+  await Promise.all(Object.keys(values).map((name) => datasets.get(name)));
 
   async function getJson(url) {
     asked.push(url);
@@ -76,14 +76,14 @@ export async function openApp({ dir, now, isWrong = () => false, worlds = madeUp
     timeseries: { get: async () => ({ timestep: null, points: [] }), held: () => null },
     pastPrices: { ask: async () => false, held: () => null, state: () => 'failed' },
     hiscoresHttp: { getJson }, homedir: path.join(dir, 'home'), detectWindows: async () => ({ running: false, rsns: [] }),
-    isUnlocked: () => true, emit: (event, payload) => sent.push({ event, payload }), worlds, now, onSync,
+    isUnlocked: () => true, emit: (event, payload) => sent.push({ event, payload }), worlds, now, onSync, pickFile, writeFile,
   });
   await app.load();
 
   const handlers = new Map();
   registerIpc({
     ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) }, isTrustedSender: () => true,
-    sync: app.sync, store: app.store, datasets, engines: app.engines, marketDesk: app.marketDesk, settings, openExternal: async () => {}, copyText: () => {},
+    sync: app.sync, store: app.store, datasets, engines: app.engines, marketDesk: app.marketDesk, settings, saveCheckFile: app.saveCheckFile, openExternal: async () => {}, copyText: () => {},
   });
 
   // What a snapshot sets going is waited for by nobody in the app. Every change of a file of an account waits for the one before

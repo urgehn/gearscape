@@ -118,6 +118,12 @@
 .settings-datasets { margin-top: 4px; }
 .settings-datasets > .fold-body { align-self: stretch; }
 
+.check-file { margin-top: 4px; }
+.check-file p { max-width: 74ch; margin: 0 0 10px; }
+.check-file-times { flex-wrap: wrap; }
+/* The sign that opens the calendar is dark unless Chromium is told that the field is. */
+.check-file-times > .input-inline { flex: 0 1 200px; color-scheme: dark; }
+
 .option-row {
   display: flex;
   align-items: center;

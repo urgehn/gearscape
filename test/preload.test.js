@@ -72,6 +72,7 @@ describe('window.gearscape', () => {
       geTrading: ['finish', 'get', 'item', 'record', 'remove', 'reopen', 'search', 'series', 'start', 'takeBack', 'testAlert', 'trades', 'unwatch', 'watch'],
       portfolio: ['count', 'get', 'item', 'mark', 'ownSave', 'record', 'remove'],
       market: ['answer', 'get', 'record', 'undo'],
+      checkFile: ['save'],
       openExternal: 'function',
       update: ['check', 'install'],
       on: 'function',
@@ -79,7 +80,7 @@ describe('window.gearscape', () => {
       smoke: 'boolean',
       smokeStep: 'function',
     });
-    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update, api.geTrading, api.portfolio, api.market]) {
+    for (const group of [api.accounts, api.account, api.sync, api.data, api.bank, api.bosses, api.setup, api.slayer, api.skilling, api.upgrades, api.travel, api.progress, api.playstyle, api.settings, api.license, api.update, api.geTrading, api.portfolio, api.market, api.checkFile]) {
       for (const call of Object.values(group)) expect(call).toBeTypeOf('function');
     }
   });
@@ -148,6 +149,7 @@ describe('window.gearscape', () => {
     ['market.answer', (...args) => api.market.answer(...args), CHANNELS.marketAnswer, { accountId: 'a', market: 'main', when: 'since' }],
     ['market.undo', (...args) => api.market.undo(...args), CHANNELS.marketUndo, { accountId: 'a', eventId: 'n1' }],
     ['market.record', (...args) => api.market.record(...args), CHANNELS.marketRecord, { accountId: 'a', recordId: 'o1', market: null }],
+    ['checkFile.save', (...args) => api.checkFile.save(...args), CHANNELS.checkFileSave, { from: 1, to: 2 }],
   ])('%s invokes its channel with its one argument (%#)', async (_name, call, channel, argument) => {
     expect(await call(argument, 'stray')).toBe(`answer to ${channel}`);
     expect(electron.ipcRenderer.invoke.mock.calls).toEqual([[channel, argument]]);

@@ -8,8 +8,10 @@
 import { noteCuts } from '../shared/market/file.js';
 import { wordOf } from '../shared/market/records.js';
 import { noteWatched } from '../shared/market/settle.js';
+import * as listedWorlds from '../shared/market/worlds.js';
 import { readPortfolioSettings } from '../shared/portfolio/settings.js';
 import { createAccounts } from './accounts.js';
+import { createCheckFile } from './checkFile.js';
 import { createEngines } from './engines.js';
 import { createExchangeWatch } from './exchange/watch.js';
 import { inLog } from './inLog.js';
@@ -25,13 +27,15 @@ import { defaultRuneliteDir } from './sync/runeliteDir.js';
 // tables, isUnlocked: as createEngines() takes them. datasets: createDatasets(). timeseries: createTimeseriesCache().
 // pastPrices: createPastPrices(). hiscoresHttp: the client the hiscores are asked with. homedir, detectWindows: as createSync()
 // takes them. emit(event, payload): sends an event to the page. onSync(): told after every event of the sync.
-// worlds, now: the list of worlds and the clock of this computer, unless the app's own are to be used.
-// → { store, markets, files, trades, notes, judge, sync, engines, gearWatch, exchangeWatch, marketDesk, load(), stop(), close() }
+// pickFile, writeFile: as createCheckFile() takes them. worlds, now: the list of worlds and the clock of this computer, unless
+// the app's own are to be used.
+// → { store, markets, files, trades, notes, judge, sync, engines, gearWatch, exchangeWatch, marketDesk, saveCheckFile({ from, to }),
+//     load(), stop(), close() }
 //   load(): reads the accounts and their market files, before anything asks where one plays.
 //   stop(): nothing is looked at any more. close(): what waits goes to the disk at once, as the last thing of all.
 export function assemble({
   dir, app, clock, settings, tables, datasets, timeseries, pastPrices, hiscoresHttp, homedir, detectWindows, isUnlocked, emit,
-  onSync = () => {}, worlds, now = Date.now,
+  pickFile, writeFile, onSync = () => {}, worlds = listedWorlds, now = Date.now,
 }) {
   const { store, markets, files, trades, notes, judge, load, close } = createAccounts({
     dir, app, clock, worlds, now, onMarketChange: (accountId) => marketDesk.changed(accountId),
@@ -109,11 +113,26 @@ export function assemble({
     dir: () => settings.get().runeliteDir || defaultRuneliteDir(homedir),
     accountOf(snapshot) {
       const account = judge.notedAs(snapshot);
-      const isHidden = (one) => one !== null && settings.get().hiddenAccountIds.includes(one.id);
-      // Also where it is not certain that the name means the hidden one.
-      return isHidden(account) || isHidden(judge.accountOf(snapshot.rsn)) ? null : account;
+      return account === null || sync.isHidden(account) ? null : account;
     },
     notes,
+  });
+
+  // Of the notes that stand under a name alone nobody could tell whose they are, and those are part of what is tested.
+  const isShown = (id) => !sync.isHidden({ id, rsn: id.startsWith('rsn:') ? id.slice('rsn:'.length) : store.get(id)?.rsn });
+
+  const { save: saveCheckFile } = createCheckFile({
+    read: notes.read,
+    books: async (ids) => new Map(await Promise.all(ids.map(async (id) => [id, await engines.portfolio.marked(id)]))),
+    async names() {
+      const mapping = (await datasets.get('mapping'))?.value ?? {};
+      return (itemId) => mapping[itemId]?.name ?? null;
+    },
+    isShown,
+    worldAt: (world, at) => worlds.worldAt(world, at, clock.now()),
+    version: app,
+    pickFile,
+    writeFile,
   });
 
   return {
@@ -128,6 +147,7 @@ export function assemble({
     gearWatch,
     exchangeWatch,
     marketDesk,
+    saveCheckFile,
     load,
     stop() {
       sync.stop();

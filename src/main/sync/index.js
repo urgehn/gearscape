@@ -1091,6 +1091,9 @@ export function createSync({
 
   return {
     start, stop, refresh, look, listedOf, select, addByRsn, hide, show, remove, state,
+    // Whether what is known of { id, rsn } is of an account the player hid, or can be: one known by the name alone is, where a
+    // hidden one goes by that name.
+    isHidden: ({ id, rsn }) => isHiddenPartial({ accountId: id, rsn }),
     claim: withLook(judge.claim), unclaim: withLook(judge.unclaim),
   };
 }

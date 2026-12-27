@@ -177,6 +177,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
   const portfolio = deskOf(['view', 'item', 'ownSave', 'record', 'remove', 'count', 'mark', 'notable', 'told']);
   const marketDesk = deskOf(['view', 'answer', 'undo', 'record', 'wantsListed', 'looked', 'changed']);
   const testAlert = vi.fn(async () => true);
+  const saveCheckFile = vi.fn(async () => ({ saved: true }));
   let current = { ...SETTINGS, ...saved };
   const settings = {
     get: vi.fn(() => ({ ...current })),
@@ -211,6 +212,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
     marketDesk,
     settings,
     testAlert,
+    saveCheckFile,
     openExternal,
     copyText,
     licensing,
@@ -220,7 +222,7 @@ function setup({ activeId = ID, stored = account({ skills: allSkills(99) }), sav
 
   const callFrom = (event, channel, ...args) => handlers.get(channel)(event, ...args);
   const call = (channel, ...args) => callFrom(ownWindow, channel, ...args);
-  return { ipcMain, handlers, sync, store, datasets, engines, trading, portfolio, marketDesk, testAlert, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
+  return { ipcMain, handlers, sync, store, datasets, engines, trading, portfolio, marketDesk, testAlert, saveCheckFile, settings, openExternal, installUpdate, checkUpdate, copyText, licensing, order, call, callFrom };
 }
 
 describe('channel names', () => {
@@ -298,8 +300,9 @@ describe('channel names', () => {
       marketAnswer: 'gs:market:answer',
       marketUndo: 'gs:market:undo',
       marketRecord: 'gs:market:record',
+      checkFileSave: 'gs:check-file:save',
     });
-    expect(Object.keys(CHANNELS)).toHaveLength(72);
+    expect(Object.keys(CHANNELS)).toHaveLength(73);
     expect(EVENTS).toEqual({
       accountChanged: 'gs:event:account-changed',
       syncStatus: 'gs:event:sync-status',
@@ -2327,5 +2330,27 @@ describe('where the active account plays', () => {
       await expect(call(CHANNELS[name], none)).rejects.toThrow(TypeError);
     }
     untouched(marketDesk);
+  });
+});
+
+describe('the file for a test against the game', () => {
+  const FROM = Date.UTC(2026, 11, 28, 12);
+  const WEEK = 7 * 24 * 60 * 60_000;
+
+  it('is made for the two times of the page and nothing else, whoever is the active account', async () => {
+    for (const activeId of [ID, null]) {
+      const { call, saveCheckFile } = setup({ activeId });
+      expect(await call(CHANNELS.checkFileSave, { from: FROM, to: FROM + WEEK, place: 'C:/elsewhere' })).toEqual({ saved: true });
+      expect(saveCheckFile.mock.calls).toEqual([[{ from: FROM, to: FROM + WEEK }]]);
+    }
+  });
+
+  it.each([
+    [undefined], [null], [[FROM, FROM + 1]], [{}], [{ from: FROM }], [{ to: FROM }], [{ from: FROM, to: FROM }], [{ from: FROM + 1, to: FROM }],
+    [{ from: FROM, to: FROM + WEEK + 1 }], [{ from: `${FROM}`, to: FROM + 1 }], [{ from: FROM + 0.5, to: FROM + 1 }], [{ from: FROM, to: FROM + 0.5 }], [{ from: FROM, to: NaN }], [{ from: -Infinity, to: FROM }],
+  ])('is not made for %j', async (asked) => {
+    const { call, saveCheckFile } = setup();
+    await expect(call(CHANNELS.checkFileSave, asked)).rejects.toThrow(TypeError);
+    expect(saveCheckFile).not.toHaveBeenCalled();
   });
 });

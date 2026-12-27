@@ -15,6 +15,7 @@ import { THEMES, themeOf } from '../../shared/themes.js';
 import { idPart } from '../components/accountMenu.js';
 import { releaseList, versionLines } from '../components/appVersion.js';
 import { BOSS_ICON_LICENSE } from '../components/bossIcon.js';
+import { CHECK_FILE_ACTIONS, CHECK_FILE_INPUTS, checkFileFold } from '../components/checkFile.js';
 import { fold, foldOpen } from '../components/fold.js';
 import { reasonList } from '../components/reasonLine.js';
 import { datasetLabel } from '../datasetLabels.js';
@@ -388,8 +389,9 @@ function datasetsLine(datasets, now) {
   return parts.join(' \u00b7 ');
 }
 
-// The inside of the data card: one line, the button that updates the data, and the table of the
-// datasets behind "Details". Replaced as a whole while an update runs.
+// The inside of the data card: one line, the button that updates the data, the table of the
+// datasets behind "Details", and the file for a test against the game. Replaced as a whole while an
+// update runs.
 function dataSection(datasets, state) {
   const ok = datasets.every(upToDate);
   return html`<div class="card-header"><div class="card-title">Wiki data</div></div>
@@ -402,7 +404,8 @@ function dataSection(datasets, state) {
         (dataset) =>
           html`<tr><td>${datasetLabel(dataset.name)}</td><td>${formatAge(dataset.fetchedAt, state.now)}</td>${datasetStatus(dataset)}</tr>`,
       )}</tbody>
-    </table>`, 'settings-datasets')}`;
+    </table>`, 'settings-datasets')}
+    ${checkFileFold(state)}`;
 }
 
 // The boss icons are RuneLite's and come with the app under its BSD 2-Clause License, whose
@@ -458,7 +461,7 @@ export default {
     return { settings, sync, datasets, accounts, license };
   },
 
-  // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }
+  // state: { now, dirDraft?, dirRefused?, refreshing?, hideRefused?, shared? }, and that of the check file (checkFile.js)
   render(data, state) {
     return html`<div class="stack">
       <div class="section-header"><div class="section-title">Settings</div><div class="section-desc">Folder, accounts, look and license.</div></div>
@@ -478,6 +481,8 @@ export default {
   },
 
   actions: {
+    ...CHECK_FILE_ACTIONS,
+
     // An empty field means the default folder, as "Use default" does. The main process takes only
     // the full path of a folder on this computer and answers any other text with the settings as
     // they were, so the answer is where the view learns that a folder was refused.
@@ -597,6 +602,8 @@ export default {
   },
 
   inputs: {
+    ...CHECK_FILE_INPUTS,
+
     'runelite-dir'(ctx, value) {
       ctx.state.dirDraft = value;
     },

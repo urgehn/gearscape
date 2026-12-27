@@ -36,6 +36,7 @@ const PLAIN = [
   'tradingWatch', 'tradingUnwatch', 'tradingSearch', 'tradingStart', 'tradingRecord', 'tradingTakeBack', 'tradingFinish', 'tradingReopen',
   'tradingRemove', 'tradingTestAlert', 'portfolioOwnSave', 'portfolioRecord', 'portfolioRemove', 'portfolioCount', 'portfolioMark',
   'marketGet', 'marketAnswer', 'marketRecord', 'marketUndo', 'settingsGet', 'settingsSet', 'licenseGet', 'licenseActivate', 'licenseOverride',
+  'checkFileSave',
 ];
 
 // Without premium these answer that they are locked, or leave their prices away, in any market.
