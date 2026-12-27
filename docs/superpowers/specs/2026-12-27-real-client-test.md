@@ -30,6 +30,7 @@ Cheap goods, small sums. Each step says what it settles.
 | 9 | Gives, completes and collects an offer on mobile | that it is missing, and that the page says so |
 | 10 | Logs in to another account and back | that no trade changes account |
 | 11 | Restarts the computer or both programs, then step 1 again | that the account is known again |
+| 12 | Stands in Death's Office and walks from wall to wall, then leaves it | that GearScape settles no market from the office, wherever it lies on the map, and keeps what it had |
 
 Beside the steps: an evening of ordinary trading, with the same list kept.
 
@@ -46,6 +47,7 @@ A result always says: real client, version, date, number of offers, which steps 
 - Steps 1, 2, 4, 5, 6, 10 and 11: every offer once, on the right account, with the quantity and gp of the game.
 - Steps 3 and 7: what happens is known, and the rule in the app follows it.
 - Steps 8 and 9: what GearScape could not see is shown as a hole.
+- Step 12: the market shown on the Account page is the same before, in and after the office.
 - The ordinary evening: nothing twice, nothing missing outside a shown hole.
 
 One evening shows that the ordinary cases work. It cannot show how often a rare one goes wrong, and the report says that. Until it has passed, no page and no release note calls the trades complete, and My Trades says that they have not been checked against the game.

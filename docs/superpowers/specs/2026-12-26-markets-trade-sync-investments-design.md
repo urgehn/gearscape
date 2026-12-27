@@ -93,7 +93,9 @@ The research was done on 26 December 2026 from public sources, the code and made
 
 ### 5.2 What can prove a market
 
-**Outside for certain** means a position on the surface map (`regionId % 256 < 64`), and not on Tutorial Island: a new Hardcore character stands there too, on an ordinary world. Death's Office, which main and Hardcore characters share, is far from it (worked out to 89), so the rule does not hang on its exact number.
+**Outside for certain** means that the character was seen in two different regions of the surface map (`regionId % 256 < 64`) during one stay in a world, neither of them on Tutorial Island: a new Hardcore character stands there too, on an ordinary world. One region alone is not enough.
+
+The reason is Death's Office, which main and Hardcore characters share. Where it lies was worked out from a published map (row 89, far from the surface), and **that has not been checked in the game**. It is an assumption, and nothing is built on it: whoever walks from one region of the surface into another is not standing in one room, wherever that room is. What is left is that the office does not reach across two regions of the surface, which is unconfirmed too and stands in section 13. The regions of a stay are held in memory and never written down.
 
 | Sign | What it proves |
 |---|---|
@@ -264,7 +266,7 @@ What each event does. The confusion tests check every row and every pair of rows
 
 ### 6.7 How good it is, and how that is known
 
-Two measures, never one: how often something is **counted twice**, and how often something is **missing**. Neither is offset by the other, and neither may get worse from one release to the next without a word in the release notes. A script in the repository works both out over fixed random courses, and a test holds the numbers.
+Two measures, never one: how often something is **counted twice**, and how often something is **missing**. Neither is offset by the other, and neither may get worse from one release to the next without a word in the release notes. A script in the repository works both out over fixed random courses, and a test holds the numbers. How it measures, what each figure means and the figures of 2.4.2-beta.15 stand in `scripts/ge-check/` (`README.md`, `baseline.json`), so that a later version is held against the same courses by the same method. A third figure counts what was written down of another save.
 
 Green tests are needed. They are not proof that there are no faults, and they clear nothing legally.
 
@@ -371,6 +373,7 @@ Recording comes first, because what is not noted now can never be made up later.
 - What "Modify offer" does to the running totals, how long slots look empty after a login, whether an offer that ended while logged out reaches RuneLite's history, and whether the gp of a sale is before tax.
 - A logged-in client is never automated. These can only be settled by a person who plays, by the plan in `2026-12-27-real-client-test.md`.
 - A League played wholly while GearScape was closed, on another computer or under a name without a number, is not noticed.
+- Where Death's Office lies on the map, and that it lies within one region. Its place was worked out from a published map and not checked in the game. No rule hangs on it (5.2), and the test with a real client has a step for it.
 
 ## 14. Acceptance criteria
 
@@ -437,6 +440,9 @@ Recording comes first, because what is not noted now can never be made up later.
 - A controlled test with a real client after releases 1 and 2, and no claim of complete books before it (6.7, 13, criterion 38).
 - The list of worlds may ship, as a bounded risk that is knowingly accepted and legally unsettled: number, kind and date only, sources documented, the player's own choice kept, unknown never the main market (2, 5.2, 12, criterion 39, `docs/DATA-SOURCES.md`). Later updates of it are covered while the sources and the three fields stay the same, each update is documented, the 60 days are enforced and no earlier trade changes by itself (criterion 40). No entry rests on the wiki.
 - Simulated tests, tests with a real client and the real update test stay three kinds of result. Green tests are needed, and are neither proof of no faults nor legal clearance (6.7).
+- The figures of the version before are locked with the method written down, so that later figures can be compared with them (6.7, `scripts/ge-check/README.md`).
+- Whose save it is, which market, and the player's corrections are tested thoroughly on controlled data before a release. That a real client can only be tried on a public version exempts none of it.
+- Death's Office stays an unconfirmed assumption until it is checked in the game, and nothing is built on it as a fact (5.2, 13).
 
 ## 16. What the reviews changed
 
