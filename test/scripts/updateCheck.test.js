@@ -311,7 +311,7 @@ describe('the profile of the update check', () => {
     const settings = createSettings(path.join(profile, 'settings.json'));
     expect(await settings.load()).toMatchObject({ selectedAccountId: seeded.accountIds[0], updateChannel: 'beta', unlock: null, ownerUnlock: false });
     // The smoke profile is whole, for the packaged smoke run.
-    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
+    expect(readdirSync(path.join(dir, 'smoke')).sort()).toEqual(['.runelite', 'accounts', 'answers', 'gear-use', 'market', 'portfolio', 'settings.json', 'trades', 'wiki-cache']);
   });
 
   it('is asked for changes that no fresh profile holds', async () => {
