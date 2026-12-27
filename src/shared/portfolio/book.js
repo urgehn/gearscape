@@ -25,7 +25,8 @@ import { dayOf, isDay } from './days.js';
 
 export const BOOK_VERSION = 1;
 
-// worth: price x quantity of one record.
+// worth: price x quantity of one record. offers: when there are more, the oldest that are over with make room for new ones
+// (withRoomFor). One the player said something of never does, so a book that holds enough of those is longer than this.
 export const BOOK_LIMITS = Object.freeze({
   entries: 5000, offers: 5000, quantity: LEDGER_LIMITS.quantity, price: LEDGER_LIMITS.price, worth: LEDGER_LIMITS.worth,
 });
@@ -207,18 +208,16 @@ const inTime = (a, b) => timeOf(a) - timeOf(b) || Number(a.side === 'sell') - Nu
 const byItem = (offers) => [...Map.groupBy(offers, ({ itemId }) => itemId).values()].map((own) => own.sort(inTime));
 
 // The offers that can go and leave what is still there its price: runs of one item after which there are as many as before
-// and never fewer in between, as what was bought and sold again is. One that the player left out is a run of its own.
+// and never fewer in between, as what was bought and sold again is. One that the player left out is in none and changes
+// nothing of how many there are. A run with one in it that is kept, or that still stands in its slot, is not given.
 // → a list of them for each run, the one that ended first in front.
-function endedRuns(offers) {
+function endedRuns(offers, isKept) {
   const runs = byItem(offers).flatMap((own) => {
     const ended = [];
     const open = []; // the offers of no run yet, each with how many there were before it
     let left = 0;
     for (const offer of own) {
-      if (offer.counted === 'no') {
-        ended.push([offer]);
-        continue;
-      }
+      if (offer.counted === 'no') continue;
       const before = left;
       left = offer.side === 'buy' ? left + offer.done : Math.max(0, left - offer.done);
       const start = left === 0 ? 0 : open.findLastIndex((other) => other.before <= left);
@@ -227,21 +226,26 @@ function endedRuns(offers) {
     }
     return ended;
   });
-  return runs.filter((run) => run.every(({ inSlot }) => !inSlot)).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
+  return runs.filter((run) => run.every((offer) => !offer.inSlot && !isKept(offer))).sort((a, b) => timeOf(a.at(-1)) - timeOf(b.at(-1)));
 }
 
 // Makes room for the new ones that no longer fit, out of those that left their slots. What was bought and sold again goes
 // first. Where that is not enough, it is the oldest of the item there is most of: arrows, and not the one Scythe.
-function withRoomFor(count, offers) {
+// An offer the player said something of is kept, whatever else has to stay for it: whether it counts, or (isSpokenFor) which
+// market it was of. GearScape can see an offer again, never that word. Where only such ones are left, the book grows past
+// its limit. Nothing cuts it when it is read, and the version before reads it as well.
+function withRoomFor(count, offers, isSpokenFor) {
   const tooMany = Math.min(count, offers.length + count - BOOK_LIMITS.offers);
   if (tooMany <= 0) return offers;
+  const kept = new Set(offers.filter((offer) => offer.counted !== 'auto' || isSpokenFor(offer) === true));
+  const isKept = (offer) => kept.has(offer);
   const gone = new Set();
-  for (const run of endedRuns(offers)) {
+  for (const run of endedRuns(offers, isKept)) {
     if (gone.size >= tooMany) break;
     for (const offer of run) gone.add(offer);
   }
   while (gone.size < tooMany) {
-    const most = byItem(offers.filter((offer) => !offer.inSlot && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];
+    const most = byItem(offers.filter((offer) => !offer.inSlot && !isKept(offer) && !gone.has(offer))).sort((a, b) => b.length - a.length)[0];
     if (most === undefined) break;
     gone.add(most[0]);
   }
@@ -272,9 +276,12 @@ const bySlot = (offers) => new Map(offers.map((offer) => [offer.slot, offer]));
 // mayStillStand(offer): whether a finished one of the book that was closed may have been in its slot all the time. Unless given,
 //   none was.
 // isGear(itemId): what is written down. Anything in a slot ends the offer that was there.
+// isSpokenFor(offer): whether the player said something of that offer of the book that the book does not hold, as which
+//   market it was of. Such a one never makes room for a new one, like one the player said to count or to leave out.
 // → the book, the same object when nothing changed.
-export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillStand = () => false, isGear, newId }) {
+export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillStand = () => false, isSpokenFor = () => false, isGear, newId }) {
   if (!isTime(at)) throw new TypeError('seeOffers: expected the time of the snapshot');
+  if (typeof isSpokenFor !== 'function') throw new TypeError('seeOffers: isSpokenFor must be a function');
   const slots = bySlot(offers);
   const slotsBefore = before === null ? null : bySlot(before);
   const again = new Map(); // known offer → what is seen of it now
@@ -303,7 +310,7 @@ export function seeOffers(book, { at, offers }, { before, loginBefore, mayStillS
     return isSeenOffer(seen) ? endOf(known, at) : known;
   });
   if (added.length === 0 && next.every((offer, index) => offer === book.offers[index])) return book;
-  return { ...book, offers: [...withRoomFor(added.length, next), ...added] };
+  return { ...book, offers: [...withRoomFor(added.length, next, isSpokenFor), ...added] };
 }
 
 // --- two books of one account -------------------------------------------------------------------

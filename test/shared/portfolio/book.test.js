@@ -53,13 +53,15 @@ const buying = (done, fields = {}) => ({
 const LOGIN = Symbol('login');
 // A slot is empty for sure once two snapshots in a row show it so.
 const EMPTIED = [[], []];
-function watch(looks, { book = emptyBook(), newId = counter('o'), from = NOW } = {}) {
+// isSpokenFor: given on to seeOffers() where a test has one, so that the others show what holds without it.
+function watch(looks, { book = emptyBook(), newId = counter('o'), from = NOW, isSpokenFor } = {}) {
+  const more = isSpokenFor === undefined ? {} : { isSpokenFor };
   return looks.reduce((seen, offers, index) => {
     if (offers === LOGIN) return seen;
     const isFirst = (place) => place === 0 || looks[place - 1] === LOGIN;
     const before = isFirst(index) ? null : looks[index - 1];
     const loginBefore = before !== null && isFirst(index - 1);
-    return seeOffers(seen, { at: from + index * MINUTE, offers }, { before, loginBefore, isGear, newId });
+    return seeOffers(seen, { at: from + index * MINUTE, offers }, { before, loginBefore, isGear, newId, ...more });
   }, book);
 }
 
@@ -577,8 +579,8 @@ describe('seeOffers', () => {
       return { ...BOUGHT, id: `n${index}`, slot: 7, side, itemId, done, at, lastAt: at, closedAt: at, ...fields };
     });
     // The ids that went for one new offer.
-    const goneFrom = (offers) => {
-      const next = watch([[buying(1)]], { book: { ...emptyBook(), offers } }).offers;
+    const goneFrom = (offers, isSpokenFor) => {
+      const next = watch([[buying(1)]], { book: { ...emptyBook(), offers }, isSpokenFor }).offers;
       const left = new Set(next.map(({ id }) => id));
       expect(left.has('o1')).toBe(true);
       return offers.map(({ id }) => id).filter((id) => !left.has(id));
@@ -606,10 +608,74 @@ describe('seeOffers', () => {
       expect(goneFrom(filled([['buy', WHIP, 3], ['buy', WHIP, 1], ['sell', WHIP, 2]], flips))).toEqual(['n3', 'n4']);
     });
 
-    it('what the player left out says nothing of what is there, and goes in its turn', () => {
+    // What the player said of a record is the one thing GearScape cannot see again. So such a record never makes room.
+    it('what the player left out says nothing of what is there, and never goes', () => {
       const leftOut = { counted: 'no' };
-      expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, leftOut]], flips))).toEqual(['n1']);
+      // The oldest pair of what was bought and sold again goes, and not the sale that was left out before them.
+      expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, leftOut]], flips))).toEqual(['n2', 'n3']);
       expect(goneFrom(filled([['buy', BOW, 1], ['buy', WHIP, 1], ['sell', WHIP, 1], ['buy', WHIP, 1, leftOut]], flips))).toEqual(['n1', 'n2']);
+      // Two bought and two sold are over with, whatever the sale in between that was left out would have made of them.
+      expect(goneFrom(filled([['buy', BOW, 2], ['sell', BOW, 1, leftOut], ['sell', BOW, 2]], flips))).toEqual(['n0', 'n2']);
+    });
+
+    it('what the player said to count never goes, nor what was bought or sold together with it', () => {
+      const counted = { counted: 'yes' };
+      expect(goneFrom(filled([['buy', BOW, 1, counted], ['sell', BOW, 1]], flips))).toEqual(['n2', 'n3']);
+      expect(goneFrom(filled([['buy', BOW, 1], ['sell', BOW, 1, counted]], flips))).toEqual(['n2', 'n3']);
+      // It is still one of those that were there: the Bow bought before it and sold after it hangs on it, and both stay.
+      expect(goneFrom(filled([['buy', BOW, 1], ['buy', BOW, 1, counted], ['sell', BOW, 2]], flips))).toEqual(['n3', 'n4']);
+      // The pair around it is bought and sold again without it, and goes.
+      expect(goneFrom(filled([['buy', BOW, 1, counted], ['buy', BOW, 1], ['sell', BOW, 1]], flips))).toEqual(['n1', 'n2']);
+    });
+
+    // Gear that is only ever bought, so that one offer goes for the new one, and the oldest are the corrected ones.
+    const arrows = (corrected) => filled([], (index) => ['buy', BRONZE_ARROW, 500, corrected(index)]);
+
+    it('5,001 offers: the corrected ones are all there', () => {
+      const offers = arrows((index) => (index < 80 ? { counted: index % 2 === 0 ? 'no' : 'yes' } : {}));
+      expect(offers.filter(({ counted }) => counted === 'no')).toHaveLength(40);
+      expect(offers.filter(({ counted }) => counted === 'yes')).toHaveLength(40);
+      expect(goneFrom(offers)).toEqual(['n80']);
+      const next = watch([[buying(1)]], { book: { ...emptyBook(), offers } }).offers;
+      expect(next).toHaveLength(BOOK_LIMITS.offers);
+      expect(next.slice(0, 80)).toEqual(offers.slice(0, 80));
+    });
+
+    it('a book of corrected offers only grows past its limit, and is read as it is', () => {
+      for (const counted of ['no', 'yes']) {
+        const offers = arrows(() => ({ counted }));
+        expect(goneFrom(offers), counted).toEqual([]);
+        const book = watch([[buying(1)]], { book: { ...emptyBook(), offers } });
+        expect(book.offers, counted).toHaveLength(BOOK_LIMITS.offers + 1);
+        expect(cleanBook(JSON.parse(JSON.stringify(book))), counted).toEqual({ book, dropped: 0 });
+        // The next new one finds the book over its limit already, and still takes none of them.
+        const later = watch([[buying(1), buying(2, { slot: 1 })]], { book, newId: counter('x'), from: NOW + MINUTE });
+        expect(later.offers, counted).toHaveLength(BOOK_LIMITS.offers + 2);
+      }
+      // One that may go is among them: it goes, and the book stays as long as it was.
+      const mixed = arrows((index) => (index === 4999 ? {} : { counted: 'no' }));
+      expect(goneFrom(mixed)).toEqual(['n4999']);
+    });
+
+    it('does not drop one the player said a market of', () => {
+      const isSpokenFor = ({ id }) => id === 'n1';
+      // By itself it is the oldest sale of a Bow that was bought and sold again, and would go with its purchase.
+      const sold = filled([['buy', BOW, 1], ['sell', BOW, 1]], flips);
+      expect(goneFrom(sold)).toEqual(['n0', 'n1']);
+      expect(goneFrom(sold, isSpokenFor)).toEqual(['n2', 'n3']);
+      // Nor as the oldest of what there is most of.
+      expect(goneFrom(arrows(() => ({})), ({ id }) => ['n0', 'n1'].includes(id))).toEqual(['n2']);
+      expect(goneFrom(arrows(() => ({})), () => true)).toEqual([]);
+      // It is asked of the offers of the book as they are, and only a plain yes keeps one.
+      expect(goneFrom(arrows(() => ({})), () => 'yes')).toEqual(['n0']);
+      const asked = [];
+      goneFrom(arrows(() => ({})), (offer) => {
+        asked.push(offer);
+        return false;
+      });
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked.every((offer) => Object.keys(offer).length === 16 && offer.itemId === BRONZE_ARROW)).toBe(true);
+      expect(() => watch([[buying(1)]], { isSpokenFor: 'yes' })).toThrow(TypeError);
     });
 
     it('nothing goes with a sale that still stands in its slot', () => {

@@ -51,11 +51,13 @@ const goesOn = (last, world, at) =>
 //   RuneLite identifies, and a snapshot that had to wait must not start a file under the old id again.
 // onSettled(accountId, { at, own, by }): told whose save the snapshot of that time is of, as soon as that is known, and by whom:
 //   'hiscores', 'guess', or 'player' after claim(). Not told where nobody can say.
-export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () => {} }) {
+// isSpokenFor(accountId, offer): whether the player said something of that offer of the account's book that the book does not
+//   hold, as which market it was of. Such an offer never makes room for a new one (book.js). Unless given, none is.
+export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () => {}, isSpokenFor = () => false }) {
   if (typeof files?.book?.change !== 'function' || typeof files?.use?.change !== 'function') {
     throw new TypeError('createGearWatch: files must be the files of the portfolio');
   }
-  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, onSettled })) {
+  for (const [name, given] of Object.entries({ isGear, isOn, isKnown, onSettled, isSpokenFor })) {
     if (typeof given !== 'function') throw new TypeError(`createGearWatch: ${name} must be a function`);
   }
 
@@ -170,7 +172,10 @@ export function createGearWatch({ files, isGear, isOn, isKnown, onSettled = () =
       const { world, offers } = live;
       const last = goesOn(held.exchange, world, at) ? held.exchange : null;
       const look = { at, offers, before: last?.offers ?? null };
-      const follows = { before: look.before, loginBefore: last?.isFirst ?? false, mayStillStand: (offer) => onlyLookedEmpty(held.blank, offer, look) };
+      const follows = {
+        before: look.before, loginBefore: last?.isFirst ?? false, mayStillStand: (offer) => onlyLookedEmpty(held.blank, offer, look),
+        isSpokenFor: (offer) => isSpokenFor(account.id, offer),
+      };
       const seen = await changeBook(account, (book, newId) => seeOffers(book, { at, offers }, { ...follows, isGear: isGearId, newId }));
       // A snapshot the book does not know of is not the one before the next.
       if (seen) Object.assign(held, { exchange: { world, at, offers, isFirst: last === null }, blank: afterLook(held.blank, look) });

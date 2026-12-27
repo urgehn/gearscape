@@ -9,7 +9,7 @@ import { createGearWatch } from '../../../src/main/portfolio/watch.js';
 import { createAccountStore } from '../../../src/main/sync/accountStore.js';
 import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
 import { lastLook, note, readNotes } from '../../../src/shared/exchange/notes.js';
-import { emptyBook } from '../../../src/shared/portfolio/book.js';
+import { BOOK_LIMITS, emptyBook } from '../../../src/shared/portfolio/book.js';
 import { addDays, dayOf, timeOfDay } from '../../../src/shared/portfolio/days.js';
 import { emptyUse, useOf as judgeUse } from '../../../src/shared/portfolio/use.js';
 
@@ -104,6 +104,9 @@ describe('createGearWatch', () => {
       expect(() => createGearWatch({ ...parts, [name]: undefined }), name).toThrow(TypeError);
     }
     expect(() => createGearWatch(parts)).not.toThrow();
+    // What the player said of an offer may be asked for, and need not be.
+    expect(() => createGearWatch({ ...parts, isSpokenFor: () => false })).not.toThrow();
+    expect(() => createGearWatch({ ...parts, isSpokenFor: 'yes' })).toThrow(TypeError);
   });
 });
 
@@ -425,6 +428,47 @@ describe('from one snapshot to the next', () => {
     await see(time + 5 * SECOND, { offers: [] });
     await see(time + 10 * SECOND, { offers: [] });
     expect(await offers()).toMatchObject([{ done: 5, inSlot: false }]);
+  });
+});
+
+describe('a book that is full', () => {
+  // Bows bought long ago, one a minute, none of them in a slot any more.
+  const fullBook = () => ({
+    ...emptyBook(),
+    offers: Array.from({ length: BOOK_LIMITS.offers }, (_, index) => {
+      const at = T0 - 400 * 24 * HOUR + index * MINUTE;
+      return {
+        id: `n${index}`, slot: 7, side: 'buy', itemId: BOW, listed: 1000, total: 1, done: 1, spent: 1000, tax: 0, state: 'finished',
+        at, lastAt: at, begun: true, inSlot: false, closedAt: at, counted: 'auto',
+      };
+    }),
+  });
+  const firstIds = async (account = MAIN) => (await offers(account)).slice(0, 2).map(({ id }) => id);
+
+  it('lets the oldest record go for a new one', async () => {
+    await files.book.change(MAIN, () => ({ book: fullBook() }));
+    await see(T0, { offers: [buying(1)] });
+    expect(await offers()).toHaveLength(BOOK_LIMITS.offers);
+    expect(await firstIds()).toEqual(['n1', 'n2']);
+  });
+
+  it('but none the player said something of, asked by the account whose book it is', async () => {
+    const asked = new Set();
+    watch = createGearWatch({
+      files, isGear: async () => gear, isOn: () => on, isKnown: (id) => known.has(id),
+      isSpokenFor: (accountId, offer) => {
+        asked.add(accountId);
+        return accountId === MAIN.id && offer.id === 'n0';
+      },
+    });
+    for (const account of [MAIN, IRON]) await files.book.change(account, () => ({ book: fullBook() }));
+    await see(T0, { offers: [buying(1)] });
+    await see(T0, { offers: [buying(1)] }, { account: IRON });
+    expect(await offers()).toHaveLength(BOOK_LIMITS.offers);
+    expect(await firstIds()).toEqual(['n0', 'n2']);
+    // The same word about the other account's offer of that id does not count for this one.
+    expect(await firstIds(IRON)).toEqual(['n1', 'n2']);
+    expect([...asked].sort()).toEqual([IRON.id, MAIN.id].sort());
   });
 });
 
