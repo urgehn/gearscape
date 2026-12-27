@@ -43,7 +43,7 @@ const FIRST_DAY = '2013-02-22';
 
 // An offer that stands in its slot again this soon after it was closed was never gone: the slots only looked empty, as
 // they do for a moment after a login. Later it is the same order given again.
-const REOPENED_MS = 5 * 60 * 1000;
+export const REOPENED_MS = 5 * 60 * 1000;
 
 // The same for one that had ended. Shorter, and only where something says that the slots only looked empty (blank.js): a player
 // who collects an offer and gives the same order again shows the very same.
@@ -194,7 +194,7 @@ function follow(known, { listed, total, done, spent, state }, at) {
 const close = (known, at) => (known.inSlot ? { ...known, inSlot: false, closedAt: at } : known);
 
 // Whether the end of an offer was not seen: it was running when something else took its slot.
-const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' && !inSlot && closedAt === null;
+export const isEndUnseen = ({ state, inSlot, closedAt }) => state === 'running' && !inSlot && closedAt === null;
 
 // What becomes of an offer when something else stands in its slot: it is over. One that had ended keeps the moment it left.
 // One that was running may have been cancelled, or have filled further first: its end was not seen, and it is not called
