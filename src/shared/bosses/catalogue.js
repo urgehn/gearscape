@@ -217,6 +217,21 @@ function guideOf(row, moneyMaking, fault) {
   return best;
 }
 
+// The guides by themselves: Map(boss key → { gpPerHour, page }), for the bosses that have one. rates: { [page]: gp per hour } of the
+// money making guides, or null. The engines hand buildCatalogue() no rates: they are worked out with the prices of the main game,
+// and the catalogue is one for all accounts. They put these on the rows of an account that plays there.
+// fault(key, what): called for a page the table names and the rates have not.
+export function guidesOf(bossKeys, rates, fault = () => {}) {
+  const guides = new Map();
+  if (!isObject(rates)) return guides;
+  for (const row of listOf(bossKeys?.rows)) {
+    if (!isObject(row) || !isText(row.key)) continue;
+    const guide = guideOf(row, rates, (what) => fault(row.key, what));
+    if (guide !== null) guides.set(row.key, guide);
+  }
+  return guides;
+}
+
 // bossKeys: the table of boss-keys.json. pages: (title) → ParsedPage|null, the gear tables.
 // monsters: [MonsterRow]. bossPage / ladder: the rows of parseBossPage() and parseLadder().
 // moneyMaking: { [page]: gp per hour }. combatAchievements: [{ name, tier, monster }].

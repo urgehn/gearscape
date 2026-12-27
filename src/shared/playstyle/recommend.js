@@ -147,7 +147,9 @@ function personalisedDiscovery(pool, familiarity, size) {
 
 // Build the lanes from boss rows and the account's playstyle. `rows` are readiness rows
 // (engines.bosses). `playstyle` is the stored { preferences, decisions, favourites, doing }.
-export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now(), familiarity = null } = {}) {
+// hasRates: false where the account gets no gp rates, since they are those of the main game. A stated wish for gp then moves
+// nothing and no line speaks of it. It stays stored, and counts again once there are rates.
+export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now(), familiarity = null, hasRates = true } = {}) {
   const { preferences = {}, favourites = [], doing = [] } = playstyle;
   const fold = foldDecisions(playstyle.decisions);
   const favSet = new Set(favourites);
@@ -168,7 +170,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
     if (doingSet.has(key)) { doingRecs.push({ key, name: row.name, image: row.image ?? null }); continue; }
     if (fold.rejected.has(key)) { suppressedCount += 1; continue; } // rejected: gone from every lane
 
-    const traits = combinedTraits(key);
+    const traits = hasRates ? combinedTraits(key) : { ...combinedTraits(key), rewardGp: undefined };
     const favourite = favSet.has(key);
     const latestDecision = fold.latest.get(key) ?? null;
     const accepted = fold.accepted.has(key);
@@ -188,7 +190,7 @@ export function buildRecommendations({ rows = [], playstyle = {}, now = Date.now
       favourite,
       score,
       selectionScore: selectionScoreOf(row),
-      provenance: { social: provenanceOf(key, 'social'), length: provenanceOf(key, 'length'), rewardGp: provenanceOf(key, 'rewardGp') },
+      provenance: { social: provenanceOf(key, 'social'), length: provenanceOf(key, 'length'), rewardGp: hasRates ? provenanceOf(key, 'rewardGp') : 'unknown' },
       decision: latestDecision,
       why: explainWhy({ row, cold, preferences, traits, favourite, doing: false, latestDecision, scored, now }),
     };

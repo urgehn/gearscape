@@ -72,6 +72,26 @@ describe('buildFocusPlan', () => {
     });
   });
 
+  // "Farm Vorkath" is a goal by its rate, and an account outside the main game is given none. The boss is still there.
+  it('shows the plan of the boss for a farm goal that is not there', () => {
+    const caution = reason('REQ_MISSING', { text: '80 Ranged' });
+    const rows = [row('vorkath', { name: 'Vorkath', state: 'caution', cautions: [caution] })];
+    const plan = buildFocusPlan(focusGoal('farm:vorkath'), ctx([], rows));
+
+    expect(plan).toEqual({ ...buildFocusPlan(focusBoss('vorkath'), ctx([], rows)), target: { kind: 'goal', goalId: 'farm:vorkath' } });
+    expect(plan.title).toBe('Vorkath');
+    expect(plan.state).toBe('active');
+    // The goal itself, where it is there.
+    const farm = goal('farm:vorkath', 'bossFarm', { title: 'Farm Vorkath', leaves: [leaf({ status: 'met' })] });
+    expect(buildFocusPlan(focusGoal('farm:vorkath'), ctx([farm], rows))).toMatchObject({ title: 'Farm Vorkath', state: 'ready', doNext: [] });
+  });
+
+  it.each(['farm:ghost', 'farm:', 'learn:vorkath', 'kill:vorkath', 'quest:farm:vorkath'])('is gone for the goal "%s", which is no farm goal of a boss that is there', (goalId) => {
+    const plan = buildFocusPlan(focusGoal(goalId), ctx([], [row('vorkath')]));
+    expect(plan.state).toBe('gone');
+    expect(plan.target).toEqual({ kind: 'goal', goalId });
+  });
+
   it('is gone for a boss target that is not among the rows', () => {
     const plan = buildFocusPlan(focusBoss('ghost'), ctx([], []));
     expect(plan.state).toBe('gone');
