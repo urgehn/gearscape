@@ -68,6 +68,9 @@ const settingsFile = () => path.join(tmp, 'userData', 'settings.json');
 const userData = () => path.join(tmp, 'userData');
 const accountsDir = () => path.join(userData(), 'accounts');
 
+// The settings of a RuneLite in which Test Main never played another mode.
+const withoutOtherModes = () => fixtureText('rsprofile.properties').split('\n').filter((line) => !line.includes('.DJh4gRFP.')).join('\n');
+
 async function writeProfile({ text = fixtureText('rsprofile.properties'), savedAt = CONFIG_SAVED_AT, dir } = {}) {
   const file = profileFile(dir);
   await mkdir(path.dirname(file), { recursive: true });
@@ -1168,9 +1171,9 @@ describe('refresh: hiscores', () => {
       app.http.getJson.mockImplementation(async (url) => { throw says(429, HOUR)(url); });
       await app.sync.refresh();
       expect(app.asked()).toEqual([hiscoresUrl('Iron Tester')]);
-      // Neither waits any more, though nobody answered.
+      // Neither waits any more, though nobody answered. RuneLite knows another mode of Test Main, so that one can be of it.
       const last = new Map(onSnapshot.mock.calls.map(([account, , { use, why }]) => [account.id, [use, why]]));
-      expect(last).toEqual(new Map([[IRON_ID, ['take', null]], [MAIN_ID, ['take', null]]]));
+      expect(last).toEqual(new Map([[IRON_ID, ['take', null]], [MAIN_ID, ['hold', 'first-sight']]]));
       expect(app.judge.waiting()).toEqual([]);
     });
   });
@@ -2518,9 +2521,26 @@ describe('onSnapshot', () => {
       expect(order).toEqual(['take', 'sync-status']);
     });
 
+    // The first thing seen of the account can be of that mode, and only they can tell.
+    it('goes on waiting for a player RuneLite knows in another mode, and is told once they answered', async () => {
+      await installRunelite();
+      const onSnapshot = vi.fn();
+      const app = await startApp({ onSnapshot });
+      app.http.getJson.mockImplementation(failing(unreachable));
+      await app.sync.refresh();
+      expect(said(onSnapshot)).toEqual(['not-asked', 'first-sight']);
+      expect(app.judge.isOther(MAIN_ID)).toMatchObject({ why: 'first-sight', canClaim: true });
+      app.http.getJson.mockImplementation(everyoneIsAMain);
+      await goOn(app, MINUTE);
+      await goOn(app, 5000);
+      expect(said(onSnapshot).at(-1)).toBe('take');
+      expect(app.store.get(MAIN_ID).sections.bank.source).toBe('exporter');
+    });
+
     // Whoever waits for them waits for that one try and no longer.
     it.each([['cannot be reached', unreachable], ['do not list the player', notFound]])('does not wait any longer where they %s', async (_label, error) => {
       await installRunelite();
+      await writeProfile({ text: withoutOtherModes() });
       const onSnapshot = vi.fn();
       const app = await startApp({ onSnapshot });
       app.http.getJson.mockImplementation(failing(error));
@@ -2586,6 +2606,7 @@ describe('onSnapshot', () => {
 
     it('has them asked again for such an account until they answered, a minute after each try', async () => {
       await installRunelite();
+      await writeProfile({ text: withoutOtherModes() });
       const onSnapshot = vi.fn();
       const app = await startApp({ onSnapshot });
       await app.settings.set({ selectedAccountId: IRON_ID });
@@ -2761,8 +2782,10 @@ describe('onSnapshot', () => {
     const otherOf = (me, id = MAIN_ID) => { const other = me.app.judge.isOther(id); return other && other.why; };
 
     // A player with 150M, of which 100M in Attack. xp and hiscores: by name, { attack, cooking }; hiscores may be an error too.
-    async function player({ hasSkillsBlock = true } = {}) {
-      await writeProfile();
+    // hasOtherMode: whether RuneLite has a profile of another mode for them, as it has once a League was played with it.
+    async function player({ hasSkillsBlock = true, hasOtherMode = true } = {}) {
+      const text = hasOtherMode ? fixtureText('rsprofile.properties') : withoutOtherModes();
+      await writeProfile({ text });
       const me = { time: START, xp: { [TESTER]: { attack: 100 * M, cooking: 50 * M } }, hiscores: {}, windows: [TESTER], app: null, files: null, watch: null };
       const runs = [];
       const row = (name, xp) => ({ name, rank: 1, level: 99, xp });
@@ -2810,7 +2833,7 @@ describe('onSnapshot', () => {
             me.pass(5000);
             me.gain(20_000, name);
             await me.write(price, { name, world });
-            if (look === me.check) await writeProfile({ savedAt: me.time });
+            if (look === me.check) await writeProfile({ text, savedAt: me.time });
             await look();
           }
           me.logout(name);
@@ -2863,11 +2886,27 @@ describe('onSnapshot', () => {
     });
 
     it('does not wait for longer than one try when the hiscores cannot be reached', async () => {
-      const me = await player();
+      const me = await player({ hasOtherMode: false });
       me.hiscores[TESTER] = 'down';
       await me.write(1000);
       await me.open();
       expect(await me.purchases()).toEqual([1000]);
+    });
+
+    // The offers stay in their slots, so what was bought meanwhile is written down once the hiscores tell whose it is.
+    it('waits for the hiscores where RuneLite knows another mode of the player, and then writes down what was held', async () => {
+      const me = await player();
+      me.hiscores[TESTER] = 'down';
+      await me.write(1000);
+      await me.open();
+      expect([await me.purchases(), otherOf(me)]).toEqual([[], 'first-sight']);
+      me.logout();
+      me.pass(MINUTE);
+      await me.write(1000);
+      await me.cycle();
+      await me.write(1000);
+      await me.cycle();
+      expect([await me.purchases(), otherOf(me)]).toEqual([[1000], false]);
     });
 
     // The answer knows what was gained since the file was last read, and the last file is from just before the logout.
@@ -2914,11 +2953,10 @@ describe('onSnapshot', () => {
 
     // The League's world is one of the main game again once it is over, and may be where the account always goes.
     it.each([
-      ['far below the account', { attack: 3 * M, cooking: 0 }, true, false], ['above it in all', { attack: 160 * M, cooking: M }, true, false],
-      ['far below the account, without the skills', { attack: 3 * M, cooking: 0 }, false, false],
-      // Nothing tells that one from the account the first time. It is no reason to lose the account afterwards.
-      ...(isListed ? [] : [['above it in all, without the skills', { attack: 160 * M, cooking: M }, false, true]]),
-    ])('records what the account buys in the world where a League was played, %s', async (_label, league, hasSkillsBlock, isTaken) => {
+      ['far below the account', { attack: 3 * M, cooking: 0 }, true], ['above it in all', { attack: 160 * M, cooking: M }, true],
+      ['far below the account, without the skills', { attack: 3 * M, cooking: 0 }, false],
+      ['above it in all, without the skills', { attack: 160 * M, cooking: M }, false],
+    ])('records what the account buys in the world where a League was played, %s', async (_label, league, hasSkillsBlock) => {
       const me = await player({ hasSkillsBlock });
       await me.open();
       await me.evening(1000);
@@ -2930,13 +2968,14 @@ describe('onSnapshot', () => {
       }
       await me.evenings(LATER_DAYS, { world: 420, restart: true });
       expect((await me.purchases()).filter((price) => price < 1000)).toEqual(LATER_DAYS);
-      expect((await me.purchases()).includes(7000)).toBe(isTaken);
+      expect(await me.purchases()).not.toContain(7000);
     });
 
-    // The world says it is the main game, no skill is named, and it has little more in all: nothing tells it from the account.
-    // Afterwards the account has less than is remembered, which can as well be another save. So it waits for the player.
+    // The world says it is the main game, no skill is named, it has little more in all, and RuneLite has no profile of another
+    // mode: nothing tells it from the account. Afterwards the account has less than is remembered, which can as well be another
+    // save. So it waits for the player.
     it.runIf(isListed)('takes a League for the account where nothing tells them apart, and then only the player can say so', async () => {
-      const me = await player({ hasSkillsBlock: false });
+      const me = await player({ hasSkillsBlock: false, hasOtherMode: false });
       await me.open();
       await me.evening(1000);
       me.pass(5 * DAY);
@@ -3021,11 +3060,11 @@ describe('onSnapshot', () => {
       me.hiscores[TESTER] = 'down';
       await me.write(7000, { world: 420, xp: { attack: 160 * M, cooking: 0 } });
       await me.open();
-      // A world of the main game says that it is none, and nobody else said anything. Any other world proves nothing.
-      expect(await me.purchases()).toEqual(isListed ? [7000] : []);
-      expect(otherOf(me)).toBe(isListed ? false : 'first-sight');
+      // Not even a world of the main game says that it is none: RuneLite knows one of the player.
+      expect([await me.purchases(), otherOf(me)]).toEqual([[], 'first-sight']);
+      // The hiscores answer after the first evening. What was bought on it and is gone from the slots by then is not known.
       await me.evenings(LATER_DAYS);
-      expect(await me.purchases()).toEqual(isListed ? [7000, ...LATER_DAYS.slice(1)] : LATER_DAYS);
+      expect(await me.purchases()).toEqual(LATER_DAYS.slice(1));
     });
 
     // Its title does not name the player, and the page shows another account or none.
@@ -3052,13 +3091,23 @@ describe('onSnapshot', () => {
         me.hiscores[TESTER] = undefined;
         return me;
       };
+      // The first thing it sees is the account, and only the player can say so.
+      const known = async () => {
+        const me = await unlisted();
+        await me.write();
+        await me.open();
+        expect(otherOf(me)).toBe('first-sight');
+        expect(await me.app.judge.claim(MAIN_ID)).toBe(true);
+        await me.cycle();
+        expect(otherOf(me)).toBe(false);
+        return me;
+      };
       // It trained Attack above all, and has more in all than the account.
       const LEAGUE = { attack: 160 * M, cooking: 20 * M };
 
       // One evening of a League has cost it two months of purchases.
       it.each([[false], [true]])('refuses the evenings of a League and loses nothing of the account (GearScape started anew each time: %s)', async (restart) => {
-        const me = await unlisted();
-        await me.open();
+        const me = await known();
         await me.evenings([1, 2, 3], { restart });
         const bought = [1, 2, 3];
         for (const [more, days] of [[0, [1, 2]], [30 * M, [1, 5, 20]], [90 * M, [1, 40]]]) {
@@ -3075,46 +3124,37 @@ describe('onSnapshot', () => {
 
       // It gains more elsewhere than the League had: by the totals alone it would be the League from then on.
       it('records the account that passed the League between two evenings', async () => {
-        const me = await unlisted();
-        await me.open();
+        const me = await known();
         await me.evening(1000);
         await me.league(7000, { attack: 104 * M, cooking: 48 * M });
-        me.gain(20 * M);
+        me.gain(10 * M);
         await me.evenings(LATER_DAYS, { restart: true });
         expect(await me.purchases()).toEqual([1000, ...LATER_DAYS]);
       });
 
-      it.skipIf(isListed)('waits for the account where the League was the first one it saw', async () => {
+      it('goes by the save the player claims where the League was the first one it saw', async () => {
         const me = await unlisted();
         await me.write(7000, { world: 420, xp: LEAGUE });
         await me.open();
         await me.league(7000, LEAGUE);
         expect([await me.purchases(), otherOf(me)]).toEqual([[], 'first-sight']);
-        await me.evenings(LATER_DAYS, { restart: true });
-        expect([await me.purchases(), otherOf(me)]).toEqual([LATER_DAYS, false]);
-      });
-
-      it.runIf(isListed)('goes by the save the player claims where the League was the first one it saw', async () => {
-        const me = await unlisted();
-        await me.write(7000, { world: 420, xp: LEAGUE });
-        await me.open();
-        await me.league(7000, LEAGUE);
-        expect(await me.purchases()).toEqual([7000]); // nothing said that it was one
+        // The account comes next, and nothing tells which of the two it is either.
         me.pass(DAY);
         await me.write(1000);
         await me.cycle();
-        expect(otherOf(me)).toBe('experience');
-        expect(await me.purchases()).toEqual([7000]);
+        await me.write(1000);
+        await me.cycle();
+        expect([await me.purchases(), otherOf(me)]).toEqual([[], 'first-sight']);
 
         expect(await me.app.judge.claim(MAIN_ID)).toBe(true);
         await me.cycle();
-        expect(await me.purchases()).toEqual([7000, 1000]);
+        expect(await me.purchases()).toEqual([1000]);
         await me.evenings([1, 2], { restart: true });
         me.pass(HOUR);
         await me.league(8000, { attack: LEAGUE.attack + 10 * M, cooking: LEAGUE.cooking });
         expect(otherOf(me)).toBe('experience');
         await me.evenings(LATER_DAYS, { restart: true });
-        expect(await me.purchases()).toEqual([7000, 1000, 1, 2, ...LATER_DAYS]);
+        expect(await me.purchases()).toEqual([1000, 1, 2, ...LATER_DAYS]);
       });
     });
 

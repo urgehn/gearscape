@@ -145,9 +145,9 @@ For its notes of your Grand Exchange offers, GearScape also reads where you are 
 whether that's on the surface.
 
 From RuneLite's own file of your characters it reads their names and account numbers, kill counts, personal
-bests, Slayer task and Quest Helper's copy of your bank. It also looks at when your trades there were made, to
-see whether the oldest are from before Hardcore Worlds opened, and keeps only that answer. GearScape never
-changes any of these files.
+bests, Slayer task and Quest Helper's copy of your bank. It also looks at whether a character has played another
+mode, such as a League, and at when your trades there were made, to see whether the oldest are from before
+Hardcore Worlds opened, and keeps only that answer. GearScape never changes any of these files.
 
 Hardcore Worlds have their own Grand Exchange, so main game prices would be wrong there. GearScape sees where
 you play from your world while you're on the surface of the map, with a list of worlds that comes with the

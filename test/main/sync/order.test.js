@@ -371,7 +371,7 @@ describe('the word of the player for whose save it is', () => {
 });
 
 describe('an account that is not there yet', () => {
-  it.each(['first-sight', 'not-asked', 'no-experience'])('is there to be asked about, with nothing in it, while its first snapshot is held (%s)', async (why) => {
+  it.each(['first-sight', 'in-doubt', 'not-asked', 'no-experience'])('is there to be asked about, with nothing in it, while its first snapshot is held (%s)', async (why) => {
     await writeSnapshot(shown('Test Main', T0 - 5 * SECOND));
     const app = await startApp();
     app.verdicts.set('test main', { use: 'hold', why, own: false });

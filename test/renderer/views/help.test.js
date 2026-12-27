@@ -48,7 +48,7 @@ const THE_MAP = 'For its notes of your Grand Exchange offers, GearScape also rea
 // The other file GearScape reads (main/sync/runeliteConfig.js): what of it is kept, and what is only looked at.
 const RUNELITES_OWN = [
   "From RuneLite's own file of your characters it reads their names and account numbers, kill counts, personal bests, Slayer task and Quest Helper's copy of your bank",
-  "It also looks at when your trades there were made, to see whether the oldest are from before Hardcore Worlds opened, and keeps only that answer",
+  "It also looks at whether a character has played another mode, such as a League, and at when your trades there were made, to see whether the oldest are from before Hardcore Worlds opened, and keeps only that answer",
 ];
 const TO_DELETE = ['close GearScape', "an account's files in it and the .bak files beside them", 'Removing an account in GearScape leaves these files'];
 const COUNT_APART = 'Add what\'s missing yourself. If it\'s then counted as one with the offer GearScape saw, press "Count separately" beside that offer';
@@ -158,7 +158,7 @@ describe('the Help view', () => {
       "When it can't tell, it asks you, and shows no prices until it knows", 'keep the market they were made in, and only those from the main game are counted',
       'You can change it on the Account page', 'There are no prices for Hardcore Worlds yet',
       "The list is good for 60 days, and only while your computer's clock is right",
-      "A League GearScape never saw, on a world it doesn't know, can still be taken for your own save. If you moved on the day you installed this version, look through that day's trades",
+      "When a League can't be told from your own save, GearScape counts nothing of it and asks you. One that nothing gives away can still be taken for your own. If you moved on the day you installed this version, look through that day's trades",
     ]) expect(where).toContain(text);
   });
 

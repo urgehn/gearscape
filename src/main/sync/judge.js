@@ -35,10 +35,10 @@ import { normaliseRsn } from '../../shared/account.js';
 import { isClockOff, marketNow, noteClockOff, oneCharacter, withFields } from '../../shared/market/file.js';
 import { SURELY_BEFORE } from '../../shared/market/markets.js';
 import { earlierHardcore, settle, settleByHistory } from '../../shared/market/settle.js';
-import { asOwn, hasLess, whoseIs } from '../../shared/market/whose.js';
+import { asOwn, hasLess, isProved, whoseIs } from '../../shared/market/whose.js';
 import { signOf, worldAt } from '../../shared/market/worlds.js';
 import { dayOf } from '../../shared/portfolio/days.js';
-import { HEARD_FOR_MS, isOutdated, MOST_UNTOLD, sameSave } from '../../shared/portfolio/save.js';
+import { HEARD_FOR_MS, isOutdated, sameSave } from '../../shared/portfolio/save.js';
 import { AccountFileError } from '../accountFiles.js';
 import { inLog } from '../inLog.js';
 import { withoutCopies } from './exporter.js';
@@ -57,7 +57,7 @@ const NEW_XP = 100_000;
 // Nothing went before: no snapshot of this name that showed experience, no row of taken ones, none that was held, and no stay
 // in a world.
 // Why a snapshot is held where it may be somebody else's. The other reasons only wait for more of the same character.
-const WHOSE_UNKNOWN = ['two-names', 'experience', 'first-sight'];
+const WHOSE_UNKNOWN = ['two-names', 'experience', 'first-sight', 'in-doubt'];
 
 const NOTHING_BEFORE = Object.freeze({ last: null, row: null, held: null, strangeAt: 0, stay: null });
 
@@ -115,11 +115,12 @@ export function createJudge({
   //   stamp: what the answer hung on. before, after: what went before it (followOn), without it and with it.
   const seen = new Map();
   // Account id -> { askedAt: when the hiscores were asked last in this run, null for not yet, hiscores: { xp, skills, at, table } | null,
-  //   use: what useOf() gave, undefined until it did, unsure: { memory } | null, turn: how often any of it changed,
+  //   use: what useOf() gave, undefined until it did, unsure: { memory, isProved } | null, turn: how often any of it changed,
   //   isUsed: whether it ever traded, as far as that was asked, sights: what the notes say, null until they were read,
   //   unproved: [{ after, by }], when its snapshots were taken while nobody knew what time it is }.
-  // unsure: what was remembered before a snapshot was taken by a guess (unsureAfter). Once the hiscores answer, it is judged from
-  // there on: what was taken by the guess can be a League, and would speak for itself.
+  // unsure: what was remembered before a snapshot was taken that something can still speak against, and whether anything proved it
+  // (unsureAfter). Once the hiscores answer, or the settings name another mode where nothing did, it is judged from there on:
+  // what was taken can be a League, and would speak for itself.
   const states = new Map();
   let otherModes = new Set(); // the numbers RuneLite has a profile of another mode for
   let older = new Set(); // the numbers RuneLite's history has a trade of from before Hardcore Worlds opened
@@ -324,8 +325,11 @@ export function createJudge({
     const id = said.ids.length === 1 && !said.isOld ? said.ids[0] : null;
     const state = id === null ? null : stateOf(id);
     const isUnknown = id !== null && !isKnown(id);
+    const unsure = state?.unsure ?? null;
+    // Something can tell by now what was guessed: the hiscores, or a profile of another mode in the settings.
+    const isGuess = unsure !== null && !unsure.isProved;
     let memory = null;
-    if (id !== null) memory = state.unsure !== null && state.hiscores !== null ? state.unsure.memory : memoryOf(id);
+    if (id !== null) memory = unsure !== null && (state.hiscores !== null || (isGuess && otherModes.has(id))) ? unsure.memory : memoryOf(id);
     if (vouchedFor !== null) memory = asOwn(memory, shown);
     const { since, withoutXpSince } = said.sitting;
     const isVouched = id !== null && (vouchedFor === id || wordOf(id, said.name) >= since);
@@ -342,32 +346,40 @@ export function createJudge({
     const isTooSoon = seenThere?.sign === 'main' && state.sights === null && settledBy(markets.held(id), seenThere, UNWRITTEN).isFirstMain;
     const sight = isTooSoon ? { ...seenThere, sign: null } : seenThere;
     const isRefused = listed === 'hardcore' && id !== null && marketNow(settledBy(markets.held(id), sight, UNWRITTEN).file) === 'main';
-    const outcome = whoseIs({
+    const follows = vouchedFor === null ? followed(before, id, snapshot) : null;
+    const given = {
       name: said, listed, isRefused, snapshot: shown, memory,
       hiscores, wasAsked,
-      before: vouchedFor === null ? followed(before, id, snapshot) : null,
+      // To go on from a guess proves nothing.
+      before: isGuess && follows === true ? null : follows,
       isLongWithout: isVouched || (withoutXpSince !== null && shown.at - withoutXpSince >= LONG_WITHOUT_MS),
-    });
+      playsOther: id !== null && otherModes.has(id),
+      isVouched,
+    };
+    const outcome = whoseIs(given);
     // What is not known may speak against it. Only the number and a Hardcore world together need no memory, unless the character
     // may be a main: that is in the market file.
-    const isGuess = outcome.use === 'take' && isUnknown && !(said.isSure && listed === 'hardcore' && markets.isLoaded(id));
+    const isTooEarly = outcome.use === 'take' && isUnknown && !(said.isSure && listed === 'hardcore' && markets.isLoaded(id));
+    // The hiscores can settle a doubt, and what the account gained elsewhere is news to them after each logout.
+    const isToAsk = ['first-sight', 'in-doubt'].includes(outcome.why) && !(state.askedAt !== null && shown.at - state.askedAt <= HEARD_FOR_MS);
     return {
       snapshot, shown, said, listed, id, isUnknown, memory, stay, sight, seenThere,
-      outcome: isGuess ? { use: 'hold', why: 'first-sight', isTold: false, memory } : outcome,
+      isProved: isProved(isGuess ? { ...given, memory: unsure.memory } : given),
+      outcome: isTooEarly || isToAsk ? { use: 'hold', why: isTooEarly ? 'first-sight' : 'not-asked', isTold: false, memory } : outcome,
     };
   }
 
-  // What was remembered of the account before a guess was taken, as it stands after this decision, null where nothing is in
-  // doubt. A guess is what nobody spoke for: any snapshot in a world that is on no list, and in an ordinary world the first one
-  // of all or one far above what is remembered, where the hiscores gave no answer. With their answer in hand the next one that
-  // is taken settles it, and so does a Hardcore world.
-  function unsureAfter({ shown, listed, id, memory, outcome }) {
-    const { unsure, hiscores } = stateOf(id);
-    if (outcome.isTold) return null;
-    if (outcome.use !== 'take' || shown.xp === null) return unsure;
-    if (listed === 'hardcore' || (listed === 'ordinary' && hiscores !== null)) return null;
-    const isGuess = !isListed(listed) || memory === null || shown.xp - memory.xp > MOST_UNTOLD;
-    return unsure === null && isGuess ? { memory } : unsure;
+  // What was remembered of the account before something was taken that the hiscores can still speak against, as it stands after
+  // this decision, null where nothing is in doubt. That is any snapshot in a world that is on no list while they gave no
+  // answer, and a guess: what was taken since nothing spoke against it, and nothing proves (isProved() in whose.js). In an
+  // ordinary world that is the first one of all while they gave no answer, or one well above what they and the account have.
+  // The next one that is proved settles it, held against what went before the guess, and so does a Hardcore world.
+  function unsureAfter({ shown, listed, id, memory, outcome, isProved: isCertain }) {
+    const { unsure } = stateOf(id);
+    if (outcome.use !== 'take') return outcome.isTold ? null : unsure;
+    if (shown.xp === null) return unsure;
+    if (listed === 'hardcore' || (isCertain && (isListed(listed) || outcome.isTold))) return null;
+    return { memory: unsure === null ? memory : unsure.memory, isProved: isCertain };
   }
 
   // The time of the newest thing of another save that a snapshot shows or follows on, 0 where there is none.

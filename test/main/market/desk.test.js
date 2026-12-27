@@ -182,7 +182,7 @@ describe('what the page is told', () => {
     expect(desk.view(OTHER.id)).toMatchObject({ name: 'Someone Else', ask: 'waiting', listed: false, isFirstSight: false });
   });
 
-  it.each(['two-names', 'no-experience', 'experience', 'other-mode', 'not-asked'])('is no first sight where the save is another one because of %s', (why) => {
+  it.each(['two-names', 'no-experience', 'experience', 'in-doubt', 'other-mode', 'not-asked'])('is no first sight where the save is another one because of %s', (why) => {
     isOther.set(ID, { ...FIRST_SIGHT, why });
     expect(desk.view(ID).isFirstSight).toBe(false);
   });
@@ -420,7 +420,7 @@ describe('an answer about a character whose save is seen for the first time', ()
     expect(judge.claim).not.toHaveBeenCalled();
   });
 
-  it.each(['two-names', 'experience', 'no-experience'])('claims nothing where the save is held because of %s', async (why) => {
+  it.each(['two-names', 'experience', 'in-doubt', 'no-experience'])('claims nothing where the save is held because of %s', async (why) => {
     isOther.set(ID, { ...FIRST_SIGHT, why });
     expect(await desk.answer(ID, SINCE('main'))).toEqual({ ok: true });
     expect([judge.claim, look].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);

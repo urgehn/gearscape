@@ -25,7 +25,7 @@
 //    8. The world is listed and it shows no experience, or it is a Hardcore one and nothing is remembered: taken.
 //    9. The world is listed and it goes on from what is remembered: taken. With more than MOST_UNTOLD above it in an ordinary
 //       world it is held until the hiscores were asked, and where they call it another save. An account that is played
-//       elsewhere can gain as much, and a League has it within days.
+//       elsewhere can gain as much, and a League has it within days, so without their answer it is held too (see below).
 //   10. The world is listed, and it has nothing less than is remembered but does not go on from it: held. So is anything else
 //       in a Hardcore world. The hiscores are not heard: they can still list whoever had the name before.
 //   11. The world is an ordinary one, and the hiscores were not asked yet: held.
@@ -39,6 +39,13 @@
 //   17. The world is not listed: taken or refused as the hiscores say. Where they do not decide, what is remembered does:
 //       refused where sameSave() calls it another save, taken where it goes on from what is remembered, else held.
 //
+// What a line takes in an ordinary world, or in one that is not listed, it takes because nothing speaks against it. That is not
+// enough where there is a sign that it may be another save, since a League can have all the account has within days. The signs:
+// the world is not listed, RuneLite has a profile of another mode for the account, another save of it was seen lately, the
+// snapshot follows on one that was not the account's own, or it lies more than MOST_UNTOLD above what is remembered while the
+// hiscores gave no answer. Then it is taken only where something proves it: it follows on one that was the account's own, the
+// player said so, or it lies near what is remembered or near what the hiscores have (isNear() in save.js). Else it is held.
+//
 // An answer of the hiscores that came long before the snapshot says nothing of what lies far above it (isOutdated() in save.js).
 // Where a line would go by such an answer, the snapshot is held.
 //
@@ -48,7 +55,7 @@
 //
 // Pure: the names, the worlds and what is remembered are the caller's.
 
-import { isOutdated, lacksSkill, MOST_UNTOLD, ownSaveFrom, remembered, sameSave } from '../portfolio/save.js';
+import { isNear, isOtherAlive, isOutdated, lacksSkill, MOST_UNTOLD, ownSaveFrom, remembered, sameSave } from '../portfolio/save.js';
 
 const take = (memory, isTold = false) => ({ use: 'take', why: null, isTold, memory });
 const refuse = (why, memory, isTold = false) => ({ use: 'refuse', why, isTold, memory });
@@ -88,16 +95,41 @@ const asOther = (memory, snapshot) => (snapshot.xp === null ? memory : remembere
 // before: whether the snapshot this one follows on in the same sitting was the account's own: true or false. Anything else
 //   says that it follows on none.
 // isLongWithout: the sitting has shown no experience for so long that none is to be waited for.
+// playsOther: whether RuneLite's settings have a profile of another mode for the account.
+// isVouched: whether the player said of this sitting that it is the account's own save.
 // → { use: 'take' | 'refuse' | 'hold',
 //     why: null for a take, else 'old-name', 'two-names', 'other-mode', 'hardcore-on-main', 'no-experience', 'experience',
-//       'first-sight' or 'not-asked',
+//       'first-sight', 'in-doubt' or 'not-asked',
 //     isTold: whether the hiscores decided it,
 //     memory: what is remembered from here on, the same object where nothing was learned }.
-export function whoseIs({ name, listed, isRefused, snapshot: shown, memory, hiscores, wasAsked, before, isLongWithout }) {
-  const isListed = listed === 'ordinary' || listed === 'hardcore';
+export function whoseIs(asked) {
+  const { listed, memory } = asked;
   // Experience that is no number must never become what is remembered: every snapshot after it would be held against it.
   // Skills that are left out are skills that are not named.
-  const snapshot = { ...shown, xp: Number.isFinite(shown.xp) ? shown.xp : null, skills: shown.skills ?? null };
+  const { xp, skills } = asked.snapshot;
+  const given = { ...asked, snapshot: { ...asked.snapshot, xp: Number.isFinite(xp) ? xp : null, skills: skills ?? null } };
+  const answer = byLines(given);
+  // No other mode is played in a Hardcore world.
+  if (answer.use !== 'take' || listed === 'hardcore' || isProved(given) || !mayBeOther(given)) return answer;
+  if (given.snapshot.xp === null) return hold('no-experience', memory);
+  return hold(memory === null ? 'first-sight' : 'in-doubt', memory);
+}
+
+// Whether there is a sign that a snapshot may be of another save, of which nothing in it tells.
+function mayBeOther({ listed, snapshot, memory, hiscores, before, playsOther }) {
+  const isFarAbove = memory !== null && hiscores === null && snapshot.xp - memory.xp > MOST_UNTOLD;
+  return listed !== 'ordinary' || playsOther === true || before === false || isFarAbove
+    || isOtherAlive(memory, snapshot.day);
+}
+
+// Whether something says for certain that a snapshot is of the account's own save. It takes what whoseIs() does.
+export const isProved = ({ snapshot, memory, hiscores, before, isVouched }) =>
+  before === true || isVouched === true || isNear(memory, snapshot)
+  || isNear(hiscores, snapshot, snapshot.at < hiscores?.at);
+
+// The first line that fits, as the head of this file has them.
+function byLines({ name, listed, isRefused, snapshot, memory, hiscores, wasAsked, before, isLongWithout }) {
+  const isListed = listed === 'ordinary' || listed === 'hardcore';
   const hasNone = snapshot.xp === null;
   const follows = before === true || before === false ? before : null;
   const byExperience = (heard, after = follows) => sameSave(memory, { ...snapshot, hiscores: heard }, after);

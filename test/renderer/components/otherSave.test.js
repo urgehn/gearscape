@@ -14,6 +14,7 @@ describe('another save than the own one of the account', () => {
     [of('two-names'), 'Two of your accounts had the name Test Main. Is this one playing now?'],
     [of('first-sight', { isKnown: false }), "GearScape hasn't seen Test Main before and can't tell whose save this is yet."],
     [of('first-sight'), "GearScape can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
+    [of('in-doubt'), "GearScape can't tell yet if RuneLite shows Test Main's own save, so nothing of it is counted here."],
     [of('no-experience'), "RuneLite doesn't show Test Main's experience yet, so GearScape waits with it."],
   ])('is told by why it is none, %o', (otherSave, text) => {
     expect(otherSaveText(otherSave)).toBe(text);
@@ -80,7 +81,7 @@ describe('a bank that was kept out as an old copy', () => {
 
 it('no text speaks of a main save, and none has a dash as punctuation', () => {
   const markup = [
-    ...['other-mode', 'two-names', 'first-sight', 'no-experience'].map((why) => otherSaveLine(of(why, { canClaim: true }), {})), ownSaidLine('Test Main', {}), leftOutText(['bank']),
+    ...['other-mode', 'two-names', 'first-sight', 'in-doubt', 'no-experience'].map((why) => otherSaveLine(of(why, { canClaim: true }), {})), ownSaidLine('Test Main', {}), leftOutText(['bank']),
   ].map((safe) => toString([safe])).join('');
   expect(markup).not.toMatch(/main save| [-\u2013\u2014] /);
 });

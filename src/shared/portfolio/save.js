@@ -23,6 +23,11 @@ export const HEARD_FOR_MS = 20 * 60_000;
 // What the account may have gained between the plugin's last file and the answer of the hiscores: a logout lies between.
 const LITTLE = 100_000;
 
+// How much more than is known of the account can be its own gain where another save may be meant: this part of what is known.
+// Another save has its experience in other skills, so one that has all the account has in every skill lies far above it. Of an
+// account of little experience nearly everything lies far above, and there a flat limit would let a League in.
+const NEAR_SHARE = 1 / 5;
+
 const learn = (known, fields) =>
   (Object.keys(fields).every((key) => known[key] === fields[key]) ? known : { ...known, ...fields });
 
@@ -37,15 +42,22 @@ const daysSince = (day, today) => Math.max(0, daysBetween(day, today));
 const comparedSkills = (least, skills) => (least === null || skills === null ? [] : Object.keys(least)
   .filter((name) => Object.hasOwn(skills, name)).map((name) => [least[name], skills[name]]));
 
+// How much less it has than is known, in all or in the skills that both name.
+const lackOf = (known, { xp, skills }) => Math.max(known.xp - xp,
+  comparedSkills(known.skills, skills).reduce((sum, [least, has]) => sum + Math.max(0, least - has), 0));
+
+// What is little beside that much experience: all an account of little experience has can be less than LITTLE.
+const littleOf = (total) => Math.min(LITTLE, total * NEAR_SHARE);
+
 export const lacksSkill = (least, skills) => comparedSkills(least, skills).some(([has, shows]) => shows < has);
 
 // The hiscores' own answer: true, false, null where nobody can tell, and undefined where it is left to the rest. What is
 // later than theirs has all they gave, and what is earlier may lack it. One that lacks little is no other save for certain.
 function byHiscores(known, { xp, skills, at, hiscores }) {
   const compared = comparedSkills(hiscores.skills, skills);
-  const lacks = Math.max(hiscores.xp - xp, compared.reduce((sum, [least, has]) => sum + Math.max(0, least - has), 0));
+  const lacks = lackOf(hiscores, { xp, skills });
   const isLater = at >= hiscores.at;
-  if (lacks > LITTLE) return isLater ? false : null;
+  if (lacks > littleOf(hiscores.xp)) return isLater ? false : null;
   if (lacks > 0 && isLater) return null;
   if (at - hiscores.at <= HEARD_FOR_MS && xp > Math.max(hiscores.xp, known?.xp ?? 0) + MOST_UNTOLD) return false;
   return compared.length > 0 ? true : undefined;
@@ -55,6 +67,19 @@ function byHiscores(known, { xp, skills, at, hiscores }) {
 // was gained since, and the answer came too long before it to tell which. sameSave() takes it for the account's own.
 export const isOutdated = (known, { xp, at, hiscores }) =>
   hiscores !== null && at - hiscores.at > HEARD_FOR_MS && xp > Math.max(hiscores.xp, known?.xp ?? 0) + MOST_UNTOLD;
+
+// Whether a snapshot has all that is known of the account and lies so little above it that it is no other save. known: { xp,
+// skills } of what is remembered or of an answer of the hiscores, or null. Without skills to compare only a little will do.
+// mayLack: whether a little less will do too, as for an answer from after the snapshot, which can have what was gained since.
+export function isNear(known, reading, mayLack = false) {
+  if (known === null || reading.xp === null || lackOf(known, reading) > (mayLack ? littleOf(known.xp) : 0)) return false;
+  const most = comparedSkills(known.skills, reading.skills).length > 0 ? MOST_UNTOLD : LITTLE;
+  return reading.xp - known.xp <= Math.min(most, known.xp * NEAR_SHARE);
+}
+
+// Whether another save of the account was seen so lately that it can still be played.
+export const isOtherAlive = (known, day) =>
+  known !== null && known.other !== null && daysSince(known.otherDay, day) < FORGOTTEN_AFTER_DAYS;
 
 // What is left to go by without the hiscores. The first rule that fits decides.
 function byMemory(known, { xp, skills, day, hiscores }, before) {
@@ -67,8 +92,7 @@ function byMemory(known, { xp, skills, day, hiscores }, before) {
   if (before !== null) return before;
   // It has all the account had in every skill. The totals know less: the account passes the last one of the other save too.
   if (comparedSkills(known.skills, skills).length > 0) return true;
-  const isOtherAlive = known.other !== null && daysSince(known.otherDay, day) < FORGOTTEN_AFTER_DAYS;
-  return !(isOtherAlive && known.other <= xp && known.other > line);
+  return !(isOtherAlive(known, day) && known.other <= xp && known.other > line);
 }
 
 // known: as above, null at first. xp: the total, null where it was not in the snapshot. skills: { [skill]: experience }, null

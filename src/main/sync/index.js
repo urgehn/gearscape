@@ -65,7 +65,7 @@ const HISCORES_RETRY_MS = 60_000;
 const NOT_FOUND = 'not found on hiscores';
 // A snapshot that is held for one of these is of the one account its name means. That one is there to be asked about, also
 // where nothing of it was ever stored. Where the name could mean another one, or is an old one, none is made for it.
-const HELD_FOR_ITS_ACCOUNT = new Set(['first-sight', 'not-asked', 'no-experience']);
+const HELD_FOR_ITS_ACCOUNT = new Set(['first-sight', 'in-doubt', 'not-asked', 'no-experience']);
 const JUDGE_PARTS = ['settings', 'accountOf', 'take', 'heard', 'mayJoin', 'areApart', 'waiting', 'isOther', 'keptOut', 'ownSaid', 'claim', 'unclaim'];
 
 const RSN_MAX_LENGTH = 12;
