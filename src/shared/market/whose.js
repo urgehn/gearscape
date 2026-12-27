@@ -40,11 +40,11 @@ const hold = (why, memory) => ({ use: 'hold', why, isTold: false, memory });
 
 // Whether the snapshot has less than is remembered, in all or in a single skill. Then the two are not of one save, however
 // long ago the other one was seen. A lower total says that some skill fell, also where the snapshot names none.
-const hasLess = (memory, { xp, skills }) => memory !== null && (xp < memory.xp || lacksSkill(memory.skills, skills));
+export const hasLess = (memory, { xp, skills }) => memory !== null && (xp < memory.xp || lacksSkill(memory.skills, skills));
 
 // What is remembered once the snapshot is the account's own. One without experience says nothing. One with less than was
 // remembered shows that this was drawn from another save, and it is kept as that one.
-function asOwn(memory, snapshot) {
+export function asOwn(memory, snapshot) {
   if (snapshot.xp === null) return memory;
   if (!hasLess(memory, snapshot)) return remembered(memory, snapshot, true);
   const own = ownSaveFrom(memory, snapshot);

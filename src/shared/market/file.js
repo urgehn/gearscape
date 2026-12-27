@@ -9,7 +9,7 @@
 //     records: { [record id]: { period?, leftOut?, about: { side, itemId, price, total, at } } },
 //     cuts: [[rest id, first id], ...],
 //     save: { xp, day, skills, other, otherDay } | null, isSaveSeen,
-//     names: { [name]: { last, word, apart } }, claimed: { name, at, before } | null,
+//     names: { [name]: { last, word, apart, joined? } }, claimed: { name, at, before } | null,
 //     strangeAt, asked: { at, answer: 'main' | 'hardcore' | 'unsure', doubt } | null,
 //     lostAt, judgedAt, heard: { table, at } | null, clockOff: [{ after, by }, ...] }
 //
@@ -28,8 +28,9 @@
 // save, isSaveSeen: what the account was like, as portfolio/save.js has it. Not seen while it comes from older files and
 //   nothing has confirmed it.
 // names: for each name of the account, written as normaliseRsn() writes it: when the account last wrote that name's file,
-//   when the player said that the file is this account's, and whether it was found to be another player than the account of
-//   that name.
+//   when the player said that the file is this account's, whether it was found to be another player than the account of that
+//   name (apart). joined: true is there only where the two were found to be one. What proved it is gone once they are, and
+//   more can still lie under the name then.
 // claimed: the last "This is my own save", and the save that was remembered before it.
 // strangeAt: the newest thing seen of another save, 0 for nothing. asked: the last answer, and the doubt it was given in.
 // lostAt: when it was found that a damaged file had lost where the character played. What is older is not known then.
@@ -139,7 +140,7 @@ export function hidesLoss(own, other) {
 // --- two files of one account ---------------------------------------------------------------------
 
 // The object with these fields, the object itself where it has them already.
-const withFields = (object, fields) =>
+export const withFields = (object, fields) =>
   (Object.keys(fields).every((key) => object[key] === fields[key]) ? object : { ...object, ...fields });
 
 // The later of two times, of which either may be missing.
@@ -159,6 +160,7 @@ function joinNames(own, other) {
     const known = own[name];
     const both = withFields(known, {
       last: laterOf(known.last, said.last), word: laterOf(known.word, said.word), apart: known.apart || said.apart,
+      ...((known.joined || said.joined) && { joined: true }),
     });
     if (both !== known) joined = { ...joined, [name]: both };
   }
@@ -386,8 +388,9 @@ function cleanSave(raw) {
 
 function cleanName(raw) {
   if (!isObject(raw)) return null;
-  const [last, word, apart] = [maybe(raw.last, isTime), maybe(raw.word, isTime), raw.apart ?? false];
-  return last === undefined || word === undefined || typeof apart !== 'boolean' ? null : { last, word, apart };
+  const [last, word, apart, joined] = [maybe(raw.last, isTime), maybe(raw.word, isTime), raw.apart ?? false, raw.joined ?? false];
+  const isSound = last !== undefined && word !== undefined && typeof apart === 'boolean' && typeof joined === 'boolean';
+  return isSound ? { last, word, apart, ...(joined && { joined }) } : null;
 }
 
 // The save from before comes back whole when the word is taken back, as with an event.

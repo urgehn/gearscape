@@ -41,13 +41,20 @@
 //   where the snapshot goes on from the memory of another number and lies nearer to that than to what is remembered of the one
 //   it is for, and where settings that were saved after a later snapshot give the name to exactly one other number.
 //
+// An account by name and one by number are one only where that is proved (mayJoin). That the settings give the name to the
+// number is no proof: somebody else can have had it before. It takes experience that fits: at least two skills that both name,
+// none higher in the one and lower in the other, together less than twice as much, and the one with less was seen first. Or the
+// word of the player, where the experience says nothing. What is not proved stays two accounts, with nothing lost, and is asked
+// again. Two characters that are alike in all of this cannot be told apart by it.
+//
 // All times are what the clock of this computer said. One that lies ahead of now was given by a clock that has been set back
 // since. Settings of such a time still say who has which name, but make no name sure and none old. A time of that kind in a
 // market file keeps a name from being sure, and proves nothing. A word of such a time is older than any snapshot. All of
 // this holds for the run that saw it: after a restart such a time is known again only if it still lies ahead of the clock.
 //
-// Only settings() writes, and only when an account last wrote the file of a name (names[name].last), into market files that
-// are there or of accounts that were judged. Everything else that has to be written is said in the answer of nameOf(), for
+// Only settings() writes, and only two things. When an account last wrote the file of a name (names[name].last), into market
+// files that are there or of accounts that were judged. And that an account by name was found to be the one of a number
+// (names[name].joined), into the file of the number, before anything of the two is joined. Everything else that has to be written is said in the answer of nameOf(), for
 // whoever judges the snapshot to write with the next change it makes of that account, by the functions right below:
 //   wrote:       withWriters(file, wrote), of the account that is meant. It holds what settings() could not write, since
 //                there was no file yet or it could not be read. With a snapshot that is taken, [name, its time] belongs there
@@ -59,27 +66,31 @@
 //                the verdict it came with.
 //   isApart:     withApart(file, name), of the account that is meant. It has to be asked before the memory of the account
 //                becomes that of the snapshot, since the two can seem to fit afterwards.
+// With a snapshot that is taken, withJoined(file, name) belongs there where isJoining(id, name, file) says so of the file as it
+// is to be written: the first snapshot of a number is often what proves that the account by its name is the same.
 // Where the player vouches for an account it is withWord(file, name, at), and withoutWord() for every other account that has a
 // word about the same name: only the last word counts, and an older one would count again once that is over. A word is written
 // only for an account that is among the `ids` of the snapshot. Its entry stays when the word is taken back, and any entry says
 // that the account had the name: with one of a name it never had, the file of whoever has that name would be an old one.
 
 import { normaliseRsn } from '../../shared/account.js';
-import { contradicts, emptyMarket, hidesLoss, oneCharacter } from '../../shared/market/file.js';
+import { contradicts, emptyMarket, hidesLoss, oneCharacter, withFields } from '../../shared/market/file.js';
 import { CLOCK_SLACK_MS } from '../../shared/market/markets.js';
 import { dayOf, isDay } from '../../shared/portfolio/days.js';
 import { lacksSkill } from '../../shared/portfolio/save.js';
 
 const RSN_PREFIX = 'rsn:';
 // As long as a snapshot counts for a player who is logged in (sync/index.js): one who stands idle writes every two minutes.
-const SITTING_GAP_MS = 150_000;
+export const SITTING_GAP_MS = 150_000;
 // How long after the only snapshot of a sitting the settings have to be saved. RuneLite hears of a name at the login, and
 // what it saves in the same moment can still be from before.
 const SETTLED_MS = 60_000;
+// How much less than the exporter the hiscores can say of one character: they hear of it at a logout alone.
+export const HISCORES_LAG_XP = 10_000_000;
 
 const isNumbered = (id) => !id.startsWith(RSN_PREFIX);
 // What a market file can hold as a time (shared/market/file.js). It would drop the whole entry of a name with any other.
-const isTime = (value) => Number.isSafeInteger(value) && value >= 0 && isDay(dayOf(value));
+export const isTime = (value) => Number.isSafeInteger(value) && value >= 0 && isDay(dayOf(value));
 const timeOrNull = (value) => (isTime(value) ? value : null);
 const isXp = (value) => Number.isSafeInteger(value) && value >= 0;
 const laterOf = (a, b) => (a === null || (b !== null && b > a) ? b : a);
@@ -110,12 +121,21 @@ export const withoutWord = (file, name) => (entryOf(file, name) === null ? file 
 // The account is another player than the one who is known by this name alone.
 export const withApart = (file, name) => withEntry(file, name, { apart: true });
 
+// The account is the same player as the one who is known by this name alone. Said once, it is not taken back: what proved it is
+// gone after the two were joined.
+export const withJoined = (file, name) => withEntry(file, name, { joined: true });
+// The same taken back, for when somebody else is known by that name alone since.
+function withoutJoined(file, name) {
+  const { joined, ...entry } = entryOf(file, name) ?? {};
+  return joined === undefined ? file : withFields(file, { names: { ...file.names, [name]: entry } });
+}
+
 // Whether the market files of two accounts prove that they are two characters, for good: by where they played, or by what
 // was seen of both. A memory that nobody has seen yet may be of a League, so it proves nothing.
 export const areTwoCharacters = (own, named) =>
   contradicts(own, named) || (own.isSaveSeen && named.isSaveSeen && oneCharacter(own.save, named.save) === false);
 
-const isBlank = (file) => Object.entries(emptyMarket()).every(([field, none]) => JSON.stringify(file[field]) === JSON.stringify(none));
+export const isBlank = (file) => Object.entries(emptyMarket()).every(([field, none]) => JSON.stringify(file[field]) === JSON.stringify(none));
 
 // --- what the store has of an account --------------------------------------------------------------
 
@@ -134,6 +154,52 @@ export function storedSave(account) {
   const skills = Object.fromEntries(named.filter(([, xp]) => isXp(xp)));
   const xp = Object.values(skills).reduce((sum, one) => sum + one, 0);
   return xp === 0 ? null : { xp, day: dayOf(stored.at), skills, other: null, otherDay: null };
+}
+
+// → what is remembered of an account's save, null where nothing is. file: its market file. The skills in the store count only
+// where the file has no save, and not where they are from before the last sight of another save: then they can be of that one.
+export function memoryIn(file, account) {
+  const isOlder = file.strangeAt > 0 && !(exporterSkills(account)?.at > file.strangeAt);
+  return file.save ?? (isOlder ? null : storedSave(account));
+}
+
+// --- whether two accounts are one ------------------------------------------------------------------
+
+// What an account was like when it was last seen: { xp, skills, day, at, isHeard }, null where nobody knows. at: the time on
+// that day, null where only the day is known. isHeard: whether the hiscores said it, who name no total that could be compared:
+// the skills they do not rank are not in it.
+function glimpseIn(file, account) {
+  const memory = memoryIn(file, account);
+  if (memory !== null) {
+    const at = file.save === null ? exporterSkills(account).at : file.judgedAt;
+    return { xp: memory.xp, skills: memory.skills, day: memory.day, at: dayOf(at) === memory.day ? at : null, isHeard: false };
+  }
+  const { value, at, source } = account?.sections.skills ?? {};
+  if (source !== 'hiscores' || !isTime(at)) return null;
+  const { overall, ...rows } = value;
+  const ranked = Object.entries(rows).map(([name, row]) => [name, row?.xp]).filter(([, xp]) => isXp(xp));
+  return { xp: null, skills: Object.fromEntries(ranked), day: dayOf(at), at, isHeard: true };
+}
+
+// Whether the first was seen after the other, null where nobody can tell.
+function isLaterThan(one, other) {
+  if (one.day !== other.day) return one.day > other.day;
+  return one.at === null || other.at === null ? null : one.at > other.at;
+}
+
+// Whether what two accounts were like proves that they are one character (true) or two (false), null where it proves neither.
+function areOne(own, named) {
+  if (own === null || named === null) return null;
+  const shared = Object.keys(own.skills ?? {}).filter((name) => Object.hasOwn(named.skills ?? {}, name));
+  if (shared.length < 2) return null;
+  if (!oneCharacter(own, named)) return false;
+  const [ownSum, namedSum] = [own, named].map(({ skills }) => shared.reduce((sum, name) => sum + skills[name], 0));
+  const [less, more, low, high] = ownSum <= namedSum ? [own, named, ownSum, namedSum] : [named, own, namedSum, ownSum];
+  if (high >= 2 * low) return null;
+  if (high === low) return true;
+  const isLessLater = isLaterThan(less, more);
+  if (isLessLater !== true) return isLessLater === null ? null : true;
+  return less.isHeard && high - low <= HISCORES_LAG_XP;
 }
 
 // --- the settings and the snapshots ----------------------------------------------------------------
@@ -241,7 +307,7 @@ export function createNames({ store, markets, now = Date.now } = {}) {
 
   const everyone = () => [...new Set([...store.list().map(({ id }) => id), ...told.namesOf.keys()])];
   const nameInStore = (id) => normaliseRsn(store.get(id)?.rsn);
-  const memoryOf = (id) => markets.held(id).save ?? storedSave(store.get(id));
+  const memoryOf = (id) => memoryIn(markets.held(id), store.get(id));
 
   function note(id, name, at) {
     const names = writers.get(id) ?? new Map();
@@ -316,6 +382,22 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     await Promise.all(due.map((id) => markets.change({ id }, (file) => withWriters(file, writers.get(id)))));
   }
 
+  // Writes of each number that the account by its name is the same one, where that is proved. It has to be on its way before
+  // the first thing of the two is joined. And takes it back where an account by that name is there again that is not proved to
+  // be the same.
+  async function writeJoined() {
+    const given = [...told.idsOf].filter(([, ids]) => ids.size === 1).map(([name, [id]]) => [id, name]);
+    const noted = everyone().filter(isNumbered)
+      .flatMap((id) => Object.entries(markets.held(id).names).filter(([, { joined }]) => joined === true).map(([name]) => [id, name]));
+    const isNoted = ([id, name]) => entryOf(markets.held(id), name)?.joined === true;
+    const due = given.filter(([id, name]) => !isNoted([id, name]) && isJoining(id, name));
+    const over = noted.filter(([id, name]) => store.get(`${RSN_PREFIX}${name}`) !== null && bondOf(id, name) !== 'one');
+    await Promise.all([
+      ...due.map(([id, name]) => markets.change({ id }, (file) => withJoined(file, name))),
+      ...over.map(([id, name]) => markets.change({ id }, (file) => withoutJoined(file, name))),
+    ]);
+  }
+
   // Takes over what the settings say of the names, before anything else is done. → whether they are other ones than before.
   function takeSettings(time, accounts) {
     isLookedFor = true;
@@ -345,6 +427,7 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     const isNew = takeSettings(time, accounts);
     const isRead = await readFiles();
     lookAtTimes();
+    await writeJoined();
     if (!isNew && !isRead) return false;
     await writeWriters();
     return true;
@@ -360,13 +443,18 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     return stored.length > 0 ? stored : [`${RSN_PREFIX}${name}`];
   }
 
+  // Every account that has a word of the player about a name, the last one first: [{ id, at }, ...].
+  function wordsAbout(name) {
+    // The account by this name can have the word before it is in the store: nothing was taken for it as long as it was held.
+    const known = [...new Set([...everyone(), `${RSN_PREFIX}${name}`])];
+    return known.map((id) => ({ id, at: entryOf(markets.held(id), name)?.word ?? null })).filter(({ at }) => at !== null)
+      .sort((one, other) => other.at - one.at);
+  }
+
   // The last word of the player about a name: { id, at, since }, null where there is none. since: a snapshot is a later one
   // than the word where it is of after this.
   function wordAbout(name) {
-    // The account by this name can have the word before it is in the store: nothing was taken for it as long as it was held.
-    const known = [...new Set([...everyone(), `${RSN_PREFIX}${name}`])];
-    const words = known.map((id) => ({ id, at: entryOf(markets.held(id), name)?.word ?? null })).filter(({ at }) => at !== null);
-    const word = words.reduce((last, one) => (last === null || one.at > last.at ? one : last), null);
+    const [word = null] = wordsAbout(name);
     return word && { ...word, since: isWordOfWrongClock(word.id, name, word.at) ? -Infinity : word.at };
   }
 
@@ -396,6 +484,13 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     const last = others.map((other) => provenLast(other, name)).reduce(laterOf, null);
     const [own, saved] = [provenLast(id, name), savedAt()];
     return last !== null && (own === null || last >= own) && (saved === null || last >= saved);
+  }
+
+  // Whether another account wrote the file of this name before this one did, or may have. What the plugin still holds under
+  // the name can be of that one then.
+  function isAfterAnother(id, others, name) {
+    const [own, before] = [lastWrote(id, name), others.filter((other) => hadName(other, name)).map((other) => lastWrote(other, name))];
+    return before.some((last) => own === null || (last !== null && last >= own));
   }
 
   // Whether an account had the name and has another one by now. Asked only where the settings give the name to nobody, so any
@@ -428,9 +523,9 @@ export function createNames({ store, markets, now = Date.now } = {}) {
   }
 
   // look: the snapshot that is asked about, null where there is none. sitting: the one it is in, with the snapshot in it.
-  function answerFor(name, look, sitting) {
+  // word: what the player said of the name last (wordAbout).
+  function answerFor(name, look, sitting, word = wordAbout(name)) {
     const meant = meantBy(name);
-    const word = wordAbout(name);
     const isPast = word !== null && isOverruled(word, name, look);
     const chosen = word !== null && !isPast && meant.includes(word.id) ? [word.id] : meant;
     const isBeaten = word !== null && look !== null && chosen.length === 1 && chosen[0] === word.id
@@ -439,7 +534,7 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     const ids = isBeaten ? meant : chosen;
     const said = {
       ids, isSure: false, isOld: false, hasRival: false, name,
-      word: isWordOver ? null : (word?.id ?? null), wordIn: word?.id ?? null, isWordOver,
+      word: isWordOver ? null : (word?.id ?? null), wordIn: word?.id ?? null, isWordOver, isAfterAnother: false,
     };
     if (look === null || ids.length === 0) return said;
 
@@ -457,6 +552,7 @@ export function createNames({ store, markets, now = Date.now } = {}) {
 
     said.isSure = isGivenTo(id, name) && told.namesOf.get(id).size === 1 && !mayHaveWrittenIt && !isOfOthers
       && saved !== null && saved >= (sitting.second ?? sitting.last + SETTLED_MS);
+    said.isAfterAnother = isAfterAnother(id, others, name);
     said.isOld = saved !== null && saved > look.at && !told.idsOf.has(name) && !isVouched
       && (wroteIt || (!isNumbered(id) && others.some((other) => isRenamed(other, name))));
     // Where nothing is remembered of the one that is meant, the word of the player goes before a memory of others. Else that
@@ -471,16 +567,20 @@ export function createNames({ store, markets, now = Date.now } = {}) {
   // snapshot: as parseExporterSnapshot() gives it. → what whoseIs() asks of its name, { ids, isSure, isOld, hasRival }, and
   //   name: as the market file writes it. word: the id of the account the player vouched for under this name, null where there
   //     is no word or it is over. wordIn: the id of the account whose file has it, over or not.
+  //   vouched: every account that has a word about this name, the last one first, also where it does not count.
+  //   isAfterAnother: whether another account wrote the file of this name before this one did.
   //   isWordOver, isApart, wrote: what is to be written, as it stands at the top.
   //   sitting: as sittingOf() gives it, with this snapshot in it. A count above 1 says that it follows on one before.
+  // vouchedFor: the id of an account, for what the answer would be if the player vouched for it now.
   // Nothing is written, and to ask changes nothing: the snapshot counts for the sitting once saw() was told of it.
-  function nameOf(snapshot) {
+  function nameOf(snapshot, vouchedFor = null) {
     const [name, look] = [normaliseRsn(snapshot.rsn), lookOf(snapshot)];
     const sitting = sittingWith(seen.get(name)?.sitting ?? null, look);
-    const said = answerFor(name, look, sitting);
+    const said = answerFor(name, look, sitting, vouchedFor === null ? undefined : { id: vouchedFor, at: now(), since: now() });
     const id = said.ids.length === 1 ? said.ids[0] : null;
     return {
       ...said,
+      vouched: name === '' ? [] : wordsAbout(name).map((word) => word.id),
       isApart: id !== null && isGivenTo(id, name) && areTwo(id, name),
       wrote: id === null ? [] : [...(writers.get(id) ?? [])],
       sitting: shownOf(sitting),
@@ -528,19 +628,39 @@ export function createNames({ store, markets, now = Date.now } = {}) {
     return sitting === null ? null : shownOf(sitting);
   }
 
-  // Whether what is kept under the name of an account, `rsn:<name>`, is of the account with this number. It answers at once
-  // and writes nothing. A no holds for the moment, and for good only once withApart() was written.
-  function mayJoin(id, namedId) {
-    const name = namedId.slice(RSN_PREFIX.length);
-    if (!isNumbered(id) || isNumbered(namedId) || !isGivenTo(id, name)) return false;
-    if (!markets.isLoaded(id) || !markets.isLoaded(namedId)) return false;
-    const [own, named] = [markets.held(id), markets.held(namedId)];
+  // What is known of the account of a number and the one by this name: they are 'one' player or 'two', or 'unproved'.
+  // own: the market file of the first, as it is or as it is to be.
+  function bondOf(id, name, own = markets.held(id)) {
+    const namedId = `${RSN_PREFIX}${name}`;
+    if (!isNumbered(id) || !markets.isLoaded(id) || !markets.isLoaded(namedId)) return 'unproved';
+    const named = markets.held(namedId);
+    if (contradicts(own, named) || [own, named].some((file) => entryOf(file, name)?.apart === true)) return 'two';
     // The market store joins the two files by this answer, and keeps them apart where a loss would be hidden. All else that is
     // kept under the name must stay with them, or records of the lost time would seem to be of the market of the number.
-    if (contradicts(own, named) || hidesLoss(own, named)) return false;
-    if ([own, named].some((file) => entryOf(file, name)?.apart === true)) return false;
-    return oneCharacter(memoryOf(id), memoryOf(namedId)) !== false;
+    if (hidesLoss(own, named)) return 'unproved';
+    // Whoever was known by the name alone is gone. What still lies under it is of the one they were joined with.
+    const isGone = store.get(namedId) === null && named.save === null;
+    if (isGone && entryOf(own, name)?.joined === true) return 'one';
+    if (!isGivenTo(id, name)) return 'unproved';
+    const proof = areOne(glimpseIn(own, store.get(id)), glimpseIn(named, store.get(namedId)));
+    if (proof !== null) return proof ? 'one' : 'two';
+    return (entryOf(own, name)?.word ?? null) === null ? 'unproved' : 'one';
   }
 
-  return { settings, hasLooked: () => isLookedFor, accountOf, nameOf, saw, sittingOf, mayJoin };
+  // Whether something of the account by this name is still to go into the one of the number, and may. own: the market file of
+  // the number as it is to be written, else as it is.
+  function isJoining(id, name, own = markets.held(id)) {
+    const namedId = `${RSN_PREFIX}${name}`;
+    return (store.get(namedId) !== null || !isBlank(markets.held(namedId))) && bondOf(id, name, own) === 'one';
+  }
+
+  // Whether what is kept under the name of an account, `rsn:<name>`, is of the account with this number. It answers at once
+  // and writes nothing. A no holds for the moment, and for good only once withApart() was written. A yes holds for whatever
+  // still lies under the name when the account and its market file are gone from there: the files follow one by one.
+  const mayJoin = (id, namedId) => !isNumbered(namedId) && bondOf(id, namedId.slice(RSN_PREFIX.length)) === 'one';
+
+  // Whether the two are two characters by what is known. A no to both questions is of two of which nobody can tell.
+  const areApart = (id, namedId) => !isNumbered(namedId) && bondOf(id, namedId.slice(RSN_PREFIX.length)) === 'two';
+
+  return { settings, hasLooked: () => isLookedFor, accountOf, nameOf, saw, sittingOf, mayJoin, areApart, isJoining };
 }

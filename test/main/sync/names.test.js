@@ -31,7 +31,7 @@ const consoles = ['log', 'info', 'warn', 'error', 'debug'];
 
 // The app as it starts: the accounts, their market files, and the names, which know nothing of the run before.
 async function start() {
-  store = createAccountStore(path.join(dir, 'accounts'), { now: () => clock });
+  store = createAccountStore(path.join(dir, 'accounts'), { now: () => clock, mayJoin: (...ids) => names.mayJoin(...ids) });
   await store.load();
   markets = createMarketStore({ dir, mayJoin: (...ids) => names.mayJoin(...ids), now: () => clock });
   names = createNames({ store, markets, now: () => clock });
@@ -1261,10 +1261,16 @@ describe('who wrote the file of a name last', () => {
     await take(shot('Test Main', T0 - HOUR));
     expect(store.list().map(({ id }) => id)).toEqual(['rsn:test main']);
     await saved(T0 - MIN, ['111', 'Test Main']);
-    await markets.know(store.get('111'));
+    // Nothing is known of the number yet, so the two stand beside each other until a snapshot of it is taken.
+    expect(store.list().map(({ id }) => id).sort()).toEqual(['111', 'rsn:test main']);
+    await take(shot('Test Main', T0, more(MAIN)));
     await settings(T0, ['111', 'Test Main']);
+    await store.apply(profiles([['111', 'Test Main']])[0].partial);
+    await markets.know(store.get('111'));
+    await settings(T0 + SEC, ['111', 'Test Main']);
+    expect(store.list().map(({ id }) => id)).toEqual(['111']);
     expect((await marketFiles()).filter((name) => name.startsWith('rsn'))).toEqual([]);
-    expect(namesOf('111')['test main'].last).toBe(T0 - HOUR);
+    expect(namesOf('111')['test main'].last).toBe(T0);
   });
 
   it('goes on for the other accounts where one file cannot be read, and is tried again', async () => {
@@ -1379,8 +1385,7 @@ describe('a market file that cannot be read', () => {
       await stored(id, 'Test Main', skills);
       await remember(id, skills);
     }
-    // The store has one account of the two, and the market files are apart.
-    expect(store.list().map(({ id }) => id)).toEqual(['111']);
+    expect(store.list().map(({ id }) => id).sort()).toEqual(['111', 'rsn:test main']);
     clock = T0 + HOUR;
     const unlock = await lock('rsn:test main');
     await settings(...given);
@@ -1443,18 +1448,162 @@ describe('whether an account by name and one by number are one', () => {
     await stored('111', 'Old Name', SIXTY);
   });
 
-  it('is yes where the settings give the name to this number alone and the two can be one', async () => {
+  // What the judge remembers of an account after a snapshot of that time.
+  const known = (id, skills, at) => markets.change({ id }, (file) => ({ ...file, save: saveOf(skills, at), isSaveSeen: true, judgedAt: at }));
+
+  it('is yes where the settings give the name to this number alone and their experience fits', async () => {
     await settings(T0 - HOUR, ['111', 'Test Main'], ['222', 'Test Alt']);
-    expect(mayJoin()).toBe(true);
-    await remember('111', GROWN);
-    expect(mayJoin()).toBe(true);
-    // Nothing is known of what either was like.
-    await markets.change({ id: '111' }, () => emptyMarket());
-    await store.dropSource('111', 'exporter');
     expect(mayJoin()).toBe(true);
     // Settings without a known time say who has the name too.
     await settings(NaN, ['111', 'Test Main']);
     expect(mayJoin()).toBe(true);
+    // The one that was seen later has more, whichever of the two it is.
+    await known(NAMED, SIXTY, T0 - DAY);
+    await known('111', GROWN, T0 - HOUR);
+    expect(mayJoin()).toBe(true);
+    await known(NAMED, SIXTY, T0 - 2 * HOUR);
+    expect(mayJoin()).toBe(true);
+    await known(NAMED, { attack: 80_000_000, magic: 50_000_000 }, T0 - MIN);
+    expect(mayJoin()).toBe(true);
+  });
+
+  // The settings give the name to the number. That alone says nothing of who had it before.
+  it('is not yes by the name alone, where nothing is known of what one of them was like', async () => {
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    await markets.change({ id: '111' }, () => emptyMarket());
+    await store.dropSource('111', 'exporter');
+    expect(mayJoin()).toBe(false);
+    await known('111', SIXTY, T0);
+    expect(mayJoin()).toBe(true);
+    await markets.change({ id: NAMED }, () => emptyMarket());
+    await store.dropSource(NAMED, 'exporter');
+    expect(mayJoin()).toBe(false);
+  });
+
+  it.each([
+    ['a new character under the name of a main', SIXTY, T0 - DAY, { attack: 59_000_000, magic: 39_000_000 }, T0 - HOUR],
+    ['the same within one day', SIXTY, T0 - 2 * HOUR, { attack: 59_000_000, magic: 39_000_000 }, T0 - HOUR],
+    ['a main under the name of a small character', ALT, T0 - DAY, MAIN, T0 - HOUR],
+    ['one that has twice as much', { attack: 30_000_000, magic: 20_000_000 }, T0 - DAY, SIXTY, T0 - HOUR],
+    ['one skill alone to go by', { attack: 60_000_000 }, T0 - DAY, SIXTY, T0 - HOUR],
+    ['no skill at all', { attack: 0, magic: 0 }, T0 - DAY, { attack: 0, magic: 0 }, T0 - HOUR],
+  ])('is no with %s', async (_label, before, then, skills, at) => {
+    await known(NAMED, before, then);
+    await known('111', skills, at);
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect(mayJoin()).toBe(false);
+  });
+
+  it('is no where the two are of one day and nobody knows which of them was later', async () => {
+    await known(NAMED, SIXTY, T0 - HOUR);
+    await remember('111', GROWN);
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect(mayJoin()).toBe(false);
+  });
+
+  // An account that was made by typing a name knows nothing but what the hiscores say of it.
+  describe('with an account that the hiscores alone know', () => {
+    const typed = async (skills, at) => {
+      await markets.change({ id: NAMED }, () => emptyMarket());
+      await store.dropSource(NAMED, 'exporter');
+      const value = Object.fromEntries(Object.entries({ overall: 0, ...skills }).map(([name, xp]) => [name, { level: 50, xp, rank: 1 }]));
+      return store.apply({ accountId: NAMED, rsn: 'Test Main', sections: { skills: { value, at, source: 'hiscores' } } });
+    };
+    beforeEach(async () => {
+      await known('111', SIXTY, T0 - HOUR);
+      await settings(T0 - HOUR, ['111', 'Test Main']);
+    });
+
+    it.each([
+      ['they said less before', { attack: 59_000_000, magic: 40_000_000 }, T0 - DAY, true],
+      ['they say a little less later, since they hear of a logout alone', { attack: 55_000_000, magic: 35_000_000 }, T0, true],
+      ['they say much less later', { attack: 55_000_000, magic: 34_999_999 }, T0, false],
+      ['they say more later', { attack: 61_000_000, magic: 40_000_000 }, T0, true],
+      ['they said more before', { attack: 61_000_000, magic: 40_000_000 }, T0 - DAY, false],
+      ['one skill is higher and another lower', { attack: 61_000_000, magic: 39_000_000 }, T0, false],
+      ['they rank no skill', { attack: null, magic: null }, T0, false],
+    ])('where %s', async (_label, skills, at, isYes) => {
+      await typed(skills, at);
+      expect(mayJoin()).toBe(isYes);
+    });
+  });
+
+  it('is yes by the word of the player where the experience cannot tell, and no where it speaks against it', async () => {
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    await markets.change({ id: '111' }, () => emptyMarket());
+    await store.dropSource('111', 'exporter');
+    expect(mayJoin()).toBe(false);
+    await vouch('111', 'test main', T0);
+    expect(mayJoin()).toBe(true);
+    await known('111', LESS, T0);
+    expect(mayJoin()).toBe(false);
+    await known('111', { attack: 50_000_000, magic: 40_000_000 }, T0 + DAY);
+    expect(mayJoin()).toBe(false);
+  });
+
+  // What proved it is gone once the account and the market file under the name are in the number, and there are more files.
+  it('stays yes once it was, for whatever else lies under the name, also after a restart', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await markets.know(store.get('111'));
+    expect([store.get(NAMED), markets.held(NAMED), namesOf('111')['test main'].joined]).toEqual([null, emptyMarket(), true]);
+    expect(mayJoin()).toBe(true);
+    await restart();
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect(mayJoin()).toBe(true);
+    // RuneLite and its settings are gone. What is left under the name is of the number all the same.
+    await names.settings({ savedAt: null, accounts: [] });
+    expect(mayJoin()).toBe(true);
+    // Somebody else has the name since, and nobody knows what they were like. Nothing of them is joined, now or later.
+    await store.apply({ accountId: NAMED, rsn: 'Test Main', sections: {} });
+    expect(mayJoin()).toBe(false);
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    await store.remove(NAMED);
+    expect(mayJoin()).toBe(false);
+    expect(namesOf('111')['test main'].joined).toBeUndefined();
+  });
+
+  it('goes by what is known of the one by name again where it is there again', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main']);
+    await store.apply({ accountId: NAMED, rsn: 'Test Main', sections: {} });
+    await known(NAMED, SIXTY, T0 - DAY);
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect([mayJoin(), namesOf('111')['test main'].joined]).toEqual([true, true]);
+    // The player removed it. What is remembered of it stays, and speaks against the two.
+    await store.remove(NAMED);
+    await markets.change({ id: NAMED }, (file) => ({ ...file, save: saveOf(LESS, T0 + DAY), judgedAt: T0 + DAY }));
+    expect(mayJoin()).toBe(false);
+  });
+
+  it('is told from two that are known to be two characters', async () => {
+    const areApart = () => names.areApart('111', NAMED);
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect([mayJoin(), areApart()]).toEqual([true, false]);
+    await known(NAMED, SIXTY, T0 - DAY);
+    await known('111', LESS, T0);
+    expect([mayJoin(), areApart()]).toEqual([false, true]);
+    // The last snapshot showed no experience, so the time is not that of what is remembered: only the day is known.
+    await known(NAMED, SIXTY, T0 - DAY);
+    await markets.change({ id: '111' }, (file) => ({ ...file, save: saveOf({ attack: 59_000_000, magic: 39_000_000 }, T0 - DAY), judgedAt: T0 }));
+    expect([mayJoin(), areApart()]).toEqual([false, false]);
+    // Nobody can tell.
+    await markets.change({ id: '111' }, () => emptyMarket());
+    await store.dropSource('111', 'exporter');
+    expect([mayJoin(), areApart()]).toEqual([false, false]);
+    await markets.change({ id: '111' }, (file) => withApart(file, 'test main'));
+    expect([mayJoin(), areApart()]).toEqual([false, true]);
+    expect([names.areApart('111', '222'), names.mayJoin('111', '222'), names.areApart(NAMED, NAMED)]).toEqual([false, false, false]);
+  });
+
+  it('is noted by the settings for an account by name that is there, and for no other', async () => {
+    await settings(T0 - HOUR, ['111', 'Test Main'], ['222', 'Test Alt']);
+    expect(namesOf('111')['test main'].joined).toBe(true);
+    expect(namesOf('222')).toEqual({});
+    // By the word of the player the two would be one, and there is nothing that could be joined.
+    await vouch('222', 'test alt', T0);
+    await settings(T0, ['111', 'Test Main'], ['222', 'Test Alt']);
+    expect(namesOf('222')['test alt'].joined).toBeUndefined();
+    await markets.change({ id: '111' }, (file) => withApart(file, 'test main'));
+    expect(mayJoin()).toBe(false);
   });
 
   it('is no for the moment while the settings do not say so', async () => {
@@ -1503,7 +1652,7 @@ describe('whether an account by name and one by number are one', () => {
 
   it('is kept to be found by the settings where they were not read yet: nothing is taken into the number till then', async () => {
     await remember('111', LESS);
-    await stored('111', 'Test Main', LESS);
+    await stored('111', 'Test Main', LESS, T0 - HOUR);
     // The number has gained since, and the two still do not fit.
     const grown = shot('Test Main', T0, more(LESS));
     expect(names.nameOf(grown)).toMatchObject({ ids: ['111'], isSure: false, hasRival: true, isApart: false });
@@ -1523,6 +1672,7 @@ describe('whether an account by name and one by number are one', () => {
 
   // The judge writes what the answer says with the next change it makes anyway, here with a snapshot that is taken.
   it('stays no once it was no by what was seen, though the two would fit later', async () => {
+    await known(NAMED, SIXTY, T0 - HOUR);
     await remember('111', LESS);
     await settings(T0 - HOUR, ['111', 'Test Main']);
     expect(mayJoin()).toBe(false);
@@ -1549,7 +1699,8 @@ describe('whether an account by name and one by number are one', () => {
     ['of the number', '111', LESS],
     ['of the name', NAMED, LESS],
   ])('is no for the moment by a memory %s that nobody has seen, which can be of a League', async (_label, id, skills) => {
-    await remember(id, skills, false);
+    await known(NAMED, SIXTY, T0 - HOUR);
+    await markets.change({ id }, (file) => ({ ...file, save: saveOf(skills), isSaveSeen: false }));
     await settings(T0 - HOUR, ['111', 'Test Main']);
     expect(mayJoin()).toBe(false);
     const { isApart } = await take(shot('Test Main', T0, GROWN));
@@ -1588,6 +1739,14 @@ describe('whether an account by name and one by number are one', () => {
     // The loss under the number hides nothing: its own file is the one that says what is lost.
     await markets.change({ id: NAMED }, () => ({ ...emptyMarket(), periods: [period('main')] }));
     await markets.change({ id: '111' }, () => ({ ...emptyMarket(), lostAt: T0 - HOUR }));
+    expect(mayJoin()).toBe(true);
+  });
+
+  it('knows no save from before by skills that were stored ahead of the last sight of another one', async () => {
+    await markets.change({ id: '111' }, () => ({ ...emptyMarket(), strangeAt: T0 - DAY }));
+    await settings(T0 - HOUR, ['111', 'Test Main']);
+    expect(mayJoin()).toBe(false);
+    await stored('111', 'Old Name', SIXTY, T0 - DAY + 1);
     expect(mayJoin()).toBe(true);
   });
 
@@ -1710,6 +1869,57 @@ describe('what the judge writes into a market file', () => {
     const given = (value) => store.apply({ accountId: '444', rsn: 'Fourth One', sections: { skills: { value, at: T0, source: 'exporter' } } });
     expect(storedSave((await given(damaged)).account)).toEqual(saveOf({ magic: 500_000 }, T0));
     expect(storedSave((await given({ attack: null })).account)).toBeNull();
+  });
+});
+
+describe('what else is said of a name', () => {
+  it('that another account wrote its file before, where nobody knows when that was', async () => {
+    await saved(T0 - DAY, ['222', 'Third One'], ['333', 'Shared']);
+    expect(names.nameOf(shot('Shared', T0)).isAfterAnother).toBe(false);
+    await markets.change({ id: '222' }, () => ({ ...emptyMarket(), names: { shared: { last: null, word: null, apart: false } } }));
+    expect(names.nameOf(shot('Shared', T0)).isAfterAnother).toBe(true);
+    await take(shot('Shared', T0));
+    expect(names.nameOf(shot('Shared', T0 + SEC)).isAfterAnother).toBe(false);
+  });
+
+  it('whether another account wrote its file before this one did', async () => {
+    const isAfterAnother = (at) => names.nameOf(shot('Test Main', at, null)).isAfterAnother;
+    await saved(T0 - DAY, ['111', 'Test Main']);
+    expect(isAfterAnother(T0 - 2 * HOUR)).toBe(false);
+    await take(shot('Test Main', T0 - 2 * HOUR));
+    expect(isAfterAnother(T0 - HOUR)).toBe(false);
+    await saved(T0 - MIN, ['222', 'Test Main'], ['111', 'New Name']);
+    expect(isAfterAnother(T0)).toBe(true);
+    await take(shot('Test Main', T0, ALT));
+    expect(isAfterAnother(T0 + SEC)).toBe(false);
+    // Nobody knows when the one before wrote it, and this one never did.
+    await saved(T0 + SEC, ['333', 'Test Main'], ['222', 'Third One']);
+    await markets.change({ id: '111' }, () => emptyMarket());
+    await markets.change({ id: '222' }, () => ({ ...emptyMarket(), names: { 'test main': { last: null, word: null, apart: false } } }));
+    expect(isAfterAnother(T0 + HOUR)).toBe(true);
+  });
+
+  it('who has a word of the player about it, whether or not that counts', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main'], ['222', 'Test Main']);
+    expect(names.nameOf(shot('Test Main', T0)).vouched).toEqual([]);
+    await vouch('222', 'test main', T0 - DAY);
+    await vouch('111', 'test main', T0 - HOUR);
+    await vouch('111', 'other name', T0);
+    expect(names.nameOf(shot('Test Main', T0))).toMatchObject({ ids: ['111'], vouched: ['111', '222'] });
+  });
+
+  it('what it would be if the player vouched for one of them now, with nothing written', async () => {
+    await saved(T0 - HOUR, ['111', 'Test Main'], ['222', 'Test Main']);
+    await stored('111', 'Test Main');
+    await vouch('111', 'test main', T0 - HOUR);
+    const snapshot = shot('Test Main', T0, ALT);
+    const before = names.nameOf(snapshot);
+    expect(names.nameOf(snapshot, '222')).toMatchObject({ ids: ['222'], word: '222', isWordOver: false, hasRival: false });
+    expect(names.nameOf(snapshot)).toEqual(before);
+    expect(namesOf('222')).toEqual({});
+    // The file is the main's by all that is known, and a word does not change that.
+    await remember('222', ALT);
+    expect(names.nameOf(shot('Test Main', T0, more(MAIN)), '222')).toMatchObject({ ids: ['111', '222'], word: null });
   });
 });
 

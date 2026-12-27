@@ -399,6 +399,18 @@ describe('cleanMarket', () => {
     expect(dropped).toBe(Object.keys(bad).length);
   });
 
+  it('keeps that an account was found to be the one of a name, and only where it was', () => {
+    const names = { x: { last: null, word: null, apart: false, joined: true } };
+    expect(cleanMarket(market({ names }))).toStrictEqual({ value: market({ names }), dropped: 0 });
+    const plain = { x: { last: null, word: null, apart: false } };
+    expect(cleanMarket(market({ names: { x: { ...plain.x, joined: false } } }))).toStrictEqual({ value: market({ names: plain }), dropped: 0 });
+    expect(cleanMarket(market({ names: { x: { ...plain.x, joined: 'yes' } } })).dropped).toBe(1);
+    for (const [own, other] of [[names, plain], [plain, names]]) {
+      expect(joinMarkets(market({ names: own }), market({ names: other })).names).toStrictEqual(names);
+    }
+    expect(joinMarkets(market({ names: plain }), market({ names: plain })).names).toStrictEqual(plain);
+  });
+
   it('reads a name that says nothing of itself as one that never wrote, has no word and is not apart', () => {
     expect(cleanMarket(market({ names: { x: {} } }))).toStrictEqual({ value: market({ names: { x: { last: null, word: null, apart: false } } }), dropped: 0 });
   });
