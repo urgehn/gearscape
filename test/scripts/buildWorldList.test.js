@@ -232,18 +232,18 @@ describe('build-world-list', () => {
       const facts = JSON.parse(factsText);
       expect(Object.keys(facts)).toEqual(['readAt', 'worlds']);
       expect(facts.readAt).toBe(READ);
-      expect(facts.worlds).toHaveLength(346);
+      expect(facts.worlds).toHaveLength(327);
       for (const each of facts.worlds) {
         expect(Object.keys(each), JSON.stringify(each)).toEqual(['world', 'kind', 'from', 'until']);
         expect(Number.isSafeInteger(each.world), JSON.stringify(each)).toBe(true);
-        expect(['ordinary', 'hardcore', 'other'], JSON.stringify(each)).toContain(each.kind);
+        expect(['ordinary', 'hardcore'], JSON.stringify(each)).toContain(each.kind);
         for (const time of [each.from, each.until]) expect(time === null || MOMENT.test(time), JSON.stringify(each)).toBe(true);
       }
       // One world on a line and nothing between them: no word in the file but these.
       const lines = factsText.split('\n');
       expect(lines.slice(0, 3)).toEqual(['{', `  "readAt": "${READ}",`, '  "worlds": [']);
       expect(lines.slice(-3)).toEqual(['  ]', '}', '']);
-      expect(lines).toHaveLength(346 + 6);
+      expect(lines).toHaveLength(327 + 6);
       for (const line of lines.slice(3, -3)) expect(line).toMatch(FACT_LINE);
       expect(factsText).not.toContain('\r');
     });
@@ -255,7 +255,7 @@ describe('build-world-list', () => {
       expect(code[1]).toBe('export const WORLD_ROWS = Object.freeze([');
       expect(code.at(-1)).toBe('].map((row) => Object.freeze(row)));');
       const rows = code.slice(2, -1);
-      expect(rows).toHaveLength(346);
+      expect(rows).toHaveLength(327);
       for (const line of rows) expect(line).toMatch(LIST_LINE);
       // No address in a comment either.
       expect(listText).not.toMatch(/:\/\/|www\./);
