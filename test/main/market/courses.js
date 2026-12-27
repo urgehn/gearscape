@@ -215,4 +215,19 @@ export const COURSES = [
       { holds: { now: 'main', records: { ...afterMove(by), f: 'main', g: 'unknown', h: 'main' }, paid: 'efh' } },
     ],
   },
+  {
+    name: 'a clock that was set back while RuneLite was closed',
+    steps: (by) => [
+      ...hardcoreThenMain(by),
+      { at: DAY, walks: 'main' },
+      { wrong: -2 * DAY },
+      // For today, as that clock has it: a day of Hardcore Worlds. No look at RuneLite's file notes that the clock was wrong.
+      { at: DAY + HOUR, types: ['f', -1] },
+      { restarts: true },
+      { wrong: 0 },
+      // The clock is right again, and that day is not the one it was wrong on.
+      { at: DAY + 2 * HOUR, types: ['g', -3] },
+      { holds: { now: 'main', records: { ...afterMove(by), f: 'unknown', g: 'hardcore' }, paid: 'e' } },
+    ],
+  },
 ];

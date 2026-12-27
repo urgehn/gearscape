@@ -603,7 +603,8 @@ function taskOfSetup(task, { activity, entry }) {
 
 // gate: createPriceGate(), the one way to the datasets and to every price. marketFile(accountId): the market file of an account as
 // it is now, for the desk of the GE Trading Assistant and the portfolio. changeMarket(accountId, fn): one change of that file, → a promise of
-// { file, isSaved }, for what the player leaves out of the portfolio. store: the account store. settings: the settings store.
+// { file, isSaved }, for what the player leaves out of the portfolio. onTyped(accountId, at): told of each purchase, sale and trade the player
+// writes down, with the time it gets, before it is stored. store: the account store. settings: the settings store.
 // tables: the curated tables (boss table, wiki groups, item conditions, task aliases and the rest), handed in
 // by the main entry, which is the one module that imports them. yieldImpl: () → a promise
 // that resolves on a later turn of the event loop. isUnlocked: () → whether the account has the
@@ -618,7 +619,7 @@ function taskOfSetup(task, { activity, entry }) {
 //     progress, goal, quests, diaries, combat, questKnown, geTrading, geTradingSeries, geTradingRefusal,
 //     trading: the whole desk, portfolio: the whole desk, isGear }
 export function createEngines({
-  gate, marketFile = NO_MARKET_FILE, changeMarket = NO_MARKET_CHANGE, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
+  gate, marketFile = NO_MARKET_FILE, changeMarket = NO_MARKET_CHANGE, onTyped = () => {}, store, settings, tables, yieldImpl = nextTurn, isUnlocked = () => true, trades = NO_TRADES, emit,
   portfolioFiles = NO_PORTFOLIO_FILES, gearWatch = NO_WATCH, saves = NO_SAVES, now = Date.now, waitImpl,
 }) {
   if (typeof gate?.pricesOf !== 'function') throw new TypeError('createEngines: expected a price gate');
@@ -2175,7 +2176,7 @@ export function createEngines({
   }
 
   // The GE Trading Assistant has a module of its own (trading/desk.js).
-  const desk = createTradingDesk({ gate, marketFile, store, settings, trades, isUnlocked, emit });
+  const desk = createTradingDesk({ gate, marketFile, onTyped, store, settings, trades, isUnlocked, emit });
 
   // --- The portfolio (portfolio/desk.js) -------------------------------------------------------
 
@@ -2310,7 +2311,7 @@ export function createEngines({
   }
 
   const portfolio = createPortfolioDesk({
-    gate, marketFile, changeMarket, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
+    gate, marketFile, changeMarket, onTyped, store, settings, isUnlocked, bank, itemData, skilling: skillingTools(curated.skilling), needs: gearNeeds, files: portfolioFiles, trades,
     setupsOf: gearWatch.setupsOf, leftOut: gearWatch.leftOut, saves, emit, now, wait: waitImpl,
   });
 

@@ -61,8 +61,9 @@ function atMost(promise, ms) {
 }
 
 // gate: createPriceGate(). marketFile(accountId) → the market file of an account as it is now, an empty one where there is
-// none. trades: createTrades(). emit(event, payload): to the page.
-export function createTradingDesk({ gate, marketFile, store, settings, trades, isUnlocked, emit = () => {}, now = Date.now, waitMs = WAIT_MS }) {
+// none. onTyped(accountId, at): told of a trade or a fill that is written down, with the time it gets. trades: createTrades().
+// emit(event, payload): to the page.
+export function createTradingDesk({ gate, marketFile, onTyped = () => {}, store, settings, trades, isUnlocked, emit = () => {}, now = Date.now, waitMs = WAIT_MS }) {
   if (typeof gate?.pricesOf !== 'function' || typeof marketFile !== 'function') throw new TypeError('createTradingDesk: expected a price gate and marketFile');
   let viewCache = null; // { key, view }: the last answer of view()
   // The short list whose histories were asked for last: { key, ids, old, done: a promise, over, told }.
@@ -471,11 +472,17 @@ export function createTradingDesk({ gate, marketFile, store, settings, trades, i
     if (known === null) return { error: 'no-item' };
     const { name, icon = null } = known;
     const planNow = () => (gate.marketOf(accountId) === 'main' ? plan : null);
-    return change(accountId, (ledger, { now: at, newId }) => startTrade(ledger, { itemId, name, icon, exempt: isTaxExempt(itemId), plan: planNow() }, { now: at, id: newId() }));
+    return change(accountId, (ledger, { now: at, newId }) => {
+      onTyped(accountId, at);
+      return startTrade(ledger, { itemId, name, icon, exempt: isTaxExempt(itemId), plan: planNow() }, { now: at, id: newId() });
+    });
   }
 
   const record = (accountId, { tradeId, side, quantity, price, at }) =>
-    change(accountId, (ledger, { now: moment, newId }) => addFill(ledger, tradeId, side, { quantity, price, at }, { now: moment, id: newId() }));
+    change(accountId, (ledger, { now: moment, newId }) => {
+      onTyped(accountId, moment);
+      return addFill(ledger, tradeId, side, { quantity, price, at }, { now: moment, id: newId() });
+    });
   const takeBack = (accountId, { tradeId, fillId }) => change(accountId, (ledger) => removeFill(ledger, tradeId, fillId));
   const finish = (accountId, { tradeId }) => change(accountId, (ledger, { now: at }) => closeTrade(ledger, tradeId, { now: at }));
   const reopen = (accountId, { tradeId }) => change(accountId, (ledger) => reopenTrade(ledger, tradeId));

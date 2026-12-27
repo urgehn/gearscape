@@ -5,7 +5,7 @@
 //
 // It imports no electron. What reaches beyond the folder of the app is handed in.
 
-import { noteCuts } from '../shared/market/file.js';
+import { noteClockOff, noteCuts } from '../shared/market/file.js';
 import { wordOf } from '../shared/market/records.js';
 import { noteWatched } from '../shared/market/settle.js';
 import * as listedWorlds from '../shared/market/worlds.js';
@@ -94,6 +94,11 @@ export function assemble({
     gate: createPriceGate({ datasets, timeseries, pastPrices, marketOf: markets.marketOf, stampOf: markets.stampOf, viewOf: marketDesk.view }),
     marketFile: markets.held,
     changeMarket: (accountId, fn) => markets.change(store.get(accountId), fn),
+    // What the player writes down has the time of this computer. While that is known to be wrong it says nothing of the market,
+    // which is held before the record is there. The judge notes the same of what it sees, but only while RuneLite is open.
+    onTyped(accountId, at) {
+      if (clock.isWrong()) change(store.get(accountId), (file) => noteClockOff(file, { after: at, by: at }));
+    },
     store,
     settings,
     tables,

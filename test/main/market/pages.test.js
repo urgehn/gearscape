@@ -22,15 +22,16 @@ const [WHIP, FURY, BOOTS, RING] = [4151, 6585, 11840, 6737];
 
 let dir;
 let app;
-let time;
+let time; // by the clock of the computer
+let isWrong; // whether a server said that it is wrong
 let history; // the prices of an item over time, as the wiki has them
 
 const open = async () => {
-  app = await openApp({ dir, now: () => time, history: (...asked) => history(...asked) });
+  app = await openApp({ dir, now: () => time, isWrong: () => isWrong, history: (...asked) => history(...asked) });
 };
 beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gearscape-pages-'));
-  time = T0;
+  [time, isWrong] = [T0, false];
   history = vi.fn(async () => ({ timestep: '24h', points: [] }));
   await saveRunelite(dir, T0 - MIN, [[ID, NAME]]);
   await open();
@@ -259,6 +260,29 @@ describe('a trade of My Trades', () => {
     expect(await rowsOf('abyssal whip')).toEqual([['main', 1, false], ['main', 1, false]]);
     await page.clicks('Take it back', 'market-record');
     expect(await trades()).toMatchObject({ elsewhereCount: 1, finishedCount: 0 });
+  });
+
+  // Its time is that of the computer, and nothing else says when it was.
+  it('that is written down while the clock is wrong is of no known market, also with RuneLite closed', async () => {
+    await looks(3, { world: HARDCORE });
+    await looks(3, { after: 10 * MIN });
+    expect(await app.ask('marketAnswer', { accountId: ID, market: 'main', when: 'since' })).toEqual({ ok: true });
+    const starts = async () => (await app.ask('tradingStart', { accountId: ID, itemId: WHIP, plan: null })).trade;
+    const before = await starts();
+    expect(before).toMatchObject({ market: 'main' });
+    const right = time;
+    [time, isWrong] = [time - 2 * DAY, true];
+    // One that was started in time and bought for now, and later one that is only started.
+    expect((await app.ask('tradingRecord', { accountId: ID, tradeId: before.id, side: 'buy', quantity: 1, price: 2 * M })).trade).toMatchObject({ market: 'unknown' });
+    time += 10 * MIN;
+    const then = await starts();
+    expect(then).toMatchObject({ market: 'unknown' });
+    [time, isWrong] = [right, false];
+    app.quit();
+    await open();
+    await app.look();
+    const { elsewhere, open: counted } = await trades();
+    expect([elsewhere.map(({ id, market }) => [id, market]).toSorted(), counted]).toEqual([[[before.id, 'unknown'], [then.id, 'unknown']].toSorted(), []]);
   });
 
   it('stays as it was where the character plays elsewhere from now on', async () => {

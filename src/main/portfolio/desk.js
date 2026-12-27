@@ -81,7 +81,8 @@ function sortByMarket(file, market, { book, trades }) {
 }
 
 // gate: createPriceGate(). marketFile(accountId): → the market file of the account. changeMarket(accountId, fn): → a promise of { file, isSaved }, fn
-// being a function from that file to what it is after the change (main/market/store.js).
+// being a function from that file to what it is after the change (main/market/store.js). onTyped(accountId, at): told of a purchase or sale that
+// is written down, with the time it gets.
 // bank(accountId): the Bank view of the engines. itemData(accountId): → { index, mapping, latest }, read as bank() reads it.
 // skilling: Set of the names of skilling tools. needs(accountId): → { state: 'ready'|'renewing'|'waiting'|'failed'|'off', needs, unchecked,
 //   done }, answered from what is held; done: a promise of the try whose outcome the answer lacks, true once that is over, or null.
@@ -90,7 +91,7 @@ function sortByMarket(file, market, { book, trades }) {
 // older than another save, claim(accountId) and unclaim(accountId) → whether the word of the player could be taken.
 // emit(event, payload): to the page. wait(ms): → a promise that resolves after that time.
 export function createPortfolioDesk({
-  gate, marketFile, changeMarket, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, saves, emit = () => {}, now = Date.now, wait = pause,
+  gate, marketFile, changeMarket, onTyped = () => {}, store, settings, isUnlocked, bank, itemData, skilling, needs, files, trades, setupsOf, leftOut, saves, emit = () => {}, now = Date.now, wait = pause,
 }) {
   if (gate === undefined || typeof marketFile !== 'function' || typeof changeMarket !== 'function') {
     throw new TypeError('createPortfolioDesk: gate, marketFile and changeMarket are needed');
@@ -266,6 +267,7 @@ export function createPortfolioDesk({
       };
       const owned = found === null ? null : ownedBy(found);
       const { missing, onTheWay } = owned?.cost ?? { missing: 0, onTheWay: 0 };
+      onTyped(accountId, at);
       return addEntry(book, { side, itemId, quantity, price, day, ofOwned: missing, ownedThen: (owned?.qty ?? 0) + onTheWay }, { now: at, id: newId() });
     });
   }
