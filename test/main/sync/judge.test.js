@@ -12,6 +12,7 @@ import { parseExporterSnapshot } from '../../../src/main/sync/exporter.js';
 import { createJudge } from '../../../src/main/sync/judge.js';
 import { dayOf } from '../../../src/shared/portfolio/days.js';
 import { setSave } from '../../../src/shared/portfolio/use.js';
+import { playsIn } from '../../shared/market/playsIn.js';
 import { madeUpWorlds } from './worlds.js';
 
 const SEC = 1000;
@@ -40,6 +41,9 @@ let settled;
 let quiet; // whether nothing may be logged
 const consoles = ['log', 'info', 'warn', 'error', 'debug'];
 
+// Nothing was ever traded or noted here: where a character plays is in judgeMarket.test.js.
+const noRecords = { hasRecords: async () => false, sightsOf: async () => [] };
+
 // The app as it starts, which knows nothing of the run before but what the files hold.
 async function start() {
   const mayJoin = (...ids) => judge?.mayJoin(...ids) ?? false;
@@ -51,8 +55,8 @@ async function start() {
   markets = createMarketStore({ dir, mayJoin, now: () => time });
   await markets.load(store.list());
   judge = createJudge({
-    store, markets, useOf: (account) => useOf(account), worlds: madeUpWorlds(), now: () => time,
-    clock: { now: () => (certain ? time : null) }, onSettled: (...given) => settled.push(given),
+    store, markets, useOf: (account) => useOf(account), ...noRecords, worlds: madeUpWorlds(), now: () => time,
+    clock: { now: () => (certain ? time : null), isWrong: () => false }, onSettled: (...given) => settled.push(given),
   });
 }
 
@@ -165,10 +169,10 @@ async function lock(id) {
 
 describe('createJudge', () => {
   it('takes no stand-in for a part that is missing', () => {
-    const parts = { store, markets, useOf, clock: { now: () => null } };
+    const parts = { store, markets, useOf, ...noRecords, clock: { now: () => null, isWrong: () => false } };
     expect(() => createJudge(parts)).not.toThrow();
     for (const name of Object.keys(parts)) expect(() => createJudge({ ...parts, [name]: undefined }), name).toThrow(TypeError);
-    for (const more of [{ worlds: {} }, { onSettled: null }, { clock: {} }, { now: 5 }]) expect(() => createJudge({ ...parts, ...more })).toThrow(TypeError);
+    for (const more of [{ worlds: {} }, { worlds: { worldAt: () => null } }, { onSettled: null }, { clock: {} }, { clock: { now: () => null } }, { now: 5 }]) expect(() => createJudge({ ...parts, ...more })).toThrow(TypeError);
     expect(() => createJudge()).toThrow(TypeError);
   });
 });
@@ -1074,7 +1078,7 @@ describe('what the files from before remember', () => {
 });
 
 describe('a market file that is there and cannot be read', () => {
-  it('lets in a sure name in a Hardcore world alone, and the next cycle tries again', async () => {
+  it('lets in nothing, and the next cycle tries again', async () => {
     await saved(T0 - HOUR, ['111', 'Test Main']);
     await see('Test Main', T0 - 30 * MIN);
     const free = await lock('111');
@@ -1087,9 +1091,8 @@ describe('a market file that is there and cannot be read', () => {
     await saved(T0 + 2 * MIN, ['111', 'Test Main']);
     // An ordinary world can be given to a League, and what would tell it from the account cannot be read.
     expect(said(await see('Test Main', T0 + 5 * SEC, more(MAIN)))).toEqual(['hold', 'first-sight', '111']);
-    // Nobody knows whether another save was seen, so an older copy stays out.
-    const sure = await look(shot('Test Main', T0 + 10 * SEC, more(MAIN), { world: HARDCORE, bank: [T0 - 20 * MIN, [1351]] }));
-    expect([said(sure), sure.leftOut]).toEqual([['take', null, '111'], ['bank']]);
+    // Nor does a Hardcore world prove whose it is there, since that file is what says that the character is a main.
+    expect(said(await see('Test Main', T0 + 10 * SEC, more(MAIN), { world: HARDCORE }))).toEqual(['hold', 'first-sight', '111']);
     expect(said(await see('Test Main', T0 + 20 * SEC, LEAGUE, { world: OTHER }))).toEqual(['refuse', 'other-mode', '111']);
 
     await free();
@@ -1111,7 +1114,7 @@ describe('what is told of whose save it was', () => {
   it('comes after the file was written, holds up no verdict, and an error in it is logged without a name', async () => {
     quiet = false;
     judge = createJudge({
-      store, markets, useOf, worlds: madeUpWorlds(), now: () => time, clock: { now: () => time },
+      store, markets, useOf, ...noRecords, worlds: madeUpWorlds(), now: () => time, clock: { now: () => time, isWrong: () => false },
       onSettled: (id) => {
         settled.push(markets.held(id).judgedAt);
         throw Object.assign(new Error("EPERM: operation not permitted, open 'C:\\Users\\Some One\\Test Main.jsonl'"), { code: 'EPERM' });
@@ -1287,6 +1290,8 @@ describe('what the hiscores say of an account', () => {
   it('takes the place of the skills in the store, and what they said of the save is written down first', async () => {
     await stored('222', 'Other Name', ALT, T0 - 50 * DAY);
     expect(markets.held('222').save).toBeNull();
+    // Of a character that may play elsewhere the levels are not taken (judgeMarket.test.js).
+    await markets.change({ id: '222' }, (file) => ({ ...file, periods: playsIn(T0, ['main']).periods }));
     expect((await hear('222', more(ALT), { rsn: 'Other Name' })).partial).not.toBeNull();
     expect(store.get('222').sections.skills.source).toBe('hiscores');
     expect(markets.held('222').save).toMatchObject({ xp: 2 * M, skills: ALT });
@@ -1358,7 +1363,7 @@ describe('what is written and who is told', () => {
   it('whoever cannot take the news in a moment breaks nothing either', async () => {
     quiet = false;
     judge = createJudge({
-      store, markets, useOf: (account) => useOf(account), worlds: madeUpWorlds(), now: () => time, clock: { now: () => time },
+      store, markets, useOf: (account) => useOf(account), ...noRecords, worlds: madeUpWorlds(), now: () => time, clock: { now: () => time, isWrong: () => false },
       onSettled: async () => { throw Object.assign(new Error('Test Main'), { code: 'EIO' }); },
     });
     await saved(T0 - DAY, ['111', 'Test Main']);

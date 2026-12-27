@@ -87,7 +87,7 @@ async function open() {
   const now = () => time;
   const settings = createSettings(path.join(dir, 'settings.json'));
   await settings.load();
-  const { store, markets, files, judge, load: loadAccounts } = createAccounts({ dir, app: '2.4.2-beta.16', clock: { now }, worlds: madeUpWorlds(), now });
+  const { store, markets, files, judge, load: loadAccounts } = createAccounts({ dir, app: '2.4.2-beta.16', clock: { now, isWrong: () => false }, worlds: madeUpWorlds(), now });
   await loadAccounts();
   const load = (name) => async () => VALUES[name] ?? Promise.reject(new Error('offline'));
   const defs = Object.fromEntries(Object.keys(DATASETS).map((name) => [name, { ...DATASETS[name], load: load(name) }]));

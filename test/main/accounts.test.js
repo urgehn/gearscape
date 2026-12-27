@@ -96,7 +96,7 @@ async function startApp() {
   const now = () => clock;
   const settings = createSettings(path.join(userData(), 'settings.json'));
   await settings.load();
-  const accounts = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now }, worlds: madeUpWorlds(), now });
+  const accounts = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now, isWrong: () => false }, worlds: madeUpWorlds(), now });
   await accounts.load();
   const { store, markets, notes, trades, judge, files: { book, use } } = accounts;
   const switches = []; // the accounts the page was told to show

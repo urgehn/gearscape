@@ -106,7 +106,7 @@ async function startApp({ time = START, onSnapshot, worlds = madeUpWorlds({ othe
   const now = () => clock.time;
   const settings = createSettings(settingsFile());
   await settings.load();
-  const accounts = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now }, worlds, now });
+  const accounts = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now, isWrong: () => false }, worlds, now });
   await accounts.load();
   const { store, markets, judge } = accounts;
   const http = { getJson: vi.fn(everyoneIsAMain) };
@@ -3341,7 +3341,7 @@ describe('hidden and removed accounts', () => {
     await installRunelite();
     // Read anew from the disk each time.
     const records = () => {
-      const { files, trades } = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now: () => START }, worlds: madeUpWorlds() });
+      const { files, trades } = createAccounts({ dir: userData(), app: '2.4.2-beta.16', clock: { now: () => START, isWrong: () => false }, worlds: madeUpWorlds() });
       return { ...files, trades };
     };
     const [WHIP, AT] = [4151, CONFIG_SAVED_AT];

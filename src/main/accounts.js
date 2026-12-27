@@ -8,7 +8,10 @@
 // is asked again with every use.
 
 import path from 'node:path';
+import { normaliseRsn } from '../shared/account.js';
+import { HARDCORE_OPENED } from '../shared/market/markets.js';
 import { createExchangeNotes } from './exchange/notes.js';
+import { inLog } from './inLog.js';
 import { createMarketStore } from './market/store.js';
 import { createPortfolioFiles } from './portfolio/files.js';
 import { createAccountStore } from './sync/accountStore.js';
@@ -23,7 +26,15 @@ export function createAccounts({ dir, app, clock, worlds, now = Date.now, onMark
   const mayJoin = (id, namedId) => judge?.mayJoin(id, namedId) === true;
 
   const store = createAccountStore(path.join(dir, 'accounts'), { now, mayJoin });
-  const markets = createMarketStore({ dir, now, mayJoin, onChange: onMarketChange });
+  const markets = createMarketStore({
+    dir,
+    now,
+    mayJoin,
+    onChange(accountId, news) {
+      onMarketChange(accountId, news);
+      if (news.isNewMarket) judge?.lookBack(accountId).catch((error) => console.error('Could not look back at a market:', inLog(error)));
+    },
+  });
   const files = createPortfolioFiles({ dir, now, mayJoin });
   const trades = createTrades({ dir: path.join(dir, 'trades'), now, mayJoin });
   const notes = createExchangeNotes({ dir, app, isKnown: (id) => store.get(id) !== null, mayJoin });
@@ -32,6 +43,17 @@ export function createAccounts({ dir, app, clock, worlds, now = Date.now, onMark
     markets,
     // The version before kept what is remembered of a save with the days of use.
     useOf: async (account) => (await files.use.get(account)).save ?? null,
+    async hasRecords(account) {
+      const [book, ledger] = [await files.book.get(account), await trades.get(account)];
+      return book.entries.length + book.offers.length + ledger.trades.length > 0;
+    },
+    async sightsOf({ id, rsn }) {
+      const { accounts } = await notes.read({ from: HARDCORE_OPENED, to: Math.max(now(), HARDCORE_OPENED) });
+      // Notes that are still under the name of the account are of it only where the two are one player.
+      const namedId = `rsn:${normaliseRsn(rsn)}`;
+      const isOwn = (noted) => noted === id || (noted === namedId && mayJoin(id, namedId));
+      return accounts.filter((noted) => isOwn(noted.id)).flatMap(({ sights }) => sights);
+    },
     ...(worlds === undefined ? {} : { worlds }),
     clock,
     now,

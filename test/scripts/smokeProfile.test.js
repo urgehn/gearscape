@@ -83,7 +83,7 @@ async function profileServices(at) {
     defs: appDefinitions(),
   });
   // Offline from the start, so no server has said what time it is.
-  const { store, markets, files, trades, judge, load } = createAccounts({ dir: at, app: '0.0.0', clock: { now: () => null } });
+  const { store, markets, files, trades, judge, load } = createAccounts({ dir: at, app: '0.0.0', clock: { now: () => null, isWrong: () => false } });
   await load();
   const settings = createSettings(path.join(at, 'settings.json'));
   await settings.load();
