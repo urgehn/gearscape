@@ -46,6 +46,19 @@ describe('an offer that stands in its slot again', () => {
     expect(asked([[BOUGHT], [], [], LOGIN, [offer(1, 0)], [BOUGHT, offer(1, 0)]], 2)).toBe(false);
   });
 
+  // Beside slots that are filled, one that stays empty look after look is empty.
+  it('was collected when the others stood there for more than one look without it', () => {
+    const others = [offer(1, 4)];
+    expect(asked([[BOUGHT, ...others], LOGIN, [], others, others, [BOUGHT, ...others]], 3)).toBe(false);
+    expect(asked([[BOUGHT, ...others], [], others, others, [BOUGHT, ...others]], 2)).toBe(false);
+    expect(asked([[BOUGHT, ...others], LOGIN, [], [], others, others, [BOUGHT, ...others]], 3)).toBe(false);
+    // An order given since in another slot does not change that.
+    expect(asked([[BOUGHT, ...others], LOGIN, [], [], others, others, [...others, offer(5, 1)], [BOUGHT, ...others, offer(5, 1)]], 3)).toBe(false);
+    // One look can be the moment in which the slots are being filled, and so can each that shows another slot.
+    expect(asked([[BOUGHT, ...others], LOGIN, [], [], others, [BOUGHT, ...others]], 3)).toBe(true);
+    expect(asked([[BOUGHT], LOGIN, [], [offer(5, 1)], [offer(5, 1), offer(1, 4)], [BOUGHT, offer(5, 1), offer(1, 4)]], 3)).toBe(true);
+  });
+
   it('may have been when the slots come back one by one', () => {
     expect(asked([[BOUGHT], LOGIN, [], [], [offer(5, 1)], [offer(5, 1), BOUGHT]], 3)).toBe(true);
   });

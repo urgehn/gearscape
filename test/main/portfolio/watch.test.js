@@ -276,6 +276,9 @@ describe('from one snapshot to the next', () => {
     ['one beside it did not fill, and both were ordered again as they were', [[0, 'bought', 0], [5], [10], [18, 'bought', 0]]],
     ['it was collected in sight, and ordered again on another world', [[0, 'bought'], [5], [8], [17, null, null, 302], [25, 'bought', null, 302]]],
     ['the same, with its slot seen empty once before the change of world', [[0, 'bought'], [5], [12, null, null, 302], [15, null, null, 302], [23, 'bought', null, 302]]],
+    ['its slot stayed empty beside another after a change of world', [[0, 'bought', 4], [20, null, null, 302], [23, null, 4, 302], [26, null, 4, 302], [29, null, 4, 302], [45, 'bought', 4, 302]]],
+    ['the same in the same world', [[0, 'bought', 4], [20], [23, null, 4], [26, null, 4], [29, null, 4], [45, 'bought', 4]]],
+    ['it was collected on mobile, and its slot stayed empty beside another after the login', [[0, 'bought', 4], [600], [603], [606, null, 4], [609, null, 4], [625, 'bought', 4]]],
     ['the same, with another order first', [[0, 'bought'], [5], [8], [20, null, 0, 302], [27, 'bought', 0, 302]]],
   ])('counts it twice when %s', async (_label, looks) => {
     const whips = { bought: buying(10, { state: 'finished' }), ordered: buying(0) };
@@ -287,7 +290,7 @@ describe('from one snapshot to the next', () => {
   });
 
   // What the snapshots cannot tell: two courses that make the very same picture. Bank takes the likelier one, and is wrong in the
-  // other. The player can leave out what is counted twice and write down what is missing. The notes of the offers match nothing,
+  // other. The player can leave out what is counted twice. What is missing they write down, and let it count apart from the one that was seen. The notes of the offers match nothing,
   // so they hold every look as it was. Each course is told in docs/superpowers/plans/2026-12-26-safe-recording.md.
   describe('is wrong, and the notes are not,', () => {
     const slotsOf = ([, whip = null, bows = null]) => [
@@ -323,7 +326,8 @@ describe('from one snapshot to the next', () => {
     });
 
     it.each([
-      ['they were collected on mobile, and bought again within 30 seconds of the slots seen empty after the login', [[0, 'bought'], [20, null, null, 302], [23, null, null, 302], [45, 'bought', null, 302]]],
+      ['they were collected out of sight, and bought again within 30 seconds of the slots seen empty after the login', [[0, 'bought'], [20, null, null, 302], [23, null, null, 302], [45, 'bought', null, 302]]],
+      ['they were collected in sight, and the look that shows them again is the first after a change of world', [[0, 'bought'], [5], [8], [20, 'bought', null, 302]]],
       ['a half-filled offer beside them was filled, collected and ordered again too, and had as much at once', [[0, 'bought', 4], [5], [10], [20, 'bought', 4]]],
       ['they were collected and bought again so fast that one snapshot alone shows the slot empty', [[0, 'bought'], [5], [8, 'bought']]],
     ])('counting 20 bought ones as 10, where %s', async (_label, looks) => {
