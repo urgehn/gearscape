@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECKS as ALL_CHECKS, hasEnded, main } from '../../scripts/update-check.mjs';
 import { readAsarFile, versionInAsar } from '../../scripts/update-check/asar.mjs';
 import { KEPT, builtHere, checksOfBuild, commitOfBuild, downloadByBlockMap, handOver, keepBlockMap, leftOut } from '../../scripts/update-check/built.mjs';
-import { changedFiles, gearFiles, keepsNotes, lastNoted, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
+import { changedFiles, gearFiles, keepsMarket, keepsNotes, lastNoted, marketNoted, plantGear, playedOn } from '../../scripts/update-check/gear.mjs';
 import { appEnv, leftovers, notThrowaway } from '../../scripts/update-check/guard.mjs';
 import { main as giveNumber, numbered } from '../../scripts/update-check/old-version.mjs';
 import { CHANGES, changesFor, compareProfiles, differences, readProfile, seedProfile, updateNoted } from '../../scripts/update-check/profile.mjs';
@@ -28,6 +28,7 @@ import { readExporterSnapshots } from '../../src/main/sync/exporter.js';
 import { createTrades } from '../../src/main/trades.js';
 import { addEntry, emptyBook, setMark } from '../../src/shared/portfolio/book.js';
 import { dayOf } from '../../src/shared/portfolio/days.js';
+import { openApp } from '../main/app.js';
 
 const RUNNER = Object.freeze({ GITHUB_ACTIONS: 'true', RUNNER_ENVIRONMENT: 'github-hosted' });
 // A commit, and the first of it, by which the texts name it.
@@ -347,7 +348,7 @@ describe('the profile of the update check', () => {
       profile = path.join(dir, 'profile');
       seeded = await seedProfile({ profile, smokeProfile: path.join(dir, 'smoke'), updateChannel: 'beta' });
     });
-    const plant = () => plantGear(profile, { account: readProfile(profile)['accounts/rsn_test_alt__fixture_.json'], smokeProfile: path.join(dir, 'smoke') });
+    const plant = (options) => plantGear(profile, { account: readProfile(profile)['accounts/rsn_test_alt__fixture_.json'], smokeProfile: path.join(dir, 'smoke'), ...options });
 
     it('are put there for the account that is not shown, as the app writes them', async () => {
       const planted = await plant();
@@ -441,6 +442,63 @@ describe('the profile of the update check', () => {
       expect(lastNoted(profile, id)).toEqual({ world: 302, broken: 0, offers: [game.offer] });
       expect(game.offer).toMatchObject({ itemId: 385, total: 100, done: 40, spent: 27_600, state: 'running' });
       expect(readProfile(profile)).not.toHaveProperty(['portfolio/rsn_test_main__fixture_.json']);
+    });
+
+    // Such a version leaves the file of an account nobody plays alone, as it does the others.
+    it('hold where the account plays too, where the old version keeps that', async () => {
+      const planted = await plant({ hasMarket: true });
+      expect(Object.keys(planted)).toContain('market/rsn_test_alt__fixture_.json');
+      expect(marketNoted(profile, seeded.accountIds[1])).toEqual({ market: 'main', basis: 'player', periods: 1 });
+      expect(readProfile(profile)).toHaveProperty(['market/rsn_test_alt__fixture_.json']);
+      rmSync(path.join(profile, 'market'), { recursive: true });
+      expect(changedFiles(planted, gearFiles(profile))).toEqual(['market/rsn_test_alt__fixture_.json is gone']);
+      expect(marketNoted(profile, seeded.accountIds[1])).toBeNull();
+    });
+
+    // The app of this version over the profile an older one left, as the check has it: one account is played, the other is not.
+    describe('in the hands of this version', () => {
+      const [PLAYED, OTHER] = ['rsn_test_main__fixture_.json', 'rsn_test_alt__fixture_.json'];
+      const FURY = 6585;
+      let app;
+      const start = async () => { app = await openApp({ dir: profile, now: Date.now }); };
+      afterEach(() => app?.quit());
+
+      it('get where the played account plays from the game, and nothing for the one that is not played', async () => {
+        const planted = await plant();
+        const home = path.join(profile, 'home');
+        mkdirSync(home);
+        const game = playedOn(home, readProfile(profile)[`accounts/${PLAYED}`]);
+        game.write();
+        await start();
+        expect(marketNoted(profile, seeded.accountIds[0])).toBeNull();
+        for (let look = 0; look < 3; look += 1) {
+          game.write();
+          await app.look();
+        }
+        expect(marketNoted(profile, seeded.accountIds[0])).toEqual({ market: 'main', basis: 'seen', periods: 1 });
+        expect(readdirSync(path.join(profile, 'market')).filter((name) => name.endsWith('.json'))).toEqual([PLAYED]);
+        expect(changedFiles(planted, gearFiles(profile))).toEqual([]);
+      });
+
+      // Somebody who updates and has RuneLite closed: there are no prices yet, and what they paid is all there.
+      it('show what was paid before anybody has settled where the account plays', async () => {
+        await plant();
+        const book = readProfile(profile)[`portfolio/${OTHER}`];
+        await start();
+        await app.look();
+        await app.ask('accountsSelect', seeded.accountIds[1]);
+        const [view, item] = [await app.ask('portfolioGet'), await app.ask('portfolioItem', { accountId: seeded.accountIds[1], key: 'amulet of fury' })];
+        expect(view.noPrices).toMatchObject({ market: 'unknown' });
+        const paid = book.entries.filter(({ itemId }) => itemId === FURY).map(({ price }) => price);
+        expect(paid.length).toBeGreaterThan(0);
+        expect(item.history.map(({ price }) => price)).toEqual(paid);
+        expect(view.watch.days).toBe(readProfile(profile)[`gear-use/${OTHER}`].days.length);
+      });
+    });
+
+    it('are asked where an account plays only of a version that keeps it', () => {
+      for (const version of ['2.4.2-beta.16', '2.4.2-beta.17', '2.4.2', '2.5.0-beta.1']) expect(keepsMarket(version), version).toBe(true);
+      for (const version of ['2.4.1', '2.4.2-beta.9', '2.4.2-beta.15']) expect(keepsMarket(version), version).toBe(false);
     });
 
     it('are asked for only of a version that keeps notes of the offers', () => {

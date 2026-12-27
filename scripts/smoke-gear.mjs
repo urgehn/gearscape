@@ -159,7 +159,7 @@ export async function writeRecords(dir, { account, equipment, aliases, now }) {
 }
 
 // Writes into market/ of the profile `dir` that `account` has always played the main game, as if its player had said so.
-async function writeMarket(dir, account, now) {
+export async function writeMarket(dir, account, now) {
   const markets = createMarketStore({ dir, now: () => now });
   await markets.load([account]);
   const { isSaved } = await markets.change(account, (file, { newId }) => answer(file, { market: 'main', when: 'always' }, { now, newId }).file);
