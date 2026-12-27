@@ -6,8 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 import pkg from '../../../package.json';
 import { isAllowedExternal } from '../../../src/main/ipc.js';
 import { FOLDS, KEYED_FOLDS, setFold } from '../../../src/renderer/components/fold.js';
+import * as marketWords from '../../../src/renderer/components/market/words.js';
 import { NAV_GROUPS, focusSelector, pageTitle } from '../../../src/renderer/frame.js';
-import { toString } from '../../../src/renderer/html.js';
+import { html, toString } from '../../../src/renderer/html.js';
 import { ENTER_ATTRIBUTE, actedSelector } from '../../../src/renderer/motion.js';
 import { VIEWS } from '../../../src/renderer/views/index.js';
 import { reason } from '../../../src/shared/setup/reasons.js';
@@ -38,6 +39,7 @@ import {
   nextFocusSamples,
   nextSample,
   nextStepsView,
+  playsOnMain,
   playstyleSamples,
   questsSample,
   SLAYER_KINDS,
@@ -90,6 +92,13 @@ const GLOBAL_ACTIONS = [
   'account-manage',
   'fold',
 ];
+// Every sentence about where a character plays, as it is written into a page. The words of its buttons stand elsewhere too.
+const textsOf = (value) => (typeof value === 'string' ? [value] : value !== null && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : []);
+const MARKET_TEXTS = [
+  ...textsOf(marketWords), ...Object.values(marketWords.DOUBT_TEXTS).map((text) => text('Test Main')),
+  ...['titleText', 'waitingText', 'unsureText', 'noRatesText', 'hardcoreText', 'lostText'].map((name) => marketWords[name]('Test Main')),
+  ...['saved', 'not-saved'].map(marketWords.noticeText),
+].filter((text) => /[.?]$/.test(text)).map((text) => toString(html`${text}`));
 const EVENTS = ['account-changed', 'sync-status', 'data-status', 'trading-checked', 'portfolio-checked'];
 // The actions of a switch or a fold that show the view again around the control that was used.
 const REDRAWING = [
@@ -146,6 +155,10 @@ const SAMPLES = {
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: null }) }),
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'Could not reach secure.runescape.com' }) }),
     accountData({ active: accountAnswer(testAccount(), { combatLevel: null, totalLevel: null }), sync: syncWithHiscores({ at: null, error: 'not found on hiscores' }) }),
+    // Where it plays: not known, moved from Hardcore Worlds by the word of the player, and lost.
+    accountData({ market: playsOnMain({ market: 'unknown', basis: null, ask: 'now', periods: [] }) }),
+    accountData({ market: playsOnMain({ basis: 'player', canUndo: 'e1', canSay: ['hardcore', 'main'], periods: [{ id: 'p1', market: 'hardcore' }, { id: 'p2', market: 'main' }] }) }),
+    accountData({ market: playsOnMain({ wasLost: true, canSay: ['main'] }) }),
     // An account that has marked items as not usable in a setup, whose skills are older than a day.
     accountData({ active: accountAnswer(testAccount({ manual: { unusable: [4151, 11802] }, sections: { skills: { value: {}, source: 'hiscores', at: NOW - 2 * DAY } } })) }),
   ],
@@ -307,6 +320,8 @@ const STATES = [
   { opened: { 11840: true }, shown: { buy: 20, 'save-10000000': 10, 'save-top': 10, earn: 10 } },
   // Every fold open, as the state every view shares holds it (components/fold.js).
   { shared: { folds: { why: true, copy: true, key: true, examples: true, setups: true, positives: true, filters: true, datasets: true, accounts: true, 'account-list': true, routeLocked: true, placesLocked: true, placesElsewhere: true, goalGroup: true, diaryRewards: true, gearPast: true, gearLimits: true } } },
+  // Account: the change of where it plays, with a market picked.
+  { marketOpen: true, marketPick: 'hardcore' },
   // Playstyle: the "Not for me" reasons of a suggestion opened.
   { rejecting: 'zulrah' },
 ];
@@ -457,6 +472,24 @@ describe.each(VIEWS.map((view) => [view.id, view]))('the %s view', (_id, view) =
 
     expect(named.length).toBeGreaterThan(0);
     expect([...new Set(named)].filter((name) => !known.includes(name))).toEqual([]);
+  });
+
+  // question.js is held by a test of its own (test/renderer/components/market.test.js). Here is where the pages have it.
+  it('says nothing of markets to a character that has its prices, and asks the others once', () => {
+    if (view.id === 'account') return; // which says it to everybody, at its foot
+    const isAsking = Object.hasOwn(view.actions, 'market-answer');
+    const [without, having] = [true, false].map((lacks) => SAMPLES[view.id].filter((data) => /"noPrices":\{/.test(JSON.stringify(data)) === lacks));
+    const pageOf = (data, state) => toString(view.render(data, { now: NOW, ...state }));
+
+    for (const data of having) {
+      for (const state of STATES) {
+        const markup = pageOf(data, state);
+        expect(MARKET_TEXTS.filter((text) => markup.includes(text))).toEqual([]);
+      }
+    }
+    expect(without.length > 0).toBe(isAsking);
+    const boxes = without.flatMap((data) => STATES.map((state) => count(pageOf(data, { ...state, marketOpen: true }), 'id="market-box"')));
+    expect(Math.max(0, ...boxes)).toBe(isAsking ? 1 : 0);
   });
 
   it('names only inputs that exist', () => {

@@ -108,5 +108,8 @@ export const MARKET_ACTIONS = Object.freeze({
   },
 });
 
+// Those of the line of the Account view, which holds no record.
+const { 'market-record': ofRecord, ...ofLine } = MARKET_ACTIONS;
+export const PLAYS_ON_ACTIONS = Object.freeze(ofLine);
 // Those of the question alone, for a view that has no more of it than that.
 export const QUESTION_ACTIONS = Object.freeze(Object.fromEntries(['market-answer', 'market-open'].map((name) => [name, MARKET_ACTIONS[name]])));

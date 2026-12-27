@@ -286,12 +286,20 @@ export function settingsData(overrides = {}) {
   };
 }
 
-// What the Account view loads: the active account (or null), the sync state, the settings and the
+// What the page is told of where the active account plays (MarketView, shared/market/view.js, with the id of the account): a
+// main that was seen in the game.
+export const playsOnMain = (overrides = {}) => ({
+  accountId: '-1234567890123456789', name: 'Test Main', market: 'main', basis: 'seen', ask: null, doubt: null, listed: false, isFirstSight: false,
+  canUndo: null, periods: [{ id: 'p1', market: 'main', from: { after: null, by: NOW - DAY }, to: null, basis: 'seen' }], canSay: [], wasLost: false, ...overrides,
+});
+
+// What the Account view loads: the active account (or null), where it plays, the sync state, the settings and the
 // known accounts, which its account menu shows, and the datasets, which the card of a first start
 // speaks of.
 export function accountData(overrides = {}) {
   return {
     active: accountAnswer(),
+    market: playsOnMain(),
     sync: syncState(),
     settings: appSettings(),
     accounts: KNOWN_ACCOUNTS(),
@@ -327,7 +335,7 @@ const nothingFound = () =>
 // connection. This is also what a smoke run shows.
 export const FRESH_INSTALL = () => ({
   dashboard: { account: null, slayer: null, list: null, slayerFailed: false, listFailed: false, next: null, nextFailed: false, sync: nothingFound(), datasets: offlineDatasets(), settings: appSettings({ lastActiveAccountId: null }) },
-  account: { active: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
+  account: { active: null, market: null, sync: nothingFound(), settings: appSettings({ lastActiveAccountId: null }), accounts: [], datasets: offlineDatasets() },
   bank: null,
   bosses: { list: null, setup: null },
   slayer: { slayer: null, setup: null, setupFailed: false },
