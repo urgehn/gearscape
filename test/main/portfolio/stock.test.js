@@ -184,6 +184,115 @@ describe('gear that was bought and is not in the bank yet', () => {
     expect(await countOf('abyssal whip')).toBe(1);
   });
 
+  // As one who buys in bulk and casts High Level Alchemy on them while the rest is still being bought.
+  it('takes off what was collected from an order that goes on and was used since', async () => {
+    await login();
+    const buying = (done) => ({ offers: [offer('buy', WHIP, 1_500_000, done, 9)] });
+    await look(buying(3));
+    expect(await countOf('abyssal whip')).toBe(3);
+    await look({ inventory: times(3, WHIP) });
+    await look({ inventory: [WHIP] });
+    expect(await countOf('abyssal whip')).toBe(1);
+    await look(buying(5));
+    expect(await countOf('abyssal whip')).toBe(3);
+    await look({ inventory: times(3, WHIP) });
+    await look({ inventory: [WHIP] });
+    expect(await countOf('abyssal whip')).toBe(1);
+    await look({ ...buying(9), inventory: [] });
+    expect(await countOf('abyssal whip')).toBe(4);
+    await look({ offers: [], inventory: times(4, WHIP) });
+    expect(await countOf('abyssal whip')).toBe(4);
+    await look({ inventory: [WHIP] });
+    expect(await countOf('abyssal whip')).toBe(1);
+  });
+
+  it('counts what came from elsewhere beside what is bought', async () => {
+    await login();
+    const buying = (done) => ({ offers: [offer('buy', WHIP, 1_500_000, done, 5)] });
+    await look(buying(0));
+    await look({ inventory: times(2, WHIP) });
+    await look(buying(3));
+    expect(await countOf('abyssal whip')).toBe(5);
+  });
+
+  it('counts what came back from a cancelled sale into a bank that is not open, until the bank tells', async () => {
+    await look({ inventory: times(4, WHIP) });
+    await look();
+    await look({ inventory: [WHIP], offers: [offer('sell', WHIP, 1_600_000, 1, 3)] });
+    await look({ offers: [cancelled(offer('sell', WHIP, 1_600_000, 1, 3))] });
+    await look({ offers: [] });
+    expect(await countOf('abyssal whip')).toBe(3);
+    const file = path.join(dir, 'portfolio', `${fileNameOf(ID)}.json`);
+    await look(); // the slot is taken for empty at the second look that shows it so
+    const written = (await fs.stat(file)).mtimeMs;
+    await look();
+    expect((await fs.stat(file)).mtimeMs).toBe(written); // one more look that shows nothing new writes nothing
+    await restart();
+    await login();
+    expect(await countOf('abyssal whip')).toBe(3);
+    await look({ inventory: [] }); // the one that was carried is used
+    expect(await countOf('abyssal whip')).toBe(2);
+    await look({ bank: [RING, WHIP] });
+    expect(await countOf('abyssal whip')).toBe(1);
+  });
+
+  it('counts what is bought while a cancelled sale of the same item is collected', async () => {
+    await look({ offers: [cancelled(offer('sell', WHIP, 1_600_000, 0, 4))] });
+    await restart();
+    await login();
+    await look({ offers: [cancelled(offer('sell', WHIP, 1_600_000, 0, 4)), offer('buy', WHIP, 1_500_000, 0, 5, 1)] });
+    await look({ offers: [offer('buy', WHIP, 1_500_000, 2, 5, 1)], inventory: times(4, WHIP) });
+    expect(await countOf('abyssal whip')).toBe(6);
+  });
+
+  // The sale stood there when GearScape was started, so nobody saw how many there were before it. What is up for sale is in no
+  // container, and what is sold of it must not be taken off what was bought since.
+  it('counts beside a sale of the same item that goes on, whose start nobody saw', async () => {
+    await look({ bank: [RING, WHIP], offers: [offer('sell', WHIP, 1_600_000, 0, 4)] });
+    await restart();
+    await login();
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 0, 4), offer('buy', WHIP, 1_500_000, 0, 5, 1)] });
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 3, 4), offer('buy', WHIP, 1_500_000, 0, 5, 1)] });
+    expect(await countOf('abyssal whip')).toBe(1);
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 3, 4), offer('buy', WHIP, 1_500_000, 2, 5, 1)] });
+    expect(await countOf('abyssal whip')).toBe(3);
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 4, 4), offer('buy', WHIP, 1_500_000, 5, 5, 1)] });
+    expect(await countOf('abyssal whip')).toBe(6);
+  });
+
+  // Right after a login every slot looks empty for a moment, though the offers still stand there.
+  it('goes on with an order that was partly collected, over a login', async () => {
+    await login();
+    await look({ offers: [offer('buy', WHIP, 1_500_000, 4, 6)] });
+    await look({ inventory: times(4, WHIP) });
+    expect(await countOf('abyssal whip')).toBe(4);
+    await look({ offers: [] }, { after: 5 * HOUR });
+    await look({ offers: [offer('buy', WHIP, 1_500_000, 4, 6)] });
+    expect(await countOf('abyssal whip')).toBe(4);
+    await look({ offers: [offer('buy', WHIP, 1_500_000, 6, 6)] });
+    expect(await countOf('abyssal whip')).toBe(6);
+  });
+
+  it('counts what is bought after a login while the money of a sale of the same item was not collected', async () => {
+    await look({ inventory: [WHIP] });
+    await look({ inventory: [], offers: [offer('sell', WHIP, 1_600_000, 1, 1)] });
+    expect(await countOf('abyssal whip')).toBe(0);
+    await look({ offers: [] }, { after: 5 * HOUR });
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 1, 1)] });
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 1, 1), offer('buy', WHIP, 1_500_000, 0, 4, 1)] });
+    await look({ offers: [offer('sell', WHIP, 1_600_000, 1, 1), offer('buy', WHIP, 1_500_000, 4, 4, 1)] });
+    expect(await countOf('abyssal whip')).toBe(4);
+  });
+
+  it('counts no second time what is up for sale and still stands in an older copy', async () => {
+    await look({ tackleBox: { ids: times(2, HARPOON), at: T0 - HOUR }, offers: [offer('sell', HARPOON, 2 * M, 0, 1)] });
+    await restart();
+    await login();
+    await look({ offers: [offer('sell', HARPOON, 2 * M, 0, 1), offer('buy', HARPOON, 1_700_000, 0, 1, 1)] });
+    await look({ offers: [offer('sell', HARPOON, 2 * M, 1, 1), offer('buy', HARPOON, 1_700_000, 1, 1, 1)] });
+    expect(await countOf('dragon harpoon')).toBe(2);
+  });
+
   it('is not guessed at where nobody saw what was there before it was bought', async () => {
     await look({ offers: [offer('buy', WHIP, 1_500_000, 1, 1)], bank: [RING, WHIP] });
     await login();

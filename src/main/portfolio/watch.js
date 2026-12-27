@@ -153,7 +153,7 @@ export function createGearWatch({
       const book = withStock(stored, Object.fromEntries(kept));
       // How many there are is followed for gear, which is what Bank counts.
       return followStock(seeOffers(book, { at, offers }, { ...follows, newId }), book, { at, offers, sections }, {
-        before, isGear: isGearId, countedOf: (some) => countedOf(account.id, some),
+        before, isBlank: last === null && offers.length === 0, isGear: isGearId, countedOf: (some) => countedOf(account.id, some),
       });
     });
     // A snapshot the book does not know of is not the one before the next.
